@@ -1,0 +1,21 @@
+contrib/corpus/floors.json
+  s_900ee062c254b8::t_6c21b4f9aff644 3
+test/test_corpus_workflow.py
+  s_900ee062c254b8::t_4c440a74203905 82-87,89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "89a4777176e0fc21478bba5c99684054611446bb",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
