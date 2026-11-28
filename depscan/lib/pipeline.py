@@ -3355,7 +3355,7 @@ def stage_analysis_vdr(ctx, scan):
             f"Project coverage for '{scan.project_type}': "
             f"{len(assessed)} of {len(root_results)} projects produced a BOM"
             + (
-                f"; not assessed: "
+                "; not assessed: "
                 + "; ".join(
                     f"{_root_display(r.root, ctx.src_dir)} ({r.failure_reason or 'no BOM'})"
                     for r in failed

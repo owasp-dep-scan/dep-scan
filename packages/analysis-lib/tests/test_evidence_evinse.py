@@ -13,7 +13,6 @@ records.
 import copy
 import json
 
-import pytest
 
 from analysis_lib.evidence import EvidenceLocation
 from analysis_lib.evidence.adapters import evinse
@@ -182,7 +181,6 @@ def test_the_same_evidence_scanned_from_another_directory_gives_the_same_records
     """A copied tree must give byte-identical records: the record ids are
     computed from paths relative to the scanned root, so moving the tree
     moves nothing in the store."""
-    import os
 
     report = copy.deepcopy(DOSAI_REPORT)
     bom = copy.deepcopy(BOM)
