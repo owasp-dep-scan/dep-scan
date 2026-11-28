@@ -846,6 +846,7 @@ def create_boms_per_root(
     project_type_list = options.get("project_type") or []
     project_type = project_type_list[0] if project_type_list else "project"
     per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]] = []
+    per_root_cleared = False
     all_bom_files: List[str] = []
     all_not_assessed: List[str] = []
     all_gate_missed: List[str] = []
@@ -878,7 +879,27 @@ def create_boms_per_root(
         # A stale document of an earlier run must not survive into this one:
         # the lifecycle path writes its own names, and a file left over from
         # a previous scan of the same directory would be read back as this
-        # run's output.
+        # run's output. The type's per-root names are cleared once before
+        # the first root runs, so a root that this tree no longer holds
+        # leaves no document the package loaders would read back.
+        if not per_root_cleared:
+            for stage in ("", "prebuild-", "build-", "postbuild-", "container-", "operations-"):
+                for stale in glob.glob(
+                    os.path.join(
+                        glob.escape(bom_dir),
+                        f"sbom-{stage}{project_type}-*.cdx.json",
+                    )
+                ):
+                    for document in (stale, f"{stale}.introspection.json"):
+                        try:
+                            os.remove(document)
+                        except FileNotFoundError:
+                            pass
+                        except OSError as e:
+                            LOG.debug(
+                                "Could not remove the stale document %s: %s", document, e
+                            )
+            per_root_cleared = True
         for stale in (
             bom_file,
             root_options["prebuild_bom_file"],
