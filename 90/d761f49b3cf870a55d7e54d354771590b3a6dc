@@ -1,0 +1,59 @@
+test/data/polyglot-monorepo/services/web/src/index.js
+  s_900ee062c254b8::t_40b1afaa48f67b 1-7
+packages/analysis-lib/tests/test_evidence_evinse.py
+  s_900ee062c254b8::t_39b3f9d151a060 239-292
+  s_900ee062c254b8::t_4018482bceceab 236
+  s_900ee062c254b8::t_a2c61915cf5554 133,139,152,159-160,162,164,170,172,176,215-216,218
+  s_900ee062c254b8::t_14e4ef1daa8c0a 1-132,134-138,140-151,153-158,161,163,165-169,171,173-175,177-214,217,219-235,237-238
+test/data/polyglot-monorepo/services/api/requirements.txt
+  s_900ee062c254b8::t_40b1afaa48f67b 1
+test/test_projects.py
+  s_900ee062c254b8::t_b896cd60f464cd 63-71,75,87-89,91
+  s_900ee062c254b8::t_dacf27aee87c13 1-62,72-74,76-86,90,92-113
+test/data/polyglot-monorepo/tools/migrator/setup.py
+  s_900ee062c254b8::t_40b1afaa48f67b 1-3
+test/data/polyglot-monorepo/libs/golib/main.go
+  s_900ee062c254b8::t_40b1afaa48f67b 1-7
+test/test_pipeline.py
+  s_900ee062c254b8::t_eeda28a64008d9 1422-1499
+test/data/polyglot-monorepo/services/web/package.json
+  s_900ee062c254b8::t_40b1afaa48f67b 1-9
+test/data/polyglot-monorepo/java-app/pom.xml
+  s_900ee062c254b8::t_40b1afaa48f67b 1-8
+test/test_bom_per_root.py
+  s_900ee062c254b8::t_a766e6e0c522ef 1-43,46-59,61-261
+  s_900ee062c254b8::t_3fa10729f37699 44-45,60
+depscan/lib/bom.py
+  s_900ee062c254b8::t_cd4e21000e6dd4 907-909,918,950
+  s_900ee062c254b8::t_29aaffead4ec23 910-917,940,943,953
+test/data/polyglot-monorepo/services/api/app/main.py
+  s_900ee062c254b8::t_40b1afaa48f67b 1-6
+test/data/polyglot-monorepo/libs/rustlib/crates/inner/Cargo.toml
+  s_900ee062c254b8::t_40b1afaa48f67b 1-4
+depscan/lib/projects.py
+  s_900ee062c254b8::t_b896cd60f464cd 95-102
+test/data/polyglot-monorepo/libs/rustlib/Cargo.toml
+  s_900ee062c254b8::t_40b1afaa48f67b 1-3
+test/test_cdxgen_cgo_env.py
+  s_900ee062c254b8::t_f2437ac5bba5b4 153-202
+test/data/polyglot-monorepo/libs/golib/go.mod
+  s_900ee062c254b8::t_40b1afaa48f67b 1-3
+test/data/polyglot-monorepo/services/web/package-lock.json
+  s_900ee062c254b8::t_abc0f3784317da 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "90d761f49b3cf870a55d7e54d354771590b3a6dc",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
