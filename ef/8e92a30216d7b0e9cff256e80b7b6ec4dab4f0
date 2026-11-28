@@ -1,0 +1,27 @@
+contrib/corpus/depscan-score.schema.json
+  s_900ee062c254b8::t_a7e06c66952f10 7-11,28-31,44-47,61-65,116-119,129-133,172-194,200-202,206-210,222-225,231-234,259-264,267-278,286-288,292-295,316-319,322-325,353-355,359-364
+contrib/corpus/depscan.corpus.json
+  s_900ee062c254b8::t_86101ef9b26e41 976-1006
+contrib/corpus/labels/polyglot-cdxgen.json
+  s_900ee062c254b8::t_86101ef9b26e41 1-3
+contrib/corpus/floors.json
+  s_900ee062c254b8::t_49dd1c358fd133 3,95-114
+contrib/corpus/score.py
+  s_900ee062c254b8::t_15415979b035f0 539-570,1104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef8e92a30216d7b0e9cff256e80b7b6ec4dab4f0",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
