@@ -357,15 +357,15 @@ def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch)
     assert not any(c.kind == "timeout" for c in healthy.caveats)
 
 
-def test_project_workers_reads_the_environment(monkeypatch, tmp_path_factory):
+def test_project_workers_reads_the_environment(monkeypatch, tmp_path_factory, spy):
     """DEPSCAN_PROJECT_WORKERS sets how many projects of a type run at
     once; a value that is not a number falls back to one with a warning,
-    never a crash."""
-    from depscan.lib.bom import create_boms_per_root
-
+    never a crash. Both values run every root and write every root's
+    document."""
     roots = _make_roots(tmp_path_factory.mktemp("workers-roots"))
     for raw in ("not-a-number", "2"):
         monkeypatch.setenv("DEPSCAN_PROJECT_WORKERS", raw)
+        spy()
         result = create_boms_per_root(
             str(tmp_path_factory.mktemp("workers-src")),
             roots,
