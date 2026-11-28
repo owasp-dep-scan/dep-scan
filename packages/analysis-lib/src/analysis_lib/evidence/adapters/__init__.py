@@ -504,21 +504,43 @@ class SourcePaths:
     :meth:`neutral` rewrites the same directories inside any report value,
     so a discriminator computed from it is the same whichever directory the
     report was produced in.
+
+    A tool run for one project of a larger tree (a per-project scan of a
+    monorepo) writes paths relative to that project, or absolute paths below
+    it. ``scan_root`` is then the scanned tree and ``anchor`` the project
+    directory the tool ran in: a relative path is read against ``anchor``,
+    and a path below any root is spelled from ``scan_root``, so every record
+    path stays relative to the scanned tree whichever project wrote it.
+    Without ``scan_root`` the roots spell paths from themselves, as a tool
+    run for the whole tree does.
     """
 
     def __init__(
         self,
         roots: Iterable[Any] = (),
         prefixes: Iterable[Tuple[Any, str]] = (),
+        scan_root: Optional[str] = None,
+        anchor: Optional[str] = None,
     ) -> None:
         seen = set()
         self._roots: List[str] = []
-        for root in roots:
+        scan = _normalize_dir(scan_root) if isinstance(scan_root, str) else ""
+        if not is_absolute_path(scan):
+            scan = ""
+        extra = [anchor, scan] if scan else []
+        for root in [*roots, *extra]:
             normalized = _normalize_dir(root) if isinstance(root, str) else ""
             if normalized and is_absolute_path(normalized) and normalized not in seen:
                 seen.add(normalized)
                 self._roots.append(normalized)
         self._roots.sort(key=len, reverse=True)
+        # The spelling of each root below the scanned tree: empty for the
+        # tree itself and for a root outside it.
+        self._bases: Dict[str, str] = {}
+        for root in self._roots:
+            self._bases[root] = (_under(root, scan) or "") if scan else ""
+        anchor_dir = _normalize_dir(anchor) if isinstance(anchor, str) and scan else ""
+        self._anchor_base = (_under(anchor_dir, scan) or "") if anchor_dir else ""
         self._prefixes: List[Tuple[str, str]] = []
         for directory, label in prefixes:
             normalized = _normalize_dir(directory) if isinstance(directory, str) else ""
@@ -540,7 +562,9 @@ class SourcePaths:
             return None
         text = _slashes(file.strip())
         if not is_absolute_path(text):
-            normalized = posixpath.normpath(text)
+            normalized = posixpath.normpath(
+                posixpath.join(self._anchor_base, text) if self._anchor_base else text
+            )
             if normalized == "." or normalized.startswith("../") or normalized == "..":
                 self._dropped.add(text)
                 return None
@@ -551,7 +575,7 @@ class SourcePaths:
         for root in self._roots:
             below = _under(text, root)
             if below is not None:
-                return below
+                return self._spelled(root, below)
         for directory, label in self._prefixes:
             below = _under(text, directory)
             if below is not None:
@@ -562,6 +586,11 @@ class SourcePaths:
         self._dropped.add(text)
         return None
 
+    def _spelled(self, root: str, below: str) -> str:
+        """``below`` (a path under ``root``) spelled from the scanned tree."""
+        base = self._bases.get(root, "")
+        return f"{base}/{below}" if base else below
+
     def neutral(self, value: Any) -> Any:
         """``value`` with every root and package directory spelled the same
         whichever directory the report was produced in: the roots become
@@ -570,7 +599,8 @@ class SourcePaths:
         if isinstance(value, str):
             text = _slashes(value)
             for root in self._roots:
-                text = _replace_dir(text, root, "<root>")
+                base = self._bases.get(root, "")
+                text = _replace_dir(text, root, f"<root>/{base}" if base else "<root>")
             for directory, label in self._prefixes:
                 text = _replace_dir(text, directory, label)
             return text
@@ -590,10 +620,10 @@ class SourcePaths:
             if (text.casefold() if _DRIVE_RE.match(root) else text) == (
                 root.casefold() if _DRIVE_RE.match(root) else root
             ):
-                return "."
+                return self._bases.get(root) or "."
             below = _under(text, root)
             if below is not None:
-                return below
+                return self._spelled(root, below)
         for directory, label in self._prefixes:
             below = _under(text, directory)
             if below is not None:
@@ -638,7 +668,7 @@ class SourcePaths:
         if isinstance(value, str):
             text = value
             for root in self._roots:
-                text = _strip_dir(text, root)
+                text = _strip_dir(text, root, self._bases.get(root, ""))
             return _HOME_RE.sub("~", text)
         if isinstance(value, list):
             return [self.redact(item) for item in value]
@@ -679,16 +709,19 @@ _HOME_RE = re.compile(
 )
 
 
-def _strip_dir(text: str, directory: str) -> str:
+def _strip_dir(text: str, directory: str, base: str = "") -> str:
     """``text`` with ``directory`` (forward slashes) taken out wherever it
     starts a path, in either slash spelling: ``<directory>/x`` reads ``x``
-    and the directory on its own reads ``.``."""
+    and the directory on its own reads ``.``. With ``base`` (the directory's
+    spelling below the scanned tree) they read ``<base>/x`` and ``<base>``."""
     flags = re.IGNORECASE if _DRIVE_RE.match(directory) else 0
     spellings = {directory, directory.replace("/", "\\")}
+    lead_text = base.replace("\\", "\\\\") + "/" if base else ""
+    alone_text = base.replace("\\", "\\\\") if base else "."
     for spelling in sorted(spellings, key=len, reverse=True):
         lead = r"(?<![A-Za-z0-9_.~/\\-])" + re.escape(spelling)
-        text = re.sub(lead + r"[/\\]+", "", text, flags=flags)
-        text = re.sub(lead + r"(?=$|[^A-Za-z0-9_.~/\\-])", ".", text, flags=flags)
+        text = re.sub(lead + r"[/\\]+", lead_text, text, flags=flags)
+        text = re.sub(lead + r"(?=$|[^A-Za-z0-9_.~/\\-])", alone_text, text, flags=flags)
     return text
 
 

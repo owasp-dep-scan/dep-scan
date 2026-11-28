@@ -402,6 +402,7 @@ def extract(
     source: str,
     producer_version: str = "",
     source_root=None,
+    scan_root=None,
     mode: Optional[str] = None,
 ) -> AdapterResult:
     """One cdx-audit JSON report as evidence records.
@@ -448,8 +449,8 @@ def extract(
     )
 
     audit_mode = as_str(document.get("auditMode")) or as_str(mode) or "predictive"
-    paths = SourcePaths([source_root])
-    probe = SourcePaths([source_root])
+    paths = SourcePaths([source_root], scan_root=scan_root, anchor=source_root)
+    probe = SourcePaths([source_root], scan_root=scan_root, anchor=source_root)
     skipped = SkipTally()
     run_caveats: List[EvidenceCaveat] = list(gate.caveats)
     result_level: List[EvidenceCaveat] = []

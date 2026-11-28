@@ -401,7 +401,9 @@ def _parse_report(report) -> Tuple[Optional[Any], Optional[str]]:
     return report, None
 
 
-def _source_paths(report: dict, source_root: Optional[str]) -> SourcePaths:
+def _source_paths(
+    report: dict, source_root: Optional[str], scan_root: Optional[str] = None
+) -> SourcePaths:
     """The path mapping of one golem report: the analysed directory golem
     names (``options.directory``, else ``runtime.workingDir``) and the
     caller's source root as roots, and every non-main module directory as a
@@ -421,7 +423,7 @@ def _source_paths(report: dict, source_root: Optional[str]) -> SourcePaths:
             continue
         label = f"{path}@{version}" if version else path
         prefixes.append((module.get("dir"), label))
-    return SourcePaths(roots, prefixes)
+    return SourcePaths(roots, prefixes, scan_root=scan_root, anchor=source_root)
 
 
 @guard_extract(PRODUCER_NAME)
@@ -433,6 +435,7 @@ def extract(
     bom_components: Optional[Iterable[dict]] = None,
     extra_components: Optional[Iterable[dict]] = None,
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
     evinse_index=None,
 ) -> AdapterResult:
     """One golem report as evidence records.
@@ -503,7 +506,7 @@ def extract(
 
     bom_index = build_bom_purl_index(bom_components, extra_components=extra_components)
     module_index = _build_module_path_index(as_list(report.get("modules")), bom_index)
-    paths = _source_paths(report, source_root)
+    paths = _source_paths(report, source_root, scan_root)
 
     cg = as_dict(report.get("callGraph"))
     cg_nodes = {
@@ -835,19 +838,20 @@ def extract(
             )
         )
 
-    # The purls a raw record carries come from the BOM's evinse evidence at
-    # the record's locations when that evidence exists: a record evinse did
-    # not attribute is counted in a caveat, never joined by name matching.
+    # A record the report names no purl for takes the purls the BOM's evinse
+    # evidence names at its location; a purl the report states is the
+    # producer's own and stays. A record neither names is counted in a
+    # caveat, never joined by name matching.
     if evinse_index is not None:
-        from analysis_lib.evidence.adapters.evinse import attribute_records
+        from analysis_lib.evidence.adapters.evinse import join_purls_for
 
-        records, unmatched = attribute_records(
+        records, unmatched = join_purls_for(
             records, evinse_index, kinds={"reached-flow", "entry-point", "callsite"}
         )
         if unmatched:
             skipped.add(
-                "records carry purls the BOM's evinse evidence does not confirm at their "
-                f"location ({unmatched} stayed unattributed)",
+                "records name no purl of their own and the BOM's evinse evidence names "
+                f"none at their location either ({unmatched} stayed unattributed)",
                 unmatched,
             )
 

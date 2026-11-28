@@ -1794,6 +1794,7 @@ class _FakeAdapter:
         bom_components=None,
         extra_components=None,
         source_root=None,
+        scan_root=None,
         evinse_index=None,
     ):
         from analysis_lib.evidence import EvidenceCaveat, EvidenceProducer

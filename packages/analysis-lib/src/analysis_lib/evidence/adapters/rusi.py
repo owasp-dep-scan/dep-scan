@@ -404,7 +404,9 @@ def _dedupe_caveats(caveats: List[EvidenceCaveat]) -> List[EvidenceCaveat]:
     return out
 
 
-def _source_paths(report: dict, source_root: Optional[str]) -> SourcePaths:
+def _source_paths(
+    report: dict, source_root: Optional[str], scan_root: Optional[str] = None
+) -> SourcePaths:
     """The path mapping of one rusi report: the analysed directory rusi
     names (``options.directory``, else ``runtime.working_directory``) and the
     caller's source root as roots, and the manifest directory of every
@@ -427,7 +429,7 @@ def _source_paths(report: dict, source_root: Optional[str]) -> SourcePaths:
         version = as_str(module.get("version"))
         if name:
             prefixes.append((directory, f"{name}-{version}" if version else name))
-    return SourcePaths(roots, prefixes)
+    return SourcePaths(roots, prefixes, scan_root=scan_root, anchor=source_root)
 
 
 #: The report sections the adapter reads, with the JSON type each must have
@@ -485,6 +487,7 @@ def extract(
     bom_components: Optional[Iterable[dict]] = None,
     extra_components: Optional[Iterable[dict]] = None,
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
     evinse_index=None,
 ) -> AdapterResult:
     """One rusi report as evidence records.
@@ -541,7 +544,7 @@ def extract(
 
     options = as_dict(report.get("options"))
     backend = as_str(options.get("backend")) or None
-    paths = _source_paths(report, source_root)
+    paths = _source_paths(report, source_root, scan_root)
 
     bom_index = build_bom_purl_index(bom_components, extra_components=extra_components)
 
@@ -812,19 +815,20 @@ def extract(
             )
         )
 
-    # The purls a raw record carries come from the BOM's evinse evidence at
-    # the record's locations when that evidence exists: a record evinse did
-    # not attribute is counted in a caveat, never joined by name matching.
+    # A record the report names no purl for takes the purls the BOM's evinse
+    # evidence names at its location; a purl the report states is the
+    # producer's own and stays. A record neither names is counted in a
+    # caveat, never joined by name matching.
     if evinse_index is not None:
-        from analysis_lib.evidence.adapters.evinse import attribute_records
+        from analysis_lib.evidence.adapters.evinse import join_purls_for
 
-        records, unmatched = attribute_records(
+        records, unmatched = join_purls_for(
             records, evinse_index, kinds={"reached-flow", "entry-point", "callsite"}
         )
         if unmatched:
             skipped.add(
-                "records carry purls the BOM's evinse evidence does not confirm at their "
-                f"location ({unmatched} stayed unattributed)",
+                "records name no purl of their own and the BOM's evinse evidence names "
+                f"none at their location either ({unmatched} stayed unattributed)",
                 unmatched,
             )
 

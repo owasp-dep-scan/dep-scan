@@ -18,20 +18,22 @@ from analysis_lib import get_all_bom_files
 from custom_json_diff.lib.utils import json_load
 
 
-def retrieve_bom_dependency_tree(bom_file, bom_dir):
+def retrieve_bom_dependency_tree(bom_file, bom_dir, bom_files=None):
     """
     Method to retrieve the dependency tree from CycloneDX SBOM files
 
     :param bom_file: BOM file
     :param bom_dir: BOM directory
+    :param bom_files: the BOM files of a per-project scan, read together
+        when neither a file nor a directory is given
     :return: Dependency tree as a list
     """
-    if not bom_file and not bom_dir:
+    if not bom_file and not bom_dir and not bom_files:
         return []
     dependencies = []
     if bom_dir:
         bom_files = get_all_bom_files(bom_dir)
-    else:
+    elif bom_file:
         bom_files = [bom_file]
     for file_path in bom_files:
         bom_data = json_load(file_path)
@@ -42,22 +44,24 @@ def retrieve_bom_dependency_tree(bom_file, bom_dir):
     return dependencies
 
 
-def retrieve_oci_properties(bom_file, bom_dir):
+def retrieve_oci_properties(bom_file, bom_dir, bom_files=None):
     """
     Retrieves OCI properties from from CycloneDX SBOM files
 
     :param bom_file: BOM file
     :param bom_dir: BOM directory
+    :param bom_files: the BOM files of a per-project scan, read together
+        when neither a file nor a directory is given
 
     :return: A dictionary containing the retrieved OCI properties.
     :rtype: dict
     """
     props = {}
-    if not bom_file and not bom_dir:
+    if not bom_file and not bom_dir and not bom_files:
         return props
     if bom_dir:
         bom_files = get_all_bom_files(bom_dir)
-    else:
+    elif bom_file:
         bom_files = [bom_file]
     for file_path in bom_files:
         bom_data = json_load(file_path)
@@ -295,7 +299,10 @@ def get_lifecycle_pkgs(file_path):
     )
 
 
-def get_all_lifecycle_pkgs(from_dir):
+def get_all_lifecycle_pkgs(from_dir, bom_files=None):
+    """The lifecycle and executable package maps of every BOM in
+    ``from_dir``, or of the given ``bom_files`` (the per-project BOMs of a
+    multi-project type) when no directory is named."""
     prebuild_purls = {}
     build_purls = {}
     postbuild_purls = {}
@@ -305,6 +312,7 @@ def get_all_lifecycle_pkgs(from_dir):
     purl_identities = {}
     if from_dir and os.path.exists(from_dir):
         bom_files = get_all_bom_files(from_dir)
+    if bom_files:
         for file_path in bom_files:
             pre, build, post, exe, uid, gid, identities = get_lifecycle_pkgs(file_path)
             prebuild_purls |= pre

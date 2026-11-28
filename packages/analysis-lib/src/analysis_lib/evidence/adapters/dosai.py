@@ -890,7 +890,11 @@ def _gate_versions(
 
 
 def _source_paths(
-    parsed: dict, dataflows: dict, methods: dict, source_root: Optional[str]
+    parsed: dict,
+    dataflows: dict,
+    methods: dict,
+    source_root: Optional[str],
+    scan_root: Optional[str] = None,
 ) -> SourcePaths:
     """The path mapping of one dosai report: the ``InputPath`` each
     ``Metadata`` block states, when it is absolute, and the caller's source
@@ -900,7 +904,7 @@ def _source_paths(
         meta = as_dict(holder.get("Metadata"))
         roots.append(meta.get("InputPath"))
         roots.append(meta.get("InputFullPath"))
-    return SourcePaths(roots)
+    return SourcePaths(roots, scan_root=scan_root, anchor=source_root)
 
 
 # ---------------------------------------------------------------------------
@@ -1446,6 +1450,7 @@ def extract(
     producer_version: str = "",
     bom_index: Optional[Dict[str, str]] = None,
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
     evinse_index=None,
 ) -> AdapterResult:
     """The evidence records of one dosai report.
@@ -1516,7 +1521,7 @@ def extract(
     )
     bom_index = bom_index or {}
     skipped = SkipTally()
-    paths = _source_paths(parsed, dataflows, methods, source_root)
+    paths = _source_paths(parsed, dataflows, methods, source_root, scan_root)
     transparency = _Transparency(dataflows, methods, bom_index, skipped)
     side_caveats: Dict[str, List[EvidenceCaveat]] = {
         "dataflows": list(gate_caveats)

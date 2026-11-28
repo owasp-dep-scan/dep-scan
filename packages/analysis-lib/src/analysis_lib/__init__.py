@@ -95,6 +95,10 @@ class VdrAnalysisKV:
     #: the caller grades no exploitability. An
     #: analysis_lib.findings.exploitability.ExploitabilityInputs.
     exploitability_inputs: Optional[Any] = None
+    #: The per-project BOM files of a multi-project type, read together for
+    #: the dependency tree and the lifecycle data when the scan names
+    #: neither one BOM file nor a BOM directory.
+    bom_files: Optional[List[str]] = None
 
 
 @dataclass

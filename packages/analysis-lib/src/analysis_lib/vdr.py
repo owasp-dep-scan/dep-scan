@@ -45,7 +45,7 @@ class VDRAnalyzer(XBOMAnalyzer):
             setgid_executable_purls,
             purl_identities,
         ) = {}, {}, {}, {}, {}, {}, {}
-        if options.bom_dir:
+        if options.bom_dir or (options.bom_files and not options.bom_file):
             (
                 prebuild_purls,
                 build_purls,
@@ -54,7 +54,7 @@ class VDRAnalyzer(XBOMAnalyzer):
                 setuid_executable_purls,
                 setgid_executable_purls,
                 purl_identities,
-            ) = get_all_lifecycle_pkgs(options.bom_dir)
+            ) = get_all_lifecycle_pkgs(options.bom_dir, bom_files=options.bom_files)
         elif options.bom_file:
             (
                 prebuild_purls,
@@ -106,10 +106,14 @@ class VDRAnalyzer(XBOMAnalyzer):
             predict_optionals(prebuild_purls, build_purls, postbuild_purls, optional_pkgs)
         # Retrieve any dependency tree from the SBOM
         # This logic could be improved to retrieve multiple matching dependency trees
-        bom_dependency_tree = retrieve_bom_dependency_tree(options.bom_file, options.bom_dir)
+        bom_dependency_tree = retrieve_bom_dependency_tree(
+            options.bom_file, options.bom_dir, bom_files=options.bom_files
+        )
         # OCI properties will give us information about the container layer
         # Can we do anything clever with this information?
-        oci_props = retrieve_oci_properties(options.bom_file, options.bom_dir)
+        oci_props = retrieve_oci_properties(
+            options.bom_file, options.bom_dir, bom_files=options.bom_files
+        )
         oci_product_types = oci_props.get("oci:image:componentTypes", "")
         counts = Counts()
         include_pkg_group_rows = set()

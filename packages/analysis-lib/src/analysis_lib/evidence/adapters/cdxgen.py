@@ -577,6 +577,7 @@ def extract(
     introspection=None,
     introspection_source: str = "",
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
 ) -> AdapterResult:
     """One cdxgen BOM, with its optional introspection report, as evidence
     records.
@@ -623,7 +624,7 @@ def extract(
         report_schema_version=seen_version or "unknown",
     )
 
-    paths = SourcePaths(roots=[source_root])
+    paths = SourcePaths(roots=[source_root], scan_root=scan_root, anchor=source_root)
     skipped = SkipTally()
     records: List = []
     _count_section_problems(bom, skipped)

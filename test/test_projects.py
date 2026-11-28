@@ -111,3 +111,100 @@ def test_marker_tables_cover_every_type_the_evidence_path_runs():
     # markers, or the per-project rule silently never applies to them.
     for ptype in ("js", "python", "java", "go", "rust", "php", "ruby", "dotnet", "swift"):
         assert PROJECT_TYPE_MARKERS[ptype], ptype
+
+
+def _write(path, text="{}"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def _rel(roots, base):
+    return [os.path.relpath(root, base).replace(os.sep, "/") for root in roots]
+
+
+def test_workspace_members_are_not_roots_of_their_own(tmp_path):
+    _write(tmp_path / "package.json", '{"workspaces": ["packages/*", "!packages/skip"]}')
+    _write(tmp_path / "package-lock.json")
+    _write(tmp_path / "packages" / "a" / "package.json")
+    _write(tmp_path / "packages" / "skip" / "package.json")
+    _write(tmp_path / "apps" / "web" / "package.json")
+    _write(tmp_path / "pnpm" / "package.json")
+    _write(tmp_path / "pnpm" / "pnpm-workspace.yaml", "packages:\n  - 'libs/**'\n# note\n")
+    _write(tmp_path / "pnpm" / "libs" / "deep" / "x" / "package.json")
+    assert _rel(roots_of("js", root=str(tmp_path)), tmp_path) == [
+        ".",
+        "apps/web",
+        "packages/skip",
+        "pnpm",
+    ]
+
+
+def test_maven_modules_and_gradle_subprojects_are_part_of_their_build(tmp_path):
+    _write(
+        tmp_path / "parent" / "pom.xml",
+        "<project><modules><module>core</module><module> web </module></modules></project>",
+    )
+    _write(tmp_path / "parent" / "core" / "pom.xml", "<project/>")
+    _write(tmp_path / "parent" / "web" / "pom.xml", "<project/>")
+    _write(tmp_path / "standalone" / "pom.xml", "<project/>")
+    _write(tmp_path / "gradle" / "settings.gradle", "")
+    _write(tmp_path / "gradle" / "app" / "build.gradle", "")
+    _write(tmp_path / "gradle" / "app" / "gradle.lockfile", "")
+    _write(tmp_path / "sbt" / "build.sbt", "")
+    _write(tmp_path / "sbt" / "sub" / "build.sbt", "")
+    assert _rel(roots_of("java", root=str(tmp_path)), tmp_path) == [
+        "gradle",
+        "parent",
+        "sbt",
+        "standalone",
+    ]
+
+
+def test_go_work_modules_and_uv_workspace_members(tmp_path):
+    _write(tmp_path / "go" / "go.work", "go 1.22\n\nuse (\n\t./api // the api\n\t./lib\n)\n")
+    _write(tmp_path / "go" / "api" / "go.mod", "module api\n")
+    _write(tmp_path / "go" / "lib" / "go.mod", "module lib\n")
+    _write(tmp_path / "go" / "tools" / "go.mod", "module tools\n")
+    _write(tmp_path / "single" / "go.work", "go 1.22\nuse ./mod\n")
+    _write(tmp_path / "single" / "mod" / "go.mod", "module mod\n")
+    assert _rel(roots_of("go", root=str(tmp_path)), tmp_path) == ["go", "go/tools", "single"]
+    _write(
+        tmp_path / "py" / "pyproject.toml",
+        '[project]\nname = "x"\n\n[tool.uv.workspace]\nmembers = ["pkgs/*"]\nexclude = ["pkgs/old"]\n',
+    )
+    _write(tmp_path / "py" / "pkgs" / "a" / "pyproject.toml", "")
+    _write(tmp_path / "py" / "pkgs" / "old" / "pyproject.toml", "")
+    assert _rel(roots_of("python", root=str(tmp_path / "py")), tmp_path / "py") == [
+        ".",
+        "pkgs/old",
+    ]
+
+
+def test_vendored_trees_hold_no_projects(tmp_path):
+    _write(tmp_path / "app" / "composer.json")
+    _write(tmp_path / "app" / "vendor" / "acme" / "lib" / "composer.json")
+    _write(tmp_path / "rb" / "Gemfile", "")
+    _write(tmp_path / "rb" / "vendor" / "bundle" / "gems" / "x" / "x.gemspec", "")
+    _write(tmp_path / "py" / "requirements.txt", "")
+    _write(tmp_path / "py" / ".venv" / "lib" / "pkg" / "setup.py", "")
+    assert _rel(roots_of("php", root=str(tmp_path)), tmp_path) == ["app"]
+    assert _rel(roots_of("ruby", root=str(tmp_path)), tmp_path) == ["rb"]
+    assert _rel(roots_of("python", root=str(tmp_path)), tmp_path) == ["py"]
+
+
+def test_colliding_tokens_are_made_unique(tmp_path):
+    for rel in ("a/b_c", "a_b/c", "root", "plain"):
+        _write(tmp_path / rel / "package.json")
+    _write(tmp_path / "package.json")
+    pairs = per_project_roots(str(tmp_path), "js", ExclusionSet())
+    names = {os.path.relpath(root, tmp_path).replace(os.sep, "/"): name for root, name in pairs}
+    assert names["."] == "root"
+    assert names["plain"] == "plain"
+    assert len(set(names.values())) == len(names)
+    for rel in ("a/b_c", "a_b/c"):
+        assert names[rel].startswith("a_b_c-") and len(names[rel]) == len("a_b_c-") + 8
+    assert names["root"].startswith("root-")
+    # The suffix comes from the relative path, so it is the same on every
+    # machine and on Windows.
+    again = dict(per_project_roots(str(tmp_path), "js", ExclusionSet()))
+    assert sorted(again.values()) == sorted(names.values())

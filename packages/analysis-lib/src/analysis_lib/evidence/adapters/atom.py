@@ -721,6 +721,7 @@ def extract(
     timeout_reasons: Optional[Iterable[str]] = None,
     scan_dir: Optional[str] = None,
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
 ) -> AdapterResult:
     """The records of one atom analysis: its reachables, usages and callsites
     slices and its OpenAPI documents.
@@ -757,7 +758,7 @@ def extract(
         version=producer_version or "unknown",
         report_schema_version=schema_version,
     )
-    paths = SourcePaths([source_root])
+    paths = SourcePaths([source_root], scan_root=scan_root, anchor=source_root)
     # The caveats every record carries: the run-level markers and the gate's,
     # known before any record is built.
     record_caveats = _parse_report_caveats(parse_reports or [])

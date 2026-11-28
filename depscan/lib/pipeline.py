@@ -1440,6 +1440,107 @@ def _root_display(root: str, src_dir: str) -> str:
     return rel.replace(os.sep, "/")
 
 
+#: The directory a per-project document's paths are spelled from when the
+#: scan does not know where the source was (a BOM-directory scan with no
+#: source directory named): a relative path keeps its project directory, and
+#: an absolute one keeps its outside-root form. It never reaches a record.
+_UNNAMED_SOURCE_ROOT = os.path.abspath(os.path.join(os.sep, "depscan-source"))
+
+
+def _tree_root(ctx) -> str:
+    """The scanned tree the per-project documents' paths are spelled from."""
+    return ctx.source_root or _UNNAMED_SOURCE_ROOT
+
+
+def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
+    """The projects a per-project scan recorded in ``scan_dir``, for a scan
+    that reads that directory back: each with its directory below the
+    scanned tree and the BOM it wrote there. Only this type's projects, or
+    every type's for a BOM-directory scan of all types."""
+    from depscan.lib.bom import ProjectRootResult
+    from depscan.lib.config import UNIVERSAL_SCAN_TYPE
+    from depscan.lib.scan_directory import read_projects
+
+    recorded = read_projects(scan_dir)
+    if scan.project_type in recorded:
+        recorded = {scan.project_type: recorded[scan.project_type]}
+    elif scan.project_type not in ("bom", UNIVERSAL_SCAN_TYPE):
+        return []
+    projects = []
+    for project_type, entries in sorted(recorded.items()):
+        for entry in entries:
+            rel = entry["path"]
+            root = _tree_root(ctx) if rel == "." else os.path.join(_tree_root(ctx), *rel.split("/"))
+            bom_files = [
+                os.path.join(scan_dir, *name.split("/"))
+                for name in entry.get("boms") or []
+                if isinstance(name, str)
+            ]
+            projects.append(
+                ProjectRootResult(
+                    root=root,
+                    safe_name=entry["name"],
+                    label=rel if rel != "." else "the scan root",
+                    project_type=project_type,
+                    success=bool(entry.get("assessed", True)) and bool(bom_files),
+                    bom_files=bom_files,
+                    not_assessed=[r for r in entry.get("notAssessed") or [] if isinstance(r, str)],
+                )
+            )
+    return projects
+
+
+def _record_projects(ctx, scan) -> None:
+    """Write this type's projects to the scan directory's projects file."""
+    from depscan.lib.scan_directory import write_projects
+
+    entries = []
+    for root_result in scan.root_results:
+        rel = os.path.relpath(os.path.abspath(root_result.root), os.path.abspath(ctx.src_dir))
+        entries.append(
+            {
+                "name": root_result.safe_name,
+                "path": rel.replace(os.sep, "/"),
+                "assessed": bool(root_result.success),
+                "boms": [
+                    os.path.relpath(path, ctx.reports_dir).replace(os.sep, "/")
+                    for path in root_result.bom_files
+                ],
+                "packages": root_result.package_count,
+                "notAssessed": list(root_result.not_assessed),
+            }
+        )
+    try:
+        write_projects(ctx.reports_dir, scan.project_type, entries)
+    except OSError as e:
+        LOG.warning("Could not record the %s projects: %s", scan.project_type, e)
+
+
+def _project_root_for(scan, path: str) -> Optional[str]:
+    """The project directory a per-project document belongs to, or None.
+
+    A per-project run names each root's BOM, slices files and OpenAPI
+    document after the root (``sbom-<type>-<name>.cdx.json``,
+    ``<type>-<name>-usages.slices.json``); the names are unique within the
+    type, and the longest one that prefixes the file name wins, so a root
+    named ``lib`` never claims the files of ``lib-1234abcd``. A document of
+    a scan that did not run per project gives None.
+    """
+    root_results = getattr(scan, "root_results", None) or []
+    if not root_results or not path:
+        return None
+    real = os.path.realpath(path)
+    for root_result in root_results:
+        if any(os.path.realpath(document) == real for document in root_result.bom_files):
+            return root_result.root
+    name = os.path.basename(path)
+    for root_result in sorted(root_results, key=lambda r: len(r.safe_name), reverse=True):
+        stem = f"{root_result.project_type or scan.project_type}-{root_result.safe_name}"
+        if name.startswith(f"{stem}-") or name.startswith(f"sbom-{stem}."):
+            return root_result.root
+    return None
+
+
 def _per_project_roots(ctx, scan) -> List[Tuple[str, str]]:
     """The (root, safe name) pairs this type runs per project, when the
     per-project rule applies.
@@ -1471,43 +1572,52 @@ def _per_project_roots(ctx, scan) -> List[Tuple[str, str]]:
         len(roots),
         ctx.src_dir,
     )
+    if getattr(args, "vuln_analyzer", None) == "LifecycleAnalyzer":
+        LOG.info(
+            "The %s projects run once each, so the scan writes no pre-build or "
+            "post-build documents for them.",
+            scan.project_type,
+        )
     return roots
 
 
 def _mark_root_usage_gaps(ctx, scan) -> None:
-    """Name every package a per-project root's BOM carries when that root's
-    analysis did not fully run.
+    """Name the packages of a per-project root whose analysis did not fully
+    run.
 
-    A root whose BOM was written but whose evidence did not complete (an
-    atom run a timeout stopped, a language tool that was not assessed) owes
-    the packages its BOM names the reason, so their findings never claim an
-    assessment the root could not back. A root whose BOM was not written
-    names no package; its reason is carried by the scan and the console
-    instead.
+    A root whose BOM was written but whose evidence did not complete (a
+    dependency tree that did not resolve, an atom run a timeout stopped)
+    owes the packages only it names the reason, so their findings never
+    claim an assessment the root could not back. A package another root
+    assessed without a gap keeps that root's assessment. A root whose BOM
+    was not written names no package; the scan and the console carry its
+    reason instead.
     """
-    for root_result in getattr(scan, "root_results", None) or []:
-        gaps = list(getattr(root_result, "not_assessed", None) or [])
-        if not gaps or not getattr(root_result, "success", False):
-            continue
-        project_type = scan.project_type
-        safe = root_result.safe_name
-        # A lifecycle run's documents are the per-stage ones; the build
-        # document is the one the analysis reads the root's packages from.
-        candidates = (
-            os.path.join(ctx.reports_dir, f"sbom-{project_type}-{safe}.cdx.json"),
-            os.path.join(ctx.reports_dir, f"sbom-build-{project_type}-{safe}.cdx.json"),
-        )
-        bom_file = next((path for path in candidates if os.path.isfile(path)), None)
-        if bom_file is None:
-            continue
-        from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.findings.vdr_convert import comparable_purl
 
-        root_pkgs, _ = get_pkg_list(bom_file)
-        detail = gaps[0]
-        for pkg in root_pkgs:
-            purl = pkg.get("purl")
-            if isinstance(purl, str) and purl:
-                ctx.usage_not_assessed.setdefault(comparable_purl(purl), detail)
+    def purls_of(root_result) -> Set[str]:
+        purls: Set[str] = set()
+        for bom_file in root_result.bom_files:
+            root_pkgs, _ = get_pkg_list(bom_file)
+            for pkg in root_pkgs:
+                purl = pkg.get("purl")
+                if isinstance(purl, str) and purl:
+                    purls.add(comparable_purl(purl))
+        return purls
+
+    root_results = [r for r in getattr(scan, "root_results", None) or [] if r.success]
+    clean: Set[str] = set()
+    gapped: List[Tuple[Any, Set[str]]] = []
+    for root_result in root_results:
+        purls = purls_of(root_result)
+        if root_result.not_assessed:
+            gapped.append((root_result, purls))
+        else:
+            clean |= purls
+    for root_result, purls in gapped:
+        detail = root_result.not_assessed[0]
+        for purl in sorted(purls - clean):
+            ctx.usage_not_assessed.setdefault(purl, detail)
 
 
 def _produce_boms(ctx, scan):
@@ -1559,12 +1669,17 @@ def _produce_boms(ctx, scan):
         creation_status = True
         # No tool runs for a BOM directory: every adapter looks for its known
         # raw report names in the directory before giving up as not assessed.
+        # The projects a per-project scan recorded there spell their
+        # documents' paths from the scanned tree, as that scan did.
+        scan.root_results = _projects_from_scan_dir(ctx, scan, scan.bom_dir or ctx.reports_dir)
         scan.adapter_results = discover_reachability_reports(
             scan.bom_dir or ctx.reports_dir,
             [scan.project_type],
             {**ctx.depscan_options, "doctor_report": ctx.doctor_report},
             bom_files=get_all_bom_files(scan.bom_dir) if scan.bom_dir else [],
             source_root=ctx.source_root,
+            projects=scan.root_results,
+            scan_root=_tree_root(ctx),
         )
     else:
         # A type with several projects below the scan root runs cdxgen once
@@ -1600,6 +1715,7 @@ def _produce_boms(ctx, scan):
                 ctx.src_dir, roots, ctx.reports_dir, per_root_options
             )
             scan.root_results = list(bom_result.root_results)
+            _record_projects(ctx, scan)
             _mark_root_usage_gaps(ctx, scan)
         else:
             # Create a bom for each project type. The generator reports back the
@@ -1720,15 +1836,25 @@ def _load_packages(ctx, scan):
         # A per-project run wrote one BOM per project root and nominates
         # none: the scan loads every root's packages, in root order, with a
         # component the roots share kept once (the first root that lists it).
-        seen = set()
+        # A package two projects declare is loaded once; it is required
+        # when any project requires it, so a dev-only use in one project
+        # never hides a runtime use in another.
+        seen: Dict[str, Dict] = {}
         for bom_file in scan.bom_files:
             root_pkgs, _ = get_pkg_list(bom_file)
             for pkg in root_pkgs:
                 key = _component_key(pkg)
                 if key and key in seen:
+                    kept = seen[key]
+                    if kept.get("scope") in ("optional", "excluded") and pkg.get("scope") in (
+                        None,
+                        "",
+                        "required",
+                    ):
+                        kept["scope"] = pkg.get("scope") or "required"
                     continue
                 if key:
-                    seen.add(key)
+                    seen[key] = pkg
                 scan.pkg_list.append(pkg)
         LOG.debug(
             "Collected %d packages from %d project BOMs", len(scan.pkg_list), len(scan.bom_files)
@@ -2085,7 +2211,7 @@ def _warn_audit_unavailable(ctx, reason: str) -> None:
         LOG.warning("The supply-chain audit cannot run: %s.", reason)
 
 
-def _run_audit(cmd, args, run_report_file, *, name, version, ctx):
+def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=None):
     """Run one cdx-audit and read its report through the adapter; the
     adapter result. Raises CdxAuditError for a run that failed."""
     from analysis_lib.evidence.adapters import STATUS_COMPLETED
@@ -2101,7 +2227,8 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx):
         result.report,
         source=os.path.basename(run_report_file),
         producer_version=version,
-        source_root=ctx.source_root or ctx.src_dir,
+        source_root=project_root or ctx.source_root or ctx.src_dir,
+        scan_root=_tree_root(ctx) if project_root else None,
         mode=name,
     )
     if adapter_result.status != STATUS_COMPLETED:
@@ -2254,7 +2381,13 @@ def stage_analysis_risk(ctx, scan) -> bool:
         )
         try:
             adapter_result, _result = _run_audit(
-                cmd, run_args, report_file, name="direct", version=version, ctx=ctx
+                cmd,
+                run_args,
+                report_file,
+                name="direct",
+                version=version,
+                ctx=ctx,
+                project_root=_project_root_for(scan, bom.path),
             )
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
@@ -2410,7 +2543,6 @@ def _attribute_atom_result(ctx, scan, result):
         attribute_atom_usages_evinse,
         declared_modules,
         load_documents,
-        root_token_from_bom_name,
         version_aliases,
     )
 
@@ -2421,7 +2553,12 @@ def _attribute_atom_result(ctx, scan, result):
         return result
     documents = load_documents(getattr(scan, "bom_files", None))
     aliases = version_aliases(documents)
-    indexes = {}
+    # The evinse evidence of the scan's BOMs, one index per project root of
+    # a per-project scan (keyed by the root directory) and one for every
+    # other scan (keyed by the empty string), spelled the way the records
+    # are: from the scanned tree.
+    indexes: Dict[str, Any] = {}
+    combined = None
     for bom_file in getattr(scan, "bom_files", None) or []:
         try:
             with open(bom_file, encoding="utf-8") as fp:
@@ -2430,19 +2567,33 @@ def _attribute_atom_result(ctx, scan, result):
             continue
         if not isinstance(document, dict):
             continue
-        index = build_evinse_index(document, source_root=ctx.source_root)
-        if index is not None:
-            indexes[root_token_from_bom_name(bom_file)] = index
-    if len(indexes) == 1:
-        # One BOM document: its evidence answers for every record, whatever
-        # naming the record's source spells.
-        indexes.setdefault("", next(iter(indexes.values())))
+        project_root = _project_root_for(scan, bom_file)
+        index = build_evinse_index(
+            document,
+            source_root=project_root or ctx.source_root,
+            scan_root=_tree_root(ctx) if project_root else None,
+        )
+        if index is None:
+            continue
+        if project_root:
+            indexes[project_root] = index
+        elif combined is None:
+            combined = index
+        else:
+            for key, purls in index.by_file_line.items():
+                known = combined.by_file_line.get(key, ())
+                combined.by_file_line[key] = tuple(dict.fromkeys((*known, *purls)))
+    if combined is not None:
+        indexes[""] = combined
     if indexes:
-        # A record's source names the project's slices file; its root token
-        # picks that project's index, and a type-named source falls back to
-        # the empty token of a single-root scan.
+        # A record's source names the slices file it came from, and the
+        # file's name names its project, whose index answers for it.
         records = [*cdxgen.records, *result.records]
-        attributed, unmatched = attribute_atom_usages_evinse(records, indexes, aliases)
+        attributed, unmatched = attribute_atom_usages_evinse(
+            records,
+            lambda record: indexes.get(_project_root_for(scan, record.source) or ""),
+            aliases,
+        )
         if unmatched:
             from analysis_lib.evidence import EvidenceCaveat
 
@@ -2540,34 +2691,27 @@ def _atom_adapter_result(ctx, scan, options):
     fresh = tuple(sorted(path for path in roles if path not in read_before))
     if fresh:
         # The files a per-project scan holds are named after their project
-        # root, so each root's files form one group and carry that root's
-        # run markers (an atom run a timeout stopped) as caveats: one slow
-        # project's timeout never marks another project's records. A
-        # single-root scan keeps the type-wide grouping and markers.
+        # root, so each root's files form one group, read with that root as
+        # the directory atom's relative file names start from, and carry
+        # that root's run markers (an atom run a timeout stopped) as
+        # caveats: one slow project's timeout never marks another project's
+        # records. Any other scan keeps the type-wide group and markers.
         from depscan.lib.bom import ATOM_TIMEOUT_REASON
 
         root_timeouts: Dict[str, List[str]] = {}
         for root_result in getattr(scan, "root_results", None) or []:
             if any(ATOM_TIMEOUT_REASON in reason for reason in root_result.not_assessed):
-                root_timeouts[root_result.safe_name] = [ATOM_TIMEOUT_REASON]
-        # The type-wide markers are the ones no root names: a per-project
-        # scan keeps every root's reason on its own group.
+                root_timeouts[root_result.root] = [ATOM_TIMEOUT_REASON]
         type_timeouts = [
             reason
             for reason in scan.not_assessed
             if reason and not reason.startswith("project ")
         ]
-
-        def group_of(path: str) -> str:
-            from analysis_lib.reachability import root_token_from_source
-
-            token = root_token_from_source(os.path.basename(path))
-            return token if token in root_timeouts else ""
-
         groups_by_root: Dict[str, List[str]] = {}
         for path in fresh:
-            groups_by_root.setdefault(group_of(path), []).append(path)
-        for token, group_paths in sorted(groups_by_root.items()):
+            groups_by_root.setdefault(_project_root_for(scan, path) or "", []).append(path)
+        for project_root, group_paths in sorted(groups_by_root.items()):
+
             def of_role(role, paths=group_paths):
                 return [path for path in paths if roles[path] == role]
 
@@ -2577,9 +2721,14 @@ def _atom_adapter_result(ctx, scan, options):
                 usages_files=of_role("usages"),
                 callsites_files=of_role("callsites"),
                 openapi_files=of_role("openapi"),
-                timeout_reasons=(root_timeouts.get(token) or type_timeouts),
+                timeout_reasons=(
+                    root_timeouts.get(project_root, [])
+                    if project_root
+                    else type_timeouts
+                ),
                 scan_dir=options.bom_dir,
-                source_root=ctx.source_root,
+                source_root=project_root or ctx.source_root,
+                scan_root=_tree_root(ctx) if project_root else None,
             )
     groups = [result for group, result in ctx.atom_results.items() if roles.keys() & set(group)]
     if not groups:
@@ -2794,12 +2943,16 @@ def _cdxgen_adapter_result(ctx, scan):
         introspection_source = (
             _record_source(introspection_file, base) if introspection is not None else ""
         )
+        # A per-project BOM spells its paths from its project directory;
+        # the records spell them from the scanned tree.
+        project_root = _project_root_for(scan, bom_file)
         read = cdxgen_adapter.extract(
             document,
             source=source,
             introspection=introspection,
             introspection_source=introspection_source,
-            source_root=ctx.source_root,
+            source_root=project_root or ctx.source_root,
+            scan_root=_tree_root(ctx) if project_root else None,
         )
         scan.cdxgen_reads[str(bom_file)] = read
         reads.append((source, read))
@@ -3121,6 +3274,7 @@ def stage_matching(ctx, scan):
         no_vuln_table=args.no_vuln_table,
         bom_file=scan.bom_file,
         bom_dir=scan.bom_dir,
+        bom_files=list(scan.bom_files) if getattr(scan, "project_roots", None) else None,
         pkg_list=scan.pkg_list,
         direct_purls=scan.direct_purls,
         reached_purls=scan.reached_purls,
@@ -3335,7 +3489,11 @@ def _vdr_file_path(ctx, scan):
             base[: -len(".cdx.json")] if base.endswith(".cdx.json") else os.path.splitext(base)[0]
         )
         return os.path.join(ctx.reports_dir, f"{stem}.vdr.json")
-    if scan.bom_dir or getattr(scan, "project_roots", None):
+    if getattr(scan, "project_roots", None):
+        # The VDR a single-project scan of the type would write: one per
+        # type, so two multi-project types never share a file.
+        return os.path.join(ctx.reports_dir, f"sbom-{scan.project_type}.vdr.json")
+    if scan.bom_dir:
         return os.path.join(ctx.reports_dir, DEPSCAN_DEFAULT_VDR_FILE)
     return None
 

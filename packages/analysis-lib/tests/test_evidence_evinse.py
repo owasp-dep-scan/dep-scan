@@ -65,7 +65,7 @@ def test_index_keys_use_site_evidence_and_skips_declarations():
     assert index.by_file_line[("lib/server.js", 12)] == ("pkg:npm/express@4.19.2",)
     # The declaration occurrence (the manifest that names the component,
     # with no line) is not a use and never joins a record.
-    assert not index.covers_file("Cargo.lock")
+    assert all(file != "Cargo.lock" for file, _line in index.by_file_line)
 
 
 def test_a_bom_without_usable_evidence_gives_no_index():
@@ -152,31 +152,6 @@ def test_dosai_records_without_an_index_keep_their_report_behaviour():
     assert not any(c.kind == "evinse-unmatched" for c in result.caveats)
 
 
-def test_unattributed_records_move_the_producer_purls_to_attributes():
-    # A record whose producer stated a purl the evidence does not confirm
-    # keeps the statement as a reported purl and carries no subject purl.
-    index = evinse.EvinseIndex()
-    from analysis_lib.evidence import Evidence, EvidenceProducer, EvidenceSubject
-
-    subject = EvidenceSubject(purls=["pkg:cargo/unchecked@1.0.0"])
-    real = Evidence(
-        schema_version="1",
-        id="r1",
-        source="rust-usages.slices.json",
-        producer=EvidenceProducer(name="rusi", version="4.4.0", report_schema_version="0.1"),
-        kind="reached-flow",
-        polarity="positive",
-        subject=subject,
-        locations=[EvidenceLocation(file="src/never_seen.rs", line=3)],
-        caveats=[],
-    )
-    records, unmatched = evinse.attribute_records([real], index, kinds={"reached-flow"})
-    assert unmatched == 1
-    assert not records[0].subject.purls
-    assert records[0].attributes["reportedPurls"] == ["pkg:cargo/unchecked@1.0.0"]
-    assert records[0].caveats[-1].kind == "evinse-unmatched"
-
-
 def test_the_same_evidence_scanned_from_another_directory_gives_the_same_records(tmp_path):
     """A copied tree must give byte-identical records: the record ids are
     computed from paths relative to the scanned root, so moving the tree
@@ -258,60 +233,117 @@ def _rusi_result(index, tmp_path):
     )
 
 
-def test_rusi_records_confirm_their_purls_through_the_evidence(tmp_path):
-    """The BOM's evinse evidence carries an occurrence at the flow's
-    position: the record's subject purl is the evidence's, and the record
-    carries no unconfirmed-purl caveat."""
-    index = evinse.EvinseIndex(
-        by_file_line={("src/main.rs", 7): ("pkg:cargo/reachable-app@0.1.0",)},
-        by_file={"src/main.rs": ("pkg:cargo/reachable-app@0.1.0",)},
-    )
-    result = _rusi_result(index, tmp_path)
+def test_rusi_keeps_the_purls_it_reports_itself(tmp_path):
+    """A purl rusi states for a record is the producer's own statement: an
+    evinse index that covers nothing at the record's location neither drops
+    nor moves it, and nothing is counted as unattributed."""
+    result = _rusi_result(evinse.EvinseIndex(), tmp_path)
     assert result.status == "completed"
     flows = [r for r in result.records if r.kind == "reached-flow"]
     assert flows
     assert all("pkg:cargo/reachable-app@0.1.0" in r.subject.purls for r in flows)
-    assert not any(c.kind == "evinse-unmatched" for c in result.caveats)
+    assert all(not (r.attributes or {}).get("reportedPurls") for r in flows)
 
 
-def test_rusi_records_the_evidence_does_not_confirm_are_counted(tmp_path):
-    """An empty index: every record with locations stays unattributed, the
-    producer's own purls move to the reported attribute, and the loss is
-    counted once on the result."""
-    index = evinse.EvinseIndex()
-    result = _rusi_result(index, tmp_path)
-    flows = [r for r in result.records if r.kind == "reached-flow"]
-    assert flows
-    for record in flows:
-        assert not record.subject.purls
-        assert record.attributes["reportedPurls"] == ["pkg:cargo/reachable-app@0.1.0"]
-        assert record.caveats[-1].kind == "evinse-unmatched"
-    detail = " ".join(c.detail for c in result.caveats)
-    assert "stayed unattributed" in detail
+def test_records_without_purls_take_the_evidence_purls_or_are_counted():
+    from analysis_lib.evidence import Evidence, EvidenceProducer, EvidenceSubject
 
+    def record(file, line, purls=()):
+        return Evidence(
+            schema_version="1",
+            id=f"r-{file}-{line}",
+            source="rust-usages.slices.json",
+            producer=EvidenceProducer(name="rusi", version="4.4.0", report_schema_version="0.1"),
+            kind="reached-flow",
+            polarity="positive",
+            subject=EvidenceSubject(purls=list(purls)),
+            locations=[EvidenceLocation(file=file, line=line)],
+            caveats=[],
+        )
 
-def test_a_replaced_record_serializes_like_every_store_line():
-    """A record the evinse join rewrote carries its caveats in the shape the
-    store writer serializes: the store's canonical form of the rewritten
-    record must not raise on the caveat objects."""
-    from analysis_lib.evidence import Evidence, EvidenceLocation, EvidenceProducer, EvidenceSubject
-    from analysis_lib.evidence.store import canonical_record
-
-    subject = EvidenceSubject(purls=["pkg:cargo/a@1.0.0"])
-    record = Evidence(
-        schema_version="1",
-        id="r1",
-        source="rust-usages.slices.json",
-        producer=EvidenceProducer(name="rusi", version="1", report_schema_version="1"),
-        kind="reached-flow",
-        polarity="positive",
-        subject=subject,
-        locations=[EvidenceLocation(file="f.rs", line=3)],
-        caveats=[],
-    )
-    records, unmatched = evinse.attribute_records(
-        [record], evinse.EvinseIndex(), kinds={"reached-flow"}
+    index = evinse.build_evinse_index(copy.deepcopy(BOM))
+    stated = record("src/other.rs", 1, purls=["pkg:cargo/own@1.0.0"])
+    covered = record("src/main.rs", 7)
+    uncovered = record("src/never_seen.rs", 3)
+    records, unmatched = evinse.join_purls_for(
+        [stated, covered, uncovered], index, kinds={"reached-flow"}
     )
     assert unmatched == 1
-    assert isinstance(records[0].caveats, list)
-    assert canonical_record(records[0])
+    assert records[0] is stated
+    assert list(records[1].subject.purls) == ["pkg:cargo/sha2@0.10.9"]
+    assert records[1].caveats[-1].kind == "attributed"
+    assert not records[2].subject.purls
+    # The rewritten record keeps the caveat list the store writer reads.
+    from analysis_lib.evidence.store import canonical_record
+
+    assert isinstance(records[1].caveats, list) and canonical_record(records[1])
+
+
+PER_PROJECT_BOM = {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.7",
+    "components": [
+        {
+            "type": "library",
+            "name": "lodash",
+            "purl": "pkg:npm/lodash@4.17.21",
+            "evidence": {"occurrences": [{"location": "src/index.js", "line": 3}]},
+        }
+    ],
+}
+
+
+def test_per_project_evidence_is_spelled_from_the_scanned_tree(tmp_path):
+    """Two projects of one tree both hold ``src/index.js``: each project's
+    BOM spells its occurrence from its own directory, and the index of each
+    spells it from the scanned tree, so the two never meet."""
+    web = tmp_path / "services" / "web"
+    api = tmp_path / "services" / "api"
+    web_index = evinse.build_evinse_index(
+        copy.deepcopy(PER_PROJECT_BOM), source_root=str(web), scan_root=str(tmp_path)
+    )
+    api_bom = copy.deepcopy(PER_PROJECT_BOM)
+    api_bom["components"][0]["purl"] = "pkg:npm/lodash@4.17.4"
+    api_index = evinse.build_evinse_index(api_bom, source_root=str(api), scan_root=str(tmp_path))
+    assert list(web_index.by_file_line) == [("services/web/src/index.js", 3)]
+    assert list(api_index.by_file_line) == [("services/api/src/index.js", 3)]
+
+
+def test_atom_usages_join_through_their_own_projects_evidence(tmp_path):
+    from analysis_lib.evidence import Evidence, EvidenceProducer, EvidenceSubject
+    from analysis_lib.evidence import EvidencePathNode
+    from analysis_lib.reachability import attribute_atom_usages_evinse
+
+    indexes = {}
+    for name, version in (("web", "4.17.21"), ("api", "4.17.4")):
+        bom = copy.deepcopy(PER_PROJECT_BOM)
+        bom["components"][0]["purl"] = f"pkg:npm/lodash@{version}"
+        indexes[f"js-{name}-usages.slices.json"] = evinse.build_evinse_index(
+            bom, source_root=str(tmp_path / name), scan_root=str(tmp_path)
+        )
+
+    def usage(name, file):
+        return Evidence(
+            schema_version="1",
+            id=f"u-{name}",
+            source=f"js-{name}-usages.slices.json",
+            producer=EvidenceProducer(name="atom", version="4.0.3", report_schema_version="4"),
+            kind="usage",
+            polarity="positive",
+            subject=EvidenceSubject(purls=[]),
+            locations=[EvidenceLocation(file=file, line=3)],
+            path=[EvidencePathNode(file=file, line=3, symbol="merge")],
+            caveats=[],
+        )
+
+    records = [usage("web", "web/src/index.js"), usage("api", "api/src/index.js")]
+    # A record whose project has no index is counted too.
+    records.append(usage("gone", "gone/src/index.js"))
+    attributed, unmatched = attribute_atom_usages_evinse(
+        records, lambda record: indexes.get(record.source)
+    )
+    assert unmatched == 1
+    assert [list(r.subject.purls) for r in attributed] == [
+        ["pkg:npm/lodash@4.17.21"],
+        ["pkg:npm/lodash@4.17.4"],
+    ]

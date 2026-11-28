@@ -465,6 +465,7 @@ def extract(
     bom_components: Optional[Iterable[dict]] = None,
     extra_components: Optional[Iterable[dict]] = None,
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
     evinse_index=None,
 ) -> AdapterResult:
     """One kosi report as evidence records.
@@ -520,7 +521,9 @@ def extract(
 
     bom_index = build_bom_purl_index(bom_components, extra_components=extra_components)
     runtime = as_dict(report.get("runtime"))
-    paths = SourcePaths([runtime.get("workingDirectory"), source_root])
+    paths = SourcePaths(
+        [runtime.get("workingDirectory"), source_root], scan_root=scan_root, anchor=source_root
+    )
 
     df = as_dict(report.get("dataFlow"))
     cg = as_dict(report.get("callGraph"))
@@ -795,19 +798,20 @@ def extract(
             )
         )
 
-    # The purls a raw record carries come from the BOM's evinse evidence at
-    # the record's locations when that evidence exists: a record evinse did
-    # not attribute is counted in a caveat, never joined by name matching.
+    # A record the report names no purl for takes the purls the BOM's evinse
+    # evidence names at its location; a purl the report states is the
+    # producer's own and stays. A record neither names is counted in a
+    # caveat, never joined by name matching.
     if evinse_index is not None:
-        from analysis_lib.evidence.adapters.evinse import attribute_records
+        from analysis_lib.evidence.adapters.evinse import join_purls_for
 
-        records, unmatched = attribute_records(
+        records, unmatched = join_purls_for(
             records, evinse_index, kinds={"reached-flow", "entry-point", "callsite"}
         )
         if unmatched:
             skipped.add(
-                "records carry purls the BOM's evinse evidence does not confirm at their "
-                f"location ({unmatched} stayed unattributed)",
+                "records name no purl of their own and the BOM's evinse evidence names "
+                f"none at their location either ({unmatched} stayed unattributed)",
                 unmatched,
             )
 
