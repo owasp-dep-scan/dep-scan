@@ -1325,7 +1325,11 @@ def _prepare_lifecycle_paths(ctx, scan):
     scan.lifecycle_mode = False
     scan.prebuild_bom_file = scan.build_bom_file = scan.postbuild_bom_file = None
     scan.container_bom_file = scan.operations_bom_file = None
-    # Are we performing a lifecycle analysis
+    # Are we performing a lifecycle analysis. A per-project type keeps its
+    # own shape: its per-root runs are the analysis input.
+    if getattr(scan, "project_roots", None):
+        scan.vuln_analyzer = args.vuln_analyzer
+        return
     if not args.search_purl and (
         scan.vuln_analyzer == "LifecycleAnalyzer"
         or (scan.vuln_analyzer == "auto" and ctx.bom_dir_mode)
@@ -1568,23 +1572,33 @@ def _produce_boms(ctx, scan):
         # carries the evidence for exactly that root's components. A type
         # with a single project (or one the per-project rule does not
         # apply to) keeps the single invocation from the scan root.
-        roots = _per_project_roots(ctx, scan)
+        roots = getattr(scan, "project_roots", None) or []
         if roots:
-            scan.project_roots = roots
-            bom_result = create_boms_per_root(ctx.src_dir, roots, ctx.reports_dir, {
+            # The per-project run is the invocation matrix's shape: one
+            # research-profile cdxgen run per root, no per-root lifecycle
+            # stages. The per-root documents are the type's analysis input;
+            # the lifecycle BOMs a single-project scan writes would
+            # aggregate the whole tree again and the evidence work the
+            # per-project split does would be lost.
+            per_root_options = {
                 **ctx.depscan_options,
                 "project_type": [scan.project_type],
                 "bom_file": scan.target_bom_file,
-                "prebuild_bom_file": scan.prebuild_bom_file,
-                "build_bom_file": scan.build_bom_file,
-                "postbuild_bom_file": scan.postbuild_bom_file,
-                "container_bom_file": scan.container_bom_file,
-                "operations_bom_file": scan.operations_bom_file,
+                "lifecycle_analysis_mode": False,
+                "lifecycles": [],
                 # The reachability runners consult the doctor's capability
                 # table through this report instead of probing the tools
                 # a second time.
                 "doctor_report": ctx.doctor_report,
-            })
+            }
+            per_root_options.pop("prebuild_bom_file", None)
+            per_root_options.pop("build_bom_file", None)
+            per_root_options.pop("postbuild_bom_file", None)
+            per_root_options.pop("container_bom_file", None)
+            per_root_options.pop("operations_bom_file", None)
+            bom_result = create_boms_per_root(
+                ctx.src_dir, roots, ctx.reports_dir, per_root_options
+            )
             scan.root_results = list(bom_result.root_results)
             _mark_root_usage_gaps(ctx, scan)
         else:
@@ -1749,6 +1763,15 @@ def stage_inventory(ctx, scan):
     :return: True when the type has something to scan; False when the loop
         should move on to the next type.
     """
+    # The per-project decision comes before the lifecycle paths: a
+    # multi-project type runs the matrix's one-research-run-per-project
+    # shape, whose per-root documents are the type's analysis input, and a
+    # lifecycle scan's directory-wide BOM set would aggregate the tree
+    # again and lose that.
+    scan.project_roots = _per_project_roots(ctx, scan)
+    if scan.project_roots:
+        scan.lifecycle_mode = False
+        scan.bom_dir = None
     _prepare_lifecycle_paths(ctx, scan)
     loaded = False
     try:

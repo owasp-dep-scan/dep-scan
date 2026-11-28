@@ -846,66 +846,63 @@ def create_boms_per_root(
     project_type_list = options.get("project_type") or []
     project_type = project_type_list[0] if project_type_list else "project"
     per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]] = []
-    per_root_cleared = False
     all_bom_files: List[str] = []
     all_not_assessed: List[str] = []
     all_gate_missed: List[str] = []
     all_extractor_failures: List[str] = []
     any_success = False
     fail_on_error = bool(options.get("fail_on_error"))
-    for root, safe_name in roots:
+
+    def clear_stale_documents():
+        # A stale document of an earlier run must not survive into this one:
+        # the loaders read the reports directory as this type's BOM set, and
+        # a file left over from a previous scan of the same directory, or
+        # from a root this tree no longer holds, would be read back as this
+        # run's output. The type's per-root names are cleared once before
+        # the first root runs.
+        for stage in ("", "prebuild-", "build-", "postbuild-", "container-", "operations-"):
+            for stale in glob.glob(
+                os.path.join(glob.escape(bom_dir), f"sbom-{stage}{project_type}-*.cdx.json")
+            ):
+                for document in (stale, f"{stale}.introspection.json"):
+                    try:
+                        os.remove(document)
+                    except FileNotFoundError:
+                        pass
+                    except OSError as e:
+                        LOG.debug("Could not remove the stale document %s: %s", document, e)
+
+    def run_one_root(
+        pair: Tuple[str, str],
+    ) -> Tuple[Tuple[ProjectRootResult, Dict[str, AdapterResult]], BomResult]:
+        root, safe_name = pair
         label = _root_label(root, src_dir)
         bom_file = os.path.join(bom_dir, f"sbom-{project_type}-{safe_name}.cdx.json")
         slices_prefix = f"{project_type}-{safe_name}"
-        prebuild_bom_file = os.path.join(
-            bom_dir, f"sbom-prebuild-{project_type}-{safe_name}.cdx.json"
-        )
-        build_bom_file = os.path.join(bom_dir, f"sbom-build-{project_type}-{safe_name}.cdx.json")
-        postbuild_bom_file = os.path.join(
-            bom_dir, f"sbom-postbuild-{project_type}-{safe_name}.cdx.json"
-        )
         root_options = {
             **options,
             "project_type": project_type_list,
             "bom_file": bom_file,
             # One project per run, and names that cannot collide with
-            # another root's: the slices, the analysis subdirectory and,
-            # under lifecycle analysis, every per-stage document.
+            # another root's: the slices files and the analysis
+            # subdirectory. The run is the invocation matrix's shape, whose
+            # document is this project's own BOM: the calling scan's
+            # lifecycle stages are not repeated per root.
             "no_recurse": True,
             "slices_prefix": slices_prefix,
             "analysis_subdir": safe_name,
-            "prebuild_bom_file": prebuild_bom_file,
-            "build_bom_file": build_bom_file,
-            "postbuild_bom_file": postbuild_bom_file,
+            "lifecycle_analysis_mode": False,
+            "lifecycles": [],
         }
-        # A stale document of an earlier run must not survive into this one:
-        # the lifecycle path writes its own names, and a file left over from
-        # a previous scan of the same directory would be read back as this
-        # run's output. The type's per-root names are cleared once before
-        # the first root runs, so a root that this tree no longer holds
-        # leaves no document the package loaders would read back.
-        if not per_root_cleared:
-            for stage in ("", "prebuild-", "build-", "postbuild-", "container-", "operations-"):
-                for stale in glob.glob(
-                    os.path.join(glob.escape(bom_dir), f"sbom-{stage}{project_type}-*.cdx.json")
-                ):
-                    for document in (stale, f"{stale}.introspection.json"):
-                        try:
-                            os.remove(document)
-                        except FileNotFoundError:
-                            pass
-                        except OSError as e:
-                            LOG.debug(
-                                "Could not remove the stale document %s: %s", document, e
-                            )
-            per_root_cleared = True
-        for stale in (
-            bom_file,
-            prebuild_bom_file,
-            build_bom_file,
-            postbuild_bom_file,
-            f"{bom_file}.introspection.json",
+        for key in (
+            "prebuild_bom_file",
+            "build_bom_file",
+            "postbuild_bom_file",
+            "container_bom_file",
+            "operations_bom_file",
         ):
+            root_options.pop(key, None)
+        for stale in (bom_file, f"{bom_file}.introspection.json"):
             try:
                 os.remove(stale)
             except FileNotFoundError:
@@ -931,18 +928,7 @@ def create_boms_per_root(
             )
         )
         if root_success:
-            any_success = True
-            all_bom_files.extend(result.bom_files)
-            # The build document is the one the vulnerability analysis reads
-            # first; a single-document run's count is that document's.
-            counted = next(
-                (
-                    path
-                    for path in result.bom_files
-                    if os.path.basename(path).startswith(f"sbom-build-{project_type}-")
-                ),
-                result.bom_files[0],
-            )
+            counted = result.bom_files[0]
             package_count = len(get_pkg_list_json(counted))
             # A failed dependency resolve or a stopped atom run is this
             # root's own coverage gap, named for this root.
@@ -953,27 +939,57 @@ def create_boms_per_root(
                         not_assessed.append(f"project {label}: {gap}")
         else:
             not_assessed.append(f"project {label}: {failure_reason}")
+        root_result = ProjectRootResult(
+            root=root,
+            safe_name=safe_name,
+            success=root_success,
+            bom_files=list(result.bom_files),
+            not_assessed=not_assessed,
+            failure_reason=failure_reason,
+            package_count=package_count,
+        )
+        return (root_result, dict(result.adapter_results or {})), result
+
+    def project_workers() -> int:
+        """How many projects one type runs at once, from the environment.
+
+        The default is one, the sequential order every earlier scan ran in;
+        a larger value runs that many projects' cdxgen processes together.
+        The per-root names keep every run's outputs apart, so the runs
+        cannot write over each other.
+        """
+        raw = os.getenv("DEPSCAN_PROJECT_WORKERS", "")
+        try:
+            value = int(raw) if raw.strip() else 1
+        except ValueError:
+            LOG.warning("Ignoring DEPSCAN_PROJECT_WORKERS=%r; it is not a number.", raw)
+            return 1
+        return max(1, value)
+
+    workers = min(project_workers(), len(roots))
+    if workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        clear_stale_documents()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            outcomes = list(pool.map(run_one_root, roots))
+    else:
+        clear_stale_documents()
+        outcomes = [run_one_root(pair) for pair in roots]
+    for outcome, result in outcomes:
+        root_result, adapter_results = outcome
+        if root_result.success:
+            any_success = True
+            all_bom_files.extend(root_result.bom_files)
+        else:
             if fail_on_error:
                 raise ScanFailureError(
-                    f"{failure_reason} --fail-on-error is set; aborting the scan."
+                    f"{root_result.failure_reason} --fail-on-error is set; aborting the scan."
                 )
-        per_root.append(
-            (
-                ProjectRootResult(
-                    root=root,
-                    safe_name=safe_name,
-                    success=root_success,
-                    bom_files=list(result.bom_files),
-                    not_assessed=not_assessed,
-                    failure_reason=failure_reason,
-                    package_count=package_count,
-                ),
-                dict(result.adapter_results or {}),
-            )
-        )
-        all_not_assessed.extend(not_assessed)
-        all_gate_missed.extend(result.introspection_gate_missed)
-        all_extractor_failures.extend(result.extractor_failures)
+        per_root.append((root_result, adapter_results))
+        all_not_assessed.extend(root_result.not_assessed)
+        all_gate_missed.extend(getattr(result, "introspection_gate_missed", None) or [])
+        all_extractor_failures.extend(getattr(result, "extractor_failures", None) or [])
     return BomResult(
         success=any_success,
         bom_files=all_bom_files,

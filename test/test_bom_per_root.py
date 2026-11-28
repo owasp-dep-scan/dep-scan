@@ -100,22 +100,25 @@ def test_every_root_gets_its_own_run_and_names(tmp_path, spy):
     ]
 
 
-def test_lifecycle_documents_are_named_per_root(tmp_path, spy):
+def test_a_per_project_run_carries_no_lifecycle_mode(tmp_path, spy):
+    """The per-project run is the invocation matrix's shape: one research
+    run per project, whose document is that project's own BOM. The
+    lifecycle stages of the calling scan are not repeated per root, and the
+    per-root options carry no lifecycle paths that could aggregate the tree
+    again."""
     stub = spy()
     roots = _make_roots(tmp_path)
     options = _options(tmp_path)
     options["lifecycle_analysis_mode"] = True
+    options["build_bom_file"] = str(tmp_path / "reports" / "sbom-build-js.cdx.json")
     create_boms_per_root(str(tmp_path), roots, str(tmp_path / "reports"), options)
-    build_names = sorted(
-        os.path.basename(options_["build_bom_file"])
-        for _bom, _src, options_ in stub.calls
-        if "build_bom_file" in options_
-    )
-    assert build_names == [
-        "sbom-build-js-services_a.cdx.json",
-        "sbom-build-js-services_b.cdx.json",
-        "sbom-build-js-services_c.cdx.json",
-    ]
+    assert stub.calls
+    for _bom, _src, call_options in stub.calls:
+        assert call_options.get("lifecycle_analysis_mode") is False
+        assert call_options.get("lifecycles") == []
+        assert "build_bom_file" not in call_options
+        assert "prebuild_bom_file" not in call_options
+        assert "postbuild_bom_file" not in call_options
 
 
 def test_a_failing_root_does_not_stop_the_others(tmp_path, spy):
