@@ -1,0 +1,27 @@
+test/test_bom_per_root.py
+  s_900ee062c254b8::t_b0d2472e7018d5 103-108,113,115-121
+depscan/lib/pipeline.py
+  s_900ee062c254b8::t_b6afe031937228 1328-1332,1575,1766-1774
+  s_900ee062c254b8::t_017092a5a28757 1577-1583,1587-1588,1593-1601
+depscan/lib/bom.py
+  s_900ee062c254b8::t_2e684f1e0e52c4 875-877
+  s_900ee062c254b8::t_691bedd27f01e4 888-890,894-895,897-902,904
+  s_900ee062c254b8::t_66e38d81591250 942-951,979-980,991-992
+  s_900ee062c254b8::t_20b18bfd45eafc 855-874,878,887,905,931,952-978,981-984,987,989-990
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c68755b91aaf31c7034d351e3e58e534e701b4e2",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
