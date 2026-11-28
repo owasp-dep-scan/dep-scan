@@ -68,9 +68,12 @@ PROJECT_TYPE_MARKERS: Dict[str, Tuple[str, ...]] = {
 #: Types whose walk stops below the first root found.
 TOPMOST_TYPES = ("rust", "gradle")
 
-#: Directory names no walk of dep-scan's own enters (VCS data, dependency
-#: caches and build output), shared with the reachability fallback walks.
-SKIPPED_DIRS = (".git", "node_modules", ".hg", ".svn", "target", "obj", "dist")
+#: Directory names no walk of dep-scan's own enters: VCS data, dependency
+#: caches and the two build-output trees whose layouts cannot hold a
+#: project manifest (a Cargo ``target/`` and a dotnet ``obj/``). cdxgen
+#: skips the VCS data and ``node_modules`` on its own walk; the build
+#: outputs never carry a manifest it would read.
+SKIPPED_DIRS = (".git", ".hg", ".svn", "node_modules", "target", "obj")
 
 
 def _gradle_roots(src_dir: str, exclusions: ExclusionSet) -> List[str]:
