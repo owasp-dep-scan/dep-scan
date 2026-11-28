@@ -1,0 +1,72 @@
+depscan/lib/exclusions.py
+  s_900ee062c254b8::t_d55d530e3d5a33 349,351-359,373-375,380-381
+packages/analysis-lib/src/analysis_lib/evidence/adapters/rusi.py
+  s_900ee062c254b8::t_a97e1349ed3722 488
+  s_900ee062c254b8::t_52e4b3ffb4b82f 815-830
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_900ee062c254b8::t_0ea61750ec3821 415-422,424,429,436,441-443,453
+  s_900ee062c254b8::t_6298d03122250e 540-545,549-558
+depscan/lib/bom.py
+  s_900ee062c254b8::t_59d1bdfe1803b6 1184,1225,1268,1308,1685
+  s_900ee062c254b8::t_e3ec87175641b4 25
+  s_900ee062c254b8::t_51bad3b4e76b13 770-807,810-862,865-867,877,895-906,908-909,921-922,928-999
+  s_900ee062c254b8::t_d7a79cfce8c0fa 1048-1072
+  s_900ee062c254b8::t_c94fe78d485ecc 808-809
+  s_900ee062c254b8::t_2496c6a9356dba 738-741,743,745
+  s_900ee062c254b8::t_6237a9615e40ea 1644-1649,1654
+  s_900ee062c254b8::t_8c2a65e779edf9 863-864,868-876,878-894,907,910-920,923-927
+  s_900ee062c254b8::t_8430e73d810231 87-115,136-137,160-161,173
+  s_900ee062c254b8::t_fad338907bcccf 1000-1017,1539,1567,1577,1599,1701-1708,2113,2122,2129,2138,2145,2154,2161,2172,2518,2520
+  s_900ee062c254b8::t_e63083a0294dbd 86
+depscan/lib/projects.py
+  s_900ee062c254b8::t_0617a380723048 63-64
+  s_900ee062c254b8::t_3d5156ade04260 77-79,94-101
+  s_900ee062c254b8::t_c8f61f35e95abc 1-62,65-76,80-93,102-136
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  s_900ee062c254b8::t_a97e1349ed3722 436
+  s_900ee062c254b8::t_52e4b3ffb4b82f 838-853
+test/test_scan_directory.py
+  s_900ee062c254b8::t_11ad95aff54f65 1797
+packages/analysis-lib/src/analysis_lib/evidence/adapters/dosai.py
+  s_900ee062c254b8::t_e952b7dc614f20 1449,1600-1621
+  s_900ee062c254b8::t_e852b4e9770a6c 1622
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_900ee062c254b8::t_a1e73669d1a775 398-399,401-418,420-434,436-462,464-492
+  s_900ee062c254b8::t_dd15bdfa38baf1 33,400,419,435,463
+test/test_pipeline.py
+  s_900ee062c254b8::t_4c69c0c77ad44f 1510-1512,1522
+depscan/lib/pipeline.py
+  s_900ee062c254b8::t_3a80c73f74b19b 2482-2497,2501-2503
+  s_900ee062c254b8::t_23d8ab97827154 83,1700-1716
+  s_900ee062c254b8::t_abf80500c439f3 3282,3307-3310,3312
+  s_900ee062c254b8::t_5e4fb97265573d 1427-1438,3345-3369
+  s_900ee062c254b8::t_2ba1ec929ff822 251-257,1424-1426,1439-1472,1561-1583,1585-1589
+  s_900ee062c254b8::t_9249fed1ca2565 2408-2411
+  s_900ee062c254b8::t_dd15bdfa38baf1 2417-2436
+  s_900ee062c254b8::t_7db68df7d63a2f 2339,2361,2364-2375,2378,2382,2385,2396-2407,2412,2437-2441
+  s_900ee062c254b8::t_fdac6e6d9a2149 1473-1503,1584
+  s_900ee062c254b8::t_610388348c0ad6 2413-2416
+packages/analysis-lib/src/analysis_lib/evidence/adapters/evinse.py
+  s_900ee062c254b8::t_7908de4b0d1a5b 1-76,79,84,88,93-224,265-271
+  s_900ee062c254b8::t_574322c0fb959a 77-78,80-83,85-87,89-92
+  s_900ee062c254b8::t_47560d350f56f7 225-264
+packages/analysis-lib/src/analysis_lib/evidence/adapters/kosi.py
+  s_900ee062c254b8::t_a97e1349ed3722 468
+  s_900ee062c254b8::t_52e4b3ffb4b82f 798-813
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e39fbc7a86ec1db6777eb21b0bcd30dcb2637521",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
