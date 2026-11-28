@@ -1,0 +1,84 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdx_audit.py
+  s_7318da1b9edd46::t_dbfba9d4367a4a 405,452-453
+packages/analysis-lib/src/analysis_lib/evidence/adapters/atom.py
+  s_7318da1b9edd46::t_dbfba9d4367a4a 724,761
+packages/analysis-lib/src/analysis_lib/evidence/adapters/evinse.py
+  s_7318da1b9edd46::t_d531f9f6882d8f 102-104,108-109,121-123
+  s_7318da1b9edd46::t_fc474958f4e215 78-81,210
+  s_7318da1b9edd46::t_f34b5778fcdd6c 68-69,95,97-99,161
+packages/analysis-lib/src/analysis_lib/__init__.py
+  s_7318da1b9edd46::t_dd4193357b9d5e 98-101
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_7318da1b9edd46::t_747bd3e1c7dd63 33,399-401,409-418,433-434
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_3c1ccc76f719ae 1443-1518,1538,1672-1674,1681-1682,1718,2574,2731,2955
+  s_7318da1b9edd46::t_fa453275cc1e4e 1519-1537,1539-1543,1575-1580,1585-1594,1596,1598-1620,1839-1842,1848-1854,1857,2946-2948,2954,3277,3492-3496
+  s_7318da1b9edd46::t_e5cbba262d3dc1 2231
+  s_7318da1b9edd46::t_37e493b366e136 2214,2230,2384-2390,2556-2561,2570-2573,2575-2587,2589-2590,2592-2596,2694-2698,2704,2712-2714,2724-2728,2730
+test/test_projects.py
+  s_7318da1b9edd46::t_184f743b71f4de 114-210
+packages/analysis-lib/tests/test_source_paths.py
+  s_7318da1b9edd46::t_e7ffafa1c56e2c 1-51
+packages/analysis-lib/src/analysis_lib/evidence/adapters/rusi.py
+  s_7318da1b9edd46::t_dbfba9d4367a4a 407-409,432,490,547
+  s_7318da1b9edd46::t_3654332579ba11 818-821,823,825,830-831
+packages/analysis-lib/src/analysis_lib/packages.py
+  s_7318da1b9edd46::t_e98efa2bae768d 21,27-28,31,36,47,53-54,60,64,302-305,315
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  s_7318da1b9edd46::t_dbfba9d4367a4a 404-406,426,438,509
+  s_7318da1b9edd46::t_3654332579ba11 841-844,846,848,853-854
+test/test_bom_per_root.py
+  s_7318da1b9edd46::t_4822ecf0df08c6 85-89,162-233,244-260,267-270,324-326,329-339,347,349-355,361-365,397,400-403,417,427-428,430-431,484-486,496-497,500-504
+  s_7318da1b9edd46::t_a53f3846258b74 418-426,429
+  s_7318da1b9edd46::t_d9e207ce5d994a 620
+  s_7318da1b9edd46::t_2b98c197f04a40 523-619,621-659
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdxgen.py
+  s_7318da1b9edd46::t_dbfba9d4367a4a 580,627
+depscan/lib/projects.py
+  s_7318da1b9edd46::t_1d3ca2c3b714f9 12,20-26,33-34,36-37,81-100,122,132-277,284-286,301-304,307-313,315-318
+  s_7318da1b9edd46::t_4cb64f3c97f1fc 314
+packages/analysis-lib/src/analysis_lib/evidence/adapters/kosi.py
+  s_7318da1b9edd46::t_3654332579ba11 801-804,806,808,813-814
+  s_7318da1b9edd46::t_dbfba9d4367a4a 468,524-526
+depscan/lib/scan_directory.py
+  s_7318da1b9edd46::t_22258862aace7f 60-67,325-373,412-413
+  s_7318da1b9edd46::t_e13c90084da2ff 381-383,385-392,479,495
+  s_7318da1b9edd46::t_4e9bb14998be4c 414
+packages/analysis-lib/src/analysis_lib/evidence/adapters/dosai.py
+  s_7318da1b9edd46::t_dbfba9d4367a4a 893-897,907,1453,1524
+packages/analysis-lib/src/analysis_lib/vdr.py
+  s_7318da1b9edd46::t_dd4193357b9d5e 48,57,109-111,114-116
+test/test_scan_directory.py
+  s_7318da1b9edd46::t_67102bae063e86 1797
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_7318da1b9edd46::t_fce38266b9a881 507-515,522-523,527-531,537-543,565-567,578,589-593,602-603,623,626
+  s_7318da1b9edd46::t_a82223dc594a14 671,712,715-716,719-720,723-724
+depscan/lib/bom.py
+  s_7318da1b9edd46::t_bbcd08ca3235c1 761,873-890,901-902,909-919,921-927,944,947-949,985,998,1048-1063,1072-1073
+  s_7318da1b9edd46::t_6787755807fd32 898-900
+  s_7318da1b9edd46::t_f70243b315c294 97-99,113,798-799,806,815-817,819-822,825-834
+  s_7318da1b9edd46::t_7099eb0468306d 100-101,114,920,999,1620,1626,2138-2139,2144-2150,2175-2184,2222-2249,2253-2255
+  s_7318da1b9edd46::t_d531f9f6882d8f 749-751,940-942,1112,1125,1679,1690,2687
+  s_7318da1b9edd46::t_7f267f4fbfeef0 2250-2252
+  s_7318da1b9edd46::t_e00ca446aebb99 2256-2257
+packages/analysis-lib/tests/test_evidence_evinse.py
+  s_7318da1b9edd46::t_d03e9ee57cfa02 68,236-240,245,248-272,274-275,280-303,305-343,349
+  s_7318da1b9edd46::t_d134d139e4f1b4 273,346-348
+  s_7318da1b9edd46::t_a74f5c11e3ad12 276,279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50009b4cdbb7d08356dd67f6e3d820c6b96a6254",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
