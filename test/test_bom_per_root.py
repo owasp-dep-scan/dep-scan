@@ -3,6 +3,7 @@ failing root, and the merged result the scan reads."""
 
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -271,3 +272,82 @@ def test_vdr_of_a_per_project_scan_is_named_for_the_type(tmp_path):
     ctx = type("Ctx", (), {})()
     ctx.reports_dir = str(tmp_path)
     assert os.path.basename(_vdr_file_path(ctx, scan)) == "depscan-universal.vdr.json"
+
+
+def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch):
+    """The atom records of a per-project scan carry the timeout caveat of
+    their own root: one slow project's stopped atom run does not mark the
+    other projects' records, and the other roots' results stay completed."""
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+    from depscan.lib import pipeline
+
+    root_a, root_b = tmp_path / "proj_a", tmp_path / "proj_b"
+    root_a.mkdir()
+    root_b.mkdir()
+    slices_a = tmp_path / "js-proj_a-usages.slices.json"
+    slices_b = tmp_path / "js-proj_b-usages.slices.json"
+    for path in (slices_a, slices_b):
+        path.write_text(
+            json.dumps(
+                {
+                    "objectSlices": [
+                        {
+                            "fullName": "app",
+                            "fileName": "app.py",
+                            "lineNumber": 1,
+                            "usages": [],
+                        }
+                    ]
+                }
+            )
+        )
+    timeout_reason = (
+        "atom did not finish within its timeout and was stopped; the reachability "
+        "slices are missing or incomplete"
+    )
+    scan = SimpleNamespace(
+        project_type="js",
+        not_assessed=[f"project proj_a: {timeout_reason}"],
+        root_results=[
+            ProjectRootResult(
+                root=str(root_a),
+                safe_name="proj_a",
+                success=True,
+                not_assessed=[f"project proj_a: {timeout_reason}"],
+            ),
+            ProjectRootResult(root=str(root_b), safe_name="proj_b", success=True),
+        ],
+        bom_files=[],
+        cdxgen_reads={},
+        adapter_results={},
+        pkg_list=[],
+        bom_dir=str(tmp_path),
+        reachability_succeeded=True,
+        reached_purls={},
+        reached_services={},
+        endpoint_reached_purls={},
+        introspection_gate_missed=[],
+        ungraded_usage_records=0,
+    )
+    ctx = SimpleNamespace(
+        atom_results={},
+        source_root=str(tmp_path),
+        doctor_report=None,
+        args=SimpleNamespace(
+            bom=None, bom_dir=None, search_purl=None, reachability_analyzer="off", profile=None
+        ),
+    )
+    options = SimpleNamespace(
+        slices_files=[str(slices_a), str(slices_b)], openapi_spec_files=[], bom_dir=str(tmp_path),
+        bom_files=[],
+    )
+    result = pipeline._atom_adapter_result(ctx, scan, options)
+    assert result is not None and result.status == "completed"
+    records = result.records
+    assert records, "both slices files should have been read"
+    by_source = {r.source: r for r in records}
+    timed_out = by_source["js-proj_a-usages.slices.json"]
+    healthy = by_source["js-proj_b-usages.slices.json"]
+    # Only the timed-out root's records carry the timeout caveat.
+    assert any(c.kind == "timeout" for c in timed_out.caveats)
+    assert not any(c.kind == "timeout" for c in healthy.caveats)

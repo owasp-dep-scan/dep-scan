@@ -2511,20 +2511,48 @@ def _atom_adapter_result(ctx, scan, options):
     read_before = {path for group in ctx.atom_results for path in group}
     fresh = tuple(sorted(path for path in roles if path not in read_before))
     if fresh:
+        # The files a per-project scan holds are named after their project
+        # root, so each root's files form one group and carry that root's
+        # run markers (an atom run a timeout stopped) as caveats: one slow
+        # project's timeout never marks another project's records. A
+        # single-root scan keeps the type-wide grouping and markers.
+        from depscan.lib.bom import ATOM_TIMEOUT_REASON
 
-        def of_role(role):
-            return [path for path in fresh if roles[path] == role]
+        root_timeouts: Dict[str, List[str]] = {}
+        for root_result in getattr(scan, "root_results", None) or []:
+            if any(ATOM_TIMEOUT_REASON in reason for reason in root_result.not_assessed):
+                root_timeouts[root_result.safe_name] = [ATOM_TIMEOUT_REASON]
+        # The type-wide markers are the ones no root names: a per-project
+        # scan keeps every root's reason on its own group.
+        type_timeouts = [
+            reason
+            for reason in scan.not_assessed
+            if reason and not reason.startswith("project ")
+        ]
 
-        ctx.atom_results[fresh] = atom_adapter.extract(
-            of_role("reachables"),
-            producer_version=_atom_producer_version(ctx, scan, options),
-            usages_files=of_role("usages"),
-            callsites_files=of_role("callsites"),
-            openapi_files=of_role("openapi"),
-            timeout_reasons=[reason for reason in scan.not_assessed if reason],
-            scan_dir=options.bom_dir,
-            source_root=ctx.source_root,
-        )
+        def group_of(path: str) -> str:
+            from analysis_lib.reachability import root_token_from_source
+
+            token = root_token_from_source(os.path.basename(path))
+            return token if token in root_timeouts else ""
+
+        groups_by_root: Dict[str, List[str]] = {}
+        for path in fresh:
+            groups_by_root.setdefault(group_of(path), []).append(path)
+        for token, group_paths in sorted(groups_by_root.items()):
+            def of_role(role, paths=group_paths):
+                return [path for path in paths if roles[path] == role]
+
+            ctx.atom_results[tuple(group_paths)] = atom_adapter.extract(
+                of_role("reachables"),
+                producer_version=_atom_producer_version(ctx, scan, options),
+                usages_files=of_role("usages"),
+                callsites_files=of_role("callsites"),
+                openapi_files=of_role("openapi"),
+                timeout_reasons=(root_timeouts.get(token) or type_timeouts),
+                scan_dir=options.bom_dir,
+                source_root=ctx.source_root,
+            )
     groups = [result for group, result in ctx.atom_results.items() if roles.keys() & set(group)]
     if not groups:
         # No atom output at all: the doctor's reason, when it explains why
