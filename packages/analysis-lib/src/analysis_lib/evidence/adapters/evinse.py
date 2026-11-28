@@ -180,14 +180,16 @@ def attributed_record(record, purls: Tuple[str, ...]):
     import dataclasses
 
     previous = tuple(record.subject.purls)
-    caveats = tuple(record.caveats)
+    # The record's caveats stay the list the model stores: a replaced
+    # record that carried a tuple would reach the store writer unconverted.
+    caveats = list(record.caveats)
     attributes = dict(record.attributes or {})
     if not purls:
         detail = (
             "evinse's evidence names no purl at this record's location, so the "
             "record was left unattributed rather than joined by name"
         )
-        caveats = (*caveats, EvidenceCaveat(kind="evinse-unmatched", detail=detail))
+        caveats.append(EvidenceCaveat(kind="evinse-unmatched", detail=detail))
     dropped = tuple(sorted(set(previous) - set(purls)))
     if dropped:
         attributes["reportedPurls"] = list(attributes.get("reportedPurls") or []) + list(dropped)
@@ -256,7 +258,7 @@ def join_purls_for(records: list, index: Optional[EvinseIndex], kinds) -> Tuple[
             dataclasses.replace(
                 record,
                 subject=subject,
-                caveats=(*record.caveats, EvidenceCaveat(kind="attributed", detail=detail)),
+                caveats=[*record.caveats, EvidenceCaveat(kind="attributed", detail=detail)],
             )
         )
     return out, unmatched

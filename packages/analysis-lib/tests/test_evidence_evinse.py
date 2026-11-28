@@ -288,3 +288,30 @@ def test_rusi_records_the_evidence_does_not_confirm_are_counted(tmp_path):
         assert record.caveats[-1].kind == "evinse-unmatched"
     detail = " ".join(c.detail for c in result.caveats)
     assert "stayed unattributed" in detail
+
+
+def test_a_replaced_record_serializes_like_every_store_line():
+    """A record the evinse join rewrote carries its caveats in the shape the
+    store writer serializes: the store's canonical form of the rewritten
+    record must not raise on the caveat objects."""
+    from analysis_lib.evidence import Evidence, EvidenceLocation, EvidenceProducer, EvidenceSubject
+    from analysis_lib.evidence.store import canonical_record
+
+    subject = EvidenceSubject(purls=["pkg:cargo/a@1.0.0"])
+    record = Evidence(
+        schema_version="1",
+        id="r1",
+        source="rust-usages.slices.json",
+        producer=EvidenceProducer(name="rusi", version="1", report_schema_version="1"),
+        kind="reached-flow",
+        polarity="positive",
+        subject=subject,
+        locations=[EvidenceLocation(file="f.rs", line=3)],
+        caveats=[],
+    )
+    records, unmatched = evinse.attribute_records(
+        [record], evinse.EvinseIndex(), kinds={"reached-flow"}
+    )
+    assert unmatched == 1
+    assert isinstance(records[0].caveats, list)
+    assert canonical_record(records[0])
