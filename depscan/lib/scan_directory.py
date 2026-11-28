@@ -327,7 +327,10 @@ def classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
     parts = relative_path.split("/")
     stem = name[: -len(".json")] if name.endswith(".json") else None
     entry: Dict[str, Any] = {"path": relative_path}
-    if len(parts) > 1 and parts[0] == ANALYSIS_DIR and len(parts) == 3:
+    # Everything under analysis/<producer>/ is a raw report of that
+    # producer; a per-project run keeps its reports one directory deeper
+    # (analysis/<producer>/<project>/), and they classify the same way.
+    if len(parts) > 2 and parts[0] == ANALYSIS_DIR:
         entry.update(role="raw-report", producer=parts[1])
         return entry
     if name == FINDINGS_FILE:

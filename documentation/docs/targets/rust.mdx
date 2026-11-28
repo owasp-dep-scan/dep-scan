@@ -105,3 +105,7 @@ The `compiler` backend embeds a nightly rustc and builds the target, which means
 
 If neither `*-semantics.slices.json` nor `analysis/rusi/rusi.json` holds a rusi report, rusi did not run, which usually means the binary was not found; the manifest's analyzer entry for rusi then says not assessed, with the reason. Confirm resolution by setting `SCAN_DEBUG_MODE=debug` and checking the diagnostic, then point `RUSI_CMD` or `DEPSCAN_RUSI_BINARY` at a known-good binary. If the file exists but no crate is Reachable, ensure `Cargo.lock` is populated so the BOM carries versioned purls; a versionless purl cannot be reconciled onto a flow. If the compiler backend fails on an untrusted repo, that is expected behavior for build-script execution; fall back to the `stable` backend.
 
+
+## More than one project in the tree
+
+A tree that holds several projects of the language is scanned one project at a time: dep-scan finds the projects (the manifest and lockfile directories cdxgen walks), runs cdxgen for each from that project's directory with `--no-recurse`, and the language tool of this page runs inside that run against that project's own BOM. A project whose dependency tree does not resolve is recorded as not assessed with the reason and the rest of the projects are still assessed; the console's project coverage line lists them. The shapes that resolve as one project (a Cargo workspace, a Gradle build) and the manifest names per type are in [scanning a monorepo](source-repositories#scanning-a-monorepo).

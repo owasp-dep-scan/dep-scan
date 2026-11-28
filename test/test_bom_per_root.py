@@ -259,3 +259,15 @@ def test_a_root_whose_bom_never_existed_owes_no_package_lines(tmp_path):
 
     _mark_root_usage_gaps(ctx, scan)
     assert ctx.usage_not_assessed == {}
+
+
+def test_vdr_of_a_per_project_scan_is_named_for_the_type(tmp_path):
+    from depscan.lib.pipeline import _vdr_file_path
+
+    scan = type("Scan", (), {})()
+    scan.bom_file = None
+    scan.bom_dir = None
+    scan.project_roots = [(str(tmp_path / "web"), "web")]
+    ctx = type("Ctx", (), {})()
+    ctx.reports_dir = str(tmp_path)
+    assert os.path.basename(_vdr_file_path(ctx, scan)) == "depscan-universal.vdr.json"
