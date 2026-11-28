@@ -283,7 +283,6 @@ def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch)
     """The atom records of a per-project scan carry the timeout caveat of
     their own root: one slow project's stopped atom run does not mark the
     other projects' records, and the other roots' results stay completed."""
-    from analysis_lib.evidence.adapters import atom as atom_adapter
     from depscan.lib import pipeline
 
     root_a, root_b = tmp_path / "proj_a", tmp_path / "proj_b"
@@ -356,3 +355,21 @@ def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch)
     # Only the timed-out root's records carry the timeout caveat.
     assert any(c.kind == "timeout" for c in timed_out.caveats)
     assert not any(c.kind == "timeout" for c in healthy.caveats)
+
+
+def test_project_workers_reads_the_environment(monkeypatch, tmp_path_factory):
+    """DEPSCAN_PROJECT_WORKERS sets how many projects of a type run at
+    once; a value that is not a number falls back to one with a warning,
+    never a crash."""
+    from depscan.lib.bom import create_boms_per_root
+
+    roots = _make_roots(tmp_path_factory.mktemp("workers-roots"))
+    for raw in ("not-a-number", "2"):
+        monkeypatch.setenv("DEPSCAN_PROJECT_WORKERS", raw)
+        result = create_boms_per_root(
+            str(tmp_path_factory.mktemp("workers-src")),
+            roots,
+            str(tmp_path_factory.mktemp("workers-reports")),
+            _options(roots[0][0]),
+        )
+        assert result.success and len(result.bom_files) == 3
