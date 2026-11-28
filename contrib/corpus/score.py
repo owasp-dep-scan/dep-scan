@@ -536,6 +536,38 @@ def usage_labels(labels: dict):
     )
 
 
+def reach_assessed_share(findings: list) -> dict:
+    """The share of findings whose reach axis was assessed, by purl type.
+
+    A finding's reach is assessed when its exploitability grading ran and
+    graded the reach axis at anything but ``not_assessed``. The shares are
+    what the floors of a polyglot repository item pin: per ecosystem, the
+    smallest share of findings the scan must judge reachability for.
+    """
+    counts: dict = {}
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        types = set()
+        for purl in finding.get("components") or []:
+            if isinstance(purl, str) and purl.startswith("pkg:") and "/" in purl:
+                types.add(purl[4:].split("/", 1)[0].split("?")[0].lower() or "other")
+        axes = ((finding.get("exploitability") or {}).get("axes") or {})
+        assessed = axes.get("reach") not in (None, "not_assessed")
+        for ptype in types or {"other"}:
+            entry = counts.setdefault(ptype, {"findings": 0, "reachAssessed": 0})
+            entry["findings"] += 1
+            if assessed:
+                entry["reachAssessed"] += 1
+    return {
+        ptype: {
+            "findings": entry["findings"],
+            "share": rate(entry["reachAssessed"], entry["findings"]),
+        }
+        for ptype, entry in sorted(counts.items())
+    }
+
+
 def score_reachability(scan: ItemScan, labels: dict) -> dict:
     """Both analysers scored against the reachability labels, per project."""
     used, unused, unmapped = usage_labels(labels)
@@ -1069,6 +1101,7 @@ def score_item(scan: ItemScan, labels: dict) -> dict:
     }
     if labels.get("reachability"):
         entry["reachability"] = score_reachability(scan, labels)
+    entry["reachAssessedShare"] = reach_assessed_share(scan.findings)
     return entry
 
 

@@ -973,6 +973,37 @@
         "args": []
       },
       "labels": "labels/node-22-alpine.json"
+    },
+    {
+      "name": "polyglot-cdxgen",
+      "description": "js, python, java, go, rust, php, ruby, dotnet and swift in one tree, size L, the polyglot monorepo the per-project invocation matrix was proved on",
+      "source": "https://github.com/cdxgen/cdxgen@15a7613d8",
+      "sha256": "7293d8071b018522dcef81de4d7f1cf4190ae95d831e209136bc9bdd85851a83",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "repository",
+        "location": "https://github.com/cdxgen/cdxgen"
+      },
+      "kind": "repository",
+      "scan": {
+        "types": [
+          "js",
+          "python",
+          "java",
+          "go",
+          "rust",
+          "php",
+          "ruby",
+          "dotnet",
+          "swift"
+        ],
+        "args": [
+          "--profile",
+          "research"
+        ]
+      },
+      "labels": "labels/polyglot-cdxgen.json",
+      "notes": "Full run only. The tree's own fixtures are projects of their types; the floors on the reach-assessed shares cover the ecosystems the invocation matrix showed can be assessed per project (js, python, go, rust); the java, php, ruby, dotnet and swift fixtures of this tree carry no sources that use their dependencies, so no share floor is recorded for them."
     }
   ]
 }
