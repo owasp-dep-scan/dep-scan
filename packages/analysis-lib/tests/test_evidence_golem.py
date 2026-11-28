@@ -233,7 +233,7 @@ def test_witness_symbol_is_carried_when_requested():
 
 def test_unknown_major_version_is_refused():
     report = _report("golem-reachable-app.json")
-    report["schemaVersion"] = "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7"
+    report["schemaVersion"] = "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v8"
     result = extract(
         report,
         source=SOURCE,
@@ -242,7 +242,34 @@ def test_unknown_major_version_is_refused():
     )
     assert result.status == STATUS_NOT_ASSESSED
     assert not result.records
-    assert "v7" in (result.reason or "")
+    assert "v8" in (result.reason or "")
+    assert "major 6 and 7" in (result.reason or "")
+
+
+def test_schema_7_reads_like_schema_6():
+    """Schema 7 adds the cgo native call sites and removes nothing: a schema
+    6 report relabelled 7, with a native call site added, gives the same
+    records with no caveat about the version."""
+    v6 = extract(
+        _report("golem-reachable-app.json"),
+        source=SOURCE,
+        producer_version="4.3.1",
+        bom_components=CASES["golem-reachable-app.json"]["bom"],
+        extra_components=CASES["golem-reachable-app.json"]["extra"],
+    )
+    report = _report("golem-reachable-app.json")
+    report["schemaVersion"] = "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7"
+    report["nativeCallSites"] = [{"file": "main.go", "line": 3, "symbol": "C.puts"}]
+    v7 = extract(
+        report,
+        source=SOURCE,
+        producer_version="4.4.0",
+        bom_components=CASES["golem-reachable-app.json"]["bom"],
+        extra_components=CASES["golem-reachable-app.json"]["extra"],
+    )
+    assert v7.status == STATUS_COMPLETED
+    assert [r.id for r in v7.records] == [r.id for r in v6.records]
+    assert not any(c.kind in ("schema-minor", "schema-unknown") for c in v7.caveats)
 
 
 def test_older_major_version_is_refused():

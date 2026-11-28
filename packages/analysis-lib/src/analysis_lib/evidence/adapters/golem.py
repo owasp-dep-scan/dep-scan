@@ -77,11 +77,16 @@ from analysis_lib.evidence.adapters import (
     not_assessed,
 )
 
-#: The report schema major this adapter reads, and the newest minor it
-#: knows. golem's schema version is a URL whose last segment is
+#: The newest report schema major this adapter reads, and the newest minor
+#: it knows. golem's schema version is a URL whose last segment is
 #: ``v<major>[.<minor>]``.
-SUPPORTED_MAJOR = 6
+SUPPORTED_MAJOR = 7
 KNOWN_MINOR = 0
+
+#: Every schema major this adapter reads. Schema 7 adds the cgo native call
+#: sites (``nativeCallSites`` and the pointer-check fields) to schema 6 and
+#: removes nothing this adapter reads, so a schema 6 report reads the same.
+READABLE_MAJORS = (6, 7)
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
 #: carrying its producer identity (``tool``/``runtime``) alongside at least
@@ -469,11 +474,18 @@ def extract(
         return not_assessed(f"the golem report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schemaVersion")).strip()
-    gate = gate_report_version(_gate_version(report), SUPPORTED_MAJOR, KNOWN_MINOR)
+    major_text = _gate_version(report).split(".", 1)[0]
+    gate_major = (
+        int(major_text)
+        if major_text.isdigit() and int(major_text) in READABLE_MAJORS
+        else SUPPORTED_MAJOR
+    )
+    gate = gate_report_version(_gate_version(report), gate_major, KNOWN_MINOR)
     if not gate.accepted:
+        readable = " and ".join(str(major) for major in READABLE_MAJORS)
         return not_assessed(
             f"the report schema version {seen_version or _gate_version(report)!r} is "
-            f"not supported; this adapter reads golem schema major {SUPPORTED_MAJOR} reports"
+            f"not supported; this adapter reads golem schema major {readable} reports"
         )
     report_caveats = list(gate.caveats)
 
@@ -916,6 +928,7 @@ def _dedupe_caveats(caveats: List[EvidenceCaveat]) -> List[EvidenceCaveat]:
 
 __all__ = [
     "PRODUCER_NAME",
+    "READABLE_MAJORS",
     "SUPPORTED_MAJOR",
     "build_bom_purl_index",
     "extract",
