@@ -1,0 +1,20 @@
+test/test_bom_per_root.py
+  s_900ee062c254b8::t_b5b621ca330113 358-359,361-365
+  s_900ee062c254b8::t_ed78a27cb83020 360,366-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d222747b6f8dd03175bb095284846db3835cc6c",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
