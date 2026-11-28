@@ -856,6 +856,14 @@ def create_boms_per_root(
     for root, safe_name in roots:
         label = _root_label(root, src_dir)
         bom_file = os.path.join(bom_dir, f"sbom-{project_type}-{safe_name}.cdx.json")
+        slices_prefix = f"{project_type}-{safe_name}"
+        prebuild_bom_file = os.path.join(
+            bom_dir, f"sbom-prebuild-{project_type}-{safe_name}.cdx.json"
+        )
+        build_bom_file = os.path.join(bom_dir, f"sbom-build-{project_type}-{safe_name}.cdx.json")
+        postbuild_bom_file = os.path.join(
+            bom_dir, f"sbom-postbuild-{project_type}-{safe_name}.cdx.json"
+        )
         root_options = {
             **options,
             "project_type": project_type_list,
@@ -864,17 +872,11 @@ def create_boms_per_root(
             # another root's: the slices, the analysis subdirectory and,
             # under lifecycle analysis, every per-stage document.
             "no_recurse": True,
-            "slices_prefix": f"{project_type}-{safe_name}",
+            "slices_prefix": slices_prefix,
             "analysis_subdir": safe_name,
-            "prebuild_bom_file": os.path.join(
-                bom_dir, f"sbom-prebuild-{project_type}-{safe_name}.cdx.json"
-            ),
-            "build_bom_file": os.path.join(
-                bom_dir, f"sbom-build-{project_type}-{safe_name}.cdx.json"
-            ),
-            "postbuild_bom_file": os.path.join(
-                bom_dir, f"sbom-postbuild-{project_type}-{safe_name}.cdx.json"
-            ),
+            "prebuild_bom_file": prebuild_bom_file,
+            "build_bom_file": build_bom_file,
+            "postbuild_bom_file": postbuild_bom_file,
         }
         # A stale document of an earlier run must not survive into this one:
         # the lifecycle path writes its own names, and a file left over from
@@ -885,10 +887,7 @@ def create_boms_per_root(
         if not per_root_cleared:
             for stage in ("", "prebuild-", "build-", "postbuild-", "container-", "operations-"):
                 for stale in glob.glob(
-                    os.path.join(
-                        glob.escape(bom_dir),
-                        f"sbom-{stage}{project_type}-*.cdx.json",
-                    )
+                    os.path.join(glob.escape(bom_dir), f"sbom-{stage}{project_type}-*.cdx.json")
                 ):
                     for document in (stale, f"{stale}.introspection.json"):
                         try:
@@ -902,9 +901,9 @@ def create_boms_per_root(
             per_root_cleared = True
         for stale in (
             bom_file,
-            root_options["prebuild_bom_file"],
-            root_options["build_bom_file"],
-            root_options["postbuild_bom_file"],
+            prebuild_bom_file,
+            build_bom_file,
+            postbuild_bom_file,
             f"{bom_file}.introspection.json",
         ):
             try:
@@ -913,12 +912,7 @@ def create_boms_per_root(
                 pass
             except OSError as e:
                 LOG.debug("Could not remove the stale document %s: %s", stale, e)
-        remove_stale_slices(
-            project_type,
-            bom_dir,
-            logger=LOG,
-            prefix=root_options["slices_prefix"],
-        )
+        remove_stale_slices(project_type, bom_dir, logger=LOG, prefix=slices_prefix)
         with console_status(
             f"Generating BOM for the project '{label}' with cdxgen.", spinner=SPINNER
         ):

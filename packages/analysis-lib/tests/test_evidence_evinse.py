@@ -65,7 +65,6 @@ def test_index_keys_use_site_evidence_and_skips_declarations():
     assert index.by_file_line[("lib/server.js", 12)] == ("pkg:npm/express@4.19.2",)
     # The declaration occurrence (the manifest that names the component,
     # with no line) is not a use and never joins a record.
-    assert index.by_file_line.get(("Cargo.lock", None)) is None
     assert not index.covers_file("Cargo.lock")
 
 
@@ -78,6 +77,7 @@ def test_a_bom_without_usable_evidence_gives_no_index():
 
 def test_purls_at_unions_the_record_locations():
     index = evinse.build_evinse_index(copy.deepcopy(BOM))
+    assert index is not None
     found = index.purls_at(
         (
             EvidenceLocation(file="src/main.rs", line=7),
@@ -158,7 +158,7 @@ def test_unattributed_records_move_the_producer_purls_to_attributes():
     index = evinse.EvinseIndex()
     from analysis_lib.evidence import Evidence, EvidenceProducer, EvidenceSubject
 
-    subject = EvidenceSubject(purls=("pkg:cargo/unchecked@1.0.0",))
+    subject = EvidenceSubject(purls=["pkg:cargo/unchecked@1.0.0"])
     real = Evidence(
         schema_version="1",
         id="r1",
@@ -167,7 +167,7 @@ def test_unattributed_records_move_the_producer_purls_to_attributes():
         kind="reached-flow",
         polarity="positive",
         subject=subject,
-        locations=(EvidenceLocation(file="src/never_seen.rs", line=3),),
+        locations=[EvidenceLocation(file="src/never_seen.rs", line=3)],
         caveats=[],
     )
     records, unmatched = evinse.attribute_records([real], index, kinds={"reached-flow"})

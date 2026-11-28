@@ -1,3 +1,3 @@
-from setuptools import setup
-
-setup(name="migrator", version="1.0.0", install_requires=[])
+# The setup.py marker the discovery fixture needs: a bare file, because
+# dep-scan reads only its existence and the fixture must not carry code
+# a scanner would execute.

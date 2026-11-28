@@ -271,7 +271,9 @@ def test_vdr_of_a_per_project_scan_is_named_for_the_type(tmp_path):
     scan.project_roots = [(str(tmp_path / "web"), "web")]
     ctx = type("Ctx", (), {})()
     ctx.reports_dir = str(tmp_path)
-    assert os.path.basename(_vdr_file_path(ctx, scan)) == "depscan-universal.vdr.json"
+    vdr_path = _vdr_file_path(ctx, scan)
+    assert vdr_path is not None
+    assert os.path.basename(vdr_path) == "depscan-universal.vdr.json"
 
 
 def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch):
@@ -345,7 +347,7 @@ def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch)
     assert result is not None and result.status == "completed"
     records = result.records
     assert records, "both slices files should have been read"
-    by_source = {r.source: r for r in records}
+    by_source = {str(r.source): r for r in records}
     timed_out = by_source["js-proj_a-usages.slices.json"]
     healthy = by_source["js-proj_b-usages.slices.json"]
     # Only the timed-out root's records carry the timeout caveat.
