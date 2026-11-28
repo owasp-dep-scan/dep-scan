@@ -30,7 +30,7 @@ from analysis_lib.evidence.adapters import SourcePaths, build_record
 from analysis_lib.evidence.store import stream as stream_evidence
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
-from typing import Dict, Iterable, Optional, Set
+from typing import Any, Dict, Iterable, Optional, Set, Tuple
 import dataclasses
 import json
 import os
@@ -393,6 +393,101 @@ def attribute_atom_usages(
             )
         )
     return attributed
+
+
+def attribute_atom_usages_evinse(
+    records: Iterable[Evidence], indexes: Dict[str, Any], aliases: Optional[Dict[str, str]] = None
+) -> Tuple[list, int]:
+    """New usage records that name the packages the BOM's evinse evidence
+    covers at the usage's own location.
+
+    atom's usage slices carry resolved method names and no purl. The join
+    this function makes is the one the evidence itself states: an occurrence
+    cdxgen recorded in the BOM at the usage's file and line, with the purls
+    of the component it was attributed to. ``indexes`` maps a record's
+    source name (the slices file the record came from) to that project's
+    :class:`EvinseIndex`. Each joined record becomes a new record of the
+    same producer, with the original's locations and path, the joined
+    purls, a new id derived from the original's id and the purls, and an
+    ``attributed`` caveat that says the join came from the BOM's evidence.
+    A record that already names purls, one with no location, and one the
+    evidence covers at no location of its own give no new record. The
+    original is not changed.
+    """
+    records = list(records)
+    attributed = []
+    unmatched = 0
+    for record in records:
+        if not (
+            record.producer.name == "atom"
+            and record.kind == "usage"
+            and record.polarity == "positive"
+            and record.path
+            and not record.subject.purls
+            and record.locations
+        ):
+            continue
+        index = indexes.get(record.source) or indexes.get("")
+        if index is None:
+            continue
+        joined = index.purls_at(record.locations)
+        if not joined:
+            unmatched += 1
+            continue
+        mapped = tuple(dict.fromkeys((aliases or {}).get(purl, purl) for purl in joined))
+        detail = (
+            "dep-scan joined this atom usage to "
+            + ", ".join(mapped)
+            + ": cdxgen's BOM carries occurrence evidence for the package at the "
+            "usage's location"
+        )
+        attributed.append(
+            build_record(
+                source=record.source,
+                producer=EvidenceProducer(
+                    name=record.producer.name,
+                    version=record.producer.version,
+                    report_schema_version=record.producer.report_schema_version,
+                ),
+                kind=record.kind,
+                discriminator=f"attributed:{record.id}",
+                polarity=record.polarity,
+                purls=mapped,
+                locations=tuple(record.locations),
+                path=tuple(record.path),
+                confidence=record.confidence,
+                attributes=record.attributes,
+                caveats=(*record.caveats, EvidenceCaveat(kind="attributed", detail=detail)),
+            )
+        )
+    return attributed, unmatched
+
+
+def root_token_from_bom_name(name: str) -> str:
+    """The project-root token of a per-root BOM name, empty for a
+    type-named BOM. ``sbom-js-services.cdx.json`` gives ``services``;
+    ``sbom-js.cdx.json`` gives nothing."""
+    base = os.path.basename(str(name))
+    stem = base[: -len(".cdx.json")] if base.endswith(".cdx.json") else base
+    prefix = "sbom-"
+    if not stem.startswith(prefix):
+        return ""
+    rest = stem[len(prefix):]
+    return "" if "-" not in rest else rest.split("-", 1)[1]
+
+
+def root_token_from_source(source: str) -> str:
+    """The project-root token of a per-root slices file's record source,
+    empty for a type-named one. ``js-services-usages.slices.json`` gives
+    ``services``."""
+    base = os.path.basename(str(source))
+    if not base.endswith(".slices.json"):
+        return ""
+    stem = base[: -len(".slices.json")]
+    if not stem.endswith("-usages") and "-usages" not in stem:
+        return ""
+    head = stem.rsplit("-usages", 1)[0]
+    return "" if "-" not in head else head.split("-", 1)[1]
 
 
 def get_reachability_impl(

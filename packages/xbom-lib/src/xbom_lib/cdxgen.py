@@ -412,27 +412,35 @@ def cdxgen_source_arg(source_dir: str) -> str:
 SLICE_KINDS = ("deps", "usages", "callsites", "data-flow", "reachables", "semantics")
 
 
-def slices_file_paths(project_type, dir):
-    """The ``(option, path)`` pairs of the slices files for one project type."""
+def slices_file_paths(project_type, dir, prefix: Optional[str] = None):
+    """The ``(option, path)`` pairs of the slices files for one project type.
+
+    ``prefix`` names the files after one project root of a multi-root scan
+    (``js-services-js``), so per-root slices never overwrite each other;
+    without it the files are named after the project type alone.
+    """
+    stem = f"{prefix or project_type}"
     return [
-        (f"--{kind}-slices-file", os.path.join(dir, f"{project_type}-{kind}.slices.json"))
+        (f"--{kind}-slices-file", os.path.join(dir, f"{stem}-{kind}.slices.json"))
         for kind in SLICE_KINDS
     ]
 
 
-def set_slices_args(project_type_list, args, dir):
+def set_slices_args(project_type_list, args, dir, prefix: Optional[str] = None):
     """Add the ``--*-slices-file`` arguments for a single project type.
 
     The slices are written next to the BOM in ``dir``. The callsites slice
     joins the others so the file is kept next to them.
     """
     if len(project_type_list) == 1:
-        for option, path in slices_file_paths(project_type_list[0], dir):
+        for option, path in slices_file_paths(project_type_list[0], dir, prefix=prefix):
             args.append(option)
             args.append(path)
 
 
-def remove_stale_slices(project_type, dir, logger: Optional[Logger] = None):
+def remove_stale_slices(
+    project_type, dir, logger: Optional[Logger] = None, prefix: Optional[str] = None
+):
     """Delete slices files a previous run left at this run's slices paths.
 
     cdxgen 13.8 does not regenerate a slices file that already exists: atom
@@ -442,7 +450,7 @@ def remove_stale_slices(project_type, dir, logger: Optional[Logger] = None):
     the removed paths.
     """
     removed = []
-    for _option, path in slices_file_paths(project_type, dir):
+    for _option, path in slices_file_paths(project_type, dir, prefix=prefix):
         if os.path.isfile(path):
             os.remove(path)
             removed.append(path)
@@ -529,11 +537,25 @@ class CdxgenGenerator(XBOMGenerator):
             args.append("--profile")
             args.append(options.get("profile", ""))
             if options.get("slices", True):
-                set_slices_args(project_type_list, args, os.path.dirname(self.bom_file))
+                set_slices_args(
+                    project_type_list,
+                    args,
+                    os.path.dirname(self.bom_file),
+                    prefix=options.get("slices_prefix"),
+                )
             if options.get("profile") not in ("generic",):
                 # This would help create openapi spec file inside the reports directory
                 env["ATOM_TOOLS_WORK_DIR"] = os.path.realpath(os.path.dirname(self.bom_file))
-                env["ATOM_TOOLS_OPENAPI_FILENAME"] = f"{project_type_list[0]}-openapi.json"
+                env["ATOM_TOOLS_OPENAPI_FILENAME"] = (
+                    f"{options.get('slices_prefix') or project_type_list[0]}-openapi.json"
+                    if project_type_list
+                    else "openapi.json"
+                )
+        if options.get("no_recurse"):
+            # One project per run: a per-root invocation of a multi-root scan
+            # must not walk the whole tree again and aggregate the other
+            # projects into this root's BOM.
+            args.append("--no-recurse")
         if options.get("cdxgen_args"):
             args += shlex.split(options.get("cdxgen_args", ""))
         # Build introspection: the JSON report is named after the BOM so it

@@ -1446,6 +1446,7 @@ def extract(
     producer_version: str = "",
     bom_index: Optional[Dict[str, str]] = None,
     source_root: Optional[str] = None,
+    evinse_index=None,
 ) -> AdapterResult:
     """The evidence records of one dosai report.
 
@@ -1595,6 +1596,29 @@ def extract(
         records.append(_unreachable_node_record(entry, ctx))
     for service in transparency.services:
         records.append(_service_record(service, ctx))
+
+    # The purls of the records the report gives no purl for come from the
+    # BOM's evinse evidence at the record's location, never from a name
+    # match. The share the evidence can attribute is counted, not guessed:
+    # a dead method or an entry point whose location the evidence does not
+    # cover stays unattributed and the count lands in one caveat.
+    if evinse_index is not None:
+        from analysis_lib.evidence.adapters.evinse import join_purls_for
+
+        records, dead_unmatched = join_purls_for(
+            records, evinse_index, kinds={"dead-code"}
+        )
+        records, entry_unmatched = join_purls_for(
+            records, evinse_index, kinds={"entry-point"}
+        )
+        unmatched = dead_unmatched + entry_unmatched
+        if unmatched:
+            skipped.add(
+                "DeadCode and entry-point records name no purl of their own and the "
+                f"BOM's evinse evidence names none at their location either ({unmatched} "
+                "stayed unattributed)",
+                unmatched,
+            )
 
     caveats = side_caveats["dataflows"] + [
         c for c in side_caveats["methods"] if c not in side_caveats["dataflows"]

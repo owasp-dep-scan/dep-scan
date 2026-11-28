@@ -346,10 +346,17 @@ def project_roots(
     exclusions: ExclusionSet,
     markers: Sequence[str],
     skip_dirs: Iterable[str] = (),
+    stop_below_roots: bool = True,
 ) -> List[str]:
-    """The topmost kept directories under ``root`` that hold one of the
-    ``markers`` (a file name, or a ``*.ext`` suffix). The scan root counts
-    when it holds one."""
+    """The kept directories under ``root`` that hold one of the ``markers``
+    (a file name, or a ``*.ext`` suffix). The scan root counts when it holds
+    one.
+
+    With ``stop_below_roots`` (the default) the walk stops below each root it
+    found, so a root is the topmost of its tree; that is what a tool run per
+    directory needs. With ``stop_below_roots=False`` every marked directory
+    is a root, the way cdxgen's builders walk the whole tree for every
+    manifest pattern."""
     root = os.path.abspath(root)
     found: List[str] = []
 
@@ -363,10 +370,13 @@ def project_roots(
         return False
 
     for directory, kept_dirs, kept_files, _pruned in walk_kept(root, exclusions, skip_dirs):
-        if any(directory == f or directory.startswith(f + os.sep) for f in found):
+        if stop_below_roots and any(
+            directory == f or directory.startswith(f + os.sep) for f in found
+        ):
             kept_dirs[:] = []
             continue
         if has_marker(kept_files):
             found.append(directory)
-            kept_dirs[:] = []
+            if stop_below_roots:
+                kept_dirs[:] = []
     return found

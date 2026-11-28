@@ -1507,7 +1507,9 @@ def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(t
         cdxgen_reads={"sbom-prebuild-universal.cdx.json": cdxgen_read},
     )
     ctx = SimpleNamespace(doctor_report=None, grading_rules=load_rules(), usage_not_assessed={})
-    scan.adapter_results["atom"] = pipeline._attribute_atom_result(scan, atom)
+    scan.adapter_results["atom"] = pipeline._attribute_atom_result(
+        SimpleNamespace(source_root=None), scan, atom
+    )
     attributed = [r for r in scan.adapter_results["atom"].records if r not in atom.records]
     assert sorted(r.subject.purls[0] for r in attributed) == [
         "pkg:pypi/flask@2.2.0",
@@ -1517,7 +1519,7 @@ def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(t
     assert all(r.caveats[-1].kind == "attributed" for r in attributed)
     assert not {r.id for r in attributed} & {r.id for r in atom.records}
     # The ids are the same on every scan of the same input.
-    again = pipeline._attribute_atom_result(scan, atom)
+    again = pipeline._attribute_atom_result(SimpleNamespace(source_root=None), scan, atom)
     assert sorted(r.id for r in again.records) == sorted(
         r.id for r in scan.adapter_results["atom"].records
     )

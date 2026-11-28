@@ -433,6 +433,7 @@ def extract(
     bom_components: Optional[Iterable[dict]] = None,
     extra_components: Optional[Iterable[dict]] = None,
     source_root: Optional[str] = None,
+    evinse_index=None,
 ) -> AdapterResult:
     """One golem report as evidence records.
 
@@ -833,6 +834,22 @@ def extract(
                 caveats=where.caveats(base_caveats),
             )
         )
+
+    # The purls a raw record carries come from the BOM's evinse evidence at
+    # the record's locations when that evidence exists: a record evinse did
+    # not attribute is counted in a caveat, never joined by name matching.
+    if evinse_index is not None:
+        from analysis_lib.evidence.adapters.evinse import attribute_records
+
+        records, unmatched = attribute_records(
+            records, evinse_index, kinds={"reached-flow", "entry-point", "callsite"}
+        )
+        if unmatched:
+            skipped.add(
+                "records carry purls the BOM's evinse evidence does not confirm at their "
+                f"location ({unmatched} stayed unattributed)",
+                unmatched,
+            )
 
     outside = paths.producer_caveat()
     caveats = _dedupe_caveats(base_caveats + skipped.caveats() + ([outside] if outside else []))
