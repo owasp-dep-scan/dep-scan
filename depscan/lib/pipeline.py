@@ -1486,10 +1486,15 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
         if not gaps or not getattr(root_result, "success", False):
             continue
         project_type = scan.project_type
-        bom_file = os.path.join(
-            ctx.reports_dir, f"sbom-{project_type}-{root_result.safe_name}.cdx.json"
+        safe = root_result.safe_name
+        # A lifecycle run's documents are the per-stage ones; the build
+        # document is the one the analysis reads the root's packages from.
+        candidates = (
+            os.path.join(ctx.reports_dir, f"sbom-{project_type}-{safe}.cdx.json"),
+            os.path.join(ctx.reports_dir, f"sbom-build-{project_type}-{safe}.cdx.json"),
         )
-        if not os.path.isfile(bom_file):
+        bom_file = next((path for path in candidates if os.path.isfile(path)), None)
+        if bom_file is None:
             continue
         from analysis_lib.findings.vdr_convert import comparable_purl
 
