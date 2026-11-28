@@ -904,7 +904,18 @@ def create_boms_per_root(
             result = create_bom(bom_file, root, options=root_options)
         not_assessed = [f"project {label}: {reason}" for reason in result.not_assessed]
         package_count = None
-        if result.success and result.bom_files:
+        # A run that reports success but wrote no document is not a success:
+        # nothing downstream could read it.
+        root_success = bool(result.success and result.bom_files)
+        failure_reason = (
+            None
+            if root_success
+            else (
+                result.failure_reason
+                or f"the BOM for the project '{label}' was not created"
+            )
+        )
+        if root_success:
             any_success = True
             all_bom_files.extend(result.bom_files)
             # The build document is the one the vulnerability analysis reads
@@ -926,23 +937,20 @@ def create_boms_per_root(
                     for gap in _introspection_coverage_gaps(introspection):
                         not_assessed.append(f"project {label}: {gap}")
         else:
-            reason = result.failure_reason or (
-                f"the BOM for the project '{label}' was not created"
-            )
-            not_assessed.append(f"project {label}: {reason}")
+            not_assessed.append(f"project {label}: {failure_reason}")
             if fail_on_error:
                 raise ScanFailureError(
-                    f"{reason} --fail-on-error is set; aborting the scan."
+                    f"{failure_reason} --fail-on-error is set; aborting the scan."
                 )
         per_root.append(
             (
                 ProjectRootResult(
                     root=root,
                     safe_name=safe_name,
-                    success=result.success,
+                    success=root_success,
                     bom_files=list(result.bom_files),
                     not_assessed=not_assessed,
-                    failure_reason=None if result.success else result.failure_reason,
+                    failure_reason=failure_reason,
                     package_count=package_count,
                 ),
                 dict(result.adapter_results or {}),

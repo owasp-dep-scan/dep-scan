@@ -150,3 +150,53 @@ def test_container_cgo_opt_in_defaults_cgo_enabled(monkeypatch, tmp_path):
         monkeypatch, tmp_path, {"project_type": ["go"], "go_analyzer_cgo": True}
     )
     assert "CGO_ENABLED=1" in _container_env_values(args)
+
+
+def _generate_with_captured_args(monkeypatch, tmp_path, options):
+    """Run CdxgenGenerator.generate with a stubbed cdxgen command and return
+    the argument list exec_tool received."""
+    captured = {}
+
+    def fake_exec_tool(args, cwd=None, env=None, stdout=None, logger=None):
+        captured["args"] = list(args)
+        return cdxgen_mod.BOMResult(success=True, command_output="", returncode=0)
+
+    monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
+    monkeypatch.setattr(cdxgen_mod, "exec_tool", fake_exec_tool)
+    gen = cdxgen_mod.CdxgenGenerator(
+        str(tmp_path), str(tmp_path / "bom.cdx.json"), options=options
+    )
+    gen.generate()
+    args = captured.get("args")
+    assert args is not None, "cdxgen was not started"
+    return args
+
+
+def test_per_root_run_is_no_recurse_with_root_named_slices(monkeypatch, tmp_path):
+    """A per-project run passes --no-recurse and names every slices file
+    after the root, so two roots' runs never read or overwrite each other's
+    slices."""
+    args = _generate_with_captured_args(
+        monkeypatch,
+        tmp_path,
+        {
+            "project_type": ["js"],
+            "profile": "research",
+            "no_recurse": True,
+            "slices_prefix": "js-services_web",
+        },
+    )
+    assert "--no-recurse" in args
+    for kind in ("deps", "usages", "callsites", "data-flow", "reachables", "semantics"):
+        assert f"js-services_web-{kind}.slices.json" in " ".join(args)
+
+
+def test_single_root_run_keeps_the_recursive_default(monkeypatch, tmp_path):
+    """A scan of a single project keeps today's recursive invocation: the
+    argument list carries no --no-recurse and the slices files are named
+    after the project type."""
+    args = _generate_with_captured_args(
+        monkeypatch, tmp_path, {"project_type": ["js"], "profile": "research"}
+    )
+    assert "--no-recurse" not in args
+    assert "js-usages.slices.json" in " ".join(args)

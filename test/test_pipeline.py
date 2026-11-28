@@ -1419,6 +1419,84 @@ def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypat
     assert reach_axis(inputs.scope, "pkg:maven/a/b@1") == "likely"
 
 
+def test_atom_usages_the_evidence_does_not_cover_are_counted_not_joined(tmp_path):
+    """The evinse join replaces the module-name join when the BOM carries
+    evidence: a usage whose location the evidence does not cover gets no
+    attributed record, and the loss is counted in one caveat on the result
+    instead of being joined by module name."""
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+    from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
+
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [
+            {
+                "type": "library",
+                "name": "requests",
+                "purl": "pkg:pypi/requests@2.31.0",
+                "bom-ref": "requests",
+                "evidence": {"occurrences": [{"location": "app.py", "line": 99}]},
+            }
+        ],
+    }
+    bom_file = tmp_path / "sbom-python.cdx.json"
+    bom_file.write_text(json.dumps(bom))
+    cdxgen_read = cdxgen_adapter.extract(bom_file.read_text(), source="sbom-python.cdx.json")
+    usages = tmp_path / "python-usages.slices.json"
+    usages.write_text(
+        json.dumps(
+            {
+                "objectSlices": [
+                    {
+                        "fullName": "app",
+                        "fileName": "app.py",
+                        "lineNumber": 4,
+                        "usages": [
+                            {
+                                "targetObj": {
+                                    "name": "x",
+                                    "resolvedMethod": "requests.get",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                                "definedBy": {
+                                    "name": "x",
+                                    "resolvedMethod": "requests.get",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    atom = atom_adapter.extract([], usages_files=[str(usages)])
+    scan = SimpleNamespace(
+        project_type="python",
+        reachability_succeeded=True,
+        reached_purls={},
+        adapter_results={"atom": atom, "cdxgen": cdxgen_read},
+        pkg_list=[{"purl": "pkg:pypi/requests@2.31.0"}],
+        bom_dir=str(tmp_path),
+        bom_files=[str(bom_file)],
+        cdxgen_reads={"sbom-python.cdx.json": cdxgen_read},
+    )
+    scan.adapter_results["atom"] = pipeline._attribute_atom_result(
+        SimpleNamespace(source_root=str(tmp_path)), scan, atom
+    )
+    records = scan.adapter_results["atom"].records
+    assert [r for r in records if r.producer.name == "atom" and r.subject.purls] == []
+    counted = [
+        c
+        for c in scan.adapter_results["atom"].caveats
+        if c.kind == "record-skipped" and "evinse evidence" in c.detail
+    ]
+    assert counted and "1 atom usage records" in counted[0].detail
+
+
 def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(tmp_path):
     """atom's usage slices name resolved methods and no purl. A finding on a
     package whose module a usage names, in a file cdxgen recorded the package

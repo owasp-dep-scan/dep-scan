@@ -92,12 +92,14 @@ def type_project_roots(
     if ptype not in PROJECT_TYPE_MARKERS:
         return []
     stop = ptype in TOPMOST_TYPES
-    roots = project_roots(
-        src_dir,
-        exclusions,
-        PROJECT_TYPE_MARKERS[ptype],
-        SKIPPED_DIRS,
-        stop_below_roots=stop,
+    roots = sorted(
+        project_roots(
+            src_dir,
+            exclusions,
+            PROJECT_TYPE_MARKERS[ptype],
+            SKIPPED_DIRS,
+            stop_below_roots=stop,
+        )
     )
     if ptype == "java":
         # A Gradle build inside a tree of Maven projects is one project of
