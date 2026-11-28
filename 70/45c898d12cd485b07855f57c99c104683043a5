@@ -1,0 +1,36 @@
+test/test_bom_per_root.py
+  s_900ee062c254b8::t_68ea97d03d1cdc 262-273
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_900ee062c254b8::t_4917cfb5798ea7 99-102
+documentation/docs/targets/rust.mdx
+  s_900ee062c254b8::t_4917cfb5798ea7 108-111
+documentation/docs/targets/dotnet.mdx
+  s_900ee062c254b8::t_1f567088052260 24-25
+documentation/docs/results/scan-directory.mdx
+  s_900ee062c254b8::t_68ea97d03d1cdc 13,44,50
+documentation/docs/results/reachability.mdx
+  s_900ee062c254b8::t_00f0206a6922fb 23,70
+  s_900ee062c254b8::t_0365c1650fcab1 71
+documentation/docs/targets/go.mdx
+  s_900ee062c254b8::t_4917cfb5798ea7 115-118
+documentation/docs/targets/source-repositories.mdx
+  s_900ee062c254b8::t_4a5080cad04d51 92-102
+depscan/lib/scan_directory.py
+  s_900ee062c254b8::t_68ea97d03d1cdc 330-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7045c898d12cd485b07855f57c99c104683043a5",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
