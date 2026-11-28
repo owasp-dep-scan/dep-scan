@@ -1,0 +1,22 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/evinse.py
+  s_900ee062c254b8::t_72d4f37f6a140a 192
+  s_900ee062c254b8::t_f8aa514177a768 183-185,261
+packages/analysis-lib/tests/test_evidence_evinse.py
+  s_900ee062c254b8::t_1afd22336a78e0 291-317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "175447198302ef3e63219624348688516e84c3b6",
+  "prompts": {},
+  "sessions": {
+    "s_900ee062c254b8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_e8694e75-c0df-4bd1-ab8e-0145a9106b02",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
