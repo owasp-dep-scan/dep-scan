@@ -1,0 +1,20 @@
+depscan/lib/pipeline.py
+  s_92e58508ab3518::t_0a0e74a490c7f8 1554-1557,1559-1568
+  s_92e58508ab3518::t_7d1a539dd055ad 2262-2267,2270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99b6e5b1c57093952dd0e4c20e10a4581ef37986",
+  "prompts": {},
+  "sessions": {
+    "s_92e58508ab3518": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_b1a3cea3-39dd-41c1-ac00-7639648c0289",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
