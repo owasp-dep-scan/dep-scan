@@ -1,0 +1,23 @@
+contrib/corpus/floors.json
+  s_7318da1b9edd46::t_832731028899eb 3,99,104-109,114
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_832731028899eb 979,993,1001
+documentation/docs/targets/source-repositories.mdx
+  s_7318da1b9edd46::t_ad976b5f34521a 106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e0374ff57703912c122c62f27b8a9e14159bea59",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
