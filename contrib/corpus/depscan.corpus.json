@@ -976,7 +976,7 @@
     },
     {
       "name": "polyglot-cdxgen",
-      "description": "js, python, java, go, rust, php, ruby, dotnet and swift in one tree, size L, the polyglot monorepo the per-project invocation matrix was proved on",
+      "description": "js, python, go and rust projects in one tree, size L: the polyglot monorepo the per-project invocation was proved on, scanned for the four ecosystems whose reach it assesses",
       "source": "https://github.com/cdxgen/cdxgen@15a7613d8",
       "sha256": "7293d8071b018522dcef81de4d7f1cf4190ae95d831e209136bc9bdd85851a83",
       "license": "Apache-2.0",
@@ -989,13 +989,8 @@
         "types": [
           "js",
           "python",
-          "java",
           "go",
-          "rust",
-          "php",
-          "ruby",
-          "dotnet",
-          "swift"
+          "rust"
         ],
         "args": [
           "--profile",
@@ -1003,7 +998,7 @@
         ]
       },
       "labels": "labels/polyglot-cdxgen.json",
-      "notes": "Full run only. The tree's own fixtures are projects of their types; the floors on the reach-assessed shares cover the ecosystems the invocation matrix showed can be assessed per project (js, python, go, rust); the java, php, ruby, dotnet and swift fixtures of this tree carry no sources that use their dependencies, so no share floor is recorded for them."
+      "notes": "Full run only. The tree's own fixtures are projects of their types, so the scan runs per project. The floors pin the reach-assessed shares of the four ecosystems a per-project research scan assesses (npm, pypi, golang and cargo, each 1.0 on the recorded scan). The tree's java, ruby, dotnet and php fixtures give findings whose reach the scan does not assess (maven 224, gem 656, nuget 52 and composer 14 findings, all not assessed), so those types are left out of the scan: they would add run time to the weekly job and no floor."
     }
   ]
 }
