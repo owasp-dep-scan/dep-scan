@@ -1,0 +1,19 @@
+depscan/lib/store_rebuild.py
+  s_92e58508ab3518::t_437c9361618d6e 408-412,419,421-423,425,436
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "614e3b37da7733cd5a9efae030ad3b21a7dae0e4",
+  "prompts": {},
+  "sessions": {
+    "s_92e58508ab3518": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_b1a3cea3-39dd-41c1-ac00-7639648c0289",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
