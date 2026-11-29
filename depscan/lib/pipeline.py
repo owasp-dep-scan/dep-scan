@@ -1551,14 +1551,21 @@ def _project_root_for(scan, path: str) -> Optional[str]:
     for root_result in root_results:
         if any(os.path.realpath(document) == real for document in root_result.bom_files):
             return root_result.root
+    # The layout names the project on the path, wherever the path starts:
+    # the grouping calls carry absolute paths, the record sources relative
+    # ones, and both spell <layout>/<type>/<token>/ after the scan
+    # directory (or the drive root).
     parts = str(path).replace(os.sep, "/").split("/")
-    if len(parts) > 3 and parts[0] in ("boms", "slices", "analysis"):
-        token = parts[2]
-        for root_result in root_results:
-            if root_result.safe_name == token and (
-                root_result.project_type or scan.project_type
-            ) == parts[1]:
-                return root_result.root
+    for index, part in enumerate(parts):
+        if part in ("boms", "slices", "analysis") and len(parts) > index + 3:
+            layout_type = parts[index + 1]
+            token = parts[index + 2]
+            for root_result in root_results:
+                if root_result.safe_name == token and (
+                    root_result.project_type or scan.project_type
+                ) == layout_type:
+                    return root_result.root
+            break
     name = os.path.basename(path)
     for root_result in sorted(root_results, key=lambda r: len(r.safe_name), reverse=True):
         stem = f"{root_result.project_type or scan.project_type}-{root_result.safe_name}"
@@ -2252,9 +2259,15 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
     from analysis_lib.evidence.adapters.cdx_audit import extract as cdx_audit_extract
 
     result = cdx_audit.run_cdx_audit(cmd, args)
+    # The record source names the report at its place in the layout, the
+    # way every adapter's source names its artifact.
+    try:
+        source = scan_directory.recorded_path(run_report_file, str(ctx.reports_dir))
+    except ValueError:
+        source = os.path.basename(run_report_file)
     adapter_result = cdx_audit_extract(
         result.report,
-        source=os.path.basename(run_report_file),
+        source=source,
         producer_version=version,
         source_root=project_root or ctx.source_root or ctx.src_dir,
         scan_root=_tree_root(ctx) if project_root else None,
