@@ -2089,3 +2089,21 @@ def test_the_predictive_audit_runs_once_per_type_over_all_its_boms(tmp_path, mon
     assert pipeline.stage_analysis_risk(ctx, single) is True
     predictive_runs = [run for run in runs if "--direct-bom-audit" not in run]
     assert len(predictive_runs) == 1 and "--bom" in predictive_runs[0]
+
+
+def test_two_lifecycle_types_write_their_own_vdr_files(tmp_path):
+    """Lifecycle mode repurposes the reports directory as each named type's
+    BOM directory; each type's VDR is named after the type, so a second
+    lifecycle type never overwrites the first one's. The universal type and
+    a BOM directory the user passed keep the shared name."""
+    from depscan.lib.config import DEPSCAN_DEFAULT_VDR_FILE
+
+    ctx = _ctx(tmp_path, ["-t", "swift", "ruby"])
+    paths = []
+    for project_type in ("swift", "ruby", "universal"):
+        scan = pipeline.TypeScan(project_type=project_type)
+        scan.lifecycle_mode = True
+        scan.bom_dir = os.path.realpath(ctx.reports_dir)
+        scan.bom_file = None
+        paths.append(os.path.basename(pipeline._vdr_file_path(ctx, scan)))
+    assert paths == ["sbom-swift.vdr.json", "sbom-ruby.vdr.json", DEPSCAN_DEFAULT_VDR_FILE]

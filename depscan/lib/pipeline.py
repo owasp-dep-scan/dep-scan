@@ -3718,6 +3718,16 @@ def _vdr_file_path(ctx, scan):
         # The VDR a single-project scan of the type would write: one per
         # type, so two multi-project types never share a file.
         return os.path.join(ctx.reports_dir, f"sbom-{scan.project_type}.vdr.json")
+    if (
+        scan.bom_dir
+        and getattr(scan, "lifecycle_mode", False)
+        and not ctx.bom_dir_mode
+        and scan.project_type != UNIVERSAL_SCAN_TYPE
+    ):
+        # Lifecycle mode repurposed the reports directory as this named
+        # type's BOM directory; the type's VDR is its own, so two lifecycle
+        # types of one scan never write the same file.
+        return os.path.join(ctx.reports_dir, f"sbom-{scan.project_type}.vdr.json")
     if scan.bom_dir:
         return os.path.join(ctx.reports_dir, DEPSCAN_DEFAULT_VDR_FILE)
     return None
