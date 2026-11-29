@@ -1,0 +1,55 @@
+depscan/lib/scan_directory.py
+  s_7318da1b9edd46::t_ef3e7b37240550 688-711
+  s_7318da1b9edd46::t_7114d8568dba9e 28
+  s_7318da1b9edd46::t_30612bddcba881 712-713
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_31e4556818ed7d 1399
+  s_7318da1b9edd46::t_2bcc51d25bf47b 1796-1798
+  s_7318da1b9edd46::t_7114d8568dba9e 1534,1538-1541,1555-1563,2634,2658-2660,2757,2794-2796,3032
+  s_7318da1b9edd46::t_02b25a281ba095 2237-2239,2241-2245,2251-2258,2434
+  s_7318da1b9edd46::t_9aeab735652d73 3340
+  s_7318da1b9edd46::t_aec429725f39d4 1789-1795,1799-1801
+  s_7318da1b9edd46::t_466b7b996d0b47 2452-2454
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_7318da1b9edd46::t_31e4556818ed7d 447-449,456-465,468-471,477
+  s_7318da1b9edd46::t_5187e7fd32ed92 766-776,784,798
+depscan/lib/bom.py
+  s_7318da1b9edd46::t_e55a31f5f9d8cf 2163-2165,2169,2171-2172,2194-2195,2314,2487-2489
+  s_7318da1b9edd46::t_31e4556818ed7d 984
+  s_7318da1b9edd46::t_f417d0c72d0c3a 2204-2213,2218-2219,2223-2227,2276-2284,2292-2293,2315-2329
+  s_7318da1b9edd46::t_8cf72bc41f9181 4,2469-2475
+  s_7318da1b9edd46::t_1d177973e98c03 1692-1698,1707,1714-1718,1720
+  s_7318da1b9edd46::t_7114d8568dba9e 1178,1182-1185,1188,1190-1192
+  s_7318da1b9edd46::t_a03878a1e16096 2476-2480,2482,2484
+  s_7318da1b9edd46::t_77f0518e2263ed 2166-2168,2170,2173-2193,2196-2203,2215-2217,2229-2230,2244-2275,2287-2291,2298-2308,2310-2311,2313,2333,2337,2340
+test/test_cdxgen_isolated_output.py
+  s_7318da1b9edd46::t_c21b42461e7fe1 155-158
+depscan/lib/store_rebuild.py
+  s_7318da1b9edd46::t_3084c3d9a68412 96-99
+test/test_evidence_wiring.py
+  s_7318da1b9edd46::t_3de4433b3e6dc4 1496-1498
+test/test_bom.py
+  s_7318da1b9edd46::t_8a81dd4ae4deed 1121-1166,1168-1178
+  s_7318da1b9edd46::t_1753a3fb2d97fc 1167
+  s_7318da1b9edd46::t_1ba5efb310de98 1179-1191
+test/test_scan_directory.py
+  s_7318da1b9edd46::t_3084c3d9a68412 2110-2130
+  s_7318da1b9edd46::t_2d762eb8d6b918 2154-2208
+  s_7318da1b9edd46::t_101c5d5444e1f4 2131-2153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe3ca50a5f50c763a6c8a8f004b91d08a395e4c6",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
