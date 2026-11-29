@@ -536,17 +536,27 @@ def usage_labels(labels: dict):
     )
 
 
+#: The finding categories whose exploitability grading has a reach axis.
+REACH_GRADED_CATEGORIES = ("vulnerability", "malware")
+
+
 def reach_assessed_share(findings: list) -> dict:
     """The share of findings whose reach axis was assessed, by purl type.
 
-    A finding's reach is assessed when its exploitability grading ran and
-    graded the reach axis at anything but ``not_assessed``. The shares are
-    what the floors of a polyglot repository item pin: per ecosystem, the
-    smallest share of findings the scan must judge reachability for.
+    Only the categories the exploitability grading covers count:
+    vulnerability and malware findings. A supply-chain or license finding
+    has no reach axis to assess, so counting it would lower the share of an
+    ecosystem by the number of its packages cdx-audit reported on. A counted
+    finding's reach is assessed when the grading graded the reach axis at
+    anything but ``not_assessed``. The shares are what the floors of a
+    polyglot repository item pin: per ecosystem, the smallest share of
+    findings the scan must judge reachability for.
     """
     counts: dict = {}
     for finding in findings:
         if not isinstance(finding, dict):
+            continue
+        if finding.get("category") not in REACH_GRADED_CATEGORIES:
             continue
         types = set()
         for purl in finding.get("components") or []:
