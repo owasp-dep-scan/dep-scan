@@ -1,0 +1,31 @@
+test/test_projects.py
+  s_7318da1b9edd46::t_4740c33c6a4a07 168-170,173-182
+test/test_cdxgen_isolated_output.py
+  s_7318da1b9edd46::t_c96bc231b2d204 1-140
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_7318da1b9edd46::t_9fe62d2a56ac45 462-491,557-564,600,628-646,735,738-742,748,805,808,838-839,845,861-866,872,880-881,896-897,899-913
+documentation/docs/targets/source-repositories.mdx
+  s_7318da1b9edd46::t_d754fab02dc250 98,100
+depscan/lib/projects.py
+  s_7318da1b9edd46::t_4740c33c6a4a07 24-29,72
+depscan/lib/bom.py
+  s_7318da1b9edd46::t_9fe62d2a56ac45 940-943
+test/test_bom_per_root.py
+  s_7318da1b9edd46::t_82c9d3e4f9463f 84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb429a9414e7abe2da7d1e4db648c7f7367fb3f0",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
