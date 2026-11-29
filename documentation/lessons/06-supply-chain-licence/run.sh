@@ -52,7 +52,7 @@ print("most frequent rules: " + ", ".join(f"{rule} x{n}" for rule, n in top))
 if supply:
     producer = supply[0]["producer"]
     print(f"producer: {producer['name']} {producer['version']}")
-audit = json.load(open(f"{d}/cdx-audit-universal.json"))
+audit = json.load(open(f"{d}/analysis/cdx-audit/universal/root/cdx-audit-universal.json"))
 mode = audit.get("auditMode", "predictive")
 print(f"audit mode: {mode}, total findings: {audit['summary']['totalFindings']}")
 PY
@@ -61,7 +61,7 @@ PY
 python3 - "$SCANS/reports" <<'PY'
 import json, sys
 d = sys.argv[1]
-rows = json.load(open(f"{d}/license-universal.json"))
+rows = json.load(open(f"{d}/analysis/license/universal/root/license-universal.json"))
 print(f"licence rows: {len(rows)}")
 copyleft = [r for r in rows if "Same License" in r.get("License conditions", "")]
 print(f"copyleft conditions flagged: {len(copyleft)}")

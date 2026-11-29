@@ -5,7 +5,7 @@ title: Licences
 
 # Licence checks
 
-A licence violation is not a vulnerability, but it is a finding a legal team can act on, and it belongs in the same file as everything else. The licence check reads the licence expressions on the components of the inventory, flags the ones with copyleft conditions or unknown licences, and writes the result both to the console and to `license-<type>.json` in the scan directory as one JSON array of row objects:
+A licence violation is not a vulnerability, but it is a finding a legal team can act on, and it belongs in the same file as everything else. The licence check reads the licence expressions on the components of the inventory, flags the ones with copyleft conditions or unknown licences, and writes the result both to the console and to `analysis/license/<type>/root/license-<type>.json` in the scan directory as one JSON array of row objects:
 
 ```json
 [

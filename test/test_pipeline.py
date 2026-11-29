@@ -2107,3 +2107,31 @@ def test_two_lifecycle_types_write_their_own_vdr_files(tmp_path):
         scan.bom_file = None
         paths.append(os.path.basename(pipeline._vdr_file_path(ctx, scan)))
     assert paths == ["sbom-swift.vdr.json", "sbom-ruby.vdr.json", DEPSCAN_DEFAULT_VDR_FILE]
+
+
+def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_path, monkeypatch):
+    """The review step writes to analysis/blint/<type>/root/ of the scan
+    directory; the adapter reads the same place, so a source scan that asked
+    for the review keeps its blint records."""
+    from depscan.lib import bom as bom_mod
+    from xbom_lib import blint as blint_mod
+
+    blint_data = Path(__file__).parent.parent / "packages" / "analysis-lib" / "tests" / "data" / "blint"
+
+    def fake_run(src_dirs, reports_dir, exclude=()):
+        os.makedirs(reports_dir, exist_ok=True)
+        for name in ("findings.json", "reviews.json"):
+            shutil.copy2(blint_data / name, os.path.join(reports_dir, name))
+        return blint_mod.BlintReviewResult(success=True, files=[])
+
+    monkeypatch.setattr(blint_mod, "run_blint_reviews", fake_run)
+    ctx = _ctx(tmp_path, ["-t", "binary", "--deep"])
+    reports = ctx.reports_dir
+    bom_file = os.path.join(reports, "sbom-binary.cdx.json")
+    options = {"deep": True, "reports_dir": reports, "project_type": ["binary"]}
+    assert bom_mod._run_blint_review(bom_file, str(tmp_path), options) == []
+    assert os.path.isfile(os.path.join(reports, "analysis", "blint", "binary", "root", "findings.json"))
+    scan = pipeline.TypeScan(project_type="binary")
+    result = pipeline._blint_adapter_result(ctx, scan)
+    assert result is not None and result.records
+    assert all(r.source.startswith("analysis/blint/binary/root/") for r in result.records)

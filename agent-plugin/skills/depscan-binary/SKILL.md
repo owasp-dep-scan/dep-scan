@@ -20,9 +20,10 @@ depscan scan /absolute/path/to/binary --target-kind binary --checks binary --for
 ```
 
 blint's raw `findings.json` (only when a rule fired), `reviews.json` and
-`analysis-coverage.json` land under `analysis/blint/` in the reports
-directory, and the manifest lists them. Behaviour reviews stay in
-`reviews.json`; they are not findings. The checks and the reviews are
+`analysis-coverage.json` land under `analysis/blint/<type>/<token>/` in
+the reports directory (`analysis/blint/binary/root/` for this scan), and
+the manifest lists them. Behaviour reviews stay in `reviews.json`; they
+are not findings. The checks and the reviews are
 also `presence` records with `producer.name == "blint"` in the scan's
 evidence store (`evidence.db`; polarity `negative` for a check the binary
 fails, `positive` for a review), and the failed and skipped units of

@@ -51,4 +51,4 @@ Open the repository, select the `.venv` interpreter that `uv sync` created, and 
 
 ## When a tool misbehaves, not dep-scan
 
-The analyzers are separate processes. To see what one of them was given and what it answered, the debug log prints the command line, and the raw reports stay in the scan directory under `analysis/<tool>/` (or as the `*-semantics.slices.json` files cdxgen wrote), which is the input the adapter actually read. Re-running the tool's command by hand reproduces its side of the conversation.
+The analyzers are separate processes. To see what one of them was given and what it answered, the debug log prints the command line, and the raw reports stay in the scan directory under `analysis/<tool>/<type>/<token>/` (or as the `semantics.slices.json` files cdxgen wrote under `slices/<type>/<token>/`), which is the input the adapter actually read. Re-running the tool's command by hand reproduces its side of the conversation.

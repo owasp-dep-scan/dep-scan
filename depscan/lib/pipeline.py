@@ -3109,7 +3109,8 @@ def _blint_adapter_result(ctx, scan):
     holds none of its documents.
 
     A scan that requested the review reads the reports the review wrote
-    under ``analysis/blint/`` beside the BOM (they are fresh: the review
+    under ``analysis/blint/<type>/root/`` of the scan directory (or
+    ``analysis/blint/`` of an earlier layout) (they are fresh: the review
     removes stale copies before it starts). A BOM directory scan also reads
     the reports an earlier run left there, the way it reads the language
     tools' raw reports; a source scan that did not ask for the review reads
@@ -3122,16 +3123,33 @@ def _blint_adapter_result(ctx, scan):
     from analysis_lib.evidence.adapters import blint as blint_adapter
 
     base = scan.bom_dir or ctx.reports_dir
-    directory = os.path.join(base, scan_directory.ANALYSIS_DIR, "blint")
-    documents = {}
-    for key, name in (
+    # The review writes to analysis/blint/<type>/root/ of the scan directory,
+    # named after the first project type the scan runs; a directory of an
+    # earlier layout keeps the reports in analysis/blint/ itself.
+    blint_dir = os.path.join(base, scan_directory.ANALYSIS_DIR, "blint")
+    types = [scan.project_type]
+    scan_types = ctx.depscan_options.get("project_type")
+    if isinstance(scan_types, (list, tuple)) and scan_types:
+        types.append(str(scan_types[0]))
+    elif isinstance(scan_types, str) and scan_types:
+        types.append(scan_types)
+    candidates = [os.path.join(blint_dir, t, "root") for t in dict.fromkeys(types)]
+    candidates.append(blint_dir)
+    names = (
         ("findings", "findings.json"),
         ("reviews", "reviews.json"),
         ("coverage", "analysis-coverage.json"),
-    ):
-        text = _read_report_text(os.path.join(directory, name))
-        if text is not None:
-            documents[key] = text
+    )
+    directory = blint_dir
+    documents = {}
+    for candidate in candidates:
+        for key, name in names:
+            text = _read_report_text(os.path.join(candidate, name))
+            if text is not None:
+                documents[key] = text
+        if documents:
+            directory = candidate
+            break
     if not documents:
         return None
     requested = blint_reviews_requested(
