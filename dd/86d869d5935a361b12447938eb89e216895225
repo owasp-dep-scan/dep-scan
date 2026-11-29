@@ -1,0 +1,25 @@
+documentation/lessons/02-go-service-golem/run.sh
+  s_92e58508ab3518::t_28b7cc4b1d1f33 51-55
+  s_92e58508ab3518::t_365397b8e11967 35
+documentation/docs/lessons/02-go-service-golem.mdx
+  s_92e58508ab3518::t_9babf5e17743b0 67-71
+  s_92e58508ab3518::t_ed1e17c504788f 51
+documentation/docs/reference/cli.mdx
+  s_92e58508ab3518::t_24a5bf9fa48a0f 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dd86d869d5935a361b12447938eb89e216895225",
+  "prompts": {},
+  "sessions": {
+    "s_92e58508ab3518": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_b1a3cea3-39dd-41c1-ac00-7639648c0289",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
