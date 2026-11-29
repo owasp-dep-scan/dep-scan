@@ -937,6 +937,10 @@ def create_boms_per_root(
             # document is this project's own BOM: the calling scan's
             # lifecycle stages are not repeated per root.
             "no_recurse": True,
+            # The projects of a type share the reports directory and may run
+            # side by side; cdxgen names atom's database after the language
+            # alone, so each run writes it in a directory of its own.
+            "isolate_output": True,
             # The records' paths are spelled from the scanned tree, not from
             # the project directory the tools ran in.
             "scan_root": os.path.abspath(src_dir),

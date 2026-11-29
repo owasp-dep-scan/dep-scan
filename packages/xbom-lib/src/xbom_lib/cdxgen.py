@@ -459,6 +459,36 @@ def remove_stale_slices(
     return removed
 
 
+def private_output_dir(bom_file: str) -> str:
+    """A new directory beside ``bom_file`` for the files one cdxgen run
+    writes next to its output.
+
+    cdxgen names atom's database after the language alone
+    (``<language>-app.atom``) and puts it, with atom's side files, in the
+    directory of the ``-o`` file. Two runs of one type that share a reports
+    directory, such as the projects of a monorepo run side by side, would
+    write the same database at once. A run whose output goes to its own
+    directory keeps those files apart.
+    """
+    return tempfile.mkdtemp(
+        prefix=".cdxgen-run-", dir=os.path.dirname(os.path.abspath(bom_file))
+    )
+
+
+def collect_private_outputs(work_dir: str, bom_file: str) -> None:
+    """Move the documents named after ``bom_file`` (the BOM and its
+    introspection reports) from ``work_dir`` to their place, then delete
+    ``work_dir`` with atom's database and side files."""
+    target_dir = os.path.dirname(os.path.abspath(bom_file))
+    stem = os.path.basename(bom_file)
+    try:
+        for name in os.listdir(work_dir):
+            if name.startswith(stem):
+                os.replace(os.path.join(work_dir, name), os.path.join(target_dir, name))
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
 def is_remote_source(source_dir, options: Optional[Dict] = None) -> bool:
     """Whether this scan hands cdxgen something it must fetch itself.
 
@@ -524,7 +554,14 @@ class CdxgenGenerator(XBOMGenerator):
         # filters the BOM contents the same way.
         for excluded_type in options.get("exclude_types") or []:
             args += ["--exclude-type", str(excluded_type)]
-        args = args + ["-o", self.bom_file]
+        # A run that shares its reports directory with other runs of the
+        # same type writes its output to a directory of its own; the slices
+        # files keep their explicit, per-run paths in the reports directory.
+        work_dir = private_output_dir(self.bom_file) if options.get("isolate_output") else None
+        output_file = (
+            os.path.join(work_dir, os.path.basename(self.bom_file)) if work_dir else self.bom_file
+        )
+        args = args + ["-o", output_file]
         if options.get("spec_version"):
             args = args + ["--spec-version", str(options.get("spec_version"))]
         if technique_args:
@@ -560,7 +597,7 @@ class CdxgenGenerator(XBOMGenerator):
             args += shlex.split(options.get("cdxgen_args", ""))
         # Build introspection: the JSON report is named after the BOM so it
         # lands next to it, and every lifecycle stage keeps its own report.
-        args += ["--introspect", "--introspect-json", f"{self.bom_file}.introspection.json"]
+        args += ["--introspect", "--introspect-json", f"{output_file}.introspection.json"]
         if len(lifecycles) == 1:
             args = args + ["--lifecycle", lifecycles[0]]
         # Bug #233 - Source directory could be None when working with url
@@ -588,21 +625,25 @@ class CdxgenGenerator(XBOMGenerator):
             _plug_val = os.environ.get(_plug_env)
             if _plug_val:
                 env[_plug_env] = _plug_val
-        if cdxgen_cmd:
-            bom_result = exec_tool(
-                args,
-                self.source_dir
-                if not any(t in project_type_list for t in ("docker", "oci", "container"))
-                and self.source_dir
-                and os.path.isdir(self.source_dir)
-                else None,
-                env,
-                logger=self.logger,
-            )
-        else:
-            bom_result = BOMResult(
-                success=False, command_output="Unable to locate cdxgen command."
-            )
+        try:
+            if cdxgen_cmd:
+                bom_result = exec_tool(
+                    args,
+                    self.source_dir
+                    if not any(t in project_type_list for t in ("docker", "oci", "container"))
+                    and self.source_dir
+                    and os.path.isdir(self.source_dir)
+                    else None,
+                    env,
+                    logger=self.logger,
+                )
+            else:
+                bom_result = BOMResult(
+                    success=False, command_output="Unable to locate cdxgen command."
+                )
+        finally:
+            if work_dir:
+                collect_private_outputs(work_dir, self.bom_file)
         if cdxgen_temp_dir:
             shutil.rmtree(cdxgen_temp_dir, ignore_errors=True)
         return bom_result
@@ -691,14 +732,20 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             os.environ["CDXGEN_TEMP_DIR"] = cdxgen_temp_dir
         self.cdxgen_temp_dir = cdxgen_temp_dir
 
-    def _container_run_cmd(self) -> Tuple[str, List[str]]:
+    def _container_run_cmd(self, work_dir: Optional[str] = None) -> Tuple[str, List[str]]:
         """
         Generate a container run command for the given project type, source directory, and output file
+
+        ``work_dir`` is a host directory of this run's own (see
+        :func:`private_output_dir`): when given, the BOM and atom's files are
+        written there through a second mount, and the slices files stay in
+        the reports directory.
         """
         project_type_list = self.options.get("project_type", []) or []
         techniques = self.options.get("techniques") or []
         lifecycles = self.options.get("lifecycles") or []
         image_output_dir = "/reports"
+        image_run_dir = "/reports-run" if work_dir else image_output_dir
         app_input_dir = "/app"
         container_tmp_dir = "/tmp"
         container_command = get_env_options_value(self.options, "DOCKER_CMD", "docker")
@@ -755,9 +802,10 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         if self.options.get("profile") not in ("generic",):
             # This would help create openapi spec file inside the reports directory
             run_command_args += ["-e", f"ATOM_TOOLS_WORK_DIR={image_output_dir}"]
+            slices_prefix = self.options.get("slices_prefix")
             run_command_args += [
                 "-e",
-                f"ATOM_TOOLS_OPENAPI_FILENAME={project_type_list[0]}-openapi.json",
+                f"ATOM_TOOLS_OPENAPI_FILENAME={slices_prefix or project_type_list[0]}-openapi.json",
             ]
         run_command_args += ["-e", "CDXGEN_IN_CONTAINER=true"]
         # Do not repeat the sponsorship banner. Please note that cdxgen and depscan are separate projects, so they ideally require separate sponsorships.
@@ -787,12 +835,14 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             "-v",
             f"{output_dir}:{image_output_dir}:rw",
         ]
+        if work_dir:
+            run_command_args += ["-v", f"{os.path.realpath(work_dir)}:{image_run_dir}:rw"]
         # Mount the home directory as /root. Can be used for performance reasons.
         if self.options.get("insecure_mount_home"):
             run_command_args += ["-v", f"""{os.path.expanduser("~")}:/root:r"""]
         run_command_args.append(image_name)
         # output file mapped to the inside the image
-        run_command_args += ["-o", f"{image_output_dir}/{output_file}"]
+        run_command_args += ["-o", f"{image_run_dir}/{output_file}"]
         # cdxgen args
         technique_args = [f"--technique {item}" for item in techniques]
         if technique_args:
@@ -808,13 +858,18 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args.append("--profile")
             run_command_args.append(self.options.get("profile", ""))
             if self.options.get("slices", True):
-                set_slices_args(project_type_list, run_command_args, image_output_dir)
+                set_slices_args(
+                    project_type_list,
+                    run_command_args,
+                    image_output_dir,
+                    prefix=self.options.get("slices_prefix"),
+                )
         # Build introspection report next to the BOM inside /reports, which
         # the volume mount maps onto the host reports directory.
         run_command_args += [
             "--introspect",
             "--introspect-json",
-            f"{image_output_dir}/{output_file}.introspection.json",
+            f"{image_run_dir}/{output_file}.introspection.json",
         ]
         if len(lifecycles) == 1:
             run_command_args += ["--lifecycle", lifecycles[0]]
@@ -822,6 +877,8 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args.append("--deep")
         if self.options.get("fail_on_error"):
             run_command_args.append("--fail-on-error")
+        if self.options.get("no_recurse"):
+            run_command_args.append("--no-recurse")
         if self.options.get("cdxgen_args"):
             run_command_args += shlex.split(self.options.get("cdxgen_args", ""))
         return image_name, run_command_args
@@ -836,17 +893,24 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                 success=False,
                 command_output=f"{container_command} command not found. Pass `--bom-engine CdxgenGenerator` to force depscan to use the local cdxgen CLI.",
             )
-        image_name, run_command_args = self._container_run_cmd()
-        # Should we pull the most recent image
-        if needs_latest_image(image_name):
-            if self.logger:
-                self.logger.debug(f"Pulling the image {image_name} using {container_command}.")
-            exec_tool([container_command, "pull", "--quiet", image_name], logger=self.logger)
-        if self.logger:
-            self.logger.debug(f"Executing {' '.join(run_command_args)}")
-        bom_result = exec_tool(
-            run_command_args, cwd=None, env=os.environ.copy(), logger=self.logger
+        work_dir = (
+            private_output_dir(self.bom_file) if self.options.get("isolate_output") else None
         )
+        try:
+            image_name, run_command_args = self._container_run_cmd(work_dir)
+            # Should we pull the most recent image
+            if needs_latest_image(image_name):
+                if self.logger:
+                    self.logger.debug(f"Pulling the image {image_name} using {container_command}.")
+                exec_tool([container_command, "pull", "--quiet", image_name], logger=self.logger)
+            if self.logger:
+                self.logger.debug(f"Executing {' '.join(run_command_args)}")
+            bom_result = exec_tool(
+                run_command_args, cwd=None, env=os.environ.copy(), logger=self.logger
+            )
+        finally:
+            if work_dir:
+                collect_private_outputs(work_dir, self.bom_file)
         if self.cdxgen_temp_dir:
             shutil.rmtree(self.cdxgen_temp_dir, ignore_errors=True)
         return bom_result

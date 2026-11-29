@@ -165,9 +165,21 @@ def test_go_work_modules_and_uv_workspace_members(tmp_path):
     _write(tmp_path / "go" / "api" / "go.mod", "module api\n")
     _write(tmp_path / "go" / "lib" / "go.mod", "module lib\n")
     _write(tmp_path / "go" / "tools" / "go.mod", "module tools\n")
+    _write(tmp_path / "go" / "go.mod", "module root\n")
+    # A go.work with no go.mod beside it: cdxgen writes no BOM there, so the
+    # modules it uses stay roots of their own.
     _write(tmp_path / "single" / "go.work", "go 1.22\nuse ./mod\n")
     _write(tmp_path / "single" / "mod" / "go.mod", "module mod\n")
-    assert _rel(roots_of("go", root=str(tmp_path)), tmp_path) == ["go", "go/tools", "single"]
+    _write(tmp_path / "bare" / "go.work", "go 1.22\nuse (\n\t./a\n\t./b\n)\n")
+    _write(tmp_path / "bare" / "a" / "go.mod", "module a\n")
+    _write(tmp_path / "bare" / "b" / "go.mod", "module b\n")
+    assert _rel(roots_of("go", root=str(tmp_path)), tmp_path) == [
+        "bare/a",
+        "bare/b",
+        "go",
+        "go/tools",
+        "single/mod",
+    ]
     _write(
         tmp_path / "py" / "pyproject.toml",
         '[project]\nname = "x"\n\n[tool.uv.workspace]\nmembers = ["pkgs/*"]\nexclude = ["pkgs/old"]\n',

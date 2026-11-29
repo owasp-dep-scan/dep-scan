@@ -21,9 +21,12 @@ Some shapes are not plain manifest walks:
   is an sbt build nested in another sbt build.
 - Workspace members are part of the workspace that declares them: the
   modules a ``pom.xml`` lists, the members of an npm, yarn, bun or pnpm
-  workspace, the modules a ``go.work`` file uses and the members of a uv
-  workspace. The run at the workspace root reads them, so they are not
-  separate roots.
+  workspace, the modules a ``go.work`` file next to a ``go.mod`` uses and
+  the members of a uv workspace. The run at the workspace root reads them,
+  so they are not separate roots.
+- A ``go.work`` file with no ``go.mod`` beside it is not a root. cdxgen
+  reads ``go.mod`` files only, so a run there writes no BOM; each module
+  the file uses is its own root, and ``go`` finds the workspace from there.
 - ``.sln`` directories are not roots. A ``--no-recurse`` cdxgen run at a
   solution root produces no language components (its introspection names the
   ecosystem absent), so the ``*.csproj`` directories are the roots a scan
@@ -66,7 +69,7 @@ PROJECT_TYPE_MARKERS: Dict[str, Tuple[str, ...]] = {
         "build.gradle",
         "build.gradle.kts",
     ),
-    "go": ("go.mod", "go.work"),
+    "go": ("go.mod",),
     "rust": ("Cargo.toml",),
     "php": ("composer.json",),
     "ruby": ("Gemfile", "*.gemspec"),

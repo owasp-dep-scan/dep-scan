@@ -81,6 +81,7 @@ def test_every_root_gets_its_own_run_and_names(tmp_path, spy):
         # The run is one project per invocation, from the project's own
         # directory, with names that cannot collide with another root's.
         assert options.get("no_recurse") is True
+        assert options.get("isolate_output") is True
         assert options.get("slices_prefix") == f"js-{os.path.basename(src_dir)}"
         assert options.get("analysis_subdir") == f"js-{os.path.basename(src_dir)}"
         # The tools' paths are spelled from the scanned tree, and blint waits
