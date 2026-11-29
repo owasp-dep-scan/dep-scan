@@ -1,0 +1,73 @@
+documentation/docs/lessons/06-supply-chain-licence.mdx
+  s_7318da1b9edd46::t_03093418022f06 73,82,105,113
+documentation/docs/targets/source-repositories.mdx
+  s_7318da1b9edd46::t_96ad6ea1ae6f24 92
+  s_7318da1b9edd46::t_353e2d00d14f37 102
+documentation/docs/targets/licences.mdx
+  s_7318da1b9edd46::t_03093418022f06 8
+documentation/docs/targets/dotnet.mdx
+  s_7318da1b9edd46::t_ed0054acd23095 26,73,109,140,156
+  s_7318da1b9edd46::t_ea5ab326c66256 144
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_03093418022f06 527
+  s_7318da1b9edd46::t_121f9684f43c18 255
+documentation/docs/targets/supply-chain.mdx
+  s_7318da1b9edd46::t_03093418022f06 16
+agent-plugin/skills/depscan-coverage-loop/SKILL.md
+  s_7318da1b9edd46::t_121f9684f43c18 109
+agent-plugin/skills/depscan-attack-surface/SKILL.md
+  s_7318da1b9edd46::t_d27dca8a0253b6 13-16
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_7318da1b9edd46::t_6dcd58fc69cfe4 9,11
+  s_7318da1b9edd46::t_96ad6ea1ae6f24 97
+  s_7318da1b9edd46::t_568e6e073d9761 91
+  s_7318da1b9edd46::t_01fa0be6e5a0a1 95
+documentation/docs/lessons/04-binaries-blint.mdx
+  s_7318da1b9edd46::t_121f9684f43c18 70
+documentation/docs/Develop/debugging.mdx
+  s_7318da1b9edd46::t_8b8089d76d82a7 54
+documentation/docs/targets/rust.mdx
+  s_7318da1b9edd46::t_43f690597b7696 21,26,75,96,106
+agent-plugin/skills/depscan-binary/SKILL.md
+  s_7318da1b9edd46::t_121f9684f43c18 23
+  s_7318da1b9edd46::t_c6a46eaa461172 24-26
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_121f9684f43c18 160
+  s_7318da1b9edd46::t_55a93fbe6085a0 41,140,153,156,159
+agent-plugin/skills/depscan-reachability-proof/SKILL.md
+  s_7318da1b9edd46::t_d27dca8a0253b6 13-15,45-47,103,159-162
+agent-plugin/skills/depscan-supply-chain/SKILL.md
+  s_7318da1b9edd46::t_d27dca8a0253b6 67-68
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_9818d04a92b0a7 3112-3113,3126-3138,3142-3152
+documentation/docs/targets/binaries.mdx
+  s_7318da1b9edd46::t_121f9684f43c18 44
+documentation/docs/targets/go.mdx
+  s_7318da1b9edd46::t_9c35462a7667d2 22,25,27-28,78,109
+  s_7318da1b9edd46::t_ba87c3f68188ef 29
+documentation/docs/integrate/vdr.mdx
+  s_7318da1b9edd46::t_a4947c4bbbc471 9
+test/test_pipeline.py
+  s_7318da1b9edd46::t_e42e9247a163c6 2110-2118,2120-2137
+  s_7318da1b9edd46::t_4e11553e6d117b 2119
+documentation/lessons/04-binaries-blint/run.sh
+  s_7318da1b9edd46::t_74bf0302a92e93 54
+documentation/lessons/06-supply-chain-licence/run.sh
+  s_7318da1b9edd46::t_d2be0dc0fd5c60 55,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "057e6a31e0a0e4d70e3e8087ccc3afe3a3c981d2",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
