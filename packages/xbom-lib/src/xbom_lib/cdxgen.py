@@ -1,5 +1,6 @@
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -412,28 +413,29 @@ def cdxgen_source_arg(source_dir: str) -> str:
 SLICE_KINDS = ("deps", "usages", "callsites", "data-flow", "reachables", "semantics")
 
 
-def slices_file_paths(project_type, dir, prefix: Optional[str] = None):
+def slices_file_paths(project_type, dir, prefix: Optional[str] = None, join=os.path.join):
     """The ``(option, path)`` pairs of the slices files for one project type.
 
     ``prefix`` names the files after one project root of a multi-root scan
     (``js-services-js``), so per-root slices never overwrite each other;
-    without it the files are named after the project type alone.
+    without it the files are named after the project type alone. ``join``
+    builds the path: a directory inside a Linux container needs
+    :func:`posixpath.join` whatever the host's separator is.
     """
     stem = f"{prefix or project_type}"
     return [
-        (f"--{kind}-slices-file", os.path.join(dir, f"{stem}-{kind}.slices.json"))
-        for kind in SLICE_KINDS
+        (f"--{kind}-slices-file", join(dir, f"{stem}-{kind}.slices.json")) for kind in SLICE_KINDS
     ]
 
 
-def set_slices_args(project_type_list, args, dir, prefix: Optional[str] = None):
+def set_slices_args(project_type_list, args, dir, prefix: Optional[str] = None, join=os.path.join):
     """Add the ``--*-slices-file`` arguments for a single project type.
 
     The slices are written next to the BOM in ``dir``. The callsites slice
     joins the others so the file is kept next to them.
     """
     if len(project_type_list) == 1:
-        for option, path in slices_file_paths(project_type_list[0], dir, prefix=prefix):
+        for option, path in slices_file_paths(project_type_list[0], dir, prefix=prefix, join=join):
             args.append(option)
             args.append(path)
 
@@ -470,9 +472,7 @@ def private_output_dir(bom_file: str) -> str:
     write the same database at once. A run whose output goes to its own
     directory keeps those files apart.
     """
-    return tempfile.mkdtemp(
-        prefix=".cdxgen-run-", dir=os.path.dirname(os.path.abspath(bom_file))
-    )
+    return tempfile.mkdtemp(prefix=".cdxgen-run-", dir=os.path.dirname(os.path.abspath(bom_file)))
 
 
 def collect_private_outputs(work_dir: str, bom_file: str) -> None:
@@ -863,6 +863,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                     run_command_args,
                     image_output_dir,
                     prefix=self.options.get("slices_prefix"),
+                    join=posixpath.join,
                 )
         # Build introspection report next to the BOM inside /reports, which
         # the volume mount maps onto the host reports directory.
