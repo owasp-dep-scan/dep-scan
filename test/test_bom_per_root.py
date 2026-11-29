@@ -160,6 +160,7 @@ def test_a_root_without_documents_is_not_assessed(tmp_path, spy):
     assert all(not r.success for r in result.root_results)
     assert all("was not created" in (r.failure_reason or "") for r in result.root_results)
     # The type's own failure names every project and why.
+    assert result.failure_reason is not None
     assert result.failure_reason.startswith("no project of the type 'js' produced a BOM: ")
     for name in ("services_a", "services_b", "services_c"):
         assert f"{name} (the BOM for the project '{name}' was not created)" in result.failure_reason
@@ -400,7 +401,7 @@ def test_vdr_of_a_per_project_scan_is_named_for_the_type(tmp_path):
     assert os.path.basename(vdr_path) == "sbom-js.vdr.json"
     # A second multi-project type writes its own file.
     scan.project_type = "python"
-    assert os.path.basename(_vdr_file_path(ctx, scan)) == "sbom-python.vdr.json"
+    assert os.path.basename(_vdr_file_path(ctx, scan) or "") == "sbom-python.vdr.json"
 
 
 def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch):
@@ -626,6 +627,7 @@ def test_a_per_project_bom_is_read_with_paths_from_the_scanned_tree(tmp_path):
     )
     ctx = SimpleNamespace(source_root=str(tmp_path / "src"), reports_dir=str(reports))
     result = _cdxgen_adapter_result(ctx, scan)
+    assert result is not None
     files = sorted(
         location.file for record in result.records for location in record.locations
     )

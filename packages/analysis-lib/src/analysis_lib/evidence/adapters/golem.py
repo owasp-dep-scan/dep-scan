@@ -71,22 +71,10 @@ from analysis_lib.evidence.adapters import (
     as_list,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     neutral_discriminator,
     not_assessed,
 )
-
-#: The newest report schema major this adapter reads, and the newest minor
-#: it knows. golem's schema version is a URL whose last segment is
-#: ``v<major>[.<minor>]``.
-SUPPORTED_MAJOR = 7
-KNOWN_MINOR = 0
-
-#: Every schema major this adapter reads. Schema 7 adds the cgo native call
-#: sites (``nativeCallSites`` and the pointer-check fields) to schema 6 and
-#: removes nothing this adapter reads, so a schema 6 report reads the same.
-READABLE_MAJORS = (6, 7)
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
 #: carrying its producer identity (``tool``/``runtime``) alongside at least
@@ -197,21 +185,6 @@ def reconcile_purl(golem_purl: Optional[str], bom_index: Dict[str, str]) -> Opti
     if no_version and no_version in bom_index:
         return bom_index[no_version]
     return None
-
-
-# ---------------------------------------------------------------------------
-# Version gate
-# ---------------------------------------------------------------------------
-
-
-def _gate_version(report: dict) -> str:
-    """The schema version text the gate can read: the tail of golem's
-    ``schemaVersion`` URL, without its ``v`` prefix."""
-    text = str(report.get("schemaVersion") or "").strip()
-    tail = text.rsplit("/", 1)[-1]
-    if tail.startswith("v"):
-        tail = tail[1:]
-    return tail
 
 
 # ---------------------------------------------------------------------------
@@ -454,9 +427,10 @@ def extract(
     as the caller knows it; record paths are relative to it or to the
     directory golem names in the report, whichever holds the file. The
     result is the records, or not-assessed with the reason: a report that
-    is not valid JSON, does not have the golem shape, names a schema major
-    this adapter does not read, or has a section of an unexpected type is
-    never read as a smaller report.
+    is not valid JSON, does not have the golem shape, or has a section of
+    an unexpected type is never read as a smaller report. The schema
+    version the report names is recorded on the producer and never
+    checked.
     """
     report, parse_error = _parse_report(report)
     if parse_error or not isinstance(report, dict):
@@ -474,20 +448,7 @@ def extract(
         return not_assessed(f"the golem report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schemaVersion")).strip()
-    major_text = _gate_version(report).split(".", 1)[0]
-    gate_major = (
-        int(major_text)
-        if major_text.isdigit() and int(major_text) in READABLE_MAJORS
-        else SUPPORTED_MAJOR
-    )
-    gate = gate_report_version(_gate_version(report), gate_major, KNOWN_MINOR)
-    if not gate.accepted:
-        readable = " and ".join(str(major) for major in READABLE_MAJORS)
-        return not_assessed(
-            f"the report schema version {seen_version or _gate_version(report)!r} is "
-            f"not supported; this adapter reads golem schema major {readable} reports"
-        )
-    report_caveats = list(gate.caveats)
+    report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))
     version = producer_version or as_str(tool.get("version")) or "unknown"
@@ -928,8 +889,6 @@ def _dedupe_caveats(caveats: List[EvidenceCaveat]) -> List[EvidenceCaveat]:
 
 __all__ = [
     "PRODUCER_NAME",
-    "READABLE_MAJORS",
-    "SUPPORTED_MAJOR",
     "build_bom_purl_index",
     "extract",
     "is_golem_report",

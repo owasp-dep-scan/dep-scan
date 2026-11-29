@@ -16,19 +16,12 @@ neither, so a BOM whose ``metadata.tools`` names cdxgen, that names no
 is read as a trace BOM too; a source BOM always names its root component.
 An ordinary source BOM matches none of these and is refused.
 
-Two version gates apply. The BOM's own ``specVersion`` (major 1, minor 7
-known) and the cdxgen version its ``metadata.tools`` names, because
-tracebom ships inside the cdxgen package and has no version of its own.
-tracebom first shipped in cdxgen 12.6, and 12.6 through 13.9 are known:
+No version is checked. The producer block records the BOM's own
+``specVersion`` and the cdxgen version its ``metadata.tools`` names
+(tracebom ships inside the cdxgen package and has no version of its own),
+``unknown`` when either is absent, and the BOM is read whatever they say.
 12.x spelled a library's path as a ``path`` qualifier of the generic purl
-where 13.x uses the subpath, and the adapter reads both. A cdxgen major
-newer than 13 is refused as not-assessed naming the version, a newer
-minor of 13 is accepted with a ``schema-minor`` caveat, and a version
-older than 12.6 is accepted with a ``schema-unknown`` caveat naming it as
-older than the known range. A newer ``specVersion`` major is refused and
-a newer minor carries a ``schema-minor`` caveat. A BOM that names no
-cdxgen version is accepted with a ``schema-unknown`` caveat, which names
-the tools it does list when another tool wrote it.
+where 13.x uses the subpath, and the adapter reads both.
 
 Three kinds of object become ``runtime-trace`` records, all with positive
 polarity:
@@ -110,26 +103,12 @@ from analysis_lib.evidence.adapters import (
     as_str,
     build_record,
     cdxgen_tool,
-    gate_cdxgen_tool_version,
-    gate_report_version,
+    cdxgen_version_text,
     guard_extract,
     is_absolute_path,
     not_assessed,
     stable_discriminator,
 )
-
-#: The trace BOM schema major this adapter reads, and the newest minor it
-#: knows. tracebom writes the CycloneDX spec version it was told to
-#: (``--spec-version``, 1.7 by default).
-SUPPORTED_MAJOR = 1
-KNOWN_MINOR = 7
-
-#: The cdxgen releases whose tracebom output this adapter knows: from the
-#: release tracebom first shipped in through the newest major and its
-#: newest known minor.
-CDXGEN_OLDEST = (12, 6)
-CDXGEN_NEWEST_MAJOR = 13
-CDXGEN_KNOWN_MINOR = 9
 
 PRODUCER_NAME = "tracebom"
 
@@ -426,11 +405,9 @@ def _parse_report(report) -> Tuple[Optional[Any], Optional[str]]:
 
 
 def _spec_version_text(report: dict) -> str:
-    """The ``specVersion`` as the report schema version text, for a BOM the
-    gate already accepted: a string as stated, a number as its text, and
-    empty when the BOM names no version. The gate itself reads the raw
-    value, so a version of the wrong JSON type is refused there rather
-    than flattened into a missing one."""
+    """The ``specVersion`` as the report schema version text: a string as
+    stated, a number as its text, and empty when the BOM names no version
+    or one of another JSON type."""
     seen = report.get("specVersion")
     if isinstance(seen, str):
         return seen.strip()
@@ -485,15 +462,8 @@ def extract(report, *, source: str, source_root: Optional[str] = None) -> Adapte
         )
 
     seen = _spec_version_text(report)
-    gate = gate_report_version(report.get("specVersion"), SUPPORTED_MAJOR, KNOWN_MINOR)
-    if not gate.accepted:
-        return not_assessed(gate.reason or "")
-    tool_gate, tool_version = gate_cdxgen_tool_version(
-        report, CDXGEN_OLDEST, CDXGEN_NEWEST_MAJOR, CDXGEN_KNOWN_MINOR, "tracebom"
-    )
-    if not tool_gate.accepted:
-        return not_assessed(tool_gate.reason or "")
-    base_caveats = list(gate.caveats) + list(tool_gate.caveats)
+    tool_version = cdxgen_version_text(report)
+    base_caveats: List[EvidenceCaveat] = []
 
     producer = EvidenceProducer(
         name=PRODUCER_NAME,
@@ -737,13 +707,8 @@ def _dedupe_caveats(caveats: List[EvidenceCaveat]) -> List[EvidenceCaveat]:
 
 
 __all__ = [
-    "CDXGEN_KNOWN_MINOR",
-    "CDXGEN_NEWEST_MAJOR",
-    "CDXGEN_OLDEST",
-    "KNOWN_MINOR",
     "MAX_COMPONENT_DEPTH",
     "PRODUCER_NAME",
-    "SUPPORTED_MAJOR",
     "extract",
     "is_tracebom_report",
 ]

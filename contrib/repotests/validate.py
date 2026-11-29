@@ -319,8 +319,7 @@ def run_reachability(data_dir, analyzer, atom_version=None):
     to a scratch directory so the pinned data is never modified.
 
     ``atom_version`` is the atom that generated the data, as the lock file
-    records it; without one atom's records carry a ``schema-unknown``
-    caveat instead of being gated on a version nobody recorded."""
+    records it; without one the producer block records ``unknown``."""
     import os
     import tempfile
 

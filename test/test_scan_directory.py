@@ -543,20 +543,12 @@ def test_fixture_is_a_valid_scan_directory():
     assert enrichment["status"] == "completed"
     assert enrichment["capabilities"] == ["reachability"]
     analyzers = {entry["name"]: entry for entry in enrichment["analyzers"]}
-    # atom's reachables slice beside the BOM is the one report the scan read.
-    # The stubbed doctor report names no atom version, so the adapter could
-    # not confirm the major its bare-array slice was written by.
+    # atom's reachables slice beside the BOM is the one report the scan read,
+    # whatever atom version wrote it.
     assert analyzers["atom"] == {
         "name": "atom",
         "capability": "reachability",
         "status": "completed",
-        "caveats": [
-            {
-                "kind": "schema-unknown",
-                "detail": "atom reports name no schema version, and atom 3 and atom 4 write "
-                "the same bare array shape; no atom version was given to tell them apart",
-            }
-        ],
     }
     assert analyzers["rusi"]["status"] == "not-assessed"
     assert analyzers["rusi"]["capability"] == "reachability:rust"
@@ -776,19 +768,17 @@ def test_a_missing_analyzer_is_not_assessed_with_the_doctor_reason(
 def test_a_damaged_report_is_named_even_without_the_tool(scan_stubs, fake_tools, tmp_path):
     """A BOM directory scan reads the reports the directory holds whether or
     not the tool is installed. When dosai is missing on this machine but the
-    directory holds a dosai report of a schema major the adapter refuses, the
-    entry carries the adapter's reason for that report, not the doctor's
-    reason that dosai is missing."""
+    directory holds a dosai report the adapter cannot read (its methods
+    CallGraph is text, not an object), the entry carries the
+    adapter's reason for that report, not the doctor's reason that dosai is
+    missing."""
     fake_tools["remove"]("dosai")
     bom_dir = tmp_path / "boms"
     bom_dir.mkdir()
     _write_bom(bom_dir / "sbom-python.cdx.json")
     _placed, source = RAW_REPORTS["dosai"]
     report = json.loads(source.read_text(encoding="utf-8"))
-    report.setdefault("Metadata", {})["SchemaVersion"] = "99.0.0"
-    for half in ("methods", "dataflows"):
-        if isinstance(report.get(half), dict) and isinstance(report[half].get("Metadata"), dict):
-            report[half]["Metadata"]["SchemaVersion"] = "99.0.0"
+    report["methods"]["CallGraph"] = "not a graph"
     (bom_dir / "dotnet-semantics.slices.json").write_text(json.dumps(report))
     result = api.scan(
         api.scan_options(
@@ -801,7 +791,7 @@ def test_a_damaged_report_is_named_even_without_the_tool(scan_stubs, fake_tools,
     )
     dosai = _enrichment_analyzers(result.manifest)["dosai"]
     assert dosai["status"] == "not-assessed"
-    assert "99" in dosai["reason"], dosai["reason"]
+    assert "CallGraph" in dosai["reason"], dosai["reason"]
     assert "dosai was not found" not in dosai["reason"]
 
 

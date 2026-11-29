@@ -157,7 +157,6 @@ def test_producer_names_the_tool_and_report_version():
     for record in result.records:
         assert record.producer.name == "golem"
         assert record.producer.version == "4.3.1"
-    assert not any(c.kind in ("schema-minor", "schema-unknown") for c in result.caveats)
 
 
 def test_producer_version_falls_back_to_the_report_tool_version():
@@ -231,58 +230,30 @@ def test_witness_symbol_is_carried_when_requested():
     assert len(witness_path) == 2
 
 
-def test_unknown_major_version_is_refused():
+@pytest.mark.parametrize(
+    "version",
+    [
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7",
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v99.4",
+        "0.1",
+        "v6-beta",
+        None,
+    ],
+)
+def test_every_schema_version_is_read_and_recorded(version):
+    """The report is read whatever schema version it names, or none: the
+    records are the same, and the producer block records the version."""
+    baseline = _extract("golem-reachable-app.json")
     report = _report("golem-reachable-app.json")
-    report["schemaVersion"] = "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v8"
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=CASES["golem-reachable-app.json"]["bom"],
-    )
-    assert result.status == STATUS_NOT_ASSESSED
-    assert not result.records
-    assert "v8" in (result.reason or "")
-    assert "major 6 and 7" in (result.reason or "")
-
-
-def test_schema_7_reads_like_schema_6():
-    """Schema 7 adds the cgo native call sites and removes nothing: a schema
-    6 report relabelled 7, with a native call site added, gives the same
-    records with no caveat about the version."""
-    v6 = extract(
-        _report("golem-reachable-app.json"),
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=CASES["golem-reachable-app.json"]["bom"],
-        extra_components=CASES["golem-reachable-app.json"]["extra"],
-    )
-    report = _report("golem-reachable-app.json")
-    report["schemaVersion"] = "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7"
-    report["nativeCallSites"] = [{"file": "main.go", "line": 3, "symbol": "C.puts"}]
-    v7 = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.4.0",
-        bom_components=CASES["golem-reachable-app.json"]["bom"],
-        extra_components=CASES["golem-reachable-app.json"]["extra"],
-    )
-    assert v7.status == STATUS_COMPLETED
-    assert [r.id for r in v7.records] == [r.id for r in v6.records]
-    assert not any(c.kind in ("schema-minor", "schema-unknown") for c in v7.caveats)
-
-
-def test_older_major_version_is_refused():
-    report = _report("golem-reachable-app.json")
-    report["schemaVersion"] = "0.1"
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="2.5.2",
-        bom_components=CASES["golem-reachable-app.json"]["bom"],
-    )
-    assert result.status == STATUS_NOT_ASSESSED
-    assert "0.1" in (result.reason or "")
+    if version is None:
+        report.pop("schemaVersion")
+    else:
+        report["schemaVersion"] = version
+    result = _extract_report(report)
+    assert result.status == STATUS_COMPLETED
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
 def test_an_endpoint_that_resolves_to_no_module_is_a_caveat_not_a_drop():
@@ -302,38 +273,6 @@ def test_an_endpoint_that_resolves_to_no_module_is_a_caveat_not_a_drop():
     assert [c.detail for c in result.caveats if c.kind == "record-skipped"] == [
         "1 apiEndpoints entries resolve to no BOM module purl and became no record"
     ]
-
-
-def test_newer_minor_version_is_accepted_with_a_caveat():
-    report = _report("golem-reachable-app.json")
-    report["schemaVersion"] = "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v6.1"
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=CASES["golem-reachable-app.json"]["bom"],
-        extra_components=CASES["golem-reachable-app.json"]["extra"],
-    )
-    assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-minor" for c in result.caveats)
-    assert result.records
-    assert all(any(c.kind == "schema-minor" for c in record.caveats) for record in result.records)
-
-
-def test_report_without_a_version_is_accepted_as_schema_unknown():
-    report = _report("golem-reachable-app.json")
-    report.pop("schemaVersion")
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=CASES["golem-reachable-app.json"]["bom"],
-        extra_components=CASES["golem-reachable-app.json"]["extra"],
-    )
-    assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-unknown" for c in result.caveats)
-    assert result.records
-    assert all(r.producer.report_schema_version == "unknown" for r in result.records)
 
 
 def test_not_a_golem_report_is_refused_with_a_reason():
@@ -626,15 +565,6 @@ def test_nested_values_of_the_wrong_type_are_read_without_raising():
         "reached-flow",
         "usage",
     ]
-
-
-@pytest.mark.parametrize("version", ["https://x/golem/schema/vlatest", "v6-beta"])
-def test_a_version_without_a_numeric_major_is_refused(version):
-    report = _report("golem-reachable-app.json")
-    report["schemaVersion"] = version
-    result = _extract_report(report)
-    assert result.status == STATUS_NOT_ASSESSED
-    assert version in (result.reason or "")
 
 
 def test_objects_that_make_no_record_are_counted_per_reason():

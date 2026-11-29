@@ -56,12 +56,12 @@ Five kinds of evidence become records:
    dropped from the record.
 4. One ``introspection`` record per introspection report: the
    ``overall``, ``ledger``, ``ecosystems``, ``coverageGaps``,
-   ``remediation`` and ``observations`` blocks as given, gated on the
-   report's own ``schemaVersion`` and versioned from its own ``cdxgen``
-   block. ``coverageGaps`` names the ecosystems cdxgen found markers for
-   but could not assess. The introspection report is a second input: when
-   it is malformed or names an unsupported schema major, that costs one
-   ``record-skipped`` caveat on the BOM result, never a not-assessed BOM.
+   ``remediation`` and ``observations`` blocks as given, versioned from
+   the report's own ``schemaVersion`` and ``cdxgen`` block.
+   ``coverageGaps`` names the ecosystems cdxgen found markers for but
+   could not assess. The introspection report is a second input: when it
+   is malformed, that costs one ``record-skipped`` caveat on the BOM
+   result, never a not-assessed BOM.
    A ledger the producer marked truncated adds a ``budget`` caveat.
 5. One ``entry-point`` record per service that carries a
    ``cdx:kosi:endpoint:*`` property: a route kosi found the application
@@ -92,20 +92,10 @@ and one level of nesting below each of them. Component-type filtering
 stays the loader's business; this adapter records the evidence the BOM
 actually carries.
 
-Two version gates apply, both on what the BOM itself states, never on the
-locally installed cdxgen. The BOM's ``specVersion`` (major 1, minor 7
-known) and the cdxgen version its ``metadata.tools`` names. cdxgen 10.0
-through 13.9 are known: the occurrence and callstack shapes are
-CycloneDX's own and the same across those release lines, so every one of
-them is read alike. A cdxgen major newer than 13 is refused as
-not-assessed naming the version, a newer minor of 13 is accepted with a
-``schema-minor`` caveat, and a release older than 10.0 is accepted with a
-``schema-unknown`` caveat naming it as older than the known range. A
-newer ``specVersion`` major is refused and a newer minor carries a
-``schema-minor`` caveat. A BOM that names no cdxgen version, or that
-another tool wrote, is accepted with a ``schema-unknown`` caveat naming
-what it lists. The introspection report
-has its own ``schemaVersion`` gate (major 1, minor 1 known). A BOM
+No version is checked. The producer block records the cdxgen version the
+BOM's ``metadata.tools`` names and the BOM's ``specVersion`` (``unknown``
+when either is absent), and the BOM is read whatever they say; the
+introspection report is read whatever ``schemaVersion`` it names. A BOM
 section of the wrong type (``metadata``, ``components``, ``annotations``,
 ``services``) costs that section alone, counted, and the other sections
 still give records.
@@ -150,27 +140,11 @@ from analysis_lib.evidence.adapters import (
     as_list,
     as_str,
     build_record,
-    gate_cdxgen_tool_version,
-    gate_report_version,
+    cdxgen_version_text,
     guard_extract,
     not_assessed,
     stable_discriminator,
 )
-
-#: The BOM spec version major this adapter reads, and the newest minor it
-#: knows. cdxgen 13.9 writes 1.7; a 2.0 BOM is a shape it must refuse.
-SUPPORTED_MAJOR = 1
-KNOWN_MINOR = 7
-
-#: The cdxgen releases whose BOM shapes this adapter knows: from the oldest
-#: (major, minor) through the newest major and its newest known minor.
-CDXGEN_OLDEST = (10, 0)
-CDXGEN_NEWEST_MAJOR = 13
-CDXGEN_KNOWN_MINOR = 9
-
-#: The introspection report's own schema version gate.
-INTROSPECTION_SUPPORTED_MAJOR = 1
-INTROSPECTION_KNOWN_MINOR = 1
 
 #: The introspection report blocks the record keeps, in the order the
 #: report writes them. ``overall`` and ``ledger`` are objects, the rest
@@ -441,10 +415,9 @@ def _introspection_record(
 ) -> Tuple[Optional[Any], List[EvidenceCaveat]]:
     """The introspection report as its record, plus the caveats it owes.
 
-    The report is a second input with its own gate: a malformed report or
-    one that names an unsupported schema major costs one ``record-skipped``
-    caveat here, and never a not-assessed BOM. Its record carries only its
-    own gate's caveats, not the BOM's.
+    The report is a second input: a malformed report costs one
+    ``record-skipped`` caveat here, and never a not-assessed BOM. Its record
+    carries only its own caveats, not the BOM's.
     """
     parsed, parse_error = _parse_report(introspection)
     if parse_error or not isinstance(parsed, dict):
@@ -457,17 +430,7 @@ def _introspection_record(
                 detail=f"the introspection report became no record: {reason}",
             )
         ]
-    gate = gate_report_version(
-        parsed.get("schemaVersion"), INTROSPECTION_SUPPORTED_MAJOR, INTROSPECTION_KNOWN_MINOR
-    )
-    if not gate.accepted:
-        return None, [
-            EvidenceCaveat(
-                kind="record-skipped",
-                detail=f"the introspection report became no record: {gate.reason}",
-            )
-        ]
-    caveats = list(gate.caveats)
+    caveats: List[EvidenceCaveat] = []
     attributes: Dict[str, Any] = {}
     for block, expected in INTROSPECTION_BLOCKS:
         value = parsed.get(block)
@@ -600,17 +563,8 @@ def extract(
             f"the report is a {type(bom).__name__}, not the CycloneDX BOM object"
         )
         return not_assessed(reason)
-    gate = gate_report_version(bom.get("specVersion"), SUPPORTED_MAJOR, KNOWN_MINOR)
-    if not gate.accepted:
-        return not_assessed(
-            gate.reason or "the BOM names a schema version this adapter cannot read"
-        )
-    tool_gate, tool_version = gate_cdxgen_tool_version(
-        bom, CDXGEN_OLDEST, CDXGEN_NEWEST_MAJOR, CDXGEN_KNOWN_MINOR, "BOM"
-    )
-    if not tool_gate.accepted:
-        return not_assessed(tool_gate.reason or "")
-    base_caveats = list(gate.caveats) + list(tool_gate.caveats)
+    tool_version = cdxgen_version_text(bom)
+    base_caveats: List[EvidenceCaveat] = []
 
     raw_spec = bom.get("specVersion")
     seen_version = (
@@ -971,14 +925,7 @@ def _dedupe(caveats: List[EvidenceCaveat]) -> List[EvidenceCaveat]:
 
 
 __all__ = [
-    "CDXGEN_KNOWN_MINOR",
-    "CDXGEN_NEWEST_MAJOR",
-    "CDXGEN_OLDEST",
     "INTROSPECTION_BLOCKS",
-    "INTROSPECTION_KNOWN_MINOR",
-    "INTROSPECTION_SUPPORTED_MAJOR",
-    "KNOWN_MINOR",
     "PRODUCER_NAME",
-    "SUPPORTED_MAJOR",
     "extract",
 ]

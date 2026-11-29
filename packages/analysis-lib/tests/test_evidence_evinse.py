@@ -305,6 +305,7 @@ def test_per_project_evidence_is_spelled_from_the_scanned_tree(tmp_path):
     api_bom = copy.deepcopy(PER_PROJECT_BOM)
     api_bom["components"][0]["purl"] = "pkg:npm/lodash@4.17.4"
     api_index = evinse.build_evinse_index(api_bom, source_root=str(api), scan_root=str(tmp_path))
+    assert web_index is not None and api_index is not None
     assert list(web_index.by_file_line) == [("services/web/src/index.js", 3)]
     assert list(api_index.by_file_line) == [("services/api/src/index.js", 3)]
 

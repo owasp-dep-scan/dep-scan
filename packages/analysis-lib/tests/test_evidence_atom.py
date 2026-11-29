@@ -1,16 +1,16 @@
 """Tests for the atom evidence adapter.
 
-Covers the four cases every adapter must handle (an unknown major report
-shape refused with the version named, a newer minor accepted with the schema
-caveat, a truncated or malformed report that yields not-assessed and raises
-nothing, and the budget and timeout markers the runner saw), plus the
+Covers the cases every adapter must handle (a report read whatever version
+wrote it, a shape it does not read refused with the reason, a truncated or
+malformed report that yields not-assessed and raises nothing, and the budget
+and timeout markers the runner saw), plus the
 contracts the reached sets depend on: the reached-counted purl set of the
 records equals the purls a unique-flow walk over the same slices carries
 (deduplicated by each flow's canonical JSON), the service attribution of
 each flow is the pinned pair the positional tag walk gives, ids are
 byte-stable, a flow duplicated across split slice files is counted once,
 and every record validates against the evidence schema. The atom version
-the caller names is the version the gate checks, record paths stay
+the caller names is the version the producer block records, record paths stay
 relative, the record source is the scan-directory-relative path, and a
 report value of an unexpected type is counted or refused, never raised.
 
@@ -370,13 +370,13 @@ def test_ids_are_byte_stable_across_runs():
     assert len(runs[0]) > 10
 
 
-# --- the version gate ----------------------------------------------------
+# --- versions and shapes -------------------------------------------------
 
 
-def test_atom2_wrapped_shape_is_refused_with_the_version_named(tmp_path):
+def test_atom2_wrapped_shape_is_refused_as_another_shape(tmp_path):
     """The atom 2 shape wraps the flow objects in a top-level ``reachables``
-    object; the adapter reads major 4 only and refuses with the version it
-    saw."""
+    object, which is not the bare array this adapter reads; it is refused
+    with the shape named."""
     flows = _flows(ATOM4_REACHABLES)
     wrapped = tmp_path / "python-reachables.slices.json"
     wrapped.write_text(json.dumps({"reachables": flows}), encoding="utf-8")
@@ -384,40 +384,23 @@ def test_atom2_wrapped_shape_is_refused_with_the_version_named(tmp_path):
     assert result.status == adapters.STATUS_NOT_ASSESSED
     assert result.records == []
     assert result.reason is not None
-    assert "2" in result.reason
-    assert "4" in result.reason
+    assert "atom 2 wrapped shape" in result.reason
 
 
-def test_the_atom_major_the_caller_names_is_gated(tmp_path):
-    """atom names no version in its reports, so the gate reads the atom
-    version the caller names: major 4 is the "4" shape, read cleanly."""
-    result = extract([str(ATOM4_REACHABLES)], producer_version="4.0.3")
-    assert result.status == adapters.STATUS_COMPLETED
-    assert {r.producer.report_schema_version for r in result.records} == {"4"}
-    assert not any(c.kind.startswith("schema-") for c in result.caveats)
-
-
-@pytest.mark.parametrize("version", ["3.2.1", "5.0.0", "v3.0"])
-def test_an_atom_version_of_another_major_is_refused(version):
-    """atom 3 writes the same bare array as atom 4; the caller's atom version
-    is what tells them apart, and another major is refused with it named."""
+@pytest.mark.parametrize(
+    ("version", "recorded"), [("4.0.3", "4"), ("3.2.1", "3"), ("5.0.0", "5"), ("unknown", "unknown")]
+)
+def test_the_reports_are_read_whatever_atom_version_wrote_them(version, recorded):
+    """atom names no version in its reports. The atom version the caller
+    names is recorded as the report version and never checked: the same
+    slices give the same records with no caveat about the version."""
+    baseline = extract([str(ATOM4_REACHABLES)], producer_version="4.0.3")
     result = extract([str(ATOM4_REACHABLES)], producer_version=version)
-    assert result.status == adapters.STATUS_NOT_ASSESSED
-    assert result.records == []
-    assert result.reason is not None and version.lstrip("v") in result.reason
-
-
-def test_without_an_atom_version_the_shape_is_read_with_a_schema_unknown_caveat():
-    """A bare array without a caller version cannot say whether atom 3 or
-    atom 4 wrote it: it is read, and every record says the major is
-    unconfirmed."""
-    result = extract([str(ATOM4_REACHABLES)])
     assert result.status == adapters.STATUS_COMPLETED
     assert result.records
-    for record in result.records:
-        assert record.producer.report_schema_version == "unknown"
-        assert [c.kind for c in record.caveats] == ["schema-unknown"]
-    assert [c.kind for c in result.caveats] == ["schema-unknown"]
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert {r.producer.report_schema_version for r in result.records} == {recorded}
+    assert result.caveats == baseline.caveats == []
 
 
 # --- malformed and damaged reports ---------------------------------------

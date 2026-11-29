@@ -5,18 +5,18 @@ only code that knows that report's format. Every adapter exposes one entry
 point, ``extract(report, *, source, producer_version, ...)``, and returns an
 :class:`AdapterResult`. The result is either the records the report yielded
 or a not-assessed result whose reason says what stood in the way: a missing
-tool, an unsupported report schema version, a truncated or malformed
+tool, a report that is not the producer's shape, a truncated or malformed
 report. None of those ever read as zero findings. A report object that
 cannot become a record is counted in a ``record-skipped`` caveat that names
 the reason and how many objects it covers.
 
-The helpers here are the parts every adapter shares: the schema version
-gate, the witness path cap, the caveat helpers, the type-safe readers for
+The helpers here are the parts every adapter shares: the witness path cap, the caveat helpers, the type-safe readers for
 report values, the source path mapping that keeps record paths relative
 and takes the root and home directories out of stored text, the
-root-neutral and machine-neutral discriminators, the cdxgen tool version
-gate the cdxgen and tracebom adapters share, and the record builder that
-computes ids.
+root-neutral and machine-neutral discriminators, the cdxgen version the
+cdxgen and tracebom adapters record, and the record builder that computes
+ids. No adapter checks the schema version a report names: the version is
+recorded on the producer, and the report is read whatever it says.
 The per-producer modules own everything format-specific.
 """
 
@@ -54,8 +54,8 @@ class AdapterResult:
     """What one adapter made of one report.
 
     ``caveats`` are the producer-level caveats: the ones that apply to the
-    report as a whole rather than to a single record, such as a schema
-    drift or a truncation the producer itself reported. The adapter also
+    report as a whole rather than to a single record, such as a truncation
+    the producer itself reported. The adapter also
     lands each of them on every record it applies to.
     """
 
@@ -73,98 +73,6 @@ def not_assessed(reason: str) -> AdapterResult:
     result says the analysis never got far enough to find anything.
     """
     return AdapterResult(status=STATUS_NOT_ASSESSED, reason=reason)
-
-
-@dataclass
-class VersionGate:
-    """The outcome of the report schema version check.
-
-    ``accepted`` is False only for a version this adapter cannot read at
-    all, and ``reason`` then names the version seen. A gate that accepted a
-    drifted report carries the caveat the reader should see.
-    """
-
-    accepted: bool
-    reason: Optional[str] = None
-    caveats: List[EvidenceCaveat] = field(default_factory=list)
-
-
-def gate_report_version(
-    report_version: Any,
-    supported_major: int,
-    known_minor: int,
-    *,
-    holder: str = "report",
-    noun: str = "schema version",
-) -> VersionGate:
-    """The schema version gate every adapter applies to its report.
-
-    A report that names no version is accepted with a ``schema-unknown``
-    caveat, since the report shape itself still decides whether it can be
-    read. A version whose major does not parse as a number (``v6``,
-    ``latest``) is refused: the major is what says whether the report can
-    be read, and an unreadable one cannot say it. A newer minor of the
-    supported major is accepted with a ``schema-minor`` caveat. A different
-    major is refused with a reason naming the version seen, and the adapter
-    returns a not-assessed result with that reason. A number given where a
-    string belongs (``5.1``) is read as its text.
-
-    ``holder`` and ``noun`` name what was read in the reasons and caveats
-    (``the report names no schema version``); an adapter that gates on a
-    tool version a BOM states passes ``holder="BOM"`` and
-    ``noun="cdxgen version"``, so the text says what the gate read.
-    """
-    if report_version is None or isinstance(report_version, bool):
-        text = ""
-    elif isinstance(report_version, (str, int, float)):
-        text = str(report_version).strip()
-    else:
-        return VersionGate(
-            False,
-            reason=(
-                f"the {holder} {noun} is a {type(report_version).__name__}, not a version string"
-            ),
-        )
-    if not text:
-        return VersionGate(
-            True,
-            caveats=[
-                EvidenceCaveat(kind="schema-unknown", detail=f"the {holder} names no {noun}")
-            ],
-        )
-    parts = text.split(".")
-    if not parts[0].isdigit():
-        return VersionGate(
-            False,
-            reason=(
-                f"the {holder} {noun} {text!r} names no numeric major version; "
-                f"this adapter reads major {supported_major} {holder}s"
-            ),
-        )
-    major = int(parts[0])
-    if major != supported_major:
-        return VersionGate(
-            False,
-            reason=(
-                f"the {holder} {noun} {text} is not supported; "
-                f"this adapter reads major {supported_major} {holder}s"
-            ),
-        )
-    minor = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
-    if minor > known_minor:
-        return VersionGate(
-            True,
-            caveats=[
-                EvidenceCaveat(
-                    kind="schema-minor",
-                    detail=(
-                        f"the {holder} names {noun} {text}; "
-                        f"this adapter knows {supported_major}.{known_minor} and earlier"
-                    ),
-                )
-            ],
-        )
-    return VersionGate(True)
 
 
 def _tool_entries(bom: dict) -> List[dict]:
@@ -197,120 +105,17 @@ def bom_tool_version(bom: Any, name: str) -> str:
     return ""
 
 
-def _tool_names(bom: dict) -> str:
-    """The tools a BOM's ``metadata.tools`` lists, as ``name version`` text,
-    or ``no tool``."""
-    names = []
-    for entry in _tool_entries(bom):
-        name = as_str(entry.get("name"))
-        if name:
-            names.append(f"{name} {as_str(entry.get('version'))}".strip())
-    return ", ".join(names) or "no tool"
-
-
-def gate_cdxgen_tool_version(
-    bom: dict,
-    oldest: Tuple[int, int],
-    newest_major: int,
-    known_minor: int,
-    output: str,
-) -> Tuple[VersionGate, str]:
-    """The cdxgen tool version gate the cdxgen and tracebom adapters apply,
-    on the version the BOM's own ``metadata.tools`` names, never the
-    locally installed cdxgen.
-
-    The adapter knows the releases from ``oldest`` (major, minor) through
-    ``newest_major``.``known_minor``: every maintained release line in that
-    range writes the shapes it reads. A major newer than ``newest_major``
-    is refused, since its shapes are unknown. A newer minor of
-    ``newest_major`` is accepted with a ``schema-minor`` caveat; the minor
-    rule applies to the newest known major only. A version older than
-    ``oldest`` is accepted with a ``schema-unknown`` caveat naming it as
-    older than the known range. A version that is not a string or number,
-    or whose major is not numeric, is refused as :func:`gate_report_version`
-    refuses it. A BOM that names cdxgen with no version is accepted with a
-    ``schema-unknown`` caveat, and so is a BOM another tool wrote, with the
-    caveat naming the tools it lists; ``output`` names what cdxgen writes
-    that the adapter reads (``BOM``, ``tracebom``). The second value is the
-    version text for the producer block, ``unknown`` when the BOM names
-    none."""
+def cdxgen_version_text(bom: dict) -> str:
+    """The cdxgen version a BOM's ``metadata.tools`` names, as text for the
+    producer block; ``unknown`` when the BOM names no cdxgen or no version.
+    The version is recorded, never checked: the adapters read whatever the
+    BOM holds."""
     named, version = cdxgen_tool(bom)
-    if not named:
-        return (
-            VersionGate(
-                True,
-                caveats=[
-                    EvidenceCaveat(
-                        kind="schema-unknown",
-                        detail=(
-                            f"the BOM's metadata.tools names {_tool_names(bom)} and no cdxgen; "
-                            f"this adapter reads the shapes cdxgen's {output} writes"
-                        ),
-                    )
-                ],
-            ),
-            "unknown",
-        )
-    text = ""
-    if isinstance(version, str):
-        text = version.strip()
-    elif isinstance(version, (int, float)) and not isinstance(version, bool):
-        text = str(version)
-    parts = text.split(".")
-    if not text or not parts[0].isdigit():
-        # No version, a version of the wrong type, or one with no numeric
-        # major: the generic gate words each of these.
-        gate = gate_report_version(
-            version, newest_major, known_minor, holder="BOM", noun="cdxgen version"
-        )
-        return gate, text or "unknown"
-    major = int(parts[0])
-    minor = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
-    known = f"{oldest[0]}.{oldest[1]} through {newest_major}.{known_minor}"
-    if major > newest_major:
-        return (
-            VersionGate(
-                False,
-                reason=(
-                    f"the BOM cdxgen version {text} is newer than this adapter knows; "
-                    f"it reads cdxgen {known} BOMs"
-                ),
-            ),
-            text,
-        )
-    if (major, minor) < oldest:
-        return (
-            VersionGate(
-                True,
-                caveats=[
-                    EvidenceCaveat(
-                        kind="schema-unknown",
-                        detail=(
-                            f"the BOM names cdxgen version {text}, older than the "
-                            f"{known} range this adapter knows"
-                        ),
-                    )
-                ],
-            ),
-            text,
-        )
-    if major == newest_major and minor > known_minor:
-        return (
-            VersionGate(
-                True,
-                caveats=[
-                    EvidenceCaveat(
-                        kind="schema-minor",
-                        detail=(
-                            f"the BOM names cdxgen version {text}; this adapter knows "
-                            f"{newest_major}.{known_minor} and earlier"
-                        ),
-                    )
-                ],
-            ),
-            text,
-        )
-    return VersionGate(True), text
+    if not named or isinstance(version, bool):
+        return "unknown"
+    if isinstance(version, (str, int, float)):
+        return str(version).strip() or "unknown"
+    return "unknown"
 
 
 def cap_path(
@@ -883,13 +688,11 @@ __all__ = [
     "TOO_DEEP_REASON",
     "STATUS_COMPLETED",
     "STATUS_NOT_ASSESSED",
-    "VersionGate",
     "add_caveat",
     "build_record",
     "cdxgen_tool",
-    "gate_cdxgen_tool_version",
+    "cdxgen_version_text",
     "cap_path",
     "content_discriminator",
-    "gate_report_version",
     "not_assessed",
 ]

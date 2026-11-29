@@ -35,9 +35,8 @@ no record ride on every record of the run, and a direct result's registry
 coverage caveats on the records of that result.
 
 The report names its own shape version in ``version`` and the producing tool
-in ``tool``; the gate runs on the shape version, and the producer block
-carries the tool version. A report whose shape predates the version field is
-accepted with a ``schema-unknown`` caveat.
+in ``tool``; the producer block records both, and the report is read
+whatever shape version it names, or none.
 """
 
 from dataclasses import dataclass
@@ -60,16 +59,10 @@ from analysis_lib.evidence.adapters import (
     as_dict,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     not_assessed,
     stable_discriminator,
 )
-
-#: The report shape version this adapter reads. cdx-audit stamps
-#: ``version: 1`` on both modes' JSON reports.
-SUPPORTED_REPORT_VERSION_MAJOR = 1
-KNOWN_REPORT_VERSION_MINOR = 0
 
 PRODUCER_NAME = "cdx-audit"
 
@@ -429,17 +422,6 @@ def extract(
         )
         return not_assessed(f"the cdx-audit report is malformed and was not assessed: {reason}")
 
-    gate = gate_report_version(
-        document.get("version"),
-        SUPPORTED_REPORT_VERSION_MAJOR,
-        KNOWN_REPORT_VERSION_MINOR,
-        holder="report",
-        noun="report shape version",
-    )
-    if not gate.accepted:
-        return not_assessed(
-            f"the cdx-audit report shape is not supported and was not assessed: {gate.reason}"
-        )
     tool = as_dict(document.get("tool"))
     version_text = as_str(producer_version) or as_str(tool.get("version")) or "unknown"
     producer = EvidenceProducer(
@@ -452,7 +434,7 @@ def extract(
     paths = SourcePaths([source_root], scan_root=scan_root, anchor=source_root)
     probe = SourcePaths([source_root], scan_root=scan_root, anchor=source_root)
     skipped = SkipTally()
-    run_caveats: List[EvidenceCaveat] = list(gate.caveats)
+    run_caveats: List[EvidenceCaveat] = []
     result_level: List[EvidenceCaveat] = []
     pending: List[_PendingFinding] = []
 
@@ -610,8 +592,6 @@ def _dedupe(caveats: List[EvidenceCaveat]) -> List[EvidenceCaveat]:
 
 
 __all__ = [
-    "KNOWN_REPORT_VERSION_MINOR",
     "PRODUCER_NAME",
-    "SUPPORTED_REPORT_VERSION_MAJOR",
     "extract",
 ]

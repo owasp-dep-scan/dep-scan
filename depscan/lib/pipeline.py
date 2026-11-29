@@ -1839,13 +1839,13 @@ def _load_packages(ctx, scan):
         # A package two projects declare is loaded once; it is required
         # when any project requires it, so a dev-only use in one project
         # never hides a runtime use in another.
-        seen: Dict[str, Dict] = {}
+        loaded: Dict[str, Dict] = {}
         for bom_file in scan.bom_files:
             root_pkgs, _ = get_pkg_list(bom_file)
             for pkg in root_pkgs:
                 key = _component_key(pkg)
-                if key and key in seen:
-                    kept = seen[key]
+                if key and key in loaded:
+                    kept = loaded[key]
                     if kept.get("scope") in ("optional", "excluded") and pkg.get("scope") in (
                         None,
                         "",
@@ -1854,7 +1854,7 @@ def _load_packages(ctx, scan):
                         kept["scope"] = pkg.get("scope") or "required"
                     continue
                 if key:
-                    seen[key] = pkg
+                    loaded[key] = pkg
                 scan.pkg_list.append(pkg)
         LOG.debug(
             "Collected %d packages from %d project BOMs", len(scan.pkg_list), len(scan.bom_files)
@@ -2218,11 +2218,6 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
     from analysis_lib.evidence.adapters.cdx_audit import extract as cdx_audit_extract
 
     result = cdx_audit.run_cdx_audit(cmd, args)
-    if result.report_version is None:
-        raise cdx_audit.CdxAuditError(
-            "the cdx-audit report names no shape version; cdxgen "
-            f"{cdx_audit.CDX_AUDIT_MIN_VERSION} or newer is required"
-        )
     adapter_result = cdx_audit_extract(
         result.report,
         source=os.path.basename(run_report_file),
@@ -2785,8 +2780,8 @@ def _atom_producer_version(ctx, scan, options) -> str:
     A scan that ran cdxgen had the atom the doctor found write them. Slices
     stored by an earlier run were written by whatever atom that run had: the
     BOM names it in ``metadata.tools`` when cdxgen recorded its version, and
-    otherwise nothing names it, so no version is given and the records carry
-    a ``schema-unknown`` caveat rather than being gated on the local atom.
+    otherwise nothing names it, so no version is given and the records name
+    the version ``unknown``; the local atom is never asked.
     """
     if not _reads_stored_analysis(ctx.args):
         return _doctor_analyzer_version("atom", ctx)

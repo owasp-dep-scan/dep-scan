@@ -678,9 +678,9 @@ def test_stage_analysis_risk_fails_when_the_report_cannot_be_read(tmp_path, monk
     def fake_run(cmd, args):
         report_file = args[args.index("--report-file") + 1]
         report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
-        report["version"] = "9.0"
+        report["results"] = "not a list"
         Path(report_file).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version="9.0")
+        return cdx_audit.CdxAuditResult(report=report, report_version=report.get("version"))
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
@@ -692,8 +692,34 @@ def test_stage_analysis_risk_fails_when_the_report_cannot_be_read(tmp_path, monk
 
     assert pipeline.stage_analysis_risk(ctx, scan) is True
     assert scan.risk_error is not None
-    assert "not supported" in scan.risk_error
+    assert "malformed" in scan.risk_error
     assert "cdx-audit" not in scan.adapter_results
+
+
+def test_stage_analysis_risk_reads_a_report_whatever_shape_version_it_names(
+    tmp_path, monkeypatch
+):
+    """The shape version a cdx-audit report names, or its absence, is
+    recorded and never refuses the audit."""
+
+    def fake_run(cmd, args):
+        report_file = args[args.index("--report-file") + 1]
+        report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
+        del report["version"]
+        Path(report_file).write_text(json.dumps(report))
+        return cdx_audit.CdxAuditResult(report=report, report_version=None)
+
+    monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
+    monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
+    monkeypatch.setattr(cdx_audit, "run_cdx_audit", fake_run)
+    ctx = _ctx(tmp_path, ["-t", "npm"])
+    ctx.perform_risk_audit = True
+    scan = pipeline.TypeScan(project_type="npm")
+    scan.nominated_bom_file = _write_bom(Path(ctx.reports_dir) / "sbom-npm.cdx.json")
+
+    assert pipeline.stage_analysis_risk(ctx, scan) is True
+    assert scan.risk_error is None
+    assert scan.adapter_results["cdx-audit"].status == "completed"
 
 
 def test_a_failed_predictive_run_keeps_the_direct_audit(tmp_path, monkeypatch, caplog):

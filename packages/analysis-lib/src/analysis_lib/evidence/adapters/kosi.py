@@ -83,16 +83,10 @@ from analysis_lib.evidence.adapters import (
     as_list,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     neutral_discriminator,
     not_assessed,
 )
-
-#: The report schema major this adapter reads, and the newest minor it
-#: knows. kosi's schema version is ``kosi/<major>[.<minor>]``.
-SUPPORTED_MAJOR = 1
-KNOWN_MINOR = 0
 
 #: The ``schemaVersion`` prefix that says this is a kosi report.
 KOSI_SCHEMA_PREFIX = "kosi/"
@@ -131,8 +125,7 @@ def is_kosi_report(report) -> bool:
     A kosi report is a JSON object whose ``schemaVersion`` is in the
     ``kosi/`` family and which carries the ``tool`` block; a report that
     names no version is judged by the ``tool`` block and an analysis
-    section instead, and lands in the schema-unknown path of the version
-    gate. Shape, not file name, tells it apart from an atom-produced
+    section instead. Shape, not file name, tells it apart from an atom-produced
     ``*-semantics.slices.json`` at the same path.
     """
     if not isinstance(report, dict):
@@ -255,20 +248,6 @@ def _qualify_usage(usage: dict, file_imports: List[dict]) -> List[str]:
         if bound == head:
             out.append(fqn + ("." + rest if rest else ""))
     return out
-
-
-# ---------------------------------------------------------------------------
-# Version gate
-# ---------------------------------------------------------------------------
-
-
-def _gate_version(report: dict) -> str:
-    """The schema version text the gate can read: the part of
-    ``schemaVersion`` after the ``kosi/`` prefix."""
-    text = str(report.get("schemaVersion") or "").strip()
-    if text.startswith(KOSI_SCHEMA_PREFIX):
-        return text[len(KOSI_SCHEMA_PREFIX) :]
-    return text
 
 
 # ---------------------------------------------------------------------------
@@ -499,13 +478,7 @@ def extract(
         return not_assessed(f"the kosi report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schemaVersion")).strip()
-    gate = gate_report_version(_gate_version(report), SUPPORTED_MAJOR, KNOWN_MINOR)
-    if not gate.accepted:
-        return not_assessed(
-            f"the report schema version {seen_version or _gate_version(report)!r} is "
-            f"not supported; this adapter reads kosi schema major {SUPPORTED_MAJOR} reports"
-        )
-    report_caveats = list(gate.caveats)
+    report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))
     version = producer_version or as_str(tool.get("version")) or "unknown"
@@ -822,7 +795,6 @@ def extract(
 
 __all__ = [
     "PRODUCER_NAME",
-    "SUPPORTED_MAJOR",
     "attribute_name",
     "build_bom_purl_index",
     "extract",

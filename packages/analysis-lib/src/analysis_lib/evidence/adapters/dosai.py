@@ -81,12 +81,9 @@ it is absolute, or to the caller's source root; a file in the NuGet cache
 is spelled by its cache path, and any other absolute path is left out with
 a ``location-outside-root`` caveat.
 
-The report schema version gate reads major 5 (5.0 and 5.1) and checks
-every version the report states, the top-level ``Metadata`` and each
-half's own; one that names another major refuses the report as not
-assessed, with the reason naming the version seen. A newer minor is
-accepted with a ``schema-minor`` caveat and a report that names no version
-with a ``schema-unknown`` one. A report that does not parse, that is not a
+The schema version the report states (the top-level ``Metadata`` first,
+then each half's own) is recorded on the producer and never checked. A
+report that does not parse, that is not a
 dosai report, or that holds a consumed section of the wrong shape is not
 assessed with the reason, and never a clean result with zero findings. The
 budget, timeout and truncation markers dosai reports through its
@@ -121,18 +118,12 @@ from analysis_lib.evidence.adapters import (
     as_list,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     not_assessed,
 )
 
 #: The producer name every record of this adapter carries.
 PRODUCER_NAME = "dosai"
-
-#: The report schema major this adapter reads, and the newest minor of it
-#: it knows. The dosai 5.0.0 release and dosai main both write 5.1.
-SUPPORTED_MAJOR = 5
-KNOWN_MINOR = 1
 
 #: dosai names itself in ``Metadata.Tool``.
 DOSAI_TOOL_NAME = "Dosai"
@@ -862,31 +853,15 @@ def _section_lists(section: dict, names: Tuple[str, ...], half: str) -> Optional
     return None
 
 
-def _gate_versions(
-    parsed: dict, dataflows: dict, methods: dict
-) -> Tuple[Optional[str], List[EvidenceCaveat], str]:
-    """Gate every schema version the report states: the top-level
-    ``Metadata`` and each half's own. Returns the refusal reason (``None``
-    when every version is readable), the gate caveats, and the version the
-    producer block names (the first one stated, else ``unknown``)."""
-    stated: List[Tuple[str, Any]] = []
-    for label, holder in (("report", parsed), ("dataflows", dataflows), ("methods", methods)):
+def _stated_version(parsed: dict, dataflows: dict, methods: dict) -> str:
+    """The schema version the producer block names: the first one the
+    report states (the top-level ``Metadata``, then each half's own), else
+    ``unknown``. It is recorded, never checked."""
+    for holder in (parsed, dataflows, methods):
         meta = holder.get("Metadata")
         if isinstance(meta, dict) and meta.get("SchemaVersion") not in (None, ""):
-            stated.append((label, meta["SchemaVersion"]))
-    caveats: List[EvidenceCaveat] = []
-    if not stated:
-        gate = gate_report_version(None, SUPPORTED_MAJOR, KNOWN_MINOR)
-        return None, list(gate.caveats), "unknown"
-    for label, version in stated:
-        gate = gate_report_version(version, SUPPORTED_MAJOR, KNOWN_MINOR)
-        if not gate.accepted:
-            where = "the report metadata" if label == "report" else f"the {label} metadata"
-            return f"{where}: {gate.reason}", [], "unknown"
-        for caveat in gate.caveats:
-            if caveat not in caveats:
-                caveats.append(caveat)
-    return None, caveats, str(stated[0][1])
+            return str(meta["SchemaVersion"])
+    return "unknown"
 
 
 def _source_paths(
@@ -1497,9 +1472,7 @@ def extract(
         if problem:
             return not_assessed(f"the report is malformed and was not assessed: {problem}")
 
-    refusal, gate_caveats, schema_version = _gate_versions(parsed, dataflows, methods)
-    if refusal:
-        return not_assessed(refusal)
+    schema_version = _stated_version(parsed, dataflows, methods)
 
     meta = next(
         (
@@ -1524,9 +1497,8 @@ def extract(
     paths = _source_paths(parsed, dataflows, methods, source_root, scan_root)
     transparency = _Transparency(dataflows, methods, bom_index, skipped)
     side_caveats: Dict[str, List[EvidenceCaveat]] = {
-        "dataflows": list(gate_caveats)
-        + _diagnostic_caveats(as_list(dataflows.get("Diagnostics"))),
-        "methods": list(gate_caveats) + _diagnostic_caveats(as_list(methods.get("Diagnostics"))),
+        "dataflows": _diagnostic_caveats(as_list(dataflows.get("Diagnostics"))),
+        "methods": _diagnostic_caveats(as_list(methods.get("Diagnostics"))),
     }
     ctx = _Context(source_name, producer, transparency, paths, side_caveats, skipped)
     records: List[Evidence] = []
@@ -1638,10 +1610,8 @@ def extract(
 __all__ = [
     "DOSAI_TOOL_NAME",
     "EXPOSURE_ORDER",
-    "KNOWN_MINOR",
     "PRODUCER_NAME",
     "REPORT_CANDIDATES",
-    "SUPPORTED_MAJOR",
     "AdapterResult",
     "build_bom_purl_index",
     "combine_reports",

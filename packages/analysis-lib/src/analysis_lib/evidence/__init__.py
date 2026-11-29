@@ -90,10 +90,8 @@ KINDS = (
 #: Whether a record says something was observed or says it was not.
 POLARITIES = ("positive", "negative")
 
-#: The caveats a record or an analyzer entry may carry. ``schema-minor``
-#: marks a newer minor report version, ``schema-unknown`` a report that
-#: names no version, ``record-skipped`` a producer object that could not
-#: become a record, ``minimal-api`` an entry point whose attribution the
+#: The caveats a record or an analyzer entry may carry. ``record-skipped``
+#: marks a producer object that could not become a record, ``minimal-api`` an entry point whose attribution the
 #: producer itself may have misplaced, ``path-truncated`` a witness path
 #: cut at :data:`MAX_PATH_NODES`, and ``location-outside-root`` a file the
 #: producer named outside the scanned source root, which the record leaves
@@ -105,8 +103,6 @@ CAVEAT_KINDS = (
     "unresolved-call-sites",
     "coverage-gap",
     "path-truncated",
-    "schema-minor",
-    "schema-unknown",
     "minimal-api",
     "record-skipped",
     "location-outside-root",

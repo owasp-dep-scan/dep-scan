@@ -3,10 +3,10 @@
 This module is the only code that knows the blint review report formats:
 the ``findings.json``, ``reviews.json`` and ``analysis-coverage.json``
 documents a blint review writes beside the BOM. The reports name no schema
-version of their own, so the version gate runs on the blint tool version
+version of their own; the producer block records the blint tool version
 the caller passes (the blint-written BOM's ``metadata.tools`` names it),
-and the gate's caveats say so; the locally installed blint package is
-never asked.
+and the reports are read whatever it is. The locally installed blint
+package is never asked.
 
 Two kinds of output become records, both ``presence`` records about the
 binary the report names:
@@ -79,17 +79,10 @@ from analysis_lib.evidence.adapters import (
     TOO_DEEP_REASON,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     not_assessed,
     stable_discriminator,
 )
-
-#: The blint tool major this adapter reads, and the newest minor it knows.
-#: The gate runs on the tool version because the reports carry no schema
-#: version of their own.
-SUPPORTED_MAJOR = 4
-KNOWN_MINOR = 1
 
 PRODUCER_NAME = "blint"
 
@@ -275,7 +268,7 @@ def extract(
     findings. ``source``, ``reviews_source`` and ``coverage_source`` are
     the scan-directory-relative file names of the three documents.
     ``producer_version`` is the blint tool version (the blint-written
-    BOM's ``metadata.tools`` names it) and gates the reports. The
+    BOM's ``metadata.tools`` names it); it is recorded, never checked. The
     components feed the binary-to-component reconciliation. ``source_root``
     is the scanned directory; binary paths are stored relative to it.
     """
@@ -303,24 +296,16 @@ def extract(
             )
         finding_entries = entries or []
 
-    gate = gate_report_version(
-        producer_version, SUPPORTED_MAJOR, KNOWN_MINOR, holder="BOM", noun="blint version"
-    )
-    if not gate.accepted:
-        return not_assessed(
-            f"the blint tool version {producer_version!r} is not supported; "
-            f"this adapter reads blint {SUPPORTED_MAJOR}.x reports"
-        )
-    # The producer block names the version text the gate read: a number
-    # given where a string belongs reads as its text, the way the gate
-    # itself reads it, and anything else reads as unnamed.
+    # The producer block names the tool version as text: a number given
+    # where a string belongs reads as its text, and anything else reads as
+    # unnamed.
     version_text = as_str(producer_version)
     if not version_text and isinstance(producer_version, (int, float)):
         if not isinstance(producer_version, bool):
             version_text = str(producer_version)
     # The reports name no schema version of their own, so the record says
-    # so: the gated tool version is the producer version's business and
-    # never reads as a report schema version.
+    # so: the tool version is the producer version's business and never
+    # reads as a report schema version.
     producer = EvidenceProducer(
         name=PRODUCER_NAME,
         version=version_text or "unknown",
@@ -328,7 +313,7 @@ def extract(
     )
 
     coverage_caveats = _coverage_caveats(coverage_document, coverage_source, skipped)
-    base_caveats = list(gate.caveats) + coverage_caveats
+    base_caveats = list(coverage_caveats)
 
     paths = SourcePaths([source_root])
     components = list(bom_components or []) + list(extra_components or [])
@@ -468,8 +453,6 @@ def extract(
 
 
 __all__ = [
-    "KNOWN_MINOR",
     "PRODUCER_NAME",
-    "SUPPORTED_MAJOR",
     "extract",
 ]

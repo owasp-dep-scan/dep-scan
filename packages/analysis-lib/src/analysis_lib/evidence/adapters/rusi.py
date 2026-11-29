@@ -73,17 +73,10 @@ from analysis_lib.evidence.adapters import (
     as_list,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     neutral_discriminator,
     not_assessed,
 )
-
-#: The report schema major this adapter reads, and the newest minor it
-#: knows. rusi's schema version is a URL whose last segment is
-#: ``report-<major>.<minor>``.
-SUPPORTED_MAJOR = 0
-KNOWN_MINOR = 1
 
 #: rusi reports are detected by SHAPE, not the opaque ``schema_version`` URL
 #: prefix: a JSON object carrying its producer identity (``tool``/``runtime``)
@@ -240,21 +233,6 @@ def reconcile_purl(rusi_purl: Optional[str], bom_index: Dict[str, str]) -> Optio
     if nkey in RUST_STDLIB_PSEUDO_CRATES:
         return None
     return bom_index.get(nkey)
-
-
-# ---------------------------------------------------------------------------
-# Version gate
-# ---------------------------------------------------------------------------
-
-
-def _gate_version(report: dict) -> str:
-    """The schema version text the gate can read: the tail of rusi's
-    ``schema_version`` URL, without its ``report-`` prefix."""
-    text = str(report.get("schema_version") or "").strip()
-    tail = text.rsplit("/", 1)[-1]
-    if tail.startswith("report-"):
-        tail = tail[len("report-") :]
-    return tail
 
 
 # ---------------------------------------------------------------------------
@@ -501,9 +479,9 @@ def extract(
     as the caller knows it; record paths are relative to it or to the
     directory rusi names in the report, whichever holds the file. The
     result is the records, or not-assessed with the reason: a report that
-    is not valid JSON, does not have the rusi shape, names a schema major
-    this adapter does not read, or has a section of an unexpected type is
-    never read as a smaller report.
+    is not valid JSON, does not have the rusi shape, or has a section of an
+    unexpected type is never read as a smaller report. The schema version
+    the report names is recorded on the producer and never checked.
     """
     report, parse_error = _parse_report(report)
     if parse_error or not isinstance(report, dict):
@@ -521,13 +499,7 @@ def extract(
         return not_assessed(f"the rusi report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schema_version")).strip()
-    gate = gate_report_version(_gate_version(report), SUPPORTED_MAJOR, KNOWN_MINOR)
-    if not gate.accepted:
-        return not_assessed(
-            f"the report schema version {seen_version or _gate_version(report)!r} is "
-            f"not supported; this adapter reads rusi schema major {SUPPORTED_MAJOR} reports"
-        )
-    report_caveats = list(gate.caveats)
+    report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))
     version = producer_version or as_str(tool.get("version")) or "unknown"
@@ -841,7 +813,6 @@ def extract(
 
 __all__ = [
     "PRODUCER_NAME",
-    "SUPPORTED_MAJOR",
     "build_bom_purl_index",
     "extract",
     "is_rusi_report",

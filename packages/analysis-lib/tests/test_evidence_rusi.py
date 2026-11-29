@@ -164,37 +164,24 @@ def test_empty_report_is_completed_with_no_records():
     assert result.records == []
 
 
-def test_unknown_major_version_is_refused():
+@pytest.mark.parametrize(
+    "version",
+    [
+        "https://appthreat.github.io/rusi/schema/report-0.2",
+        "https://appthreat.github.io/rusi/schema/report-7.0",
+        "https://x/rusi/schema/report-latest",
+        None,
+    ],
+)
+def test_every_schema_version_is_read_and_recorded(version):
+    """The report is read whatever schema version it names, or none: the
+    records are the same, and the producer block records the version."""
+    baseline = _extract("rusi-reachable-app.json")
     report = _report("rusi-reachable-app.json")
-    report["schema_version"] = "https://appthreat.github.io/rusi/schema/report-1.0"
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=CASES["rusi-reachable-app.json"]["bom"],
-    )
-    assert result.status == STATUS_NOT_ASSESSED
-    assert not result.records
-    assert "report-1.0" in (result.reason or "")
-
-
-def test_older_minor_version_is_accepted_without_a_caveat():
-    report = _report("rusi-reachable-app.json")
-    report["schema_version"] = "https://appthreat.github.io/rusi/schema/report-0.0"
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=CASES["rusi-reachable-app.json"]["bom"],
-        extra_components=CASES["rusi-reachable-app.json"]["extra"],
-    )
-    assert result.status == STATUS_COMPLETED
-    assert not any(c.kind == "schema-minor" for c in result.caveats)
-
-
-def test_newer_minor_version_is_accepted_with_a_caveat():
-    report = _report("rusi-reachable-app.json")
-    report["schema_version"] = "https://appthreat.github.io/rusi/schema/report-0.2"
+    if version is None:
+        report.pop("schema_version")
+    else:
+        report["schema_version"] = version
     result = extract(
         report,
         source=SOURCE,
@@ -203,24 +190,9 @@ def test_newer_minor_version_is_accepted_with_a_caveat():
         extra_components=CASES["rusi-reachable-app.json"]["extra"],
     )
     assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-minor" for c in result.caveats)
-    assert result.records
-    assert all(any(c.kind == "schema-minor" for c in record.caveats) for record in result.records)
-
-
-def test_report_without_a_version_is_accepted_as_schema_unknown():
-    report = _report("rusi-reachable-app.json")
-    report.pop("schema_version")
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=CASES["rusi-reachable-app.json"]["bom"],
-        extra_components=CASES["rusi-reachable-app.json"]["extra"],
-    )
-    assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-unknown" for c in result.caveats)
-    assert all(r.producer.report_schema_version == "unknown" for r in result.records)
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
 def test_not_a_rusi_report_is_refused_with_a_reason():
@@ -621,14 +593,6 @@ def test_nested_values_of_the_wrong_type_are_read_without_raising():
     callsites = [r for r in result.records if r.kind == "callsite"]
     assert callsites[0].locations == []
     assert callsites[1].locations[0].line is None
-
-
-@pytest.mark.parametrize("version", ["https://x/rusi/schema/report-latest", "report-v1"])
-def test_a_version_without_a_numeric_major_is_refused(version):
-    report = _report("rusi-reachable-app.json")
-    report["schema_version"] = version
-    result = extract(report, source=SOURCE)
-    assert result.status == STATUS_NOT_ASSESSED
 
 
 def test_objects_that_make_no_record_are_counted_per_reason():

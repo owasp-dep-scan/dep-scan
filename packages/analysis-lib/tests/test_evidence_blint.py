@@ -14,6 +14,8 @@ never rewritten.
 import json
 from pathlib import Path
 
+import pytest
+
 from analysis_lib.evidence.adapters import STATUS_COMPLETED, STATUS_NOT_ASSESSED
 from analysis_lib.evidence.adapters.blint import extract
 from analysis_lib.findings.schemas import validate
@@ -200,41 +202,20 @@ def test_records_validate_against_the_evidence_schema_and_are_byte_stable():
 # ---------------------------------------------------------------------------
 
 
-def test_unknown_major_version_is_refused_naming_the_version():
-    result = _extract(_load("findings.json"), producer_version="5.0.0")
-    assert result.status == STATUS_NOT_ASSESSED
-    assert "5.0.0" in result.reason
-    assert result.records == []
-
-
-def test_the_known_minor_version_is_read_without_a_version_caveat():
-    result = _extract(_load("findings.json"), producer_version="4.1.0")
+@pytest.mark.parametrize(
+    ("version", "recorded"), [("4.1.0", "4.1.0"), ("4.2.0", "4.2.0"), ("5.0.0", "5.0.0"), ("", "unknown")]
+)
+def test_the_reports_are_read_whatever_blint_version_wrote_them(version, recorded):
+    """The blint version the BOM states is recorded on the producer and never
+    checked: the same reports give the same records whatever it is."""
+    baseline = _extract(_load("findings.json"), producer_version="4.1.0")
+    result = _extract(_load("findings.json"), producer_version=version)
     assert result.status == STATUS_COMPLETED
     assert len(result.records) == 4
-    assert "schema-minor" not in _caveat_kinds(result.caveats)
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert result.caveats == baseline.caveats
     for record in result.records:
-        assert "schema-minor" not in _caveat_kinds(record.caveats)
-        assert record.producer.version == "4.1.0"
-
-
-def test_newer_minor_version_is_accepted_with_a_schema_minor_caveat():
-    result = _extract(_load("findings.json"), producer_version="4.2.0")
-    assert result.status == STATUS_COMPLETED
-    assert len(result.records) == 4
-    assert "schema-minor" in _caveat_kinds(result.caveats)
-    for record in result.records:
-        assert "schema-minor" in _caveat_kinds(record.caveats)
-        assert record.producer.version == "4.2.0"
-        assert record.producer.report_schema_version == "unknown"
-
-
-def test_missing_version_is_accepted_with_a_schema_unknown_caveat():
-    result = _extract(_load("findings.json"), producer_version="")
-    assert result.status == STATUS_COMPLETED
-    assert "schema-unknown" in _caveat_kinds(result.caveats)
-    for record in result.records:
-        assert "schema-unknown" in _caveat_kinds(record.caveats)
-        assert record.producer.version == "unknown"
+        assert record.producer.version == recorded
         assert record.producer.report_schema_version == "unknown"
 
 
@@ -490,18 +471,6 @@ def test_versioned_and_encoded_generic_purls_reconcile_by_name():
 # ---------------------------------------------------------------------------
 # Caveat text, unreadable values and deep input
 # ---------------------------------------------------------------------------
-
-
-def test_the_gate_caveats_name_the_blint_version_the_bom_states():
-    missing = _extract(_load("findings.json"), producer_version="")
-    assert ("schema-unknown", "the BOM names no blint version") in [
-        (c.kind, c.detail) for c in missing.caveats
-    ]
-    newer = _extract(_load("findings.json"), producer_version="4.2.0")
-    assert (
-        "schema-minor",
-        "the BOM names blint version 4.2.0; this adapter knows 4.1 and earlier",
-    ) in [(c.kind, c.detail) for c in newer.caveats]
 
 
 def test_unreadable_filenames_and_unit_counts_are_counted():

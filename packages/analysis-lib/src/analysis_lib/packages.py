@@ -35,7 +35,7 @@ def retrieve_bom_dependency_tree(bom_file, bom_dir, bom_files=None):
         bom_files = get_all_bom_files(bom_dir)
     elif bom_file:
         bom_files = [bom_file]
-    for file_path in bom_files:
+    for file_path in bom_files or []:
         bom_data = json_load(file_path)
         # The file list is a name glob; a non-object document is not a BOM.
         if isinstance(bom_data, dict):
@@ -63,7 +63,7 @@ def retrieve_oci_properties(bom_file, bom_dir, bom_files=None):
         bom_files = get_all_bom_files(bom_dir)
     elif bom_file:
         bom_files = [bom_file]
-    for file_path in bom_files:
+    for file_path in bom_files or []:
         bom_data = json_load(file_path)
         # The file list is a name glob; a non-object document is not a BOM.
         if not isinstance(bom_data, dict):
