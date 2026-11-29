@@ -883,7 +883,7 @@ def _clear_evidence_store(reports_dir) -> None:
     """
     if not reports_dir:
         return
-    for name in (scan_directory.EVIDENCE_FILE, scan_directory.EVIDENCE_INDEX_FILE):
+    for name in (scan_directory.EVIDENCE_DB_FILE, scan_directory.EVIDENCE_FILE):
         path = os.path.join(str(reports_dir), name)
         try:
             os.remove(path)
@@ -891,7 +891,7 @@ def _clear_evidence_store(reports_dir) -> None:
             continue
         except OSError as e:
             raise ScanStageError(
-                f"The evidence file {path} an earlier scan left could not be removed: {e}"
+                f"The evidence store {path} an earlier scan left could not be removed: {e}"
             ) from e
 
 
@@ -918,21 +918,23 @@ def _start_scan_directory(ctx):
 
 
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
-    """Write the evidence index and then the manifest, in that order.
+    """Rebuild the evidence store one last time and write the manifest.
 
     The findings file and, when a gate ran, ``depscan.expectations.json``
     are written earlier, by :func:`stage_decisions`, so the render stage can
-    show the gate result; this function then indexes the findings and writes
-    the manifest listing them. A scan without decisions work keeps the old
+    show the gate result; this function then rebuilds the store with the
+    findings joined to the records, and writes the manifest listing
+    everything. A scan without decisions work keeps the old
     order: its findings are built and written here. A scan that stopped
     before the decisions stage also builds them here, from whatever the
     stages produced on the way, and a stage whose baseline failed leaves the
     findings alone.
 
-    The index is built from the store the enrichment stage wrote and the
-    findings, so it lands after both exist. The manifest is written last,
-    through a temporary file and a rename, so it lists only files that
-    exist, the evidence files included. A scan that stopped partway still
+    The store's final build carries the scan, project, artifact, component
+    and finding rows beside the records, so it lands after the findings
+    exist and after every raw file sits in its place. The manifest is
+    written last, through a temporary file and a rename, so it lists only
+    files that exist, the store included. A scan that stopped partway still
     gets one, carrying the failed stage and its reason.
 
     A scan where no project type produced a result (every type's inventory
@@ -968,12 +970,13 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             usage_not_assessed=ctx.usage_not_assessed,
         )
         findings = findings_document["findings"]
-    evidence_path = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_FILE)
-    if os.path.isfile(evidence_path):
-        index = evidence_store.build_index(evidence_store.read(evidence_path), findings)
-        evidence_store.write_index(
-            os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_INDEX_FILE), index
-        )
+    evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
+    if os.path.isfile(evidence_db) or ctx.evidence_records:
+        _build_final_store(ctx, evidence_db, findings)
+        if ctx.depscan_options.get("export_evidence_jsonl"):
+            evidence_store.export(
+                evidence_db, os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_FILE)
+            )
     manifest = scan_dir.build(
         options=ctx.depscan_options,
         database_flavor=ctx.vdb_flavor,
@@ -1379,6 +1382,8 @@ def _generate_boms(ctx, scan):
     ``--fail-on-error`` turns a generator failure into a stopped scan; every
     other path keeps its degrade-and-continue behaviour.
     """
+    from depscan.lib.bom import analysis_producer_dir, slices_output_dir
+
     for bom_dir in {
         os.path.dirname(path)
         for path in (
@@ -1399,6 +1404,11 @@ def _generate_boms(ctx, scan):
             if os.path.isfile(tool_slice_path):
                 os.remove(tool_slice_path)
                 LOG.debug("Removed the tool slice %s left by a previous run.", tool_slice_path)
+    # The single run's slices files and OpenAPI document live in the type's
+    # slices directory under the token root; a stale file there must not
+    # survive into this run.
+    slices_dir = slices_output_dir(str(ctx.reports_dir), scan.project_type)
+    remove_stale_slices(scan.project_type, slices_dir, logger=LOG)
     try:
         return create_bom(
             scan.target_bom_file,
@@ -1412,6 +1422,11 @@ def _generate_boms(ctx, scan):
                 "postbuild_bom_file": scan.postbuild_bom_file,
                 "container_bom_file": scan.container_bom_file,
                 "operations_bom_file": scan.operations_bom_file,
+                "slices_dir": slices_dir,
+                "project_token": None,
+                "side_files_dir": analysis_producer_dir(
+                    str(ctx.reports_dir), "atom", scan.project_type
+                ),
                 # The reachability runners consult the doctor's capability
                 # table through this report instead of probing the tools
                 # a second time.
@@ -1519,12 +1534,15 @@ def _record_projects(ctx, scan) -> None:
 def _project_root_for(scan, path: str) -> Optional[str]:
     """The project directory a per-project document belongs to, or None.
 
-    A per-project run names each root's BOM, slices files and OpenAPI
-    document after the root (``sbom-<type>-<name>.cdx.json``,
-    ``<type>-<name>-usages.slices.json``); the names are unique within the
-    type, and the longest one that prefixes the file name wins, so a root
-    named ``lib`` never claims the files of ``lib-1234abcd``. A document of
-    a scan that did not run per project gives None.
+    A per-project run of the current layout writes each root's files in its
+    own directories (``boms/<type>/<token>/``, ``slices/<type>/<token>/``),
+    so the token on the path names the project. A document left by a scan
+    of the earlier layout is named after the root
+    (``sbom-<type>-<name>.cdx.json``, ``<type>-<name>-usages.slices.json``);
+    the names are unique within the type, and the longest one that prefixes
+    the file name wins, so a root named ``lib`` never claims the files of
+    ``lib-1234abcd``. A document of a scan that did not run per project
+    gives None.
     """
     root_results = getattr(scan, "root_results", None) or []
     if not root_results or not path:
@@ -1533,6 +1551,14 @@ def _project_root_for(scan, path: str) -> Optional[str]:
     for root_result in root_results:
         if any(os.path.realpath(document) == real for document in root_result.bom_files):
             return root_result.root
+    parts = str(path).replace(os.sep, "/").split("/")
+    if len(parts) > 3 and parts[0] in ("boms", "slices", "analysis"):
+        token = parts[2]
+        for root_result in root_results:
+            if root_result.safe_name == token and (
+                root_result.project_type or scan.project_type
+            ) == parts[1]:
+                return root_result.root
     name = os.path.basename(path)
     for root_result in sorted(root_results, key=lambda r: len(r.safe_name), reverse=True):
         stem = f"{root_result.project_type or scan.project_type}-{root_result.safe_name}"
@@ -1931,7 +1957,7 @@ def _collect_inventory_evidence(ctx, scan, write_store: bool) -> None:
         ):
             _write_evidence_store(
                 ctx,
-                os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_FILE),
+                os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_DB_FILE),
                 scan.adapter_results,
             )
     except Exception as e:  # noqa: BLE001 - the stage's own outcome wins
@@ -1967,7 +1993,12 @@ def stage_analysis_licenses(ctx, scan) -> bool:
             f"{without} of {total} packages carry no license data at all; "
             "their licenses were not assessed"
         )
-    license_report_file = os.path.join(ctx.reports_dir, f"license-{scan.project_type}.json")
+    from depscan.lib.bom import analysis_producer_dir
+
+    license_report_file = os.path.join(
+        analysis_producer_dir(str(ctx.reports_dir), "license", scan.project_type),
+        f"license-{scan.project_type}.json",
+    )
     ltable = licenses_risk_table(scan.project_type, licenses_results, license_report_file)
     if ltable and not args.no_vuln_table:
         console.print(ltable)
@@ -2192,10 +2223,13 @@ def _audit_report_suffixes(bom_files: List[str]) -> Dict[str, str]:
 def _audit_report_file(ctx, scan, suffix: Optional[str], kind: str = "") -> str:
     """The report file of one run: ``cdx-audit-<type>.json`` for a type
     with one BOM, and the BOM's suffix added when the type has several."""
+    from depscan.lib.bom import analysis_producer_dir
+
     name = f"{AUDIT_OUTPUT_PREFIX}{kind}{scan.project_type}"
     if suffix:
         name += f"-{suffix}"
-    return os.path.join(ctx.reports_dir, f"{name}.json")
+    directory = analysis_producer_dir(str(ctx.reports_dir), "cdx-audit", scan.project_type)
+    return os.path.join(directory, f"{name}.json")
 
 
 def _warn_audit_unavailable(ctx, reason: str) -> None:
@@ -2470,7 +2504,7 @@ def stage_enrichment(ctx, scan):
     """
     reachability_analyzer = ctx.depscan_options.get("reachability_analyzer")
     reachability_options = None
-    evidence_file = os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_FILE)
+    evidence_file = os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_DB_FILE)
     adapters_run = bool(reachability_analyzer) and reachability_analyzer != "off"
     if (reachability_analyzer and reachability_analyzer != "off") or ctx.depscan_options.get(
         "profile"
@@ -2657,8 +2691,12 @@ def _atom_adapter_result(ctx, scan, options):
     # (dosai, golem, rusi, kosi) writes that tool's reports to the slices
     # paths atom is normally given: the dosai methods report lands at the
     # usages-slices-file path. Those files are the tool's business, never
-    # atom's slices, whatever a universal scan's type token is.
-    from depscan.lib.bom import _REACHABILITY_TOOLS
+    # atom's slices, whatever a universal scan's type token is. The current
+    # layout carries the project on the path (slices/<type>/<token>/), so a
+    # file whose project selects one of the tools is the tool's whatever its
+    # name; the prefixed names of the earlier layout are still excluded by
+    # their prefixes.
+    from depscan.lib.bom import _REACHABILITY_TOOLS, _slices_owner_type
 
     tool_prefixes = tuple(
         sorted(
@@ -2669,10 +2707,22 @@ def _atom_adapter_result(ctx, scan, options):
             }
         )
     )
+
+    def selects_tool(owner: Optional[str]) -> bool:
+        return bool(
+            owner
+            and any(owner in tool.project_types for tool in _REACHABILITY_TOOLS)
+        )
+
     roles: Dict[str, str] = {}
     for path in options.slices_files or []:
         name = os.path.basename(path)
+        owner = _slices_owner_type(path)
+        if selects_tool(owner):
+            continue
         if name.startswith(tool_prefixes + stems):
+            continue
+        if "semantics.slices" in name:
             continue
         if "reachables.slices" in name:
             roles[os.path.realpath(path)] = "reachables"
@@ -3158,7 +3208,8 @@ def _tracebom_candidates(ctx, scan) -> List[Tuple[str, str]]:
     own_files = {
         scan_directory.MANIFEST_FILE,
         scan_directory.FINDINGS_FILE,
-        scan_directory.EVIDENCE_INDEX_FILE,
+        scan_directory.EVIDENCE_DB_FILE,
+        scan_directory.EVIDENCE_FILE,
     }
     parsed_boms = {os.path.realpath(str(path)): str(path) for path in scan.bom_files or []}
     for name in sorted(os.listdir(scan.bom_dir)):
@@ -3247,12 +3298,152 @@ def _write_evidence_store(ctx, evidence_file: str, adapter_results: Dict) -> Non
             continue
         ctx.evidence_record_objects.add(id(record))
         ctx.evidence_records.append(record)
-    written = evidence_store.write(evidence_file, ctx.evidence_records)
+    written = evidence_store.build(evidence_file, ctx.evidence_records)
     LOG.debug(
         "The evidence store %s holds %d records (%d from this project type).",
         evidence_file,
         written,
         len(incoming),
+    )
+
+
+#: The manifest file roles the store's ``artifact`` table lists. These are
+#: the raw files the records were read from and the documents beside them;
+#: the store, the findings and the manifest itself are derived, not
+#: artifacts.
+_ARTIFACT_ROLES = ("bom", "introspection", "slices", "openapi", "raw-report")
+
+
+def _artifact_rows(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The ``artifact`` rows for the store, from the manifest's file list."""
+    rows = []
+    for entry in files:
+        if entry.get("role") not in _ARTIFACT_ROLES:
+            continue
+        rows.append(
+            {
+                "path": entry.get("path"),
+                "producer": entry.get("producer"),
+                "project_type": entry.get("projectType"),
+                "token": entry.get("projectToken") or "root",
+                "kind": entry.get("role"),
+                "size": entry.get("size"),
+                "sha256": entry.get("sha256"),
+                "record_count": entry.get("record_count"),
+            }
+        )
+    return rows
+
+
+def _project_rows(reports_dir: str) -> List[Dict[str, Any]]:
+    """The ``project`` rows for the store, from ``depscan-projects.json``."""
+    rows = []
+    for project_type, entries in sorted(scan_directory.read_projects(reports_dir).items()):
+        for entry in entries:
+            boms = [name for name in entry.get("boms") or [] if isinstance(name, str)]
+            reasons = [r for r in entry.get("notAssessed") or [] if isinstance(r, str)]
+            rows.append(
+                {
+                    "project_type": project_type,
+                    "token": str(entry.get("name") or "root"),
+                    "name": entry.get("name"),
+                    "root": entry.get("path"),
+                    "bom": boms[0] if boms else None,
+                    "success": bool(entry.get("assessed", True)) and bool(boms),
+                    "reason": reasons[0] if reasons else None,
+                }
+            )
+    return rows
+
+
+def _component_rows(reports_dir: str, files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The ``component`` rows for the store, from the BOM documents the scan
+    directory holds.
+
+    Every BOM the manifest lists is read once; its components keep the purl,
+    bom-ref, name, version and scope the document states, and the project
+    comes from the document's own place in the layout. A BOM that cannot be
+    read or parsed costs its components and no others, the way a damaged
+    report costs its records.
+    """
+    rows = []
+    seen = set()
+    for entry in files:
+        if entry.get("role") != "bom":
+            continue
+        path = scan_directory.output_path(str(reports_dir), str(entry.get("path")))
+        try:
+            with open(path, encoding="utf-8") as fp:
+                document = json.load(fp)
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        project_type = entry.get("projectType")
+        token = entry.get("projectToken") or "root"
+        components = document.get("components")
+        if not isinstance(components, list):
+            continue
+        for component in components:
+            if not isinstance(component, dict):
+                continue
+            purl = component.get("purl")
+            if not isinstance(purl, str) or not purl:
+                continue
+            key = (purl, project_type, token)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(
+                {
+                    "purl": purl,
+                    "comparable": None,
+                    "bom_ref": component.get("bom-ref"),
+                    "name": component.get("name"),
+                    "version": component.get("version"),
+                    "scope": component.get("scope"),
+                    "project_type": project_type,
+                    "token": token,
+                }
+            )
+    return rows
+
+
+def _build_final_store(ctx, evidence_db: str, findings: List) -> None:
+    """Rebuild the store one last time, with every metadata table filled.
+
+    The enrichment stage builds the records alone, once per project type;
+    this build adds the scan row, the projects, the artifacts (from the
+    manifest's own walk of the finished directory), the BOM components and
+    the findings with their evidence joins, so a later read of the scan
+    directory answers from the store alone. The manifest that lists the
+    store is written after this build returns.
+    """
+    from depscan.lib.scan_directory import LAYOUT_VERSION, walk_files
+
+    files = walk_files(str(ctx.reports_dir))
+    scan_dir = ctx.scan_dir
+    # The tools as the manifest records them: home-relative, so the store's
+    # scan row is the manifest's, and a rebuild reads the same row back.
+    doctor_report = getattr(scan_dir, "doctor_report", None)
+    tools = None
+    if doctor_report is not None:
+        tools = [
+            scan_directory._sanitize_doctor_entry(tool)
+            for tool in doctor_report.to_dict().get("tools") or []
+        ]
+    evidence_store.build(
+        evidence_db,
+        ctx.evidence_records,
+        scan={
+            "depscan_version": get_version(),
+            "layout_version": LAYOUT_VERSION,
+            "tools": tools,
+        },
+        projects=_project_rows(str(ctx.reports_dir)),
+        artifacts=_artifact_rows(files),
+        components=_component_rows(str(ctx.reports_dir), files),
+        findings=findings,
     )
 
 
@@ -3597,7 +3788,7 @@ def stage_render_explain(ctx, scan):
             # directory, which is not the BOM directory a --bom-dir scan was
             # given; name it so the explanation reads the store this scan
             # wrote.
-            evidence_file=os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_FILE),
+            evidence_file=os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_DB_FILE),
         )
         if reason:
             # An explanation that says nothing must say why: the reason goes

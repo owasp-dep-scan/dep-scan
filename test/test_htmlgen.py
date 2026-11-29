@@ -173,7 +173,7 @@ def _render_explainer_html(records, project_type, purl_vuln_map, tmp_path):
     try:
         bom_dir = tmp_path / "boms"
         bom_dir.mkdir(parents=True, exist_ok=True)
-        evidence_store.write(str(bom_dir / evidence_store.EVIDENCE_FILE), records)
+        evidence_store.build(str(bom_dir / evidence_store.EVIDENCE_DB_FILE), records)
         explainer.explain(
             project_type,
             str(tmp_path),

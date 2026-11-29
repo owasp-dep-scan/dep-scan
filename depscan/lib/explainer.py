@@ -36,7 +36,7 @@ from rich.markup import escape
 from rich.table import Table
 from rich.tree import Tree
 
-from analysis_lib.evidence.store import EVIDENCE_FILE, stream as stream_evidence
+from analysis_lib.evidence.store import EVIDENCE_DB_FILE, read as read_store
 from analysis_lib.reachability import counts_as_reached
 from depscan.lib.config import (
     max_flows_per_prompt,
@@ -87,7 +87,7 @@ def _store_records(store_path: str) -> list:
     if not os.path.isfile(store_path):
         return []
     try:
-        return list(stream_evidence(store_path))
+        return list(read_store(store_path))
     except (OSError, ValueError) as e:
         LOG.warning("The evidence store %s could not be read: %s", store_path, e)
         return []
@@ -133,7 +133,7 @@ def explain(
 
     # Should we explain the endpoints and Code Hotspots
     if explanation_mode in ("Endpoints", "EndpointsAndReachables", "LLMPrompts"):
-        openapi_spec_files = glob.glob(f"{bom_dir}/*openapi*.json", recursive=False)
+        openapi_spec_files = glob.glob(f"{bom_dir}/**/*openapi*.json", recursive=True)
         if not openapi_spec_files:
             openapi_spec_files = glob.glob(f"{src_dir}/*openapi*.json", recursive=False)
     if openapi_spec_files:
@@ -160,11 +160,12 @@ The following endpoints and code hotspots were identified by depscan. Verify tha
             "no OpenAPI specification (*openapi*.json) was found under the reports "
             "directory or the source directory"
         )
-    store = evidence_file or os.path.join(str(bom_dir), EVIDENCE_FILE)
+    store = evidence_file or os.path.join(str(bom_dir), EVIDENCE_DB_FILE)
     if not os.path.isfile(store):
         return (
-            "no evidence store (evidence.jsonl) was found under the reports directory; "
-            "run a reachability analysis with this version, which writes the store"
+            f"no evidence store ({EVIDENCE_DB_FILE}) was found under the reports directory; "
+            "run a reachability analysis with this version, which writes the store, "
+            "or rebuild one with depscan store rebuild"
         )
     records = _store_records(store)
     if not records:

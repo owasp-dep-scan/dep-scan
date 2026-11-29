@@ -421,6 +421,18 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
           "description": "The SHA-256 digest of the file's bytes."
+        },
+        "size": {
+          "type": "integer",
+          "description": "The file's size in bytes."
+        },
+        "projectToken": {
+          "type": "string",
+          "description": "The project token of the file's directory in the layout (boms/<type>/<token>/ and its siblings); absent for the files of a scan that ran no type per project."
+        },
+        "sliceKind": {
+          "type": "string",
+          "description": "The slices kind a slices file carries (deps, usages, callsites, data-flow, reachables or semantics), named by its file name."
         }
       }
     }

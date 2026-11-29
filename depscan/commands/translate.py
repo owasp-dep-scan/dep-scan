@@ -527,7 +527,7 @@ _RECORDABLE_ACTIONS = {
 # schema entries the pipeline reads, so they have no row and must not
 # appear in the option table.
 V7_INTERNAL_DESTS: frozenset[str] = frozenset(
-    {"exclude_types", "vdb_offline", "exploitability_rules"}
+    {"exclude_types", "vdb_offline", "exploitability_rules", "export_evidence_jsonl"}
 )
 
 # Options that exist on the serve verb only; passing one of them without

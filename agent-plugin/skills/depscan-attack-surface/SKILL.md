@@ -9,7 +9,7 @@ Use this skill to answer "what is exposed". It needs a source project and,
 for the vulnerable-package join, a dep-scan scan of the same project. The
 tools are run directly because dep-scan's evidence records report
 exposure tiers and trust zones only for .NET: dosai's entry-point and
-exploit-chain records in `evidence.jsonl`, read from the raw dosai report,
+exploit-chain records in the evidence store (`evidence.db`, exported with `depscan store export`), read from the raw dosai report,
 which is the `*-semantics.slices.json` cdxgen persisted (for example
 `dotnet-semantics.slices.json`) or, when dep-scan ran dosai itself,
 `analysis/dosai/dotnet-dataflows.json` and `dotnet-methods.json`. The

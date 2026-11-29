@@ -157,6 +157,10 @@ def _make_project(tmp_path):
 
 
 def _options(profile, types, lifecycles, bom_file):
+    reports = bom_file.parent
+    slices_dir = (
+        reports / "slices" / types[0] / "root" if len(types) == 1 else reports
+    )
     return {
         "bom_engine": "CdxgenGenerator",
         "project_type": list(types),
@@ -165,6 +169,8 @@ def _options(profile, types, lifecycles, bom_file):
         "deep": False,
         "spec_version": "1.6",
         "reachability_analyzer": "off",
+        "slices_dir": str(slices_dir),
+        "project_token": None,
     }
 
 
@@ -178,6 +184,9 @@ def _expected_argv(src, reports, profile, types, lifecycles, bom_name):
     if profile:
         args += ["--profile", profile]
         if len(types) == 1:
+            # The slices files live in the type's slices directory, under the
+            # token root, named after their kind alone.
+            slices_dir = str(reports / "slices" / types[0] / "root")
             for s in (
                 "deps",
                 "usages",
@@ -186,10 +195,7 @@ def _expected_argv(src, reports, profile, types, lifecycles, bom_name):
                 "reachables",
                 "semantics",
             ):
-                args += [
-                    f"--{s}-slices-file",
-                    os.path.join(str(reports), f"{types[0]}-{s}.slices.json"),
-                ]
+                args += [f"--{s}-slices-file", os.path.join(slices_dir, f"{s}.slices.json")]
     args += ["--introspect", "--introspect-json", f"{bom_file}.introspection.json"]
     if len(lifecycles) == 1:
         args += ["--lifecycle", lifecycles[0]]
@@ -239,7 +245,7 @@ def test_slices_files_stay_outside_the_scanned_tree(fake_cdxgen, tmp_path):
     slice_values = [argv[i + 1] for i, a in enumerate(argv) if a.endswith("-slices-file")]
     assert slice_values
     for value in slice_values:
-        assert os.path.dirname(value) == str(reports)
+        assert os.path.dirname(value) == str(reports / "slices" / "python" / "root")
         assert not value.startswith(str(src) + os.sep)
 
 

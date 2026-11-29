@@ -839,22 +839,22 @@ def test_a_tool_slice_is_removed_when_the_tool_produces_no_report(tmp_path, monk
 
 
 def test_clear_tool_outputs_removes_the_evidence_files(tmp_path):
-    """The store and its index are this scan's outputs: an earlier run's files
-    in a reused reports directory would be merged into the new store as if
-    this scan had produced those records."""
+    """The store is this scan's output: an earlier run's file in a reused
+    reports directory would be merged into the new store as if this scan
+    had produced those records."""
     from depscan.lib import bom as bom_mod
-    from depscan.lib.scan_directory import EVIDENCE_FILE, EVIDENCE_INDEX_FILE
+    from depscan.lib.scan_directory import EVIDENCE_DB_FILE, EVIDENCE_FILE
 
     for name in (
         EVIDENCE_FILE,
-        EVIDENCE_INDEX_FILE,
+        EVIDENCE_DB_FILE,
         "dotnet-reachables.slices.json",
         "go-reachables.slices.json",
     ):
         (tmp_path / name).write_text("[]")
     bom_mod.clear_tool_outputs(str(tmp_path))
     assert not (tmp_path / EVIDENCE_FILE).exists()
-    assert not (tmp_path / EVIDENCE_INDEX_FILE).exists()
+    assert not (tmp_path / EVIDENCE_DB_FILE).exists()
     assert not (tmp_path / "dotnet-reachables.slices.json").exists()
     assert not (tmp_path / "go-reachables.slices.json").exists()
 

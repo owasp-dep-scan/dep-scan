@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import posixpath
 import re
@@ -15,6 +16,8 @@ import httpx
 from xbom_lib import BOMResult, XBOMGenerator
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS, apply_cgo_env
 from xbom_lib.process import build_command, find_executable, tool_env
+
+logger = logging.getLogger(__name__)
 
 cdxgen_server_headers = {
     "Content-Type": "application/json",
@@ -413,80 +416,87 @@ def cdxgen_source_arg(source_dir: str) -> str:
 SLICE_KINDS = ("deps", "usages", "callsites", "data-flow", "reachables", "semantics")
 
 
-def slices_file_paths(project_type, dir, prefix: Optional[str] = None, join=os.path.join):
+def slices_file_paths(project_type, dir, join=os.path.join):
     """The ``(option, path)`` pairs of the slices files for one project type.
 
-    ``prefix`` names the files after one project root of a multi-root scan
-    (``js-services-js``), so per-root slices never overwrite each other;
-    without it the files are named after the project type alone. ``join``
+    The files are named after their kind alone (``usages.slices.json``) and
+    live in the slices directory ``dir`` the caller passes, whose place in
+    the scan directory (``slices/<type>/<token>/``) carries the project, so
+    the runs of one type never overwrite each other's slices. ``join``
     builds the path: a directory inside a Linux container needs
     :func:`posixpath.join` whatever the host's separator is.
     """
-    stem = f"{prefix or project_type}"
     return [
-        (f"--{kind}-slices-file", join(dir, f"{stem}-{kind}.slices.json")) for kind in SLICE_KINDS
+        (f"--{kind}-slices-file", join(dir, f"{kind}.slices.json")) for kind in SLICE_KINDS
     ]
 
 
-def set_slices_args(project_type_list, args, dir, prefix: Optional[str] = None, join=os.path.join):
+def set_slices_args(project_type_list, args, dir, join=os.path.join):
     """Add the ``--*-slices-file`` arguments for a single project type.
 
-    The slices are written next to the BOM in ``dir``. The callsites slice
-    joins the others so the file is kept next to them.
+    The slices are written to the slices directory ``dir`` the caller
+    passes. The callsites slice joins the others so the file is kept next
+    to them.
     """
     if len(project_type_list) == 1:
-        for option, path in slices_file_paths(project_type_list[0], dir, prefix=prefix, join=join):
+        for option, path in slices_file_paths(project_type_list[0], dir, join=join):
             args.append(option)
             args.append(path)
 
 
-def remove_stale_slices(
-    project_type, dir, logger: Optional[Logger] = None, prefix: Optional[str] = None
-):
-    """Delete slices files a previous run left at this run's slices paths.
+def remove_stale_slices(project_type, dir, logger: Optional[Logger] = None):
+    """Delete the slices files and OpenAPI documents a previous run left in
+    this run's slices directory.
 
-    cdxgen 13.8 does not regenerate a slices file that already exists: atom
+    cdxgen does not regenerate a slices file that already exists: atom
     reuses it, and in secure mode cdxgen writes this run's slices to a
     temporary directory instead when the existing file is inside the scanned
-    tree. Either way the scan would read the previous run's slices. Returns
+    tree. Either way the scan would read the previous run's slices. The
+    prefixed names the earlier layout wrote at the top of a reports
+    directory are removed by the caller, which walks that directory. Returns
     the removed paths.
     """
     removed = []
-    for _option, path in slices_file_paths(project_type, dir, prefix=prefix):
-        if os.path.isfile(path):
-            os.remove(path)
-            removed.append(path)
+    candidates = [path for _option, path in slices_file_paths(project_type, dir)]
+    # The prefixed names the earlier layouts wrote at the top of a reports
+    # directory go too, so a reused directory never reads an old run's file.
+    candidates += [
+        os.path.join(dir, f"{project_type}-{kind}.slices.json") for kind in SLICE_KINDS
+    ]
+    candidates += [os.path.join(dir, "openapi.json"), os.path.join(dir, f"{project_type}-openapi.json")]
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            os.remove(candidate)
+            removed.append(candidate)
             if logger:
-                logger.debug("Removed the slices file %s left by a previous run.", path)
+                logger.debug("Removed the slices file %s left by a previous run.", candidate)
     return removed
 
 
-def private_output_dir(bom_file: str) -> str:
-    """A new directory beside ``bom_file`` for the files one cdxgen run
-    writes next to its output.
+def collect_side_files(bom_file: str, side_files_dir: Optional[str]) -> None:
+    """Move the files atom can only write beside its output from the BOM's
+    directory into ``side_files_dir``.
 
     cdxgen names atom's database after the language alone
-    (``<language>-app.atom``) and puts it, with atom's side files, in the
-    directory of the ``-o`` file. Two runs of one type that share a reports
-    directory, such as the projects of a monorepo run side by side, would
-    write the same database at once. A run whose output goes to its own
-    directory keeps those files apart.
+    (``<language>-app.atom``) and puts it, with the flowsummary sidecars and
+    the other side files, in the directory of the ``-o`` file. Those files
+    are raw reports of the atom run, so the layout keeps them under
+    ``analysis/atom/<type>/<token>/``; the caller passes that directory. A
+    file that cannot be moved stays where it is, named on the log; nothing
+    is deleted.
     """
-    return tempfile.mkdtemp(prefix=".cdxgen-run-", dir=os.path.dirname(os.path.abspath(bom_file)))
-
-
-def collect_private_outputs(work_dir: str, bom_file: str) -> None:
-    """Move the documents named after ``bom_file`` (the BOM and its
-    introspection reports) from ``work_dir`` to their place, then delete
-    ``work_dir`` with atom's database and side files."""
-    target_dir = os.path.dirname(os.path.abspath(bom_file))
-    stem = os.path.basename(bom_file)
-    try:
-        for name in os.listdir(work_dir):
-            if name.startswith(stem):
-                os.replace(os.path.join(work_dir, name), os.path.join(target_dir, name))
-    finally:
-        shutil.rmtree(work_dir, ignore_errors=True)
+    if not side_files_dir:
+        return
+    source_dir = os.path.dirname(os.path.abspath(bom_file))
+    os.makedirs(side_files_dir, exist_ok=True)
+    for name in sorted(os.listdir(source_dir)):
+        moved = name.endswith(".atom") or name.startswith("flowsummary-")
+        if not moved:
+            continue
+        try:
+            os.replace(os.path.join(source_dir, name), os.path.join(side_files_dir, name))
+        except OSError as e:
+            logger.debug("Could not move the atom side file %s: %s", name, e)
 
 
 def is_remote_source(source_dir, options: Optional[Dict] = None) -> bool:
@@ -554,14 +564,12 @@ class CdxgenGenerator(XBOMGenerator):
         # filters the BOM contents the same way.
         for excluded_type in options.get("exclude_types") or []:
             args += ["--exclude-type", str(excluded_type)]
-        # A run that shares its reports directory with other runs of the
-        # same type writes its output to a directory of its own; the slices
-        # files keep their explicit, per-run paths in the reports directory.
-        work_dir = private_output_dir(self.bom_file) if options.get("isolate_output") else None
-        output_file = (
-            os.path.join(work_dir, os.path.basename(self.bom_file)) if work_dir else self.bom_file
-        )
-        args = args + ["-o", output_file]
+        # The slices directory the caller passes is where the slices files
+        # and the OpenAPI document land, at their final places in the scan
+        # directory; the BOM is written to the path the caller named.
+        slices_dir = options.get("slices_dir") or os.path.dirname(self.bom_file)
+        os.makedirs(slices_dir, exist_ok=True)
+        args = args + ["-o", self.bom_file]
         if options.get("spec_version"):
             args = args + ["--spec-version", str(options.get("spec_version"))]
         if technique_args:
@@ -574,20 +582,12 @@ class CdxgenGenerator(XBOMGenerator):
             args.append("--profile")
             args.append(options.get("profile", ""))
             if options.get("slices", True):
-                set_slices_args(
-                    project_type_list,
-                    args,
-                    os.path.dirname(self.bom_file),
-                    prefix=options.get("slices_prefix"),
-                )
+                set_slices_args(project_type_list, args, slices_dir)
             if options.get("profile") not in ("generic",):
-                # This would help create openapi spec file inside the reports directory
-                env["ATOM_TOOLS_WORK_DIR"] = os.path.realpath(os.path.dirname(self.bom_file))
-                env["ATOM_TOOLS_OPENAPI_FILENAME"] = (
-                    f"{options.get('slices_prefix') or project_type_list[0]}-openapi.json"
-                    if project_type_list
-                    else "openapi.json"
-                )
+                # This is what puts the OpenAPI document in the slices
+                # directory, beside the slices it was converted from.
+                env["ATOM_TOOLS_WORK_DIR"] = os.path.realpath(slices_dir)
+                env["ATOM_TOOLS_OPENAPI_FILENAME"] = "openapi.json"
         if options.get("no_recurse"):
             # One project per run: a per-root invocation of a multi-root scan
             # must not walk the whole tree again and aggregate the other
@@ -597,7 +597,7 @@ class CdxgenGenerator(XBOMGenerator):
             args += shlex.split(options.get("cdxgen_args", ""))
         # Build introspection: the JSON report is named after the BOM so it
         # lands next to it, and every lifecycle stage keeps its own report.
-        args += ["--introspect", "--introspect-json", f"{output_file}.introspection.json"]
+        args += ["--introspect", "--introspect-json", f"{self.bom_file}.introspection.json"]
         if len(lifecycles) == 1:
             args = args + ["--lifecycle", lifecycles[0]]
         # Bug #233 - Source directory could be None when working with url
@@ -642,8 +642,7 @@ class CdxgenGenerator(XBOMGenerator):
                     success=False, command_output="Unable to locate cdxgen command."
                 )
         finally:
-            if work_dir:
-                collect_private_outputs(work_dir, self.bom_file)
+            collect_side_files(self.bom_file, options.get("side_files_dir"))
         if cdxgen_temp_dir:
             shutil.rmtree(cdxgen_temp_dir, ignore_errors=True)
         return bom_result
@@ -736,20 +735,39 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         """
         Generate a container run command for the given project type, source directory, and output file
 
-        ``work_dir`` is a host directory of this run's own (see
-        :func:`private_output_dir`): when given, the BOM and atom's files are
-        written there through a second mount, and the slices files stay in
-        the reports directory.
+        The scan directory is mounted once at ``/reports``, so every path the
+        container is given (the BOM, the slices files, the OpenAPI
+        document's directory) is the file's place in the scan directory
+        spelled from ``/reports``; the layout is the same on the host and in
+        the container. ``work_dir`` is accepted and unused, kept so callers
+        of the earlier layout keep working.
         """
         project_type_list = self.options.get("project_type", []) or []
         techniques = self.options.get("techniques") or []
         lifecycles = self.options.get("lifecycles") or []
         image_output_dir = "/reports"
-        image_run_dir = "/reports-run" if work_dir else image_output_dir
+        image_run_dir = image_output_dir
         app_input_dir = "/app"
         container_tmp_dir = "/tmp"
         container_command = get_env_options_value(self.options, "DOCKER_CMD", "docker")
         image_name = get_image_for_type(self.options, project_type_list)
+        # The mount root: the scan directory whose layout the container sees.
+        reports_dir = self.options.get("reports_dir") or os.path.dirname(
+            os.path.abspath(self.bom_file)
+        )
+
+        def image_path(host_path: str) -> str:
+            """A host path under the scan directory as the container names
+            it, ``/reports/<relative>``; a path outside the scan directory
+            keeps its base name (the run cannot place it, and the BOM or
+            slices of a caller outside the layout are that caller's own)."""
+            try:
+                relative = os.path.relpath(os.path.abspath(host_path), os.path.abspath(reports_dir))
+            except ValueError:
+                return posixpath.join(image_output_dir, os.path.basename(host_path))
+            if relative.startswith(".."):
+                return posixpath.join(image_output_dir, os.path.basename(host_path))
+            return posixpath.join(image_output_dir, *relative.replace(os.sep, "/").split("/"))
         run_command_args = [
             container_command,
             "run",
@@ -799,14 +817,13 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args += ["-e", "CDXGEN_SECURE_MODE=true"]
         # Enabling license fetch will improve metadata such as tags and description
         # These will help with semantic reachability analysis
+        slices_dir = self.options.get("slices_dir") or os.path.dirname(self.bom_file)
+        image_slices_dir = image_path(slices_dir)
         if self.options.get("profile") not in ("generic",):
-            # This would help create openapi spec file inside the reports directory
-            run_command_args += ["-e", f"ATOM_TOOLS_WORK_DIR={image_output_dir}"]
-            slices_prefix = self.options.get("slices_prefix")
-            run_command_args += [
-                "-e",
-                f"ATOM_TOOLS_OPENAPI_FILENAME={slices_prefix or project_type_list[0]}-openapi.json",
-            ]
+            # This is what puts the OpenAPI document in the slices
+            # directory, beside the slices it was converted from.
+            run_command_args += ["-e", f"ATOM_TOOLS_WORK_DIR={image_slices_dir}"]
+            run_command_args += ["-e", "ATOM_TOOLS_OPENAPI_FILENAME=openapi.json"]
         run_command_args += ["-e", "CDXGEN_IN_CONTAINER=true"]
         # Do not repeat the sponsorship banner. Please note that cdxgen and depscan are separate projects, so they ideally require separate sponsorships.
         run_command_args += ["-e", "CDXGEN_NO_BANNER=true"]
@@ -835,14 +852,12 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             "-v",
             f"{output_dir}:{image_output_dir}:rw",
         ]
-        if work_dir:
-            run_command_args += ["-v", f"{os.path.realpath(work_dir)}:{image_run_dir}:rw"]
         # Mount the home directory as /root. Can be used for performance reasons.
         if self.options.get("insecure_mount_home"):
             run_command_args += ["-v", f"""{os.path.expanduser("~")}:/root:r"""]
         run_command_args.append(image_name)
-        # output file mapped to the inside the image
-        run_command_args += ["-o", f"{image_run_dir}/{output_file}"]
+        # output file mapped inside the image, at its place in the layout
+        run_command_args += ["-o", image_path(self.bom_file)]
         # cdxgen args
         technique_args = [f"--technique {item}" for item in techniques]
         if technique_args:
@@ -861,16 +876,15 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                 set_slices_args(
                     project_type_list,
                     run_command_args,
-                    image_output_dir,
-                    prefix=self.options.get("slices_prefix"),
+                    image_slices_dir,
                     join=posixpath.join,
                 )
         # Build introspection report next to the BOM inside /reports, which
-        # the volume mount maps onto the host reports directory.
+        # the volume mount maps onto the host scan directory.
         run_command_args += [
             "--introspect",
             "--introspect-json",
-            f"{image_run_dir}/{output_file}.introspection.json",
+            f"{image_path(self.bom_file)}.introspection.json",
         ]
         if len(lifecycles) == 1:
             run_command_args += ["--lifecycle", lifecycles[0]]
@@ -894,11 +908,8 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                 success=False,
                 command_output=f"{container_command} command not found. Pass `--bom-engine CdxgenGenerator` to force depscan to use the local cdxgen CLI.",
             )
-        work_dir = (
-            private_output_dir(self.bom_file) if self.options.get("isolate_output") else None
-        )
         try:
-            image_name, run_command_args = self._container_run_cmd(work_dir)
+            image_name, run_command_args = self._container_run_cmd()
             # Should we pull the most recent image
             if needs_latest_image(image_name):
                 if self.logger:
@@ -910,8 +921,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                 run_command_args, cwd=None, env=os.environ.copy(), logger=self.logger
             )
         finally:
-            if work_dir:
-                collect_private_outputs(work_dir, self.bom_file)
+            collect_side_files(self.bom_file, self.options.get("side_files_dir"))
         if self.cdxgen_temp_dir:
             shutil.rmtree(self.cdxgen_temp_dir, ignore_errors=True)
         return bom_result

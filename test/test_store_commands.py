@@ -1,0 +1,257 @@
+"""The evidence store commands and the rebuild of a scan directory.
+
+A scan's store is derived data: ``depscan store rebuild`` reads the same raw
+files the scan read, by the roles the manifest gives them, and builds the
+same database. The dump is the deterministic form, so a rebuild is checked
+against the scan's own store dump, never against database bytes. The store
+commands run through the verb registry the way a user runs them.
+"""
+
+import argparse
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from analysis_lib.evidence import store as evidence_store
+from depscan import api
+from depscan.lib import bom as bom_lib
+from test.test_evidence_wiring import FIXTURES, install_scan_stubs
+
+
+@pytest.fixture
+def scan_stubs(monkeypatch):
+    install_scan_stubs(monkeypatch.setattr)
+
+
+def _scan_dir(tmp_path, name="dejacode"):
+    bom_dir = tmp_path / name
+    bom_dir.mkdir()
+    for entry in (FIXTURES / name).iterdir():
+        if entry.is_file():
+            shutil.copy2(entry, bom_dir / entry.name)
+    result = api.scan(
+        api.scan_options(
+            bom_dir=str(bom_dir),
+            reports_dir=str(bom_dir),
+            no_banner=True,
+            reachability_analyzer="SemanticReachability",
+        ),
+        render=False,
+    )
+    return Path(result.reports_dir)
+
+
+def _dump(scan_dir):
+    return evidence_store.dump(str(Path(scan_dir) / "evidence.db"))
+
+
+def _store_ids(scan_dir):
+    conn = evidence_store.open_ro(str(Path(scan_dir) / "evidence.db"))
+    try:
+        return [row["id"] for row in conn.execute("SELECT id FROM evidence ORDER BY id")]
+    finally:
+        conn.close()
+
+
+def _store_records(scan_dir):
+    conn = evidence_store.open_ro(str(Path(scan_dir) / "evidence.db"))
+    try:
+        return [
+            json.loads(row["document"])
+            for row in conn.execute("SELECT document FROM evidence ORDER BY id")
+        ]
+    finally:
+        conn.close()
+
+
+def test_a_rebuild_of_the_scan_directory_dumps_identically(scan_stubs, tmp_path):
+    """The rebuild reads the manifest's files and builds the store the scan
+    wrote: every table row equal, from the records to the finding joins."""
+    from depscan.lib.store_rebuild import rebuild_store
+
+    scan_dir = _scan_dir(tmp_path)
+    scan_dump = _dump(scan_dir)
+    # Move the store aside: the rebuild must produce it again from the raw
+    # files, not carry it over.
+    (scan_dir / "evidence.db").unlink()
+    summary = rebuild_store(str(scan_dir))
+    assert summary["records"] > 0
+    assert _dump(scan_dir) == scan_dump, "a rebuild of the same files dumps identically"
+
+
+def test_a_rebuild_gives_the_same_ids_the_scan_wrote(scan_stubs, tmp_path):
+    """The store's duplicate, caveat and collision rules run at rebuild time
+    too, so every record id the scan wrote comes back."""
+    from depscan.lib.store_rebuild import rebuild_store
+
+    scan_dir = _scan_dir(tmp_path)
+    scan_ids = _store_ids(scan_dir)
+    (scan_dir / "evidence.db").unlink()
+    rebuild_store(str(scan_dir))
+    assert _store_ids(scan_dir) == scan_ids
+
+
+def test_the_store_verbs_run(scan_stubs, tmp_path, capsys):
+    """rebuild, export and dump run through the verb registry, and the
+    export is one canonical JSON line per record, sorted by id."""
+    from depscan.commands import store as store_verb
+
+    scan_dir = _scan_dir(tmp_path)
+    export = tmp_path / "out.jsonl"
+    assert (
+        store_verb.run(
+            argparse.Namespace(
+                verb="store",
+                store_command="export",
+                scan_dir=str(scan_dir),
+                out=str(export),
+                format=None,
+            )
+        )
+        == 0
+    )
+    lines = export.read_text(encoding="utf-8").splitlines()
+    records = [json.loads(line) for line in lines]
+    ids = [record["id"] for record in records]
+    assert ids == sorted(ids)
+    assert lines == [
+        json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        for record in records
+    ]
+    assert lines == _export_lines(scan_dir)
+    capsys.readouterr()
+
+    assert (
+        store_verb.run(
+            argparse.Namespace(
+                verb="store", store_command="dump", scan_dir=str(scan_dir), format=None
+            )
+        )
+        == 0
+    )
+    dumped = capsys.readouterr().out
+    assert dumped == _dump(scan_dir)
+
+    rebuilt = tmp_path / "copied"
+    shutil.copytree(scan_dir, rebuilt)
+    (rebuilt / "evidence.db").unlink()
+    assert (
+        store_verb.run(
+            argparse.Namespace(
+                verb="store",
+                store_command="rebuild",
+                scan_dir=str(rebuilt),
+                out=None,
+                export_evidence_jsonl=False,
+                format=None,
+            )
+        )
+        == 0
+    )
+    assert _dump(rebuilt) == _dump(scan_dir)
+
+
+def _export_lines(scan_dir):
+    from depscan.lib.store_rebuild import export_store
+
+    target = Path(scan_dir) / "exported.jsonl"
+    export_store(str(scan_dir), str(target))
+    return target.read_text(encoding="utf-8").splitlines()
+
+
+def test_the_store_verbs_refuse_a_directory_without_a_store(tmp_path, capsys):
+    """A directory with no store is an error naming what is missing, never
+    an empty answer."""
+    from depscan.commands import store as store_verb
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert (
+        store_verb.run(
+            argparse.Namespace(
+                verb="store", store_command="export", scan_dir=str(empty), out=None, format=None
+            )
+        )
+        == 1
+    )
+    err = capsys.readouterr().err
+    assert "store export" in err and "rebuild" in err
+
+
+def test_an_export_round_trips_the_records(scan_stubs, tmp_path):
+    """Exporting the scan's store and reading the lines back gives exactly
+    the records the store carries."""
+    scan_dir = _scan_dir(tmp_path)
+    lines = _export_lines(scan_dir)
+    records = [json.loads(line) for line in lines if line]
+    assert records == _store_records(scan_dir)
+
+
+def test_per_project_paths_hold_on_posix_and_windows_style_tokens(tmp_path):
+    """Every directory a per-project scan writes is derived from the token,
+    with no path separator inside it and no file left at the top: the token
+    a Windows-style project path produces is safe on both platforms."""
+    from depscan.lib.bom import analysis_producer_dir, slices_output_dir
+    from depscan.lib.projects import safe_root_name
+
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    # A project below a Windows-style scan root: the token is safe on both
+    # platforms, and every directory it names stays inside the scan
+    # directory.
+    token = safe_root_name(str(Path("C:\\tree\\services\\web")), "C:\\tree")
+    assert os.sep not in token and "/" not in token, token
+    slices = slices_output_dir(str(reports), "js", token)
+    side = analysis_producer_dir(str(reports), "atom", "js", token)
+    bom_file = Path(
+        reports / "boms" / "js" / token / f"sbom-js-{token}.cdx.json"
+    )
+    for directory in (slices, side, str(bom_file.parent)):
+        assert directory.startswith(str(reports) + os.sep), directory
+        relative = os.path.relpath(directory, reports)
+        assert not relative.startswith(".."), relative
+    assert bom_file.name == f"sbom-js-{token}.cdx.json"
+
+
+def test_two_projects_run_by_workers_writes_separate_directories(tmp_path, monkeypatch):
+    """With two project workers, each root's run still writes into its own
+    boms, slices and atom directories: the directories are the runs'
+    isolation, whatever the concurrency."""
+    roots = [(str(tmp_path / "web"), "web"), (str(tmp_path / "api"), "api")]
+    for name, _token in roots:
+        (tmp_path / name).mkdir()
+    reports = tmp_path / "reports"
+    calls = []
+
+    def fake_create_bom(bom_file, src_dir, options=None):
+        options = options or {}
+        os.makedirs(os.path.dirname(bom_file), exist_ok=True)
+        with open(bom_file, "w", encoding="utf-8") as fp:
+            fp.write('{"bomFormat": "CycloneDX", "components": []}')
+        calls.append((bom_file, options.get("slices_dir"), options.get("side_files_dir")))
+        return bom_lib.BomResult(success=True, bom_files=[bom_file], primary=bom_file)
+
+    monkeypatch.setattr(bom_lib, "create_bom", fake_create_bom)
+    monkeypatch.setenv("DEPSCAN_PROJECT_WORKERS", "2")
+    result = bom_lib.create_boms_per_root(
+        str(tmp_path),
+        roots,
+        str(reports),
+        {
+            "project_type": ["js"],
+            "profile": "research",
+            "reachability_analyzer": "SemanticReachability",
+            "reports_dir": str(reports),
+        },
+    )
+    assert result.success
+    assert len(calls) == 2
+    slices_dirs = {call[1] for call in calls}
+    side_dirs = {call[2] for call in calls}
+    assert len(slices_dirs) == 2, "two runs never share a slices directory"
+    assert len(side_dirs) == 2, "two runs never share an atom side-file directory"
+    bom_dirs = {os.path.dirname(call[0]) for call in calls}
+    assert len(bom_dirs) == 2, "two runs never share a BOM directory"

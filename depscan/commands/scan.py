@@ -627,6 +627,14 @@ def _add_render_options(parser: argparse.ArgumentParser) -> None:
         "This can help reduce console output.",
     )
     parser.add_argument(
+        "--export-evidence-jsonl",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        dest="export_evidence_jsonl",
+        help="Also write the evidence records as evidence.jsonl, the export "
+        "format, beside the SQLite store the scan reads and writes.",
+    )
+    parser.add_argument(
         "--explanation-mode",
         choices=(
             "Endpoints",

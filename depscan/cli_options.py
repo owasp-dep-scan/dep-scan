@@ -143,6 +143,16 @@ def build_parser():
         help="Reachability analyzer to use. Default FrameworkReachability.",
     )
     parser.add_argument(
+        "--export-evidence-jsonl",
+        action="store_true",
+        default=False,
+        dest="export_evidence_jsonl",
+        help="Also write the evidence records as evidence.jsonl (an export "
+        "format; the scan reads and writes the SQLite store evidence.db). "
+        "The same export is available after the scan with "
+        "`depscan store export`.",
+    )
+    parser.add_argument(
         "--exploitability-rules",
         default=None,
         dest="exploitability_rules",

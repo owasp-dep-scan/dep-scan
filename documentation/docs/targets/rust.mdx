@@ -27,7 +27,7 @@ The normal data path routes through cdxgen, which is the same pattern .NET uses 
                                                     │
                                              read by
                                                     ▼
-                        rusi adapter ──▶ evidence.jsonl ──▶ reached_purls
+                        rusi adapter ──▶ evidence.db ──▶ reached_purls
        (fallback only: dep-scan spawns rusi directly if cdxgen/plugins absent)
 ```
 
@@ -58,7 +58,7 @@ Reachability is on by default (`--reachability-analyzer FrameworkReachability`).
 
 Consider the `rustsec-app` source. Its `main` reads `env::var("TZ")` and then calls `time::now()`, so the vulnerable `time` API is reached with tainted influence. rusi emits a call-graph edge from `rustsec_app::main` to `time::now`, and the adapter's reconciler maps that onto the BOM's versioned `pkg:cargo/time@0.1.45` purl. That purl lands in `reached_purls`, and because RUSTSEC-2020-0071 affects exactly that version, the finding is tagged Reachable; whether it earns `depscan:prioritized` depends on the advisory's exploit and bounty flags on top of reach, as [prioritization](../results/prioritization) sets out. The `--explain` output shows the record's witness path from source to sink, which is how an analyst confirms the call is real rather than a heuristic guess.
 
-The record below is that call-graph edge, as the current rusi adapter builds it from the committed rusi 4.3.1 recording of the fixture (`packages/analysis-lib/tests/data/rusi/rusi-rustsec-app.json`), read with the fixture directory as the source root and with the `source` of a scan where cdxgen persisted the report. It is the complete record, spread over several lines for reading; in `evidence.jsonl` it is one compact line.
+The record below is that call-graph edge, as the current rusi adapter builds it from the committed rusi 4.3.1 recording of the fixture (`packages/analysis-lib/tests/data/rusi/rusi-rustsec-app.json`), read with the fixture directory as the source root and with the `source` of a scan where cdxgen persisted the report. It is the complete record, spread over several lines for reading; in the store's export it is one compact line.
 
 ```json
 {
@@ -93,7 +93,7 @@ The contrast with `unreachable-app` is precise. That fixture's `main` does not c
 
 ## Reading the artifacts
 
-Three files in the reports directory tell the story. The `evidence.jsonl` at the top holds the records the adapter built, and the `*-semantics.slices.json` (or `analysis/rusi/rusi.json` when dep-scan ran rusi itself) carries the raw rusi report they came from; check here first if no finding is Reachable, because records without purls explain the silence. The `<base>.vdr.json` carries the `depscan:prioritized` property and the `depscan:insights` text ("Reachable", "Endpoint-Reachable") per vulnerability; filter the `vulnerabilities` array on those properties to reconstruct the prioritized set, as described in the [VDR guide](../integrate/vdr). When you generate a VEX document with `--csaf`, the reached `pkg:cargo/time@0.1.45` becomes `known_affected` while a crate that was not observed on a reached path stays `under_investigation`, as covered in the [CSAF VEX guide](../integrate/vex-csaf).
+Three things in the reports directory tell the story. The `evidence.db` at the top holds the records the adapter built (`depscan store export` writes them as JSON lines), and the `*-semantics.slices.json` under `slices/rust/<token>/` (or `analysis/rusi/` when dep-scan ran rusi itself) carries the raw rusi report they came from; check here first if no finding is Reachable, because records without purls explain the silence. The `<base>.vdr.json` carries the `depscan:prioritized` property and the `depscan:insights` text ("Reachable", "Endpoint-Reachable") per vulnerability; filter the `vulnerabilities` array on those properties to reconstruct the prioritized set, as described in the [VDR guide](../integrate/vdr). When you generate a VEX document with `--csaf`, the reached `pkg:cargo/time@0.1.45` becomes `known_affected` while a crate that was not observed on a reached path stays `under_investigation`, as covered in the [CSAF VEX guide](../integrate/vex-csaf).
 
 ## Backend selection and safety
 

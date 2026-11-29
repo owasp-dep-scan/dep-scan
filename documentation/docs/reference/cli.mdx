@@ -29,12 +29,12 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 The table rows are the verbs' own help descriptions. The two blocks below are the parsers' own help output, printed at a fixed terminal width (`COLUMNS=200 uv run depscan --help` and `COLUMNS=200 uv run depscan scan --help`); a test regenerates them from the built parsers, so they cannot drift:
 
 ```text
-usage: depscan [-h] {scan,report,triage,vdb,doctor,schema,config,serve,mcp,validate,version,help} ...
+usage: depscan [-h] {scan,report,triage,vdb,doctor,schema,config,serve,store,mcp,validate,version,help} ...
 
 Fully open-source security and license audit for application dependencies and container images based on known vulnerabilities and advisories.
 
 positional arguments:
-  {scan,report,triage,vdb,doctor,schema,config,serve,mcp,validate,version,help}
+  {scan,report,triage,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
     report              Render the console tables and explanations of a saved scan.
     triage              Record, review and check triage decisions and the gate.
@@ -43,6 +43,7 @@ positional arguments:
     schema              Print the published finding schemas.
     config              Show the effective scan options or write a config file.
     serve               Run depscan as a server.
+    store               Rebuild, export or dump the evidence store of a scan directory.
     mcp                 Run the MCP server over stdio for agents and MCP clients.
     validate            Validate CSAF VEX or CycloneDX VDR/VEX documents against their schema.
     version             Print the dep-scan version, with tool versions as JSON.
@@ -70,7 +71,7 @@ usage: depscan scan [-h] [--target-kind {purl,git,container,bom,bom-dir,binary,a
                     [--severity {low,medium,high,critical}] [--malware-only]
                     [--vdb-flavor {full,full-extended,full-2y,full-2y-extended,full-10y,full-10y-extended,app-only,app-extended,app-2y,app-2y-extended,app-10y,app-10y-extended}]
                     [--vdb-scope {app,app+os}] [--vdb-time {2y,default,10y}] [--vdb-extended] [--vdb-compression {xz,zst}] [--vdb-distro {alpine,debian,redhat,alma,rocky,ubuntu}]
-                    [--vdb-image VDB_IMAGE] [--no-universal] [--no-vuln-table] [--explanation-mode {Endpoints,EndpointsAndReachables,NonReachables,LLMPrompts}] [--annotate]
+                    [--vdb-image VDB_IMAGE] [--no-universal] [--no-vuln-table] [--export-evidence-jsonl] [--explanation-mode {Endpoints,EndpointsAndReachables,NonReachables,LLMPrompts}] [--annotate]
                     [target ...]
 
 positional arguments:
@@ -164,6 +165,8 @@ options:
   --malware-only        Report only malware advisories (MAL-*). Works on the default vdb because is_malware is always populated via the MAL- fallback.
   --no-universal        Depscan would attempt to perform a single universal scan instead of individual scans per language type.
   --no-vuln-table       Do not print the table with the full list of vulnerabilities. This can help reduce console output.
+  --export-evidence-jsonl
+                        Also write the evidence records as evidence.jsonl, the export format, beside the SQLite store the scan reads and writes.
   --explanation-mode {Endpoints,EndpointsAndReachables,NonReachables,LLMPrompts}
                         Style of explanation needed. Defaults to Endpoints and Reachables.
   --annotate            Include the generated text VDR report as an annotation. Defaults to true when explain is enabled; false otherwise.
@@ -465,6 +468,24 @@ depscan config show --reports-dir reports
 
 `depscan doctor` reports the tools, database and capabilities a scan can use on this machine, and `depscan report` re-renders a saved scan directory. Both have their own pages: [depscan doctor](doctor) and [the scan directory](../results/scan-directory).
 
+## The evidence store verb
+
+A saved scan directory's evidence store is `evidence.db`; three subcommands work with it:
+
+```bash
+# Rebuild evidence.db from the files the manifest lists; a directory written
+# by an earlier version without a store gets one this way, and no tool reruns
+depscan store rebuild <scan-dir>
+
+# Write the export format: one canonical JSON line per record, sorted by id
+depscan store export <scan-dir> [-o evidence.jsonl]
+
+# Print every table's rows in primary-key order as canonical JSON lines
+depscan store dump <scan-dir>
+```
+
+`rebuild` accepts `--export-evidence-jsonl` (or `-o <file>`) to write the export in the same run. The store is documented in [evidence](../results/evidence) and in [the scan directory](../results/scan-directory).
+
 ## Vulnerability database management (depscan vdb)
 
 The `depscan vdb` command selects, downloads, and inspects any published vdb flavor or shard set. See [the vulnerability database page](../start/vulnerability-database) for the full flavor matrix.
@@ -502,7 +523,7 @@ Suggest mode is on by default and retrieves the optimal fix version for each vul
 
 ## The supply-chain audit
 
-`--checks supply-chain` runs cdxgen's `cdx-audit` over the BOM the scan produced or was given, in its direct BOM audit mode. The findings it reports become dep-scan's `supply-chain` findings, with cdxgen's rule ids, severities and the components each finding names; the audit's raw report lands in the scan directory as `cdx-audit-<type>.json`, and the per-finding evidence goes into `evidence.jsonl` with `cdx-audit` as the producer. Source and BOM scans audit the `package-integrity` and `dependency-source` rule packs; a BOM that carries Cargo crates adds `cargo-security`, and container scans (the `docker`, `image`, `oci`, `container`, `podman`, `rootfs` and `oci-dir` types, or a BOM whose root component is a container) add `container-risk`, `rootfs-hardening` and `cbom-security` to those packs. A container scan's `cbom-security` findings are `crypto` findings and its `rootfs-hardening` findings `binary-hardening` findings, all with `cdx-audit` as their producer. A BOM directory scan audits every BOM in the directory, with one `cdx-audit-bom-<path>.json` report per BOM named from its relative path without the `.cdx.json` or `.json` extension, so no report reads as a BOM to a `*.cdx.json` glob (a JSON file that is no CycloneDX document, such as cdxgen's introspection report, is skipped), and a lifecycle scan audits the documents each project type produced. The scan prints the findings as a Supply-Chain Audit Results table, which `--no-vuln-table` leaves out, and `depscan report` prints the same table from a saved scan directory.
+`--checks supply-chain` runs cdxgen's `cdx-audit` over the BOM the scan produced or was given, in its direct BOM audit mode. The findings it reports become dep-scan's `supply-chain` findings, with cdxgen's rule ids, severities and the components each finding names; the audit's raw report lands in the scan directory under `analysis/cdx-audit/` as `cdx-audit-<type>.json`, and the per-finding evidence goes into the evidence store with `cdx-audit` as the producer. Source and BOM scans audit the `package-integrity` and `dependency-source` rule packs; a BOM that carries Cargo crates adds `cargo-security`, and container scans (the `docker`, `image`, `oci`, `container`, `podman`, `rootfs` and `oci-dir` types, or a BOM whose root component is a container) add `container-risk`, `rootfs-hardening` and `cbom-security` to those packs. A container scan's `cbom-security` findings are `crypto` findings and its `rootfs-hardening` findings `binary-hardening` findings, all with `cdx-audit` as their producer. A BOM directory scan audits every BOM in the directory, with one `cdx-audit-bom-<path>.json` report per BOM named from its relative path without the `.cdx.json` or `.json` extension, so no report reads as a BOM to a `*.cdx.json` glob (a JSON file that is no CycloneDX document, such as cdxgen's introspection report, is skipped), and a lifecycle scan audits the documents each project type produced. The scan prints the findings as a Supply-Chain Audit Results table, which `--no-vuln-table` leaves out, and `depscan report` prints the same table from a saved scan directory.
 
 Before the rules run, the audit looks the BOM's npm, PyPI and Cargo components up in their registries, one request per package, because for dependencies only the registry states whether a version is deprecated or yanked, whether it exists at all, and how old the package is. Whatever the audit could not assess is stated, never folded into a clean result: a target its predictive mode skipped or failed, a target cap or time budget that cut its queue, a registry lookup that did not run, and each component no registry answered for. Each of these is a coverage reason on every finding of that audit and a not-assessed reason on the manifest's `risk` stage, and the last two are stated even when the audit found nothing.
 

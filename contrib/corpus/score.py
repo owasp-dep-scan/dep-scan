@@ -52,7 +52,7 @@ for _src in (
     if os.path.isdir(_src):
         sys.path.insert(0, _src)
 
-from analysis_lib.evidence.store import stream as stream_evidence  # noqa: E402
+from analysis_lib.evidence.store import read as read_store  # noqa: E402
 from analysis_lib.findings.vdr_convert import comparable_purl  # noqa: E402
 from analysis_lib.reachability import get_reachability_impl  # noqa: E402
 from analysis_lib.reachability import ReachabilityAnalysisKV  # noqa: E402
@@ -319,11 +319,11 @@ class ItemScan:
     @functools.cached_property
     def evidence(self) -> list:
         """The scan directory's evidence records, or an empty list."""
-        path = os.path.join(self.reports_dir, "evidence.jsonl")
+        path = os.path.join(self.reports_dir, "evidence.db")
         if not os.path.isfile(path):
             return []
         try:
-            return list(stream_evidence(path))
+            return list(read_store(path))
         except (OSError, ValueError):
             return []
 
@@ -332,7 +332,7 @@ class ItemScan:
         or (None, reason) when it produced nothing, which is a not-assessed
         entry, never a zero. Each analyser runs once per item."""
         if analyzer not in self._reach:
-            evidence_file = os.path.join(self.reports_dir, "evidence.jsonl")
+            evidence_file = os.path.join(self.reports_dir, "evidence.db")
             options = ReachabilityAnalysisKV(
                 project_types=self.project_types,
                 src_dir=self.src_dir or self.reports_dir,

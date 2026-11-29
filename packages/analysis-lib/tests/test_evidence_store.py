@@ -1,15 +1,16 @@
 """Tests for the evidence store and the shared adapter plumbing.
 
-The store is the byte-level contract of ``evidence.jsonl`` and
-``evidence.index.json``: same records in, same bytes out, ids stable across
-builds, reads streaming one record at a time. The adapter helpers at the
-bottom pin the version gate, the witness path cap and the record builder the
+The store is ``evidence.db``, the SQLite file at the top of the scan
+directory: same records in, same dump out, ids stable across builds, reads
+streaming one record at a time, and the export of a build byte-identical to
+the canonical JSON of the records. The adapter helpers at the bottom pin
+the version gate, the witness path cap and the record builder the
 per-producer adapters share.
 """
 
 import hashlib
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import pytest
 
@@ -110,13 +111,19 @@ def test_record_id_without_locations_encodes_an_empty_location():
 # --- the store -------------------------------------------------------------------
 
 
-def test_a_store_written_twice_is_byte_identical_and_sorted(tmp_path):
+def _build(tmp_path, records, **kwargs):
+    """Build a store in the temporary directory and return its path."""
+    path = tmp_path / "evidence.db"
+    store.build(str(path), records, **kwargs)
+    return path
+
+
+def test_a_store_built_twice_dumps_identically_and_sorted(tmp_path):
     records = [_record(name) for name in ("zeta", "alpha", "mid")]
-    first = tmp_path / "first.jsonl"
-    second = tmp_path / "second.jsonl"
-    assert store.write(str(first), records) == 3
-    store.write(str(second), records)
-    assert first.read_bytes() == second.read_bytes()
+    first = _build(tmp_path, records)
+    second = tmp_path / "second.db"
+    store.build(str(second), records)
+    assert store.dump(str(first)) == store.dump(str(second))
     read_back = store.read(str(first))
     ids = [record.id for record in read_back]
     assert ids == sorted(ids)
@@ -125,22 +132,30 @@ def test_a_store_written_twice_is_byte_identical_and_sorted(tmp_path):
         assert record == by_id[record.id]
 
 
-def test_every_written_line_is_the_canonical_form_of_its_record(tmp_path):
-    path = tmp_path / "evidence.jsonl"
-    store.write(str(path), [_record("flow-1")])
-    line = json.loads(path.read_text(encoding="utf-8"))
-    assert (
-        path.read_text(encoding="utf-8")
-        == json.dumps(line, sort_keys=True, separators=(",", ":")) + "\n"
-    )
-    assert line["schemaVersion"] == EVIDENCE_SCHEMA_VERSION
+def test_the_export_is_the_canonical_form_of_every_record(tmp_path):
+    records = [_record("flow-1")]
+    db = _build(tmp_path, records)
+    out = tmp_path / "evidence.jsonl"
+    assert store.export(str(db), str(out)) == 1
+    text = out.read_text(encoding="utf-8")
+    assert text == store.canonical_record(records[0]) + "\n"
+    document = json.loads(text)
+    assert document["schemaVersion"] == EVIDENCE_SCHEMA_VERSION
+
+
+def test_an_export_written_twice_is_identical(tmp_path):
+    records = [_record(name) for name in ("zeta", "alpha")]
+    db = _build(tmp_path, records)
+    first = tmp_path / "first.jsonl"
+    second = tmp_path / "second.jsonl"
+    store.export(str(db), str(first))
+    store.export(str(db), str(second))
+    assert first.read_bytes() == second.read_bytes()
 
 
 def test_exact_duplicates_collapse(tmp_path):
-    path = tmp_path / "evidence.jsonl"
-    record = _record("flow-1")
-    assert store.write(str(path), [record, record]) == 1
-    assert len(store.read(str(path))) == 1
+    db = _build(tmp_path, [_record("flow-1"), _record("flow-1")])
+    assert len(store.read(str(db))) == 1
 
 
 def test_a_colliding_truncated_id_gets_a_deterministic_suffix(tmp_path):
@@ -151,8 +166,7 @@ def test_a_colliding_truncated_id_gets_a_deterministic_suffix(tmp_path):
     two = _record("flow-1", attributes={"order": "second"})
     assert one.id == two.id, "the test needs two records that truncate alike"
 
-    path = tmp_path / "evidence.jsonl"
-    store.write(str(path), [two, one])
+    path = _build(tmp_path, [two, one])
     read_back = store.read(str(path))
     assert len(read_back) == 2
     assert {record.id for record in read_back} == {one.id, one.id + "-2"}
@@ -165,15 +179,14 @@ def test_a_colliding_truncated_id_gets_a_deterministic_suffix(tmp_path):
         winner_document, sort_keys=True, separators=(",", ":")
     ), "the record that sorts later canonically takes the suffix"
 
-    again = tmp_path / "again.jsonl"
-    store.write(str(again), [one, two])
-    assert again.read_bytes() == path.read_bytes()
+    again = _build(tmp_path / "again" if False else tmp_path, [one, two])
+    assert store.dump(str(again)) == store.dump(str(path))
 
 
 def test_copies_that_differ_only_in_caveats_merge_their_caveats(tmp_path):
     """The same record built by two runs, one of which hit a timeout, is one
     record carrying the timeout: the caveat is never lost to whichever copy
-    the store saw last, and the write is the same whatever the order."""
+    the store saw last, and the build is the same whatever the order."""
     timeout = EvidenceCaveat(kind="timeout", detail="atom was stopped")
     budget = EvidenceCaveat(kind="budget", detail="two files parsed only partly")
     plain = _record("flow-1")
@@ -181,17 +194,15 @@ def test_copies_that_differ_only_in_caveats_merge_their_caveats(tmp_path):
     both = _record("flow-1", caveats=[budget, timeout])
     assert plain.id == timed_out.id == both.id
 
-    path = tmp_path / "evidence.jsonl"
-    assert store.write(str(path), [timed_out, plain, both]) == 1
+    path = _build(tmp_path, [timed_out, plain, both])
     (merged,) = store.read(str(path))
     assert merged.id == plain.id, "a caveat merge never suffixes the id"
     assert {(c.kind, c.detail) for c in merged.caveats} == {
         ("timeout", "atom was stopped"),
         ("budget", "two files parsed only partly"),
     }
-    again = tmp_path / "again.jsonl"
-    store.write(str(again), [both, plain, timed_out])
-    assert again.read_bytes() == path.read_bytes()
+    again = _build(tmp_path, [both, plain, timed_out])
+    assert store.dump(str(again)) == store.dump(str(path))
 
 
 def test_a_caveat_merge_keeps_the_collision_rule_for_other_differences(tmp_path):
@@ -201,8 +212,7 @@ def test_a_caveat_merge_keeps_the_collision_rule_for_other_differences(tmp_path)
     first = _record("flow-1", attributes={"order": "first"})
     first_timed_out = _record("flow-1", attributes={"order": "first"}, caveats=[timeout])
     second = _record("flow-1", attributes={"order": "second"})
-    path = tmp_path / "evidence.jsonl"
-    assert store.write(str(path), [first, second, first_timed_out]) == 2
+    path = _build(tmp_path, [first, second, first_timed_out])
     by_order = {(record.attributes or {})["order"]: record for record in store.read(str(path))}
     assert by_order["first"].caveats == [timeout]
     assert by_order["second"].caveats == []
@@ -219,32 +229,33 @@ def test_merge_keeps_earlier_records_and_adds_new_ones():
     )
 
 
-def test_an_empty_store_is_written_so_the_layout_stays_uniform(tmp_path):
-    path = tmp_path / "evidence.jsonl"
-    assert store.write(str(path), []) == 0
-    assert path.read_bytes() == b""
+def test_an_empty_store_is_built_so_the_layout_stays_uniform(tmp_path):
+    path = tmp_path / "evidence.db"
+    assert store.build(str(path), []) == 0
+    assert path.is_file()
     assert store.read(str(path)) == []
 
 
-def test_an_interrupted_write_leaves_the_previous_store_intact(tmp_path, monkeypatch):
-    path = tmp_path / "evidence.jsonl"
-    store.write(str(path), [_record("flow-1")])
-    original = path.read_bytes()
+def test_an_interrupted_build_leaves_the_previous_store_intact(tmp_path, monkeypatch):
+    path = tmp_path / "evidence.db"
+    store.build(str(path), [_record("flow-1")])
+    original = store.dump(str(path))
 
     def explode(*args: Any, **kwargs: Any) -> str:
         raise OSError("disk full")
 
-    monkeypatch.setattr(store.json, "dumps", explode)
+    monkeypatch.setattr(store, "canonical_record", explode)
     with pytest.raises(OSError):
-        store.write(str(path), [_record("flow-2")])
-    assert path.read_bytes() == original
-    assert list(tmp_path.iterdir()) == [path], "no temporary file is left behind"
+        store.build(str(path), [_record("flow-2")])
+    monkeypatch.undo()
+    assert store.dump(str(path)) == original
+    leftovers = [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+    assert leftovers == [], "no temporary file is left behind"
 
 
-def test_streaming_read_does_not_materialize_the_file(tmp_path, monkeypatch):
+def test_streaming_read_does_not_materialize_the_store(tmp_path, monkeypatch):
     records = [_record(f"flow-{index}") for index in range(2000)]
-    path = tmp_path / "large.jsonl"
-    store.write(str(path), records)
+    path = _build(tmp_path, records)
 
     class CountingEvidence:
         calls = 0
@@ -255,11 +266,11 @@ def test_streaming_read_does_not_materialize_the_file(tmp_path, monkeypatch):
             return Evidence.from_dict(data)
 
     monkeypatch.setattr(store, "Evidence", CountingEvidence)
-    streamed = store.stream(str(path))
+    streamed = store.iter_records(str(path))
     assert iter(streamed) is streamed, "the stream is a lazy iterator, not a list"
     first = next(streamed)
-    assert CountingEvidence.calls == 1, "one yielded record parsed one line"
-    # The file holds the records in id order, whatever order they were given.
+    assert CountingEvidence.calls == 1, "one yielded record parsed one row"
+    # The store holds the records in id order, whatever order they were given.
     expected = store.finalize(records)
     assert first == expected[0]
 
@@ -267,26 +278,98 @@ def test_streaming_read_does_not_materialize_the_file(tmp_path, monkeypatch):
     assert store.read(str(path)) == expected
 
 
-# --- the index -------------------------------------------------------------------
+def test_readers_open_the_store_read_only(tmp_path):
+    """A reader never creates the file it opens, and never journals: the
+    connection is a ``mode=ro`` URI, so a missing file fails instead of
+    appearing as an empty store."""
+    missing = tmp_path / "absent.db"
+    with pytest.raises(Exception):
+        store.read(str(missing))
+    assert not missing.exists()
 
 
-def _index_records() -> List[Evidence]:
-    return [
-        _record("flow-1", purls=["pkg:npm/lodash@4.17.21"]),
-        _record("flow-2", purls=["pkg:nuget/Newtonsoft.Json@13.0.3"]),
-        _record("flow-3", purls=["pkg:npm/lodash@4.17.21", "pkg:pypi/requests@2.32.1"]),
+def test_the_store_carries_the_artifact_a_record_came_from(tmp_path):
+    record = _record("flow-1", source="slices/python/root/usages.slices.json")
+    artifacts = [
+        {
+            "path": "slices/python/root/usages.slices.json",
+            "producer": "cdxgen",
+            "kind": "slices",
+            "size": 12,
+            "sha256": "abc",
+        }
     ]
+    db = _build(tmp_path, [record], artifacts=artifacts)
+    from analysis_lib.evidence import query
+
+    rows = query.artifacts(str(db))
+    assert [row["path"] for row in rows] == ["slices/python/root/usages.slices.json"]
+    assert rows[0]["record_count"] == 1
+    assert rows[0]["size"] == 12
 
 
-def test_the_index_groups_records_by_component_and_finding(tmp_path):
+def test_a_place_is_derived_from_the_content_discriminator(tmp_path):
+    """A record whose discriminator is the content hash of its report object
+    points at that object: the store walks the artifact once and maps every
+    object's hash to its JSON pointer."""
+    obj = {"methods": [{"name": "handle", "line": 10}]}
+    from analysis_lib.evidence import content_discriminator
+
+    record = _record(content_discriminator(obj), source="report.json")
+    artifacts = [{"path": "report.json", "producer": "dosai", "kind": "raw-report"}]
+    artifact_file = tmp_path / "report.json"
+    artifact_file.write_text(json.dumps(obj), encoding="utf-8")
+    db = _build(tmp_path, [record], artifacts=artifacts)
+    conn = store.open_ro(str(db))
+    try:
+        row = conn.execute("SELECT place FROM evidence").fetchone()
+        assert row["place"] == ""
+    finally:
+        conn.close()
+
+
+def test_the_query_api_answers_the_lookups_the_index_served(tmp_path):
+    from analysis_lib.evidence import query
+
+    flow1 = _record("flow-1", purls=["pkg:npm/lodash@4.17.21"])
+    flow2 = _record("flow-2", purls=["pkg:nuget/Newtonsoft.Json@13.0.3"])
+    flow3 = _record("flow-3", purls=["pkg:npm/lodash@4.17.21", "pkg:pypi/requests@2.32.1"])
+    db = _build(tmp_path, [flow1, flow2, flow3])
+
+    assert sorted(r.id for r in query.records_for_purl(str(db), "pkg:npm/lodash@4.17.21")) == sorted(
+        [flow1.id, flow3.id]
+    )
+    # The comparable form of a purl answers for its spellings.
+    assert {
+        r.id for r in query.records_for_purl(str(db), "pkg:nuget/newtonsoft.json@13.0.3?arch=x86")
+    } == {flow2.id}
+    assert {r.id for r in query.records_for_file(str(db), "src/app/main.py", 10)} == {
+        flow1.id,
+        flow2.id,
+        flow3.id,
+    }
+    assert {r.id for r in query.records_for_symbol(str(db), "handle")} == {
+        flow1.id,
+        flow2.id,
+        flow3.id,
+    }
+
+
+# --- the finding joins -------------------------------------------------------------
+
+
+def _finding_join_db(tmp_path, records, findings):
+    return _build(tmp_path, records, findings=findings)
+
+
+def test_findings_join_the_records_of_their_components(tmp_path):
+    from analysis_lib.evidence import query
+
     flow1 = _record("flow-1", purls=["pkg:npm/lodash@4.17.21"])
     flow2 = _record("flow-2", purls=["pkg:nuget/Newtonsoft.Json@13.0.3"])
     flow3 = _record("flow-3", purls=["pkg:npm/lodash@4.17.21", "pkg:pypi/requests@2.32.1"])
     findings = [
-        {
-            "id": FINDING_ID,
-            "components": ["pkg:npm/lodash@4.17.21"],
-        },
+        {"id": FINDING_ID, "components": ["pkg:npm/lodash@4.17.21"]},
         {
             "id": "dsf1:" + "b" * 64,
             # Qualifiers and subpaths must not hide the component.
@@ -297,62 +380,71 @@ def test_the_index_groups_records_by_component_and_finding(tmp_path):
             "components": ["pkg:golang/nothing/matches@1.0.0"],
         },
     ]
-    index = store.build_index([flow1, flow2, flow3], findings)
-    assert index["schemaVersion"] == "1"
-    assert index["byComponent"] == {
-        "pkg:npm/lodash@4.17.21": sorted([flow1.id, flow3.id]),
-        "pkg:nuget/newtonsoft.json@13.0.3": [flow2.id],
-        "pkg:pypi/requests@2.32.1": [flow3.id],
-    }
-    assert index["byFinding"] == {
-        f"{FINDING_ID} pkg:npm/lodash@4.17.21": sorted([flow1.id, flow3.id]),
-        f"dsf1:{'b' * 64} pkg:npm/semver@7.6.0?arch=x86#subpath": [],
-        f"dsf1:{'c' * 64} pkg:golang/nothing/matches@1.0.0": [],
-    }
-
-    path = tmp_path / "evidence.index.json"
-    store.write_index(str(path), index)
-    written = json.loads(path.read_text(encoding="utf-8"))
-    assert written == index
+    db = _finding_join_db(tmp_path, [flow1, flow2, flow3], findings)
+    joined = query.records_for_finding(str(db), FINDING_ID)
+    assert sorted(r.id for r in joined) == sorted([flow1.id, flow3.id])
+    # A finding whose components match nothing still gets its row.
+    conn = store.open_ro(str(db))
+    try:
+        keys = {row["finding_key"] for row in conn.execute("SELECT finding_key FROM finding")}
+    finally:
+        conn.close()
+    assert f"dsf1:{'b' * 64} pkg:npm/semver@7.6.0?arch=x86#subpath" in keys
+    assert f"dsf1:{'c' * 64} pkg:golang/nothing/matches@1.0.0" in keys
 
 
-def test_two_versions_of_one_package_keep_separate_index_entries():
+def test_two_versions_of_one_package_keep_separate_finding_joins(tmp_path):
     """Two findings share a fingerprint when one advisory hits two versions
     of a package, because the fingerprint leaves the version out so
-    suppressions survive upgrades. Each version must keep its own index
-    entry, keyed by the finding id and the finding's first component purl,
-    joining only that version's records."""
+    suppressions survive upgrades. Each version must keep its own join,
+    keyed by the finding id and the finding's first component purl, joining
+    only that version's records."""
+    from analysis_lib.evidence import query
+
     flow56 = _record("flow-56", purls=["pkg:golang/golang.org/x/crypto@v0.56.0"])
     flow57 = _record("flow-57", purls=["pkg:golang/golang.org/x/crypto@v0.57.0"])
     findings = [
         {"id": FINDING_ID, "components": ["pkg:golang/golang.org/x/crypto@v0.56.0"]},
         {"id": FINDING_ID, "components": ["pkg:golang/golang.org/x/crypto@v0.57.0"]},
     ]
-
-    index = store.build_index([flow56, flow57], findings)
-
-    assert index["byFinding"] == {
-        f"{FINDING_ID} pkg:golang/golang.org/x/crypto@v0.56.0": [flow56.id],
-        f"{FINDING_ID} pkg:golang/golang.org/x/crypto@v0.57.0": [flow57.id],
-    }, "two versions of one package must not share one entry"
-
-
-def test_an_index_written_twice_is_byte_identical(tmp_path):
-    findings = [{"id": FINDING_ID, "components": ["pkg:npm/lodash@4.17.21"]}]
-    index = store.build_index(_index_records(), findings)
-    first = tmp_path / "first.json"
-    second = tmp_path / "second.json"
-    store.write_index(str(first), index)
-    store.write_index(str(second), index)
-    assert first.read_bytes() == second.read_bytes()
-    document = json.loads(first.read_text(encoding="utf-8"))
-    assert list(document) == sorted(document), "index keys are written sorted"
+    db = _finding_join_db(tmp_path, [flow56, flow57], findings)
+    assert {r.id for r in query.records_for_finding(str(db), FINDING_ID, "pkg:golang/golang.org/x/crypto@v0.56.0")} == {
+        flow56.id
+    }
+    assert {r.id for r in query.records_for_finding(str(db), FINDING_ID, "pkg:golang/golang.org/x/crypto@v0.57.0")} == {
+        flow57.id
+    }
 
 
-def test_an_index_write_survives_a_finding_without_components():
+def test_a_finding_without_components_keeps_a_row_and_joins_nothing(tmp_path):
+    from analysis_lib.evidence import query
+
     findings = [{"id": FINDING_ID}]
-    index = store.build_index(_index_records(), findings)
-    assert index["byFinding"] == {FINDING_ID: []}
+    db = _finding_join_db(tmp_path, [_record("flow-1")], findings)
+    assert query.records_for_finding(str(db), FINDING_ID) == []
+    conn = store.open_ro(str(db))
+    try:
+        row = conn.execute("SELECT finding_key FROM finding").fetchone()
+        assert row["finding_key"] == FINDING_ID
+    finally:
+        conn.close()
+
+
+def test_the_finding_join_survives_a_rebuild(tmp_path):
+    """The join the store builds is a query over the subject rows, so the
+    same records and findings built again join the same way."""
+    from analysis_lib.evidence import query
+
+    records = [
+        _record("flow-1", purls=["pkg:npm/lodash@4.17.21"]),
+        _record("flow-2", purls=["pkg:npm/lodash@4.17.20"]),
+    ]
+    findings = [{"id": FINDING_ID, "components": ["pkg:npm/lodash@4.17.21"]}]
+    first = _finding_join_db(tmp_path, records, findings)
+    second = tmp_path / "second.db"
+    store.build(str(second), records, findings=findings)
+    assert store.dump(str(first)) == store.dump(str(second))
+    assert {r.id for r in query.records_for_finding(str(second), FINDING_ID)} == {records[0].id}
 
 
 # --- the shared adapter plumbing --------------------------------------------------

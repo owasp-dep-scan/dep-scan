@@ -314,6 +314,8 @@ def test_schema_and_model_agree():
     def json_keys(model_class: Any) -> List[str]:
         keys = []
         for field in fields(model_class):
+            if field.name in getattr(model_class, "_TRANSIENT", frozenset()):
+                continue
             keys.append(getattr(model_class, "_KEYS", {}).get(field.name, field.name))
         return keys
 

@@ -961,7 +961,7 @@ def _evidence_output():
 
     The stage always writes the store, even empty, so the layout is uniform.
     """
-    return [{"file": scan_directory.EVIDENCE_FILE, "status": "completed"}]
+    return [{"file": scan_directory.EVIDENCE_DB_FILE, "status": "completed"}]
 
 
 def _relative_output(ctx, path):
@@ -1102,10 +1102,6 @@ def _load_manifest_scan(reports_dir: str, manifest: Dict[str, Any]) -> ScanResul
     each project type produced. This is the path every scan of this version
     loads through.
     """
-    try:
-        scan_directory.check_layout_version(manifest)
-    except ValueError as exc:
-        raise ScanError(str(exc)) from exc
     assessed = scan_directory.matching_completed_types(manifest)
     if not assessed:
         raise ScanError(
@@ -1458,8 +1454,8 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 def _explain_missing_message(result: ScanResult, mode: str) -> str:
     """Name what an empty explanation is missing, based on its mode."""
     reports_dir = result.reports_dir
-    store = os.path.join(str(reports_dir), scan_directory.EVIDENCE_FILE)
-    specs = glob.glob(os.path.join(str(reports_dir), "*openapi*.json"))
+    store = os.path.join(str(reports_dir), scan_directory.EVIDENCE_DB_FILE)
+    specs = glob.glob(os.path.join(str(reports_dir), "**", "*openapi*.json"), recursive=True)
     if mode == "Endpoints":
         if not specs:
             return (
@@ -1470,9 +1466,10 @@ def _explain_missing_message(result: ScanResult, mode: str) -> str:
     elif not os.path.isfile(store):
         return (
             f"The explanation for mode '{mode}' produced no output: no "
-            f"evidence store ({scan_directory.EVIDENCE_FILE}) was found "
+            f"evidence store ({scan_directory.EVIDENCE_DB_FILE}) was found "
             f"under '{reports_dir}'. Run a reachability analysis with this "
-            "version, which writes the store, and re-run."
+            "version, which writes the store, rebuild one with `depscan "
+            "store rebuild`, and re-run."
         )
     return (
         f"The explanation for mode '{mode}' produced no output: the inputs "

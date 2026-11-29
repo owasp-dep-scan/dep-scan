@@ -925,27 +925,37 @@ def create_boms_per_root(
             return (failed, {}), BomResult(success=False, failure_reason=reason)
 
     def _run_root(root: str, safe_name: str, label: str):
-        bom_file = os.path.join(bom_dir, f"sbom-{project_type}-{safe_name}.cdx.json")
+        from depscan.lib.scan_directory import BOMS_DIR
+
+        # The layout gives the run its own directories: the BOM and its
+        # introspection report under boms/<type>/<token>/, the slices files
+        # and the OpenAPI document under slices/<type>/<token>/, the raw
+        # reports of the run's own tool starts under
+        # analysis/<producer>/<type>/<token>/.
+        bom_file = os.path.join(
+            bom_dir, BOMS_DIR, project_type, safe_name, f"sbom-{project_type}-{safe_name}.cdx.json"
+        )
+        os.makedirs(os.path.dirname(bom_file), exist_ok=True)
         slices_prefix = f"{project_type}-{safe_name}"
         root_options = {
             **options,
             "project_type": project_type_list,
             "bom_file": bom_file,
-            # One project per run, and names that cannot collide with
-            # another root's: the slices files and the analysis
-            # subdirectory. The run is the invocation matrix's shape, whose
-            # document is this project's own BOM: the calling scan's
+            # One project per run, and directories that cannot collide with
+            # another root's. The run is the invocation matrix's shape,
+            # whose document is this project's own BOM: the calling scan's
             # lifecycle stages are not repeated per root.
             "no_recurse": True,
-            # The projects of a type share the reports directory and may run
-            # side by side; cdxgen names atom's database after the language
-            # alone, so each run writes it in a directory of its own.
-            "isolate_output": True,
             # The records' paths are spelled from the scanned tree, not from
             # the project directory the tools ran in.
             "scan_root": os.path.abspath(src_dir),
             "slices_prefix": slices_prefix,
             "analysis_subdir": slices_prefix,
+            "slices_dir": slices_output_dir(bom_dir, project_type, safe_name),
+            "project_token": safe_name,
+            "side_files_dir": analysis_producer_dir(
+                bom_dir, "atom", project_type, safe_name
+            ),
             "lifecycle_analysis_mode": False,
             "lifecycles": [],
             # blint reviews the binaries of the whole tree once, after the
@@ -967,7 +977,10 @@ def create_boms_per_root(
                 pass
             except OSError as e:
                 LOG.debug("Could not remove the stale document %s: %s", stale, e)
-        remove_stale_slices(project_type, bom_dir, logger=LOG, prefix=slices_prefix)
+        run_slices_dir = root_options.get("slices_dir")
+        if run_slices_dir:
+            remove_stale_slices(project_type, str(run_slices_dir), logger=LOG)
+        remove_stale_slices(project_type, bom_dir, logger=LOG)
         with console_status(
             f"Generating BOM for the project '{label}' with cdxgen.", spinner=SPINNER
         ):
@@ -1161,13 +1174,52 @@ def _load_tool_report(
     return data
 
 
+def _slices_owner_type(path: str) -> Optional[str]:
+    """The project type a slices file's place in the layout names.
+
+    The current layout keeps one project's slices files in
+    ``slices/<type>/<token>/``, so the second path segment is the owner;
+    the prefixed names of the earlier layout (``go-usages.slices.json``)
+    name it in the stem, as far as one of the tools' type tokens matches.
+    """
+    from depscan.lib.scan_directory import SLICES_DIR
+    from depscan.lib.config import UNIVERSAL_SCAN_TYPE
+
+    parts = str(path).replace(os.sep, "/").split("/")
+    if len(parts) > 3 and parts[0] == SLICES_DIR:
+        return parts[1]
+    name = os.path.basename(str(path))
+    for tool in _REACHABILITY_TOOLS:
+        for prefix in (tool.default_prefix, *tool.project_types):
+            if prefix != UNIVERSAL_SCAN_TYPE and name.startswith(f"{prefix}-"):
+                return prefix
+    return None
+
+
+def _options_project_type(options: Dict) -> str:
+    """The one project type an option set names: the first of the list the
+    scan passes, or ``universal`` when the scan names none."""
+    value = options.get("project_type")
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    return str(value) if value else "universal"
+
+
 def _fallback_report_dir(bom_dir: str, producer: str, options: Dict) -> str:
     """The directory a direct fallback run writes ``producer``'s raw reports
     into.
 
-    A per-root run keeps its reports in a subdirectory named after the root,
-    so two roots' runs never overwrite each other's artifacts.
+    The layout gives every producer of every project its own directory,
+    ``analysis/<producer>/<type>/<token>/``, computed from the scan the
+    options describe (``reports_dir``, ``project_type``, ``project_token``).
+    A caller outside the scan directory layout keeps the reports beside the
+    BOM under ``analysis/<producer>/``.
     """
+    reports_dir = options.get("reports_dir")
+    if reports_dir and os.path.isdir(str(reports_dir)):
+        return analysis_producer_dir(
+            str(reports_dir), producer, _options_project_type(options), options.get("project_token")
+        )
     directory = analysis_report_dir(bom_dir, producer)
     subdir = options.get("analysis_subdir")
     if subdir:
@@ -1175,15 +1227,33 @@ def _fallback_report_dir(bom_dir: str, producer: str, options: Dict) -> str:
     return directory
 
 
+def _scan_relative(source: str, options: Dict, path: Optional[str] = None) -> str:
+    """A record source spelled relative to the scan directory when the file
+    lives in it, and the file's base name when it does not, so no source is
+    ever absolute."""
+    reports_dir = options.get("reports_dir")
+    if path and reports_dir and os.path.isdir(str(reports_dir)):
+        from depscan.lib.scan_directory import recorded_path
+
+        return recorded_path(path, str(reports_dir))
+    if path and not os.path.isabs(path):
+        return source
+    return os.path.basename(source)
+
+
 def _fallback_source_for(tool: "ReachabilityTool", options: Dict) -> str:
-    """The directory-relative place of the raw report a fallback run leaves
-    behind, honouring a per-root run's subdirectory."""
-    base = tool.fallback_source
-    subdir = options.get("analysis_subdir")
-    if not subdir:
-        return base
-    dirname, name = base.replace(os.sep, "/").rsplit("/", 1)
-    return f"{dirname}/{subdir}/{name}"
+    """The place of the raw report a fallback run leaves behind, as a path
+    relative to the scan directory with forward slashes."""
+    name = tool.fallback_source.replace(os.sep, "/").rsplit("/", 1)[-1]
+    reports_dir = options.get("reports_dir")
+    if reports_dir and os.path.isdir(str(reports_dir)):
+        from depscan.lib.scan_directory import recorded_path
+
+        directory = analysis_producer_dir(
+            str(reports_dir), tool.name, _options_project_type(options), options.get("project_token")
+        )
+        return recorded_path(os.path.join(directory, name), str(reports_dir))
+    return tool.fallback_source
 
 
 def _load_rusi_report(path, is_report_ok, json_load, require_report=False, fail_on_error=False):
@@ -1611,23 +1681,37 @@ def clear_tool_outputs(directory: str) -> None:
     """Delete every language tool's converted slices, the raw reports cdxgen
     persisted for the tools, and the evidence files left in ``directory``.
 
-    A source scan writes these in the reports directory it generates the BOM
-    into. When that directory is reused, a later scan whose project types do
-    not run a tool would otherwise read the earlier run's files as its own
-    and report the tool as completed, and an earlier store would be merged
-    into this scan's records. cdxgen persists a tool's raw report as
-    ``<prefix>-semantics.slices.json``, which the tool step reads before it
-    runs the tool itself, so a report an earlier run left there would stand
-    in for a report this run never produced. A BOM directory the user
-    supplies is an input and is never cleared.
+    A source scan writes the BOMs under ``boms/``, the slices under
+    ``slices/`` and the raw reports under ``analysis/`` of the reports
+    directory it generates the BOM into. When that directory is reused, a
+    later scan must not read any of it as its own: the projects of a tree
+    change between scans, and an earlier store is never merged into this
+    scan's records. The three directories are removed whole, which also
+    takes the files of projects the tree no longer holds. The legacy names
+    of the earlier layouts at the top of the directory are removed file by
+    file. A BOM directory the user supplies is an input and is never
+    cleared.
     """
-    from depscan.lib.scan_directory import EVIDENCE_FILE, EVIDENCE_INDEX_FILE, PROJECTS_FILE
+    import shutil
+
+    from depscan.lib.scan_directory import (
+        ANALYSIS_DIR,
+        BOMS_DIR,
+        EVIDENCE_DB_FILE,
+        EVIDENCE_FILE,
+        PROJECTS_FILE,
+        SLICES_DIR,
+    )
 
     if not directory or not os.path.isdir(directory):
         return
+    for name in (BOMS_DIR, SLICES_DIR, ANALYSIS_DIR):
+        layout_dir = os.path.join(directory, name)
+        if os.path.isdir(layout_dir):
+            shutil.rmtree(layout_dir, ignore_errors=True)
     for tool in _REACHABILITY_TOOLS:
         _remove_tool_outputs(directory, tool)
-    for name in (EVIDENCE_FILE, EVIDENCE_INDEX_FILE, PROJECTS_FILE):
+    for name in (EVIDENCE_DB_FILE, EVIDENCE_FILE, PROJECTS_FILE):
         _remove_tool_slice(os.path.join(directory, name))
     for path in glob.glob(os.path.join(glob.escape(directory), "*-semantics.slices.json")):
         _remove_tool_slice(path)
@@ -1759,21 +1843,38 @@ def _run_reachability_tool(bom_file, src_dir, options, tool, evinse_index=None) 
     from custom_json_diff.lib.utils import json_load as _json_load
 
     bom_dir = os.path.dirname(os.path.abspath(bom_file))
-    # The report prefix follows the slices prefix: a per-root run names its
-    # slices files (and the persisted report) after the root, so two roots'
-    # reports never overwrite each other.
+    # The layout gives the run its slices directory; the report cdxgen
+    # persisted lands there as semantics.slices.json, and its place in the
+    # scan directory names the records' source. The prefixed names of the
+    # earlier layout are still looked at, so a directory written by an
+    # earlier alpha reads the same way.
     prefix = options.get("slices_prefix") or (
         project_type_list[0] if project_type_list else tool.default_prefix
     )
-
+    slices_dir = options.get("slices_dir")
+    candidates: List[Tuple[str, str]] = []
+    if slices_dir:
+        candidates.append(
+            (os.path.join(str(slices_dir), "semantics.slices.json"), "semantics.slices.json")
+        )
+    candidates.append((os.path.join(bom_dir, f"{prefix}-semantics.slices.json"), ""))
     # PRIMARY: prefer the report cdxgen already produced. Under ``--profile
     # research`` cdxgen runs the tool and persists the FULL raw report to the
-    # ``--semantics-slices-file`` path -- which depscan's set_slices_args
-    # passes as ``<bomdir>/<prefix>-semantics.slices.json``. Consuming that
-    # means depscan need NOT re-spawn the tool when cdxgen + plugins are
-    # available, and it reads the FULL original report (call graph + data-flow
-    # slices), not the projected subset cdxgen embeds in the SBOM.
-    cdxgen_report_path = os.path.join(bom_dir, f"{prefix}-semantics.slices.json")
+    # ``--semantics-slices-file`` path. Consuming that means depscan need NOT
+    # re-spawn the tool when cdxgen + plugins are available, and it reads the
+    # FULL original report (call graph + data-flow slices), not the projected
+    # subset cdxgen embeds in the SBOM.
+    cdxgen_report_path = None
+    source = None
+    for candidate_path, candidate_source in candidates:
+        if os.path.isfile(candidate_path):
+            cdxgen_report_path = candidate_path
+            source = candidate_source or os.path.basename(candidate_path)
+            break
+    if cdxgen_report_path is None:
+        cdxgen_report_path, legacy_source = candidates[0]
+        if not source:
+            source = legacy_source or os.path.basename(cdxgen_report_path)
     report = _load_tool_report(
         tool.name,
         cdxgen_report_path,
@@ -1782,7 +1883,7 @@ def _run_reachability_tool(bom_file, src_dir, options, tool, evinse_index=None) 
         require_report=True,
         fail_on_error=fail_on_error,
     )
-    source = f"{prefix}-semantics.slices.json"
+    source = _scan_relative(source or os.path.basename(cdxgen_report_path), options, cdxgen_report_path)
     if report is not None:
         LOG.debug(
             "%s reachability: using cdxgen-produced report at %s",
@@ -2011,6 +2112,30 @@ def reachability_slice_files() -> Dict[str, str]:
     return {tool.name: tool.slice_file for tool in _REACHABILITY_TOOLS}
 
 
+def slices_output_dir(reports_dir: str, project_type: str, token: Optional[str] = None) -> str:
+    """The ``slices/<type>/<token>/`` directory of one project's slices
+    files and OpenAPI document, created so cdxgen can be given the final
+    paths. A scan with one project per type uses the token ``root``."""
+    from depscan.lib.scan_directory import SLICES_DIR
+
+    directory = os.path.join(reports_dir, SLICES_DIR, project_type, token or "root")
+    os.makedirs(directory, exist_ok=True)
+    return directory
+
+
+def analysis_producer_dir(
+    reports_dir: str, producer: str, project_type: str, token: Optional[str] = None
+) -> str:
+    """The ``analysis/<producer>/<type>/<token>/`` directory of one
+    producer's raw reports for one project, created so a run lands in its
+    final place. A scan with one project per type uses the token ``root``."""
+    from depscan.lib.scan_directory import ANALYSIS_DIR
+
+    directory = os.path.join(reports_dir, ANALYSIS_DIR, producer, project_type, token or "root")
+    os.makedirs(directory, exist_ok=True)
+    return directory
+
+
 def analysis_report_dir(bom_dir: str, producer: str) -> str:
     """The ``analysis/<producer>/`` directory for one tool's raw reports.
 
@@ -2231,10 +2356,36 @@ def _discover_project_reports(
     per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]] = []
     for project in projects:
         stem = f"{project.project_type}-{project.safe_name}"
-        if tool.name == "dosai":
-            report, source = _find_dosai_report(bom_dir, [stem], fail_on_error)
-        else:
-            report, source = _find_named_report(bom_dir, tool, [stem], fail_on_error)
+        # The current layout keeps the project's slices files, the report
+        # cdxgen persisted among them included, in the project's slices
+        # directory; the earlier layout named the file after the project at
+        # the top of the directory, and those names are looked at next.
+        report = None
+        source = ""
+        project_slices = slices_output_dir(
+            bom_dir, str(project.project_type or ""), project.safe_name
+        )
+        report_path = os.path.join(project_slices, "semantics.slices.json")
+        if os.path.isfile(report_path):
+            from custom_json_diff.lib.utils import json_load as _project_json_load
+
+            report = _load_tool_report(
+                tool.name,
+                report_path,
+                _is_report_ok(tool),
+                _project_json_load,
+                require_report=True,
+                fail_on_error=fail_on_error,
+            )
+            if report is not None:
+                from depscan.lib.scan_directory import recorded_path
+
+                source = recorded_path(report_path, bom_dir)
+        if report is None:
+            if tool.name == "dosai":
+                report, source = _find_dosai_report(bom_dir, [stem], fail_on_error)
+            else:
+                report, source = _find_named_report(bom_dir, tool, [stem], fail_on_error)
         if report is None:
             result = not_assessed(
                 f"no {tool.name} report was found for the project "
@@ -2375,7 +2526,7 @@ def blint_reviews_requested(options: Optional[Dict]) -> bool:
     )
 
 
-def _run_blint_review(bom_file: str, src_dir: str, options: Optional[Dict]) -> List[str]:
+def _run_blint_review(bom_file: str, src_dir: str, options: Dict) -> List[str]:
     """Run blint's security and capability review and keep its reports.
 
     The review writes ``findings.json``, ``reviews.json`` and
@@ -2391,7 +2542,16 @@ def _run_blint_review(bom_file: str, src_dir: str, options: Optional[Dict]) -> L
     """
     from xbom_lib.blint import run_blint_reviews
 
-    review_dir = analysis_report_dir(os.path.dirname(os.path.abspath(bom_file)), "blint")
+    reports_dir = (options or {}).get("reports_dir")
+    if reports_dir and os.path.isdir(str(reports_dir)):
+        review_dir = analysis_producer_dir(
+            str(reports_dir), "blint", _options_project_type(options), options.get("project_token")
+        )
+    else:
+        review_dir = analysis_report_dir(os.path.dirname(os.path.abspath(bom_file)), "blint")
+        subdir = (options or {}).get("analysis_subdir")
+        if subdir:
+            review_dir = os.path.join(review_dir, str(subdir))
     targets = blint_targets(src_dir, options)
     if not targets:
         LOG.warning("The blint review has no target: every path matches an --exclude pattern.")

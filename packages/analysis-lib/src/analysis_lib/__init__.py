@@ -8,7 +8,7 @@ import fnmatch
 
 from rich.console import Console
 
-from analysis_lib.evidence.store import EVIDENCE_FILE
+from analysis_lib.evidence.store import EVIDENCE_DB_FILE
 
 
 #: File names under a BOM directory that are scan outputs and never input
@@ -201,12 +201,14 @@ class ReachabilityAnalysisKV:
             )
         # Collect the evidence store file
         if not self.evidence_file and self.bom_dir:
-            self.evidence_file = str((Path(self.bom_dir) / EVIDENCE_FILE).resolve())
-        # Collect the openapi spec files
+            self.evidence_file = str((Path(self.bom_dir) / EVIDENCE_DB_FILE).resolve())
+        # Collect the openapi spec files, at the top of the directory (an
+        # earlier layout or a BOM directory input) and under the slices
+        # directories of the current one.
         if not self.openapi_spec_files:
             search_dir = Path(self.bom_dir) if self.bom_dir else Path(self.src_dir)
             self.openapi_spec_files = sorted(
-                str(p.resolve()) for p in search_dir.glob("*openapi*.json")
+                {str(p.resolve()) for p in search_dir.rglob("*openapi*.json")}
             )
 
 

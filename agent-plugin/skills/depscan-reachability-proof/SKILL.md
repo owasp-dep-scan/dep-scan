@@ -8,7 +8,7 @@ description: 'Proves or disproves that a vulnerable package or function is reach
 Use this skill when the question is "is this finding reachable here", after
 a scan exists. dep-scan's own reachability enrichment runs through
 `depscan scan --profile ci` or `--checks reachability`, and its outputs
-come first: the scan's evidence store (`evidence.jsonl`, whose records
+come first: the scan's evidence store (`evidence.db`, whose records
 carry each producer's own flows, witness paths and caveats), the raw
 reports (the `*-semantics.slices.json` cdxgen persisted for rusi, golem
 and dosai, or `analysis/<tool>/` when dep-scan ran the tool itself, which
@@ -215,7 +215,7 @@ that analyzer's call-graph approximation (rta and cha are approximations,
 not concrete traces). Sanitizers, authentication and binary hardening are
 barriers, not refutations. A summary states, per finding: presence (`likely`
 when the package is in the BOM, `proven` on a cdxgen occurrence or callstack
-record in `evidence.jsonl` for a component the scan loaded, from any BOM the
+record in the evidence store for a component the scan loaded, from any BOM the
 scan read and the adapter assessed, or a reached value), reach (the witness,
 which names the id of the evidence record that carries the path, or not
 assessed), exposure

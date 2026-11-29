@@ -458,37 +458,77 @@ def _evidence_producers_dir(tmp_path):
 
 
 def _store_records(reports_dir):
-    return [
-        json.loads(line)
-        for line in (Path(reports_dir) / "evidence.jsonl").read_text(encoding="utf-8").splitlines()
-        if line
-    ]
+    """The records of the scan directory's store, as canonical JSON dicts,
+    in id order."""
+    from analysis_lib.evidence import store as evidence_store
+
+    path = Path(reports_dir) / "evidence.db"
+    conn = evidence_store.open_ro(str(path))
+    try:
+        return [
+            json.loads(row["document"])
+            for row in conn.execute("SELECT document FROM evidence ORDER BY id")
+        ]
+    finally:
+        conn.close()
+
+
+def _store_dump(reports_dir):
+    """The deterministic dump of the scan directory's store."""
+    from analysis_lib.evidence import store as evidence_store
+
+    return evidence_store.dump(str(Path(reports_dir) / "evidence.db"))
+
+
+def _export_records(reports_dir):
+    """The records of the scan directory's store as the export writes them:
+    one canonical JSON line per record, sorted by id."""
+    from analysis_lib.evidence import store as evidence_store
+
+    db = str(Path(reports_dir) / "evidence.db")
+    out = Path(reports_dir) / "evidence.jsonl"
+    evidence_store.export(db, str(out))
+    return out.read_text(encoding="utf-8")
+
+
+def _finding_joins(reports_dir, finding_id):
+    """The evidence ids the store joins to a finding, by its id alone."""
+    from analysis_lib.evidence import query
+
+    records = query.finding_records(
+        str(Path(reports_dir) / "evidence.db"), finding_key(finding_id, reports_dir)
+    )
+    return sorted(record.id for record in records)
+
+
+def finding_key(finding_id, reports_dir):
+    """The finding key the store rows use: the finding id beside its first
+    component purl, read from the findings document."""
+    document = json.loads((Path(reports_dir) / "depscan.findings.json").read_text())
+    for finding in document.get("findings") or []:
+        if finding.get("id") == finding_id:
+            components = finding.get("components") or []
+            return f"{finding_id} {components[0]}" if components else finding_id
+    return finding_id
 
 
 def test_a_bom_dir_scan_writes_the_evidence_store_and_lists_it(scan_stubs, tmp_path):
     result = _scan_fixture(tmp_path, "dejacode")
     reports = Path(result.reports_dir)
-    store = reports / "evidence.jsonl"
-    index = reports / "evidence.index.json"
+    store = reports / "evidence.db"
     assert store.is_file(), "the enrichment stage writes the store even before the findings exist"
-    assert index.is_file(), "the finish stage writes the index after the findings exist"
-    lines = store.read_text(encoding="utf-8").splitlines()
-    assert lines, "the atom adapter produced records for the atom-only project"
-    records = [json.loads(line) for line in lines]
+    records = _store_records(reports)
+    assert records, "the atom adapter produced records for the atom-only project"
     assert records == sorted(records, key=lambda r: r["id"]), "the store is sorted by id"
-    index_document = json.loads(index.read_text())
-    assert index_document["schemaVersion"] == "1"
     manifest = result.manifest
     assert manifest is not None
     digests = {entry["path"]: entry for entry in manifest["files"]}
-    assert digests["evidence.jsonl"]["role"] == "evidence"
-    assert digests["evidence.index.json"]["role"] == "evidence"
-    assert digests["evidence.jsonl"]["producer"] == "dep-scan"
-    for name in ("evidence.jsonl", "evidence.index.json"):
-        expected = hashlib.sha256((reports / name).read_bytes()).hexdigest()
-        assert digests[name]["sha256"] == expected
+    assert digests["evidence.db"]["role"] == "evidence"
+    assert digests["evidence.db"]["producer"] == "dep-scan"
+    expected = hashlib.sha256((reports / "evidence.db").read_bytes()).hexdigest()
+    assert digests["evidence.db"]["sha256"] == expected
     enrichment = _enrichment_stage(manifest)
-    assert enrichment["outputs"] == [{"file": "evidence.jsonl", "status": "completed"}]
+    assert enrichment["outputs"] == [{"file": "evidence.db", "status": "completed"}]
 
 
 def test_a_stale_converted_slice_in_a_bom_dir_is_never_atom_evidence(scan_stubs, tmp_path):
@@ -521,12 +561,7 @@ def test_a_stale_converted_slice_in_a_bom_dir_is_never_atom_evidence(scan_stubs,
             no_banner=True,
         )
     )
-    records = [
-        json.loads(line)
-        for line in (Path(result.reports_dir) / "evidence.jsonl")
-        .read_text(encoding="utf-8")
-        .splitlines()
-    ]
+    records = _store_records(result.reports_dir)
     assert records, "the atom adapter produced records for the atom-only project"
     assert not any(r["source"] == "rust-reachables.slices.json" for r in records), (
         "a stale converted slice must not be read as atom's own output"
@@ -552,20 +587,12 @@ def test_a_rescan_of_a_reused_bom_dir_drops_deleted_reports_records(scan_stubs, 
         "no_banner": True,
     }
     api.scan(api.scan_options(**options))
-    store = json.loads(
-        "["
-        + ",".join(line for line in (bom_dir / "evidence.jsonl").read_text().splitlines() if line)
-        + "]"
-    )
+    store = _store_records(bom_dir)
     assert any(r["source"] == "python-usages.slices.json" for r in store)
     usages = bom_dir / "python-usages.slices.json"
     usages.unlink()
     api.scan(api.scan_options(**options))
-    store = json.loads(
-        "["
-        + ",".join(line for line in (bom_dir / "evidence.jsonl").read_text().splitlines() if line)
-        + "]"
-    )
+    store = _store_records(bom_dir)
     assert not any(r["source"] == "python-usages.slices.json" for r in store), (
         "a deleted report's records must not survive the rescan"
     )
@@ -573,20 +600,17 @@ def test_a_rescan_of_a_reused_bom_dir_drops_deleted_reports_records(scan_stubs, 
     # must not survive either, so the engine cannot count stale evidence.
     (bom_dir / "python-reachables.slices.json").write_text("{ truncated")
     api.scan(api.scan_options(**options))
-    store = json.loads(
-        "["
-        + ",".join(line for line in (bom_dir / "evidence.jsonl").read_text().splitlines() if line)
-        + "]"
-    )
+    store = _store_records(bom_dir)
     assert not any(r["source"] == "python-reachables.slices.json" for r in store), (
         "a report the adapter refused must leave no records behind"
     )
 
 
-def test_the_same_scan_twice_writes_byte_identical_stores(scan_stubs, tmp_path):
-    """Two scans of the same BOM directory produce the same evidence.jsonl
-    and evidence.index.json byte for byte: the record ids are hashes of what
-    the producers stated, so nothing run-dependent may leak into the store."""
+def test_the_same_scan_twice_writes_identical_stores(scan_stubs, tmp_path):
+    """Two scans of the same BOM directory produce the same store dump:
+    the record ids are hashes of what the producers stated, so nothing
+    run-dependent may leak into the store. SQLite files are not byte-stable
+    across builds; the dump is the deterministic form."""
     first_dir = tmp_path / "first"
     second_dir = tmp_path / "second"
     for target in (first_dir, second_dir):
@@ -603,10 +627,11 @@ def test_the_same_scan_twice_writes_byte_identical_stores(scan_stubs, tmp_path):
     api.scan(api.scan_options(**options))
     options.update(bom_dir=str(second_dir), reports_dir=str(second_dir))
     api.scan(api.scan_options(**options))
-    for name in ("evidence.jsonl", "evidence.index.json"):
-        first = (first_dir / name).read_bytes()
-        second = (second_dir / name).read_bytes()
-        assert first and first == second, f"{name} differs between two scans of the same input"
+    first, second = _store_dump(first_dir), _store_dump(second_dir)
+    assert first and first == second, "the store dump differs between two scans of the same input"
+    first_export = _export_records(first_dir)
+    second_export = _export_records(second_dir)
+    assert first_export == second_export, "the export differs between two scans of the same input"
 
 
 def test_the_engine_counts_the_fixture_purls_from_the_records(scan_stubs, tmp_path):
@@ -642,17 +667,17 @@ def test_a_dosai_bom_dir_scan_completes_dosai_from_the_raw_report(scan_stubs, tm
     )
     assert analyzers["atom"]["status"] == "not-assessed", "the .NET project carries no atom slices"
     # dosai's raw report and the record kinds it supports.
-    store = Path(result.reports_dir) / "evidence.jsonl"
+    records = _store_records(result.reports_dir)
     kinds = {}
-    for line in store.read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
+    for record in records:
         if record["producer"]["name"] == "dosai":
             kinds[record["kind"]] = kinds.get(record["kind"], 0) + 1
     assert kinds.get("reached-flow"), "dosai's reachability became reached-flow records"
     assert kinds.get("entry-point"), "dosai's attack surface became entry-point records"
     assert kinds.get("exploit-chain"), "dosai's exploit chains became exploit-chain records"
-    index_document = json.loads((Path(result.reports_dir) / "evidence.index.json").read_text())
-    assert index_document["byComponent"], "the index maps the dosai purls to their records"
+    assert any(r["subject"]["purls"] for r in records), (
+        "the subject table maps the dosai purls to their records"
+    )
 
 
 def test_a_just_scanned_directory_loads_and_reports(scan_stubs, tmp_path, capsys):
@@ -661,22 +686,24 @@ def test_a_just_scanned_directory_loads_and_reports(scan_stubs, tmp_path, capsys
     result = _scan_fixture(tmp_path, "dejacode")
     loaded = api.load_scan(result.reports_dir)
     assert loaded.manifest is not None
-    assert loaded.manifest["layoutVersion"] == "2.0"
+    assert loaded.manifest["layoutVersion"] == "3.0"
     assert report_lib.run_report_command([str(result.reports_dir)]) == 0
     output = capsys.readouterr().out
-    assert "layout" in output and "2.0" in output
+    assert "layout" in output and "3.0" in output
 
 
-def test_a_layout_1_scan_directory_of_a_just_scanned_dir_is_refused(scan_stubs, tmp_path):
+def test_a_scan_directory_of_another_layout_major_still_loads(scan_stubs, tmp_path):
+    """No layout version gate: a reader reads a directory by what it
+    contains, so a manifest naming a layout major this dep-scan did not
+    write still loads, and the directory keeps working after a rename."""
     result = _scan_fixture(tmp_path, "dejacode")
     manifest_path = Path(result.reports_dir) / "depscan.manifest.json"
     manifest = json.loads(manifest_path.read_text())
     manifest["layoutVersion"] = "1.0"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-    with pytest.raises(api.ScanError) as excinfo:
-        api.load_scan(result.reports_dir)
-    message = str(excinfo.value)
-    assert "1.0" in message and "2.0" in message
+    loaded = api.load_scan(result.reports_dir)
+    assert loaded.manifest is not None
+    assert loaded.manifest["layoutVersion"] == "1.0"
 
 
 def test_reachability_off_still_writes_a_store_without_reachability_records(scan_stubs, tmp_path):
@@ -690,24 +717,20 @@ def test_reachability_off_still_writes_a_store_without_reachability_records(scan
         ),
         render=False,
     )
-    store = Path(result.reports_dir) / "evidence.jsonl"
-    assert store.is_file()
-    records = [json.loads(line) for line in store.read_text(encoding="utf-8").splitlines() if line]
+    records = _store_records(result.reports_dir)
     assert records, "the BOM's own usage records are still collected"
     assert {record["producer"]["name"] for record in records} == {"cdxgen"}, (
         "no reachability producer's records may appear with reachability off"
     )
-    index = Path(result.reports_dir) / "evidence.index.json"
-    assert index.is_file()
-    index_document = json.loads(index.read_text())
-    assert index_document["byComponent"], "the usage records are indexed"
+    records = _store_records(result.reports_dir)
+    assert any(r["subject"]["purls"] for r in records), "the usage records name their subjects"
     enrichment = _enrichment_stage(result.manifest)
     assert enrichment["status"] == "skipped"
     assert enrichment["analyzers"] == []
 
 
 @pytest.mark.parametrize(
-    "left_behind", [("evidence.jsonl", "evidence.index.json"), ("evidence.index.json",)]
+    "left_behind", [("evidence.db",)]
 )
 def test_a_scan_that_never_reaches_enrichment_lists_no_earlier_evidence(
     scan_stubs, tmp_path, left_behind
@@ -733,11 +756,7 @@ def test_a_scan_that_never_reaches_enrichment_lists_no_earlier_evidence(
         "locations": [],
         "caveats": [],
     }
-    if "evidence.jsonl" in left_behind:
-        (bom_dir / "evidence.jsonl").write_text(json.dumps(stale) + "\n")
-    (bom_dir / "evidence.index.json").write_text(
-        json.dumps({"schemaVersion": "1", "byComponent": {"pkg:pypi/stale@1.0": [stale["id"]]}})
-    )
+    (bom_dir / "evidence.db").write_bytes(b"stale bytes an earlier scan left")
     result = api.scan(
         api.scan_options(
             bom_dir=str(bom_dir),
@@ -752,9 +771,9 @@ def test_a_scan_that_never_reaches_enrichment_lists_no_earlier_evidence(
     assert stages["inventory"] == "skipped"
     assert "enrichment" not in stages
     listed = {entry["path"] for entry in result.manifest["files"]}
-    assert "evidence.jsonl" not in listed and "evidence.index.json" not in listed
+    assert "evidence.db" not in listed and "evidence.jsonl" not in listed
+    assert not (bom_dir / "evidence.db").exists()
     assert not (bom_dir / "evidence.jsonl").exists()
-    assert not (bom_dir / "evidence.index.json").exists()
 
 
 def test_the_finding_joins_its_evidence_and_names_a_witness(scan_stubs, tmp_path):
@@ -767,13 +786,9 @@ def test_the_finding_joins_its_evidence_and_names_a_witness(scan_stubs, tmp_path
     finding = result.findings[0]
     assert finding["components"] == [STUB_FINDING_PURL]
     reports = Path(result.reports_dir)
-    index = json.loads((reports / "evidence.index.json").read_text())
-    joined = index["byFinding"][f"{finding['id']} {finding['components'][0]}"]
-    assert joined, "the index joins the finding to the records of its package"
-    records = {
-        record["id"]: record
-        for record in map(json.loads, (reports / "evidence.jsonl").read_text().splitlines())
-    }
+    joined = _finding_joins(reports, finding["id"])
+    assert joined, "the store joins the finding to the records of its package"
+    records = {record["id"]: record for record in _store_records(reports)}
     assert set(joined) <= set(records)
     exploitability = finding["exploitability"]
     assert exploitability["axes"]["reach"] == "likely"
@@ -837,10 +852,9 @@ def test_two_processes_with_different_hash_seeds_write_identical_stores(tmp_path
         assert completed.returncode == 0, completed.stderr[-4000:]
         runs[seed] = targets
     for first, second in zip(runs["1"], runs["2"]):
-        for name in ("evidence.jsonl", "evidence.index.json"):
-            one = (Path(first) / name).read_bytes()
-            two = (Path(second) / name).read_bytes()
-            assert one and one == two, f"{name} of {Path(first).name} differs between processes"
+        one = _export_records(first)
+        two = _export_records(second)
+        assert one and one == two, f"the export of {Path(first).name} differs between processes"
 
 
 def _is_absolute(path):
@@ -854,7 +868,7 @@ def test_a_scans_records_carry_no_absolute_path(scan_stubs, tmp_path, name):
     the same wherever the scan ran."""
     result = _scan_fixture(tmp_path, name)
     reports = Path(result.reports_dir)
-    records = [json.loads(line) for line in (reports / "evidence.jsonl").read_text().splitlines()]
+    records = _store_records(reports)
     assert records
     for record in records:
         assert not _is_absolute(record["source"]), record["source"]
@@ -896,10 +910,7 @@ def test_atom_sources_and_locations_follow_the_scan_and_source_directories(scan_
         ),
         render=False,
     )
-    records = [
-        json.loads(line)
-        for line in (Path(result.reports_dir) / "evidence.jsonl").read_text().splitlines()
-    ]
+    records = _store_records(result.reports_dir)
     (record,) = [r for r in records if r["producer"]["name"] == "atom"]
     assert record["source"] == "sub/python-reachables.slices.json"
     assert record["locations"][0]["file"] == "app/views.py"
@@ -953,10 +964,9 @@ def test_a_bom_dir_scan_without_src_does_not_depend_on_the_working_directory(
             ),
             render=False,
         )
-        stores.append((bom_dir / "evidence.jsonl").read_bytes())
+        stores.append(_store_dump(bom_dir))
     assert stores[0] and stores[0] == stores[1]
-    for line in stores[0].decode("utf-8").splitlines():
-        record = json.loads(line)
+    for record in _store_records(bom_dir):
         for location in record["locations"]:
             assert not _is_absolute(location["file"]), location["file"]
 
@@ -972,9 +982,7 @@ def test_stored_slices_are_not_gated_on_the_local_atom(scan_stubs, tmp_path, mon
     api.scan(
         api.scan_options(bom_dir=str(bom_dir), reports_dir=str(bom_dir), **options), render=False
     )
-    (record,) = [
-        json.loads(line) for line in (bom_dir / "evidence.jsonl").read_text().splitlines()
-    ]
+    (record,) = _store_records(bom_dir)
     assert record["producer"]["version"] == "unknown"
     assert record["producer"]["reportSchemaVersion"] == "unknown"
 
@@ -989,9 +997,7 @@ def test_stored_slices_are_not_gated_on_the_local_atom(scan_stubs, tmp_path, mon
         api.scan_options(bom_dir=str(versioned), reports_dir=str(versioned), **options),
         render=False,
     )
-    (record,) = [
-        json.loads(line) for line in (versioned / "evidence.jsonl").read_text().splitlines()
-    ]
+    (record,) = _store_records(versioned)
     assert record["producer"]["version"] == "4.0.2"
     assert record["producer"]["reportSchemaVersion"] == "4"
 
@@ -1066,10 +1072,8 @@ def test_the_index_joins_a_finding_to_its_cdxgen_occurrence_record(scan_stubs, t
         and STUB_FINDING_PURL in record["subject"]["purls"]
     }
     assert occurrence_ids, "the store holds the cdxgen occurrence records of the finding's package"
-    index = json.loads((bom_dir / "evidence.index.json").read_text())
-    assert occurrence_ids <= set(
-        index["byFinding"][f"{finding['id']} {finding['components'][0]}"]
-    ), (
+    joined = set(_finding_joins(bom_dir, finding["id"]))
+    assert occurrence_ids <= joined, (
         "the join must reach the specific occurrence records of the component"
     )
 
@@ -1524,7 +1528,11 @@ def test_a_source_scan_without_a_review_request_ignores_stale_blint_reports(
         "an earlier scan's review reports must not become this scan's evidence"
     )
     assert not any(f["category"] == "binary-hardening" for f in result.findings)
-    assert (reports / "analysis" / "blint" / "findings.json").is_file(), "the files stay put"
+    # The layout directories of an earlier scan are cleared whole when a
+    # source scan starts, so the stale review report is gone, never adopted.
+    assert not (reports / "analysis" / "blint" / "findings.json").exists(), (
+        "an earlier scan's layout files are cleared, never adopted"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1809,13 +1817,12 @@ def test_an_aggregated_directory_grades_usage_from_every_bom(scan_stubs, tmp_pat
         "first.cdx.json": {"occurrence", "callstack"},
         "second.cdx.json": {"occurrence"},
     }, "each document's records reached the store under their own source"
-    index = json.loads((bom_dir / "evidence.index.json").read_text())
     (finding,) = result.findings
-    joined = set(index["byFinding"][f"{finding['id']} {finding['components'][0]}"])
+    joined = set(_finding_joins(bom_dir, finding["id"]))
     assert {record["id"] for record in usage} <= joined, (
         "the finding joins the records of both documents"
     )
-    assert joined <= set(ids), "the index names only records that exist"
+    assert joined <= set(ids), "the store names only records that exist"
     assert not _matching_stage(result.manifest, "bom").get("notAssessed")
 
 

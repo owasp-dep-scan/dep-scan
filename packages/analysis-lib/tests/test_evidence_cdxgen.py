@@ -857,8 +857,8 @@ def test_repeated_identical_occurrences_stay_one_record_each_in_the_store(tmp_pa
     first = cdxgen_adapter.extract(bom, source="sbom.cdx.json").records
     again = cdxgen_adapter.extract(bom, source="sbom.cdx.json").records
     assert len({r.id for r in first}) == 2
-    path = str(tmp_path / "evidence.jsonl")
-    assert store.write(path, [*first, *again]) == 2
+    path = str(tmp_path / "evidence.db")
+    assert store.build(path, [*first, *again]) == 2
 
 
 def test_nested_values_of_the_wrong_type_are_read_without_raising():

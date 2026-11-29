@@ -14,45 +14,58 @@ The VDR is named `depscan-universal.vdr.json` whether the scan read the universa
 
 ## The layout
 
+The top level holds what a person opens or a tool reads first; everything else gets a directory of its own, with the project named on the path.
+
 ```text
 reports/
-├── depscan.manifest.json          the manifest, written last of every file
-├── depscan.findings.json          one finding per advisory and component
-├── depscan.expectations.json      the gate result, when the scan ran a gate
-├── evidence.jsonl                 the evidence store, one record per line
-├── evidence.index.json            record ids by component purl and by finding
-├── sbom-python.cdx.json           the BOM documents, named as before
-├── depscan-universal.vdr.json     the VDR, one per universal BOM or BOM directory
-├── python-reachables.slices.json  the slice files cdxgen writes
-├── analysis/
-│   ├── rusi/rusi.json             raw reports of the tools dep-scan runs itself
-│   ├── golem/golem.json
-│   ├── dosai/dotnet-methods.json, dotnet-dataflows.json
-│   ├── blint/findings.json        the binary review's reports
-│   └── tracebom/                  a trace BOM the scan directory holds
-├── license-python.json            the license report
-├── cdx-audit-python.json          the supply-chain audit report
-├── depscan.html, depscan.txt      the rendered reports
-└── report.csaf.json               the CSAF VEX document, with --csaf
-    csaf.toml.sample               the starter CSAF metadata, with --csaf
+├── depscan.manifest.json            the manifest, written last of every file
+├── depscan.findings.json            one finding per advisory and component
+├── depscan.expectations.json        the gate result, when the scan ran a gate
+├── depscan-projects.json            the projects of a per-project scan
+├── evidence.db                      the evidence store (SQLite)
+├── depscan-universal.vdr.json       the VDR, one per universal BOM or BOM directory
+├── sbom-python.cdx.json             the BOM of a scan with a single project per type,
+│                                    with its introspection report beside it
+├── depscan.html, depscan.txt        the rendered reports
+├── report.csaf.json                 the CSAF VEX document, with --csaf
+│   csaf.toml.sample                 the starter CSAF metadata, with --csaf
+├── boms/<type>/<token>/             each project's BOM, its introspection JSON and
+│                                    Markdown, and its VDR when one is written
+├── slices/<type>/<token>/           the project's slices files, named after their
+│                                    kind (usages.slices.json), and its openapi.json
+└── analysis/<producer>/<type>/<token>/
+                                     every other raw report a tool writes: atom's
+                                     database and flowsummary files, golem, rusi,
+                                     kosi and dosai reports, blint, cdx-audit, the
+                                     license reports
 ```
 
-A scan writes only the files that apply to it: a package URL target has no BOM, so its scan writes no BOM and no VDR, and its findings are in `depscan.findings.json` alone. Files that scripts already read keep the names and places they have always had: the BOM and VDR files, and cdxgen's slice files, are untouched by the scan directory layout. The manifest's `files` array carries one entry for every file at the top of the directory and under `analysis/`, with its path relative to the directory (always forward slashes), a `role`, the producer, and the SHA-256 digest of the bytes, so a copied directory can be checked file by file.
+`<token>` is the project token a type scanned one project at a time names its files with; a scan with a single project per type uses the token `root`, and that scan's BOM stays at the top under the name it has always had. The container engine mounts the same layout, and the slices and OpenAPI paths are passed to cdxgen explicitly, so nothing is written to one place and moved to another except atom's side files, which the run collects into `analysis/atom/` after it finishes. Files the user passed in (`--bom`, `--bom-dir`) stay where they are and are recorded in the manifest's `inputs`.
+
+A scan writes only the files that apply to it: a package URL target has no BOM, so its scan writes no BOM and no VDR, and its findings are in `depscan.findings.json` alone. The manifest's `files` array carries one entry for every file at the top of the directory and under `boms/`, `slices/` and `analysis/`, with its path relative to the directory (always forward slashes), a `role`, the producer, the project type and token when the file's place names them, and the SHA-256 digest of the bytes, so a copied directory can be checked file by file.
 
 | Role | Files | Written by |
 | --- | --- | --- |
-| `bom` | `sbom-<type>.cdx.json`, its lifecycle siblings, the per-project BOMs a type scanned one project at a time writes (`sbom-<type>-<project>.cdx.json`), and a BOM the user placed here | cdxgen, or blint for any BOM blint wrote; `user` for a BOM the user placed here |
+| `bom` | the per-project BOMs under `boms/`, the single-project BOM at the top, its lifecycle siblings, and a BOM the user placed here | cdxgen, or blint for any BOM blint wrote; `user` for a BOM the user placed here |
+| `introspection` | the `*.introspection.json` and `.md` reports beside the BOMs | cdxgen |
 | `vdr` | `*.vdr.json`, including `depscan-universal.vdr.json` | dep-scan |
 | `findings` | `depscan.findings.json` | dep-scan |
 | `expectations` | `depscan.expectations.json` | dep-scan |
-| `evidence` | `evidence.jsonl`, `evidence.index.json` | dep-scan |
-| `slices` | `*.slices.json` | cdxgen |
-| `raw-report` | everything under `analysis/<producer>/`, including the per-project subdirectories a type scanned one project at a time writes (`analysis/<producer>/<type>-<project>/`) | the tool named by the directory |
+| `evidence` | `evidence.db` (the store; `evidence.jsonl` when `--export-evidence-jsonl` asked for the export) | dep-scan |
+| `slices` | `*.slices.json` under `slices/<type>/<token>/` | cdxgen |
+| `openapi` | `openapi.json` under `slices/<type>/<token>/` | cdxgen |
+| `raw-report` | everything under `analysis/<producer>/<type>/<token>/` | the tool named by the directory |
 | `csaf` | `*.csaf.json` | dep-scan |
-| `report` | `depscan.html`, `depscan.txt`, the license report, the `cdx-audit-<type>.json` audit reports, the sample toml files, a template report, and `depscan-projects.json` | dep-scan |
-| `other` | everything else, for example `*-openapi.json` | varies |
+| `report` | `depscan.html`, `depscan.txt`, the sample toml files, a template report, and `depscan-projects.json` | dep-scan |
+| `other` | everything else | varies |
 
-The files named after one project carry the project's type in the manifest (`sbom-js-services_web.cdx.json` is a `js` BOM). `depscan-projects.json` lists, per project type scanned one project at a time, every project: its directory below the scanned path, the token its files are named with, the BOMs it wrote, its package count, and the reasons it was not assessed. A later `--bom-dir` scan of the directory reads it to spell each per-project document's paths from the scanned tree, as the scan did.
+The top-level names of the earlier layouts (a `python-usages.slices.json` beside the BOM, the license and audit reports at the top) still classify and read: a directory is read by what it contains, never by the layout version its manifest names.
+
+`depscan-projects.json` lists, per project type scanned one project at a time, every project: its directory below the scanned path, the token its files are named with, the BOMs it wrote, its package count, and the reasons it was not assessed. A later `--bom-dir` scan of the directory reads it to spell each per-project document's paths from the scanned tree, as the scan did.
+
+## The evidence store
+
+`evidence.db` is the SQLite store the scan reads and writes; [Evidence](evidence) documents its tables and the three `store` commands that rebuild, export and dump it. The store is rebuilt whole once more after the findings exist, so its `finding` and `finding_evidence` rows join every finding to the records that back it, and a scan asked with `--export-evidence-jsonl` also writes `evidence.jsonl`, the export format, beside it.
 
 ## The findings file
 
@@ -60,7 +73,7 @@ The files named after one project carry the project's type in the manifest (`sbo
 
 ## The supply-chain audit report
 
-`cdx-audit-<type>.json` is the JSON report cdxgen's `cdx-audit` wrote for this project type's BOM, exactly as the tool wrote it, and `cdx-audit-predictive-<type>.json` is its predictive run when the profile asked for one, a single run over all of the type's BOMs. A type with several BOMs (a BOM directory scan, a lifecycle scan) gets one report per BOM, named `cdx-audit-<type>-<bom path>.json` from the BOM's path relative to the directory the BOMs share, without its `.cdx.json` or `.json` extension so that no report name ends in `.cdx.json` (with a short hash added when two paths would spell the same name), audits only files that are CycloneDX documents, and a purl scan's audit input is `cdx-audit-input-<type>.json`. No scan of the directory reads a `cdx-audit-` file back as a BOM. The audit's findings become `supply-chain` findings in `depscan.findings.json` (a `cbom-security` rule becomes a `crypto` finding and a `rootfs-hardening` rule a `binary-hardening` finding), with cdxgen's rule id as the rule, cdx-audit's severity, and the producer named `cdx-audit` with the cdxgen version that ran. The per-finding evidence is in `evidence.jsonl` as `annotation` records. Whatever the audit could not assess becomes a `coverage-gap` caveat on the records and in every finding's `coverage` reasons, and is listed on the manifest's `risk` stage as a `notAssessed` reason, so a bounded or offline audit never reads as a complete one: a target the predictive audit skipped or failed, a target cap that cut its queue, a spent time budget, a registry lookup that did not run (it does not under the `offline` profile), and each npm, PyPI or Cargo component no registry answered for. The last two are stated even when the audit found nothing, so a scan with no supply-chain finding can still say that its registry rules assessed none of the packages.
+`cdx-audit-<type>.json` (under `analysis/cdx-audit/<type>/<token>/`) is the JSON report cdxgen's `cdx-audit` wrote for this project type's BOM, exactly as the tool wrote it, and `cdx-audit-predictive-<type>.json` is its predictive run when the profile asked for one, a single run over all of the type's BOMs. A type with several BOMs (a BOM directory scan, a lifecycle scan) gets one report per BOM, named `cdx-audit-<type>-<bom path>.json` from the BOM's path relative to the directory the BOMs share, without its `.cdx.json` or `.json` extension so that no report name ends in `.cdx.json` (with a short hash added when two paths would spell the same name), audits only files that are CycloneDX documents, and a purl scan's audit input is `cdx-audit-input-<type>.json`. No scan of the directory reads a `cdx-audit-` file back as a BOM. The audit's findings become `supply-chain` findings in `depscan.findings.json` (a `cbom-security` rule becomes a `crypto` finding and a `rootfs-hardening` rule a `binary-hardening` finding), with cdxgen's rule id as the rule, cdx-audit's severity, and the producer named `cdx-audit` with the cdxgen version that ran. The per-finding evidence is in the evidence store as `annotation` records. Whatever the audit could not assess becomes a `coverage-gap` caveat on the records and in every finding's `coverage` reasons, and is listed on the manifest's `risk` stage as a `notAssessed` reason, so a bounded or offline audit never reads as a complete one: a target the predictive audit skipped or failed, a target cap that cut its queue, a spent time budget, a registry lookup that did not run (it does not under the `offline` profile), and each npm, PyPI or Cargo component no registry answered for. The last two are stated even when the audit found nothing, so a scan with no supply-chain finding can still say that its registry rules assessed none of the packages.
 
 ## The manifest
 
@@ -144,6 +157,9 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `producer` | The tool that wrote the file: cdxgen, blint, dep-scan, a reachability plugin, or user for a file the user placed here. |
 | `projectType` | The project type the file belongs to, when the name carries one. |
 | `sha256` | The SHA-256 digest of the file's bytes. |
+| `size` | The file's size in bytes. |
+| `projectToken` | The project token of the file's directory in the layout (boms/&lt;type&gt;/&lt;token&gt;/ and its siblings); absent for the files of a scan that ran no type per project. |
+| `sliceKind` | The slices kind a slices file carries (deps, usages, callsites, data-flow, reachables or semantics), named by its file name. |
 <!-- manifest fields end -->
 
 One naming detail prevents a common misreading: options are recorded under their internal names, and both `--bom-profile` and `--profile` land on the same key, `profile`. A manifest from a scan run with `--bom-profile research` alone shows `profile: research` although no scan profile was set. Which checks ran is not an options key at all: the stage list is the record, with a `licenses`, `risk` or `explain` stage skipped when a check or explanation was not requested, and a `check-<name>` stage per check `--checks all` had to leave off.

@@ -669,6 +669,9 @@ def build_record(
         path=path_nodes or None,
         confidence=confidence,
         attributes=attributes,
+        # The store keeps the discriminator in its own column, which is how
+        # a record points at the exact report object it was built from.
+        discriminator=discriminator,
     )
 
 

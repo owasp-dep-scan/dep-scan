@@ -331,7 +331,7 @@ def _result_with_rust_evidence(tmp_path, vulns):
     from analysis_lib.evidence import store as evidence_store
 
     record = build_record(
-        source="evidence.jsonl",
+        source="evidence.db",
         producer=EvidenceProducer(name="rusi", version="9.9.9", report_schema_version="1"),
         kind="reached-flow",
         discriminator="rusi-sqlx",
@@ -341,7 +341,7 @@ def _result_with_rust_evidence(tmp_path, vulns):
             EvidencePathNode(file="src/main.rs", line=14, method="main", symbol="sqlx::query"),
         ),
     )
-    evidence_store.write(str(reports / evidence_store.EVIDENCE_FILE), [record])
+    evidence_store.build(str(reports / evidence_store.EVIDENCE_DB_FILE), [record])
     return _result_with_vulns(reports, vulns, project_type="rust")
 
 

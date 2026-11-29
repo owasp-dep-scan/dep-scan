@@ -992,7 +992,7 @@ def test_the_license_check_runs_the_license_analysis_for_a_bom_target(
     )
     # Positive control: the analysis looked the package's license up and
     # wrote the license report.
-    assert (reports / "license-bom.json").is_file()
+    assert (reports / "analysis" / "license" / "bom" / "root" / "license-bom.json").is_file()
     assert os.environ.get("FETCH_LICENSE") == "true"
 
 
@@ -1014,7 +1014,7 @@ def test_profile_deep_runs_the_license_analysis_for_a_bom_target(
     assert stages["licenses"]["status"] == "completed", (
         f"the licenses stage was {stages['licenses']['status']}"
     )
-    assert (reports / "license-bom.json").is_file()
+    assert (reports / "analysis" / "license" / "bom" / "root" / "license-bom.json").is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -1149,7 +1149,7 @@ def test_checks_all_plus_a_neutral_check_still_runs(
     assert stages["enrichment"]["status"] != "skipped"
     # The named check really ran.
     assert stages["licenses"]["status"] == "completed"
-    assert (reports / "license-bom.json").is_file()
+    assert (reports / "analysis" / "license" / "bom" / "root" / "license-bom.json").is_file()
     # Positive control: the scan itself ran.
     assert scan_stubs["matching"], "the matching stage never ran"
 
