@@ -405,18 +405,24 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
             if os.path.isfile(os.path.join(scan_dir, *str(e.get("path")).split("/")))
         ]
         reachables, usages, callsites, openapi_files = [], [], [], []
+        # The scan reads one report per tool-selected project: the one
+        # cdxgen persisted at the semantics path. The other slices files of
+        # such a project are the same tool's intermediate reports, never a
+        # second read.
+        tool_report_read = False
         for entry in entries:
             relative = str(entry.get("path"))
             path = os.path.join(scan_dir, *relative.split("/"))
             if entry.get("role") == "openapi":
                 openapi_files.append(path)
                 continue
+            name = os.path.basename(relative)
             if tool_name is not None:
-                tool = None
-                if tool_name:
-                    from depscan.lib.bom import _REACHABILITY_TOOLS
+                if tool_report_read or name != "semantics.slices.json":
+                    continue
+                from depscan.lib.bom import _REACHABILITY_TOOLS
 
-                    tool = next((t for t in _REACHABILITY_TOOLS if t.name == tool_name), None)
+                tool = next((t for t in _REACHABILITY_TOOLS if t.name == tool_name), None)
                 if tool is not None and os.path.isfile(path):
                     report = _load_tool_report(
                         tool.name,
@@ -427,6 +433,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                         fail_on_error=False,
                     )
                     if report is not None:
+                        tool_report_read = True
                         bom_data = (_read_json(own_boms[0]) if own_boms else None) or {}
                         components = bom_data.get("components", []) or []
                         extra = []
@@ -450,7 +457,6 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                             kwargs["extra_components"] = extra
                         reads.append((relative, adapter.extract(report, **kwargs)))
                 continue
-            name = os.path.basename(relative)
             if "reachables.slices" in name:
                 reachables.append(path)
             elif "usages.slices" in name:
