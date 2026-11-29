@@ -1,0 +1,27 @@
+documentation/docs/results/evidence.mdx
+  s_7318da1b9edd46::t_333fba18e006c2 12
+packages/analysis-lib/src/analysis_lib/evidence/store.py
+  s_7318da1b9edd46::t_2b337feeec9bcf 89,156,165,171,181,194,196-204
+  s_7318da1b9edd46::t_60d4d7e0a022e2 407,412-415,466,613,618-624,657-658
+  s_7318da1b9edd46::t_8162fb6d59a306 470,472-477
+documentation/docs/results/scan-directory.mdx
+  s_7318da1b9edd46::t_333fba18e006c2 68
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_333fba18e006c2 154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46f8db7fd928869996b04d5d2acc366aef02f0b3",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
