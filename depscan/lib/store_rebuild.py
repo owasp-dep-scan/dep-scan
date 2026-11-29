@@ -25,6 +25,22 @@ class StoreError(Exception):
     """A store command cannot run against this directory."""
 
 
+def _read_json(path: str):
+    """A file parsed as JSON, or None when it cannot be read or parsed.
+
+    A raw report that is not UTF-8 text, or JSON the parser cannot read,
+    costs its records and no others, the way the scan itself treats a
+    damaged report: the artifact stays listed, its records are counted in
+    nothing, and the rebuild goes on.
+    """
+    if not os.path.isfile(path):
+        return None
+    try:
+        return json_load(path)
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        return None
+
+
 def _manifest_source_root(scan_dir: str, manifest: Dict[str, Any]) -> Optional[str]:
     """The scanned source directory the manifest records, resolved on this
     machine; None when the scan read a BOM, a BOM directory or a purl."""
@@ -144,7 +160,7 @@ def _stored_atom_version(
     from analysis_lib.evidence.adapters import bom_tool_version
 
     for path in bom_paths or []:
-        document = json_load(path) if os.path.isfile(path) else None
+        document = _read_json(path)
         if isinstance(document, dict):
             version = bom_tool_version(document, "atom")
             if version:
@@ -176,7 +192,7 @@ def _evinse_index_for(
 
     for entry in _bom_entries_of(files, group):
         path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
-        document = json_load(path) if os.path.isfile(path) else None
+        document = _read_json(path)
         if not isinstance(document, dict):
             continue
         return build_evinse_index(
@@ -293,7 +309,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         relative = str(entry.get("path"))
         producer = str(entry.get("producer") or "")
         path = os.path.join(scan_dir, *relative.split("/"))
-        document = json_load(path) if os.path.isfile(path) else None
+        document = _read_json(path)
         if document is None:
             continue
         if producer == "blint":
@@ -334,19 +350,17 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
             continue
         relative = str(entry.get("path"))
         path = os.path.join(scan_dir, *relative.split("/"))
-        document = json_load(path) if os.path.isfile(path) else None
+        document = _read_json(path)
         if document is None or not isinstance(document, dict):
             continue
         group = _group_of(entry)
         introspection_path = f"{path}.introspection.json"
-        introspection = json_load(introspection_path) if os.path.isfile(introspection_path) else None
+        introspection = _read_json(introspection_path)
         project_root = None
         scan_root = None
         if group[0] is not None and source_root:
             scan_root = source_root
             project_root = _project_root_of(scan_dir, group, source_root)
-            if project_root == source_root:
-                project_root = None
         reads.append(
             (
                 relative,
@@ -358,7 +372,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                     if introspection is not None
                     else "",
                     source_root=project_root or source_root,
-                    scan_root=scan_root if project_root else None,
+                    scan_root=scan_root,
                 ),
             )
         )
@@ -376,9 +390,9 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         project_type, token = group
         if not project_type:
             continue
-        group_scan_root = None
-        if source_root and token != "root":
-            group_scan_root = source_root
+        # The scan ran every project of a per-project type with the tree
+        # root as the scan root, the project at the scan root included.
+        group_scan_root = source_root
         group_source_root = _project_root_of(scan_dir, group, source_root)
         tool_name = _select_tool_for(project_type)
         evinse_index = _evinse_index_for(
@@ -413,7 +427,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                         fail_on_error=False,
                     )
                     if report is not None:
-                        bom_data = (json_load(own_boms[0]) if own_boms else None) or {}
+                        bom_data = (_read_json(own_boms[0]) if own_boms else None) or {}
                         components = bom_data.get("components", []) or []
                         extra = []
                         meta_comp = (bom_data.get("metadata") or {}).get("component")
