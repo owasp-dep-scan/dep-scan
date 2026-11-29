@@ -2107,3 +2107,102 @@ def _blint_review_records():
     )
     assert result.status == "completed", result.reason
     return result.records
+
+
+def test_layout_place_reads_the_project_from_the_scan_directory_down(tmp_path):
+    """The layout names the project in the segments after the scan
+    directory; an absolute path above it that happens to contain a layout
+    name, and the producer segment of ``analysis/``, never read as one."""
+    from depscan.lib.scan_directory import layout_place
+
+    scan = tmp_path / "analysis" / "boms" / "out"
+    assert layout_place("slices/js/app/usages.slices.json") == ("slices", "js", "app")
+    assert layout_place("boms/go/root/sbom-go.cdx.json") == ("boms", "go", "root")
+    assert layout_place("analysis/atom/js/app/js-app.atom") == ("analysis", "js", "app")
+    assert layout_place("analysis/atom/js-app.atom") is None
+    assert layout_place(str(scan / "slices" / "js" / "app" / "usages.slices.json"), str(scan)) == (
+        "slices",
+        "js",
+        "app",
+    )
+    assert layout_place(str(scan / "sbom-js.cdx.json"), str(scan)) is None
+    assert layout_place(str(scan / "slices" / "js" / "app" / "x.json")) is None
+    assert layout_place(str(tmp_path / "elsewhere" / "slices" / "js" / "a" / "x"), str(scan)) is None
+
+
+def test_a_reports_directory_of_the_users_own_keeps_its_folders(tmp_path):
+    """A reports directory that no earlier scan wrote (``-o .`` in a
+    repository with its own ``analysis/``, ``boms/`` or ``slices/`` folder
+    and ``openapi.json``) loses none of them."""
+    from depscan.lib.bom import clear_tool_outputs
+    from xbom_lib.cdxgen import remove_stale_slices
+
+    for name in ("analysis", "boms", "slices"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "notes.md").write_text("mine")
+    (tmp_path / "openapi.json").write_text("{}")
+    (tmp_path / "usages.slices.json").write_text("[]")
+    (tmp_path / "python-usages.slices.json").write_text("[]")
+    clear_tool_outputs(str(tmp_path))
+    remove_stale_slices("python", str(tmp_path), layout=False)
+    for name in ("analysis", "boms", "slices"):
+        assert (tmp_path / name / "notes.md").read_text() == "mine"
+    assert (tmp_path / "openapi.json").exists()
+    assert (tmp_path / "usages.slices.json").exists()
+    # The prefixed name an earlier layout wrote at the top is the scan's own.
+    assert not (tmp_path / "python-usages.slices.json").exists()
+
+
+def test_a_lifecycle_type_reads_only_its_own_documents(scan_stubs, monkeypatch, tmp_path):
+    """Lifecycle mode points the type's BOM directory at the reports
+    directory, which holds every other type's documents too (the per-project
+    BOMs under boms/ included). The type reads only the documents its own
+    generator wrote, so another project's evidence is never read a second
+    time without the project root that spells its paths."""
+    from analysis_lib.evidence import store as evidence_store
+
+    reports = tmp_path / "reports"
+    own = reports / "sbom-prebuild-universal.cdx.json"
+    other = reports / "boms" / "js" / "app" / "sbom-js-app.cdx.json"
+    other.parent.mkdir(parents=True)
+
+    def bom(name):
+        return {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "components": [
+                {
+                    "name": name,
+                    "version": "1.0.0",
+                    "purl": f"pkg:npm/{name}@1.0.0",
+                    "bom-ref": f"pkg:npm/{name}@1.0.0",
+                    "type": "library",
+                    "evidence": {"occurrences": [{"location": "index.js#3"}]},
+                }
+            ],
+        }
+
+    own.write_text(json.dumps(bom("own")))
+    other.write_text(json.dumps(bom("other")))
+    monkeypatch.setattr(
+        pipeline,
+        "_generate_boms",
+        lambda ctx, scan: SimpleNamespace(
+            success=True, bom_files=[str(own)], primary=None, not_assessed=[]
+        ),
+    )
+    src = tmp_path / "app"
+    src.mkdir()
+    api.scan(
+        api.scan_options(
+            src_dir_image=str(src),
+            reports_dir=str(reports),
+            no_banner=True,
+            vuln_analyzer="LifecycleAnalyzer",
+        ),
+        render=False,
+    )
+    records = evidence_store.read(str(reports / evidence_store.EVIDENCE_DB_FILE))
+    purls = {purl for record in records for purl in record.subject.purls}
+    assert "pkg:npm/own@1.0.0" in purls
+    assert "pkg:npm/other@1.0.0" not in purls

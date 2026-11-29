@@ -1493,6 +1493,9 @@ def test_a_source_scan_without_a_review_request_ignores_stale_blint_reports(
     for name in ("findings.json", "reviews.json"):
         shutil.copy2(BLINT_DATA / name, stale / name)
     shutil.copy2(BLINT_DATA / "sbom-blint.json", reports / "sbom-postbuild-binary.cdx.json")
+    # The earlier scan left its manifest too, which marks the directory as a
+    # scan directory whose layout folders are the scan's to clear.
+    (reports / "depscan.manifest.json").write_text("{}", encoding="utf-8")
 
     def fake_create_bom(bom_file, src_dir, options=None):
         document = {

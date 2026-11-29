@@ -444,26 +444,37 @@ def set_slices_args(project_type_list, args, dir, join=os.path.join):
             args.append(path)
 
 
-def remove_stale_slices(project_type, dir, logger: Optional[Logger] = None):
+def remove_stale_slices(
+    project_type, dir, logger: Optional[Logger] = None, *, layout: bool = True
+):
     """Delete the slices files and OpenAPI documents a previous run left in
     this run's slices directory.
 
     cdxgen does not regenerate a slices file that already exists: atom
     reuses it, and in secure mode cdxgen writes this run's slices to a
     temporary directory instead when the existing file is inside the scanned
-    tree. Either way the scan would read the previous run's slices. The
-    prefixed names the earlier layout wrote at the top of a reports
-    directory are removed by the caller, which walks that directory. Returns
-    the removed paths.
+    tree. Either way the scan would read the previous run's slices.
+
+    ``layout`` True names a project's own ``slices/<type>/<token>/``
+    directory, whose kind-named files (``usages.slices.json``) and
+    ``openapi.json`` belong to the scan. ``layout`` False names the top of a
+    reports directory, which may be a directory the user owns: only the
+    prefixed names an earlier layout wrote there
+    (``<type>-usages.slices.json``, ``<type>-openapi.json``) are removed,
+    never an ``openapi.json`` or other unprefixed file. Returns the removed
+    paths.
     """
     removed = []
-    candidates = [path for _option, path in slices_file_paths(project_type, dir)]
+    candidates = []
+    if layout:
+        candidates += [path for _option, path in slices_file_paths(project_type, dir)]
+        candidates.append(os.path.join(dir, "openapi.json"))
     # The prefixed names the earlier layouts wrote at the top of a reports
     # directory go too, so a reused directory never reads an old run's file.
     candidates += [
         os.path.join(dir, f"{project_type}-{kind}.slices.json") for kind in SLICE_KINDS
     ]
-    candidates += [os.path.join(dir, "openapi.json"), os.path.join(dir, f"{project_type}-openapi.json")]
+    candidates.append(os.path.join(dir, f"{project_type}-openapi.json"))
     for candidate in candidates:
         if os.path.isfile(candidate):
             os.remove(candidate)
@@ -752,9 +763,17 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         container_command = get_env_options_value(self.options, "DOCKER_CMD", "docker")
         image_name = get_image_for_type(self.options, project_type_list)
         # The mount root: the scan directory whose layout the container sees.
-        reports_dir = self.options.get("reports_dir") or os.path.dirname(
-            os.path.abspath(self.bom_file)
-        )
+        # A BOM written outside it (a caller with no scan directory) mounts
+        # its own directory instead, so the -o path always lies under the
+        # mount.
+        bom_dir = os.path.realpath(os.path.dirname(os.path.abspath(self.bom_file)))
+        reports_dir = os.path.realpath(self.options.get("reports_dir") or bom_dir)
+        try:
+            bom_inside = not os.path.relpath(bom_dir, reports_dir).startswith("..")
+        except ValueError:
+            bom_inside = False
+        if not bom_inside:
+            reports_dir = bom_dir
 
         def image_path(host_path: str) -> str:
             """A host path under the scan directory as the container names
@@ -762,7 +781,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             keeps its base name (the run cannot place it, and the BOM or
             slices of a caller outside the layout are that caller's own)."""
             try:
-                relative = os.path.relpath(os.path.abspath(host_path), os.path.abspath(reports_dir))
+                relative = os.path.relpath(os.path.realpath(host_path), reports_dir)
             except ValueError:
                 return posixpath.join(image_output_dir, os.path.basename(host_path))
             if relative.startswith(".."):
@@ -776,8 +795,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             "--workdir",
             app_input_dir,
         ]
-        output_file = os.path.basename(self.bom_file)
-        output_dir = os.path.realpath(os.path.dirname(self.bom_file))
+        output_dir = reports_dir
         # Setup environment variables
         # A remote repository or a server-initiated scan runs cdxgen in
         # secure mode, whatever CDXGEN_SECURE_MODE says in this environment.

@@ -1396,7 +1396,7 @@ def _generate_boms(ctx, scan):
         )
         if path
     }:
-        remove_stale_slices(scan.project_type, bom_dir, logger=LOG)
+        remove_stale_slices(scan.project_type, bom_dir, logger=LOG, layout=False)
         # Tool slices carry the tool's name rather than a project type, so a
         # scan of another type would otherwise read an old one.
         for tool_slice in reachability_slice_files().values():
@@ -1531,13 +1531,14 @@ def _record_projects(ctx, scan) -> None:
         LOG.warning("Could not record the %s projects: %s", scan.project_type, e)
 
 
-def _project_root_for(scan, path: str) -> Optional[str]:
+def _project_root_for(scan, path: str, scan_dir: Optional[str] = None) -> Optional[str]:
     """The project directory a per-project document belongs to, or None.
 
     A per-project run of the current layout writes each root's files in its
-    own directories (``boms/<type>/<token>/``, ``slices/<type>/<token>/``),
-    so the token on the path names the project. A document left by a scan
-    of the earlier layout is named after the root
+    own directories (``boms/<type>/<token>/``, ``slices/<type>/<token>/``,
+    ``analysis/<producer>/<type>/<token>/``), so the token on the path names
+    the project; an absolute path is read relative to ``scan_dir``. A
+    document left by a scan of the earlier layout is named after the root
     (``sbom-<type>-<name>.cdx.json``, ``<type>-<name>-usages.slices.json``);
     the names are unique within the type, and the longest one that prefixes
     the file name wins, so a root named ``lib`` never claims the files of
@@ -1551,21 +1552,15 @@ def _project_root_for(scan, path: str) -> Optional[str]:
     for root_result in root_results:
         if any(os.path.realpath(document) == real for document in root_result.bom_files):
             return root_result.root
-    # The layout names the project on the path, wherever the path starts:
-    # the grouping calls carry absolute paths, the record sources relative
-    # ones, and both spell <layout>/<type>/<token>/ after the scan
-    # directory (or the drive root).
-    parts = str(path).replace(os.sep, "/").split("/")
-    for index, part in enumerate(parts):
-        if part in ("boms", "slices", "analysis") and len(parts) > index + 3:
-            layout_type = parts[index + 1]
-            token = parts[index + 2]
-            for root_result in root_results:
-                if root_result.safe_name == token and (
-                    root_result.project_type or scan.project_type
-                ) == layout_type:
-                    return root_result.root
-            break
+    place = scan_directory.layout_place(str(path), scan_dir)
+    if place is not None:
+        _, layout_type, token = place
+        for root_result in root_results:
+            if root_result.safe_name == token and (
+                root_result.project_type or scan.project_type
+            ) == layout_type:
+                return root_result.root
+        return None
     name = os.path.basename(path)
     for root_result in sorted(root_results, key=lambda r: len(r.safe_name), reverse=True):
         stem = f"{root_result.project_type or scan.project_type}-{root_result.safe_name}"
@@ -1791,7 +1786,19 @@ def _produce_boms(ctx, scan):
     # A BOM directory supersedes whatever a single run produced: it is the
     # aggregate view, and in lifecycle mode it is where the per-stage
     # documents were written.
-    if scan.bom_dir:
+    if scan.bom_dir and scan.lifecycle_mode and not ctx.bom_dir_mode:
+        # Lifecycle mode repurposed the reports directory as the BOM
+        # directory. Every other type's documents share it (the per-project
+        # BOMs under boms/ included), and reading them here would assess
+        # those packages a second time under this type and read their
+        # evidence without the project roots that spell its paths. The
+        # type's own per-stage documents are the ones its generator wrote.
+        scan.bom_files = sorted(
+            {os.path.realpath(path) for path in scan.generated_bom_files if os.path.isfile(path)}
+        )
+        if args.bom and os.path.realpath(args.bom) not in map(os.path.realpath, scan.bom_files):
+            scan.bom_files.insert(0, args.bom)
+    elif scan.bom_dir:
         scan.bom_files = get_all_bom_files(scan.bom_dir)
         # Lifecycle mode points bom_dir at the reports directory, which need
         # not hold the BOM the user passed with --bom.
@@ -2227,15 +2234,28 @@ def _audit_report_suffixes(bom_files: List[str]) -> Dict[str, str]:
     return suffixes
 
 
-def _audit_report_file(ctx, scan, suffix: Optional[str], kind: str = "") -> str:
+def _audit_report_file(
+    ctx, scan, suffix: Optional[str], kind: str = "", bom_path: Optional[str] = None
+) -> str:
     """The report file of one run: ``cdx-audit-<type>.json`` for a type
-    with one BOM, and the BOM's suffix added when the type has several."""
+    with one BOM, and the BOM's suffix added when the type has several.
+
+    The report sits in ``analysis/cdx-audit/<type>/<token>/``, where the
+    token is the project of the BOM it audits when that BOM sits at a
+    project's place in the layout, and ``root`` otherwise."""
     from depscan.lib.bom import analysis_producer_dir
 
     name = f"{AUDIT_OUTPUT_PREFIX}{kind}{scan.project_type}"
     if suffix:
         name += f"-{suffix}"
-    directory = analysis_producer_dir(str(ctx.reports_dir), "cdx-audit", scan.project_type)
+    token = None
+    if bom_path:
+        place = scan_directory.layout_place(str(bom_path), str(ctx.reports_dir))
+        if place is not None and place[0] == scan_directory.BOMS_DIR:
+            token = place[2]
+    directory = analysis_producer_dir(
+        str(ctx.reports_dir), "cdx-audit", scan.project_type, token
+    )
     return os.path.join(directory, f"{name}.json")
 
 
@@ -2411,7 +2431,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
         bom for bom in boms if predictive and bom.purl_types & set(PREDICTIVE_PURL_TYPES)
     ]
     for bom in boms:
-        report_file = _audit_report_file(ctx, scan, suffixes.get(bom.path))
+        report_file = _audit_report_file(ctx, scan, suffixes.get(bom.path), bom_path=bom.path)
         run_args = cdx_audit.build_audit_args(
             bom.path,
             report_file,
@@ -2429,7 +2449,9 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 name="direct",
                 version=version,
                 ctx=ctx,
-                project_root=_project_root_for(scan, bom.path),
+                project_root=_project_root_for(
+                    scan, bom.path, scan.bom_dir or ctx.reports_dir
+                ),
             )
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
@@ -2609,7 +2631,7 @@ def _attribute_atom_result(ctx, scan, result):
             continue
         if not isinstance(document, dict):
             continue
-        project_root = _project_root_for(scan, bom_file)
+        project_root = _project_root_for(scan, bom_file, scan.bom_dir or ctx.reports_dir)
         index = build_evinse_index(
             document,
             source_root=project_root or ctx.source_root,
@@ -2633,7 +2655,9 @@ def _attribute_atom_result(ctx, scan, result):
         records = [*cdxgen.records, *result.records]
         attributed, unmatched = attribute_atom_usages_evinse(
             records,
-            lambda record: indexes.get(_project_root_for(scan, record.source) or ""),
+            lambda record: indexes.get(
+                _project_root_for(scan, record.source, scan.bom_dir or ctx.reports_dir) or ""
+            ),
             aliases,
         )
         if unmatched:
@@ -2730,7 +2754,7 @@ def _atom_adapter_result(ctx, scan, options):
     roles: Dict[str, str] = {}
     for path in options.slices_files or []:
         name = os.path.basename(path)
-        owner = _slices_owner_type(path)
+        owner = _slices_owner_type(path, scan.bom_dir or ctx.reports_dir)
         if selects_tool(owner):
             continue
         if name.startswith(tool_prefixes + stems):
@@ -2767,7 +2791,9 @@ def _atom_adapter_result(ctx, scan, options):
         ]
         groups_by_root: Dict[str, List[str]] = {}
         for path in fresh:
-            groups_by_root.setdefault(_project_root_for(scan, path) or "", []).append(path)
+            groups_by_root.setdefault(
+                _project_root_for(scan, path, scan.bom_dir or ctx.reports_dir) or "", []
+            ).append(path)
         for project_root, group_paths in sorted(groups_by_root.items()):
 
             def of_role(role, paths=group_paths):
@@ -3003,7 +3029,7 @@ def _cdxgen_adapter_result(ctx, scan):
         )
         # A per-project BOM spells its paths from its project directory;
         # the records spell them from the scanned tree.
-        project_root = _project_root_for(scan, bom_file)
+        project_root = _project_root_for(scan, bom_file, scan.bom_dir or ctx.reports_dir)
         read = cdxgen_adapter.extract(
             document,
             source=source,
@@ -3311,7 +3337,7 @@ def _write_evidence_store(ctx, evidence_file: str, adapter_results: Dict) -> Non
             continue
         ctx.evidence_record_objects.add(id(record))
         ctx.evidence_records.append(record)
-    written = evidence_store.build(evidence_file, ctx.evidence_records)
+    written = evidence_store.build(evidence_file, ctx.evidence_records, places=False)
     LOG.debug(
         "The evidence store %s holds %d records (%d from this project type).",
         evidence_file,

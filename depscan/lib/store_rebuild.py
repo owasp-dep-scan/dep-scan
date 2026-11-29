@@ -93,10 +93,10 @@ def _component_rows(scan_dir: str, files: List[Dict[str, Any]]) -> List[Dict[str
 def _token_of(path: str) -> Tuple[Optional[str], Optional[str]]:
     """The ``(type, token)`` a file's place in the layout names, for
     grouping the files of one project together."""
-    parts = str(path).replace(os.sep, "/").split("/")
-    if len(parts) > 3 and parts[0] in ("boms", "slices", "analysis"):
-        return parts[1], parts[2]
-    return None, None
+    place = scan_directory.layout_place(str(path))
+    if place is None:
+        return None, None
+    return place[1], place[2]
 
 
 def _group_of(entry: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:

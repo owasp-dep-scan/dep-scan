@@ -25,7 +25,7 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from custom_json_diff.lib.utils import json_load
 
@@ -683,6 +683,32 @@ def recorded_path(path: str, scan_dir: str) -> str:
     except ValueError:
         return absolute.replace(os.sep, "/")
     return relative.replace(os.sep, "/")
+
+
+def layout_place(path: str, scan_dir: Optional[str] = None) -> Optional[Tuple[str, str, str]]:
+    """The ``(layout directory, project type, token)`` a file's place in the
+    layout names, or None for a file outside the three layout directories.
+
+    ``boms/<type>/<token>/`` and ``slices/<type>/<token>/`` name the project
+    in their second and third segments, ``analysis/<producer>/<type>/<token>/``
+    in its third and fourth. A relative path is read as relative to the scan
+    directory; an absolute one is made relative to ``scan_dir`` first, so a
+    directory above the scan directory that happens to be called ``boms`` or
+    ``analysis`` never reads as the layout.
+    """
+    text = str(path)
+    if os.path.isabs(text):
+        if not scan_dir:
+            return None
+        text = recorded_path(text, scan_dir)
+        if os.path.isabs(text) or text.startswith("../") or text == "..":
+            return None
+    parts = [part for part in text.replace("\\", "/").split("/") if part]
+    if len(parts) >= 4 and parts[0] in (BOMS_DIR, SLICES_DIR):
+        return parts[0], parts[1], parts[2]
+    if len(parts) >= 5 and parts[0] == ANALYSIS_DIR:
+        return parts[0], parts[2], parts[3]
+    return None
 
 
 def source_root_entry(options: Dict[str, Any], scan_dir: str) -> Optional[str]:

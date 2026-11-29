@@ -152,6 +152,10 @@ def test_container_run_mounts_the_scan_directory_once(monkeypatch, tmp_path):
     )
     _, args = gen._container_run_cmd()
     assert "--no-recurse" in args
+    # The scan directory itself is the mount, not the BOM's own directory:
+    # every path below is relative to it.
+    mounts = [args[i + 1] for i, a in enumerate(args) if a == "-v" and ":/reports:" in args[i + 1]]
+    assert mounts == [f"{os.path.realpath(reports)}:/reports:rw"]
     assert _value_after(args, "-o") == "/reports/boms/js/a/sbom-js-a.cdx.json"
     assert _value_after(args, "--usages-slices-file") == "/reports/slices/js/a/usages.slices.json"
     assert "ATOM_TOOLS_OPENAPI_FILENAME=openapi.json" in args

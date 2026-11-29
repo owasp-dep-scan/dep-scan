@@ -1,6 +1,7 @@
 import glob
 import inspect
 import os
+import posixpath
 import re
 import shutil
 import sys
@@ -980,7 +981,7 @@ def create_boms_per_root(
         run_slices_dir = root_options.get("slices_dir")
         if run_slices_dir:
             remove_stale_slices(project_type, str(run_slices_dir), logger=LOG)
-        remove_stale_slices(project_type, bom_dir, logger=LOG)
+        remove_stale_slices(project_type, bom_dir, logger=LOG, layout=False)
         with console_status(
             f"Generating BOM for the project '{label}' with cdxgen.", spinner=SPINNER
         ):
@@ -1174,20 +1175,21 @@ def _load_tool_report(
     return data
 
 
-def _slices_owner_type(path: str) -> Optional[str]:
+def _slices_owner_type(path: str, scan_dir: Optional[str] = None) -> Optional[str]:
     """The project type a slices file's place in the layout names.
 
     The current layout keeps one project's slices files in
-    ``slices/<type>/<token>/``, so the second path segment is the owner;
-    the prefixed names of the earlier layout (``go-usages.slices.json``)
-    name it in the stem, as far as one of the tools' type tokens matches.
+    ``slices/<type>/<token>/`` (an absolute path is read relative to
+    ``scan_dir``); the prefixed names of the earlier layout
+    (``go-usages.slices.json``) name it in the stem, as far as one of the
+    tools' type tokens matches.
     """
-    from depscan.lib.scan_directory import SLICES_DIR
     from depscan.lib.config import UNIVERSAL_SCAN_TYPE
+    from depscan.lib.scan_directory import SLICES_DIR, layout_place
 
-    parts = str(path).replace(os.sep, "/").split("/")
-    if len(parts) > 3 and parts[0] == SLICES_DIR:
-        return parts[1]
+    place = layout_place(str(path), scan_dir)
+    if place is not None and place[0] == SLICES_DIR:
+        return place[1]
     name = os.path.basename(str(path))
     for tool in _REACHABILITY_TOOLS:
         for prefix in (tool.default_prefix, *tool.project_types):
@@ -1687,10 +1689,13 @@ def clear_tool_outputs(directory: str) -> None:
     later scan must not read any of it as its own: the projects of a tree
     change between scans, and an earlier store is never merged into this
     scan's records. The three directories are removed whole, which also
-    takes the files of projects the tree no longer holds. The legacy names
-    of the earlier layouts at the top of the directory are removed file by
-    file. A BOM directory the user supplies is an input and is never
-    cleared.
+    takes the files of projects the tree no longer holds, but only when the
+    directory is an earlier scan's: it holds the manifest, the projects file
+    or the evidence store a scan writes. A reports directory the user
+    pointed at a folder of their own (``-o .`` in a repository that keeps an
+    ``analysis/`` folder) never loses it. The legacy names of the earlier
+    layouts at the top of the directory are removed file by file. A BOM
+    directory the user supplies is an input and is never cleared.
     """
     import shutil
 
@@ -1699,15 +1704,20 @@ def clear_tool_outputs(directory: str) -> None:
         BOMS_DIR,
         EVIDENCE_DB_FILE,
         EVIDENCE_FILE,
+        MANIFEST_FILE,
         PROJECTS_FILE,
         SLICES_DIR,
     )
 
     if not directory or not os.path.isdir(directory):
         return
-    for name in (BOMS_DIR, SLICES_DIR, ANALYSIS_DIR):
+    earlier_scan = any(
+        os.path.isfile(os.path.join(directory, name))
+        for name in (MANIFEST_FILE, PROJECTS_FILE, EVIDENCE_DB_FILE, EVIDENCE_FILE)
+    )
+    for name in (BOMS_DIR, SLICES_DIR, ANALYSIS_DIR) if earlier_scan else ():
         layout_dir = os.path.join(directory, name)
-        if os.path.isdir(layout_dir):
+        if os.path.isdir(layout_dir) and not os.path.islink(layout_dir):
             shutil.rmtree(layout_dir, ignore_errors=True)
     for tool in _REACHABILITY_TOOLS:
         _remove_tool_outputs(directory, tool)
@@ -2150,14 +2160,74 @@ def analysis_report_dir(bom_dir: str, producer: str) -> str:
     return directory
 
 
-def _find_named_report(bom_dir, tool, tool_types, fail_on_error):
+def _safe_token(token: Optional[str]) -> Optional[str]:
+    """A project token usable as one directory name, ``root`` when none is
+    given, or None when the token cannot be one.
+
+    The token of a scan directory read back comes from
+    ``depscan-projects.json``, which is input: a token that would climb out
+    of its directory or name a nested path is never joined to a path."""
+    value = str(token or "root")
+    if value in (".", "..") or "/" in value or "\\" in value or "\0" in value:
+        return None
+    return value
+
+
+def _layout_types(tool, tool_types) -> List[str]:
+    """The ``<type>`` directory names one tool's reports may sit under: the
+    scan's own types first, then the tool's, then the universal scan's."""
+    from depscan.lib.config import UNIVERSAL_SCAN_TYPE
+
+    types: List[str] = []
+    for value in [*(tool_types or []), *tool.project_types, UNIVERSAL_SCAN_TYPE]:
+        if value and value not in types:
+            types.append(str(value))
+    return types
+
+
+def _layout_report_names(tool, tool_types, token: Optional[str]) -> List[str]:
+    """The places the current layout keeps one project's report of ``tool``:
+    the report cdxgen persisted at ``slices/<type>/<token>/semantics.slices.json``,
+    then the raw report a direct run wrote under
+    ``analysis/<tool>/<type>/<token>/``."""
+    token = _safe_token(token)
+    if token is None:
+        return []
+    types = _layout_types(tool, tool_types)
+    names = [f"slices/{t}/{token}/semantics.slices.json" for t in types]
+    if tool.fallback_source:
+        base = posixpath.basename(tool.fallback_source)
+        names.extend(f"{ANALYSIS_DIR_STR}/{tool.name}/{t}/{token}/{base}" for t in types)
+    return names
+
+
+def _find_named_report(
+    bom_dir,
+    tool,
+    tool_types,
+    fail_on_error,
+    token: Optional[str] = None,
+    *,
+    layout: bool = True,
+    legacy: bool = True,
+):
     """The first of ``tool``'s known report names that holds a readable raw
-    report, as (parsed report, directory-relative name)."""
+    report, as (parsed report, directory-relative name).
+
+    The current layout's places come first (the project ``token`` names,
+    ``root`` by default), then the top-level names earlier layouts used;
+    ``layout`` and ``legacy`` turn either set off."""
     from custom_json_diff.lib.utils import json_load as _json_load
 
     is_report_ok = _is_report_ok(tool)
-    for relative in tool.report_names(tool_types):
+    relatives = [
+        *(_layout_report_names(tool, tool_types, token) if layout else []),
+        *(tool.report_names(tool_types) if legacy else []),
+    ]
+    for relative in relatives:
         path = os.path.join(bom_dir, *relative.split("/"))
+        if not os.path.isfile(path):
+            continue
         data = _load_tool_report(
             tool.name,
             path,
@@ -2171,56 +2241,68 @@ def _find_named_report(bom_dir, tool, tool_types, fail_on_error):
     return None, ""
 
 
-def _find_dosai_report(bom_dir, tool_types, fail_on_error):
+def _combined_dosai_report(bom_dir, directory: str, fail_on_error):
+    """The two raw artifacts of a direct dosai run in ``directory`` (relative
+    to the BOM directory) as the combined report the adapter reads, exactly
+    as the fallback run assembles its own; None when neither is there."""
+    from custom_json_diff.lib.utils import json_load as _json_load
+
+    dataflows_relative = f"{directory}/dotnet-dataflows.json"
+    methods_relative = f"{directory}/dotnet-methods.json"
+    dataflows_path = os.path.join(bom_dir, *dataflows_relative.split("/"))
+    methods_path = os.path.join(bom_dir, *methods_relative.split("/"))
+    if not (os.path.isfile(dataflows_path) or os.path.isfile(methods_path)):
+        return None, ""
+    methods = _load_dosai_artifact(
+        methods_path if os.path.isfile(methods_path) else None,
+        "methods",
+        _json_load,
+        fail_on_error,
+    )
+    dataflows = _load_dosai_artifact(
+        dataflows_path if os.path.isfile(dataflows_path) else None,
+        "dataflows",
+        _json_load,
+        fail_on_error,
+    )
+    if not methods and not dataflows:
+        return None, ""
+    meta = (dataflows or {}).get("Metadata") or (methods or {}).get("Metadata") or {"Tool": "Dosai"}
+    combined = {"Metadata": meta, "methods": methods or {}, "dataflows": dataflows or {}}
+    source = dataflows_relative if os.path.isfile(dataflows_path) else methods_relative
+    return combined, source
+
+
+def _find_dosai_report(
+    bom_dir,
+    tool_types,
+    fail_on_error,
+    token: Optional[str] = None,
+    *,
+    layout: bool = True,
+    legacy: bool = True,
+):
     """The dosai report a BOM directory holds, as (report, relative name).
 
-    The two raw artifacts of a direct run are assembled into the combined
-    report the adapter reads, exactly as the fallback run assembles its own;
-    a combined report under ``analysis/dosai/``, the one cdxgen persists, and
-    the cdxgen evinse name are handed over as they are.
+    The current layout is looked at first: the report cdxgen persisted at
+    ``slices/<type>/<token>/semantics.slices.json``, then the two raw
+    artifacts of a direct run under ``analysis/dosai/<type>/<token>/``,
+    assembled into the combined report. The earlier layout follows: the raw
+    artifacts or a combined report under ``analysis/dosai/``, the report
+    cdxgen persisted at the top and the cdxgen evinse name. ``layout`` and
+    ``legacy`` turn either set off.
     """
     from custom_json_diff.lib.utils import json_load as _json_load
 
     adapter = _import_dosai_adapter()
-    dataflows_relative = os.path.join(ANALYSIS_DIR_STR, "dosai", "dotnet-dataflows.json")
-    methods_relative = os.path.join(ANALYSIS_DIR_STR, "dosai", "dotnet-methods.json")
-    dataflows_path = os.path.join(bom_dir, *dataflows_relative.split("/"))
-    methods_path = os.path.join(bom_dir, *methods_relative.split("/"))
-    if os.path.isfile(dataflows_path) or os.path.isfile(methods_path):
-        methods = _load_dosai_artifact(
-            methods_path if os.path.isfile(methods_path) else None,
-            "methods",
-            _json_load,
-            fail_on_error,
-        )
-        dataflows = _load_dosai_artifact(
-            dataflows_path if os.path.isfile(dataflows_path) else None,
-            "dataflows",
-            _json_load,
-            fail_on_error,
-        )
-        if not methods and not dataflows:
-            return None, ""
-        meta = (
-            (dataflows or {}).get("Metadata")
-            or (methods or {}).get("Metadata")
-            or {"Tool": "Dosai"}
-        )
-        combined = {"Metadata": meta, "methods": methods or {}, "dataflows": dataflows or {}}
-        source = dataflows_relative if os.path.isfile(dataflows_path) else methods_relative
-        return combined, source
-    candidates = []
-    analysis_dir = os.path.join(bom_dir, ANALYSIS_DIR_STR, "dosai")
-    raw_names = {os.path.basename(dataflows_path), os.path.basename(methods_path)}
-    if os.path.isdir(analysis_dir):
-        for name in sorted(os.listdir(analysis_dir)):
-            if name.endswith(".json") and name not in raw_names:
-                candidates.append(os.path.join(ANALYSIS_DIR_STR, "dosai", name))
-    candidates.extend(name for name in _dosai_report_names(tool_types) if "/" not in name)
-    for relative in candidates:
-        relative = relative.replace(os.sep, "/")
+    safe = _safe_token(token)
+    types = _layout_types(DOSAI_TOOL, tool_types)
+
+    def load(relative):
         path = os.path.join(bom_dir, *relative.split("/"))
-        data = _load_tool_report(
+        if not os.path.isfile(path):
+            return None
+        return _load_tool_report(
             "dosai",
             path,
             adapter.is_dosai_report,
@@ -2228,6 +2310,34 @@ def _find_dosai_report(bom_dir, tool_types, fail_on_error):
             require_report=True,
             fail_on_error=fail_on_error,
         )
+
+    if layout and safe is not None:
+        for t in types:
+            relative = f"slices/{t}/{safe}/semantics.slices.json"
+            data = load(relative)
+            if data is not None:
+                return data, relative
+        for t in types:
+            combined, source = _combined_dosai_report(
+                bom_dir, f"{ANALYSIS_DIR_STR}/dosai/{t}/{safe}", fail_on_error
+            )
+            if combined is not None:
+                return combined, source
+    if not legacy:
+        return None, ""
+    combined, source = _combined_dosai_report(bom_dir, f"{ANALYSIS_DIR_STR}/dosai", fail_on_error)
+    if combined is not None:
+        return combined, source
+    candidates = []
+    analysis_dir = os.path.join(bom_dir, ANALYSIS_DIR_STR, "dosai")
+    raw_names = {"dotnet-dataflows.json", "dotnet-methods.json"}
+    if os.path.isdir(analysis_dir):
+        for name in sorted(os.listdir(analysis_dir)):
+            if name.endswith(".json") and name not in raw_names:
+                candidates.append(f"{ANALYSIS_DIR_STR}/dosai/{name}")
+    candidates.extend(name for name in _dosai_report_names(tool_types) if "/" not in name)
+    for relative in candidates:
+        data = load(relative)
         if data is not None:
             return data, relative
     return None, ""
@@ -2356,40 +2466,27 @@ def _discover_project_reports(
     per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]] = []
     for project in projects:
         stem = f"{project.project_type}-{project.safe_name}"
-        # The current layout keeps the project's slices files, the report
-        # cdxgen persisted among them included, in the project's slices
-        # directory; the earlier layout named the file after the project at
-        # the top of the directory, and those names are looked at next.
-        report = None
-        source = ""
-        project_slices = slices_output_dir(
-            bom_dir, str(project.project_type or ""), project.safe_name
-        )
-        report_path = os.path.join(project_slices, "semantics.slices.json")
-        if os.path.isfile(report_path):
-            from custom_json_diff.lib.utils import json_load as _project_json_load
+        # The current layout keeps the project's report in the project's
+        # own directories (``slices/<type>/<token>/``, or
+        # ``analysis/<tool>/<type>/<token>/`` for a direct run); the earlier
+        # layout named the file after the project at the top of the
+        # directory, and those names are looked at next. The read creates
+        # nothing in the directory.
+        project_types = [str(project.project_type or "")]
 
-            report = _load_tool_report(
-                tool.name,
-                report_path,
-                _is_report_ok(tool),
-                _project_json_load,
-                require_report=True,
-                fail_on_error=fail_on_error,
-            )
-            if report is not None:
-                from depscan.lib.scan_directory import recorded_path
-
-                source = recorded_path(report_path, bom_dir)
-        if report is None:
+        def find(types, **where):
             if tool.name == "dosai":
-                report, source = _find_dosai_report(bom_dir, [stem], fail_on_error)
-            else:
-                report, source = _find_named_report(bom_dir, tool, [stem], fail_on_error)
+                return _find_dosai_report(bom_dir, types, fail_on_error, **where)
+            return _find_named_report(bom_dir, tool, types, fail_on_error, **where)
+
+        report, source = find(project_types, token=project.safe_name, legacy=False)
+        if report is None:
+            report, source = find([stem], layout=False)
         if report is None:
             result = not_assessed(
-                f"no {tool.name} report was found for the project "
-                f"(looked for {stem}-semantics.slices.json)"
+                f"no {tool.name} report was found for the project (looked for "
+                f"slices/{project.project_type}/{project.safe_name}/semantics.slices.json "
+                f"and {stem}-semantics.slices.json)"
             )
         else:
             own = [path for path in project.bom_files if os.path.isfile(path)]
