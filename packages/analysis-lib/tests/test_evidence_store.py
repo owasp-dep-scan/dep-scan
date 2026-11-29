@@ -358,41 +358,15 @@ def test_an_index_write_survives_a_finding_without_components():
 # --- the shared adapter plumbing --------------------------------------------------
 
 
-def test_the_version_gate_refuses_an_unknown_major_and_names_the_version_seen():
-    gate = adapters.gate_report_version("6.1.0", supported_major=5, known_minor=1)
-    assert not gate.accepted
-    assert gate.reason is not None and "6.1.0" in gate.reason
-    assert gate.caveats == []
+def test_cdxgen_version_text_records_what_the_bom_names():
+    def bom(tools):
+        return {"metadata": {"tools": {"components": tools}}}
 
-
-def test_the_version_gate_accepts_a_newer_minor_with_a_schema_minor_caveat():
-    gate = adapters.gate_report_version("5.9.0", supported_major=5, known_minor=1)
-    assert gate.accepted
-    assert [caveat.kind for caveat in gate.caveats] == ["schema-minor"]
-    assert "5.9.0" in gate.caveats[0].detail
-
-
-def test_the_version_gate_accepts_the_known_version_without_caveats():
-    gate = adapters.gate_report_version("5.1.0", supported_major=5, known_minor=1)
-    assert gate.accepted
-    assert gate.reason is None
-    assert gate.caveats == []
-
-
-def test_the_version_gate_accepts_a_report_that_names_no_version():
-    for unnamed in (None, "", "  "):
-        gate = adapters.gate_report_version(unnamed, supported_major=5, known_minor=1)
-        assert gate.accepted, unnamed
-        assert [caveat.kind for caveat in gate.caveats] == ["schema-unknown"]
-
-
-def test_the_version_gate_refuses_a_version_without_a_numeric_major():
-    """A version is named but its major cannot be read, so nothing says the
-    report is one the adapter can read: it is refused, naming what was seen."""
-    for unreadable in ("not-a-version", "v6", "latest"):
-        gate = adapters.gate_report_version(unreadable, supported_major=5, known_minor=1)
-        assert not gate.accepted, unreadable
-        assert gate.reason and unreadable in gate.reason
+    assert adapters.cdxgen_version_text(bom([{"name": "cdxgen", "version": "99.1.0"}])) == "99.1.0"
+    assert adapters.cdxgen_version_text(bom([{"name": "cdxgen", "version": 13}])) == "13"
+    assert adapters.cdxgen_version_text(bom([{"name": "cdxgen"}])) == "unknown"
+    assert adapters.cdxgen_version_text(bom([{"name": "blint", "version": "4.1.0"}])) == "unknown"
+    assert adapters.cdxgen_version_text({}) == "unknown"
 
 
 def test_not_assessed_carries_a_reason_and_no_records():

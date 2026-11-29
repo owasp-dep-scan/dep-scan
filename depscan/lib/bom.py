@@ -22,6 +22,7 @@ from xbom_lib.cdxgen import (
     cdxgen_timeout_hint,
     check_cdxgen_version,
     find_cdxgen_cmd,
+    remove_stale_slices,
     resource_path as xbom_resource_path,
 )
 from depscan.cli_options import DEFAULT_SPEC_VERSION
@@ -83,6 +84,42 @@ class ScanFailureError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class ProjectRootResult:
+    """What one project root of a per-project scan produced.
+
+    A multi-root type runs cdxgen once per root; this carries that root's
+    outcome beside the merged :class:`BomResult`, so the scan can name the
+    roots that were not assessed and why, instead of folding every root's
+    fate into one type-wide line.
+
+    :param root: the project directory the scan ran cdxgen in.
+    :param safe_name: the root's token in file names (the BOM and slices
+        stems).
+    :param label: the root's path below the scan root with forward slashes
+        (``the scan root`` for the root itself), as reasons name it.
+    :param project_type: the type the root was scanned as; its files are
+        named ``<project_type>-<safe_name>``.
+    :param success: whether the root's BOM was written.
+    :param bom_files: the documents written for this root.
+    :param not_assessed: reasons this root's analysis did not run, prefixed
+        with the root so the reason names what it is about.
+    :param failure_reason: why no document was written.
+    :param package_count: components the root's BOM carried, when it was
+        written and readable; None when it was not written.
+    """
+
+    root: str
+    safe_name: str
+    label: str = ""
+    project_type: str = ""
+    success: bool = False
+    bom_files: List[str] = field(default_factory=list)
+    not_assessed: List[str] = field(default_factory=list)
+    failure_reason: Optional[str] = None
+    package_count: Optional[int] = None
+
+
+@dataclass(frozen=True)
 class BomResult:
     """What a BOM generation attempt actually produced.
 
@@ -102,7 +139,8 @@ class BomResult:
     :param bom_files: Every document written, verified to exist.
     :param primary: The single BOM representing the project, when the run
         produced one. ``None`` for lifecycle runs, which produce per-stage
-        documents rather than one project BOM.
+        documents rather than one project BOM, and for per-project runs,
+        which produce one document per project root and read them together.
     :param extractor_failures: cdxgen exit status 5 messages, one per
         extractor that failed while the BOM was still written. Kept so a
         later stage can record the affected parts as not assessed instead of
@@ -125,6 +163,8 @@ class BomResult:
     :param review_not_assessed: why a requested blint binary review did not
         assess, kept so the scan records a failed review stage instead of a
         console warning nobody reads back.
+    :param root_results: one entry per project root of a per-project run,
+        in scan order; empty for every other run shape.
     """
 
     success: bool
@@ -136,6 +176,7 @@ class BomResult:
     introspection_gate_missed: List[str] = field(default_factory=list)
     failure_reason: Optional[str] = None
     review_not_assessed: List[str] = field(default_factory=list)
+    root_results: List[ProjectRootResult] = field(default_factory=list)
 
 
 # cdxgen exit statuses that still deliver a usable BOM. 4 means the
@@ -700,10 +741,16 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
         # Each language tool whose project types select it runs (or reads the
         # report cdxgen persisted) and hands its raw report to its evidence
         # adapter. No converted reachables slice is written: the enrichment
-        # stage merges the adapter results into the evidence store.
+        # stage merges the adapter results into the evidence store. The
+        # adapters join a record's purls to packages through the BOM's
+        # evinse evidence (the occurrence entries with their purls), so the
+        # index of that evidence is built here, from this run's own BOM.
         adapter_results: Dict[str, AdapterResult] = {}
+        evinse_index = _evinse_index_for_bom(
+            bom_file, source_root=src_dir, scan_root=options.get("scan_root")
+        )
         for name, runner in _reachability_runners().items():
-            result = runner(bom_file, src_dir, options=options)
+            result = runner(bom_file, src_dir, options=options, evinse_index=evinse_index)
             if result is not None:
                 adapter_results[name] = result
         # The binary check on a source scan: blint reviews the binaries the
@@ -711,7 +758,7 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
         # reach the evidence store from its reports.
         review_not_assessed = (
             _run_blint_review(bom_file, src_dir, options)
-            if blint_reviews_requested(options)
+            if blint_reviews_requested(options) and not options.get("skip_blint_review")
             else []
         )
         return BomResult(
@@ -726,6 +773,362 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
             ),
             review_not_assessed=review_not_assessed,
         )
+
+
+def _root_label(root: str, src_dir: str) -> str:
+    """How a project root is named in reasons and console lines: its path
+    below the scan root, or ``the scan root`` for the root itself."""
+    rel = os.path.relpath(os.path.abspath(root), os.path.abspath(src_dir))
+    if rel == ".":
+        return "the scan root"
+    return rel.replace(os.sep, "/")
+
+
+def _merge_root_adapter_results(
+    per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]]
+) -> Dict[str, AdapterResult]:
+    """One adapter result per producer from the per-root results.
+
+    A root that completed contributes its records; a root that did not
+    contribute a record-skipped caveat naming the root and the reason, so
+    the loss is counted rather than silent. The merged status is completed
+    when at least one root completed for that producer, else the first
+    failure's reason.
+    """
+    from analysis_lib.evidence import EvidenceCaveat
+
+    merged: Dict[str, AdapterResult] = {}
+    producers = sorted({name for _root, results in per_root for name in results})
+    for name in producers:
+        records = []
+        caveats = []
+        completed = 0
+        refusals: List[Tuple[ProjectRootResult, AdapterResult]] = []
+        for root_result, results in per_root:
+            result = results.get(name)
+            if result is None:
+                continue
+            if result.status == "completed":
+                completed += 1
+                records.extend(result.records)
+                caveats.extend(c for c in result.caveats if c not in caveats)
+            else:
+                refusals.append((root_result, result))
+        if refusals and not completed:
+            merged[name] = not_assessed(
+                "; ".join(
+                    f"project {root_result.label}: {result.reason}"
+                    for root_result, result in refusals
+                )
+            )
+            continue
+        for root_result, result in refusals:
+            caveats.append(
+                EvidenceCaveat(
+                    kind="record-skipped",
+                    detail=(
+                        f"the {name} evidence of the project {root_result.label} was not "
+                        f"assessed and holds no records: {result.reason}"
+                    ),
+                )
+            )
+        merged[name] = AdapterResult(status="completed", records=records, caveats=caveats)
+    return merged
+
+
+def create_boms_per_root(
+    src_dir: str,
+    roots: List[Tuple[str, str]],
+    bom_dir: str,
+    options: Dict,
+) -> BomResult:
+    """Run cdxgen once per project root of one type and read the per-root
+    BOMs together.
+
+    Each root runs from its own directory with ``--no-recurse`` (one project
+    per run: a recursive run would walk the whole tree again and aggregate
+    the other projects into this root's BOM), its slices files and
+    introspection report named after the root, and its own
+    ``CDXGEN_TIMEOUT_MS`` budget. A root whose run failed is recorded with
+    the reason and the scan goes on to the next root, so one slow or broken
+    project no longer stops the whole type; under ``--fail-on-error`` a
+    failed root stops the scan the way a failed single BOM does.
+
+    The language tools run per root inside :func:`create_bom`, against that
+    root's BOM, and their adapter results are merged here: completed roots
+    contribute their records, failed roots contribute a counted skip.
+    """
+    project_type_list = options.get("project_type") or []
+    project_type = project_type_list[0] if project_type_list else "project"
+    per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]] = []
+    all_bom_files: List[str] = []
+    all_not_assessed: List[str] = []
+    all_gate_missed: List[str] = []
+    all_extractor_failures: List[str] = []
+    any_success = False
+    fail_on_error = bool(options.get("fail_on_error"))
+
+    def clear_stale_documents():
+        # A stale document of an earlier run must not survive into this one:
+        # the loaders read the reports directory's BOMs and slices files, and
+        # a file left over from a previous scan of the same directory (the
+        # type's single-project BOM and slices, or the files of a root this
+        # tree no longer holds) would be read back as this run's output. The
+        # type's names are cleared once, before the first root runs.
+        escaped = glob.escape(bom_dir)
+        patterns = [
+            f"sbom-{stage}{project_type}{tail}"
+            for stage in ("", "prebuild-", "build-", "postbuild-", "container-", "operations-")
+            for tail in (".cdx.json", "-*.cdx.json")
+        ]
+        patterns += [
+            f"{project_type}-*.slices.json",
+            f"{project_type}-openapi.json",
+            f"{project_type}-*-openapi.json",
+        ]
+        for pattern in patterns:
+            for stale in glob.glob(os.path.join(escaped, pattern)):
+                for document in (stale, f"{stale}.introspection.json"):
+                    try:
+                        os.remove(document)
+                    except FileNotFoundError:
+                        pass
+                    except OSError as e:
+                        LOG.debug("Could not remove the stale document %s: %s", document, e)
+        for stale_dir in glob.glob(
+            os.path.join(escaped, ANALYSIS_DIR_STR, "*", f"{project_type}-*")
+        ):
+            if os.path.isdir(stale_dir):
+                shutil.rmtree(stale_dir, ignore_errors=True)
+
+    def run_one_root(
+        pair: Tuple[str, str],
+    ) -> Tuple[Tuple[ProjectRootResult, Dict[str, AdapterResult]], BomResult]:
+        root, safe_name = pair
+        label = _root_label(root, src_dir)
+        try:
+            return _run_root(root, safe_name, label)
+        except ScanFailureError:
+            raise
+        except Exception as e:  # noqa: BLE001 - one project's crash is that project's failure
+            LOG.debug("The project %s failed", label, exc_info=True)
+            reason = f"the BOM step for the project '{label}' failed: {type(e).__name__}: {e}"
+            failed = ProjectRootResult(
+                root=root,
+                safe_name=safe_name,
+                label=label,
+                project_type=project_type,
+                success=False,
+                not_assessed=[f"project {label}: {reason}"],
+                failure_reason=reason,
+            )
+            return (failed, {}), BomResult(success=False, failure_reason=reason)
+
+    def _run_root(root: str, safe_name: str, label: str):
+        bom_file = os.path.join(bom_dir, f"sbom-{project_type}-{safe_name}.cdx.json")
+        slices_prefix = f"{project_type}-{safe_name}"
+        root_options = {
+            **options,
+            "project_type": project_type_list,
+            "bom_file": bom_file,
+            # One project per run, and names that cannot collide with
+            # another root's: the slices files and the analysis
+            # subdirectory. The run is the invocation matrix's shape, whose
+            # document is this project's own BOM: the calling scan's
+            # lifecycle stages are not repeated per root.
+            "no_recurse": True,
+            # The projects of a type share the reports directory and may run
+            # side by side; cdxgen names atom's database after the language
+            # alone, so each run writes it in a directory of its own.
+            "isolate_output": True,
+            # The records' paths are spelled from the scanned tree, not from
+            # the project directory the tools ran in.
+            "scan_root": os.path.abspath(src_dir),
+            "slices_prefix": slices_prefix,
+            "analysis_subdir": slices_prefix,
+            "lifecycle_analysis_mode": False,
+            "lifecycles": [],
+            # blint reviews the binaries of the whole tree once, after the
+            # projects ran, not once per project into one directory.
+            "skip_blint_review": True,
+        }
+        for key in (
+            "prebuild_bom_file",
+            "build_bom_file",
+            "postbuild_bom_file",
+            "container_bom_file",
+            "operations_bom_file",
+        ):
+            root_options.pop(key, None)
+        for stale in (bom_file, f"{bom_file}.introspection.json"):
+            try:
+                os.remove(stale)
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                LOG.debug("Could not remove the stale document %s: %s", stale, e)
+        remove_stale_slices(project_type, bom_dir, logger=LOG, prefix=slices_prefix)
+        with console_status(
+            f"Generating BOM for the project '{label}' with cdxgen.", spinner=SPINNER
+        ):
+            result = create_bom(bom_file, root, options=root_options)
+        not_assessed = [f"project {label}: {reason}" for reason in result.not_assessed]
+        package_count = None
+        # A run that reports success but wrote no document is not a success:
+        # nothing downstream could read it.
+        root_success = bool(result.success and result.bom_files)
+        failure_reason = (
+            None
+            if root_success
+            else (
+                result.failure_reason
+                or f"the BOM for the project '{label}' was not created"
+            )
+        )
+        if root_success:
+            package_count = len(get_pkg_list_json(result.bom_files[0]))
+            # A failed dependency resolve or a stopped atom run is this
+            # root's own coverage gap, named for this root.
+            for document in result.bom_files:
+                introspection = f"{document}.introspection.json"
+                if os.path.isfile(introspection):
+                    for gap in _introspection_coverage_gaps(introspection):
+                        not_assessed.append(f"project {label}: {gap}")
+        else:
+            not_assessed.append(f"project {label}: {failure_reason}")
+        root_result = ProjectRootResult(
+            root=root,
+            safe_name=safe_name,
+            label=label,
+            project_type=project_type,
+            success=root_success,
+            bom_files=list(result.bom_files),
+            not_assessed=not_assessed,
+            failure_reason=failure_reason,
+            package_count=package_count,
+        )
+        return (root_result, dict(result.adapter_results or {})), result
+
+    def project_workers() -> int:
+        """How many projects one type runs at once, from the environment.
+
+        The default is one, the sequential order every earlier scan ran in;
+        a larger value runs that many projects' cdxgen processes together.
+        The per-root names keep every run's outputs apart, so the runs
+        cannot write over each other.
+        """
+        raw = os.getenv("DEPSCAN_PROJECT_WORKERS", "")
+        try:
+            value = int(raw) if raw.strip() else 1
+        except ValueError:
+            LOG.warning("Ignoring DEPSCAN_PROJECT_WORKERS=%r; it is not a number.", raw)
+            return 1
+        return max(1, value)
+
+    workers = min(project_workers(), len(roots))
+    if workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        clear_stale_documents()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            outcomes = list(pool.map(run_one_root, roots))
+    else:
+        clear_stale_documents()
+        outcomes = [run_one_root(pair) for pair in roots]
+    for outcome, result in outcomes:
+        root_result, adapter_results = outcome
+        if root_result.success:
+            any_success = True
+            all_bom_files.extend(root_result.bom_files)
+        else:
+            if fail_on_error:
+                raise ScanFailureError(
+                    f"{root_result.failure_reason} --fail-on-error is set; aborting the scan."
+                )
+        per_root.append((root_result, adapter_results))
+        all_not_assessed.extend(root_result.not_assessed)
+        all_gate_missed.extend(getattr(result, "introspection_gate_missed", None) or [])
+        all_extractor_failures.extend(getattr(result, "extractor_failures", None) or [])
+    # The binary check reviews the whole tree once: the binaries a monorepo
+    # holds are not one project's.
+    review_not_assessed = (
+        _run_blint_review(os.path.join(bom_dir, "binaries"), src_dir, options)
+        if any_success and blint_reviews_requested(options)
+        else []
+    )
+    failure_reason = None
+    if not any_success:
+        failure_reason = (
+            f"no project of the type '{project_type}' produced a BOM: "
+            + "; ".join(
+                f"{root_result.label} ({root_result.failure_reason})"
+                for root_result, _results in per_root
+            )
+        )
+    return BomResult(
+        success=any_success,
+        bom_files=all_bom_files,
+        primary=None,
+        extractor_failures=all_extractor_failures,
+        not_assessed=all_not_assessed,
+        adapter_results=_merge_root_adapter_results(per_root),
+        introspection_gate_missed=all_gate_missed,
+        failure_reason=failure_reason,
+        review_not_assessed=review_not_assessed,
+        root_results=[root_result for root_result, _results in per_root],
+    )
+
+
+def _introspection_coverage_gaps(introspection_file: str) -> List[str]:
+    """The coverage gaps one per-root introspection report states, as
+    reasons a scan can name for that root.
+
+    cdxgen's report lists the ecosystems it found markers for but could not
+    assess; the wording keeps the ecosystem and the determining rule detail
+    so the reason says what a build or an install would have fixed.
+    """
+    from custom_json_diff.lib.utils import json_load as _json_load
+
+    report = _json_load(introspection_file, log=LOG)
+    gaps: List[str] = []
+    if not isinstance(report, dict):
+        return gaps
+    overall = report.get("overall") or {}
+    for ecosystem in report.get("coverageGaps") or []:
+        if isinstance(ecosystem, dict):
+            name = ecosystem.get("ecosystem") or ecosystem.get("state") or "unknown"
+            detail = ""
+            for reason in ecosystem.get("tierReasons") or []:
+                if isinstance(reason, dict) and reason.get("determining"):
+                    detail = str(reason.get("detail") or "")
+                    break
+            gaps.append(f"cdxgen could not assess the {name} ecosystem: {detail}".strip(": "))
+    if not gaps and isinstance(overall, dict) and overall.get("tier") not in (
+        None,
+        "resolved",
+        "lockfile",
+    ):
+        score = overall.get("score")
+        gaps.append(f"cdxgen rated the project's fidelity {overall.get('tier')} ({score}/100)")
+    return gaps
+
+
+def _evinse_index_for_bom(bom_file, source_root=None, scan_root=None):
+    """The evinse evidence index of one BOM document, or None.
+
+    The index maps the BOM's use-site occurrence locations to the purls they
+    carry, and is what the reachability adapters join a raw record to a
+    package through. A BOM that cannot be read gives no index, and the
+    adapters then keep their report-side behaviour.
+    """
+    if not bom_file or not os.path.isfile(bom_file):
+        return None
+    try:
+        from analysis_lib.evidence.adapters.evinse import build_evinse_index
+
+        return build_evinse_index(bom_file, source_root=source_root, scan_root=scan_root)
+    except ImportError:
+        return None
 
 
 def _load_tool_report(
@@ -756,6 +1159,31 @@ def _load_tool_report(
             return None
         LOG.warning("%s report shape was not recognized; conversion may be incomplete.", tool)
     return data
+
+
+def _fallback_report_dir(bom_dir: str, producer: str, options: Dict) -> str:
+    """The directory a direct fallback run writes ``producer``'s raw reports
+    into.
+
+    A per-root run keeps its reports in a subdirectory named after the root,
+    so two roots' runs never overwrite each other's artifacts.
+    """
+    directory = analysis_report_dir(bom_dir, producer)
+    subdir = options.get("analysis_subdir")
+    if subdir:
+        directory = os.path.join(directory, str(subdir))
+    return directory
+
+
+def _fallback_source_for(tool: "ReachabilityTool", options: Dict) -> str:
+    """The directory-relative place of the raw report a fallback run leaves
+    behind, honouring a per-root run's subdirectory."""
+    base = tool.fallback_source
+    subdir = options.get("analysis_subdir")
+    if not subdir:
+        return base
+    dirname, name = base.replace(os.sep, "/").rsplit("/", 1)
+    return f"{dirname}/{subdir}/{name}"
 
 
 def _load_rusi_report(path, is_report_ok, json_load, require_report=False, fail_on_error=False):
@@ -869,7 +1297,7 @@ def _run_rusi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             raise ScanFailureError(f"rusi runner unavailable: {e}") from e
         LOG.debug("rusi runner unavailable: %s", e)
         return None
-    report_path = os.path.join(analysis_report_dir(bom_dir, "rusi"), "rusi.json")
+    report_path = os.path.join(_fallback_report_dir(bom_dir, "rusi", options), "rusi.json")
     # Backend safety gate (per rusi THREAT_MODEL). ``stable`` is parsing-only
     # and safe on untrusted repos; ``compiler`` builds the target and is only
     # enabled via explicit ``--rust-analyzer-backend compiler`` or ``--deep``.
@@ -910,7 +1338,7 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             raise ScanFailureError(f"golem runner unavailable: {e}") from e
         LOG.debug("golem runner unavailable: %s", e)
         return None
-    report_path = os.path.join(analysis_report_dir(bom_dir, "golem"), "golem.json")
+    report_path = os.path.join(_fallback_report_dir(bom_dir, "golem", options), "golem.json")
     network_mode = options.get("go_analyzer_network") or "auto"
     deep = bool(options.get("deep_scan") or options.get("deep"))
     # cgo stays off unless the operator opted in with --go-analyzer-cgo; with
@@ -953,7 +1381,7 @@ def _run_kosi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             raise ScanFailureError(f"kosi runner unavailable: {e}") from e
         LOG.debug("kosi runner unavailable: %s", e)
         return None
-    report_path = os.path.join(analysis_report_dir(bom_dir, "kosi"), "kosi.json")
+    report_path = os.path.join(_fallback_report_dir(bom_dir, "kosi", options), "kosi.json")
     with console_status(f"Running kosi Kotlin reachability on '{src_dir}'.", spinner=SPINNER):
         res = run_kosi(src_dir, report_path, backend=KOSI_DEFAULT_BACKEND, logger=LOG)
     _warn_missing_tool("kosi", res, options)
@@ -993,7 +1421,7 @@ def _run_dosai_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     with console_status(f"Running dosai .NET reachability on '{src_dir}'.", spinner=SPINNER):
         res = run_dosai(
             src_dir,
-            analysis_report_dir(bom_dir, "dosai"),
+            _fallback_report_dir(bom_dir, "dosai", options),
             pattern_packs=pattern_packs,
             logger=LOG,
             **exclusion_args,
@@ -1193,13 +1621,13 @@ def clear_tool_outputs(directory: str) -> None:
     in for a report this run never produced. A BOM directory the user
     supplies is an input and is never cleared.
     """
-    from depscan.lib.scan_directory import EVIDENCE_FILE, EVIDENCE_INDEX_FILE
+    from depscan.lib.scan_directory import EVIDENCE_FILE, EVIDENCE_INDEX_FILE, PROJECTS_FILE
 
     if not directory or not os.path.isdir(directory):
         return
     for tool in _REACHABILITY_TOOLS:
         _remove_tool_outputs(directory, tool)
-    for name in (EVIDENCE_FILE, EVIDENCE_INDEX_FILE):
+    for name in (EVIDENCE_FILE, EVIDENCE_INDEX_FILE, PROJECTS_FILE):
         _remove_tool_slice(os.path.join(directory, name))
     for path in glob.glob(os.path.join(glob.escape(directory), "*-semantics.slices.json")):
         _remove_tool_slice(path)
@@ -1224,6 +1652,7 @@ def _extract_report_records(
     options: Dict,
     fail_on_error: bool,
     source_root: Optional[str] = None,
+    evinse_index=None,
 ) -> AdapterResult:
     """Hand one raw report to the tool's evidence adapter, the only code
     that knows the report format.
@@ -1251,6 +1680,8 @@ def _extract_report_records(
             producer_version=producer_version,
             bom_index=bom_index,
             source_root=source_root,
+            scan_root=options.get("scan_root"),
+            evinse_index=evinse_index,
         )
     else:
         result = adapter.extract(
@@ -1260,6 +1691,8 @@ def _extract_report_records(
             bom_components=components,
             extra_components=extra,
             source_root=source_root,
+            scan_root=options.get("scan_root"),
+            evinse_index=evinse_index,
         )
     if result.status != "completed" and fail_on_error and result.reason:
         raise ScanFailureError(f"{tool.name} reachability was not assessed: {result.reason}")
@@ -1281,7 +1714,7 @@ def _bom_carries_purl_type(bom_file: Optional[str], purl_type: str) -> bool:
     )
 
 
-def _run_reachability_tool(bom_file, src_dir, options, tool) -> Optional[AdapterResult]:
+def _run_reachability_tool(bom_file, src_dir, options, tool, evinse_index=None) -> Optional[AdapterResult]:
     """Run one reachability tool and hand its raw report to its adapter.
 
     Returns None when the tool did not apply: the project type does not
@@ -1326,12 +1759,17 @@ def _run_reachability_tool(bom_file, src_dir, options, tool) -> Optional[Adapter
     from custom_json_diff.lib.utils import json_load as _json_load
 
     bom_dir = os.path.dirname(os.path.abspath(bom_file))
-    prefix = project_type_list[0] if project_type_list else tool.default_prefix
+    # The report prefix follows the slices prefix: a per-root run names its
+    # slices files (and the persisted report) after the root, so two roots'
+    # reports never overwrite each other.
+    prefix = options.get("slices_prefix") or (
+        project_type_list[0] if project_type_list else tool.default_prefix
+    )
 
     # PRIMARY: prefer the report cdxgen already produced. Under ``--profile
     # research`` cdxgen runs the tool and persists the FULL raw report to the
     # ``--semantics-slices-file`` path -- which depscan's set_slices_args
-    # passes as ``<bomdir>/<type>-semantics.slices.json``. Consuming that
+    # passes as ``<bomdir>/<prefix>-semantics.slices.json``. Consuming that
     # means depscan need NOT re-spawn the tool when cdxgen + plugins are
     # available, and it reads the FULL original report (call graph + data-flow
     # slices), not the projected subset cdxgen embeds in the SBOM.
@@ -1362,7 +1800,7 @@ def _run_reachability_tool(bom_file, src_dir, options, tool) -> Optional[Adapter
                 raise ScanFailureError(skipped_reason)
             return not_assessed(skipped_reason)
         report = tool.run_fallback(target, bom_dir, options, _is_report_ok(tool), _json_load)
-        source = tool.fallback_source
+        source = _fallback_source_for(tool, options)
     if report is None:
         if fail_on_error:
             raise ScanFailureError(tool.no_report_error)
@@ -1378,7 +1816,14 @@ def _run_reachability_tool(bom_file, src_dir, options, tool) -> Optional[Adapter
 
     bom_data = _json_load(bom_file, log=LOG) or {}
     result = _extract_report_records(
-        tool, report, source, bom_data, options, fail_on_error, source_root=src_dir
+        tool,
+        report,
+        source,
+        bom_data,
+        options,
+        fail_on_error,
+        source_root=src_dir,
+        evinse_index=evinse_index,
     )
     if result.status == "completed":
         LOG.debug(
@@ -1694,9 +2139,18 @@ def discover_reachability_reports(
     options: Optional[Dict] = None,
     bom_files: Optional[List[str]] = None,
     source_root: Optional[str] = None,
+    projects: Optional[List[ProjectRootResult]] = None,
+    scan_root: Optional[str] = None,
 ) -> Dict[str, AdapterResult]:
     """Run every language tool's adapter over the raw report a BOM directory
     holds, keyed by tool name.
+
+    ``projects`` are the projects a per-project scan of the directory ran
+    (from its ``depscan-projects.json``), each with its directory spelled
+    below ``scan_root``. A tool whose type ran per project reads each
+    project's own report (the one cdxgen persisted at
+    ``<type>-<name>-semantics.slices.json``), spells its paths from the
+    project's directory, and merges the projects' records.
 
     ``source_root`` is the scanned source directory when the scan knows one;
     the adapters make the reports' file paths relative to it, and to the
@@ -1721,6 +2175,16 @@ def discover_reachability_reports(
     for tool in _REACHABILITY_TOOLS:
         tool_types = [t for t in types if t in tool.project_types]
         if not (aggregate or tool_types):
+            continue
+        tool_projects = [
+            project
+            for project in projects or []
+            if project.success and project.project_type in tool.project_types
+        ]
+        if tool_projects:
+            results[tool.name] = _discover_project_reports(
+                bom_dir, tool, tool_projects, bom_files, options, fail_on_error, scan_root
+            )
             continue
         if tool.name == "dosai":
             report, source = _find_dosai_report(bom_dir, tool_types, fail_on_error)
@@ -1759,6 +2223,42 @@ def discover_reachability_reports(
     return results
 
 
+def _discover_project_reports(
+    bom_dir, tool, projects, bom_files, options, fail_on_error, scan_root
+) -> AdapterResult:
+    """One tool's records over the reports the projects of a per-project scan
+    left in a BOM directory, merged the way the scan merged them."""
+    per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]] = []
+    for project in projects:
+        stem = f"{project.project_type}-{project.safe_name}"
+        if tool.name == "dosai":
+            report, source = _find_dosai_report(bom_dir, [stem], fail_on_error)
+        else:
+            report, source = _find_named_report(bom_dir, tool, [stem], fail_on_error)
+        if report is None:
+            result = not_assessed(
+                f"no {tool.name} report was found for the project "
+                f"(looked for {stem}-semantics.slices.json)"
+            )
+        else:
+            own = [path for path in project.bom_files if os.path.isfile(path)]
+            bom_data = _bom_data_for_tool(own or bom_files, tool, fail_on_error)
+            result = _extract_report_records(
+                tool,
+                report,
+                source,
+                bom_data,
+                {**options, "scan_root": scan_root},
+                fail_on_error,
+                source_root=project.root,
+                evinse_index=_evinse_index_for_bom(
+                    own[0] if own else None, source_root=project.root, scan_root=scan_root
+                ),
+            )
+        per_root.append((project, {tool.name: result}))
+    return _merge_root_adapter_results(per_root)[tool.name]
+
+
 def _capability_unavailable_reason(analyzer: str, options: Dict) -> Optional[str]:
     """Why an analyzer's capability cannot run here, from the doctor report.
 
@@ -1783,6 +2283,7 @@ def run_rusi_reachability(
     bom_file: str,
     src_dir: str,
     options: Optional[Dict] = None,
+    evinse_index=None,
 ) -> Optional[AdapterResult]:
     """Run rusi for a Rust project and hand its raw report to the adapter.
 
@@ -1791,13 +2292,14 @@ def run_rusi_reachability(
     reason, never raises) so non-Rust and binary-less environments are
     unaffected.
     """
-    return _run_reachability_tool(bom_file, src_dir, options, RUSI_TOOL)
+    return _run_reachability_tool(bom_file, src_dir, options, RUSI_TOOL, evinse_index)
 
 
 def run_golem_reachability(
     bom_file: str,
     src_dir: str,
     options: Optional[Dict] = None,
+    evinse_index=None,
 ) -> Optional[AdapterResult]:
     """Run golem for a Go project and hand its raw report to the adapter.
 
@@ -1806,13 +2308,14 @@ def run_golem_reachability(
     result with the reason, never raises) so non-Go and binary-less
     environments are unaffected.
     """
-    return _run_reachability_tool(bom_file, src_dir, options, GOLEM_TOOL)
+    return _run_reachability_tool(bom_file, src_dir, options, GOLEM_TOOL, evinse_index)
 
 
 def run_kosi_reachability(
     bom_file: str,
     src_dir: str,
     options: Optional[Dict] = None,
+    evinse_index=None,
 ) -> Optional[AdapterResult]:
     """Run kosi for a Kotlin project and hand its raw report to the adapter.
 
@@ -1821,13 +2324,14 @@ def run_kosi_reachability(
     result with the reason, never raises) so non-Kotlin and binary-less
     environments are unaffected.
     """
-    return _run_reachability_tool(bom_file, src_dir, options, KOSI_TOOL)
+    return _run_reachability_tool(bom_file, src_dir, options, KOSI_TOOL, evinse_index)
 
 
 def run_dosai_reachability(
     bom_file: str,
     src_dir: str,
     options: Optional[Dict] = None,
+    evinse_index=None,
 ) -> Optional[AdapterResult]:
     """Run dosai for a .NET project and hand its raw report to the adapter.
 
@@ -1838,7 +2342,7 @@ def run_dosai_reachability(
     combined report; the direct-spawn fallback assembles one from the two raw
     artifacts it leaves under ``analysis/dosai/``.
     """
-    return _run_reachability_tool(bom_file, src_dir, options, DOSAI_TOOL)
+    return _run_reachability_tool(bom_file, src_dir, options, DOSAI_TOOL, evinse_index)
 
 
 def _reachability_runners() -> Dict[str, Callable]:
@@ -2184,8 +2688,9 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
     # back to the enrichment stage on the BOM result.
     adapter_results: Dict[str, AdapterResult] = {}
     if any_success:
+        lifecycle_index = _evinse_index_for_bom(build_bom_file, source_root=src_dir)
         for name, runner in _reachability_runners().items():
-            result = runner(build_bom_file, src_dir, options=options)
+            result = runner(build_bom_file, src_dir, options=options, evinse_index=lifecycle_index)
             if result is not None:
                 adapter_results[name] = result
     # `primary` stays None: no single one of these documents represents the

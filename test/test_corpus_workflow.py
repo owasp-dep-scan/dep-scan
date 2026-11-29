@@ -79,8 +79,14 @@ def test_floors_hold_on_the_recorded_run_and_name_subset_items_only():
     recorded = _json("results", "score-ci.json")
     assert recorded["commit"] == floors["commit"]
     assert corpus_score.check_floors(floors, recorded) == []
+    # A floor names an item of the corpus. The pull-request run selects the
+    # subset items, so their floors are checked there; the floors of the
+    # full-run items (no subset marker) are checked by the scheduled full
+    # run, which scores them, and can never fire in the pull-request run.
+    names = {i["name"] for i in _json("depscan.corpus.json")["items"]}
+    assert {floor["item"] for floor in floors["floors"]} <= names
     subset = {i["name"] for i in _json("depscan.corpus.json")["items"] if i.get("subset") == "ci"}
-    assert {floor["item"] for floor in floors["floors"]} <= subset
+    assert subset <= names
 
 
 def test_recorded_scores_validate_against_the_score_schema():

@@ -964,8 +964,8 @@ def test_a_bom_dir_scan_without_src_does_not_depend_on_the_working_directory(
 def test_stored_slices_are_not_gated_on_the_local_atom(scan_stubs, tmp_path, monkeypatch):
     """A BOM directory's slices were written by the atom of the run that
     produced them, not the one installed here. A local atom of another major
-    must not refuse them: without a version in the BOM the records carry a
-    schema-unknown caveat, and with one the BOM's version is the producer."""
+    must not stand in for it: without a version in the BOM the records name
+    the version unknown, and with one the BOM's version is the producer."""
     monkeypatch.setattr(pipeline, "_doctor_analyzer_version", lambda analyzer, ctx: "9.9.9")
     _source, bom_dir = _absolute_slice_dir(tmp_path, "unversioned")
     options = dict(no_banner=True, reachability_analyzer="SemanticReachability")
@@ -976,7 +976,7 @@ def test_stored_slices_are_not_gated_on_the_local_atom(scan_stubs, tmp_path, mon
         json.loads(line) for line in (bom_dir / "evidence.jsonl").read_text().splitlines()
     ]
     assert record["producer"]["version"] == "unknown"
-    assert "schema-unknown" in {caveat["kind"] for caveat in record["caveats"]}
+    assert record["producer"]["reportSchemaVersion"] == "unknown"
 
     _source, versioned = _absolute_slice_dir(tmp_path / "second", "versioned")
     bom_path = versioned / "sbom-python.cdx.json"
@@ -994,7 +994,6 @@ def test_stored_slices_are_not_gated_on_the_local_atom(scan_stubs, tmp_path, mon
     ]
     assert record["producer"]["version"] == "4.0.2"
     assert record["producer"]["reportSchemaVersion"] == "4"
-    assert "schema-unknown" not in {caveat["kind"] for caveat in record["caveats"]}
 
 
 # --- the evidence producers beside the reachability analyzers -----------------------
@@ -1262,9 +1261,10 @@ def test_a_rescan_drops_the_records_of_reports_that_are_gone(scan_stubs, tmp_pat
 def test_a_two_type_scan_keeps_each_types_records_and_caveats(scan_stubs, tmp_path, monkeypatch):
     """A scan of two project types collects each type's BOM evidence, and the
     second type's store write keeps the first type's records with their own
-    caveats: the python type's BOM names a newer schema minor than the
-    adapter knows, and its records keep that caveat after the java type's
-    clean records are added."""
+    caveats: the python type's BOM names its occurrence at a path outside
+    the source root, which costs its record a location-outside-root caveat,
+    and its records keep that caveat after the java type's clean records
+    are added."""
     from depscan.lib.bom import BomResult
 
     src = tmp_path / "src"
@@ -1273,7 +1273,6 @@ def test_a_two_type_scan_keeps_each_types_records_and_caveats(scan_stubs, tmp_pa
 
     def fake_create_bom(bom_file, src_dir, options=None):
         project_type = ((options or {}).get("project_type") or ["unknown"])[0]
-        spec_version = "1.8" if project_type == "python" else "1.7"
         purl = (
             "pkg:pypi/idna@3.10"
             if project_type == "python"
@@ -1281,7 +1280,7 @@ def test_a_two_type_scan_keeps_each_types_records_and_caveats(scan_stubs, tmp_pa
         )
         document = {
             "bomFormat": "CycloneDX",
-            "specVersion": spec_version,
+            "specVersion": "1.7",
             "metadata": {"tools": {"components": [{"name": "cdxgen", "version": "13.9.0"}]}},
             "components": [
                 {
@@ -1290,7 +1289,16 @@ def test_a_two_type_scan_keeps_each_types_records_and_caveats(scan_stubs, tmp_pa
                     "purl": purl,
                     "bom-ref": purl,
                     "evidence": {
-                        "occurrences": [{"location": f"src/{project_type}/Main.java", "line": 3}]
+                        "occurrences": [
+                            {
+                                "location": (
+                                    "/elsewhere/Main.py"
+                                    if project_type == "python"
+                                    else f"src/{project_type}/Main.java"
+                                ),
+                                "line": 3,
+                            }
+                        ]
                     },
                 }
             ],
@@ -1318,11 +1326,11 @@ def test_a_two_type_scan_keeps_each_types_records_and_caveats(scan_stubs, tmp_pa
     python_records = [r for r in records if r["source"] == "sbom-python.cdx.json"]
     java_records = [r for r in records if r["source"] == "sbom-java.cdx.json"]
     assert python_records and all(
-        "schema-minor" in {caveat["kind"] for caveat in record["caveats"]}
+        "location-outside-root" in {caveat["kind"] for caveat in record["caveats"]}
         for record in python_records
-    ), "the drifted BOM's records keep their schema-minor caveat"
+    ), "the python BOM's records keep their location-outside-root caveat"
     assert java_records and all(
-        "schema-minor" not in {caveat["kind"] for caveat in record["caveats"]}
+        "location-outside-root" not in {caveat["kind"] for caveat in record["caveats"]}
         for record in java_records
     )
 
@@ -1674,16 +1682,53 @@ def test_a_source_scan_grades_only_the_loaded_components_usage(scan_stubs, tmp_p
     )
 
 
+_REFUSED_SERIAL = "urn:uuid:00000000-0000-0000-0000-00000000dead"
+_REFUSAL = "the cdxgen adapter could not read this document"
+
+
+def _refuse_marked_documents(monkeypatch):
+    """Make cdxgen's adapter refuse the documents marked with
+    :data:`_REFUSED_SERIAL`, the way it refuses one it cannot read, and read
+    every other document as it is."""
+    from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
+    from analysis_lib.evidence.adapters import not_assessed
+
+    original = cdxgen_adapter.extract
+
+    def extract(document, **kwargs):
+        if isinstance(document, dict) and document.get("serialNumber") == _REFUSED_SERIAL:
+            return not_assessed(_REFUSAL)
+        return original(document, **kwargs)
+
+    monkeypatch.setattr(cdxgen_adapter, "extract", extract)
+
+
+def test_every_spec_version_of_a_bom_grades_presence_alike(scan_stubs, tmp_path, monkeypatch):
+    """cdxgen's adapter reads a BOM whatever spec version it names: a 2.0
+    BOM's usage evidence grades presence exactly as the 1.7 BOM's does."""
+    monkeypatch.setattr(sys.modules[__name__], "STUB_FINDING_PURLS", tuple(USAGE_PRESENCE))
+    (tmp_path / "known").mkdir()
+    (tmp_path / "newer").mkdir()
+    known = _presence(_source_scan_of(_usage_bom(), tmp_path / "known", monkeypatch))
+    newer = _presence(
+        _source_scan_of(_usage_bom(spec_version="2.0"), tmp_path / "newer", monkeypatch)
+    )
+    assert known
+    assert newer == known
+
+
 def test_a_bom_the_adapter_refuses_names_the_reason_on_the_findings(
     scan_stubs, tmp_path, monkeypatch
 ):
-    """A BOM whose spec major cdxgen's adapter does not read loads its
-    packages, but its usage evidence is not assessed: presence stays at the
-    database match, and each finding whose presence is not proven names the
-    adapter's reason in its coverage, so likely never reads as usage
-    measured and not found."""
+    """A BOM cdxgen's adapter cannot read loads its packages, but its usage
+    evidence is not assessed: presence stays at the database match, and
+    each finding whose presence is not proven names the adapter's reason in
+    its coverage, so likely never reads as usage measured and not found."""
     monkeypatch.setattr(sys.modules[__name__], "STUB_FINDING_PURLS", tuple(USAGE_PRESENCE))
-    result = _source_scan_of(_usage_bom(spec_version="2.0"), tmp_path, monkeypatch)
+    _refuse_marked_documents(monkeypatch)
+    document = _usage_bom()
+    document["serialNumber"] = _REFUSED_SERIAL
+    result = _source_scan_of(document, tmp_path, monkeypatch)
     assert set(_presence(result).values()) == {"likely"}
     reasons = {}
     for finding in result.findings:
@@ -1697,7 +1742,7 @@ def test_a_bom_the_adapter_refuses_names_the_reason_on_the_findings(
         (reason,) = found
         assert reason["capability"] == "presence:usage"
         assert reason["reason"] == "report-not-assessed"
-        assert "sbom-python.cdx.json" in reason["detail"] and "2.0" in reason["detail"]
+        assert "sbom-python.cdx.json" in reason["detail"] and _REFUSAL in reason["detail"]
 
 
 def test_a_bom_the_adapter_reads_names_no_usage_reason(scan_stubs, tmp_path, monkeypatch):
@@ -1840,8 +1885,8 @@ def test_a_case_differing_purl_still_names_the_loaded_component(
 def test_a_refused_bom_still_names_itself_on_a_finding_graded_from_another(
     scan_stubs, tmp_path, monkeypatch
 ):
-    """One directory holds a healthy BOM and a BOM at a spec major the
-    adapter refuses, both naming the same package. The finding grades on the
+    """One directory holds a healthy BOM and a BOM the adapter cannot read,
+    both naming the same package. The finding grades on the
     healthy BOM's usage records, and its coverage still names the refused
     BOM with the adapter's reason: an unread document never looks measured,
     whatever another document proved."""
@@ -1850,10 +1895,13 @@ def test_a_refused_bom_still_names_itself_on_a_finding_graded_from_another(
     bom_dir = tmp_path / "boms"
     bom_dir.mkdir()
 
-    def document(spec_version, lines):
+    _refuse_marked_documents(monkeypatch)
+
+    def document(serial, lines):
         return {
             "bomFormat": "CycloneDX",
-            "specVersion": spec_version,
+            "specVersion": "1.7",
+            "serialNumber": serial,
             "metadata": {"tools": {"components": [{"name": "cdxgen", "version": "13.9.0"}]}},
             "components": [
                 {
@@ -1870,9 +1918,9 @@ def test_a_refused_bom_still_names_itself_on_a_finding_graded_from_another(
             ],
         }
 
-    healthy = document("1.7", [3, 7])
+    healthy = document("urn:uuid:00000000-0000-0000-0000-000000000001", [3, 7])
     (bom_dir / "first.cdx.json").write_text(json.dumps(healthy), encoding="utf-8")
-    (bom_dir / "second.cdx.json").write_text(json.dumps(document("2.0", [5])), encoding="utf-8")
+    (bom_dir / "second.cdx.json").write_text(json.dumps(document(_REFUSED_SERIAL, [5])), encoding="utf-8")
     result = api.scan(
         api.scan_options(
             bom_dir=str(bom_dir),
@@ -1889,7 +1937,7 @@ def test_a_refused_bom_still_names_itself_on_a_finding_graded_from_another(
     (reason,) = finding["coverage"]["reasons"]
     assert reason["capability"] == "presence:usage"
     assert reason["reason"] == "report-not-assessed"
-    assert "second.cdx.json" in reason["detail"] and "2.0" in reason["detail"]
+    assert "second.cdx.json" in reason["detail"] and _REFUSAL in reason["detail"]
     sources = {record["source"] for record in _store_records(bom_dir)}
     assert "first.cdx.json" in sources and "second.cdx.json" not in sources, (
         "the refused document left no records"

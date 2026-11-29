@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "The floors the pull-request subset enforces, recorded from one real run of score.py --subset ci (contrib/corpus/results/score-ci.json) against the app-2y vulnerability database the job pulls. Each entry names the item, the dotted path into its score entry, and the smallest value the run accepts; a path that no longer resolves counts as a drop. Floors exist only for the items the subset runs and only for numbers the labels can judge. The binary-hardening recall floor is 6 of 7 because blint does not report CHECK_RELRO on the unprotected build, which build.sh links with -z norelro.",
+  "description": "The floors a run of score.py enforces for the items it scored. The floors recorded under the recordedAt commit came from one real run of score.py --subset ci (contrib/corpus/results/score-ci.json) against the app-2y vulnerability database the pull-request job pulls; each entry names the item, the dotted path into its score entry, and the smallest value the run accepts, and a path that no longer resolves counts as a drop. A floor names a number the labels can judge; the subset's floors are checked by the pull-request job, and the floors of the full-run items (which the subset never selects) are checked by the scheduled full run. The binary-hardening recall floor is 6 of 7 because blint does not report CHECK_RELRO on the unprotected build, which build.sh links with -z norelro. The polyglot-cdxgen floors pin the reach-assessed shares of a per-project research-profile scan of the cdxgen tree at its pinned commit, made from a fresh clone with the tools of the P24a review (cdxgen 13.9.0, atom 4.0.3, cdxgen-plugins-bin 4.4.0): npm (1,591 findings), pypi (306) and golang (41) measured 1.0 and are floored at 0.9; cargo measured 1.0 on 3 findings and is floored at 0.6, so one finding of the three may change. Only vulnerability and malware findings count, since a supply-chain finding has no reach to assess.",
   "commit": "f14878da1c5571cfd10797c4932b3b68a0d937f9",
   "recordedAt": "2026-11-28T00:59:35Z",
   "tools": {
@@ -92,6 +92,26 @@
       "item": "supply-chain-fixture-ci",
       "path": "categories.supply-chain.precision",
       "minimum": 1.0
+    },
+    {
+      "item": "polyglot-cdxgen",
+      "path": "reachAssessedShare.npm.share",
+      "minimum": 0.9
+    },
+    {
+      "item": "polyglot-cdxgen",
+      "path": "reachAssessedShare.pypi.share",
+      "minimum": 0.9
+    },
+    {
+      "item": "polyglot-cdxgen",
+      "path": "reachAssessedShare.golang.share",
+      "minimum": 0.9
+    },
+    {
+      "item": "polyglot-cdxgen",
+      "path": "reachAssessedShare.cargo.share",
+      "minimum": 0.6
     }
   ]
 }

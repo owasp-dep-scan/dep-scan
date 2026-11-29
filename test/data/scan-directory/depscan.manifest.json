@@ -62,13 +62,7 @@
         {
           "name": "atom",
           "capability": "reachability",
-          "status": "completed",
-          "caveats": [
-            {
-              "kind": "schema-unknown",
-              "detail": "atom reports name no schema version, and atom 3 and atom 4 write the same bare array shape; no atom version was given to tell them apart"
-            }
-          ]
+          "status": "completed"
         },
         {
           "name": "rusi",
@@ -210,7 +204,7 @@
       "path": "evidence.jsonl",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "b0a6e9846bec186cae38d37e8953139cb20d6b72975b9ae0fe9c97650a4e6bd1"
+      "sha256": "f3b9bad02f6edfb5aedd5775a9e43f9305e0fcfbee68299eee1f4d7ec9205499"
     },
     {
       "path": "python-reachables.slices.json",

@@ -71,17 +71,10 @@ from analysis_lib.evidence.adapters import (
     as_list,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     neutral_discriminator,
     not_assessed,
 )
-
-#: The report schema major this adapter reads, and the newest minor it
-#: knows. golem's schema version is a URL whose last segment is
-#: ``v<major>[.<minor>]``.
-SUPPORTED_MAJOR = 6
-KNOWN_MINOR = 0
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
 #: carrying its producer identity (``tool``/``runtime``) alongside at least
@@ -192,21 +185,6 @@ def reconcile_purl(golem_purl: Optional[str], bom_index: Dict[str, str]) -> Opti
     if no_version and no_version in bom_index:
         return bom_index[no_version]
     return None
-
-
-# ---------------------------------------------------------------------------
-# Version gate
-# ---------------------------------------------------------------------------
-
-
-def _gate_version(report: dict) -> str:
-    """The schema version text the gate can read: the tail of golem's
-    ``schemaVersion`` URL, without its ``v`` prefix."""
-    text = str(report.get("schemaVersion") or "").strip()
-    tail = text.rsplit("/", 1)[-1]
-    if tail.startswith("v"):
-        tail = tail[1:]
-    return tail
 
 
 # ---------------------------------------------------------------------------
@@ -401,7 +379,9 @@ def _parse_report(report) -> Tuple[Optional[Any], Optional[str]]:
     return report, None
 
 
-def _source_paths(report: dict, source_root: Optional[str]) -> SourcePaths:
+def _source_paths(
+    report: dict, source_root: Optional[str], scan_root: Optional[str] = None
+) -> SourcePaths:
     """The path mapping of one golem report: the analysed directory golem
     names (``options.directory``, else ``runtime.workingDir``) and the
     caller's source root as roots, and every non-main module directory as a
@@ -421,7 +401,7 @@ def _source_paths(report: dict, source_root: Optional[str]) -> SourcePaths:
             continue
         label = f"{path}@{version}" if version else path
         prefixes.append((module.get("dir"), label))
-    return SourcePaths(roots, prefixes)
+    return SourcePaths(roots, prefixes, scan_root=scan_root, anchor=source_root)
 
 
 @guard_extract(PRODUCER_NAME)
@@ -433,6 +413,8 @@ def extract(
     bom_components: Optional[Iterable[dict]] = None,
     extra_components: Optional[Iterable[dict]] = None,
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
+    evinse_index=None,
 ) -> AdapterResult:
     """One golem report as evidence records.
 
@@ -445,9 +427,10 @@ def extract(
     as the caller knows it; record paths are relative to it or to the
     directory golem names in the report, whichever holds the file. The
     result is the records, or not-assessed with the reason: a report that
-    is not valid JSON, does not have the golem shape, names a schema major
-    this adapter does not read, or has a section of an unexpected type is
-    never read as a smaller report.
+    is not valid JSON, does not have the golem shape, or has a section of
+    an unexpected type is never read as a smaller report. The schema
+    version the report names is recorded on the producer and never
+    checked.
     """
     report, parse_error = _parse_report(report)
     if parse_error or not isinstance(report, dict):
@@ -465,13 +448,7 @@ def extract(
         return not_assessed(f"the golem report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schemaVersion")).strip()
-    gate = gate_report_version(_gate_version(report), SUPPORTED_MAJOR, KNOWN_MINOR)
-    if not gate.accepted:
-        return not_assessed(
-            f"the report schema version {seen_version or _gate_version(report)!r} is "
-            f"not supported; this adapter reads golem schema major {SUPPORTED_MAJOR} reports"
-        )
-    report_caveats = list(gate.caveats)
+    report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))
     version = producer_version or as_str(tool.get("version")) or "unknown"
@@ -502,7 +479,7 @@ def extract(
 
     bom_index = build_bom_purl_index(bom_components, extra_components=extra_components)
     module_index = _build_module_path_index(as_list(report.get("modules")), bom_index)
-    paths = _source_paths(report, source_root)
+    paths = _source_paths(report, source_root, scan_root)
 
     cg = as_dict(report.get("callGraph"))
     cg_nodes = {
@@ -834,6 +811,23 @@ def extract(
             )
         )
 
+    # A record the report names no purl for takes the purls the BOM's evinse
+    # evidence names at its location; a purl the report states is the
+    # producer's own and stays. A record neither names is counted in a
+    # caveat, never joined by name matching.
+    if evinse_index is not None:
+        from analysis_lib.evidence.adapters.evinse import join_purls_for
+
+        records, unmatched = join_purls_for(
+            records, evinse_index, kinds={"reached-flow", "entry-point", "callsite"}
+        )
+        if unmatched:
+            skipped.add(
+                "records name no purl of their own and the BOM's evinse evidence names "
+                f"none at their location either ({unmatched} stayed unattributed)",
+                unmatched,
+            )
+
     outside = paths.producer_caveat()
     caveats = _dedupe_caveats(base_caveats + skipped.caveats() + ([outside] if outside else []))
     return AdapterResult(status=STATUS_COMPLETED, records=records, caveats=caveats)
@@ -895,7 +889,6 @@ def _dedupe_caveats(caveats: List[EvidenceCaveat]) -> List[EvidenceCaveat]:
 
 __all__ = [
     "PRODUCER_NAME",
-    "SUPPORTED_MAJOR",
     "build_bom_purl_index",
     "extract",
     "is_golem_report",

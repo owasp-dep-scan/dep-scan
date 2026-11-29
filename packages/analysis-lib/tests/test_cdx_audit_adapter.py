@@ -231,20 +231,24 @@ def test_offline_summary_is_a_caveat():
     assert any("offline" in detail for detail in caveats)
 
 
-def test_report_without_a_version_is_accepted_with_a_caveat():
+@pytest.mark.parametrize("version", ["2.0", "1", None])
+def test_the_report_is_read_whatever_shape_version_it_names(version):
+    """The shape version is recorded on the producer and never checked: the
+    same report gives the same records with any version, or none."""
+    baseline = adapter.extract(
+        load("direct-report.json"), source="audit.json", producer_version="13.9.0"
+    )
     report = load("direct-report.json")
-    del report["version"]
+    if version is None:
+        del report["version"]
+    else:
+        report["version"] = version
     result = adapter.extract(report, source="audit.json", producer_version="13.9.0")
     assert result.status == "completed"
-    assert any(caveat.kind == "schema-unknown" for caveat in result.caveats)
-
-
-def test_unsupported_report_shape_is_not_assessed():
-    report = load("direct-report.json")
-    report["version"] = "2.0"
-    result = adapter.extract(report, source="audit.json", producer_version="13.9.0")
-    assert result.status == "not-assessed"
-    assert "not supported" in result.reason
+    assert result.records
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert result.caveats == baseline.caveats
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
 def test_malformed_report_is_not_assessed():

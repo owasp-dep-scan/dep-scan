@@ -992,3 +992,26 @@ def test_a_failed_build_never_puts_nul_bytes_in_its_reason(tmp_path, monkeypatch
         assert payload is None and reason is not None
         assert "\x00" not in reason
     assert reason.endswith("no WSL distribution")
+
+
+def test_reach_assessed_share_counts_only_graded_categories():
+    """Supply-chain findings carry no reach axis, so they never dilute an
+    ecosystem's share; a vulnerability graded not_assessed counts against
+    it."""
+
+    def finding(category, purl, reach=None):
+        entry = {"category": category, "components": [purl]}
+        if reach:
+            entry["exploitability"] = {"axes": {"reach": reach}}
+        return entry
+
+    shares = corpus_score.reach_assessed_share(
+        [
+            finding("vulnerability", "pkg:npm/a@1", "unknown"),
+            finding("vulnerability", "pkg:npm/b@1", "not_assessed"),
+            finding("malware", "pkg:npm/c@1", "likely"),
+            finding("supply-chain", "pkg:npm/d@1"),
+            finding("supply-chain", "pkg:cargo/e@1"),
+        ]
+    )
+    assert shares == {"npm": {"findings": 3, "share": corpus_score.rate(2, 3)}}

@@ -222,49 +222,25 @@ def test_call_graph_edge_into_a_dependency_becomes_a_reached_flow():
     assert edges[0].locations[0].line == 20
 
 
-def test_unknown_major_version_is_refused():
-    report = _report("kosi-resolved-report.json")
-    report["schemaVersion"] = "kosi/2"
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=[OKHTTP],
+@pytest.mark.parametrize("version", ["kosi/1.1", "kosi/2", "kosi/latest", None])
+def test_every_schema_version_is_read_and_recorded(version):
+    """The report is read whatever schema version it names, or none: the
+    records are the same, and the producer block records the version."""
+    kwargs = dict(
+        source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP], extra_components=[KT2]
     )
-    assert result.status == STATUS_NOT_ASSESSED
-    assert not result.records
-    assert "kosi/2" in (result.reason or "")
-
-
-def test_newer_minor_version_is_accepted_with_a_caveat():
+    baseline = extract(_report("kosi-resolved-report.json"), **kwargs)
     report = _report("kosi-resolved-report.json")
-    report["schemaVersion"] = "kosi/1.1"
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=[OKHTTP],
-        extra_components=[KT2],
-    )
+    if version is None:
+        report.pop("schemaVersion")
+    else:
+        report["schemaVersion"] = version
+    result = extract(report, **kwargs)
     assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-minor" for c in result.caveats)
     assert result.records
-    assert all(any(c.kind == "schema-minor" for c in record.caveats) for record in result.records)
-
-
-def test_report_without_a_version_is_accepted_as_schema_unknown():
-    report = _report("kosi-resolved-report.json")
-    report.pop("schemaVersion")
-    result = extract(
-        report,
-        source=SOURCE,
-        producer_version="4.3.1",
-        bom_components=[OKHTTP],
-        extra_components=[KT2],
-    )
-    assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-unknown" for c in result.caveats)
-    assert all(r.producer.report_schema_version == "unknown" for r in result.records)
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
 def test_not_a_kosi_report_is_refused_with_a_reason():
@@ -662,11 +638,3 @@ def test_a_section_of_the_wrong_type_is_not_assessed(path, value, problem):
     assert result.status == STATUS_NOT_ASSESSED
     assert result.reason == f"the kosi report is malformed and was not assessed: {problem}"
 
-
-@pytest.mark.parametrize("version", ["kosi/v2", "kosi/latest"])
-def test_a_version_without_a_numeric_major_is_refused(version):
-    report = _report("kosi-resolved-report.json")
-    report["schemaVersion"] = version
-    result = extract(report, source=SOURCE)
-    assert result.status == STATUS_NOT_ASSESSED
-    assert version in (result.reason or "")

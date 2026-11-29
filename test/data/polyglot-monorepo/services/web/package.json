@@ -1,0 +1,9 @@
+{
+  "name": "polyglot-monorepo-web",
+  "version": "1.0.0",
+  "description": "js project fixture: a lockfile and a source that uses its dependency",
+  "main": "src/index.js",
+  "dependencies": {
+    "lodash": "4.17.21"
+  }
+}

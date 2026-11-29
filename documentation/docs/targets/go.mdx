@@ -112,3 +112,7 @@ Three files in the reports directory tell the story. The `evidence.jsonl` at the
 
 If golem reports that it cannot load packages, the usual cause is a missing Go toolchain or a cold module cache under offline mode. Confirm `go` is on `PATH`, and for `--go-analyzer-network offline` runs make sure `GOMODCACHE` contains the modules the project imports. If slices are generated but no module is Reachable, check that the BOM carries versioned `pkg:golang` purls; a vendored module without a resolved version can defeat the reconciler. If golem itself is not found, set `GOLEM_CMD` or `DEPSCAN_GOLEM_BINARY` to a known-good binary and rerun with `SCAN_DEBUG_MODE=debug` to see the resolution log.
 
+
+## More than one project in the tree
+
+With reachability analysis on, a tree that holds several projects of the language is scanned one project at a time: dep-scan finds the projects (the manifest and lockfile directories cdxgen walks, with a workspace and its members taken as one project), runs cdxgen for each from that project's directory with `--no-recurse`, and the language tool of this page runs inside that run against that project's own BOM, with every path spelled from the scanned path. A project whose dependency tree does not resolve is recorded as not assessed with the reason and the rest of the projects are still assessed; the console's project coverage line and `depscan-projects.json` list them. The shapes that resolve as one project and the manifest names per type are in [scanning a monorepo](source-repositories#scanning-a-monorepo).

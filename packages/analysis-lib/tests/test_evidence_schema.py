@@ -153,10 +153,17 @@ def test_a_path_over_the_cap_is_rejected():
 def test_a_record_with_caveats_validates():
     document = _example_record()
     document["caveats"] = [
-        {"kind": "schema-minor", "detail": "the report names schema 5.9.0; known is 5.1"},
+        {"kind": "budget", "detail": "the producer stopped at its node budget"},
         {"kind": "path-truncated", "detail": "kept the first 64 of 90 witness nodes"},
     ]
     validate(SCHEMA_NAME, document)
+
+
+@pytest.mark.parametrize("kind", ["schema-minor", "schema-unknown"])
+def test_the_removed_version_caveats_do_not_validate(kind):
+    document = _example_record()
+    document["caveats"] = [{"kind": kind, "detail": "a version note"}]
+    _rejects(document, kind)
 
 
 def test_a_location_outside_root_caveat_validates():

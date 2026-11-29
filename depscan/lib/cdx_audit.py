@@ -172,8 +172,6 @@ class CdxAuditResult:
     report: Dict[str, Any]
     #: Combined stdout and stderr, for the log when the run went wrong.
     output: str = ""
-    #: The report's own version field; None when the report names none.
-    report_version: Optional[Any] = None
     skipped_count: int = 0
     errored_count: int = 0
     truncated_count: Optional[int] = None
@@ -333,7 +331,6 @@ def run_cdx_audit(cmd: str, args: List[str]) -> CdxAuditResult:
     result = CdxAuditResult(
         report=report,
         output=output,
-        report_version=report.get("version"),
         exit_code=proc.returncode,
     )
     summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}

@@ -57,6 +57,14 @@ EVIDENCE_INDEX_FILE = "evidence.index.json"
 #: The directory under which dep-scan's own tool runs keep their raw reports.
 ANALYSIS_DIR = "analysis"
 
+#: The projects a per-project scan ran, one list per project type: each
+#: project's directory below the scanned tree, the token its files are named
+#: with, the documents it wrote, and why it was not assessed when it was not.
+#: A later read of the scan directory spells the per-project documents' paths
+#: from the scanned tree through it, the way the scan did.
+PROJECTS_FILE = "depscan-projects.json"
+PROJECTS_SCHEMA_VERSION = "1"
+
 #: The value recorded for an option that was set and can hold a secret.
 REDACTED = "<redacted>"
 
@@ -314,7 +322,55 @@ def _document_names_tool(document, tool: str) -> bool:
     return any(isinstance(entry, dict) and entry.get("name") == tool for entry in tools)
 
 
-def classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
+def read_projects(scan_dir: str) -> Dict[str, List[Dict[str, Any]]]:
+    """The per-project entries of a scan directory, keyed by project type;
+    empty when the scan ran no type per project or the file is unreadable."""
+    path = os.path.join(scan_dir, PROJECTS_FILE)
+    if not os.path.isfile(path):
+        return {}
+    document = json_load(path)
+    types = document.get("projectTypes") if isinstance(document, dict) else None
+    if not isinstance(types, dict):
+        return {}
+    projects: Dict[str, List[Dict[str, Any]]] = {}
+    for project_type, entries in types.items():
+        if isinstance(project_type, str) and isinstance(entries, list):
+            projects[project_type] = [
+                entry
+                for entry in entries
+                if isinstance(entry, dict)
+                and isinstance(entry.get("name"), str)
+                and isinstance(entry.get("path"), str)
+            ]
+    return projects
+
+
+def write_projects(scan_dir: str, project_type: str, entries: List[Dict[str, Any]]) -> None:
+    """Record one type's per-project entries, keeping the other types'."""
+    projects = read_projects(scan_dir)
+    projects[project_type] = entries
+    atomic_write_json(
+        os.path.join(scan_dir, PROJECTS_FILE),
+        {
+            "schemaVersion": PROJECTS_SCHEMA_VERSION,
+            "projectTypes": {key: projects[key] for key in sorted(projects)},
+        },
+    )
+
+
+def _project_stems(projects: Dict[str, List[Dict[str, Any]]]) -> Dict[str, str]:
+    """``<type>-<name>`` of every recorded project, mapped to its type: the
+    stem its BOM, slices files and OpenAPI document are named with."""
+    return {
+        f"{project_type}-{entry['name']}": project_type
+        for project_type, entries in projects.items()
+        for entry in entries
+    }
+
+
+def classify_file(
+    relative_path: str, is_cyclonedx=None, project_stems: Optional[Dict[str, str]] = None
+) -> Dict[str, Any]:
     """One ``files`` entry: role, producer and project type of a file.
 
     ``relative_path`` uses forward slashes and never starts with a slash.
@@ -322,12 +378,26 @@ def classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
     tell a user's BOM apart from other JSON the directory may hold, and to
     name a BOM's producer from the tool its own ``metadata.tools`` names. The
     manifest itself is never classified; callers leave it out.
+    ``project_stems`` maps the ``<type>-<name>`` stem of every project a
+    per-project scan ran to its type, so the files named after a project
+    (``sbom-js-services_web.cdx.json``) record the project type ``js``.
     """
+    entry = _classify_file(relative_path, is_cyclonedx)
+    project_type = entry.get("projectType")
+    if project_stems and project_type in project_stems:
+        entry["projectType"] = project_stems[project_type]
+    return entry
+
+
+def _classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
     name = os.path.basename(relative_path)
     parts = relative_path.split("/")
     stem = name[: -len(".json")] if name.endswith(".json") else None
     entry: Dict[str, Any] = {"path": relative_path}
-    if len(parts) > 1 and parts[0] == ANALYSIS_DIR and len(parts) == 3:
+    # Everything under analysis/<producer>/ is a raw report of that
+    # producer; a per-project run keeps its reports one directory deeper
+    # (analysis/<producer>/<project>/), and they classify the same way.
+    if len(parts) > 2 and parts[0] == ANALYSIS_DIR:
         entry.update(role="raw-report", producer=parts[1])
         return entry
     if name == FINDINGS_FILE:
@@ -338,6 +408,9 @@ def classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
         return entry
     if name == EVIDENCE_FILE or name == EVIDENCE_INDEX_FILE:
         entry.update(role="evidence", producer="dep-scan")
+        return entry
+    if name == PROJECTS_FILE:
+        entry.update(role="report", producer="dep-scan")
         return entry
     if name.endswith(".vdr.json"):
         project_type = None
@@ -403,6 +476,7 @@ def walk_files(reports_dir: str) -> List[Dict[str, Any]]:
     everywhere.
     """
     entries = []
+    project_stems = _project_stems(read_projects(reports_dir))
     analysis_root = os.path.join(reports_dir, ANALYSIS_DIR)
     for root, dirs, names in os.walk(reports_dir):
         if root == reports_dir:
@@ -418,7 +492,7 @@ def walk_files(reports_dir: str) -> List[Dict[str, Any]]:
                 continue
             relative = os.path.relpath(absolute, reports_dir).replace(os.sep, "/")
             document = _parse_json_document(absolute) if name.endswith(".cdx.json") else None
-            entry = classify_file(relative, is_cyclonedx=document)
+            entry = classify_file(relative, is_cyclonedx=document, project_stems=project_stems)
             try:
                 entry["sha256"] = sha256_file(absolute)
             except OSError:

@@ -12,15 +12,12 @@ nodes, an ``objectSlices`` entry becomes a ``usage`` record, a callsites
 entry becomes a ``callsite`` record, and an ``x-atom-usages`` object becomes
 an ``entry-point`` record.
 
-atom names no schema version in its reports, and the bare array of flow
-objects is the shape atom 3 and atom 4 both write (the same rule the
-repotests staleness validator applies), so the version comes from the atom
-version the caller learned from its tool status: major 4 is read as the
-``"4"`` shape, any other major is refused as not assessed, and without a
-version the report is read with a ``schema-unknown`` caveat. An object with
-a ``reachables`` key is the atom 2 wrapped shape, refused here as an
-unknown major version with the reason naming the version seen. A file that
-is neither is not assessed with the reason naming what it holds, and a
+atom names no schema version in its reports; the producer block records
+the major of the atom version the caller learned from its tool status, or
+``unknown``, and the report is read whatever that version is. An object with
+a ``reachables`` key is the atom 2 wrapped shape, not the bare array of flow
+objects this adapter reads, and is not assessed with that reason. A file
+that is neither is not assessed with the reason naming what it holds, and a
 truncated or malformed file is not assessed as well; a damaged report in
 any input role fails the whole result, because a producer result that read
 only part of its input must not read as a complete one.
@@ -73,7 +70,6 @@ from analysis_lib.evidence.adapters import (
     as_list,
     as_str,
     build_record,
-    gate_report_version,
     guard_extract,
     not_assessed,
 )
@@ -83,12 +79,6 @@ StrPath = Union[str, "os.PathLike[str]"]
 
 #: The producer name every record of this adapter carries.
 PRODUCER_NAME = "atom"
-
-#: The report major this adapter reads and the newest minor of it it knows.
-#: atom's reports carry no version field, so the shape implies the version
-#: and there is no minor to know beyond the shape itself.
-SUPPORTED_MAJOR = 4
-KNOWN_MINOR = 0
 
 #: The reachables flow attributes the record keeps as given, when the flow
 #: names them.
@@ -230,15 +220,14 @@ def _iter_array(text: str, idx: int, path: str, role: str) -> Iterator[Any]:
 def _object_shape_reason(decoder: json.JSONDecoder, text: str, idx: int, path: str) -> str:
     """The not-assessed reason for a reachables file that opens as an object.
 
-    An object with a ``reachables`` key is the atom 2 wrapped shape; the
-    version gate refuses it as an unknown major and the reason names the
-    version it saw. Any other object is neither shape this adapter reads.
+    An object with a ``reachables`` key is the atom 2 wrapped shape, which
+    this adapter does not read. Any other object is neither shape this
+    adapter reads.
     """
     role = "reachables slice"
     document = _decode_at(decoder, text, idx, path, role)[0]
     if isinstance(document, dict) and "reachables" in document:
-        gate = gate_report_version("2", SUPPORTED_MAJOR, KNOWN_MINOR)
-        return gate.reason or _damaged_reason(
+        return _damaged_reason(
             path, role, "is the atom 2 wrapped shape, which dep-scan does not read"
         )
     if isinstance(document, dict):
@@ -671,44 +660,6 @@ def _version_major(producer_version: Any) -> Optional[str]:
     return major if major.isdigit() else None
 
 
-def _gate_version(producer_version: Any) -> Tuple[Optional[str], List[EvidenceCaveat], str]:
-    """The version gate for an atom analysis.
-
-    atom reports name no schema version, and the bare array of flow objects
-    is the shape atom 3 and atom 4 both write, so the shape alone cannot say
-    which major wrote it. The atom version the caller learned from its tool
-    status can: a major other than 4 is refused, major 4 is the ``"4"``
-    shape. Without a version the report is read as the shape it has, with
-    a ``schema-unknown`` caveat that says the major was not confirmed.
-
-    Returns the refusal reason, the caveats, and the report schema version
-    the producer block names.
-    """
-    major = _version_major(producer_version)
-    if major is None:
-        return (
-            None,
-            [
-                EvidenceCaveat(
-                    kind="schema-unknown",
-                    detail=(
-                        "atom reports name no schema version, and atom 3 and atom 4 write the "
-                        "same bare array shape; no atom version was given to tell them apart"
-                    ),
-                )
-            ],
-            "unknown",
-        )
-    gate = gate_report_version(major, SUPPORTED_MAJOR, KNOWN_MINOR)
-    if not gate.accepted:
-        return (
-            f"atom {as_str(producer_version).strip()} wrote these reports: {gate.reason}",
-            [],
-            major,
-        )
-    return None, list(gate.caveats), major
-
-
 @guard_extract(PRODUCER_NAME)
 def extract(
     report: Optional[Iterable["StrPath"]],
@@ -721,6 +672,7 @@ def extract(
     timeout_reasons: Optional[Iterable[str]] = None,
     scan_dir: Optional[str] = None,
     source_root: Optional[str] = None,
+    scan_root: Optional[str] = None,
 ) -> AdapterResult:
     """The records of one atom analysis: its reachables, usages and callsites
     slices and its OpenAPI documents.
@@ -728,7 +680,8 @@ def extract(
     ``report`` holds the reachables slices paths, the input the reached sets
     are counted from; the other roles are optional. ``producer_version`` is
     the atom version the caller learned from its tool status, or the default
-    ``"unknown"``; its major is the report version the gate checks.
+    ``"unknown"``; its major is the report version the producer block
+    records.
     ``scan_dir`` is the scan directory: every record's source is the path of
     the file it was read from relative to it, and the file's base name when
     no scan directory is given or the file lies outside it. ``source_root``
@@ -737,8 +690,7 @@ def extract(
 
     A report that cannot be read whole returns a not-assessed result whose
     reason names the file and the problem; the same holds for the atom 2
-    wrapped reachables shape and for an atom version of another major,
-    which the version gate refuses. The parse reports and timeout reasons
+    wrapped reachables shape. The parse reports and timeout reasons
     the runner saw become caveats on every record and in the producer
     caveats.
     """
@@ -749,20 +701,17 @@ def extract(
     if not (reachables or usages or callsites or openapi):
         return not_assessed("no atom slices were found, so there was nothing to read")
 
-    refusal, gate_caveats, schema_version = _gate_version(producer_version)
-    if refusal:
-        return not_assessed(refusal)
+    schema_version = _version_major(producer_version) or "unknown"
     producer = EvidenceProducer(
         name=PRODUCER_NAME,
         version=producer_version or "unknown",
         report_schema_version=schema_version,
     )
-    paths = SourcePaths([source_root])
-    # The caveats every record carries: the run-level markers and the gate's,
-    # known before any record is built.
+    paths = SourcePaths([source_root], scan_root=scan_root, anchor=source_root)
+    # The caveats every record carries: the run-level markers, known before
+    # any record is built.
     record_caveats = _parse_report_caveats(parse_reports or [])
     record_caveats.extend(_timeout_caveats(timeout_reasons or []))
-    record_caveats.extend(gate_caveats)
     skipped = SkipTally()
     records: List[Evidence] = []
     seen: Set[str] = set()

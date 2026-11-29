@@ -475,7 +475,7 @@ def _audit_stub(monkeypatch, reports=None, fail=None):
         report = chosen[kind]
         Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
         return cdx_audit.CdxAuditResult(
-            report=report, report_version=report.get("version"), results=report.get("results")
+            report=report, results=report.get("results")
         )
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
@@ -499,7 +499,6 @@ def test_stage_analysis_risk_runs_cdx_audit_on_the_type_bom(tmp_path, monkeypatc
         Path(report_file).write_text(json.dumps(real_report))
         return cdx_audit.CdxAuditResult(
             report=real_report,
-            report_version=real_report["version"],
             findings_count=real_report["summary"]["totalFindings"],
             results=real_report["results"],
         )
@@ -550,7 +549,6 @@ def test_stage_analysis_risk_is_offline_and_predictive_by_profile(tmp_path, monk
         Path(report_file).write_text(json.dumps(real_report))
         return cdx_audit.CdxAuditResult(
             report=real_report,
-            report_version=real_report["version"],
             findings_count=real_report["summary"]["totalFindings"],
             results=real_report["results"],
         )
@@ -645,7 +643,6 @@ def test_stage_analysis_risk_records_the_audits_coverage_gaps_in_order(
         reports.append(report)
         return cdx_audit.CdxAuditResult(
             report=report,
-            report_version=report["version"],
             findings_count=2,
             results=report["results"],
         )
@@ -678,9 +675,9 @@ def test_stage_analysis_risk_fails_when_the_report_cannot_be_read(tmp_path, monk
     def fake_run(cmd, args):
         report_file = args[args.index("--report-file") + 1]
         report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
-        report["version"] = "9.0"
+        report["results"] = "not a list"
         Path(report_file).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version="9.0")
+        return cdx_audit.CdxAuditResult(report=report)
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
@@ -692,8 +689,34 @@ def test_stage_analysis_risk_fails_when_the_report_cannot_be_read(tmp_path, monk
 
     assert pipeline.stage_analysis_risk(ctx, scan) is True
     assert scan.risk_error is not None
-    assert "not supported" in scan.risk_error
+    assert "malformed" in scan.risk_error
     assert "cdx-audit" not in scan.adapter_results
+
+
+def test_stage_analysis_risk_reads_a_report_whatever_shape_version_it_names(
+    tmp_path, monkeypatch
+):
+    """The shape version a cdx-audit report names, or its absence, is
+    recorded and never refuses the audit."""
+
+    def fake_run(cmd, args):
+        report_file = args[args.index("--report-file") + 1]
+        report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
+        del report["version"]
+        Path(report_file).write_text(json.dumps(report))
+        return cdx_audit.CdxAuditResult(report=report)
+
+    monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
+    monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
+    monkeypatch.setattr(cdx_audit, "run_cdx_audit", fake_run)
+    ctx = _ctx(tmp_path, ["-t", "npm"])
+    ctx.perform_risk_audit = True
+    scan = pipeline.TypeScan(project_type="npm")
+    scan.nominated_bom_file = _write_bom(Path(ctx.reports_dir) / "sbom-npm.cdx.json")
+
+    assert pipeline.stage_analysis_risk(ctx, scan) is True
+    assert scan.risk_error is None
+    assert scan.adapter_results["cdx-audit"].status == "completed"
 
 
 def test_a_failed_predictive_run_keeps_the_direct_audit(tmp_path, monkeypatch, caplog):
@@ -1419,6 +1442,84 @@ def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypat
     assert reach_axis(inputs.scope, "pkg:maven/a/b@1") == "likely"
 
 
+def test_atom_usages_the_evidence_does_not_cover_are_counted_not_joined(tmp_path):
+    """The evinse join replaces the module-name join when the BOM carries
+    evidence: a usage whose location the evidence does not cover gets no
+    attributed record, and the loss is counted in one caveat on the result
+    instead of being joined by module name."""
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+    from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
+
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [
+            {
+                "type": "library",
+                "name": "requests",
+                "purl": "pkg:pypi/requests@2.31.0",
+                "bom-ref": "requests",
+                "evidence": {"occurrences": [{"location": "app.py", "line": 99}]},
+            }
+        ],
+    }
+    bom_file = tmp_path / "sbom-python.cdx.json"
+    bom_file.write_text(json.dumps(bom))
+    cdxgen_read = cdxgen_adapter.extract(bom_file.read_text(), source="sbom-python.cdx.json")
+    usages = tmp_path / "python-usages.slices.json"
+    usages.write_text(
+        json.dumps(
+            {
+                "objectSlices": [
+                    {
+                        "fullName": "app",
+                        "fileName": "app.py",
+                        "lineNumber": 4,
+                        "usages": [
+                            {
+                                "targetObj": {
+                                    "name": "x",
+                                    "resolvedMethod": "requests.get",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                                "definedBy": {
+                                    "name": "x",
+                                    "resolvedMethod": "requests.get",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    atom = atom_adapter.extract([], usages_files=[str(usages)])
+    scan = SimpleNamespace(
+        project_type="python",
+        reachability_succeeded=True,
+        reached_purls={},
+        adapter_results={"atom": atom, "cdxgen": cdxgen_read},
+        pkg_list=[{"purl": "pkg:pypi/requests@2.31.0"}],
+        bom_dir=str(tmp_path),
+        bom_files=[str(bom_file)],
+        cdxgen_reads={"sbom-python.cdx.json": cdxgen_read},
+    )
+    scan.adapter_results["atom"] = pipeline._attribute_atom_result(
+        SimpleNamespace(source_root=str(tmp_path)), scan, atom
+    )
+    records = scan.adapter_results["atom"].records
+    assert [r for r in records if r.producer.name == "atom" and r.subject.purls] == []
+    counted = [
+        c
+        for c in scan.adapter_results["atom"].caveats
+        if c.kind == "record-skipped" and "evinse evidence" in c.detail
+    ]
+    assert counted and "1 atom usage records" in counted[0].detail
+
+
 def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(tmp_path):
     """atom's usage slices name resolved methods and no purl. A finding on a
     package whose module a usage names, in a file cdxgen recorded the package
@@ -1507,7 +1608,9 @@ def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(t
         cdxgen_reads={"sbom-prebuild-universal.cdx.json": cdxgen_read},
     )
     ctx = SimpleNamespace(doctor_report=None, grading_rules=load_rules(), usage_not_assessed={})
-    scan.adapter_results["atom"] = pipeline._attribute_atom_result(scan, atom)
+    scan.adapter_results["atom"] = pipeline._attribute_atom_result(
+        SimpleNamespace(source_root=None), scan, atom
+    )
     attributed = [r for r in scan.adapter_results["atom"].records if r not in atom.records]
     assert sorted(r.subject.purls[0] for r in attributed) == [
         "pkg:pypi/flask@2.2.0",
@@ -1517,7 +1620,7 @@ def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(t
     assert all(r.caveats[-1].kind == "attributed" for r in attributed)
     assert not {r.id for r in attributed} & {r.id for r in atom.records}
     # The ids are the same on every scan of the same input.
-    again = pipeline._attribute_atom_result(scan, atom)
+    again = pipeline._attribute_atom_result(SimpleNamespace(source_root=None), scan, atom)
     assert sorted(r.id for r in again.records) == sorted(
         r.id for r in scan.adapter_results["atom"].records
     )
@@ -1882,7 +1985,7 @@ def test_a_failed_direct_run_does_not_stop_the_other_boms(tmp_path, monkeypatch)
         if os.path.basename(bom).startswith("a-"):
             raise cdx_audit.CdxAuditError("cdx-audit exited with 1; its output ends: boom")
         Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version=1, results=report["results"])
+        return cdx_audit.CdxAuditResult(report=report, results=report["results"])
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
@@ -1914,7 +2017,7 @@ def test_the_predictive_audit_runs_once_per_type_over_all_its_boms(tmp_path, mon
             seen["inputs"] = sorted(os.listdir(directory))
         runs.append(list(args))
         Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version=1, results=report["results"])
+        return cdx_audit.CdxAuditResult(report=report, results=report["results"])
 
     direct = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
     predictive = json.loads((DATA_DIR / "cdx-audit" / "predictive-report.json").read_text())

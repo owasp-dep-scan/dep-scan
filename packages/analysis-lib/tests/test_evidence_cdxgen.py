@@ -448,30 +448,19 @@ def test_non_object_introspection_blocks_are_counted_not_dropped():
     assert "ledger block is a int" in details
 
 
-def test_a_refused_introspection_version_is_a_caveat_naming_the_version():
+@pytest.mark.parametrize("version", ["1.2", "2.0", None])
+def test_the_introspection_report_is_read_whatever_version_it_names(version):
+    baseline = _extract()
     introspection = _introspection()
-    introspection["schemaVersion"] = "2.0"
+    if version is None:
+        introspection.pop("schemaVersion")
+    else:
+        introspection["schemaVersion"] = version
     result = _extract(introspection=introspection)
     assert result.status == STATUS_COMPLETED
-    assert not [r for r in result.records if r.kind == "introspection"]
-    assert any("2.0" in detail for detail in _skipped_details(result))
-
-
-def test_a_newer_introspection_minor_is_accepted_with_a_caveat():
-    introspection = _introspection()
-    introspection["schemaVersion"] = "1.2"
-    result = _extract(introspection=introspection)
     record = next(r for r in result.records if r.kind == "introspection")
-    assert record.producer.report_schema_version == "1.2"
-    assert any(c.kind == "schema-minor" for c in record.caveats)
-    assert any(c.kind == "schema-minor" for c in result.caveats)
-    # The introspection's drift does not mark the BOM's own records.
-    assert not any(
-        c.kind == "schema-minor"
-        for r in result.records
-        if r.kind != "introspection"
-        for c in r.caveats
-    )
+    assert record.producer.report_schema_version == (version or "unknown")
+    assert result.caveats == baseline.caveats
 
 
 def test_a_ledger_truncation_is_a_budget_caveat():
@@ -490,47 +479,29 @@ def test_no_introspection_report_means_no_introspection_record():
     assert not result.caveats
 
 
-# --- the BOM version gate -----------------------------------------------------
+# --- the BOM spec version -----------------------------------------------------
 
 
-def test_a_2_0_bom_is_refused_naming_the_version():
+@pytest.mark.parametrize("version", ["1.8.0", "2.0.0", None])
+def test_a_bom_is_read_whatever_spec_version_it_names(version):
+    """The spec version is recorded on the BOM's records and never checked:
+    the same BOM gives the same records with any version, or none."""
+    baseline = _extract()
     bom = _bom()
-    bom["specVersion"] = "2.0.0"
-    result = _extract(bom)
-    assert result.status == STATUS_NOT_ASSESSED
-    assert not result.records
-    assert "2.0.0" in (result.reason or "")
-
-
-def test_a_newer_minor_bom_is_accepted_with_a_caveat_on_every_bom_record():
-    bom = _bom()
-    bom["specVersion"] = "1.8.0"
+    if version is None:
+        bom.pop("specVersion")
+    else:
+        bom["specVersion"] = version
     result = _extract(bom)
     assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-minor" for c in result.caveats)
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert result.caveats == baseline.caveats
     bom_records = [r for r in result.records if r.kind != "introspection"]
     assert bom_records
-    assert all(
-        r.producer.report_schema_version == "1.8.0"
-        and any(c.kind == "schema-minor" for c in r.caveats)
-        for r in bom_records
-    )
+    assert {r.producer.report_schema_version for r in bom_records} == {version or "unknown"}
     # The introspection report keeps its own 1.1 schema version.
     introspection = next(r for r in result.records if r.kind == "introspection")
     assert introspection.producer.report_schema_version == "1.1"
-    assert not any(c.kind == "schema-minor" for c in introspection.caveats)
-
-
-def test_a_bom_without_a_spec_version_is_accepted_as_schema_unknown():
-    bom = _bom()
-    bom.pop("specVersion")
-    result = _extract(bom)
-    assert result.status == STATUS_COMPLETED
-    assert any(c.kind == "schema-unknown" for c in result.caveats)
-    bom_records = [r for r in result.records if r.kind != "introspection"]
-    assert bom_records
-    assert all(r.producer.report_schema_version == "unknown" for r in bom_records)
-    assert all(any(c.kind == "schema-unknown" for c in r.caveats) for r in bom_records)
 
 
 # --- the producer version -----------------------------------------------------
@@ -1157,92 +1128,36 @@ def test_a_different_audit_rule_or_text_gives_a_different_annotation_id():
     assert not first & second
 
 
-# --- the cdxgen tool version gate ------------------------------------------------
-
-
-def _with_tools(tools):
-    bom = _bom()
-    bom["metadata"]["tools"] = tools
-    return bom
-
-
-def test_a_bom_another_tool_wrote_carries_a_caveat_naming_the_tool():
-    result = _extract(_with_tools({"components": [{"name": "syft", "version": "1.0"}]}))
-    assert result.status == STATUS_COMPLETED
-    expected = (
-        "schema-unknown",
-        "the BOM's metadata.tools names syft 1.0 and no cdxgen; this adapter reads the "
-        "shapes cdxgen's BOM writes",
-    )
-    for record in _bom_records(result):
-        assert record.producer.version == "unknown"
-        assert expected in [(c.kind, c.detail) for c in record.caveats]
-    bom = _bom()
-    bom["metadata"].pop("tools")
-    details = [c.detail for c in _extract(bom).caveats]
-    assert (
-        "the BOM's metadata.tools names no tool and no cdxgen; this adapter reads the "
-        "shapes cdxgen's BOM writes" in details
-    )
-
-
-_OLDER = "older than the 10.0 through 13.9 range this adapter knows"
+# --- the cdxgen tool version -----------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "version, status, caveat",
+    "tools, recorded",
     [
-        (
-            "9.11.0",
-            STATUS_COMPLETED,
-            ("schema-unknown", f"the BOM names cdxgen version 9.11.0, {_OLDER}"),
-        ),
-        ("10.10.0", STATUS_COMPLETED, None),
-        ("12.1.2", STATUS_COMPLETED, None),
-        ("13.9.0", STATUS_COMPLETED, None),
-        (
-            "13.10.0",
-            STATUS_COMPLETED,
-            (
-                "schema-minor",
-                "the BOM names cdxgen version 13.10.0; this adapter knows 13.9 and earlier",
-            ),
-        ),
-        ("14.0.0", STATUS_NOT_ASSESSED, None),
-        (None, STATUS_COMPLETED, ("schema-unknown", "the BOM names no cdxgen version")),
-    ],
-    ids=[
-        "9-older",
-        "10-known",
-        "12-known",
-        "13.9-known",
-        "13.10-newer-minor",
-        "14-newer-major",
-        "missing",
+        ([{"name": "cdxgen", "version": "9.11.0"}], "9.11.0"),
+        ([{"name": "cdxgen", "version": "13.9.0"}], "13.9.0"),
+        ([{"name": "cdxgen", "version": "13.10.0"}], "13.10.0"),
+        ([{"name": "cdxgen", "version": "14.0.0"}], "14.0.0"),
+        ([{"name": "cdxgen"}], "unknown"),
+        ({"components": [{"name": "syft", "version": "1.0"}]}, "unknown"),
+        (None, "unknown"),
     ],
 )
-def test_the_cdxgen_version_gate_knows_10_through_13(version, status, caveat):
-    """cdxgen 10 through 13 write the same occurrence and callstack shapes,
-    so all of them are read; the minor rule applies to 13 alone, a newer
-    major is refused and an older release is read with a caveat."""
-    tool = {"name": "cdxgen"}
-    if version is not None:
-        tool["version"] = version
-    result = _extract(_with_tools([tool]))
-    assert result.status == status
-    if status == STATUS_NOT_ASSESSED:
-        assert result.reason == (
-            "the BOM cdxgen version 14.0.0 is newer than this adapter knows; "
-            "it reads cdxgen 10.0 through 13.9 BOMs"
-        )
-        assert result.records == []
-        return
-    records = _bom_records(result)
-    assert records
-    for record in records:
-        tool_caveats = [(c.kind, c.detail) for c in record.caveats if "cdxgen version" in c.detail]
-        assert tool_caveats == ([caveat] if caveat else [])
-        assert record.producer.version == (version or "unknown")
+def test_a_bom_is_read_whatever_tool_wrote_it(tools, recorded):
+    """The cdxgen version a BOM names is recorded as the producer version
+    and never checked: a BOM from any cdxgen release, or from another tool,
+    gives the same records with no caveat about the version."""
+    baseline = _extract()
+    bom = _bom()
+    if tools is None:
+        bom["metadata"].pop("tools")
+    else:
+        bom["metadata"]["tools"] = tools
+    result = _extract(bom)
+    assert result.status == STATUS_COMPLETED
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert result.caveats == baseline.caveats
+    assert {r.producer.version for r in _bom_records(result)} == {recorded}
 
 
 def test_a_pre_12_4_location_with_the_line_inside_is_read_as_file_and_line():

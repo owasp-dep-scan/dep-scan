@@ -228,44 +228,37 @@ def test_producer_version_falls_back_to_the_caller_when_the_report_names_none():
 # --- the four fixture cases -------------------------------------------------------
 
 
-def test_unknown_major_is_refused_with_the_reason():
-    for version in ("4.1.0", "3.3.0"):
-        report = copy.deepcopy(_load(V5_REACHABLE))
+@pytest.mark.parametrize("version", ["3.3.0", "4.1.0", "5.2.0", "6.0.0", "v5", "five", None])
+def test_every_schema_version_is_read_and_recorded(version):
+    """The report is read whatever schema version it names, or none: the
+    records are the same, and the producer block records the version."""
+    baseline = _extract(copy.deepcopy(_load(V5_REACHABLE)))
+    report = copy.deepcopy(_load(V5_REACHABLE))
+    if version is None:
+        del report["Metadata"]["SchemaVersion"]
+        del report["methods"]["Metadata"]["SchemaVersion"]
+    else:
         report["Metadata"]["SchemaVersion"] = version
-        result = _extract(report)
-        assert result.status == "not-assessed"
-        assert result.records == []
-        assert version in (result.reason or "")
-        assert "major 5" in (result.reason or "")
+    result = _extract(report)
+    assert result.status == "completed"
+    assert result.records
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert _caveat_kinds(result) == _caveat_kinds(baseline)
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
-def test_refuses_the_schema_3_sample_report():
+def test_reads_the_schema_3_sample_report():
+    """A schema 3 report holds the sections the adapter reads and is read
+    like any other, with the version it names recorded."""
     result = _extract(_load("dosai-combined.sample.json"))
-    assert result.status == "not-assessed"
-    assert "3.3.0" in (result.reason or "")
-
-
-def test_newer_minor_is_accepted_with_a_schema_minor_caveat():
-    report = copy.deepcopy(_load(V5_REACHABLE))
-    report["Metadata"]["SchemaVersion"] = "5.2.0"
-    result = _extract(report)
     assert result.status == "completed"
-    assert result.records
-    assert "schema-minor" in _caveat_kinds(result)
-    assert "schema-minor" in _record_caveat_kinds(result)
-    assert all(any(c.kind == "schema-minor" for c in r.caveats) for r in result.records)
-    assert result.records[0].producer.report_schema_version == "5.2.0"
-
-
-def test_report_without_a_version_is_accepted_as_schema_unknown():
-    report = copy.deepcopy(_load(V5_REACHABLE))
-    del report["Metadata"]["SchemaVersion"]
-    del report["methods"]["Metadata"]["SchemaVersion"]
-    result = _extract(report)
-    assert result.status == "completed"
-    assert result.records
-    assert "schema-unknown" in _caveat_kinds(result)
-    assert result.records[0].producer.report_schema_version == "unknown"
+    assert sorted(r.kind for r in result.records) == [
+        "dependency",
+        "reached-flow",
+        "reached-flow",
+        "weakness",
+    ]
+    assert {r.producer.report_schema_version for r in result.records} == {"3.3.0"}
 
 
 def test_truncated_report_is_not_assessed():
@@ -404,8 +397,9 @@ def test_issue_561_external_call_graph_node_is_reached_like_the_control(kind):
     assert record.confidence == "High"
     assert record.attributes == {"kind": kind}
     assert [(loc.file, loc.line) for loc in record.locations] == [("Program.cs", 3)]
-    # The report names no schema version anywhere.
-    assert [c.kind for c in result.caveats] == ["schema-unknown"]
+    # The report names no schema version anywhere, and that costs nothing.
+    assert result.caveats == []
+    assert record.producer.report_schema_version == "unknown"
 
 
 def test_external_call_graph_node_without_confidence_is_reached():
@@ -1054,30 +1048,30 @@ def test_internal_call_graph_nodes_never_count():
     assert _purls_of(result, "dependency") == {"pkg:nuget/Internal@1.0.0"}
 
 
-# --- the version gate over every Metadata block -----------------------------------
+# --- the versions every Metadata block names --------------------------------------
 
 
-def test_a_half_that_names_another_major_refuses_the_report():
+def test_a_half_that_names_another_version_is_read():
     """The top-level Metadata names no version and the methods half names
-    6.0.0: the report is refused, not read as schema-unknown."""
+    6.0.0: the report is read, and the producer records the version the
+    methods half names."""
+    baseline = _extract(copy.deepcopy(_load(V5_REACHABLE)))
     report = copy.deepcopy(_load(V5_REACHABLE))
     del report["Metadata"]["SchemaVersion"]
     report["methods"]["Metadata"]["SchemaVersion"] = "6.0.0"
     result = _extract(report)
-    assert result.status == "not-assessed"
-    assert result.records == []
-    assert result.reason is not None and "6.0.0" in result.reason
-    assert "methods metadata" in result.reason
+    assert result.status == "completed"
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert {r.producer.report_schema_version for r in result.records} == {"6.0.0"}
 
 
-def test_a_5_0_report_is_read_without_a_caveat():
+def test_a_5_0_report_is_read_and_recorded():
     report = copy.deepcopy(_load(V5_REACHABLE))
     report["Metadata"]["SchemaVersion"] = "5.0.0"
     report["methods"]["Metadata"]["SchemaVersion"] = "5.0.0"
     result = _extract(report)
     assert result.status == "completed"
     assert {r.producer.report_schema_version for r in result.records} == {"5.0.0"}
-    assert not {"schema-minor", "schema-unknown"} & _caveat_kinds(result)
     assert _reached_purls(result) == V5_REACHED
 
 
@@ -1088,15 +1082,6 @@ def test_a_numeric_schema_version_is_read_as_its_text(version):
     result = _extract(report)
     assert result.status == "completed"
     assert {r.producer.report_schema_version for r in result.records} == {str(version)}
-
-
-@pytest.mark.parametrize("version", ["v5", "five"])
-def test_a_schema_version_without_a_numeric_major_is_refused(version):
-    report = copy.deepcopy(_load(V5_REACHABLE))
-    report["Metadata"]["SchemaVersion"] = version
-    result = _extract(report)
-    assert result.status == "not-assessed"
-    assert version in (result.reason or "")
 
 
 # --- the two halves ---------------------------------------------------------------
