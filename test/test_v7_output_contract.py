@@ -223,7 +223,6 @@ def install_scan_fakes():
         Path(path).write_text(json.dumps(empty_audit_report))
         return cdx_audit_module.CdxAuditResult(
             report=empty_audit_report,
-            report_version=empty_audit_report.get("version"),
             findings_count=0,
             results=[],
         )

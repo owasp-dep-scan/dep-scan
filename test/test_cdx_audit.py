@@ -186,7 +186,6 @@ def test_run_reads_the_report_and_the_markers(tmp_path, fake_cdx_audit):
         result = cdx_audit.run_cdx_audit(str(script), ["--bom", "bom.json", "--report-file", str(report_file)])
     finally:
         os.environ.pop("FAKE_REPORT", None)
-    assert result.report_version == 1
     assert result.findings_count == 1
     assert result.skipped_count == 2
     assert result.errored_count == 1

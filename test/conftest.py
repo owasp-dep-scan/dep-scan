@@ -148,7 +148,6 @@ def fake_cdx_audit(monkeypatch, calls, report=None, version="13.9.0"):
         Path(path).write_text(json.dumps(audit_report))
         return cdx_audit_module.CdxAuditResult(
             report=audit_report,
-            report_version=audit_report.get("version"),
             findings_count=(audit_report.get("summary") or {}).get("totalFindings", 0),
             results=list(audit_report.get("results") or []),
         )

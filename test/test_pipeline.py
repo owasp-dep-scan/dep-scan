@@ -475,7 +475,7 @@ def _audit_stub(monkeypatch, reports=None, fail=None):
         report = chosen[kind]
         Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
         return cdx_audit.CdxAuditResult(
-            report=report, report_version=report.get("version"), results=report.get("results")
+            report=report, results=report.get("results")
         )
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
@@ -499,7 +499,6 @@ def test_stage_analysis_risk_runs_cdx_audit_on_the_type_bom(tmp_path, monkeypatc
         Path(report_file).write_text(json.dumps(real_report))
         return cdx_audit.CdxAuditResult(
             report=real_report,
-            report_version=real_report["version"],
             findings_count=real_report["summary"]["totalFindings"],
             results=real_report["results"],
         )
@@ -550,7 +549,6 @@ def test_stage_analysis_risk_is_offline_and_predictive_by_profile(tmp_path, monk
         Path(report_file).write_text(json.dumps(real_report))
         return cdx_audit.CdxAuditResult(
             report=real_report,
-            report_version=real_report["version"],
             findings_count=real_report["summary"]["totalFindings"],
             results=real_report["results"],
         )
@@ -645,7 +643,6 @@ def test_stage_analysis_risk_records_the_audits_coverage_gaps_in_order(
         reports.append(report)
         return cdx_audit.CdxAuditResult(
             report=report,
-            report_version=report["version"],
             findings_count=2,
             results=report["results"],
         )
@@ -680,7 +677,7 @@ def test_stage_analysis_risk_fails_when_the_report_cannot_be_read(tmp_path, monk
         report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
         report["results"] = "not a list"
         Path(report_file).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version=report.get("version"))
+        return cdx_audit.CdxAuditResult(report=report)
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
@@ -707,7 +704,7 @@ def test_stage_analysis_risk_reads_a_report_whatever_shape_version_it_names(
         report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
         del report["version"]
         Path(report_file).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version=None)
+        return cdx_audit.CdxAuditResult(report=report)
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
@@ -1988,7 +1985,7 @@ def test_a_failed_direct_run_does_not_stop_the_other_boms(tmp_path, monkeypatch)
         if os.path.basename(bom).startswith("a-"):
             raise cdx_audit.CdxAuditError("cdx-audit exited with 1; its output ends: boom")
         Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version=1, results=report["results"])
+        return cdx_audit.CdxAuditResult(report=report, results=report["results"])
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
@@ -2020,7 +2017,7 @@ def test_the_predictive_audit_runs_once_per_type_over_all_its_boms(tmp_path, mon
             seen["inputs"] = sorted(os.listdir(directory))
         runs.append(list(args))
         Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(report=report, report_version=1, results=report["results"])
+        return cdx_audit.CdxAuditResult(report=report, results=report["results"])
 
     direct = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
     predictive = json.loads((DATA_DIR / "cdx-audit" / "predictive-report.json").read_text())
