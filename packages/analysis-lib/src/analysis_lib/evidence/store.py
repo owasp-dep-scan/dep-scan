@@ -86,7 +86,7 @@ _TABLES: Sequence[Any] = (
     ("evidence_symbol", ("evidence_id", "symbol")),
     ("callstack_frame", ("evidence_id", "position")),
     ("finding", ("finding_key",)),
-    ("finding_evidence", ("finding_key", "evidence_id")),
+    ("finding_component", ("finding_key", "purl")),
 )
 
 _SCHEMA = """
@@ -153,7 +153,7 @@ CREATE TABLE evidence_subject (
   comparable TEXT NOT NULL,
   bom_ref TEXT,
   PRIMARY KEY (evidence_id, purl)
-);
+) WITHOUT ROWID;
 CREATE INDEX idx_subject_comparable ON evidence_subject(comparable);
 CREATE TABLE evidence_location (
   evidence_id TEXT NOT NULL REFERENCES evidence(id) ON DELETE CASCADE,
@@ -162,13 +162,13 @@ CREATE TABLE evidence_location (
   line INTEGER,
   method TEXT,
   PRIMARY KEY (evidence_id, position)
-);
+) WITHOUT ROWID;
 CREATE INDEX idx_location_file_line ON evidence_location(file, line);
 CREATE TABLE evidence_symbol (
   evidence_id TEXT NOT NULL REFERENCES evidence(id) ON DELETE CASCADE,
   symbol TEXT NOT NULL,
   PRIMARY KEY (evidence_id, symbol)
-);
+) WITHOUT ROWID;
 CREATE INDEX idx_symbol_symbol ON evidence_symbol(symbol);
 CREATE TABLE callstack_frame (
   evidence_id TEXT NOT NULL REFERENCES evidence(id) ON DELETE CASCADE,
@@ -178,7 +178,7 @@ CREATE TABLE callstack_frame (
   symbol TEXT,
   purl TEXT,
   PRIMARY KEY (evidence_id, position)
-);
+) WITHOUT ROWID;
 CREATE INDEX idx_frame_file_line ON callstack_frame(file, line);
 CREATE INDEX idx_frame_symbol ON callstack_frame(symbol);
 CREATE TABLE finding (
@@ -191,12 +191,17 @@ CREATE TABLE finding (
   component_purl TEXT
 );
 CREATE INDEX idx_finding_id ON finding(finding_id);
-CREATE TABLE finding_evidence (
+CREATE TABLE finding_component (
   finding_key TEXT NOT NULL REFERENCES finding(finding_key) ON DELETE CASCADE,
-  evidence_id TEXT NOT NULL REFERENCES evidence(id) ON DELETE CASCADE,
-  PRIMARY KEY (finding_key, evidence_id)
-);
-CREATE INDEX idx_finding_evidence_evidence ON finding_evidence(evidence_id);
+  purl TEXT NOT NULL,
+  comparable TEXT NOT NULL,
+  PRIMARY KEY (finding_key, purl)
+) WITHOUT ROWID;
+CREATE INDEX idx_finding_component_comparable ON finding_component(comparable);
+CREATE VIEW finding_evidence AS
+  SELECT DISTINCT fc.finding_key AS finding_key, es.evidence_id AS evidence_id
+  FROM finding_component fc
+  JOIN evidence_subject es ON es.comparable = fc.comparable;
 """
 
 
@@ -399,9 +404,14 @@ def build(
     artifacts: Iterable[Dict[str, Any]] = (),
     components: Iterable[Dict[str, Any]] = (),
     findings: Iterable[Dict[str, Any]] = (),
+    places: bool = True,
 ) -> int:
     """Build the store at ``path`` from the given rows and return how many
     evidence records were written.
+
+    ``places`` False leaves the ``place`` column empty without reading the
+    artifacts: the scan's per-type builds only feed the reachability engine,
+    and its final build fills the column.
 
     The file is created (with its parent directories) even for an empty
     record set, so a scan with no reachability evidence still produces the
@@ -453,19 +463,18 @@ def build(
                 marker = getattr(record, "place", None)
                 if marker:
                     return str(marker)
+                if not places:
+                    return None
                 source = record.source
-                if not source:
-                    return None
-                places = places_cache.get(source)
-                if places is None:
-                    full = os.path.join(os.path.dirname(os.path.abspath(path)), source)
-                    places = _place_map(full) if os.path.isfile(full) else {}
-                    places_cache[source] = places
                 discriminator = record.discriminator
-                if not discriminator:
+                if not source or not discriminator:
                     return None
-                pointer = places.get(discriminator)
-                return pointer if pointer is not None else None
+                pointers = places_cache.get(source)
+                if pointers is None:
+                    full = os.path.join(directory, source)
+                    pointers = _place_map(full) if os.path.isfile(full) else {}
+                    places_cache[source] = pointers
+                return pointers.get(discriminator)
 
             with conn:
                 scan_row = dict(scan or {})
@@ -601,26 +610,20 @@ def build(
 
 
 def insert_findings(conn: sqlite3.Connection, findings: Iterable[Dict[str, Any]]) -> None:
-    """Write the ``finding`` and ``finding_evidence`` rows of the given
+    """Write the ``finding`` and ``finding_component`` rows of the given
     finding documents into an open store connection.
 
     Each finding keeps its id, fingerprint (its own when it states one, its
     id otherwise: the id carries the line-free fingerprint), category, grade,
-    the four exploitability axes and its first component purl. The evidence
-    join is the one the removed index served: a record joins a finding when
-    one of the finding's component purls equals the comparable form of one of
-    the record's subject purls. A finding whose components match nothing
-    gets its row with no evidence, so the store says explicitly that no
-    record backs it.
+    the four exploitability axes and its first component purl. Every
+    component purl of the finding gets a ``finding_component`` row with its
+    comparable form, and the ``finding_evidence`` view joins those rows to
+    ``evidence_subject`` on that form: the join the removed index served,
+    computed at read time instead of stored once per record and finding. A
+    finding whose components match nothing joins no record, so the store
+    says explicitly that no record backs it.
     """
     with conn:
-        by_comparable: Dict[str, set] = {
-            row["comparable"]: set(row["ids"].split(" "))
-            for row in conn.execute(
-                "SELECT comparable, GROUP_CONCAT(evidence_id, ' ') AS ids "
-                "FROM evidence_subject GROUP BY comparable"
-            )
-        }
         for finding in findings:
             if not isinstance(finding, dict):
                 continue
@@ -649,13 +652,10 @@ def insert_findings(conn: sqlite3.Connection, findings: Iterable[Dict[str, Any]]
                     purls[0] if purls else None,
                 ),
             )
-            matched: set = set()
             for purl in purls:
-                matched.update(by_comparable.get(comparable_of(purl), ()))
-            for evidence_id in sorted(matched):
                 conn.execute(
-                    "INSERT OR REPLACE INTO finding_evidence VALUES (?, ?)",
-                    (key, evidence_id),
+                    "INSERT OR REPLACE INTO finding_component VALUES (?, ?, ?)",
+                    (key, purl, comparable_of(purl)),
                 )
 
 

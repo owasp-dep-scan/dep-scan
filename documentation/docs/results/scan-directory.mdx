@@ -65,7 +65,7 @@ The top-level names of the earlier layouts (a `python-usages.slices.json` beside
 
 ## The evidence store
 
-`evidence.db` is the SQLite store the scan reads and writes; [Evidence](evidence) documents its tables and the three `store` commands that rebuild, export and dump it. The store is rebuilt whole once more after the findings exist, so its `finding` and `finding_evidence` rows join every finding to the records that back it, and a scan asked with `--export-evidence-jsonl` also writes `evidence.jsonl`, the export format, beside it.
+`evidence.db` is the SQLite store the scan reads and writes; [Evidence](evidence) documents its tables and the three `store` commands that rebuild, export and dump it. The store is rebuilt whole once more after the findings exist, so its `finding` and `finding_component` rows (read through the `finding_evidence` view) join every finding to the records that back it, and a scan asked with `--export-evidence-jsonl` also writes `evidence.jsonl`, the export format, beside it.
 
 ## The findings file
 
