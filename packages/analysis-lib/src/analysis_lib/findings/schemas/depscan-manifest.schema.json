@@ -517,7 +517,8 @@
             "expectations",
             "csaf",
             "report",
-            "other"
+            "other",
+            "introspection"
           ],
           "description": "What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to."
         },
@@ -546,6 +547,10 @@
         "sliceKind": {
           "type": "string",
           "description": "The slices kind a slices file carries (deps, usages, callsites, data-flow, reachables or semantics), named by its file name."
+        },
+        "projectUnit": {
+          "type": "string",
+          "description": "The repository unit the file belongs to in a workspace scan, as the segment its directory sits under in the layout; absent for every other scan."
         }
       }
     }

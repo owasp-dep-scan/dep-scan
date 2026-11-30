@@ -342,3 +342,84 @@ def test_per_project_roots_carry_the_unit_through_the_run(tmp_path):
     roots = per_project_roots(str(tmp_path), "js", ExclusionSet(), workspace=found)
     assert sorted(root.unit or "" for root in roots) == ["app", "lib"]
     assert isinstance(roots[0], ProjectRoot)
+
+
+def test_the_workspace_question_harness_scores_a_fixture_scan(
+    two_unit_workspace, readonly_stubs, tmp_path
+):
+    """The question runner is an MCP client over the real server: against
+    the two-unit fixture scan it starts `depscan mcp`, asks questions and
+    scores the exact answers. A deliberately wrong expectation misses."""
+    import json
+    import subprocess
+
+    workspace = two_unit_workspace
+    reports = tmp_path / "reports-q"
+    options = api.scan_options(
+        src_dir_image=str(workspace),
+        project_type=["js"],
+        reports_dir=str(reports),
+        profile="research",
+        no_banner=True,
+    )
+    api.scan(options)
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "item": "fixture-questions",
+                "questions": [
+                    {
+                        "id": "q-units",
+                        "question": "Which repositories did the scan run?",
+                        "tool": "list_projects",
+                        "arguments": {"scan_dir": "{scan_dir}", "limit": 200},
+                        "check": {
+                            "kind": "unitNames",
+                            "equals": ["app", "lib"],
+                        },
+                        "source": "the fixture's two repositories",
+                    },
+                    {
+                        "id": "q-excluded",
+                        "question": "Which directories were not walked?",
+                        "tool": "list_projects",
+                        "arguments": {"scan_dir": "{scan_dir}", "limit": 200},
+                        "check": {"kind": "excludedPaths", "equals": ["probe-out"]},
+                        "source": "the fixture's one non-repository directory",
+                    },
+                    {
+                        "id": "q-wrong",
+                        "question": "Which repositories did the scan run, wrongly spelled?",
+                        "tool": "list_projects",
+                        "arguments": {"scan_dir": "{scan_dir}", "limit": 200},
+                        "check": {"kind": "unitNames", "equals": ["app"]},
+                        "source": "a deliberately wrong expectation: the runner must miss it",
+                    },
+                ],
+            }
+        )
+    )
+    runner = Path(__file__).parent.parent / "contrib" / "corpus" / "workspace_questions.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--scan-dir",
+            str(reports),
+            "--questions",
+            str(questions),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=300,
+        env={**os.environ},
+    )
+    assert "2 of 3 workspace questions answered exactly" in result.stdout, result.stdout + result.stderr
+    assert "MISS q-wrong" in result.stdout
+    assert result.returncode == 1

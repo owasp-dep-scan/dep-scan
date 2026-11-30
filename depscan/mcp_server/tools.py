@@ -590,6 +590,8 @@ def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
         "scanDir": json_path(scan_dir),
         "projects": page,
         "repositories": repositories,
+        "duplicates": document["duplicates"],
+        "excludedDirectories": document["excludedDirectories"],
         "total": len(entries),
     }
     if offset + len(page) < len(entries):

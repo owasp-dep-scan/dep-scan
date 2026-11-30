@@ -1392,6 +1392,7 @@ def test_list_projects_answers_the_projects_and_the_units(open_session, make_sca
     repositories = {repository["name"]: repository for repository in document["repositories"]}
     assert repositories["cdxgen"]["remote"] == "git@github.com:cdxgen/cdxgen.git"
     assert repositories["wt-other"]["dirty"] is True
+    assert document["duplicates"] == [] and document["excludedDirectories"] == []
 
 
 def test_list_projects_pages(open_session, make_scan_dir):

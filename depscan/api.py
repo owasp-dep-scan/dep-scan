@@ -1549,7 +1549,9 @@ def projects(result: ScanResult) -> Dict[str, Any]:
     """The projects of a scan: one entry per project a per-project run
     executed, with its unit (the repository of a workspace scan), the
     directory below the scanned tree, the BOM it wrote and why it was not
-    assessed when it was not, and the repository units beside them.
+    assessed when it was not, the repository units beside them, and, for a
+    workspace scan, the duplicates it skipped and the directories it did
+    not walk, as the manifest records them.
 
     A scan that ran no project of its own (a single-BOM run) answers with
     one entry per type, named after the BOM the manifest's inventory stage
@@ -1562,6 +1564,25 @@ def projects(result: ScanResult) -> Dict[str, Any]:
     store = _evidence_store_of(result)
     rows = evidence_query.projects(store)
     repositories = evidence_query.repositories(store)
+    duplicates: List[Dict[str, Any]] = []
+    excluded: List[Dict[str, Any]] = []
+    record = (result.manifest or {}).get("repositories")
+    if isinstance(record, dict):
+        for duplicate in record.get("duplicates") or []:
+            if isinstance(duplicate, dict) and duplicate.get("name"):
+                duplicates.append(
+                    {
+                        "name": duplicate["name"],
+                        "path": duplicate.get("path"),
+                        "remote": duplicate.get("remote"),
+                        "commit": duplicate.get("commit"),
+                        "duplicateOf": duplicate.get("duplicateOf"),
+                        "reason": duplicate.get("reason"),
+                    }
+                )
+        for entry in record.get("excludedDirectories") or []:
+            if isinstance(entry, dict) and entry.get("path"):
+                excluded.append({"path": entry["path"], "reason": entry.get("reason")})
     if not rows:
         for project_type, relative in scan_directory.stage_outputs(
             result.manifest or {}, "inventory"
@@ -1578,7 +1599,12 @@ def projects(result: ScanResult) -> Dict[str, Any]:
                     "reason": None,
                 }
             )
-    return {"projects": rows, "repositories": repositories}
+    return {
+        "projects": rows,
+        "repositories": repositories,
+        "duplicates": duplicates,
+        "excludedDirectories": excluded,
+    }
 
 
 def _evidence_entry(record, artifact: Dict[str, Any]) -> Dict[str, Any]:

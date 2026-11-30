@@ -168,6 +168,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `size` | The file's size in bytes. |
 | `projectToken` | The project token of the file's directory in the layout (boms/&lt;type&gt;/&lt;token&gt;/ and its siblings); absent for the files of a scan that ran no type per project. |
 | `sliceKind` | The slices kind a slices file carries (deps, usages, callsites, data-flow, reachables or semantics), named by its file name. |
+| `projectUnit` | The repository unit the file belongs to in a workspace scan, as the segment its directory sits under in the layout; absent for every other scan. |
 <!-- manifest fields end -->
 
 One naming detail prevents a common misreading: options are recorded under their internal names, and both `--bom-profile` and `--profile` land on the same key, `profile`. A manifest from a scan run with `--bom-profile research` alone shows `profile: research` although no scan profile was set. Which checks ran is not an options key at all: the stage list is the record, with a `licenses`, `risk` or `explain` stage skipped when a check or explanation was not requested, and a `check-<name>` stage per check `--checks all` had to leave off.
