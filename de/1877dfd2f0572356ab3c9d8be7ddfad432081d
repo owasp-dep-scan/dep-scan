@@ -1,0 +1,114 @@
+test/test_api.py
+  s_58de9a7e181d63::t_11fe27142113b5 619-832
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_projects-output.schema.json
+  s_58de9a7e181d63::t_54264a2e2bc3ef 1-106
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_slices-output.schema.json
+  s_58de9a7e181d63::t_bf41d22527c438 10-14,20,40-43,55-255
+  s_58de9a7e181d63::t_54264a2e2bc3ef 1-9,15-19,21-39,44-54,256
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_58de9a7e181d63::t_03c6f5d71ca821 131,141,156-157
+  s_58de9a7e181d63::t_60f9c05edb1450 186
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_slices-input.schema.json
+  s_58de9a7e181d63::t_54264a2e2bc3ef 1-48
+documentation/lessons/08-agent-workflow/run.sh
+  s_58de9a7e181d63::t_78401260cc02aa 28,32
+documentation/docs/results/scan-directory.mdx
+  s_58de9a7e181d63::t_6864503a70cdcb 69-71
+  s_58de9a7e181d63::t_9c57f4905a380c 36-43,46-48,60
+documentation/docs/integrate/python-api.mdx
+  s_58de9a7e181d63::t_69e6be3cfbc3de 89-108,138
+depscan/api.py
+  s_58de9a7e181d63::t_59714f58a13235 1509-1516,1523
+  s_58de9a7e181d63::t_1f27a7ab8ee4ca 1454-1508,1525,1528-1618
+  s_58de9a7e181d63::t_f24a45f92ab25c 1517-1522,1524,1526-1527
+documentation/docs/integrate/agents.mdx
+  s_58de9a7e181d63::t_60f9c05edb1450 36
+  s_58de9a7e181d63::t_65041af2f97670 46-48
+packages/analysis-lib/src/analysis_lib/evidence/query.py
+  s_58de9a7e181d63::t_91e6af5eb4539e 230
+  s_58de9a7e181d63::t_da629a85a7f202 17
+  s_58de9a7e181d63::t_d7cb93b80abe4c 235-250
+  s_58de9a7e181d63::t_cdcf6e1399cd64 283-299,308
+  s_58de9a7e181d63::t_17db6a410a61e2 218-225,227-228
+  s_58de9a7e181d63::t_2cb8067b89e692 439
+  s_58de9a7e181d63::t_1e890bf2a39204 191-217,226,229,231-234,251-282,300-307,309-314
+test/test_mcp_tools.py
+  s_58de9a7e181d63::t_8ab440e12aa12b 51-52,54,62-64,350
+  s_58de9a7e181d63::t_d6854a26741a16 1446-1447
+  s_58de9a7e181d63::t_5cde9ce44798f8 1185-1250,1256-1260,1262-1354,1356-1365,1369-1445,1448-1512,1515-1527,1530-1672
+  s_58de9a7e181d63::t_59714f58a13235 1251-1255,1261,1355,1366-1368,1513-1514,1528-1529
+test/test_readonly_scan.py
+  s_58de9a7e181d63::t_8fc464bb8910c9 172
+  s_58de9a7e181d63::t_3f1f81ec12b6f7 221-223,226,343
+  s_58de9a7e181d63::t_7037231467ae89 137-140
+  s_58de9a7e181d63::t_ff1fb20b0deca3 162-171,173-174
+  s_58de9a7e181d63::t_fd98855f71d0f9 1-128,141-161,175-220,224-225,227-338,341-342,344
+  s_58de9a7e181d63::t_03248eaa10d546 129-136
+  s_58de9a7e181d63::t_3f38d7ed04004d 339-340
+documentation/lessons/08-agent-workflow/expect.txt
+  s_58de9a7e181d63::t_78401260cc02aa 1,3
+test/test_workspace.py
+  s_58de9a7e181d63::t_e0dbd7d2118129 91-92,154,159-160,203-204
+  s_58de9a7e181d63::t_3f1f81ec12b6f7 112,130,139,156,205,215,226-227,229-233
+  s_58de9a7e181d63::t_db84b447c7a3d8 122-124,133
+  s_58de9a7e181d63::t_3005e677012e5e 64-70,102-104,106
+  s_58de9a7e181d63::t_312cae4d13f21d 146-151,158
+  s_58de9a7e181d63::t_d8679c544a49fd 1-63,71-79,85-90,93-101,105,107-111,113-121,125-129,131-132,134-138,140-145,152-153,155,157,161-202,206-214,216-225,228,234-249,253-255,257-263
+  s_58de9a7e181d63::t_d2236bb7a680de 80-84,250-252,256
+agent-plugin/skills/depscan-reachability-proof/SKILL.md
+  s_58de9a7e181d63::t_fb1e80c660ec2d 16-20
+packages/analysis-lib/tests/test_mcp_schemas.py
+  s_58de9a7e181d63::t_db37978c197cdd 3,19,28-30
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_58de9a7e181d63::t_bf41d22527c438 93-98
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_58de9a7e181d63::t_a4af93a1b9bc40 54-63,187-191
+  s_58de9a7e181d63::t_eed20f2dc59ce0 192
+documentation/docs/integrate/mcp.mdx
+  s_58de9a7e181d63::t_93b00153f6cca9 113,123-125
+  s_58de9a7e181d63::t_65041af2f97670 3
+documentation/docs/results/evidence.mdx
+  s_58de9a7e181d63::t_b37f605b94c4e7 12,67,85,88-89
+documentation/docs/lessons/08-agent-workflow.mdx
+  s_58de9a7e181d63::t_78401260cc02aa 100,103,105,129
+  s_58de9a7e181d63::t_7f209f6931078b 44,48
+documentation/docs/reference/schemas.mdx
+  s_58de9a7e181d63::t_9b6133146f4c22 62-67
+agent-plugin/skills/depscan-triage/SKILL.md
+  s_58de9a7e181d63::t_6d64b3ea3a1b85 62-65
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_projects-input.schema.json
+  s_58de9a7e181d63::t_54264a2e2bc3ef 1-28
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_evidence-output.schema.json
+  s_58de9a7e181d63::t_54264a2e2bc3ef 1-125
+packages/analysis-lib/tests/test_findings_schema.py
+  s_58de9a7e181d63::t_65041af2f97670 89-94
+depscan/mcp_server/tools.py
+  s_58de9a7e181d63::t_55e86f7b7662bd 1118-1146
+  s_58de9a7e181d63::t_6be1e64bf17356 549-676
+depscan/lib/workspace.py
+  s_58de9a7e181d63::t_51fda3328f7fab 211-244
+  s_58de9a7e181d63::t_355fb0116462cd 285-292
+  s_58de9a7e181d63::t_c2764139622644 441
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_evidence-input.schema.json
+  s_58de9a7e181d63::t_54264a2e2bc3ef 1-78
+documentation/docs/integrate/agent-plugin.mdx
+  s_58de9a7e181d63::t_c0a7d16eb6d53d 41
+agent-plugin/reference/commands.md
+  s_58de9a7e181d63::t_60f9c05edb1450 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de1877dfd2f0572356ab3c9d8be7ddfad432081d",
+  "prompts": {},
+  "sessions": {
+    "s_58de9a7e181d63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_edcce5b5-c04a-4927-816e-781a59dd4c24",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
