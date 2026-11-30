@@ -259,6 +259,12 @@ def test_manifest_and_labels_validate_against_their_schemas():
     for item in manifest["items"]:
         with open(os.path.join(here, item["labels"]), encoding="utf-8") as fp:
             labels = json.load(fp)
+        if item.get("kind") == "workspace":
+            # A workspace item's label file is the question corpus, whose
+            # shape the runner and its own schemaVersion pin, not the
+            # reachability labels schema.
+            assert labels.get("item") and labels.get("questions")
+            continue
         jsonschema.validate(labels, labels_schema)
 
 

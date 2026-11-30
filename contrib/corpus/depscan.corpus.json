@@ -999,6 +999,39 @@
       },
       "labels": "labels/polyglot-cdxgen.json",
       "notes": "Full run only. The tree's own fixtures are projects of their types, so the scan runs per project. The floors pin the reach-assessed shares of the four ecosystems a per-project research scan assesses (npm, pypi, golang and cargo, each 1.0 on the recorded scan). The tree's java, ruby, dotnet and php fixtures give findings whose reach the scan does not assess (maven 224, gem 656, nuget 52 and composer 14 findings, all not assessed), so those types are left out of the scan: they would add run time to the weekly job and no floor."
+    },
+    {
+      "name": "workspace-p24c",
+      "description": "A developer's workspace: 19 git repositories, their worktrees at other commits, scratch and output directories no repository backs, and the fixture projects the repositories carry. The scan runs one unit per repository, lists the fixtures without scanning them, and the item scores the question corpus and the accuracy floors from the recorded scan directory.",
+      "source": "file:~/sandbox/p24c/workspace@units:c35bf3fe94b9",
+      "sha256": "c35bf3fe94b9d44722b4a2badf523b65f075c4fa0da12eb843a330ef3c763b44",
+      "digestNote": "The digest covers the canonical (name, remote, commit) list of the workspace's units, recorded in labels/workspace-questions.json, not a git archive: the input is a workspace of 19 repositories.",
+      "license": "NOASSERTION",
+      "storage": {
+        "kind": "workspace",
+        "location": "~/sandbox/p24c/workspace"
+      },
+      "kind": "workspace",
+      "scan": {
+        "types": [
+          "js",
+          "python",
+          "go",
+          "rust",
+          "java",
+          "dotnet",
+          "php",
+          "ruby",
+          "swift"
+        ],
+        "args": [
+          "--profile",
+          "research"
+        ],
+        "scanDir": "~/sandbox/p24c/out"
+      },
+      "labels": "labels/workspace-questions.json",
+      "notes": "Full run only, on the machine that holds the workspace copy the digest pins: the item reads the recorded scan directory named by scan.scanDir and never runs a scan. The floors pin the question pass rate, the BOM completeness share, the evidence precision shares of the languages the scan locates occurrences for, and the recall share of the cdxgen unit's js and python projects."
     }
   ]
 }

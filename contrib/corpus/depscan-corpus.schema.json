@@ -4,7 +4,10 @@
   "title": "dep-scan corpus manifest",
   "description": "The labelled corpus the scorer (contrib/corpus/score.py) and the CI join-eval jobs read. Every item is fetchable or committed, carries a digest, and names a label file whose sections each carry their own source.",
   "type": "object",
-  "required": ["schemaVersion", "items"],
+  "required": [
+    "schemaVersion",
+    "items"
+  ],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": {
@@ -18,7 +21,10 @@
       "description": "Finding categories dep-scan does not produce yet, each with the issue that tracks it. The score table shows them as gaps rather than leaving them out.",
       "items": {
         "type": "object",
-        "required": ["category", "issue"],
+        "required": [
+          "category",
+          "issue"
+        ],
         "additionalProperties": false,
         "properties": {
           "category": {
@@ -61,7 +67,17 @@
     },
     "item": {
       "type": "object",
-      "required": ["name", "description", "source", "sha256", "license", "storage", "kind", "scan", "labels"],
+      "required": [
+        "name",
+        "description",
+        "source",
+        "sha256",
+        "license",
+        "storage",
+        "kind",
+        "scan",
+        "labels"
+      ],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -90,19 +106,36 @@
         },
         "storage": {
           "type": "object",
-          "required": ["kind"],
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false,
           "properties": {
             "kind": {
-              "enum": ["repository", "image", "binary", "bom", "fixture"]
+              "enum": [
+                "repository",
+                "image",
+                "binary",
+                "bom",
+                "fixture",
+                "workspace"
+              ]
             },
             "location": {
-              "type": "string"
+              "type": "string",
+              "description": "Where the input comes from: the repository's clone URL for a repository, the image reference for an image, the workspace copy's directory for a workspace item, which is scored from the scan directory its scan names."
             }
           }
         },
         "kind": {
-          "enum": ["repository", "image", "binary", "bom", "fixture"]
+          "enum": [
+            "repository",
+            "image",
+            "binary",
+            "bom",
+            "fixture",
+            "workspace"
+          ]
         },
         "scan": {
           "$ref": "#/$defs/scan"
@@ -110,7 +143,10 @@
         "testdata": {
           "type": "object",
           "description": "The repo-test artifact this item's inputs are served as, when one exists.",
-          "required": ["artifact", "digest"],
+          "required": [
+            "artifact",
+            "digest"
+          ],
           "additionalProperties": false,
           "properties": {
             "artifact": {
@@ -125,7 +161,9 @@
           }
         },
         "subset": {
-          "enum": ["ci"],
+          "enum": [
+            "ci"
+          ],
           "description": "Present when the pull-request CI job can run this item today: committed fixtures and repo-test artifacts that are already published."
         },
         "labels": {
@@ -143,7 +181,10 @@
         "notProduced": {
           "type": "object",
           "description": "A join this item labels but no producer can feed yet. The scorer runs nothing and reports the join as a gap with the reason.",
-          "required": ["join", "reason"],
+          "required": [
+            "join",
+            "reason"
+          ],
           "additionalProperties": false,
           "properties": {
             "join": {
@@ -182,8 +223,16 @@
         "lifecycles": {
           "type": "array",
           "items": {
-            "enum": ["pre-build", "build", "post-build"]
+            "enum": [
+              "pre-build",
+              "build",
+              "post-build"
+            ]
           }
+        },
+        "scanDir": {
+          "type": "string",
+          "description": "For a workspace item: the prepared scan directory the item is scored from, instead of running a scan."
         }
       }
     }

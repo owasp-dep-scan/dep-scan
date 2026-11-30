@@ -41,6 +41,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from datetime import datetime, timezone
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1164,12 +1165,124 @@ def score_one(item: dict, labels, args) -> dict:
     return not_assessed(reason) if reason else score_item(scan, labels)
 
 
+def score_workspace(item: dict, args, manifest_dir: str) -> dict:
+    """One workspace item's score: the question corpus answered through
+    the MCP server, and the accuracy shares of the BOM, the evidence
+    precision and the evidence recall, all from the recorded scan
+    directory. No scan runs here: the recorded scan is the input, and the
+    runner and the accuracy scorer are the pieces the corpus has for the
+    rest."""
+    import importlib.util
+    import subprocess
+
+    payload, reason = resolve_payload(item, args)
+    if payload is None:
+        return {
+            "item": item["name"],
+            "kind": item.get("kind"),
+            "state": "not-assessed",
+            "reason": reason,
+        }
+    scan_dir = Path(payload["scanDir"])
+    tree = Path(payload["tree"])
+    repo_root = Path(__file__).resolve().parent.parent.parent
+
+    # The question corpus: answered by the MCP client runner, scored by
+    # exact match, its misses named in the entry.
+    questions_path = os.path.join(manifest_dir, item.get("labels") or "")
+    questions_document = load_json(questions_path)
+    if not isinstance(questions_document, dict):
+        return {
+            "item": item["name"],
+            "kind": item.get("kind"),
+            "state": "error",
+            "reason": f"the questions document '{item.get('labels')}' is unreadable",
+        }
+    runner = repo_root / "contrib" / "corpus" / "workspace_questions.py"
+    questions_run = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--scan-dir",
+            str(scan_dir),
+            "--questions",
+            str(Path(questions_path).resolve()),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=3600,
+    )
+    questions_summary = questions_run.stdout.splitlines()[0] if questions_run.stdout else ""
+    misses = [
+        line[len("MISS ") :].split(":", 1)[0]
+        for line in questions_run.stdout.splitlines()
+        if line.startswith("MISS ")
+    ]
+    # The units document pins the tree the questions were checked against.
+    units = questions_document.get("units") or []
+
+    # The accuracy checks: the accuracy module is loaded by path, as the
+    # scorer's own tests load it.
+    accuracy_path = repo_root / "contrib" / "corpus" / "workspace_accuracy.py"
+    spec = importlib.util.spec_from_file_location("workspace_accuracy", accuracy_path)
+    if spec is None or spec.loader is None:
+        return {
+            "item": item["name"],
+            "kind": item.get("kind"),
+            "state": "error",
+            "reason": "the accuracy module could not be loaded",
+        }
+    accuracy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(accuracy)
+    from depscan.lib.workspace import tracked_files
+
+    def tracked_files_of(name):
+        return tracked_files(str(tree / name))
+
+    bom = accuracy.score_boms(scan_dir, tree, None, None)
+    precision = accuracy.score_precision(scan_dir, tree, 200, 42)
+    recall = accuracy.score_recall(scan_dir, tree, "cdxgen", tracked_files_of)
+
+    return {
+        "item": item["name"],
+        "kind": item.get("kind"),
+        "state": "scored",
+        "units": len(units),
+        "questions": {
+            "summary": questions_summary,
+            "passed": sum(1 for line in questions_run.stdout.splitlines() if line.startswith("MISS ")) == 0,
+            "misses": misses,
+        },
+        "bom": {
+            "assessed": bom.get("assessed"),
+            "complete": bom.get("complete"),
+            "share": bom.get("share"),
+        },
+        "precision": {
+            eco: {"share": entry.get("share"), "checked": entry.get("checked"), "good": entry.get("good")}
+            for eco, entry in (precision.get("languages") or {}).items()
+        },
+        "recall": {
+            "unit": recall.get("unit"),
+            "importedInSource": recall.get("importedInSource"),
+            "withLocatedEvidence": recall.get("withLocatedEvidence"),
+            "share": recall.get("share"),
+        },
+    }
+
+
 def score_guarded(item: dict, manifest_dir: str, args) -> dict:
     """:func:`score_one`, with an unexpected exception (a broken label file,
     a tool the host lacks) recorded as the item's error instead of ending
     the run, so the other items are still scored and exit 1 keeps meaning a
     dropped floor or a fired control."""
     try:
+        if item.get("kind") == "workspace":
+            return score_workspace(item, args, manifest_dir)
         return score_one(item, load_labels(manifest_dir, item), args)
     except Exception as exc:  # noqa: BLE001 - one item's failure is its result
         return {

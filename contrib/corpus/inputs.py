@@ -282,4 +282,26 @@ def resolve_payload(item: dict, args):
                 f"the item pins (sha256:{item['sha256']})"
             )
         return item["source"], None
+    if kind == "workspace":
+        return resolve_workspace(item)
     return None, f"unknown item kind '{kind}'"
+
+
+def resolve_workspace(item: dict):
+    """The workspace a workspace item scores: its copy directory and the
+    recorded scan directory its scan names. The item is scored from the
+    recorded scan and runs no scan of its own, so both directories must
+    exist; a missing one names what the item needs."""
+    location = os.path.expanduser(str((item.get("storage") or {}).get("location") or ""))
+    scan_dir = os.path.expanduser(str((item.get("scan") or {}).get("scanDir") or ""))
+    if not location or not os.path.isdir(location):
+        return None, (
+            f"the workspace copy '{location or 'unnamed'}' is not on this machine; "
+            "the item is scored on the machine that recorded it"
+        )
+    if not scan_dir or not os.path.isdir(scan_dir):
+        return None, (
+            f"the workspace scan directory '{scan_dir or 'unnamed'}' does not exist; "
+            "scan the workspace first"
+        )
+    return {"tree": location, "scanDir": scan_dir}, None
