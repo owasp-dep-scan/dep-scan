@@ -111,10 +111,27 @@ def _answer_values(check: dict, document):
         return None
     if kind == "boolean":
         return _boolean_answer(check, document)
+    if kind == "tokensOfUnit":
+        wanted = check["unit"]
+        return sorted(
+            entry.get("token")
+            for entry in document.get("projects") or []
+            if entry.get("unit") == wanted
+            and entry.get("success")
+            and "fixture" not in str(entry.get("reason") or "")
+        )
     if kind in ("fileNames", "lines", "tokens", "sources", "linesOfFirstFile"):
         records = document.get("records") or []
         if kind == "fileNames":
-            return sorted({record.get("source") and _file_of(record) for record in records} - {None})
+            # A record with no location is evidence from a whole report; a
+            # use of a package names a file, so only located records count.
+            return sorted(
+                {
+                    _file_of(record)
+                    for record in records
+                    if record.get("locations")
+                }
+            )
         if kind == "lines":
             return sorted(
                 {

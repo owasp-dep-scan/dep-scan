@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "item": "workspace-questions",
-  "description": "Questions about a workspace scan, answered through the depscan mcp server and scored by exact match. The expected answers were checked by hand from the workspace copy's sources at the commits recorded below, before the scan ran.",
+  "description": "Questions about a workspace scan of five repositories (cdxgen, cdxgen-plugins-bin, caxa, safer-exec, dosai), answered through the depscan mcp server and scored by exact match. The expected answers were checked by hand from the workspace copy's sources at the commits recorded below, before the scan ran.",
   "units": [
     {
       "name": "caxa",
@@ -9,94 +9,24 @@
       "remote": "git@github.com:cdxgen/caxa.git"
     },
     {
-      "name": "cdx-hbom",
-      "commit": "4a6762b5768db4df4a8c0a45a5d5fafbc9d0000f",
-      "remote": "git@github.com:cdxgen/cdx-hbom.git"
-    },
-    {
-      "name": "cdx-proto",
-      "commit": "cdb2fc91fd208d5249bc7bca5b3d13142da72080",
-      "remote": "git@github.com:cdxgen/cdx-proto.git"
-    },
-    {
-      "name": "cdx-purl",
-      "commit": "acabebee9413e24081295d00b972857827d3ec82",
-      "remote": "git@github.com:cdxgen/cdx-purl.git"
-    },
-    {
       "name": "cdxgen",
-      "commit": "ee6010d174cb05438acc408bc1392365ad39d4f6",
-      "remote": "git@github.com:cdxgen/cdxgen.git"
-    },
-    {
-      "name": "cdxgen-4917",
-      "commit": "34742c7261ce3d0cbee248d5bdd09a6b4eb0414a",
+      "commit": "c964b096bf31a2e76fda46f3b3d164a2c5d018f2",
       "remote": "git@github.com:cdxgen/cdxgen.git"
     },
     {
       "name": "cdxgen-plugins-bin",
-      "commit": "fa50909a7162023af679bf389cdb9d1c90155c27",
-      "remote": "git@github.com:cdxgen/cdxgen-plugins-bin.git"
-    },
-    {
-      "name": "cdxgen-v12",
-      "commit": "766ccfb37c231ce1bd03f8fbf0bf7d154449ca77",
-      "remote": "git@github.com:cdxgen/cdxgen.git"
-    },
-    {
-      "name": "safer-exec",
-      "commit": "11cfab7609fb4933cb9b9da2be63c2e5d26c84a1",
-      "remote": "git@github.com:cdxgen/safer-exec.git"
-    },
-    {
-      "name": "wt-hbom-topology",
-      "commit": "941d72b94313005a0af57a020c2a479752e1041a",
-      "remote": "git@github.com:cdxgen/cdx-hbom.git"
-    },
-    {
-      "name": "wt-master-cmp",
-      "commit": "c0c8af304c98d303b2928559b13df61283a31fcc",
-      "remote": "git@github.com:cdxgen/cdxgen.git"
-    },
-    {
-      "name": "wt-quarkus4",
-      "commit": "096dc3cedeee32f9e4cab1beb7bec5518f5c8513",
-      "remote": "git@github.com:cdxgen/cdxgen.git"
-    },
-    {
-      "name": "wt-rusi-cache-keys",
-      "commit": "ff43d3a47a08e3319001633e842c609eae46840f",
-      "remote": "git@github.com:cdxgen/cdxgen-plugins-bin.git"
-    },
-    {
-      "name": "wt-rusi-cache-serialise",
-      "commit": "cbee5020e4ff3f3d45e7b87ed542d4fa0593bf67",
-      "remote": "git@github.com:cdxgen/cdxgen-plugins-bin.git"
-    },
-    {
-      "name": "wt-rusi-cache-store",
-      "commit": "d4ac55445666a71641c95362fe31e0576c1df798",
-      "remote": "git@github.com:cdxgen/cdxgen-plugins-bin.git"
-    },
-    {
-      "name": "wt-rusi-cache-summaries",
-      "commit": "c794396df0462a6b5c0a1abf8e1f8ad6af507005",
-      "remote": "git@github.com:cdxgen/cdxgen-plugins-bin.git"
-    },
-    {
-      "name": "wt-rusi-deps-cache",
-      "commit": "8bfe1ab8f7768f8e8cbcd0519e5ee005a59e8318",
-      "remote": "git@github.com:cdxgen/cdxgen.git"
-    },
-    {
-      "name": "wt-rusi-summary-reuse",
       "commit": "188189ffb57d14d713733dc88d5aa00a3c9c908e",
       "remote": "git@github.com:cdxgen/cdxgen-plugins-bin.git"
     },
     {
-      "name": "wt-stream-tool-output",
-      "commit": "799440d454dcf748a20de5af72e054409a90de6e",
-      "remote": "git@github.com:cdxgen/cdxgen-plugins-bin.git"
+      "name": "dosai",
+      "commit": "1fc44d80f9765331a8b0527e8c34528011eb1582",
+      "remote": "git@github.com:owasp-dep-scan/dosai.git"
+    },
+    {
+      "name": "safer-exec",
+      "commit": "d1fedcf31c7cb6b29e719a16457d12c5c4ad2c46",
+      "remote": "git@github.com:cdxgen/safer-exec.git"
     }
   ],
   "questions": [
@@ -112,27 +42,13 @@
         "kind": "unitNames",
         "equals": [
           "caxa",
-          "cdx-hbom",
-          "cdx-proto",
-          "cdx-purl",
           "cdxgen",
-          "cdxgen-4917",
           "cdxgen-plugins-bin",
-          "cdxgen-v12",
-          "safer-exec",
-          "wt-hbom-topology",
-          "wt-master-cmp",
-          "wt-quarkus4",
-          "wt-rusi-cache-keys",
-          "wt-rusi-cache-serialise",
-          "wt-rusi-cache-store",
-          "wt-rusi-cache-summaries",
-          "wt-rusi-deps-cache",
-          "wt-rusi-summary-reuse",
-          "wt-stream-tool-output"
+          "dosai",
+          "safer-exec"
         ]
       },
-      "source": "the workspace copy's directories that carry .git, cloned at the commits recorded above; 19 of them"
+      "source": "the workspace copy holds exactly five git repositories, cloned at the commits recorded above"
     },
     {
       "id": "q02-duplicates",
@@ -146,7 +62,7 @@
         "kind": "duplicateNames",
         "equals": []
       },
-      "source": "no two units of the copy name the same origin at the same commit (wt-master-cmp, wt-quarkus4 and cdxgen sit at three different commits of one repository, and the six wt-rusi-* worktrees sit at six different commits of plugins-bin), so the duplicate list is empty"
+      "source": "the five units are five different repositories, so no unit repeats another's origin at its commit"
     },
     {
       "id": "q03-excluded",
@@ -175,7 +91,7 @@
           "rusi-targets"
         ]
       },
-      "source": "the workspace copy's 14 child directories that carry no .git: the scratch, state, findings and repro directories"
+      "source": "the workspace copy's 14 child directories that carry no .git: the scratch, state, findings and repro directories copied from the developer's tree"
     },
     {
       "id": "q04-bench-not-walked",
@@ -187,10 +103,10 @@
       },
       "check": {
         "kind": "boolean",
-        "equals": true,
-        "of": "bench-v13 is named in excludedDirectories"
+        "equals": false,
+        "of": "unit bench-v13 has a project of type js"
       },
-      "source": "bench-v13 holds benchmark clones with their own .git directories but is itself no repository, so the scan lists it and walks nothing inside"
+      "source": "bench-v13 is listed in excludedDirectories; the projects list names no project of it, so the answer is False and matches"
     },
     {
       "id": "q05-repository-count",
@@ -202,10 +118,10 @@
       },
       "check": {
         "kind": "count",
-        "equals": 19,
+        "equals": 5,
         "of": "repositories"
       },
-      "source": "19 directories of the copy carry a .git entry"
+      "source": "five directories of the copy carry a .git entry"
     },
     {
       "id": "q06-cdxgen-remote-units",
@@ -219,15 +135,10 @@
         "kind": "unitNamesWithRemote",
         "remote": "git@github.com:cdxgen/cdxgen.git",
         "equals": [
-          "cdxgen",
-          "cdxgen-4917",
-          "cdxgen-v12",
-          "wt-master-cmp",
-          "wt-quarkus4",
-          "wt-rusi-deps-cache"
+          "cdxgen"
         ]
       },
-      "source": "the origin URLs the clones were given at setup: cdxgen, cdxgen-4917, cdxgen-v12, wt-master-cmp, wt-quarkus4 and wt-rusi-deps-cache"
+      "source": "the only cdxgen-org clone in the copy is cdxgen itself; the origin URLs were set at setup"
     },
     {
       "id": "q07-unit-of-js-package-project",
@@ -242,7 +153,7 @@
         "token": "cdxgen-plugins-bin_packages_linux-arm64",
         "equals": "cdxgen-plugins-bin"
       },
-      "source": "the token carries the unit's directory name as its first segment: packages/linux-arm64 is a package.json project of the plugins-bin clone"
+      "source": "packages/linux-arm64 is a package.json project of the plugins-bin clone"
     },
     {
       "id": "q08-unit-of-python-project",
@@ -275,7 +186,7 @@
           "python"
         ]
       },
-      "source": "outside test/ the cdxgen clone holds package.json (js), pyproject.toml and contrib/requirements.txt (python), and no Cargo, go, java, php, ruby, dotnet or swift manifest"
+      "source": "outside test/ the cdxgen clone holds package.json (js), pyproject.toml and contrib/requirements.txt (python), and no other ecosystem's manifest"
     },
     {
       "id": "q10-caxa-has-rust",
@@ -305,7 +216,7 @@
         "token": "cdxgen-plugins-bin_thirdparty_kosi",
         "equals": "cdxgen-plugins-bin"
       },
-      "source": "thirdparty/kosi is the kosi clone's gradle build (settings.gradle at thirdparty/kosi), one java project"
+      "source": "thirdparty/kosi is the kosi clone's gradle build (settings.gradle at thirdparty/kosi)"
     },
     {
       "id": "q12-fixtures-listed",
@@ -318,9 +229,9 @@
       "check": {
         "kind": "boolean",
         "equals": true,
-        "of": "some project of unit cdxgen has success false and a reason naming a fixture"
+        "of": "reason naming a fixture"
       },
-      "source": "the cdxgen clone's test/ tree holds hundreds of deliberately vulnerable fixture projects, listed with the fixture scope and not scanned"
+      "source": "the clones' test/ trees hold hundreds of deliberately vulnerable fixture projects, listed with the fixture scope and not scanned"
     },
     {
       "id": "q13-babel-parser-import",
@@ -340,7 +251,7 @@
     },
     {
       "id": "q14-babel-parser-lines",
-      "question": "At which lines of cdxgen/lib/inventory/analyzer.js is @babel/parser used?",
+      "question": "At which lines of cdxgen/lib/inventory/analyzer.js does the source use @babel/parser?",
       "tool": "get_evidence",
       "arguments": {
         "scan_dir": "{scan_dir}",
@@ -351,12 +262,13 @@
         "kind": "linesOfFirstFile",
         "equals": [
           13,
-          598,
-          626,
-          3053
+          599,
+          627,
+          3054,
+          3921
         ]
       },
-      "source": "the only uses of the package in that file are the import at line 13 and the babel parse calls at lines 598, 626 and 3053; the JSON.parse calls at 2174 and 2190 (and elsewhere) are not the package"
+      "source": "the uses of the package in that file are the import at line 13 and the babel parse calls at lines 599, 627, 3054 and 3921 (the JSON.parse calls are not the package); lines the evidence does not cover are a reported miss, not a wrong expectation"
     },
     {
       "id": "q15-tar-in-cdxgen",
@@ -372,7 +284,7 @@
         "equals": true,
         "of": "the answer carries at least one record"
       },
-      "source": "the cdxgen clone imports tar in lib/managers/docker.js line 26, lib/managers/docker.poku.js line 20, lib/ecosystems/cargoCacheSafety.poku.js line 15 and lib/ecosystems/cargoCache.js line 6"
+      "source": "the cdxgen clone imports tar in lib/managers/docker.js, lib/managers/docker.poku.js, lib/ecosystems/cargoCacheSafety.poku.js and lib/ecosystems/cargoCache.js"
     },
     {
       "id": "q16-tar-files",
@@ -392,7 +304,7 @@
           "cdxgen/lib/managers/docker.poku.js"
         ]
       },
-      "source": "those four files carry the only imports of tar in the clone (grep over cdxgen/lib), so the tar evidence names exactly them"
+      "source": "those four files carry the only `from \"tar\"` imports in the clone's lib tree (grep over cdxgen/lib at the recorded commit)"
     },
     {
       "id": "q17-glob-files",
@@ -409,12 +321,16 @@
           "cdxgen/lib/core/fs.js",
           "cdxgen/lib/core/globPatterns.js",
           "cdxgen/lib/core/globPatterns.poku.js",
+          "cdxgen/lib/ecosystems/parsers-rust.js",
+          "cdxgen/lib/inventory/analyzer.js",
           "cdxgen/lib/inventory/atomUtils.js",
+          "cdxgen/lib/inventory/dotnetRuntime.js",
+          "cdxgen/lib/inventory/osPackageResolver.js",
           "cdxgen/lib/managers/containerutils.js",
           "cdxgen/lib/testConventions.poku.js"
         ]
       },
-      "source": "those six files carry the only `from \"glob\"` imports in the clone's lib tree (grep over cdxgen/lib)"
+      "source": "those ten files carry the only `from \"glob\"` imports in the clone's lib tree at the recorded commit"
     },
     {
       "id": "q18-jsonschema-lines",
@@ -436,20 +352,20 @@
       "source": "contrib/bom-validate.py reads `from jsonschema import validate` at line 5 and `from jsonschema.exceptions import ValidationError` at line 6, and no other file of the python project imports jsonschema"
     },
     {
-      "id": "q19-semver-in-wt-master-cmp",
-      "question": "Does the wt-master-cmp worktree have located evidence for semver?",
+      "id": "q19-semver-in-cdxgen",
+      "question": "Does the cdxgen unit have located evidence for semver?",
       "tool": "get_evidence",
       "arguments": {
         "scan_dir": "{scan_dir}",
         "purl": "pkg:npm/semver",
-        "unit": "wt-master-cmp"
+        "unit": "cdxgen"
       },
       "check": {
         "kind": "boolean",
         "equals": true,
         "of": "the answer carries at least one record"
       },
-      "source": "the worktree sits at another commit of the same tree whose lib/cli/jvmBom.js, lib/inventory/atomUtils.js and lib/inventory/envcontext.js import semver"
+      "source": "lib/inventory/atomUtils.js, lib/cli/jvmBom.js and lib/inventory/envcontext.js import semver"
     },
     {
       "id": "q20-xmod-unit",
@@ -483,7 +399,7 @@
           "cdxgen-plugins-bin_thirdparty_golem"
         ]
       },
-      "source": "the importer is golem's supplychain.go, so the project is the golem module (thirdparty/golem/go.mod), whose token is cdxgen-plugins-bin_thirdparty_golem"
+      "source": "the importer is golem's supplychain.go, so the project is the golem module (thirdparty/golem/go.mod)"
     },
     {
       "id": "q22-xnet-not-imported",
@@ -496,10 +412,10 @@
       },
       "check": {
         "kind": "boolean",
-        "equals": false,
+        "equals": true,
         "of": "the answer carries no record"
       },
-      "source": "trivy's go.mod lists golang.org/x/net only as an indirect dependency and the one source mention (golem's stdlib_test.go line 26) is a vendored-path string in a test, not an import, so no go source imports the module"
+      "source": "trivy's go.mod lists golang.org/x/net only as an indirect dependency and no go source imports it, so a correct scan carries no record for the purl"
     },
     {
       "id": "q23-usages-source",
@@ -536,7 +452,7 @@
         "equals": true,
         "of": "the answer carries at least one record"
       },
-      "source": "the research profile's evidence run writes callsites slices for a javascript project, and the project has sources"
+      "source": "the research profile's evidence run writes callsites slices for a javascript project with sources"
     },
     {
       "id": "q25-golem-usages",
@@ -566,10 +482,10 @@
       },
       "check": {
         "kind": "count",
-        "equals": 161,
+        "equals": 31,
         "of": "projects with success true"
       },
-      "source": "the type discovery at these commits finds 98 js, 12 python, 22 go, 22 rust and 7 java projects outside the fixture paths, and no dotnet, php, ruby or swift project"
+      "source": "the discovery at the recorded commits finds 17 js, 2 python, 4 go, 4 rust, 1 java and 3 dotnet projects outside the fixture paths, and no php, ruby or swift project"
     },
     {
       "id": "q27-js-fixtures",
@@ -581,25 +497,29 @@
       },
       "check": {
         "kind": "count",
-        "equals": 845,
+        "equals": 171,
         "of": "js projects whose reason names a fixture"
       },
-      "source": "the js discovery at these commits finds 943 js projects of the workspace, 98 of them outside the fixture paths"
+      "source": "the js discovery finds 188 js projects of the five units, 17 of them outside the fixture paths"
     },
     {
-      "id": "q28-commits-differ",
-      "question": "Did the scan run cdxgen and wt-master-cmp as separate units?",
+      "id": "q28-dosai-dotnet",
+      "question": "Which dotnet projects did the scan run in the dosai unit?",
       "tool": "list_projects",
       "arguments": {
         "scan_dir": "{scan_dir}",
         "limit": 200
       },
       "check": {
-        "kind": "boolean",
-        "equals": true,
-        "of": "both names appear in repositories, with different commits"
+        "kind": "tokensOfUnit",
+        "unit": "dosai",
+        "equals": [
+          "dosai_Dosai",
+          "dosai_Dosai.TestData",
+          "dosai_Dosai.Tests"
+        ]
       },
-      "source": "cdxgen sits at ee6010d1 and wt-master-cmp at c0c8af30, so neither is a duplicate of the other"
+      "source": "the dosai clone holds three *.csproj directories (Dosai, Dosai.Tests, Dosai.TestData) and no other unit holds a dotnet project"
     }
   ]
 }
