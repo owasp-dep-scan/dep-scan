@@ -1,0 +1,24 @@
+contrib/corpus/depscan.corpus.json
+  s_58de9a7e181d63::t_892d79f1e350fd 1005-1007
+contrib/corpus/workspace_questions.py
+  s_58de9a7e181d63::t_80089893106136 114-122,126-134
+contrib/corpus/labels/workspace-questions.json
+  s_58de9a7e181d63::t_80089893106136 106-107,109
+  s_58de9a7e181d63::t_b2f769d0009f14 4,13,18,22-24,28,47-48,51,65,94,121,124,138,141,156,189,219,232,234,254,265-268,271,287,307,324-325,327-328,333,355-356,361,368,402,415,418,455,485,488,500,503,506-507,514-520,522
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb108e53885d88cfe15036e731fc937ff6ec8cec",
+  "prompts": {},
+  "sessions": {
+    "s_58de9a7e181d63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_edcce5b5-c04a-4927-816e-781a59dd4c24",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
