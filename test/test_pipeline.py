@@ -2105,7 +2105,7 @@ def test_two_lifecycle_types_write_their_own_vdr_files(tmp_path):
         scan.lifecycle_mode = True
         scan.bom_dir = os.path.realpath(ctx.reports_dir)
         scan.bom_file = None
-        paths.append(os.path.basename(pipeline._vdr_file_path(ctx, scan)))
+        paths.append(os.path.basename(str(pipeline._vdr_file_path(ctx, scan))))
     assert paths == ["sbom-swift.vdr.json", "sbom-ruby.vdr.json", DEPSCAN_DEFAULT_VDR_FILE]
 
 
@@ -2135,3 +2135,27 @@ def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_pa
     result = pipeline._blint_adapter_result(ctx, scan)
     assert result is not None and result.records
     assert all(r.source.startswith("analysis/blint/binary/root/") for r in result.records)
+
+
+def test_another_types_slices_are_spelled_from_their_recorded_project(tmp_path):
+    """A type whose projects held no packages never reaches enrichment, so
+    the next type reads its slices. The projects file names each project's
+    directory, and the paths are spelled from it, the way the store rebuild
+    spells them."""
+    ctx = SimpleNamespace(source_root=str(tmp_path / "tree"))
+    recorded = {
+        "js": [
+            {"name": "root", "path": "."},
+            {"name": "packages_linux-arm", "path": "packages/linux-arm"},
+        ]
+    }
+    base = str(tmp_path / "reports")
+    arm = os.path.join(base, "slices", "js", "packages_linux-arm", "usages.slices.json")
+    root = os.path.join(base, "slices", "js", "root", "usages.slices.json")
+    assert pipeline._recorded_project_root(ctx, recorded, arm, base) == os.path.join(
+        str(tmp_path / "tree"), "packages", "linux-arm"
+    )
+    assert pipeline._recorded_project_root(ctx, recorded, root, base) == str(tmp_path / "tree")
+    other = os.path.join(base, "slices", "go", "app", "usages.slices.json")
+    assert pipeline._recorded_project_root(ctx, recorded, other, base) is None
+    assert pipeline._recorded_project_root(ctx, recorded, os.path.join(base, "x.json"), base) is None

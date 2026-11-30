@@ -2196,7 +2196,7 @@ def _layout_report_names(tool, tool_types, token: Optional[str]) -> List[str]:
     types = _layout_types(tool, tool_types)
     names = [f"slices/{t}/{token}/semantics.slices.json" for t in types]
     if tool.fallback_source:
-        base = posixpath.basename(tool.fallback_source)
+        base = posixpath.basename(str(tool.fallback_source))
         names.extend(f"{ANALYSIS_DIR_STR}/{tool.name}/{t}/{token}/{base}" for t in types)
     return names
 

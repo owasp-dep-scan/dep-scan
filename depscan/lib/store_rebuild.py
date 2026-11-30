@@ -325,6 +325,13 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                 )
             )
         elif producer == "cdx-audit":
+            # A per-project report sits under its project's token and spells
+            # its paths from that project's directory, the way the scan ran
+            # it; the scan root spells the records' paths.
+            group = _token_of(relative)
+            audit_root = None
+            if group[0] is not None and source_root:
+                audit_root = _project_root_of(scan_dir, group, source_root)
             reads.append(
                 (
                     relative,
@@ -332,7 +339,8 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                         document,
                         source=relative,
                         producer_version=versions.get("cdx-audit", ""),
-                        source_root=source_root,
+                        source_root=audit_root or source_root,
+                        scan_root=source_root if audit_root else None,
                     ),
                 )
             )

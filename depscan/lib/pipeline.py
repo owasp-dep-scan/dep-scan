@@ -1569,6 +1569,24 @@ def _project_root_for(scan, path: str, scan_dir: Optional[str] = None) -> Option
     return None
 
 
+def _recorded_project_root(ctx, recorded, path: str, base: str) -> Optional[str]:
+    """The directory of the project a file's place in the layout names, from
+    the projects the scan recorded in ``depscan-projects.json``; None for a
+    file outside the layout or a project the file does not name."""
+    place = scan_directory.layout_place(str(path), base)
+    if place is None:
+        return None
+    _, project_type, token = place
+    for entry in (recorded or {}).get(project_type) or []:
+        if str(entry.get("name")) != token:
+            continue
+        relative = str(entry.get("path") or ".")
+        if relative in ("", "."):
+            return _tree_root(ctx)
+        return os.path.join(_tree_root(ctx), *relative.split("/"))
+    return None
+
+
 def _per_project_roots(ctx, scan) -> List[Tuple[str, str]]:
     """The (root, safe name) pairs this type runs per project, when the
     per-project rule applies.
@@ -2790,10 +2808,20 @@ def _atom_adapter_result(ctx, scan, options):
             if reason and not reason.startswith("project ")
         ]
         groups_by_root: Dict[str, List[str]] = {}
+        base = scan.bom_dir or ctx.reports_dir
+        recorded = None
         for path in fresh:
-            groups_by_root.setdefault(
-                _project_root_for(scan, path, scan.bom_dir or ctx.reports_dir) or "", []
-            ).append(path)
+            root = _project_root_for(scan, path, base)
+            if root is None:
+                # Another type's project: a type whose own enrichment never
+                # ran (its projects held no packages) leaves its slices to
+                # the next type's read. The projects file the scan already
+                # wrote names that project's directory, the way the store
+                # rebuild reads it, so the paths are spelled from the tree.
+                if recorded is None:
+                    recorded = scan_directory.read_projects(str(ctx.reports_dir))
+                root = _recorded_project_root(ctx, recorded, path, base)
+            groups_by_root.setdefault(root or "", []).append(path)
         for project_root, group_paths in sorted(groups_by_root.items()):
 
             def of_role(role, paths=group_paths):
