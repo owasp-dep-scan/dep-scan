@@ -353,6 +353,12 @@ class ScanContext:
     #: variable of cdxgen's reaches it, so the cache of every run lands in
     #: the scanned tree and the scan removes it again.
     chen_dirs_before: Set[str] = field(default_factory=set)
+    #: The build-state directories (cargo ``target``, gradle ``.gradle``,
+    #: SwiftPM ``.build``, dotnet ``obj`` and the rest of
+    #: BUILD_STATE_DIR_NAMES) that existed under the scanned tree before the
+    #: scan ran, so the finisher removes exactly the ones this run's tools
+    #: created and never a directory that was already there.
+    build_state_dirs_before: Set[str] = field(default_factory=set)
     #: atom's adapter results, one per group of atom output files read
     #: together, keyed by the group's sorted resolved paths. A file is read
     #: once per scan, by the first project type whose enrichment finds it,
@@ -820,6 +826,7 @@ def stage_setup(ctx):
     if not (args.bom_dir or getattr(args, "bom", None) or args.search_purl):
         ctx.workspace = workspace_lib.discover(ctx.src_dir)
     ctx.chen_dirs_before = find_chen_dirs(src_dir)
+    ctx.build_state_dirs_before = find_build_state_dirs(src_dir)
     if not (args.bom_dir or getattr(args, "bom", None) or args.search_purl):
         # A source scan generates its BOM and the language tools' slices in
         # the reports directory; files an earlier run left there would read
@@ -923,6 +930,54 @@ def _clear_evidence_store(reports_dir) -> None:
             raise ScanStageError(
                 f"The evidence store {path} an earlier scan left could not be removed: {e}"
             ) from e
+
+
+#: The directory names the build tools behind cdxgen's analysis write state
+#: into when they run in a project: cargo's ``target``, gradle's ``.gradle``
+#: and ``build``, Swift Package Manager's ``.build`` and ``.swiftpm``,
+#: dotnet's ``obj`` and ``bin``. A scan captures the ones that exist before
+#: it runs and removes the new ones when it finishes, so the analysed tree
+#: is left as it was found; directories that were already there stay.
+BUILD_STATE_DIR_NAMES = frozenset(
+    {"target", "build", ".gradle", ".build", ".swiftpm", "obj", "bin"}
+)
+
+
+def find_build_state_dirs(root: str) -> Set[str]:
+    """The build-state directories (:data:`BUILD_STATE_DIR_NAMES`) below
+    ``root``, absolute, as a set for the before-and-after comparison. Never
+    follows symlinks."""
+    found: Set[str] = set()
+    if not root or not os.path.isdir(root):
+        return found
+    for directory, dirs, _files in os.walk(root):
+        keep = []
+        for name in dirs:
+            if name in BUILD_STATE_DIR_NAMES:
+                found.add(os.path.join(directory, name))
+            else:
+                keep.append(name)
+        dirs[:] = keep
+    return found
+
+
+def remove_new_build_state_dirs(root: str, before: Set[str]) -> List[str]:
+    """Remove the build-state directories below ``root`` that ``before``
+    does not name, and return the paths removed.
+
+    The build tools behind cdxgen's analysis (cargo, gradle, SwiftPM,
+    dotnet) write their caches and build output into the analysed project;
+    no option of cdxgen's points them elsewhere. Removing the directories
+    this run created keeps a source scan read-only for a tree whose
+    checkout must stay untouched; the ones that existed before stay, as
+    does anything a build directory held before the scan."""
+    removed: List[str] = []
+    for path in sorted(find_build_state_dirs(root)):
+        if path in before:
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        removed.append(path)
+    return removed
 
 
 def find_chen_dirs(root: str) -> Set[str]:
@@ -1036,6 +1091,15 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         if removed:
             LOG.info(
                 "Removed %d atom cache director(ies) this run wrote into the scanned tree.",
+                len(removed),
+            )
+    build_before = getattr(ctx, "build_state_dirs_before", None)
+    if build_before is not None:
+        removed = remove_new_build_state_dirs(ctx.src_dir, build_before)
+        if removed:
+            LOG.info(
+                "Removed %d build-state director(ies) this run's tools wrote into the "
+                "scanned tree.",
                 len(removed),
             )
     findings: List = getattr(ctx, "findings_list", [])
@@ -1744,7 +1808,13 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     scanned = discovered if include_fixtures else [root for root in discovered if not root.fixture]
     scan.fixture_roots = fixtures
     _record_fixture_roots(ctx, scan)
-    if len(scanned) < 2:
+    # In a workspace every project of every unit runs as its own root,
+    # however few there are: a single-project type would otherwise run one
+    # invocation from the workspace root, which walks every unit, aggregates
+    # the whole workspace into one BOM and reads the fixtures of every
+    # repository. A type whose roots are all fixtures returns no scanned
+    # root here, and the caller skips it with that reason instead.
+    if getattr(ctx, "workspace", None) is None and len(scanned) < 2:
         return []
     LOG.info(
         "The %s scan runs per project: %d projects below %s.",
@@ -1835,6 +1905,15 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
             ctx.usage_not_assessed.setdefault(purl, detail)
 
 
+def _type_has_markers(project_type: str) -> bool:
+    """Whether the type is one dep-scan discovers per project (it has a
+    marker table). Universal and BOM types have none, and a workspace scan
+    of one of those keeps its aggregate run from the scan root."""
+    from depscan.lib.projects import markers_for_type
+
+    return bool(markers_for_type(project_type))
+
+
 def _produce_boms(ctx, scan):
     """Generate or collect the BOM documents for this project type.
 
@@ -1903,6 +1982,26 @@ def _produce_boms(ctx, scan):
         # with a single project (or one the per-project rule does not
         # apply to) keeps the single invocation from the scan root.
         roots = getattr(scan, "project_roots", None) or []
+        if (
+            not roots
+            and getattr(ctx, "workspace", None) is not None
+            and not (getattr(args, "bom", None) or getattr(args, "bom_dir", None) or args.search_purl)
+            and _type_has_markers(scan.project_type)
+        ):
+            # A workspace holds no scanned project of this type: every
+            # project the discovery found is a fixture. Running one
+            # invocation from the workspace root would aggregate every unit
+            # into one BOM and read the repositories' fixtures, so the type
+            # is skipped instead and its fixtures stay listed in the
+            # projects file with the fixture scope.
+            scan.fixture_roots = getattr(scan, "fixture_roots", None) or []
+            scan.inventory_error = (
+                f"the workspace holds no {scan.project_type} project outside the "
+                "fixture paths; the fixtures are listed in depscan-projects.json "
+                "and were not scanned (pass --include-fixtures to scan them)"
+            )
+            LOG.info("No BOM for project type '%s': %s", scan.project_type, scan.inventory_error)
+            return False
         if roots:
             # The per-project run is the invocation matrix's shape: one
             # research-profile cdxgen run per root, no per-root lifecycle

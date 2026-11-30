@@ -143,6 +143,9 @@ def readonly_stubs(monkeypatch):
             chen = Path(cwd) / ".chen"
             chen.mkdir(exist_ok=True)
             (chen / "cache.bin").write_bytes(b"cache")
+            target = Path(cwd) / "target"
+            target.mkdir(exist_ok=True)
+            (target / "lib.rmeta").write_bytes(b"metadata")
         return cdxgen_mod.BOMResult(success=True, command_output="BOM saved")
 
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
@@ -268,6 +271,9 @@ def test_a_workspace_scan_runs_its_units_and_leaves_the_tree_untouched(
         assert state == before[name][0], f"{name} gained or lost files"
         assert status == before[name][1], f"{name} git status changed: {status}"
         assert not list((workspace / name).rglob(".chen"))
+        assert not list((workspace / name).rglob("target")), (
+            f"{name} gained a build-state directory the scan did not remove"
+        )
 
 
 def test_the_same_project_token_in_two_units_keeps_its_records_apart(
