@@ -1459,11 +1459,11 @@ def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypat
     assert reach_axis(inputs.scope, "pkg:maven/a/b@1") == "likely"
 
 
-def test_atom_usages_the_evidence_does_not_cover_are_counted_not_joined(tmp_path):
-    """The evinse join replaces the module-name join when the BOM carries
-    evidence: a usage whose location the evidence does not cover gets no
-    attributed record, and the loss is counted in one caveat on the result
-    instead of being joined by module name."""
+def test_atom_usages_the_evidence_does_not_cover_are_counted_then_joined_by_the_unique_module(tmp_path):
+    """The evinse join answers first: a usage whose location the evidence
+    does not cover is counted in one caveat on the result. The module join
+    answers next, only when exactly one component of the project carries
+    the import or module name the record names."""
     from analysis_lib.evidence.adapters import atom as atom_adapter
     from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
 
@@ -1528,11 +1528,98 @@ def test_atom_usages_the_evidence_does_not_cover_are_counted_not_joined(tmp_path
         SimpleNamespace(source_root=str(tmp_path)), scan, atom
     )
     records = scan.adapter_results["atom"].records
-    assert [r for r in records if r.producer.name == "atom" and r.subject.purls] == []
+    joined = [r for r in records if r.producer.name == "atom" and r.subject.purls]
+    assert [r.subject.purls for r in joined] == [["pkg:pypi/requests@2.31.0"]]
+    detail = joined[0].caveats[-1].detail
+    assert "exactly one component" in detail and "requests" in detail
     counted = [
         c
         for c in scan.adapter_results["atom"].caveats
         if c.kind == "record-skipped" and "evinse evidence" in c.detail
+    ]
+    assert counted and "1 atom usage records" in counted[0].detail
+
+
+def test_an_ambiguous_module_name_joins_nothing(tmp_path):
+    """A module name two components of the project carry is ambiguous: the
+    usage record stays without purls, and the ambiguity is counted."""
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+    from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
+
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [
+            {
+                "type": "library",
+                "name": "pyyaml",
+                "purl": "pkg:pypi/pyyaml@6.0.2",
+                "bom-ref": "pyyaml",
+                "properties": [
+                    {"name": "internal:ImportedModules", "value": "yaml"}
+                ],
+            },
+            {
+                "type": "library",
+                "name": "yaml",
+                "purl": "pkg:generic/yaml@2.2.2",
+                "bom-ref": "yaml",
+            },
+        ],
+    }
+    bom_file = tmp_path / "sbom-python.cdx.json"
+    bom_file.write_text(json.dumps(bom))
+    cdxgen_read = cdxgen_adapter.extract(bom_file.read_text(), source="sbom-python.cdx.json")
+    usages = tmp_path / "python-usages.slices.json"
+    usages.write_text(
+        json.dumps(
+            {
+                "objectSlices": [
+                    {
+                        "fullName": "app",
+                        "fileName": "app.py",
+                        "lineNumber": 4,
+                        "usages": [
+                            {
+                                "targetObj": {
+                                    "name": "x",
+                                    "resolvedMethod": "yaml.safe_load",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                                "definedBy": {
+                                    "name": "x",
+                                    "resolvedMethod": "yaml.safe_load",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    atom = atom_adapter.extract([], usages_files=[str(usages)])
+    scan = SimpleNamespace(
+        project_type="python",
+        reachability_succeeded=True,
+        reached_purls={},
+        adapter_results={"atom": atom, "cdxgen": cdxgen_read},
+        pkg_list=[{"purl": "pkg:pypi/pyyaml@6.0.2"}],
+        bom_dir=str(tmp_path),
+        bom_files=[str(bom_file)],
+        cdxgen_reads={"sbom-python.cdx.json": cdxgen_read},
+    )
+    scan.adapter_results["atom"] = pipeline._attribute_atom_result(
+        SimpleNamespace(source_root=str(tmp_path)), scan, atom
+    )
+    records = scan.adapter_results["atom"].records
+    assert [r for r in records if r.producer.name == "atom" and r.subject.purls] == []
+    counted = [
+        c
+        for c in scan.adapter_results["atom"].caveats
+        if c.kind == "record-skipped" and "exactly one component" in c.detail
     ]
     assert counted and "1 atom usage records" in counted[0].detail
 

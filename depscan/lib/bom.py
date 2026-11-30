@@ -48,6 +48,8 @@ from depscan.lib.utils import cleanup_license_string
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from depscan.lib.projects import ProjectRoot
+
 
 def _blint_generator_class() -> type:
     """The BlintGenerator class, imported on first use.

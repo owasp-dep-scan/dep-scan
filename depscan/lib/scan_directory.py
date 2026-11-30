@@ -25,7 +25,7 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional
 
 from custom_json_diff.lib.utils import json_load
 

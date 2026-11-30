@@ -35,6 +35,7 @@ import glob
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import threading
@@ -44,6 +45,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tupl
 
 if TYPE_CHECKING:
     from analysis_lib.evidence.adapters import AdapterResult
+
+    from depscan.lib.projects import ProjectRoot
 
 from analysis_lib import ReachabilityAnalysisKV, VdrAnalysisKV, get_all_bom_files
 from analysis_lib.output import (
@@ -1705,7 +1708,7 @@ def _recorded_project_root(ctx, recorded, path: str, base: str) -> Optional[str]
     return None
 
 
-def _per_project_roots(ctx, scan) -> "List[ProjectRoot]":
+def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     """The project roots this type runs per project, when the per-project
     rule applies.
 
@@ -1727,7 +1730,7 @@ def _per_project_roots(ctx, scan) -> "List[ProjectRoot]":
     if not ctx.src_dir or not os.path.isdir(ctx.src_dir):
         return []
     from depscan.lib.exclusions import ExclusionSet
-    from depscan.lib.projects import ProjectRoot, per_project_roots
+    from depscan.lib.projects import per_project_roots
 
     exclusions = ExclusionSet.from_options(ctx.depscan_options)
     include_fixtures = bool(getattr(args, "include_fixtures", False))
@@ -2777,18 +2780,26 @@ def _attribute_atom_result(ctx, scan, result):
     per project root. Without evidence, the join falls back to the module
     names of the records' files and packages
     (:func:`analysis_lib.reachability.attribute_atom_usages`), the only join
-    a scan without evidence has. The declared version of a package whose BOM
-    entry only inferred a version (:func:`analysis_lib.reachability.version_aliases`)
-    is the purl either join carries. The result the adapter returned may be
-    shared with another project type's scan, so a new result is returned and
-    the original is not changed.
+    a scan without evidence has. A usage record both joins left without
+    purls is joined by its import or module name when exactly one component
+    of its own project carries that name
+    (:func:`analysis_lib.reachability.attribute_atom_usages_unique_module`);
+    an ambiguous name is no join, and the record stays without purls and is
+    counted. The declared version of a package whose BOM entry only
+    inferred a version (:func:`analysis_lib.reachability.version_aliases`)
+    is the purl any join carries. The result the adapter returned may be
+    shared with another project type's scan, so a new result is returned
+    and the original is not changed.
     """
+    from analysis_lib.evidence import EvidenceCaveat
     from analysis_lib.evidence.adapters import AdapterResult
     from analysis_lib.evidence.adapters.evinse import build_evinse_index
     from analysis_lib.reachability import (
         alias_records,
         attribute_atom_usages,
         attribute_atom_usages_evinse,
+        attribute_atom_usages_unique_module,
+        declared_component_names,
         declared_modules,
         load_documents,
         version_aliases,
@@ -2806,7 +2817,9 @@ def _attribute_atom_result(ctx, scan, result):
     # other scan (keyed by the empty string), spelled the way the records
     # are: from the scanned tree.
     indexes: Dict[str, Any] = {}
+    name_indexes: Dict[str, Any] = {}
     combined = None
+    combined_names: Any = {}
     for bom_file in getattr(scan, "bom_files", None) or []:
         try:
             with open(bom_file, encoding="utf-8") as fp:
@@ -2816,11 +2829,20 @@ def _attribute_atom_result(ctx, scan, result):
         if not isinstance(document, dict):
             continue
         project_root = _project_root_for(scan, bom_file, scan.bom_dir or ctx.reports_dir)
+        names = declared_component_names([document], aliases)
+        if project_root:
+            combined_names.update(
+                {name: purls for name, purls in names.items() if name not in combined_names}
+            )
+        else:
+            combined_names.update(names)
         index = build_evinse_index(
             document,
             source_root=project_root or ctx.source_root,
             scan_root=_tree_root(ctx) if project_root else None,
         )
+        if project_root:
+            name_indexes[project_root] = names
         if index is None:
             continue
         if project_root:
@@ -2833,6 +2855,7 @@ def _attribute_atom_result(ctx, scan, result):
                 combined.by_file_line[key] = tuple(dict.fromkeys((*known, *purls)))
     if combined is not None:
         indexes[""] = combined
+    attributed = []
     if indexes:
         # A record's source names the slices file it came from, and the
         # file's name names its project, whose index answers for it.
@@ -2845,8 +2868,6 @@ def _attribute_atom_result(ctx, scan, result):
             aliases,
         )
         if unmatched:
-            from analysis_lib.evidence import EvidenceCaveat
-
             result = AdapterResult(
                 status=result.status,
                 reason=result.reason,
@@ -2868,12 +2889,58 @@ def _attribute_atom_result(ctx, scan, result):
         attributed = attribute_atom_usages(
             alias_records([*cdxgen.records, *result.records], aliases), modules
         )
-    if not attributed:
+    # The records both joins left without purls get the import and module
+    # name join, against the components of the record's own project only,
+    # and only when exactly one component answers for the name. A record
+    # whose attributed copy exists is not joined again: two copies of one
+    # usage would differ only in their caveats.
+    already = {
+        str(record.discriminator)[len("attributed:") :]
+        for record in attributed
+        if record.discriminator and str(record.discriminator).startswith("attributed:")
+    }
+    remaining = [
+        record
+        for record in result.records
+        if record.producer.name == "atom" and record.id not in already
+    ]
+
+    def names_for(record):
+        root = _project_root_for(scan, record.source, scan.bom_dir or ctx.reports_dir)
+        if root and root in name_indexes:
+            return name_indexes[root]
+        # A scan that ran no project of its own has the one BOM's names; a
+        # per-project scan never joins a record whose project it cannot
+        # name, because the rule joins against the record's own project.
+        if getattr(scan, "root_results", None):
+            return None
+        return combined_names or None
+
+    module_joined, module_unmatched = attribute_atom_usages_unique_module(
+        remaining, names_for, aliases
+    )
+    if module_unmatched:
+        result = AdapterResult(
+            status=result.status,
+            reason=result.reason,
+            records=result.records,
+            caveats=[
+                *result.caveats,
+                EvidenceCaveat(
+                    kind="record-skipped",
+                    detail=(
+                        f"{module_unmatched} atom usage records name no module that exactly "
+                        "one component of their project carries and stayed unattributed"
+                    ),
+                ),
+            ],
+        )
+    if not attributed and not module_joined:
         return result
     return AdapterResult(
         status=result.status,
         reason=result.reason,
-        records=[*result.records, *attributed],
+        records=[*result.records, *attributed, *module_joined],
         caveats=list(result.caveats),
     )
 
@@ -3549,6 +3616,15 @@ def _write_evidence_store(ctx, evidence_file: str, adapter_results: Dict) -> Non
             continue
         ctx.evidence_record_objects.add(id(record))
         ctx.evidence_records.append(record)
+    # A record with no location is id-ed from the project its report
+    # belongs to, so two projects' records never share one id; the store
+    # build and the rebuild apply the same rule from the same places.
+    from analysis_lib.evidence import apply_scope
+
+    apply_scope(
+        ctx.evidence_records,
+        lambda source: scan_directory.layout_place(source, str(ctx.reports_dir)),
+    )
     written = evidence_store.build(evidence_file, ctx.evidence_records, places=False)
     LOG.debug(
         "The evidence store %s holds %d records (%d from this project type).",

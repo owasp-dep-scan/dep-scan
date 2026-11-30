@@ -242,6 +242,33 @@ def _evinse_indexes(
     return indexes
 
 
+def _name_indexes(
+    scan_dir: str, files: List[Dict[str, Any]], aliases: Dict[str, str]
+) -> Dict[str, Any]:
+    """The import and module name index of every project's BOM, keyed like
+    :func:`_evinse_indexes`: the names the join against a record's own
+    project answers for."""
+    from analysis_lib.reachability import declared_component_names
+
+    indexes: Dict[str, Any] = {}
+    for entry in files:
+        if entry.get("role") != "bom":
+            continue
+        group = _group_of(entry)
+        if group[1] is None:
+            key = ""
+        else:
+            key = f"{group[0] or ''}/{group[1]}/{group[2]}"
+        if key in indexes:
+            continue
+        path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
+        document = _read_json(path)
+        if not isinstance(document, dict):
+            continue
+        indexes[key] = declared_component_names([document], aliases)
+    return indexes
+
+
 def _project_root_of(
     scan_dir: str,
     group: Tuple[Optional[str], Optional[str], Optional[str]],
@@ -514,6 +541,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
     if atom_records:
         indexes = _evinse_indexes(scan_dir, files, source_root, source_root)
         aliases = version_aliases(load_documents(all_bom_paths)) if all_bom_paths else {}
+        name_indexes = _name_indexes(scan_dir, files, aliases) if all_bom_paths else {}
 
         def index_for(record):
             group = _token_of(record.source or "")
@@ -528,12 +556,43 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                 "evidence at their location and were left unattributed.",
                 unmatched,
             )
+        # The records both joins left without purls get the import and
+        # module name join, against the components of the record's own
+        # project only, and only when exactly one component answers for the
+        # name. The scan applies the same rule from the same places, so the
+        # records and their ids agree.
+        from analysis_lib.reachability import attribute_atom_usages_unique_module
+
+        already = {
+            str(record.discriminator)[len("attributed:") :]
+            for record in attributed
+            if record.discriminator and str(record.discriminator).startswith("attributed:")
+        }
+
+        def names_for(record):
+            group = _token_of(record.source or "")
+            if group[1] is None:
+                return name_indexes.get("")
+            return name_indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}")
+
+        module_joined, _module_unmatched = attribute_atom_usages_unique_module(
+            [record for record in atom_records if record.id not in already],
+            names_for,
+            aliases,
+        )
         records.extend(atom_records)
         records.extend(attributed)
+        records.extend(module_joined)
 
     for _source, result in reads:
         if result is not None and result.status == "completed":
             records.extend(result.records)
+
+    # The scan ids every location-less record from the project its report
+    # belongs to; the rebuild applies the same rule so the ids agree.
+    from analysis_lib.evidence import apply_scope
+
+    apply_scope(records, lambda source: scan_directory.layout_place(source, scan_dir))
 
     # --- the store ----------------------------------------------------------
     db_path = os.path.join(scan_dir, scan_directory.EVIDENCE_DB_FILE)

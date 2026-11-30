@@ -24,7 +24,7 @@ import functools
 import posixpath
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import (
     CAVEAT_KINDS,
@@ -636,6 +636,7 @@ def build_record(
     confidence: Optional[str] = None,
     attributes: Optional[dict] = None,
     caveats: Tuple[EvidenceCaveat, ...] = (),
+    scope: Optional[Sequence[str]] = None,
 ) -> Evidence:
     """One record, with the id, the path cap and the caveats applied.
 
@@ -643,8 +644,11 @@ def build_record(
     the attributes, the purls. The id comes from the record's identity
     parts and the discriminator, which is the producer's own object id when
     the report names one and :func:`content_discriminator` of the report
-    object when it does not. A path longer than the cap is truncated and
-    the truncation caveat is appended to the record's caveats.
+    object when it does not. ``scope`` is the record's project as
+    ``[unit, token]`` or ``[token]``; it is hashed into the id of a record
+    with no location, whose identity parts alone cannot name the project.
+    A path longer than the cap is truncated and the truncation caveat is
+    appended to the record's caveats.
     """
     if kind not in KINDS:
         raise ValueError(f"unknown record kind {kind!r}; known kinds: {', '.join(KINDS)}")
@@ -658,7 +662,7 @@ def build_record(
     first = location_list[0] if location_list else None
     return Evidence(
         schema_version=EVIDENCE_SCHEMA_VERSION,
-        id=record_id(producer.name, kind, purls, first, discriminator),
+        id=record_id(producer.name, kind, purls, first, discriminator, scope=scope),
         producer=producer,
         kind=kind,
         polarity=polarity,

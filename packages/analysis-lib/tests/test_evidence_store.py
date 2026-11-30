@@ -108,6 +108,73 @@ def test_record_id_without_locations_encodes_an_empty_location():
     assert with_location != without_location
 
 
+def test_a_record_without_location_is_id_ed_from_its_project():
+    """Two projects' location-less records share every identity part, so
+    the scope (the unit and the project token) is what keeps their ids
+    apart; a located record keeps its id whatever the scope."""
+    base = dict(
+        producer_name="cdxgen",
+        kind="introspection",
+        purls=[],
+        first_location=None,
+        discriminator="doc-1",
+    )
+    plain = record_id(**base)
+    one = record_id(**base, scope=["cdxgen"])
+    other = record_id(**base, scope=["wt-master-cmp"])
+    both = record_id(**base, scope=["cdxgen", "lib"])
+    assert len({plain, one, other, both}) == 4
+    # The scope of a scan that ran no units is the project token alone, and
+    # it differs from the id with no scope at all.
+    assert record_id(**base, scope=["lib"]) != plain
+    located = EvidenceLocation(file="src/app/main.py", line=3, method="run")
+    with_location = record_id("cdxgen", "occurrence", ["pkg:pypi/x@1"], located, "d-1")
+    assert with_location == record_id(
+        "cdxgen", "occurrence", ["pkg:pypi/x@1"], located, "d-1", scope=["cdxgen", "lib"]
+    )
+
+
+def test_apply_scope_reids_only_the_unlocated_records_of_a_placed_source():
+    """The scan and the rebuild re-id a location-less record from the
+    project its report's place in the layout names; a record with a
+    location, and one whose source names no place, keep their ids."""
+    from analysis_lib.evidence import EvidenceProducer, EvidenceSubject, apply_scope
+
+    def unlocated(source, discriminator):
+        return Evidence(
+            schema_version=EVIDENCE_SCHEMA_VERSION,
+            id="ev-unscoped",
+            producer=EvidenceProducer(name="cdxgen", version="1", report_schema_version="1"),
+            kind="introspection",
+            polarity="positive",
+            subject=EvidenceSubject(purls=[]),
+            source=source,
+            locations=[],
+            caveats=[],
+            discriminator=discriminator,
+        )
+
+    places = {
+        "boms/cdxgen/js/root/sbom-js-root.cdx.json": ("boms", "cdxgen", "js", "root"),
+        "boms/js/root/sbom-js-root.cdx.json": ("boms", None, "js", "root"),
+    }
+
+    def place_of(source):
+        return places.get(source)
+
+    unit_record = unlocated("boms/cdxgen/js/root/sbom-js-root.cdx.json", "d1")
+    plain_record = unlocated("boms/js/root/sbom-js-root.cdx.json", "d1")
+    outside = unlocated("depscan.findings.json", "d1")
+    apply_scope([unit_record, plain_record, outside], place_of)
+    assert unit_record.id != plain_record.id
+    assert outside.id == "ev-unscoped"
+    # The id is a pure function of the record and its project, so the same
+    # call again changes nothing.
+    ids = [unit_record.id, plain_record.id]
+    apply_scope([unit_record, plain_record, outside], place_of)
+    assert [unit_record.id, plain_record.id] == ids
+
+
 # --- the store -------------------------------------------------------------------
 
 

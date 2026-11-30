@@ -464,6 +464,154 @@ def attribute_atom_usages_evinse(
     return attributed, unmatched
 
 
+def declared_component_names(
+    documents: Iterable[dict], aliases: Optional[Dict[str, str]] = None
+) -> Dict[str, Set[str]]:
+    """The import and module names one project's BOM answers for, by purl.
+
+    The names a project's own components carry are the only ones this join
+    admits: the component's name, the name its purl implies, and the
+    modules cdxgen records for the component (``internal:ImportedModules``,
+    ``internal:Namespaces``), each name lower case, a dotted entry kept
+    beside its first segment. A purl an inferred version names is keyed by
+    the declared purl of its package (see :func:`version_aliases`), so the
+    join emits the purl the findings name."""
+    aliases = aliases or {}
+    index: Dict[str, Set[str]] = defaultdict(set)
+    for document in documents:
+        for component in document.get("components") or []:
+            if not isinstance(component, dict):
+                continue
+            purl = component.get("purl")
+            if not (isinstance(purl, str) and purl):
+                continue
+            target = aliases.get(purl, purl)
+            for module in _module_names(purl):
+                index[module].add(target)
+            name = component.get("name")
+            if isinstance(name, str) and name.strip():
+                lowered = name.strip().lower()
+                index[lowered].add(target)
+                index[lowered.split(".", 1)[0]].add(target)
+            for prop in component.get("properties") or []:
+                if not isinstance(prop, dict) or prop.get("name") not in MODULE_PROPERTIES:
+                    continue
+                for entry in re.split(r"[,\n]", str(prop.get("value") or "")):
+                    entry = entry.strip().lower()
+                    if not entry:
+                        continue
+                    index[entry].add(target)
+                    index[entry.split(".", 1)[0]].add(target)
+    return dict(index)
+
+
+def _usage_module_names(record: Evidence) -> Set[str]:
+    """The import and module names one atom usage record names, lower case.
+
+    Every dotted prefix of the witness nodes' symbols and resolved methods
+    counts (``custom_json_diff.lib.utils.json_load`` gives
+    ``custom_json_diff``), and so does the head of a colon spelling
+    (``Console:log`` gives ``console``, ``index.js::program`` gives
+    ``index.js``). A name the project's BOM answers for joins only when
+    exactly one component carries it."""
+    names: Set[str] = set()
+
+    def add(value: Any) -> None:
+        if not isinstance(value, str):
+            return
+        text = value.strip().lower()
+        if not text:
+            return
+        pieces = [piece for piece in text.split(".") if piece]
+        for index in range(1, len(pieces) + 1):
+            names.add(".".join(pieces[:index]))
+        for separator in ("::", ":"):
+            head, sep, _tail = text.partition(separator)
+            if sep and head:
+                head_pieces = [piece for piece in head.split(".") if piece]
+                for index in range(1, len(head_pieces) + 1):
+                    names.add(".".join(head_pieces[:index]))
+
+    for node in record.path or []:
+        add(node.symbol)
+        add(node.method)
+    for location in record.locations or []:
+        add(location.method)
+    return names
+
+
+def attribute_atom_usages_unique_module(
+    records: Iterable[Evidence],
+    names_for: Callable[[Evidence], Optional[Dict[str, Set[str]]]],
+    aliases: Optional[Dict[str, str]] = None,
+) -> Tuple[list, int]:
+    """New usage records for the atom usage records every other join left
+    without purls, joined by the record's import or module name.
+
+    ``names_for`` gives the name index of the record's own project, the
+    mapping :func:`declared_component_names` builds from that project's BOM,
+    or None when the project has none. A record joins when the names it
+    names match exactly one component of its project: an ambiguous name is
+    no join, and the record stays without purls and is counted in the
+    returned number. Each joined record becomes a new record of the same
+    producer, with the original's locations and path, the joined purl, a
+    new id derived from the original's id and the purls, and an
+    ``attributed`` caveat that names the module name the join answered
+    through. The original is not changed."""
+    records = list(records)
+    aliases = aliases or {}
+    attributed = []
+    unmatched = 0
+    for record in records:
+        if not (
+            record.producer.name == "atom"
+            and record.kind == "usage"
+            and record.polarity == "positive"
+            and record.path
+            and not record.subject.purls
+            and record.locations
+        ):
+            continue
+        index = names_for(record)
+        if not index:
+            unmatched += 1
+            continue
+        names = _usage_module_names(record)
+        matched: Set[str] = set()
+        for name in names:
+            matched.update(index.get(name, ()))
+        if len(matched) != 1:
+            unmatched += 1
+            continue
+        joined = next(iter(matched))
+        purl = aliases.get(joined, joined)
+        hits = sorted(name for name in names if index.get(name) and purl in index[name])
+        detail = (
+            f"dep-scan joined this atom usage to {purl}: the record names the module "
+            f"{', '.join(hits)}, which exactly one component of the project carries"
+        )
+        attributed.append(
+            build_record(
+                source=record.source,
+                producer=EvidenceProducer(
+                    name=record.producer.name,
+                    version=record.producer.version,
+                    report_schema_version=record.producer.report_schema_version,
+                ),
+                kind=record.kind,
+                discriminator=f"attributed:{record.id}",
+                polarity=record.polarity,
+                purls=(purl,),
+                locations=tuple(record.locations),
+                path=tuple(record.path),
+                confidence=record.confidence,
+                attributes=record.attributes,
+                caveats=(*record.caveats, EvidenceCaveat(kind="attributed", detail=detail)),
+            )
+        )
+    return attributed, unmatched
+
+
 def get_reachability_impl(
     reachability_analyzer: str, reachability_options: Optional[ReachabilityAnalysisKV]
 ):

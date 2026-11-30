@@ -19,7 +19,24 @@ separators) of the array
 line, method] of the first location, discriminator]``
 
 where an absent line or method is ``null`` and a record with no locations
-carries an empty array for the location part. The comparable form of a purl
+carries an empty array for the location part. A record with no locations
+cannot be told apart from the same record of another project by its
+location, so its id hashes the record's scope as well: the project token
+and, in a workspace scan, the repository unit the project belongs to. The
+array such a record digests is
+
+``["1", producer name, kind, [comparable subject purls sorted], [], [unit,
+project token], discriminator]``
+
+with ``unit`` omitted when the scan ran one repository or a plain tree. The
+id of every record that carries a location is unchanged by this: a
+location names the file and line that make the record unique. Earlier
+versions gave every location-less record of a project the same id and let
+the store's collision suffixes tell them apart, which depended on the
+order the records were written; the suffixes remain the last resort for
+records whose identity parts and discriminator still agree.
+
+The comparable form of a purl
 is the one ``analysis_lib.findings.vdr_convert.comparable_purl`` computes, so
 qualifier-, case- and encoding-spelled variants of one purl share an id. The
 discriminator is the producer's own stable object id when the report names
@@ -43,6 +60,7 @@ from typing import (
     List,
     Optional,
     Self,
+    Sequence,
     Union,
     get_args,
     get_origin,
@@ -318,23 +336,50 @@ def record_id(
     purls: Iterable[str],
     first_location: Optional[EvidenceLocation],
     discriminator: str,
+    scope: Optional[Sequence[str]] = None,
 ) -> str:
     """The record id, reproducible from the identity parts alone.
 
     ``purls`` are compared and sorted before hashing, so spelling variants
     of one purl do not split ids. ``first_location`` is the record's first
-    location when it has one and ``None`` when it does not.
+    location when it has one and ``None`` when it does not. ``scope`` is
+    the record's project as ``[unit, project token]`` (or
+    ``[project token]`` when the scan ran no units), hashed for a record
+    with no location and ignored for one with, whose location already
+    makes it unique.
     """
     subject = sorted(comparable_purl(purl) for purl in purls)
     if first_location is None:
         location: List[Any] = []
+        scope_part: List[Any] = [str(item) for item in scope] if scope else []
+        payload = json.dumps(
+            [
+                EVIDENCE_SCHEMA_VERSION,
+                producer_name,
+                kind,
+                subject,
+                location,
+                scope_part,
+                discriminator,
+            ],
+            sort_keys=True,
+            separators=(",", ":"),
+        )
     else:
-        location: List[Any] = [first_location.file, first_location.line, first_location.method]
-    payload = json.dumps(
-        [EVIDENCE_SCHEMA_VERSION, producer_name, kind, subject, location, discriminator],
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+        # A located record digests the same array earlier versions digested:
+        # its id is unchanged by the scope rule.
+        payload = json.dumps(
+            [
+                EVIDENCE_SCHEMA_VERSION,
+                producer_name,
+                kind,
+                subject,
+                [first_location.file, first_location.line, first_location.method],
+                discriminator,
+            ],
+            sort_keys=True,
+            separators=(",", ":"),
+        )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
     return ID_PREFIX + digest[:ID_DIGEST_HEX_LENGTH]
 
@@ -351,6 +396,50 @@ def content_discriminator(obj: Any) -> str:
     ).hexdigest()
 
 
+def scoped_id(record: "Evidence", unit: Optional[str], token: Optional[str]) -> str:
+    """The id a record with no location carries for the project ``(unit,
+    token)`` names. The same identity parts and discriminator under another
+    project give another id, so two projects' records never share one."""
+    scope = [item for item in (unit, token) if item]
+    return record_id(
+        record.producer.name,
+        record.kind,
+        record.subject.purls,
+        None,
+        record.discriminator or "",
+        scope=scope or None,
+    )
+
+
+def apply_scope(records: Iterable["Evidence"], place_of) -> Iterable["Evidence"]:
+    """Give every location-less record the id its project names.
+
+    ``place_of`` maps a record's ``source`` (the report path the record was
+    read from) to the ``(layout directory, unit, project type, token)``
+    tuple the scan directory's layout spells there, or None when the source
+    names no place in the layout. A record with no location cannot be told
+    apart from the same record of another project by its identity parts, so
+    its id hashes the unit and the project token of the project the report
+    belongs to. A record with a location keeps its id: the location already
+    makes it unique. A record whose source names no place in the layout
+    keeps the bare id of the identity parts, and the store's collision
+    suffixes remain the last resort. The ids are a pure function of the
+    record and its project, so a rebuild gives the same ids.
+
+    This is the one place ids are set from the project: the callers are the
+    scan's store build and ``depscan store rebuild``, which must agree.
+    """
+    for record in records:
+        if record.locations:
+            continue
+        place = place_of(record.source or "")
+        if not place:
+            continue
+        _layout, unit, _project_type, token = place
+        record.id = scoped_id(record, unit, token)
+    return records
+
+
 __all__ = [
     "CAVEAT_KINDS",
     "EVIDENCE_SCHEMA_VERSION",
@@ -365,7 +454,9 @@ __all__ = [
     "KINDS",
     "MAX_PATH_NODES",
     "POLARITIES",
+    "apply_scope",
     "comparable_purl",
     "content_discriminator",
     "record_id",
+    "scoped_id",
 ]
