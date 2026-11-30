@@ -219,7 +219,15 @@ def _evinse_indexes(
         key = f"{group[0]}/{group[1]}" if group[0] is not None else ""
         if key in indexes:
             continue
-        index = _evinse_index_for(scan_dir, files, group, source_root, scan_root)
+        # A project's BOM spells its occurrences from the project's own
+        # directory, so its index is built from there, with the scanned
+        # tree as the scan root, the way the scan built it.
+        project_root = source_root
+        group_scan_root = scan_root
+        if group[0] is not None and source_root:
+            project_root = _project_root_of(scan_dir, group, source_root)
+            group_scan_root = source_root
+        index = _evinse_index_for(scan_dir, files, group, project_root, group_scan_root)
         if index is not None:
             indexes[key] = index
     return indexes

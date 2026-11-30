@@ -255,3 +255,45 @@ def test_two_projects_run_by_workers_writes_separate_directories(tmp_path, monke
     assert len(side_dirs) == 2, "two runs never share an atom side-file directory"
     bom_dirs = {os.path.dirname(call[0]) for call in calls}
     assert len(bom_dirs) == 2, "two runs never share a BOM directory"
+
+
+def test_the_rebuild_indexes_each_projects_bom_from_its_own_directory(tmp_path):
+    """A per-project BOM spells its occurrences from the project's
+    directory. The rebuild's evinse index of that BOM spells them from the
+    scanned tree, as the scan's did, so an atom usage at
+    ``app/lib/x.py:3`` is joined to the package the BOM names there."""
+    import json
+
+    from depscan.lib import scan_directory
+    from depscan.lib.store_rebuild import _evinse_indexes
+
+    tree = tmp_path / "tree"
+    (tree / "app" / "lib").mkdir(parents=True)
+    scan = tmp_path / "scan"
+    bom = scan / "boms" / "python" / "app" / "sbom-python-app.cdx.json"
+    bom.parent.mkdir(parents=True)
+    bom.write_text(
+        json.dumps(
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "components": [
+                    {
+                        "name": "rich",
+                        "version": "13.4.2",
+                        "purl": "pkg:pypi/rich@13.4.2",
+                        "bom-ref": "pkg:pypi/rich@13.4.2",
+                        "evidence": {"occurrences": [{"location": "lib/x.py", "line": 3}]},
+                    }
+                ],
+            }
+        )
+    )
+    scan_directory.write_projects(
+        str(scan), "python", [{"name": "app", "path": "app", "boms": []}]
+    )
+    files = [{"path": "boms/python/app/sbom-python-app.cdx.json", "role": "bom"}]
+    indexes = _evinse_indexes(str(scan), files, str(tree), str(tree))
+    index = indexes["python/app"]
+    assert ("app/lib/x.py", 3) in index.by_file_line
+    assert ("lib/x.py", 3) not in index.by_file_line
