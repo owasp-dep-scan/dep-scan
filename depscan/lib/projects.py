@@ -37,9 +37,17 @@ import hashlib
 import json
 import os
 import re
-from typing import Dict, Iterable, List, Sequence, Set, Tuple
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from depscan.lib.exclusions import ExclusionSet, project_roots
+from depscan.lib.workspace import (
+    Repository,
+    is_fixture_path,
+    pytest_test_paths,
+    relative_path,
+    tracked_directories,
+)
 
 #: The manifest and lockfile names of each project type, matching the
 #: patterns cdxgen's builders walk (docs/BOM_PIPELINE.md, lib/cli/*.js).
@@ -103,20 +111,21 @@ SKIPPED_DIRS = (
 )
 
 
-def _gradle_roots(src_dir: str, exclusions: ExclusionSet) -> List[str]:
-    return project_roots(
-        src_dir, exclusions, PROJECT_TYPE_MARKERS["gradle"], SKIPPED_DIRS, stop_below_roots=True
-    )
-
-
 def type_project_roots(
-    src_dir: str, project_type: str, exclusions: ExclusionSet
+    src_dir: str,
+    project_type: str,
+    exclusions: ExclusionSet,
+    tracked_dirs: Optional[Set[str]] = None,
+    tracked_files: Optional[frozenset] = None,
 ) -> List[str]:
     """The project directories of ``project_type`` below ``src_dir``.
 
     The list is sorted, absolute and deduplicated; a type with no markers
     (a type dep-scan does not run per project, such as ``bom`` or
-    ``universal``) gives an empty list.
+    ``universal``) gives an empty list. When ``tracked_dirs`` and
+    ``tracked_files`` carry a repository's tracked directories and files
+    (relative forward-slash paths), the walk never enters a directory with
+    no tracked file and considers only tracked files for the markers.
     """
     ptype = str(project_type or "").lower()
     if ptype not in PROJECT_TYPE_MARKERS:
@@ -129,6 +138,8 @@ def type_project_roots(
             PROJECT_TYPE_MARKERS[ptype],
             SKIPPED_DIRS,
             stop_below_roots=stop,
+            tracked_dirs=tracked_dirs,
+            tracked_files=tracked_files,
         )
     )
     if ptype == "java":
@@ -136,7 +147,17 @@ def type_project_roots(
         # and sbt roots, and the lockfiles and nested builds of its
         # subprojects are not roots of their own. An sbt build nested in
         # another sbt build is a subproject too.
-        gradle = set(_gradle_roots(src_dir, exclusions))
+        gradle = set(
+            project_roots(
+                src_dir,
+                exclusions,
+                PROJECT_TYPE_MARKERS["gradle"],
+                SKIPPED_DIRS,
+                stop_below_roots=True,
+                tracked_dirs=tracked_dirs,
+                tracked_files=tracked_files,
+            )
+        )
         roots = {root for root in roots if not _below_any(root, gradle)} | gradle
         sbt = {root for root in roots if os.path.isfile(os.path.join(root, "build.sbt"))}
         roots = {root for root in roots if not (root in sbt and _below_any(root, sbt))}
@@ -295,30 +316,105 @@ def safe_root_name(root: str, src_dir: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in name) or "root"
 
 
-def per_project_roots(
-    src_dir: str, project_type: str, exclusions: ExclusionSet
-) -> List[Tuple[str, str]]:
-    """The (root, safe name) pairs of one type, in scan order.
+@dataclass(frozen=True)
+class ProjectRoot:
+    """One project root a per-project scan runs, with its unit.
 
-    An empty list means the type has no marker tables (per-project treatment
-    does not apply) or nothing was found below the scan root. The names are
-    unique within the list: a token two roots share (or a directory named
-    ``root`` beside the scan root's own token) gets a suffix taken from the
-    hash of the root's relative path, so no two roots write the same files.
+    ``unit`` is the name of the workspace repository the root sits in, and
+    None when the scanned tree is a single repository or a plain project
+    tree (the layout then has no unit level). ``fixture`` marks a root the
+    repository holds as a test fixture: recorded with the fixture scope and
+    not scanned unless the scan asks for fixtures.
     """
-    roots = type_project_roots(src_dir, project_type, exclusions)
-    names = [safe_root_name(root, src_dir) for root in roots]
+
+    root: str
+    token: str
+    unit: Optional[str] = None
+    fixture: bool = False
+
+
+def _type_roots_of_unit(
+    src_dir: str,
+    project_type: str,
+    exclusions: ExclusionSet,
+    repository: Optional[Repository],
+) -> List[str]:
+    """The project directories of one type below ``src_dir``, filtered by
+    the repository's tracked files when the unit is a repository whose
+    tracked set is known.
+
+    The walk then never enters a directory that holds no tracked file: a
+    path the repository's .gitignore ignores is not tracked, and a scratch
+    or output directory holds no tracked file, so neither is walked. A
+    repository whose tracked set is unknown (git could not be asked) and a
+    tree that is no repository walk as they stand."""
+    if repository is None or repository.tracked is None:
+        return type_project_roots(src_dir, project_type, exclusions)
+    tracked_dirs = tracked_directories(repository.tracked)
+    tracked = repository.tracked
+    return type_project_roots(
+        src_dir,
+        project_type,
+        exclusions,
+        tracked_dirs=tracked_dirs,
+        tracked_files=tracked,
+    )
+
+
+def per_project_roots(
+    src_dir: str,
+    project_type: str,
+    exclusions: ExclusionSet,
+    workspace=None,
+) -> List[ProjectRoot]:
+    """The project roots of one type, in scan order, with fixture roots
+    marked.
+
+    When ``workspace`` is None the scan root is walked as one tree, as
+    every earlier scan did; a unit's roots are discovered inside that unit
+    and carry its name. Fixture roots (a path whose segments name a test,
+    fixtures or repotest directory, or the repository's own pytest
+    testpaths) are discovered with the rest and returned with
+    ``fixture=True``; whether the scan runs them is the caller's decision.
+    The tokens are unique within the list, the scan root's own token
+    included, and unique across the units of a workspace: a token that
+    repeats gets a suffix taken from the hash of the root's path below the
+    scanned tree.
+    """
+    if workspace is not None:
+        units = [
+            (repository, repository.path)
+            for repository in workspace.repositories
+            if os.path.isdir(repository.path)
+        ]
+    else:
+        units = [(None, src_dir)]
+    pairs: List[Tuple[str, str, Optional[str], bool]] = []
+    for repository, base in units:
+        found = _type_roots_of_unit(base, project_type, exclusions, repository)
+        test_paths: Tuple[str, ...] = ()
+        if repository is not None:
+            test_paths = tuple(pytest_test_paths(base))
+        for root in found:
+            rel_below_base = relative_path(base, root) or ""
+            fixture = bool(
+                repository is not None and is_fixture_path(base, rel_below_base, test_paths)
+            )
+            rel = relative_path(src_dir, root) or "."
+            unit = repository.name if repository is not None else None
+            pairs.append((root, rel, unit, fixture))
+    names = [safe_root_name(pair[0], src_dir) for pair in pairs]
     counts: Dict[str, int] = {}
     for name in names:
         counts[name] = counts.get(name, 0) + 1
-    pairs = []
-    for root, name in zip(roots, names):
-        rel = os.path.relpath(os.path.abspath(root), os.path.abspath(src_dir))
+    roots: List[ProjectRoot] = []
+    for (root, rel, unit, fixture), name in zip(pairs, names):
         if rel != "." and (counts[name] > 1 or name == "root"):
-            digest = hashlib.sha256(rel.replace(os.sep, "/").encode("utf-8")).hexdigest()[:8]
+            digest = hashlib.sha256(rel.encode("utf-8")).hexdigest()[:8]
             name = f"{name}-{digest}"
-        pairs.append((root, name))
-    return pairs
+        roots.append(ProjectRoot(root=root, token=name, unit=unit, fixture=fixture))
+    roots.sort(key=lambda root: (root.unit or "", root.root))
+    return roots
 
 
 def markers_for_type(project_type: str) -> Sequence[str]:

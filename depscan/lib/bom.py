@@ -100,6 +100,12 @@ class ProjectRootResult:
         (``the scan root`` for the root itself), as reasons name it.
     :param project_type: the type the root was scanned as; its files are
         named ``<project_type>-<safe_name>``.
+    :param unit: the workspace repository the root belongs to, whose name
+        sits one level above the type in the layout; None when the scan
+        runs one repository or a plain tree.
+    :param fixture: whether the repository holds the root as a test
+        fixture; a fixture root is scanned only when the scan asks for
+        fixtures, and the projects file marks it with the fixture scope.
     :param success: whether the root's BOM was written.
     :param bom_files: the documents written for this root.
     :param not_assessed: reasons this root's analysis did not run, prefixed
@@ -113,6 +119,8 @@ class ProjectRootResult:
     safe_name: str
     label: str = ""
     project_type: str = ""
+    unit: Optional[str] = None
+    fixture: bool = False
     success: bool = False
     bom_files: List[str] = field(default_factory=list)
     not_assessed: List[str] = field(default_factory=list)
@@ -839,7 +847,7 @@ def _merge_root_adapter_results(
 
 def create_boms_per_root(
     src_dir: str,
-    roots: List[Tuple[str, str]],
+    roots: List["ProjectRoot"],
     bom_dir: str,
     options: Dict,
 ) -> BomResult:
@@ -850,10 +858,13 @@ def create_boms_per_root(
     per run: a recursive run would walk the whole tree again and aggregate
     the other projects into this root's BOM), its slices files and
     introspection report named after the root, and its own
-    ``CDXGEN_TIMEOUT_MS`` budget. A root whose run failed is recorded with
-    the reason and the scan goes on to the next root, so one slow or broken
-    project no longer stops the whole type; under ``--fail-on-error`` a
-    failed root stops the scan the way a failed single BOM does.
+    ``CDXGEN_TIMEOUT_MS`` budget. A root of a workspace carries the
+    repository it belongs to on its documents' paths
+    (``boms/<unit>/<type>/<token>/`` and the rest). A root whose run failed
+    is recorded with the reason and the scan goes on to the next root, so
+    one slow or broken project no longer stops the whole type; under
+    ``--fail-on-error`` a failed root stops the scan the way a failed single
+    BOM does.
 
     The language tools run per root inside :func:`create_bom`, against that
     root's BOM, and their adapter results are merged here: completed roots
@@ -875,7 +886,9 @@ def create_boms_per_root(
         # a file left over from a previous scan of the same directory (the
         # type's single-project BOM and slices, or the files of a root this
         # tree no longer holds) would be read back as this run's output. The
-        # type's names are cleared once, before the first root runs.
+        # type's names are cleared once, before the first root runs, at the
+        # top of the reports directory and inside every unit directory of
+        # the layout.
         escaped = glob.escape(bom_dir)
         patterns = [
             f"sbom-{stage}{project_type}{tail}"
@@ -887,15 +900,24 @@ def create_boms_per_root(
             f"{project_type}-openapi.json",
             f"{project_type}-*-openapi.json",
         ]
-        for pattern in patterns:
-            for stale in glob.glob(os.path.join(escaped, pattern)):
-                for document in (stale, f"{stale}.introspection.json"):
-                    try:
-                        os.remove(document)
-                    except FileNotFoundError:
-                        pass
-                    except OSError as e:
-                        LOG.debug("Could not remove the stale document %s: %s", document, e)
+        search_dirs = [escaped]
+        from depscan.lib.scan_directory import BOMS_DIR
+
+        units_dir = os.path.join(bom_dir, BOMS_DIR)
+        if os.path.isdir(units_dir):
+            search_dirs.extend(
+                glob.escape(os.path.join(units_dir, name)) for name in os.listdir(units_dir)
+            )
+        for search_dir in search_dirs:
+            for pattern in patterns:
+                for stale in glob.glob(os.path.join(search_dir, pattern)):
+                    for document in (stale, f"{stale}.introspection.json"):
+                        try:
+                            os.remove(document)
+                        except FileNotFoundError:
+                            pass
+                        except OSError as e:
+                            LOG.debug("Could not remove the stale document %s: %s", document, e)
         for stale_dir in glob.glob(
             os.path.join(escaped, ANALYSIS_DIR_STR, "*", f"{project_type}-*")
         ):
@@ -903,12 +925,12 @@ def create_boms_per_root(
                 shutil.rmtree(stale_dir, ignore_errors=True)
 
     def run_one_root(
-        pair: Tuple[str, str],
+        pair: "ProjectRoot",
     ) -> Tuple[Tuple[ProjectRootResult, Dict[str, AdapterResult]], BomResult]:
-        root, safe_name = pair
+        root, safe_name, unit = pair.root, pair.token, pair.unit
         label = _root_label(root, src_dir)
         try:
-            return _run_root(root, safe_name, label)
+            return _run_root(root, safe_name, label, unit, pair.fixture)
         except ScanFailureError:
             raise
         except Exception as e:  # noqa: BLE001 - one project's crash is that project's failure
@@ -919,23 +941,29 @@ def create_boms_per_root(
                 safe_name=safe_name,
                 label=label,
                 project_type=project_type,
+                unit=unit,
+                fixture=pair.fixture,
                 success=False,
                 not_assessed=[f"project {label}: {reason}"],
                 failure_reason=reason,
             )
             return (failed, {}), BomResult(success=False, failure_reason=reason)
 
-    def _run_root(root: str, safe_name: str, label: str):
+    def _run_root(
+        root: str, safe_name: str, label: str, unit: Optional[str], fixture: bool
+    ):
         from depscan.lib.scan_directory import BOMS_DIR
 
         # The layout gives the run its own directories: the BOM and its
-        # introspection report under boms/<type>/<token>/, the slices files
-        # and the OpenAPI document under slices/<type>/<token>/, the raw
-        # reports of the run's own tool starts under
-        # analysis/<producer>/<type>/<token>/.
-        bom_file = os.path.join(
-            bom_dir, BOMS_DIR, project_type, safe_name, f"sbom-{project_type}-{safe_name}.cdx.json"
-        )
+        # introspection report under boms/<type>/<token>/ (a workspace scan
+        # under boms/<unit>/<type>/<token>/), the slices files and the
+        # OpenAPI document under slices/<type>/<token>/, the raw reports of
+        # the run's own tool starts under analysis/<producer>/<type>/<token>/.
+        bom_parts = [bom_dir, BOMS_DIR]
+        if unit:
+            bom_parts.append(unit)
+        bom_parts += [project_type, safe_name, f"sbom-{project_type}-{safe_name}.cdx.json"]
+        bom_file = os.path.join(*bom_parts)
         os.makedirs(os.path.dirname(bom_file), exist_ok=True)
         slices_prefix = f"{project_type}-{safe_name}"
         root_options = {
@@ -952,10 +980,11 @@ def create_boms_per_root(
             "scan_root": os.path.abspath(src_dir),
             "slices_prefix": slices_prefix,
             "analysis_subdir": slices_prefix,
-            "slices_dir": slices_output_dir(bom_dir, project_type, safe_name),
+            "slices_dir": slices_output_dir(bom_dir, project_type, safe_name, unit),
             "project_token": safe_name,
+            "project_unit": unit,
             "side_files_dir": analysis_producer_dir(
-                bom_dir, "atom", project_type, safe_name
+                bom_dir, "atom", project_type, safe_name, unit
             ),
             "lifecycle_analysis_mode": False,
             "lifecycles": [],
@@ -1015,6 +1044,8 @@ def create_boms_per_root(
             safe_name=safe_name,
             label=label,
             project_type=project_type,
+            unit=unit,
+            fixture=fixture,
             success=root_success,
             bom_files=list(result.bom_files),
             not_assessed=not_assessed,
@@ -1189,7 +1220,7 @@ def _slices_owner_type(path: str, scan_dir: Optional[str] = None) -> Optional[st
 
     place = layout_place(str(path), scan_dir)
     if place is not None and place[0] == SLICES_DIR:
-        return place[1]
+        return place[2]
     name = os.path.basename(str(path))
     for tool in _REACHABILITY_TOOLS:
         for prefix in (tool.default_prefix, *tool.project_types):
@@ -2122,26 +2153,43 @@ def reachability_slice_files() -> Dict[str, str]:
     return {tool.name: tool.slice_file for tool in _REACHABILITY_TOOLS}
 
 
-def slices_output_dir(reports_dir: str, project_type: str, token: Optional[str] = None) -> str:
+def slices_output_dir(
+    reports_dir: str, project_type: str, token: Optional[str] = None, unit: Optional[str] = None
+) -> str:
     """The ``slices/<type>/<token>/`` directory of one project's slices
     files and OpenAPI document, created so cdxgen can be given the final
-    paths. A scan with one project per type uses the token ``root``."""
+    paths. A workspace scan holds the repository one level above the type
+    (``slices/<unit>/<type>/<token>/``). A scan with one project per type
+    uses the token ``root``."""
     from depscan.lib.scan_directory import SLICES_DIR
 
-    directory = os.path.join(reports_dir, SLICES_DIR, project_type, token or "root")
+    parts = [reports_dir, SLICES_DIR]
+    if unit:
+        parts.append(unit)
+    parts += [project_type, token or "root"]
+    directory = os.path.join(*parts)
     os.makedirs(directory, exist_ok=True)
     return directory
 
 
 def analysis_producer_dir(
-    reports_dir: str, producer: str, project_type: str, token: Optional[str] = None
+    reports_dir: str,
+    producer: str,
+    project_type: str,
+    token: Optional[str] = None,
+    unit: Optional[str] = None,
 ) -> str:
     """The ``analysis/<producer>/<type>/<token>/`` directory of one
     producer's raw reports for one project, created so a run lands in its
-    final place. A scan with one project per type uses the token ``root``."""
+    final place. A workspace scan holds the repository one level above the
+    type. A scan with one project per type uses the token ``root``."""
     from depscan.lib.scan_directory import ANALYSIS_DIR
 
-    directory = os.path.join(reports_dir, ANALYSIS_DIR, producer, project_type, token or "root")
+    parts = [reports_dir, ANALYSIS_DIR, producer]
+    if unit:
+        parts.append(unit)
+    parts += [project_type, token or "root"]
+    directory = os.path.join(*parts)
     os.makedirs(directory, exist_ok=True)
     return directory
 

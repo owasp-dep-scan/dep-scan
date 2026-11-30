@@ -66,9 +66,13 @@ ANALYSIS_DIR = "analysis"
 #: project's directory below the scanned tree, the token its files are named
 #: with, the documents it wrote, and why it was not assessed when it was not.
 #: A later read of the scan directory spells the per-project documents' paths
-#: from the scanned tree through it, the way the scan did.
+#: from the scanned tree through it, the way the scan did. A scan of a
+#: workspace records the units it ran, the duplicates it skipped and the
+#: directories it did not walk beside the project types, under
+#: ``workspace``; each project entry names its unit in ``unit`` and a
+#: fixture project carries the ``fixture`` scope.
 PROJECTS_FILE = "depscan-projects.json"
-PROJECTS_SCHEMA_VERSION = "1"
+PROJECTS_SCHEMA_VERSION = "2"
 
 #: The value recorded for an option that was set and can hold a secret.
 REDACTED = "<redacted>"
@@ -387,10 +391,7 @@ def _document_names_tool(document, tool: str) -> bool:
 def read_projects(scan_dir: str) -> Dict[str, List[Dict[str, Any]]]:
     """The per-project entries of a scan directory, keyed by project type;
     empty when the scan ran no type per project or the file is unreadable."""
-    path = os.path.join(scan_dir, PROJECTS_FILE)
-    if not os.path.isfile(path):
-        return {}
-    document = json_load(path)
+    document = _read_projects_document(scan_dir)
     types = document.get("projectTypes") if isinstance(document, dict) else None
     if not isinstance(types, dict):
         return {}
@@ -407,17 +408,56 @@ def read_projects(scan_dir: str) -> Dict[str, List[Dict[str, Any]]]:
     return projects
 
 
-def write_projects(scan_dir: str, project_type: str, entries: List[Dict[str, Any]]) -> None:
-    """Record one type's per-project entries, keeping the other types'."""
-    projects = read_projects(scan_dir)
-    projects[project_type] = entries
+def _read_projects_document(scan_dir: str) -> Dict[str, Any]:
+    path = os.path.join(scan_dir, PROJECTS_FILE)
+    if not os.path.isfile(path):
+        return {}
+    document = json_load(path)
+    return document if isinstance(document, dict) else {}
+
+
+def read_workspace(scan_dir: str) -> Dict[str, Any]:
+    """The workspace section of a scan directory's projects file: the
+    repositories, duplicates and excluded directories of a scan that ran
+    over a workspace; empty for every other scan."""
+    document = _read_projects_document(scan_dir)
+    workspace = document.get("workspace")
+    return workspace if isinstance(workspace, dict) else {}
+
+
+def write_workspace(scan_dir: str, workspace: Dict[str, Any]) -> None:
+    """Record the workspace section, keeping the project types."""
+    document = _read_projects_document(scan_dir)
+    if workspace:
+        document["workspace"] = workspace
+    elif "workspace" in document:
+        document.pop("workspace", None)
     atomic_write_json(
         os.path.join(scan_dir, PROJECTS_FILE),
         {
             "schemaVersion": PROJECTS_SCHEMA_VERSION,
-            "projectTypes": {key: projects[key] for key in sorted(projects)},
+            "projectTypes": document.get("projectTypes")
+            if isinstance(document.get("projectTypes"), dict)
+            else {},
+            **({"workspace": document["workspace"]} if document.get("workspace") else {}),
         },
     )
+
+
+def write_projects(scan_dir: str, project_type: str, entries: List[Dict[str, Any]]) -> None:
+    """Record one type's per-project entries, keeping the other types' and
+    the workspace section."""
+    document = _read_projects_document(scan_dir)
+    types = document.get("projectTypes")
+    projects = types if isinstance(types, dict) else {}
+    projects[project_type] = entries
+    out: Dict[str, Any] = {
+        "schemaVersion": PROJECTS_SCHEMA_VERSION,
+        "projectTypes": {key: projects[key] for key in sorted(projects)},
+    }
+    if document.get("workspace"):
+        out["workspace"] = document["workspace"]
+    atomic_write_json(os.path.join(scan_dir, PROJECTS_FILE), out)
 
 
 def _project_stems(projects: Dict[str, List[Dict[str, Any]]]) -> Dict[str, str]:
@@ -458,17 +498,30 @@ def _classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
     entry: Dict[str, Any] = {"path": relative_path}
     # The layout directories carry the project on the path:
     # boms/<type>/<token>/, slices/<type>/<token>/ and
-    # analysis/<producer>/<type>/<token>/. An earlier alpha's shallower
-    # analysis tree (analysis/<producer>/<project>/file) keeps classifying,
-    # with the project directory left to the file's own name.
+    # analysis/<producer>/<type>/<token>/, with one more segment, the
+    # repository, in a workspace scan: boms/<unit>/<type>/<token>/ and
+    # analysis/<producer>/<unit>/<type>/<token>/. An earlier alpha's
+    # shallower analysis tree (analysis/<producer>/<project>/file) keeps
+    # classifying, with the project directory left to the file's own name.
     if parts[0] == ANALYSIS_DIR and len(parts) > 2:
         entry.update(role="raw-report", producer=parts[1])
-        if len(parts) > 4:
+        if len(parts) > 5:
+            entry.update(projectUnit=parts[2], projectType=parts[3], projectToken=parts[4])
+        elif len(parts) > 4:
             entry.update(projectType=parts[2], projectToken=parts[3])
+        return entry
+    if parts[0] == BOMS_DIR and len(parts) > 4:
+        classified = _classify_boms_file(name, parts[2], parts[3], is_cyclonedx)
+        entry.update(classified)
+        entry["projectUnit"] = parts[1]
         return entry
     if parts[0] == BOMS_DIR and len(parts) > 3:
         classified = _classify_boms_file(name, parts[1], parts[2], is_cyclonedx)
         entry.update(classified)
+        return entry
+    if parts[0] == SLICES_DIR and len(parts) > 4:
+        entry.update(_classify_slices_file(name, parts[2], parts[3]))
+        entry["projectUnit"] = parts[1]
         return entry
     if parts[0] == SLICES_DIR and len(parts) > 3:
         entry.update(_classify_slices_file(name, parts[1], parts[2]))
@@ -685,15 +738,22 @@ def recorded_path(path: str, scan_dir: str) -> str:
     return relative.replace(os.sep, "/")
 
 
-def layout_place(path: str, scan_dir: Optional[str] = None) -> Optional[Tuple[str, str, str]]:
-    """The ``(layout directory, project type, token)`` a file's place in the
-    layout names, or None for a file outside the three layout directories.
+def layout_place(path: str, scan_dir: Optional[str] = None):
+    """The ``(layout directory, unit, project type, token)`` a file's place
+    in the layout names, or None for a file outside the three layout
+    directories.
 
     ``boms/<type>/<token>/`` and ``slices/<type>/<token>/`` name the project
     in their second and third segments, ``analysis/<producer>/<type>/<token>/``
-    in its third and fourth. A relative path is read as relative to the scan
-    directory; an absolute one is made relative to ``scan_dir`` first, so a
-    directory above the scan directory that happens to be called ``boms`` or
+    in its third and fourth. A scan of a workspace holds one more level, the
+    repository the project belongs to: ``boms/<unit>/<type>/<token>/``,
+    ``slices/<unit>/<type>/<token>/`` and
+    ``analysis/<producer>/<unit>/<type>/<token>/``, and the unit segment is
+    then the second (or third) one. The unit is None for the layout without
+    it, which is every scan of a tree that is one repository or no
+    repository. A relative path is read as relative to the scan directory;
+    an absolute one is made relative to ``scan_dir`` first, so a directory
+    above the scan directory that happens to be called ``boms`` or
     ``analysis`` never reads as the layout.
     """
     text = str(path)
@@ -704,10 +764,19 @@ def layout_place(path: str, scan_dir: Optional[str] = None) -> Optional[Tuple[st
         if os.path.isabs(text) or text.startswith("../") or text == "..":
             return None
     parts = [part for part in text.replace("\\", "/").split("/") if part]
-    if len(parts) >= 4 and parts[0] in (BOMS_DIR, SLICES_DIR):
-        return parts[0], parts[1], parts[2]
-    if len(parts) >= 5 and parts[0] == ANALYSIS_DIR:
-        return parts[0], parts[2], parts[3]
+    if not parts:
+        return None
+    if parts[0] in (BOMS_DIR, SLICES_DIR):
+        if len(parts) >= 5:
+            return parts[0], parts[1], parts[2], parts[3]
+        if len(parts) >= 4:
+            return parts[0], None, parts[1], parts[2]
+        return None
+    if parts[0] == ANALYSIS_DIR:
+        if len(parts) >= 6:
+            return parts[0], parts[2], parts[3], parts[4]
+        if len(parts) >= 5:
+            return parts[0], None, parts[2], parts[3]
     return None
 
 
@@ -741,6 +810,11 @@ class ScanDirectory:
         #: The decisions record the manifest carries: which decisions file
         #: was read, with its digest, or None when none was.
         self.decisions_record: Optional[Dict[str, Any]] = None
+        #: The workspace record the manifest carries for a scan of a tree
+        #: that holds several git repositories: the units, the duplicates
+        #: with the unit each repeats, and the excluded directories with
+        #: their reasons. None for every other scan.
+        self.repositories_record: Optional[Dict[str, Any]] = None
 
     def record_stage(
         self,
@@ -813,6 +887,8 @@ class ScanDirectory:
         # Written whether or not a file was read, so a scan that read none
         # says so and is told apart from a manifest older than the key.
         manifest["decisions"] = self.decisions_record
+        if self.repositories_record is not None:
+            manifest["repositories"] = self.repositories_record
         return manifest
 
 

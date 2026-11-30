@@ -90,27 +90,33 @@ def _component_rows(scan_dir: str, files: List[Dict[str, Any]]) -> List[Dict[str
     return _component_rows(scan_dir, files)
 
 
-def _token_of(path: str) -> Tuple[Optional[str], Optional[str]]:
-    """The ``(type, token)`` a file's place in the layout names, for
-    grouping the files of one project together."""
+def _token_of(path: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """The ``(unit, type, token)`` a file's place in the layout names, for
+    grouping the files of one project together. The unit is None for the
+    layout without a unit level."""
     place = scan_directory.layout_place(str(path))
     if place is None:
-        return None, None
-    return place[1], place[2]
+        return None, None, None
+    return place[1], place[2], place[3]
 
 
-def _group_of(entry: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
-    """The ``(type, token)`` group a manifest file entry belongs to: the
-    project the entry names when the manifest recorded one (a BOM of a
+def _group_of(entry: Dict[str, Any]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """The ``(unit, type, token)`` group a manifest file entry belongs to:
+    the project the entry names when the manifest recorded one (a BOM of a
     per-project scan, a slices file of the earlier layout named after its
     type), else the file's place in the layout, else the type the file's
     own name carries (``python-reachables.slices_1.json`` and the other
     split parts of the earlier layout name no project in the manifest)."""
     project_type = entry.get("projectType")
     if isinstance(project_type, str) and project_type:
-        return project_type, str(entry.get("projectToken") or "root")
+        unit = entry.get("projectUnit")
+        return (
+            str(unit) if isinstance(unit, str) and unit else None,
+            project_type,
+            str(entry.get("projectToken") or "root"),
+        )
     from_path = _token_of(str(entry.get("path") or ""))
-    if from_path[0] is not None:
+    if from_path[1] is not None:
         return from_path
     name = os.path.basename(str(entry.get("path") or ""))
     if ".slices" in name and name.endswith(".json"):
@@ -124,7 +130,7 @@ def _group_of(entry: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
         stem = re.sub(r"\.slices[_-]\d+$", ".slices", stem)
         parsed = _parse_slice_project_type(stem)
         if parsed:
-            return parsed, "root"
+            return None, parsed, "root"
     return from_path
 
 
@@ -169,9 +175,9 @@ def _stored_atom_version(
 
 
 def _bom_entries_of(
-    files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str]]
+    files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str], Optional[str]]
 ) -> List[Dict[str, Any]]:
-    """The BOM entries of one ``(type, token)`` group."""
+    """The BOM entries of one ``(unit, type, token)`` group."""
     return [
         entry
         for entry in files
@@ -182,7 +188,7 @@ def _bom_entries_of(
 def _evinse_index_for(
     scan_dir: str,
     files: List[Dict[str, Any]],
-    group: Tuple[Optional[str], Optional[str]],
+    group: Tuple[Optional[str], Optional[str], Optional[str]],
     source_root: Optional[str],
     scan_root: Optional[str],
 ):
@@ -209,14 +215,17 @@ def _evinse_indexes(
     source_root: Optional[str],
     scan_root: Optional[str],
 ) -> Dict[str, Any]:
-    """The evinse index of every project's BOM, keyed by ``type/token`` and,
-    for the scans that ran no type per project, by the empty key."""
+    """The evinse index of every project's BOM, keyed by ``unit/type/token``
+    and, for the scans that ran no type per project, by the empty key."""
     indexes: Dict[str, Any] = {}
     for entry in files:
         if entry.get("role") != "bom":
             continue
         group = _group_of(entry)
-        key = f"{group[0]}/{group[1]}" if group[0] is not None else ""
+        if group[1] is None:
+            key = ""
+        else:
+            key = f"{group[0] or ''}/{group[1]}/{group[2]}"
         if key in indexes:
             continue
         # A project's BOM spells its occurrences from the project's own
@@ -224,7 +233,7 @@ def _evinse_indexes(
         # tree as the scan root, the way the scan built it.
         project_root = source_root
         group_scan_root = scan_root
-        if group[0] is not None and source_root:
+        if group[1] is not None and source_root:
             project_root = _project_root_of(scan_dir, group, source_root)
             group_scan_root = source_root
         index = _evinse_index_for(scan_dir, files, group, project_root, group_scan_root)
@@ -234,19 +243,25 @@ def _evinse_indexes(
 
 
 def _project_root_of(
-    scan_dir: str, group: Tuple[Optional[str], Optional[str]], source_root: Optional[str]
+    scan_dir: str,
+    group: Tuple[Optional[str], Optional[str], Optional[str]],
+    source_root: Optional[str],
 ) -> str:
-    """The project directory a ``(type, token)`` group ran in, below the
-    scanned tree; the scanned tree itself when the scan ran no project for
-    the group or the group is the scan root's."""
-    if source_root is None or group[0] is None:
+    """The project directory a ``(unit, type, token)`` group ran in, below
+    the scanned tree; the scanned tree itself when the scan ran no project
+    for the group or the group is the scan root's."""
+    if source_root is None or group[1] is None:
         return source_root or str(scan_dir)
-    for project in scan_directory.read_projects(scan_dir).get(group[0] or "") or []:
-        if str(project.get("name")) == group[1]:
-            path = str(project.get("path") or "")
-            if path and path != ".":
-                return os.path.join(source_root, *path.split("/"))
-            break
+    for project in scan_directory.read_projects(scan_dir).get(group[1] or "") or []:
+        if str(project.get("name")) != group[2]:
+            continue
+        unit = project.get("unit")
+        if (str(unit) if isinstance(unit, str) and unit else None) != group[0]:
+            continue
+        path = str(project.get("path") or "")
+        if path and path != ".":
+            return os.path.join(source_root, *path.split("/"))
+        break
     return source_root
 
 
@@ -338,7 +353,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
             # it; the scan root spells the records' paths.
             group = _token_of(relative)
             audit_root = None
-            if group[0] is not None and source_root:
+            if group[1] is not None and source_root:
                 audit_root = _project_root_of(scan_dir, group, source_root)
             reads.append(
                 (
@@ -374,7 +389,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         introspection = _read_json(introspection_path)
         project_root = None
         scan_root = None
-        if group[0] is not None and source_root:
+        if group[1] is not None and source_root:
             scan_root = source_root
             project_root = _project_root_of(scan_dir, group, source_root)
         reads.append(
@@ -394,16 +409,18 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         )
 
     # --- the slices files and OpenAPI documents, per project group ----------
-    slices_by_group: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    slices_by_group: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = {}
     for entry in files:
         if entry.get("role") not in ("slices", "openapi"):
             continue
         group = _group_of(entry)
-        slices_by_group.setdefault((group[0] or "", group[1] or "root"), []).append(entry)
+        slices_by_group.setdefault((group[0] or "", group[1] or "", group[2] or "root"), []).append(
+            entry
+        )
 
     atom_records: List[Any] = []
     for group, entries in sorted(slices_by_group.items()):
-        project_type, token = group
+        unit, project_type, token = group
         if not project_type:
             continue
         # The scan ran every project of a per-project type with the tree
@@ -500,9 +517,9 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
 
         def index_for(record):
             group = _token_of(record.source or "")
-            if group[0] is None:
+            if group[1] is None:
                 return indexes.get("")
-            return indexes.get(f"{group[0]}/{group[1]}") or indexes.get("")
+            return indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}") or indexes.get("")
 
         attributed, unmatched = attribute_atom_usages_evinse(atom_records, index_for, aliases)
         if unmatched:
@@ -528,10 +545,17 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         "layout_version": manifest.get("layoutVersion"),
         "tools": manifest.get("tools"),
     }
+    repositories = manifest.get("repositories")
+    repositories_rows = (
+        list(repositories.get("repositories") or [])
+        if isinstance(repositories, dict)
+        else []
+    )
     written = evidence_store.build(
         db_path,
         records,
         scan=scan_row,
+        repositories=repositories_rows,
         projects=_project_rows(scan_dir),
         artifacts=artifacts,
         components=_component_rows(scan_dir, files),

@@ -141,34 +141,75 @@ def records_for_finding(
         conn.close()
 
 
-def records_for_project(path: str, project_type: str, token: Optional[str] = None) -> List[Evidence]:
+def records_for_project(
+    path: str,
+    project_type: str,
+    token: Optional[str] = None,
+    unit: Optional[str] = None,
+) -> List[Evidence]:
     """The records of one project of the scan, by the project its artifact
-    belongs to."""
+    belongs to. ``unit`` names the workspace repository for a scan that ran
+    over one; None matches every unit."""
     conn = open_ro(path)
     try:
-        if token is None:
-            where = (
-                "SELECT e.id AS evidence_id FROM evidence e JOIN artifact a ON e.artifact = a.path "
-                "WHERE a.project_type = ?"
-            )
-            params: Any = (project_type,)
-        else:
-            where = (
-                "SELECT e.id AS evidence_id FROM evidence e JOIN artifact a ON e.artifact = a.path "
-                "WHERE a.project_type = ? AND a.token = ?"
-            )
-            params = (project_type, token)
-        return list(_records(conn, where, params))
+        clauses = ["a.project_type = ?"]
+        params: list = [project_type]
+        if token is not None:
+            clauses.append("a.token = ?")
+            params.append(token)
+        if unit is not None:
+            clauses.append("a.repository = ?")
+            params.append(unit or "")
+        where = (
+            "SELECT e.id AS evidence_id FROM evidence e JOIN artifact a ON e.artifact = a.path "
+            "WHERE " + " AND ".join(clauses)
+        )
+        return list(_records(conn, where, tuple(params)))
     finally:
         conn.close()
 
 
-def projects(path: str) -> List[Dict[str, Any]]:
-    """The projects of the scan, as the ``project`` table carries them."""
+def repositories(path: str) -> List[Dict[str, Any]]:
+    """The repository units of the scan, as the ``repository`` table carries
+    them; empty for a scan that ran one repository or a plain tree."""
     conn = open_ro(path)
     try:
         return [
             {
+                "name": row["name"],
+                "path": row["path"],
+                "remote": row["remote"],
+                "commit": row["commit"],
+                "dirty": bool(row["dirty"]),
+            }
+            for row in conn.execute("SELECT * FROM repository ORDER BY name")
+        ]
+    finally:
+        conn.close()
+
+
+def projects(
+    path: str, unit: Optional[str] = None, project_type: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """The projects of the scan, as the ``project`` table carries them,
+    optionally filtered by unit and project type."""
+    conn = open_ro(path)
+    try:
+        clauses = []
+        params: list = []
+        if unit is not None:
+            clauses.append("repository = ?")
+            params.append(unit or "")
+        if project_type is not None:
+            clauses.append("project_type = ?")
+            params.append(project_type)
+        sql = "SELECT * FROM project"
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY repository, project_type, token"
+        return [
+            {
+                "unit": row["repository"] or None,
                 "project_type": row["project_type"],
                 "token": row["token"],
                 "name": row["name"],
@@ -177,9 +218,7 @@ def projects(path: str) -> List[Dict[str, Any]]:
                 "success": bool(row["success"]),
                 "reason": row["reason"],
             }
-            for row in conn.execute(
-                "SELECT * FROM project ORDER BY project_type, token"
-            )
+            for row in conn.execute(sql, params)
         ]
     finally:
         conn.close()
@@ -188,21 +227,34 @@ def projects(path: str) -> List[Dict[str, Any]]:
 def artifacts(
     path: str,
     *,
+    unit: Optional[str] = None,
     project_type: Optional[str] = None,
+    token: Optional[str] = None,
     kind: Optional[str] = None,
+    slice_kind: Optional[str] = None,
     producer: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """The artifacts of the scan, filtered by project, kind or producer."""
+    """The artifacts of the scan, filtered by unit, project, token, kind,
+    slices kind or producer."""
     conn = open_ro(path)
     try:
         clauses = []
         params: list = []
+        if unit is not None:
+            clauses.append("repository = ?")
+            params.append(unit or "")
         if project_type is not None:
             clauses.append("project_type = ?")
             params.append(project_type)
+        if token is not None:
+            clauses.append("token = ?")
+            params.append(token)
         if kind is not None:
             clauses.append("kind = ?")
             params.append(kind)
+        if slice_kind is not None:
+            clauses.append("slice_kind = ?")
+            params.append(slice_kind)
         if producer is not None:
             clauses.append("producer = ?")
             params.append(producer)
@@ -258,5 +310,6 @@ __all__ = [
     "records_for_project",
     "records_for_purl",
     "records_for_symbol",
+    "repositories",
     "scan_info",
 ]

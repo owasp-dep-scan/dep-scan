@@ -604,6 +604,13 @@ class CdxgenGenerator(XBOMGenerator):
             # must not walk the whole tree again and aggregate the other
             # projects into this root's BOM.
             args.append("--no-recurse")
+        # A scan reads the tree it scans without changing it: the installs
+        # (npm install, dotnet restore) that cdxgen runs by default would
+        # write lockfiles and build output into the checked out project, so
+        # dep-scan passes --no-install-deps unless the caller asked for
+        # installs. cdxgen's introspection report names the completeness an
+        # install would have added.
+        args.append("--install-deps" if options.get("install_deps") else "--no-install-deps")
         if options.get("cdxgen_args"):
             args += shlex.split(options.get("cdxgen_args", ""))
         # Build introspection: the JSON report is named after the BOM so it
@@ -912,6 +919,11 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args.append("--fail-on-error")
         if self.options.get("no_recurse"):
             run_command_args.append("--no-recurse")
+        # Install behaviour follows the local generator: off unless the
+        # caller asked for it, though an image scan installs nothing anyway.
+        run_command_args.append(
+            "--install-deps" if self.options.get("install_deps") else "--no-install-deps"
+        )
         if self.options.get("cdxgen_args"):
             run_command_args += shlex.split(self.options.get("cdxgen_args", ""))
         return image_name, run_command_args

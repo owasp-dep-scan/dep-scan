@@ -18,6 +18,7 @@ import pytest
 from analysis_lib.evidence import store as evidence_store
 from depscan import api
 from depscan.lib import bom as bom_lib
+from depscan.lib.projects import ProjectRoot
 from test.test_evidence_wiring import FIXTURES, install_scan_stubs
 
 
@@ -220,9 +221,12 @@ def test_two_projects_run_by_workers_writes_separate_directories(tmp_path, monke
     """With two project workers, each root's run still writes into its own
     boms, slices and atom directories: the directories are the runs'
     isolation, whatever the concurrency."""
-    roots = [(str(tmp_path / "web"), "web"), (str(tmp_path / "api"), "api")]
-    for name, _token in roots:
-        (tmp_path / name).mkdir()
+    roots = [
+        ProjectRoot(root=str(tmp_path / "web"), token="web"),
+        ProjectRoot(root=str(tmp_path / "api"), token="api"),
+    ]
+    for root in roots:
+        os.makedirs(root.root, exist_ok=True)
     reports = tmp_path / "reports"
     calls = []
 
@@ -294,6 +298,6 @@ def test_the_rebuild_indexes_each_projects_bom_from_its_own_directory(tmp_path):
     )
     files = [{"path": "boms/python/app/sbom-python-app.cdx.json", "role": "bom"}]
     indexes = _evinse_indexes(str(scan), files, str(tree), str(tree))
-    index = indexes["python/app"]
+    index = indexes["/python/app"]
     assert ("app/lib/x.py", 3) in index.by_file_line
     assert ("lib/x.py", 3) not in index.by_file_line

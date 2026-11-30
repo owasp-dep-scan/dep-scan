@@ -27,7 +27,7 @@ import os
 import re
 import shlex
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator, List, Optional, Sequence, Tuple
+from typing import Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 _EXCLUDE_FLAG = "--exclude"
 
@@ -347,6 +347,8 @@ def project_roots(
     markers: Sequence[str],
     skip_dirs: Iterable[str] = (),
     stop_below_roots: bool = True,
+    tracked_dirs: "Optional[Set[str]]" = None,
+    tracked_files: "Optional[frozenset]" = None,
 ) -> List[str]:
     """The kept directories under ``root`` that hold one of the ``markers``
     (a file name, or a ``*.ext`` suffix). The scan root counts when it holds
@@ -356,27 +358,71 @@ def project_roots(
     found, so a root is the topmost of its tree; that is what a tool run per
     directory needs. With ``stop_below_roots=False`` every marked directory
     is a root, the way cdxgen's builders walk the whole tree for every
-    manifest pattern."""
+    manifest pattern.
+
+    ``tracked_dirs`` and ``tracked_files`` carry a git repository's tracked
+    directories and files, as relative forward-slash paths (the root as the
+    empty string), and the walk then never enters a directory that holds no
+    tracked file and never takes an untracked file for a marker: a path the
+    repository's .gitignore ignores and a directory with no tracked file
+    below it are not walked."""
     root = os.path.abspath(root)
     found: List[str] = []
 
-    def has_marker(names: List[str]) -> bool:
+    def has_marker(names: List[str], directory: str) -> bool:
         for marker in markers:
             if marker.startswith("*"):
-                if any(n.endswith(marker[1:]) for n in names):
+                suffix = marker[1:]
+                matched = [n for n in names if n.endswith(suffix)]
+                if not matched:
+                    continue
+                if tracked_files is None or any(
+                    _tracked_relative(directory, n, root) in tracked_files for n in matched
+                ):
                     return True
             elif marker in names:
-                return True
+                if tracked_files is None or _tracked_relative(directory, marker, root) in tracked_files:
+                    return True
         return False
 
     for directory, kept_dirs, kept_files, _pruned in walk_kept(root, exclusions, skip_dirs):
+        relative = _walk_relative(directory, root)
+        if tracked_dirs is not None and relative not in tracked_dirs:
+            kept_dirs[:] = []
+            continue
         if stop_below_roots and any(
             directory == f or directory.startswith(f + os.sep) for f in found
         ):
             kept_dirs[:] = []
             continue
-        if has_marker(kept_files):
+        if tracked_files is not None:
+            kept_files = [
+                name
+                for name in kept_files
+                if _tracked_relative(directory, name, root) in tracked_files
+            ]
+        if tracked_dirs is not None:
+            kept_dirs = [
+                name
+                for name in kept_dirs
+                if _walk_relative(os.path.join(directory, name), root) in tracked_dirs
+            ]
+        if has_marker(kept_files, directory):
             found.append(directory)
             if stop_below_roots:
                 kept_dirs[:] = []
     return found
+
+
+def _walk_relative(directory: str, root: str) -> str:
+    """A walked directory as its forward-slash path below the walk root;
+    the root itself is the empty string."""
+    relative = os.path.relpath(directory, root)
+    if relative == os.curdir:
+        return ""
+    return relative.replace(os.sep, "/")
+
+
+def _tracked_relative(directory: str, name: str, root: str) -> str:
+    """A walked file as its forward-slash path below the walk root."""
+    return _walk_relative(os.path.join(directory, name), root)

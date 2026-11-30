@@ -196,6 +196,9 @@ def _expected_argv(src, reports, profile, types, lifecycles, bom_name):
                 "semantics",
             ):
                 args += [f"--{s}-slices-file", os.path.join(slices_dir, f"{s}.slices.json")]
+    # A scan reads the tree it scans without changing it: installs are off
+    # unless the caller asked for them.
+    args.append("--no-install-deps")
     args += ["--introspect", "--introspect-json", f"{bom_file}.introspection.json"]
     if len(lifecycles) == 1:
         args += ["--lifecycle", lifecycles[0]]

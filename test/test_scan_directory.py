@@ -2116,12 +2116,21 @@ def test_layout_place_reads_the_project_from_the_scan_directory_down(tmp_path):
     from depscan.lib.scan_directory import layout_place
 
     scan = tmp_path / "analysis" / "boms" / "out"
-    assert layout_place("slices/js/app/usages.slices.json") == ("slices", "js", "app")
-    assert layout_place("boms/go/root/sbom-go.cdx.json") == ("boms", "go", "root")
-    assert layout_place("analysis/atom/js/app/js-app.atom") == ("analysis", "js", "app")
+    assert layout_place("slices/js/app/usages.slices.json") == ("slices", None, "js", "app")
+    assert layout_place("boms/go/root/sbom-go.cdx.json") == ("boms", None, "go", "root")
+    assert layout_place("analysis/atom/js/app/js-app.atom") == ("analysis", None, "js", "app")
     assert layout_place("analysis/atom/js-app.atom") is None
+    assert layout_place("slices/unit/js/app/usages.slices.json") == ("slices", "unit", "js", "app")
+    assert layout_place("boms/unit/go/root/sbom-go.cdx.json") == ("boms", "unit", "go", "root")
+    assert layout_place("analysis/atom/unit/js/app/js-app.atom") == (
+        "analysis",
+        "unit",
+        "js",
+        "app",
+    )
     assert layout_place(str(scan / "slices" / "js" / "app" / "usages.slices.json"), str(scan)) == (
         "slices",
+        None,
         "js",
         "app",
     )

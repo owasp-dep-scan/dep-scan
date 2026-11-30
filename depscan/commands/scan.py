@@ -451,6 +451,28 @@ def _add_search_options(parser: argparse.ArgumentParser) -> None:
         "reports, empty slices, and empty package lists.",
     )
     parser.add_argument(
+        "--install-deps",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        dest="install_deps",
+        help="Let cdxgen run the package managers and build tools that install "
+        "dependencies (npm install, dotnet restore). A scan reads the tree it "
+        "scans without changing it by default: installs are off, and cdxgen's "
+        "introspection report names the completeness that an install would "
+        "have added.",
+    )
+    parser.add_argument(
+        "--include-fixtures",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        dest="include_fixtures",
+        help="Scan the fixture projects the repositories hold: the projects "
+        "under test, tests, __tests__, fixtures, testdata and *-repotest "
+        "directories and under the test paths the repository's own pytest "
+        "configuration names. They are listed in the scan directory with the "
+        "fixture scope and not scanned by default.",
+    )
+    parser.add_argument(
         "-t",
         "--type",
         nargs="+",
