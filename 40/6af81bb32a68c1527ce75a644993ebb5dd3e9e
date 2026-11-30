@@ -1,0 +1,31 @@
+test/test_workspace_accuracy.py
+  s_58de9a7e181d63::t_115bbc60c6ab58 11
+  s_58de9a7e181d63::t_8b29ce7b4e9d0f 30-114
+  s_58de9a7e181d63::t_86b8611bb3056f 5-10,12-13
+  s_58de9a7e181d63::t_66aedb6c51aa6b 1-4,14-29,115-121
+contrib/corpus/workspace_accuracy.py
+  s_58de9a7e181d63::t_a78e58d1960174 240-241,251-252,254,262,269
+  s_58de9a7e181d63::t_be08bf61361f6b 1-25,27-105,109-153,168-239,242-245,247-250,253,255-261,263-268,270-382,385-710
+  s_58de9a7e181d63::t_a26b87af9fd20a 106-108
+  s_58de9a7e181d63::t_4163416c86efa8 156-167
+  s_58de9a7e181d63::t_7e91ff8a8e7b37 383-384
+  s_58de9a7e181d63::t_83e797bba6f40c 26
+  s_58de9a7e181d63::t_926c7b871a9fe5 154-155
+  s_58de9a7e181d63::t_95242b71963d84 246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "406af81bb32a68c1527ce75a644993ebb5dd3e9e",
+  "prompts": {},
+  "sessions": {
+    "s_58de9a7e181d63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_edcce5b5-c04a-4927-816e-781a59dd4c24",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
