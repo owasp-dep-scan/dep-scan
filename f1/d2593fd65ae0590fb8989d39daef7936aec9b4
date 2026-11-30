@@ -1,0 +1,53 @@
+depscan/lib/bom.py
+  s_58de9a7e181d63::t_c6a35c17cdd29b 51-52
+depscan/lib/pipeline.py
+  s_58de9a7e181d63::t_370c417d2b7df4 2912-2916
+  s_58de9a7e181d63::t_e5f0c212bee06d 49-50
+  s_58de9a7e181d63::t_d606af5685152b 2783-2792,2801-2802,2820,2822,2832-2838,2844-2845,2858,2892-2893,2902-2911,2917-2938,2943
+  s_58de9a7e181d63::t_c6a35c17cdd29b 1711,1733
+  s_58de9a7e181d63::t_04006545cb3a24 3619-3627
+  s_58de9a7e181d63::t_7eb9e191fe69f8 2894-2901
+  s_58de9a7e181d63::t_763c76cb79c1d5 38
+  s_58de9a7e181d63::t_19249a0660fd91 2794
+test/test_pipeline.py
+  s_58de9a7e181d63::t_b9568eca61dae5 1462-1466,1531-1534,1543-1554,1556-1557,1561-1563,1567-1622
+  s_58de9a7e181d63::t_83c5f614cb198f 1555,1558-1560,1564-1566
+  s_58de9a7e181d63::t_ce56e62c10668b 1623-1626
+depscan/lib/scan_directory.py
+  s_58de9a7e181d63::t_c6a35c17cdd29b 28
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_58de9a7e181d63::t_369f565aad6fe7 27
+  s_58de9a7e181d63::t_db8a8163428cde 639,647-651,665
+packages/analysis-lib/src/analysis_lib/evidence/__init__.py
+  s_58de9a7e181d63::t_05bcc282fcd1cd 63
+  s_58de9a7e181d63::t_572d6b7917bc73 355-367,369-382
+  s_58de9a7e181d63::t_30da0a6a891f32 399-442
+  s_58de9a7e181d63::t_733736de62a0e7 22-39
+  s_58de9a7e181d63::t_763be99e2a5e15 457,461
+  s_58de9a7e181d63::t_6fcf74e92d7b3c 339,345-349,354
+packages/analysis-lib/tests/test_evidence_store.py
+  s_58de9a7e181d63::t_458925be94a9b8 111-177
+depscan/lib/store_rebuild.py
+  s_58de9a7e181d63::t_5203959715c9fd 245-271
+  s_58de9a7e181d63::t_ce1b405e82c7d2 544,559-565,571-582,585
+  s_58de9a7e181d63::t_093658b411dddc 566-570
+  s_58de9a7e181d63::t_0a221e6ee17101 591-596
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_58de9a7e181d63::t_15cd989fc47448 467-614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1d2593fd65ae0590fb8989d39daef7936aec9b4",
+  "prompts": {},
+  "sessions": {
+    "s_58de9a7e181d63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_edcce5b5-c04a-4927-816e-781a59dd4c24",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
