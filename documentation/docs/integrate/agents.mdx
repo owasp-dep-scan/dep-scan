@@ -33,7 +33,7 @@ Each row names the document a verb writes in json format and the published schem
 | `version` | `{"version", "tools"}`, the dep-scan version and every tool's version | `depscan-version-output` |
 | `help` | `{"help": "..."}`, the top-level help or one verb's help as one string | `depscan-help-output` |
 
-The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data through its twelve tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own:
+The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data and evidence through its fifteen tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own:
 
 | Tool | Document | Schema |
 | --- | --- | --- |
@@ -43,6 +43,9 @@ The `mcp` verb is not in this table: it has no `--format` option and writes no j
 | `explain_finding` | the finding and the scan-wide explanation, or the spill envelope | `depscan-mcp-explain_finding-output` |
 | `coverage` | the stages, the not-assessed reasons and the checks not run, or the spill envelope | `depscan-mcp-coverage-output` |
 | `list_components` | one page of BOM components with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_components-output` |
+| `list_projects` | one page of the scan's projects with their repository units, or the spill envelope | `depscan-mcp-list_projects-output` |
+| `get_evidence` | one page of the evidence records that answer a purl, file, line or symbol question, each with its `ev-` id, its locations, its callstack frames and the raw report path | `depscan-mcp-get_evidence-output` |
+| `get_slices` | one page of the records of one slices kind for one project, or the spill envelope | `depscan-mcp-get_slices-output` |
 | `diff_scans` | the new, fixed and changed pairs of two scans, or the spill envelope | `depscan-mcp-diff_scans-output` |
 | `doctor` | the doctor report, exactly as the `depscan-doctor` schema defines it | `depscan-mcp-doctor-output` |
 | `vdb_status` | the local database and shard store state, as the vdb info document carries it | `depscan-mcp-vdb_status-output` |

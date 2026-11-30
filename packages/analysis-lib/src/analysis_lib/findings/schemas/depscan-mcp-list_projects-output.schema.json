@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-list_projects-output:1",
+  "title": "dep-scan mcp list_projects output",
+  "description": "One page of the projects a dep-scan scan ran, with the repository units of a workspace scan, or the result spilled to a file when it exceeds the response budget.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scanDir", "projects", "repositories", "total"],
+      "properties": {
+        "scanDir": {
+          "type": "string",
+          "description": "The scan directory the answer was read from, spelled as the server spells paths."
+        },
+        "projects": {
+          "type": "array",
+          "description": "The projects of this page.",
+          "items": {
+            "$ref": "#/$defs/project"
+          }
+        },
+        "repositories": {
+          "type": "array",
+          "description": "The git repositories the scan ran as its own units, for a scan of a workspace; empty for every other scan.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "path", "remote", "commit", "dirty"],
+            "properties": {
+              "name": {"type": ["string", "null"], "description": "The unit's name, the segment its files sit under in the scan directory's layout."},
+              "path": {"type": ["string", "null"], "description": "The checkout's directory below the scanned tree."},
+              "remote": {"type": ["string", "null"], "description": "The repository's origin URL, empty when it has none."},
+              "commit": {"type": ["string", "null"], "description": "The checked out HEAD commit."},
+              "dirty": {"type": "boolean", "description": "Whether the checkout carried uncommitted changes when the scan started."}
+            }
+          }
+        },
+        "total": {
+          "type": "integer",
+          "description": "How many projects the scan carries in all, the pages included."
+        },
+        "nextCursor": {
+          "type": "string",
+          "description": "The cursor to pass as cursor on the next call to read the page that follows."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The JSON file the full result was spilled into, inside the scan directory."
+        },
+        "count": {
+          "type": "integer",
+          "description": "How many projects the spilled result carries."
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "projectType", "token", "name", "root", "bom", "success", "reason"],
+      "properties": {
+        "unit": {
+          "type": ["string", "null"],
+          "description": "The repository the project belongs to in a workspace scan, null for every other scan."
+        },
+        "projectType": {
+          "type": ["string", "null"],
+          "description": "The project type the project was scanned as."
+        },
+        "token": {
+          "type": "string",
+          "description": "The token the project's files are named with in the layout."
+        },
+        "name": {
+          "type": ["string", "null"],
+          "description": "The project's name in the projects file."
+        },
+        "root": {
+          "type": ["string", "null"],
+          "description": "The project's directory below the scanned tree, with / separators."
+        },
+        "bom": {
+          "type": ["string", "null"],
+          "description": "The BOM the project wrote, relative to the scan directory."
+        },
+        "success": {
+          "type": "boolean",
+          "description": "Whether the project's BOM was written and assessed."
+        },
+        "reason": {
+          "type": ["string", "null"],
+          "description": "Why the project was not assessed when it was not; a fixture project the scan listed and never ran names the fixture scope here."
+        }
+      }
+    }
+  }
+}

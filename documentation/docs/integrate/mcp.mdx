@@ -1,6 +1,6 @@
 ---
 title: MCP server
-description: The depscan mcp server, twelve tools over stdio for saved scan directories and their decisions, confined to allowed roots, with paging, resources and prompts.
+description: The depscan mcp server, fifteen tools over stdio for saved scan directories, their decisions and their evidence, confined to allowed roots, with paging, resources and prompts.
 ---
 
 # The MCP server
@@ -110,7 +110,7 @@ A real run takes local targets (a directory, a BOM file, an archive or an OCI la
 
 ## The tools
 
-Twelve tools are registered. Each is a thin layer over `depscan.api` or a verb's JSON document, so results match what the command line produces. Argument names are snake_case; field names inside JSON documents keep the camelCase forms the published schemas define.
+Fifteen tools are registered. Each is a thin layer over `depscan.api` or a verb's JSON document, so results match what the command line produces. Argument names are snake_case; field names inside JSON documents keep the camelCase forms the published schemas define.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
@@ -120,6 +120,9 @@ Twelve tools are registered. Each is a thin layer over `depscan.api` or a verb's
 | `explain_finding` | `scan_dir`, `finding_id`, `mode?` | The finding plus the explanation text `depscan.api.explain` renders. |
 | `coverage` | `scan_dir` | The manifest's stages, the not-assessed reasons and the checks not run. |
 | `list_components` | `scan_dir`, `cursor?`, `limit?` | One page of the scan's BOM components, plus `nextCursor`. |
+| `list_projects` | `scan_dir`, `cursor?`, `limit?` | One page of the scan's projects, each with its repository unit (for a workspace scan), its directory below the scanned tree, its BOM and the reason a fixture or failed project was not assessed, plus the repositories beside them and `nextCursor`. |
+| `get_evidence` | `scan_dir`, `purl` or `file` with `line?`, or `symbol`; narrowing: `kind?`, `producer?`, `unit?`, `projectType?`, `token?`; `cursor?`, `limit?` | One page of the evidence records that answer the question, each with its `ev-` id, its locations as file and line, its callstack frames and the raw report path it was read from, plus `total` and `nextCursor`. |
+| `get_slices` | `scan_dir`, `sliceKind`, `projectType`, `token?`, `unit?`, `cursor?`, `limit?` | One page of the records of one slices kind for one project, each naming the slices file it was read from, plus `total` and `nextCursor`. |
 | `diff_scans` | `old_scan_dir`, `new_scan_dir` | The new, fixed and changed pairs `depscan.api.diff` reports. |
 | `doctor` | none | The doctor report document. |
 | `vdb_status` | none | The vdb info document. |

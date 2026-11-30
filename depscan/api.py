@@ -1451,6 +1451,171 @@ def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
+def _evidence_store_of(result: ScanResult) -> str:
+    """The evidence store path of a scan result, refused when there is none.
+
+    The store is derived data: a scan of this version always writes it, and
+    ``depscan store rebuild`` builds it again from the raw files a scan
+    directory holds, so a missing file is an error naming the fix, never an
+    empty answer."""
+    store = os.path.join(str(result.reports_dir), scan_directory.EVIDENCE_DB_FILE)
+    if not os.path.isfile(store):
+        raise ScanError(
+            f"The scan at '{result.reports_dir}' carries no evidence store "
+            f"({scan_directory.EVIDENCE_DB_FILE}). Run `depscan store rebuild "
+            f"{result.reports_dir}` to build it from the raw reports the scan "
+            "directory holds."
+        )
+    return store
+
+
+def evidence(
+    result: ScanResult,
+    *,
+    purl: Optional[str] = None,
+    file: Optional[str] = None,
+    line: Optional[int] = None,
+    symbol: Optional[str] = None,
+    kind: Optional[str] = None,
+    producer: Optional[str] = None,
+    project: Optional[Dict[str, Any]] = None,
+    slice_kind: Optional[str] = None,
+    limit: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Answer an evidence question about a scan: where is a package used,
+    what does a file use, which records name a symbol.
+
+    The answers come from the scan's evidence store over the query layer in
+    ``analysis_lib.evidence.query``. Every selector the call gives narrows
+    the answer; give none and the call is refused, because a scan-wide
+    record walk is :func:`analysis_lib.evidence.store.read`'s business.
+    ``project`` names the record's project as a dict of ``unit``,
+    ``projectType`` and ``token``, all optional; ``slice_kind`` narrows an
+    answer to the records of one slices kind (``usages``, ``callsites`` and
+    the rest). Each answer record carries its ``ev-`` id, its locations as
+    file and line, its callstack frames, and the raw report path it was
+    read from, so a caller can open what the record summarizes.
+
+    :param result: A result from :func:`scan` or :func:`load_scan`.
+    :returns: ``{"records": [...], "returned": n, "total": m}`` where each
+        record carries ``id``, ``producer``, ``kind``, ``polarity``,
+        ``purls``, ``locations``, ``frames``, ``source`` and the project
+        its report belongs to.
+    :raises ScanError: When the scan carries no store, or no selector was
+        given.
+    """
+    from analysis_lib.evidence import query as evidence_query
+
+    store = _evidence_store_of(result)
+    unit = project_type = token = None
+    if isinstance(project, dict):
+        unit = project.get("unit")
+        project_type = project.get("projectType") or project.get("project_type")
+        token = project.get("token")
+    elif isinstance(project, str) and project:
+        token = project
+    if not (
+        purl
+        or file is not None
+        or symbol
+        or kind
+        or producer
+        or (slice_kind and (project_type or token or unit))
+    ):
+        raise ScanError(
+            "evidence needs a selector: a purl, a file, a symbol, a kind or a producer, "
+            "or a slices kind with the project whose slices it is"
+        )
+    pairs = evidence_query.search(
+        store,
+        purl=purl,
+        file=file,
+        line=line,
+        symbol=symbol,
+        kind=kind,
+        producer=producer,
+        unit=unit,
+        project_type=project_type,
+        token=token,
+        slice_kind=slice_kind,
+    )
+    records = [_evidence_entry(record, artifact) for record, artifact in pairs]
+    if limit is not None:
+        records = records[: max(0, int(limit))]
+    return {"records": records, "returned": len(records), "total": len(pairs)}
+
+
+def projects(result: ScanResult) -> Dict[str, Any]:
+    """The projects of a scan: one entry per project a per-project run
+    executed, with its unit (the repository of a workspace scan), the
+    directory below the scanned tree, the BOM it wrote and why it was not
+    assessed when it was not, and the repository units beside them.
+
+    A scan that ran no project of its own (a single-BOM run) answers with
+    one entry per type, named after the BOM the manifest's inventory stage
+    settled on, so a caller always sees what the scan actually scanned.
+
+    :raises ScanError: When the scan carries no store.
+    """
+    from analysis_lib.evidence import query as evidence_query
+
+    store = _evidence_store_of(result)
+    rows = evidence_query.projects(store)
+    repositories = evidence_query.repositories(store)
+    if not rows:
+        for project_type, relative in scan_directory.stage_outputs(
+            result.manifest or {}, "inventory"
+        ):
+            rows.append(
+                {
+                    "unit": None,
+                    "project_type": project_type,
+                    "token": "root",
+                    "name": "root",
+                    "root": None,
+                    "bom": relative,
+                    "success": True,
+                    "reason": None,
+                }
+            )
+    return {"projects": rows, "repositories": repositories}
+
+
+def _evidence_entry(record, artifact: Dict[str, Any]) -> Dict[str, Any]:
+    """One evidence record as the evidence API and the MCP tools publish
+    it: the identity, the locations and the frames, and the raw report the
+    record was read from."""
+    return {
+        "id": record.id,
+        "producer": record.producer.name,
+        "producerVersion": record.producer.version,
+        "kind": record.kind,
+        "polarity": record.polarity,
+        "confidence": record.confidence,
+        "purls": list(record.subject.purls),
+        "locations": [
+            {"file": location.file, "line": location.line, "method": location.method}
+            for location in record.locations
+        ],
+        "frames": [
+            {
+                "file": node.file,
+                "line": node.line,
+                "method": node.method,
+                "symbol": node.symbol,
+            }
+            for node in record.path or []
+        ],
+        "symbols": sorted({node.symbol for node in record.path or [] if node.symbol}),
+        "source": record.source,
+        "artifactUnit": artifact.get("repository") or None,
+        "artifactProjectType": artifact.get("project_type"),
+        "artifactToken": artifact.get("token"),
+        "artifactSliceKind": artifact.get("slice_kind"),
+        "caveats": [{"kind": caveat.kind, "detail": caveat.detail} for caveat in record.caveats],
+    }
+
+
 def _explain_missing_message(result: ScanResult, mode: str) -> str:
     """Name what an empty explanation is missing, based on its mode."""
     reports_dir = result.reports_dir

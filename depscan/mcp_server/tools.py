@@ -546,6 +546,134 @@ def list_components_tool(args, roots, allow_scans=False, allow_propose=False):
     return document, page, scan_dir
 
 
+def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
+    """The projects of a scan, one page at a time, with the repository
+    units of a workspace scan.
+
+    One entry per project a per-project run executed: its unit, the
+    directory below the scanned tree, the BOM it wrote, and why it was not
+    assessed when it was not. A fixture project the scan listed and never
+    ran carries the fixture reason. A scan that ran no project of its own
+    answers with one entry per type, named after the BOM the scan settled
+    on, so the answer always shows what the scan actually scanned."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    document = api.projects(result)
+    entries = [
+        {
+            "unit": project.get("unit"),
+            "projectType": project.get("project_type"),
+            "token": project.get("token"),
+            "name": project.get("name"),
+            "root": project.get("root"),
+            "bom": project.get("bom"),
+            "success": bool(project.get("success")),
+            "reason": project.get("reason"),
+        }
+        for project in document["projects"]
+    ]
+    repositories = [
+        {
+            "name": repository.get("name"),
+            "path": repository.get("path"),
+            "remote": repository.get("remote"),
+            "commit": repository.get("commit"),
+            "dirty": bool(repository.get("dirty")),
+        }
+        for repository in document["repositories"]
+    ]
+    limit = _page_limit(args)
+    offset = _page_offset(args)
+    page = entries[offset : offset + limit]
+    out: Dict[str, Any] = {
+        "scanDir": json_path(scan_dir),
+        "projects": page,
+        "repositories": repositories,
+        "total": len(entries),
+    }
+    if offset + len(page) < len(entries):
+        out["nextCursor"] = _encode_cursor(offset + len(page))
+    return out, page, scan_dir
+
+
+def get_evidence_tool(args, roots, allow_scans=False, allow_propose=False):
+    """The evidence records that answer one question about a scan, one
+    page at a time.
+
+    Ask by purl (where is this package used), by file and optional line
+    (what does this line use), or by symbol; narrow the answer with kind,
+    producer, unit or project (``projectType`` with ``token``, and
+    ``unit`` for a workspace scan). Each record carries its ``ev-`` id, its
+    locations as file and line, its callstack frames, and the raw report
+    path it was read from, so the next read can open what the record
+    summarizes."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    project = None
+    if any(key in args for key in ("unit", "projectType", "token")):
+        project = {
+            "unit": args.get("unit"),
+            "projectType": args.get("projectType"),
+            "token": args.get("token"),
+        }
+    answer = api.evidence(
+        result,
+        purl=args.get("purl"),
+        file=args.get("file"),
+        line=args.get("line"),
+        symbol=args.get("symbol"),
+        kind=args.get("kind"),
+        producer=args.get("producer"),
+        project=project,
+    )
+    records = answer["records"]
+    limit = _page_limit(args)
+    offset = _page_offset(args)
+    page = records[offset : offset + limit]
+    out: Dict[str, Any] = {"records": page, "total": answer["total"]}
+    if offset + len(page) < len(records):
+        out["nextCursor"] = _encode_cursor(offset + len(page))
+    return out, page, scan_dir
+
+
+def get_slices_tool(args, roots, allow_scans=False, allow_propose=False):
+    """The records of one slices kind for one project, one page at a time.
+
+    ``sliceKind`` is the kind of slices file (``usages``, ``callsites``,
+    ``reachables``, ``deps``, ``data-flow``, ``semantics``);
+    ``projectType`` names the project's type, ``token`` its token in the
+    layout and ``unit`` its repository in a workspace scan. The records are
+    the ones the producer read from that project's slices file of that
+    kind; the answer names the file beside them."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    project = {
+        "unit": args.get("unit"),
+        "projectType": args.get("projectType"),
+        "token": args.get("token"),
+    }
+    answer = api.evidence(
+        result,
+        slice_kind=str(args["sliceKind"]),
+        project=project,
+    )
+    records = answer["records"]
+    limit = _page_limit(args)
+    offset = _page_offset(args)
+    page = records[offset : offset + limit]
+    out: Dict[str, Any] = {
+        "records": page,
+        "total": answer["total"],
+        "sliceKind": str(args["sliceKind"]),
+    }
+    if offset + len(page) < len(records):
+        out["nextCursor"] = _encode_cursor(offset + len(page))
+    return out, page, scan_dir
+
+
 def diff_scans_tool(args, roots, allow_scans=False, allow_propose=False):
     """The new, fixed and changed vulnerability pairs between two scans."""
     del allow_scans, allow_propose
@@ -986,6 +1114,35 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "List the components of a dep-scan scan's BOM, one page at a time. "
         "Pass nextCursor from the previous page to read on.",
         list_components_tool,
+    ),
+    _spec(
+        "list_projects",
+        "List the projects of a dep-scan scan, one page at a time: each "
+        "project's repository unit (for a workspace scan), its directory "
+        "below the scanned tree, its BOM, and why it was not assessed when "
+        "it was not. The repositories of a workspace scan are named beside "
+        "the projects.",
+        list_projects_tool,
+    ),
+    _spec(
+        "get_evidence",
+        "Answer an evidence question about a dep-scan scan: ask by purl "
+        "(where is this package used), by file and optional line (what "
+        "does this line use), or by symbol, and narrow with kind, "
+        "producer, unit or project. Each record carries its ev- id, its "
+        "locations as file and line, its callstack frames, and the raw "
+        "report path it was read from. One page at a time; pass nextCursor "
+        "from the previous page to read on.",
+        get_evidence_tool,
+    ),
+    _spec(
+        "get_slices",
+        "Read the records of one slices kind for one project of a dep-scan "
+        "scan: the sliceKind (usages, callsites, reachables, deps, "
+        "data-flow, semantics), the project's type, and optionally its "
+        "token and repository unit. One page at a time; the answer names "
+        "the slices file beside the records.",
+        get_slices_tool,
     ),
     _spec(
         "diff_scans",

@@ -33,14 +33,19 @@ reports/
 │                                    Markdown, and its VDR when one is written
 ├── slices/<type>/<token>/           the project's slices files, named after their
 │                                    kind (usages.slices.json), and its openapi.json
-└── analysis/<producer>/<type>/<token>/
-                                     every other raw report a tool writes: atom's
-                                     database and flowsummary files, golem, rusi,
-                                     kosi and dosai reports, blint, cdx-audit, the
-                                     license reports
+├── analysis/<producer>/<type>/<token>/
+│                                    every other raw report a tool writes: atom's
+│                                    database and flowsummary files, golem, rusi,
+│                                    kosi and dosai reports, blint, cdx-audit, the
+│                                    license reports
+└── (a workspace scan holds the repository one level above the type:
+     boms/<unit>/<type>/<token>/, slices/<unit>/<type>/<token>/,
+     analysis/<producer>/<unit>/<type>/<token>/)
 ```
 
-`<token>` is the project token a type scanned one project at a time names its files with; a scan with a single project per type uses the token `root`, and that scan's BOM stays at the top under the name it has always had. The container engine mounts the same layout, and the slices and OpenAPI paths are passed to cdxgen explicitly, so nothing is written to one place and moved to another except atom's side files, which the run collects into `analysis/atom/` after it finishes. Files the user passed in (`--bom`, `--bom-dir`) stay where they are and are recorded in the manifest's `inputs`.
+`<token>` is the project token a type scanned one project at a time names its files with; a scan with a single project per type uses the token `root`, and that scan's BOM stays at the top under the name it has always had.
+
+A scanned tree that holds git repositories of its own is a workspace, and the scan runs each child repository as its own unit. Every document a unit's projects write carries the repository's name one level above the project type, and the manifest gains a `repositories` section: the units with their origin URL, HEAD commit and dirty flag, each further checkout of a repository at the same commit recorded as a duplicate of the unit that was scanned, and every child directory that is no repository with the reason nothing inside it was walked. A scan of a directory that is itself a repository, or holds none, keeps the layout above with no unit level. The container engine mounts the same layout, and the slices and OpenAPI paths are passed to cdxgen explicitly, so nothing is written to one place and moved to another except atom's side files, which the run collects into `analysis/atom/` after it finishes. Files the user passed in (`--bom`, `--bom-dir`) stay where they are and are recorded in the manifest's `inputs`.
 
 A scan writes only the files that apply to it: a package URL target has no BOM, so its scan writes no BOM and no VDR, and its findings are in `depscan.findings.json` alone. The manifest's `files` array carries one entry for every file at the top of the directory and under `boms/`, `slices/` and `analysis/`, with its path relative to the directory (always forward slashes), a `role`, the producer, the project type and token when the file's place names them, and the SHA-256 digest of the bytes, so a copied directory can be checked file by file.
 
@@ -52,7 +57,7 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 | `findings` | `depscan.findings.json` | dep-scan |
 | `expectations` | `depscan.expectations.json` | dep-scan |
 | `evidence` | `evidence.db` (the store; `evidence.jsonl` when `--export-evidence-jsonl` asked for the export) | dep-scan |
-| `slices` | `*.slices.json` under `slices/<type>/<token>/` | cdxgen |
+| `slices` | `*.slices.json` under `slices/<type>/<token>/`, named with their `sliceKind` | cdxgen |
 | `openapi` | `openapi.json` under `slices/<type>/<token>/` | cdxgen |
 | `raw-report` | everything under `analysis/<producer>/<type>/<token>/` | the tool named by the directory |
 | `csaf` | `*.csaf.json` | dep-scan |
@@ -61,7 +66,9 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 
 The top-level names of the earlier layouts (a `python-usages.slices.json` beside the BOM, the license and audit reports at the top) still classify and read: a directory is read by what it contains, never by the layout version its manifest names.
 
-`depscan-projects.json` lists, per project type scanned one project at a time, every project: its directory below the scanned path, the token its files are named with, the BOMs it wrote, its package count, and the reasons it was not assessed. A later `--bom-dir` scan of the directory reads it to spell each per-project document's paths from the scanned tree, as the scan did.
+`depscan-projects.json` lists, per project type scanned one project at a time, every project: its directory below the scanned path, the token its files are named with, the repository unit it belongs to in a workspace scan, the BOMs it wrote, its package count, and the reasons it was not assessed. A project the repository holds as a test fixture (a path whose segments name `test`, `tests`, `__tests__`, `fixtures`, `testdata` or a `*-repotest` directory, or a path below the test paths the repository's pytest configuration names) is listed with the `fixture` scope and was not scanned; `--include-fixtures` scans fixture projects and marks the entries it included. The workspace section beside the project types repeats the units, the duplicates and the excluded directories the manifest carries. A later `--bom-dir` scan of the directory reads the projects to spell each per-project document's paths from the scanned tree, as the scan did.
+
+A scan reads the tree it scans without changing it: cdxgen runs with `--no-install-deps` unless `--install-deps` asks for installs, so no `npm install`, no lockfile write and no `dotnet restore` touches the checked-out project, and the atom AST caches (`.chen` directories) a run's evidence phase writes into the tree are removed again when the scan finishes. cdxgen's own introspection report names the completeness an install would have added.
 
 ## The evidence store
 

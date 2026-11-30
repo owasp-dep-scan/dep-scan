@@ -208,6 +208,40 @@ def remote_url(path: str, timeout: int = 10) -> str:
     return result.stdout.strip()
 
 
+def common_git_dir(path: str, timeout: int = 10) -> str:
+    """The repository the work tree at ``path`` shares its objects with,
+    as a real absolute path: a worktree's own git directory is a child of
+    the common one, and a plain clone's common directory is its own. Empty
+    when git cannot be asked."""
+    try:
+        result = subprocess.run(
+            [
+                "git",
+                "-c",
+                "core.fsmonitor=false",
+                "--no-optional-locks",
+                "-C",
+                path,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-common-dir",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if result.returncode != 0:
+        return ""
+    directory = result.stdout.strip()
+    return os.path.realpath(directory) if directory else ""
+
+
 def discover(src_dir: str) -> Optional[Workspace]:
     """The workspace the scanned directory holds, or None.
 
@@ -248,7 +282,14 @@ def discover(src_dir: str) -> Optional[Workspace]:
             dirty=bool(state.get("dirty")),
             tracked=tracked_files(path),
         )
-        identity = (remote or os.path.normcase(path), commit)
+        # One repository twice: two checkouts that share the repository's
+        # common git directory (a worktree of a local clone) or that name
+        # the same origin at the same commit (two clones) are one checkout
+        # scanned twice, and the second is recorded as a duplicate. A
+        # checkout at another commit is another checkout, whatever it
+        # shares.
+        origin = remote or os.path.normcase(common_git_dir(path) or path)
+        identity = (origin, commit)
         first = seen.get(identity)
         if first is not None:
             workspace.duplicates.append(
@@ -397,6 +438,7 @@ __all__ = [
     "FIXTURE_DIR_SUFFIX",
     "Repository",
     "Workspace",
+    "common_git_dir",
     "directory_has_tracked",
     "directory_is_fixture",
     "discover",

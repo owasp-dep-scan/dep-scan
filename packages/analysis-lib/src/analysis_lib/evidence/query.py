@@ -14,7 +14,7 @@ key and an ``affects`` ref spelled differently still meet.
 """
 
 import json
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from analysis_lib.evidence import Evidence
 from analysis_lib.evidence.store import comparable_of, open_ro
@@ -188,6 +188,130 @@ def repositories(path: str) -> List[Dict[str, Any]]:
         conn.close()
 
 
+def search(
+    path: str,
+    *,
+    purl: Optional[str] = None,
+    file: Optional[str] = None,
+    line: Optional[int] = None,
+    symbol: Optional[str] = None,
+    kind: Optional[str] = None,
+    producer: Optional[str] = None,
+    unit: Optional[str] = None,
+    project_type: Optional[str] = None,
+    token: Optional[str] = None,
+    slice_kind: Optional[str] = None,
+) -> List[Tuple[Evidence, Dict[str, Any]]]:
+    """The ``(record, artifact)`` pairs that match every given selector,
+    in id order, each record once.
+
+    At least one of ``purl``, ``file``, ``symbol``, ``kind`` or
+    ``producer`` must name a selector: the call without one is refused with
+    a ValueError, because a scan-wide walk is :func:`store.iter_records`'s
+    business. ``file`` matches the record locations' own spelling (forward
+    slashes, relative to the scanned source root), with ``line`` narrowing
+    it. ``unit``, ``project_type``, ``token`` and ``slice_kind`` select
+    through the record's artifact, which is the report the record was read
+    from; the artifact row is returned beside the record so an answer names
+    its raw report and its project.
+    """
+    if not (
+        purl
+        or file is not None
+        or symbol
+        or kind
+        or producer
+        or (slice_kind and (project_type or token is not None or unit is not None))
+    ):
+        raise ValueError(
+            "search needs a selector: a purl, a file, a symbol, a kind or a producer, "
+            "or a slices kind with the project whose slices it is"
+        )
+    joins = " LEFT JOIN artifact a ON a.path = e.artifact"
+    where: List[str] = []
+    params: List[Any] = []
+    if purl:
+        joins += " JOIN evidence_subject es ON es.evidence_id = e.id"
+        base, sep, tail = purl.split("?", 1)[0].rpartition("@")
+        has_version = bool(sep and tail and "/" not in tail)
+        if has_version:
+            where.append("es.comparable = ?")
+            params.append(comparable_of(purl))
+        else:
+            # A purl without a version names the package at every version:
+            # the comparable form of a purl keeps its version, so the match
+            # is the bare comparable form or that form followed by a
+            # version. The prefix carries no LIKE wildcard worth escaping
+            # beyond the scheme's own characters, and a percent sign in a
+            # purl is rare enough to name as the escape here.
+            bare = comparable_of(purl)
+            where.append("(es.comparable = ? OR es.comparable LIKE ? ESCAPE '~')")
+            params.append(bare)
+            params.append(bare.replace("~", "~~").replace("%", "~%").replace("_", "~_") + "@%")
+    if file is not None:
+        joins += " JOIN evidence_location el ON el.evidence_id = e.id"
+        if line is None:
+            where.append("el.file = ?")
+            params.append(file)
+        else:
+            where.append("el.file = ? AND el.line = ?")
+            params.append(file)
+            params.append(line)
+    if symbol:
+        joins += " JOIN evidence_symbol sy ON sy.evidence_id = e.id"
+        where.append("sy.symbol = ?")
+        params.append(symbol)
+    if unit is not None:
+        where.append("a.repository = ?")
+        params.append(unit or "")
+    if project_type is not None:
+        where.append("a.project_type = ?")
+        params.append(project_type)
+    if token is not None:
+        where.append("a.token = ?")
+        params.append(token)
+    if slice_kind is not None:
+        where.append("a.slice_kind = ?")
+        params.append(slice_kind)
+    if kind is not None:
+        where.append("e.kind = ?")
+        params.append(kind)
+    if producer is not None:
+        where.append("e.producer = ?")
+        params.append(producer)
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    artifact_columns = (
+        "path",
+        "producer",
+        "repository",
+        "project_type",
+        "token",
+        "kind",
+        "slice_kind",
+        "size",
+        "sha256",
+        "record_count",
+    )
+    selected = ", ".join(f"a.{name} AS a_{name}" for name in artifact_columns)
+    sql = (
+        f"SELECT DISTINCT e.document AS document, {selected} "
+        f"FROM evidence e{joins}{clause} ORDER BY e.id"
+    )
+    conn = open_ro(path)
+    try:
+        out: List[Tuple[Evidence, Dict[str, Any]]] = []
+        cursor = conn.execute(sql, params)
+        cursor.arraysize = 256
+        while rows := cursor.fetchmany():
+            for row in rows:
+                record = Evidence.from_dict(json.loads(row["document"]))
+                artifact = {name: row[f"a_{name}"] for name in artifact_columns}
+                out.append((record, artifact))
+        return out
+    finally:
+        conn.close()
+
+
 def projects(
     path: str, unit: Optional[str] = None, project_type: Optional[str] = None
 ) -> List[Dict[str, Any]]:
@@ -312,4 +436,5 @@ __all__ = [
     "records_for_symbol",
     "repositories",
     "scan_info",
+    "search",
 ]

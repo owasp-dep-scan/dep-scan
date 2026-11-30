@@ -25,10 +25,11 @@ python3 -c "
 import json
 doc = json.load(open('$SCANS/tools.json'))
 names = sorted(t['name'] for t in doc['tools'])
-read = [n for n in names if n != 'run_scan']
+read = [n for n in names if n not in ('run_scan', 'propose_triage')]
 print(f'tools: {len(names)}')
 print(f'read tools ({len(read)}):', ', '.join(read))
 print('scan tool:', ', '.join(n for n in names if n == 'run_scan'))
+print('write tool:', ', '.join(n for n in names if n == 'propose_triage'))
 "
 
 ### Ask for the summary
