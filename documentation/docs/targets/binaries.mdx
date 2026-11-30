@@ -41,7 +41,7 @@ The review's results land in `depscan.findings.json` as findings of the same mod
 }
 ```
 
-The rules cover hardening posture (PIE, RELRO, NX, stack canaries, FORTIFY, RPATH, writable and executable segments, and the Windows and Mach-O equivalents), declared dependencies that are never used, suspicious capabilities, and known-vulnerable Windows drivers from the loldrivers and Microsoft blocklist data. Advisory matches against the components blint recovers are vulnerability findings like any other. Raw reports stay under `analysis/blint/` (`findings.json`, `reviews.json`, `analysis-coverage.json`), and the review's coverage report is where its failed and skipped units are counted; those become coverage caveats on the findings, so a partial review never reads as a complete one.
+The rules cover hardening posture (PIE, RELRO, NX, stack canaries, FORTIFY, RPATH, writable and executable segments, and the Windows and Mach-O equivalents), declared dependencies that are never used, suspicious capabilities, and known-vulnerable Windows drivers from the loldrivers and Microsoft blocklist data. Advisory matches against the components blint recovers are vulnerability findings like any other. Raw reports stay under `analysis/blint/<type>/<token>/` (`findings.json`, `reviews.json`, `analysis-coverage.json`), and the review's coverage report is where its failed and skipped units are counted; those become coverage caveats on the findings, so a partial review never reads as a complete one.
 
 ## blintdb
 

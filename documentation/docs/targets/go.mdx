@@ -19,15 +19,15 @@ golem loads packages through `golang.org/x/tools/go/packages` with full type and
 
 ## How dep-scan runs golem
 
-When a Go project is detected (`-t go`) and reachability is on, dep-scan first reads the golem report cdxgen persisted under the research BOM profile, `go-semantics.slices.json` next to the BOM. When there is none, dep-scan runs golem itself and writes the report to `analysis/golem/golem.json`. A universal-typed scan, the default for every source tree, runs golem the same way when the BOM's components carry a `pkg:golang` purl and the reachability analyzer is SemanticReachability (the `deep` and `research` profiles, or an explicit `--reachability-analyzer SemanticReachability`). A default, `quick`, `ci` or offline scan starts no language tool this way, because running one over a large tree can take far longer than the rest of the scan; that scan leaves reach not assessed for these packages. When dep-scan runs golem itself, dep-scan's own run skips the trees that the `--exclude` patterns of `--cdxgen-args` name, as described in [excluding trees from a scan](source-repositories#excluding-trees-from-a-scan). golem requires the local Go toolchain to load packages, and dep-scan's own run always passes `--include-all-flows` so that dependency-internal flows, which are precisely where the CVE-reachability signal lives, are retained rather than pruned.
+When a Go project is detected (`-t go`) and reachability is on, dep-scan first reads the golem report cdxgen persisted under the research BOM profile, `slices/go/<token>/semantics.slices.json` in the scan directory (`slices/go/root/` for a scan with one Go project). When there is none, dep-scan runs golem itself and writes the report to `analysis/golem/go/<token>/golem.json`. A universal-typed scan, the default for every source tree, runs golem the same way when the BOM's components carry a `pkg:golang` purl and the reachability analyzer is SemanticReachability (the `deep` and `research` profiles, or an explicit `--reachability-analyzer SemanticReachability`). A default, `quick`, `ci` or offline scan starts no language tool this way, because running one over a large tree can take far longer than the rest of the scan; that scan leaves reach not assessed for these packages. When dep-scan runs golem itself, dep-scan's own run skips the trees that the `--exclude` patterns of `--cdxgen-args` name, as described in [excluding trees from a scan](source-repositories#excluding-trees-from-a-scan). golem requires the local Go toolchain to load packages, and dep-scan's own run always passes `--include-all-flows` so that dependency-internal flows, which are precisely where the CVE-reachability signal lives, are retained rather than pruned.
 
 ```text
-  cdxgen (evinse) ──runs──▶ golem ──writes──▶ go-semantics.slices.json ─┐
+  cdxgen (evinse) ──runs──▶ golem ──writes──▶ slices/go/<token>/semantics.slices.json ─┐
   dep-scan (when cdxgen wrote no report) ──runs (--include-all-flows)──▶ golem
-                                     ──writes──▶ analysis/golem/golem.json ─┤
-                                                                          read by
-                                                                            ▼
-                              golem adapter ──▶ evidence.jsonl ──▶ reached_purls
+                                     ──writes──▶ analysis/golem/go/<token>/golem.json ─┤
+                                                                                    read by
+                                                                                       ▼
+                              golem adapter ──▶ evidence.db ──▶ reached_purls
        (golem needs `go` on PATH; --go-analyzer-network offline sets GOPROXY=off)
 ```
 
@@ -61,7 +61,7 @@ Reachability is on by default (`--reachability-analyzer FrameworkReachability`).
 
 Consider the `real-cve-app` source. Its `main` imports `github.com/satori/go.uuid` and calls `uuid.NewV4()`, so the satori module is on a real call path. golem emits a call-graph edge from `main` to `NewV4` and a usage for the call site, and the adapter's reconciler maps both onto the BOM's versioned `pkg:golang/github.com/satori/go.uuid@v1.2.0`. That purl lands in `reached_purls`, so any advisory affecting `satori/go.uuid@v1.2.0` is tagged Reachable; `depscan:prioritized` needs one of the stronger signals [prioritization](../results/prioritization) lists on top of reach. The gorilla/mux module, by contrast, is imported with a blank import (`_ "github.com/gorilla/mux"`) and never called. golem records the blank import as an edge into `mux.init`, and the adapter makes no record of it, because golem's graph never reaches mux outside its init code, so mux stays out of `reached_purls`.
 
-The record below is the call-graph edge from `main` to `uuid.NewV4`, as the current golem adapter builds it from the committed golem 4.3.1 recording of that fixture (`packages/analysis-lib/tests/data/golem/golem-real-cve-app.json`), read with the fixture directory as the source root and with the `source` of a scan where dep-scan ran golem itself. It is the complete record, spread over several lines for reading; in `evidence.jsonl` it is one compact line.
+The record below is the call-graph edge from `main` to `uuid.NewV4`, as the current golem adapter builds it from the committed golem 4.3.1 recording of that fixture (`packages/analysis-lib/tests/data/golem/golem-real-cve-app.json`), read with the fixture directory as the source root and with the `source` of a scan where dep-scan ran golem itself. It is the complete record, spread over several lines for reading; in the store's export it is one compact line.
 
 ```json
 {
@@ -75,7 +75,7 @@ The record below is the call-graph edge from `main` to `uuid.NewV4`, as the curr
   "kind": "reached-flow",
   "polarity": "positive",
   "subject": { "purls": ["pkg:golang/github.com/satori/go.uuid@v1.2.0"] },
-  "source": "analysis/golem/golem.json",
+  "source": "analysis/golem/go/root/golem.json",
   "locations": [
     { "file": "vendor/github.com/satori/go.uuid/generator.go", "line": 64, "method": "github.com/satori/go.uuid.NewV4" }
   ],
@@ -106,7 +106,7 @@ Package loading also compiles the cgo packages it finds, which means the C compi
 
 ## Reading the artifacts
 
-Three files in the reports directory tell the story. The `evidence.jsonl` at the top holds the records the adapter built, and the raw golem report they came from is `go-semantics.slices.json` when cdxgen wrote it, or `analysis/golem/golem.json` when dep-scan ran golem; check here first if no module is Reachable, because records without purls explain the silence. The `<base>.vdr.json` carries the `depscan:prioritized` property and the `depscan:insights` text ("Reachable", "Endpoint-Reachable") per vulnerability; filter the `vulnerabilities` array on those properties to reconstruct the prioritized set, as described in the [VDR guide](../integrate/vdr). When you generate a VEX document with `--csaf`, a reached module becomes `known_affected` while a module that was not observed on a reached path stays `under_investigation`, as covered in the [CSAF VEX guide](../integrate/vex-csaf).
+Three things in the reports directory tell the story. The `evidence.db` at the top holds the records the adapter built (`depscan store export` writes them as JSON lines), and the raw golem report they came from is `slices/go/<token>/semantics.slices.json` when cdxgen wrote it, or `analysis/golem/go/<token>/golem.json` when dep-scan ran golem; check here first if no module is Reachable, because records without purls explain the silence. The `<base>.vdr.json` carries the `depscan:prioritized` property and the `depscan:insights` text ("Reachable", "Endpoint-Reachable") per vulnerability; filter the `vulnerabilities` array on those properties to reconstruct the prioritized set, as described in the [VDR guide](../integrate/vdr). When you generate a VEX document with `--csaf`, a reached module becomes `known_affected` while a module that was not observed on a reached path stays `under_investigation`, as covered in the [CSAF VEX guide](../integrate/vex-csaf).
 
 ## Troubleshooting
 

@@ -106,7 +106,7 @@ beyond the stages:
   were not fully read, and their defects and usages are not assessed.
 - **blint's `analysis-coverage.json`** (blint 4.0.0 or newer): for binary
   and app targets it names what blint could not analyse. A scan with the
-  binary check writes it under `analysis/blint/`; with an older blint 3.2.x
+  binary check writes it under `analysis/blint/<type>/<token>/`; with an older blint 3.2.x
   it is absent, and binary coverage is then unknown.
 
 Each of these is a coverage fact about the run, not a defect in the

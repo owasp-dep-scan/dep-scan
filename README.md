@@ -120,12 +120,12 @@ Lessons that walk a real project end to end are under [Tutorials](https://depsca
 The verbs and the full list of scan options (`depscan --help`):
 
 ```text
-usage: depscan [-h] {scan,report,triage,vdb,doctor,schema,config,serve,mcp,validate,version,help} ...
+usage: depscan [-h] {scan,report,triage,vdb,doctor,schema,config,serve,store,mcp,validate,version,help} ...
 
 Fully open-source security and license audit for application dependencies and container images based on known vulnerabilities and advisories.
 
 positional arguments:
-  {scan,report,triage,vdb,doctor,schema,config,serve,mcp,validate,version,help}
+  {scan,report,triage,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
     report              Render the console tables and explanations of a saved scan.
     triage              Record, review and check triage decisions and the gate.
@@ -134,6 +134,7 @@ positional arguments:
     schema              Print the published finding schemas.
     config              Show the effective scan options or write a config file.
     serve               Run depscan as a server.
+    store               Rebuild, export or dump the evidence store of a scan directory.
     mcp                 Run the MCP server over stdio for agents and MCP clients.
     validate            Validate CSAF VEX or CycloneDX VDR/VEX documents against their schema.
     version             Print the dep-scan version, with tool versions as JSON.

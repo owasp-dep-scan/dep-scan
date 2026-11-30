@@ -25,7 +25,7 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from custom_json_diff.lib.utils import json_load
 
@@ -36,25 +36,30 @@ from depscan.lib.doctor import DoctorReport
 #: drops the Pressure axis from exploitability and adds its sources.
 FINDINGS_SCHEMA_VERSION = "2"
 
-#: The scan directory layout this version writes and reads. Layout 2 is
-#: the evidence store layout: a manifest whose major is 1 predates the
-#: evidence files and is refused on load.
-LAYOUT_VERSION = "2.0"
-
-#: The major version this code accepts when loading a manifest.
-LAYOUT_MAJOR = 2
+#: The scan directory layout this version writes. A reader never refuses a
+#: directory because of the version the manifest names: a directory is read
+#: by what it contains, so the scan directories of the earlier alphas load,
+#: and a directory that predates a layout's conventions is rebuilt into the
+#: current one by ``depscan store rebuild`` rather than rejected.
+LAYOUT_VERSION = "3.0"
 
 MANIFEST_FILE = "depscan.manifest.json"
 FINDINGS_FILE = "depscan.findings.json"
 EXPECTATIONS_FILE = "depscan.expectations.json"
 
-#: Named in the layout and in the enrichment stage's outputs. The store is
-#: written once per project type after the adapters run, and the index is
-#: written last, after the findings exist, so both carry finished content.
+#: Named in the layout and in the enrichment stage's outputs. ``evidence.db``
+#: is the store; ``evidence.jsonl`` is its export, written only when the scan
+#: is asked for it. The export of a scan's records is what
+#: ``depscan store export`` writes.
+EVIDENCE_DB_FILE = "evidence.db"
 EVIDENCE_FILE = "evidence.jsonl"
-EVIDENCE_INDEX_FILE = "evidence.index.json"
 
-#: The directory under which dep-scan's own tool runs keep their raw reports.
+#: The directories the layout gives to the scan's own files: the per-project
+#: BOMs (``boms/<type>/<token>/``), the slices and OpenAPI documents
+#: (``slices/<type>/<token>/``), and the raw reports of dep-scan's own tool
+#: runs (``analysis/<producer>/<type>/<token>/``).
+BOMS_DIR = "boms"
+SLICES_DIR = "slices"
 ANALYSIS_DIR = "analysis"
 
 #: The projects a per-project scan ran, one list per project type: each
@@ -302,6 +307,63 @@ def _parse_slice_project_type(name: str) -> Optional[str]:
     return None
 
 
+def _classify_boms_file(name, project_type, token, is_cyclonedx=None) -> Dict[str, Any]:
+    """One file of ``boms/<type>/<token>/``: the project's BOM, its
+    introspection report, or its VDR when one is written there."""
+    if name.endswith(".introspection.json"):
+        return {
+            "role": "introspection",
+            "producer": "cdxgen",
+            "projectType": project_type,
+            "projectToken": token,
+        }
+    if name.endswith(".vdr.json"):
+        return {
+            "role": "vdr",
+            "producer": "dep-scan",
+            "projectType": project_type,
+            "projectToken": token,
+        }
+    producer = (
+        "blint" if name.startswith("sbom-postbuild-") or _document_names_tool(is_cyclonedx, "blint") else "cdxgen"
+    )
+    return {
+        "role": "bom",
+        "producer": producer,
+        "projectType": project_type,
+        "projectToken": token,
+    }
+
+
+def _classify_slices_file(name, project_type, token) -> Dict[str, Any]:
+    """One file of ``slices/<type>/<token>/``: a slices file named after its
+    kind (``usages.slices.json``) or the project's OpenAPI document."""
+    for kind in _SLICE_KINDS:
+        if name == f"{kind}.slices.json":
+            return {
+                "role": "slices",
+                "producer": "cdxgen",
+                "projectType": project_type,
+                "projectToken": token,
+                "sliceKind": kind,
+            }
+    if name == "openapi.json" or name.endswith("-openapi.json"):
+        return {
+            "role": "openapi",
+            "producer": "cdxgen",
+            "projectType": project_type,
+            "projectToken": token,
+        }
+    if ".slices" in name and name.endswith(".json"):
+        return {
+            "role": "slices",
+            "producer": "cdxgen",
+            "projectType": project_type,
+            "projectToken": token,
+        }
+    return {"role": "other", "producer": "cdxgen", "projectType": project_type, "projectToken": token}
+
+
 def _document_names_tool(document, tool: str) -> bool:
     """Whether a parsed CycloneDX document's ``metadata.tools`` names ``tool``.
 
@@ -394,11 +456,22 @@ def _classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
     parts = relative_path.split("/")
     stem = name[: -len(".json")] if name.endswith(".json") else None
     entry: Dict[str, Any] = {"path": relative_path}
-    # Everything under analysis/<producer>/ is a raw report of that
-    # producer; a per-project run keeps its reports one directory deeper
-    # (analysis/<producer>/<project>/), and they classify the same way.
-    if len(parts) > 2 and parts[0] == ANALYSIS_DIR:
+    # The layout directories carry the project on the path:
+    # boms/<type>/<token>/, slices/<type>/<token>/ and
+    # analysis/<producer>/<type>/<token>/. An earlier alpha's shallower
+    # analysis tree (analysis/<producer>/<project>/file) keeps classifying,
+    # with the project directory left to the file's own name.
+    if parts[0] == ANALYSIS_DIR and len(parts) > 2:
         entry.update(role="raw-report", producer=parts[1])
+        if len(parts) > 4:
+            entry.update(projectType=parts[2], projectToken=parts[3])
+        return entry
+    if parts[0] == BOMS_DIR and len(parts) > 3:
+        classified = _classify_boms_file(name, parts[1], parts[2], is_cyclonedx)
+        entry.update(classified)
+        return entry
+    if parts[0] == SLICES_DIR and len(parts) > 3:
+        entry.update(_classify_slices_file(name, parts[1], parts[2]))
         return entry
     if name == FINDINGS_FILE:
         entry.update(role="findings", producer="dep-scan")
@@ -406,7 +479,7 @@ def _classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
     if name == EXPECTATIONS_FILE:
         entry.update(role="expectations", producer="dep-scan")
         return entry
-    if name == EVIDENCE_FILE or name == EVIDENCE_INDEX_FILE:
+    if name == EVIDENCE_DB_FILE or name == EVIDENCE_FILE:
         entry.update(role="evidence", producer="dep-scan")
         return entry
     if name == PROJECTS_FILE:
@@ -467,21 +540,23 @@ def walk_files(reports_dir: str) -> List[Dict[str, Any]]:
     """The files of the scan directory except the manifest, with digests.
 
     The scan directory is the top level of the reports directory plus the
-    ``analysis/`` tree, which is everything a scan writes. Other
-    subdirectories are not walked: the reports directory can be a BOM
-    directory the user passed, or a directory inside the scanned project,
-    and hashing a source tree would be slow and would list files no scan
-    wrote. Paths are relative to the directory, always with forward
-    slashes, so a manifest written on any platform reads the same
+    ``boms/``, ``slices/`` and ``analysis/`` trees, which is everything a
+    scan writes. Other subdirectories are not walked: the reports directory
+    can be a BOM directory the user passed, or a directory inside the
+    scanned project, and hashing a source tree would be slow and would list
+    files no scan wrote. Paths are relative to the directory, always with
+    forward slashes, so a manifest written on any platform reads the same
     everywhere.
     """
     entries = []
     project_stems = _project_stems(read_projects(reports_dir))
-    analysis_root = os.path.join(reports_dir, ANALYSIS_DIR)
+    layout_roots = tuple(
+        os.path.join(reports_dir, name) for name in (ANALYSIS_DIR, BOMS_DIR, SLICES_DIR)
+    )
     for root, dirs, names in os.walk(reports_dir):
         if root == reports_dir:
-            dirs[:] = [name for name in dirs if name == ANALYSIS_DIR]
-        elif not root.startswith(analysis_root):
+            dirs[:] = [name for name in dirs if os.path.join(reports_dir, name) in layout_roots]
+        elif not root.startswith(layout_roots):
             dirs[:] = []
             continue
         for name in sorted(names):
@@ -495,6 +570,7 @@ def walk_files(reports_dir: str) -> List[Dict[str, Any]]:
             entry = classify_file(relative, is_cyclonedx=document, project_stems=project_stems)
             try:
                 entry["sha256"] = sha256_file(absolute)
+                entry["size"] = os.path.getsize(absolute)
             except OSError:
                 continue
             entries.append(entry)
@@ -607,6 +683,32 @@ def recorded_path(path: str, scan_dir: str) -> str:
     except ValueError:
         return absolute.replace(os.sep, "/")
     return relative.replace(os.sep, "/")
+
+
+def layout_place(path: str, scan_dir: Optional[str] = None) -> Optional[Tuple[str, str, str]]:
+    """The ``(layout directory, project type, token)`` a file's place in the
+    layout names, or None for a file outside the three layout directories.
+
+    ``boms/<type>/<token>/`` and ``slices/<type>/<token>/`` name the project
+    in their second and third segments, ``analysis/<producer>/<type>/<token>/``
+    in its third and fourth. A relative path is read as relative to the scan
+    directory; an absolute one is made relative to ``scan_dir`` first, so a
+    directory above the scan directory that happens to be called ``boms`` or
+    ``analysis`` never reads as the layout.
+    """
+    text = str(path)
+    if os.path.isabs(text):
+        if not scan_dir:
+            return None
+        text = recorded_path(text, scan_dir)
+        if os.path.isabs(text) or text.startswith("../") or text == "..":
+            return None
+    parts = [part for part in text.replace("\\", "/").split("/") if part]
+    if len(parts) >= 4 and parts[0] in (BOMS_DIR, SLICES_DIR):
+        return parts[0], parts[1], parts[2]
+    if len(parts) >= 5 and parts[0] == ANALYSIS_DIR:
+        return parts[0], parts[2], parts[3]
+    return None
 
 
 def source_root_entry(options: Dict[str, Any], scan_dir: str) -> Optional[str]:
@@ -888,27 +990,6 @@ def read_findings(reports_dir: str) -> Optional[Dict[str, Any]]:
     if not isinstance(document, dict):
         raise ValueError(f"The findings file at '{path}' is not a JSON object.")
     return document
-
-
-def check_layout_version(manifest: Dict[str, Any]) -> None:
-    """Refuse a manifest whose layout major this reader does not know.
-
-    A reader accepts any minor version of a major it knows; anything else
-    raises with both versions named.
-    """
-    version = str(manifest.get("layoutVersion") or "")
-    try:
-        major = int(version.split(".", 1)[0])
-    except ValueError as exc:
-        raise ValueError(
-            f"The manifest carries an unreadable layoutVersion {version!r}; "
-            f"this dep-scan reads layout {LAYOUT_VERSION}."
-        ) from exc
-    if major != LAYOUT_MAJOR:
-        raise ValueError(
-            f"The manifest carries layout version {version}, which this "
-            f"dep-scan ({LAYOUT_VERSION}) does not support."
-        )
 
 
 def matching_completed_types(manifest: Dict[str, Any]) -> List[str]:

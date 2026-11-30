@@ -50,11 +50,9 @@ def _record(producer, kind, purls, locations=None, attributes=None):
 
 
 def _write_evidence(reports_dir, records):
-    lines = []
-    for record in records:
-        document = json.loads(json.dumps(record.to_dict(), default=lambda o: o.to_dict()))
-        lines.append(json.dumps(document))
-    (reports_dir / "evidence.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    from analysis_lib.evidence import store as evidence_store
+
+    evidence_store.build(str(reports_dir / "evidence.db"), records)
 
 
 def _result(reports_dir):

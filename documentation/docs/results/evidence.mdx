@@ -7,7 +7,9 @@ title: Evidence
 
 A verdict without its reasons is a number to argue with. dep-scan keeps the reasons: every claim an analyzer made during a scan is written to the scan's evidence store as a record that names the producer, what it observed, the confidence the producer stated, the witness path where there is one, and every caveat the producer reported. A finding's grade cites its witness records; a disputed verdict is settled by opening the record, not by re-running the scan.
 
-The store is two files at the top of the scan directory. `evidence.jsonl` holds one record per line, sorted by id, each a `depscan-evidence` schema object (`depscan schema depscan-evidence` prints it). `evidence.index.json` maps records to what they are about: `byComponent` from each component purl to the records whose subject includes it, and `byFinding` from each finding to the records that touch its component. Nothing in either file needs the source tree to be present, so a scan directory answers questions on another machine.
+The store is one SQLite file at the top of the scan directory, `evidence.db`, written with the standard library `sqlite3` module. It is derived data: every row comes from a raw report or a document the manifest lists, and `depscan store rebuild` can build the whole database again from those files, wherever they sit in the scan directory. Nothing in it needs the source tree to be present, so a scan directory answers questions on another machine.
+
+The database carries one table per kind of thing a scan knows. `evidence` holds the records, one row each, with the record's canonical JSON in a `document` column, so the export (`depscan store export`, which writes `evidence.jsonl`, one record per line sorted by id, each a `depscan-evidence` schema object) is exact. `evidence_subject` links each record to the purls it is about in comparable form, which is what the removed `evidence.index.json` file served as `byComponent`; `finding` holds the findings, `finding_component` the component purls of each in comparable form, and the `finding_evidence` view joins those to `evidence_subject`, which is the removed index's `byFinding` computed when it is read rather than stored once per record and finding. `artifact` lists every slices file and raw report (path relative to the scan directory, producer, project, kind, size, SHA-256, record count), and every record names the artifact it came from. `component` holds the BOM components with their purls and bom-refs, `project` the projects of a per-project scan, and `callstack_frame`, `evidence_location` and `evidence_symbol` index the places and symbols the records name. Two builds from the same files give identical `depscan store dump` output; SQLite files themselves are not byte-stable, so tests and checks compare dumps, never database bytes.
 
 ## What a record looks like
 
@@ -66,10 +68,20 @@ atom's usage slices name resolved methods such as `flask.Flask.route` and no pac
 
 ## Reading the store
 
-The store is plain JSON lines, so the quickest look needs no dep-scan at all:
+The three `store` commands read a saved directory without a scan:
 
 ```bash
-grep '"pkg:npm/jsonwebtoken@0.4.0"' evidence.jsonl | python3 -m json.tool --json-lines
+depscan store rebuild <scan-dir>   # build evidence.db from the manifest's files
+depscan store export <scan-dir>    # write evidence.jsonl, the export format
+depscan store dump <scan-dir>      # every table's rows as canonical JSON lines
 ```
 
-From Python, `depscan.api.load_scan` opens the directory and the findings' `evidence` arrays name their records; the MCP server's `explain_finding` and `coverage` tools render the same files for an agent, and the server has no tool that returns one evidence record by id, so an agent that wants the witness record behind a finding reads the store directly, the way the `grep` command above does. The index answers the two questions readers actually ask: what proves anything about this component, and what backs this finding.
+A quick look at one package's records needs no dep-scan at all:
+
+```bash
+depscan store export <scan-dir> | grep '"pkg:npm/jsonwebtoken@0.4.0"' | python3 -m json.tool --json-lines
+```
+
+The questions readers actually ask are queries over the database: the records about this purl, the records at this file and line, the records naming a symbol, the records behind a finding. From Python, the `analysis_lib.evidence.query` module answers them (`records_for_purl`, `records_for_file`, `records_for_symbol`, `records_for_finding`, `projects`, `artifacts`), opening the store read-only every time. `depscan.api.load_scan` opens the directory and the findings' `evidence` arrays name their records; the MCP server's `explain_finding` and `coverage` tools render the same answers for an agent.
+
+The records keep the store's rules from the JSONL days: exact duplicates collapse, copies that differ only in caveats fold into one record carrying every caveat, and colliding ids take the `-2`, `-3` suffixes in canonical order, so a rebuild gives the same ids.

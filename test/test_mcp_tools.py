@@ -416,7 +416,7 @@ def test_scan_summary_reports_the_manifest_summary(open_session, make_scan_dir):
     assert summary["stagesByStatus"] == {"completed": 7, "skipped": 3}
     assert summary["stageCount"] == 10
     assert summary["inputCount"] == 1
-    assert summary["fileCount"] == 6
+    assert summary["fileCount"] == 5, "one file fewer: the removed index is no longer written"
     assert summary["startUtc"]
     assert summary["endUtc"]
 
@@ -1009,7 +1009,7 @@ def _plant_reached_evidence(scan_dir):
             )
         ),
     )
-    evidence_store.write(str(scan_dir / evidence_store.EVIDENCE_FILE), [record])
+    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), [record])
 
 
 # --- explain_finding ----------------------------------------------------------------

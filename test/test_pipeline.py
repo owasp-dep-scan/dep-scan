@@ -10,6 +10,7 @@ touches the network or a database on this machine.
 import json
 import os
 import shutil
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -403,7 +404,9 @@ def test_stage_analysis_licenses_writes_the_license_report(tmp_path, monkeypatch
         }
     ]
     pipeline.stage_analysis_licenses(ctx, scan)
-    license_report = Path(ctx.reports_dir) / "license-npm.json"
+    license_report = (
+        Path(ctx.reports_dir) / "analysis" / "license" / "npm" / "root" / "license-npm.json"
+    )
     assert license_report.is_file()
     rows = json.loads(license_report.read_text())
     assert rows[0]["Package"] == "demo"
@@ -429,7 +432,9 @@ def test_stage_analysis_licenses_writes_the_report_when_nothing_matched(tmp_path
         {"name": "bare", "version": "2.0.0", "purl": "pkg:npm/bare@2.0.0"},
     ]
     assert pipeline.stage_analysis_licenses(ctx, scan) is True
-    license_report = Path(ctx.reports_dir) / "license-npm.json"
+    license_report = (
+        Path(ctx.reports_dir) / "analysis" / "license" / "npm" / "root" / "license-npm.json"
+    )
     assert license_report.is_file(), "an assessed-clean license scan writes its report"
     assert json.loads(license_report.read_text()) == []
     assert scan.license_not_assessed == (
@@ -439,7 +444,12 @@ def test_stage_analysis_licenses_writes_the_report_when_nothing_matched(tmp_path
     bare = pipeline.TypeScan(project_type="npm")
     bare.pkg_list = [{"name": "bare", "version": "2.0.0", "purl": "pkg:npm/bare@2.0.0"}]
     assert pipeline.stage_analysis_licenses(ctx, bare) is True
-    assert (Path(ctx.reports_dir) / "license-npm.json").read_text().strip() == "[]"
+    assert (
+        (Path(ctx.reports_dir) / "analysis" / "license" / "npm" / "root" / "license-npm.json")
+        .read_text()
+        .strip()
+        == "[]"
+    )
     assert bare.license_not_assessed == (
         "1 of 1 packages carry no license data at all; their licenses were not assessed"
     )
@@ -1005,15 +1015,16 @@ def test_stage_enrichment_runs_reachability_on_the_evidence_fixtures(tmp_path):
     }
     assert scan.adapter_results.get("atom") is not None
     assert scan.adapter_results["atom"].status == "completed"
-    store = Path(ctx.reports_dir) / evidence_store.EVIDENCE_FILE
+    store = Path(ctx.reports_dir) / evidence_store.EVIDENCE_DB_FILE
     assert store.is_file()
     assert scan.reachability_options.evidence_file == str(store), (
         "the engine reads the store the enrichment stage wrote"
     )
     records = evidence_store.read(str(store))
     assert {r.producer.name for r in records} == {"atom", "cdxgen"}
-    assert evidence_store.write(str(store), records) == len(records), (
-        "a second write of the same records is the same store"
+    other = Path(ctx.reports_dir) / "again.db"
+    assert evidence_store.build(str(other), records) == len(records), (
+        "a second build of the same records carries the same records"
     )
 
 
@@ -1054,7 +1065,7 @@ def test_a_timed_out_atom_run_keeps_its_caveat_through_a_later_project_type(tmp_
     python.bom_dir = str(reports)
     pipeline.stage_enrichment(ctx, python)
 
-    records = evidence_store.read(str(reports / evidence_store.EVIDENCE_FILE))
+    records = evidence_store.read(str(reports / evidence_store.EVIDENCE_DB_FILE))
     by_source = {}
     for record in records:
         by_source.setdefault(record.source, []).append(record)
@@ -1100,7 +1111,8 @@ def test_an_analyzer_without_reached_records_observed_nothing(tmp_path):
 
 
 def test_stage_enrichment_is_a_no_op_with_reachability_off(tmp_path):
-    from depscan.lib.scan_directory import EVIDENCE_FILE
+    from analysis_lib.evidence import store as evidence_store
+    from depscan.lib.scan_directory import EVIDENCE_DB_FILE
 
     ctx = _ctx(tmp_path, ["-t", "npm", "--reachability-analyzer", "off"])
     ctx.depscan_options["reachability_analyzer"] = "off"
@@ -1112,7 +1124,7 @@ def test_stage_enrichment_is_a_no_op_with_reachability_off(tmp_path):
     # Null reachability succeeds with empty maps, so nothing was reached.
     assert not scan.reached_purls
     # The store is still written, empty, so the layout is uniform.
-    assert (Path(ctx.reports_dir) / EVIDENCE_FILE).read_text() == ""
+    assert evidence_store.read(str(Path(ctx.reports_dir) / EVIDENCE_DB_FILE)) == []
 
 
 # ---------------------------------------------------------------------------
@@ -1302,7 +1314,10 @@ def test_generate_boms_removes_every_old_tool_slice_before_generation(tmp_path, 
     monkeypatch.setattr(
         pipeline, "create_bom", lambda *a, **k: seen.append([p.exists() for p in old]) or "bom"
     )
-    ctx = SimpleNamespace(src_dir=str(tmp_path), depscan_options={}, doctor_report=None)
+    ctx = SimpleNamespace(
+        src_dir=str(tmp_path), depscan_options={}, doctor_report=None,
+        reports_dir=str(tmp_path),
+    )
     scan = SimpleNamespace(
         project_type="python",
         target_bom_file=str(tmp_path / "sbom-python.cdx.json"),
@@ -1336,6 +1351,7 @@ def test_finish_scan_directory_passes_whether_blint_reviews_were_requested(
     )
     scan_dir = SimpleNamespace(build=lambda **k: {})
     monkeypatch.setattr(pipeline.scan_directory, "write_manifest", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_build_final_store", lambda *a, **k: None)
     records = [object()]
     usage_not_assessed = {"pkg:pypi/a@1": "the BOM was not assessed"}
     ctx = SimpleNamespace(
@@ -1382,6 +1398,7 @@ def test_a_scan_with_no_matched_type_writes_a_findings_file_only_for_a_review(
         lambda *a, **k: calls.append(k) or {"findings": []},
     )
     monkeypatch.setattr(pipeline.scan_directory, "write_manifest", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_build_final_store", lambda *a, **k: None)
     ctx = SimpleNamespace(
         scan_dir=SimpleNamespace(build=lambda **k: {}),
         reports_dir=str(tmp_path),
@@ -1636,44 +1653,55 @@ def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(t
         assert graded.witness in {r.id for r in attributed}, f"{ref} names no stored witness"
 
 
-def test_every_witness_and_index_entry_of_a_research_scan_is_in_the_store():
-    """The scan directory contract: each record id a finding or the index
-    names exists in ``evidence.jsonl``. The directory is a real research scan
-    whose findings cite atom usage records dep-scan attributed to packages."""
+def test_every_witness_of_a_research_scan_joins_in_the_store_and_exports():
+    """The scan directory contract: each witness a finding names is joined to
+    its records in the store, and the export of the store is the exact
+    ``evidence.jsonl`` the scan wrote. The directory is a real research scan
+    whose findings cite atom usage records dep-scan attributed to packages;
+    its JSONL store and index were checked in before the store moved to
+    SQLite, and this test builds the database from those records the way a
+    rebuild of an earlier alpha's directory does."""
+    from analysis_lib.evidence import query, store as evidence_store
+
     data = Path(__file__).parent / "data" / "research-scan-store"
-    stored = {
-        json.loads(line)["id"]
-        for line in (data / "evidence.jsonl").read_text().splitlines()
+    jsonl = (data / "evidence.jsonl").read_text(encoding="utf-8")
+    records = [
+        evidence_store.Evidence.from_dict(json.loads(line))
+        for line in jsonl.splitlines()
         if line.strip()
-    }
-    cited = set()
-
-    def collect(node):
-        if isinstance(node, dict):
-            for value in node.values():
-                collect(value)
-        elif isinstance(node, list):
-            for value in node:
-                collect(value)
-        elif isinstance(node, str) and node.startswith("ev-"):
-            cited.add(node)
-
-    collect(json.loads((data / "evidence.index.json").read_text()))
+    ]
     findings = json.loads((data / "depscan.findings.json").read_text())["findings"]
-    witnesses = {
-        f["exploitability"]["witness"]
-        for f in findings
-        if (f.get("exploitability") or {}).get("witness")
-    }
-    # Positive controls: the scan cited witnesses and index entries, and some
-    # stored record is one dep-scan attributed.
-    assert witnesses and cited
-    assert any(
-        '"kind":"attributed"' in line
-        for line in (data / "evidence.jsonl").read_text().splitlines()
-    )
-    assert witnesses <= stored
-    assert cited <= stored
+    with tempfile.TemporaryDirectory() as scratch:
+        db = Path(scratch) / "evidence.db"
+        evidence_store.build(str(db), records, findings=findings)
+        stored = {record.id for record in evidence_store.read(str(db))}
+        witnesses = {
+            f["exploitability"]["witness"]
+            for f in findings
+            if (f.get("exploitability") or {}).get("witness")
+        }
+        # Positive controls: the scan cited witnesses, and some stored record
+        # is one dep-scan attributed.
+        assert witnesses
+        assert any(record.caveats for record in records)
+        assert witnesses <= stored
+        # Every finding's join reaches its witness, and the index the removed
+        # file served names only records that exist.
+        index = json.loads((data / "evidence.index.json").read_text())
+        cited = {rid for ids in index["byComponent"].values() for rid in ids}
+        cited |= {rid for ids in index["byFinding"].values() for rid in ids}
+        assert cited <= stored
+        joined = set()
+        for finding in findings:
+            key = finding["id"]
+            components = finding.get("components") or []
+            key = f"{key} {components[0]}" if components else key
+            joined |= {r.id for r in query.finding_records(str(db), key)}
+        assert witnesses <= joined, "the store joins every witness to its finding"
+        # The export of the store is the exact JSONL the scan wrote.
+        out = Path(scratch) / "evidence.jsonl"
+        evidence_store.export(str(db), str(out))
+        assert out.read_text(encoding="utf-8") == jsonl
 
 
 def test_exploitability_inputs_grade_only_the_ecosystems_the_analyzers_covered(tmp_path):
@@ -2061,3 +2089,73 @@ def test_the_predictive_audit_runs_once_per_type_over_all_its_boms(tmp_path, mon
     assert pipeline.stage_analysis_risk(ctx, single) is True
     predictive_runs = [run for run in runs if "--direct-bom-audit" not in run]
     assert len(predictive_runs) == 1 and "--bom" in predictive_runs[0]
+
+
+def test_two_lifecycle_types_write_their_own_vdr_files(tmp_path):
+    """Lifecycle mode repurposes the reports directory as each named type's
+    BOM directory; each type's VDR is named after the type, so a second
+    lifecycle type never overwrites the first one's. The universal type and
+    a BOM directory the user passed keep the shared name."""
+    from depscan.lib.config import DEPSCAN_DEFAULT_VDR_FILE
+
+    ctx = _ctx(tmp_path, ["-t", "swift", "ruby"])
+    paths = []
+    for project_type in ("swift", "ruby", "universal"):
+        scan = pipeline.TypeScan(project_type=project_type)
+        scan.lifecycle_mode = True
+        scan.bom_dir = os.path.realpath(ctx.reports_dir)
+        scan.bom_file = None
+        paths.append(os.path.basename(str(pipeline._vdr_file_path(ctx, scan))))
+    assert paths == ["sbom-swift.vdr.json", "sbom-ruby.vdr.json", DEPSCAN_DEFAULT_VDR_FILE]
+
+
+def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_path, monkeypatch):
+    """The review step writes to analysis/blint/<type>/root/ of the scan
+    directory; the adapter reads the same place, so a source scan that asked
+    for the review keeps its blint records."""
+    from depscan.lib import bom as bom_mod
+    from xbom_lib import blint as blint_mod
+
+    blint_data = Path(__file__).parent.parent / "packages" / "analysis-lib" / "tests" / "data" / "blint"
+
+    def fake_run(src_dirs, reports_dir, exclude=()):
+        os.makedirs(reports_dir, exist_ok=True)
+        for name in ("findings.json", "reviews.json"):
+            shutil.copy2(blint_data / name, os.path.join(reports_dir, name))
+        return blint_mod.BlintReviewResult(success=True, files=[])
+
+    monkeypatch.setattr(blint_mod, "run_blint_reviews", fake_run)
+    ctx = _ctx(tmp_path, ["-t", "binary", "--deep"])
+    reports = ctx.reports_dir
+    bom_file = os.path.join(reports, "sbom-binary.cdx.json")
+    options = {"deep": True, "reports_dir": reports, "project_type": ["binary"]}
+    assert bom_mod._run_blint_review(bom_file, str(tmp_path), options) == []
+    assert os.path.isfile(os.path.join(reports, "analysis", "blint", "binary", "root", "findings.json"))
+    scan = pipeline.TypeScan(project_type="binary")
+    result = pipeline._blint_adapter_result(ctx, scan)
+    assert result is not None and result.records
+    assert all(r.source.startswith("analysis/blint/binary/root/") for r in result.records)
+
+
+def test_another_types_slices_are_spelled_from_their_recorded_project(tmp_path):
+    """A type whose projects held no packages never reaches enrichment, so
+    the next type reads its slices. The projects file names each project's
+    directory, and the paths are spelled from it, the way the store rebuild
+    spells them."""
+    ctx = SimpleNamespace(source_root=str(tmp_path / "tree"))
+    recorded = {
+        "js": [
+            {"name": "root", "path": "."},
+            {"name": "packages_linux-arm", "path": "packages/linux-arm"},
+        ]
+    }
+    base = str(tmp_path / "reports")
+    arm = os.path.join(base, "slices", "js", "packages_linux-arm", "usages.slices.json")
+    root = os.path.join(base, "slices", "js", "root", "usages.slices.json")
+    assert pipeline._recorded_project_root(ctx, recorded, arm, base) == os.path.join(
+        str(tmp_path / "tree"), "packages", "linux-arm"
+    )
+    assert pipeline._recorded_project_root(ctx, recorded, root, base) == str(tmp_path / "tree")
+    other = os.path.join(base, "slices", "go", "app", "usages.slices.json")
+    assert pipeline._recorded_project_root(ctx, recorded, other, base) is None
+    assert pipeline._recorded_project_root(ctx, recorded, os.path.join(base, "x.json"), base) is None

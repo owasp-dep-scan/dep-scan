@@ -67,7 +67,7 @@ print("hardening producer:", ", ".join(producers))
 x = [r for r in f["findings"] if r["category"] == "binary-hardening"][0]
 print(f"first hardening finding: {x['rule']} on {x['components'][0]}")
 print(f"binary: {x['locations'][0]['binary']}")
-cov = json.load(open(f"{d}/analysis/blint/analysis-coverage.json"))
+cov = json.load(open(f"{d}/analysis/blint/binary/root/analysis-coverage.json"))
 print("coverage report read:", bool(cov))
 PY
 ```

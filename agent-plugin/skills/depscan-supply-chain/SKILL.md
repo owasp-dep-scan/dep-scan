@@ -64,8 +64,8 @@ The audit's findings are `supply-chain` findings in `depscan.findings.json`
 rule a `binary-hardening` finding), with cdxgen's rule id as the rule and
 cdx-audit's severity; select on `.producer.name == "cdx-audit"` to read all
 of them. The scan prints them as the Supply-Chain Audit Results table. The
-raw report stays in the scan directory as `cdx-audit-<type>.json`, one per
-BOM in a BOM directory scan. When the scan carries no BOM to audit, the
+raw report stays in the scan directory as `cdx-audit-<type>.json` under
+`analysis/cdx-audit/<type>/<token>/`, one per BOM in a BOM directory scan. When the scan carries no BOM to audit, the
 manifest's risk stage says so as not-assessed, which is not clean; a
 `skipped` stage means the check was not requested. Under `--profile deep`
 or `--profile research` on a machine whose cdx-audit is missing or too old,

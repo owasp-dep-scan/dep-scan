@@ -25,7 +25,7 @@ ADAPTER_DATA = (
 
 def _write_store(bom_dir, records):
     bom_dir.mkdir(parents=True, exist_ok=True)
-    evidence_store.write(str(bom_dir / evidence_store.EVIDENCE_FILE), records)
+    evidence_store.build(str(bom_dir / evidence_store.EVIDENCE_DB_FILE), records)
 
 
 def _atom_records(tmp_path):
@@ -262,8 +262,9 @@ def test_explain_without_a_store_renders_nothing(tmp_path, monkeypatch):
     )
     assert rec_console.export_text().strip() == ""
     assert reason == (
-        "no evidence store (evidence.jsonl) was found under the reports directory; "
-        "run a reachability analysis with this version, which writes the store"
+        "no evidence store (evidence.db) was found under the reports directory; "
+        "run a reachability analysis with this version, which writes the store, "
+        "or rebuild one with depscan store rebuild"
     )
 
 

@@ -55,17 +55,20 @@ print(f"witness: {x['exploitability'].get('witness')}")
 PY
 
 ### Follow the witness into the evidence store
-# The witness id names one record in evidence.jsonl; the record carries the
-# call path atom traced and the file and line of each hop.
+# The witness id names one record in the evidence store; the record carries
+# the call path atom traced and the file and line of each hop.
 python3 - "$SCANS/reports" <<'PY'
-import json, sys
+import json, sqlite3, sys
 d = sys.argv[1]
 f = json.load(open(f"{d}/depscan.findings.json"))
 reached = [x for x in f["findings"]
            if x.get("exploitability", {}).get("axes", {}).get("reach") in ("likely", "proven")]
 witness = [r for r in reached if r["rule"] == "CVE-2025-65945"][0]["exploitability"]["witness"]
-for line in open(f"{d}/evidence.jsonl"):
-    r = json.loads(line)
+cur = sqlite3.connect(f"file:{d}/evidence.db?mode=ro", uri=True).execute(
+    "SELECT document FROM evidence ORDER BY id"
+)
+for (document,) in cur:
+    r = json.loads(document)
     if r["id"] == witness:
         print(f"record: {r['kind']} from {r['producer']['name']} {r['producer']['version']}")
         hop = r["path"][0]

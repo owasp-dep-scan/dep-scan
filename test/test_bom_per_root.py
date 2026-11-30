@@ -79,17 +79,30 @@ def test_every_root_gets_its_own_run_and_names(tmp_path, spy):
     assert len(stub.calls) == 3
     for bom_file, src_dir, options in stub.calls:
         # The run is one project per invocation, from the project's own
-        # directory, with names that cannot collide with another root's.
+        # directory, in directories that cannot collide with another root's.
         assert options.get("no_recurse") is True
-        assert options.get("isolate_output") is True
-        assert options.get("slices_prefix") == f"js-{os.path.basename(src_dir)}"
-        assert options.get("analysis_subdir") == f"js-{os.path.basename(src_dir)}"
+        token = os.path.basename(src_dir)
+        assert options.get("slices_prefix") == f"js-{token}"
+        assert options.get("analysis_subdir") == f"js-{token}"
+        # The layout gives the run its own directories: the BOM and its
+        # introspection report under boms/<type>/<token>/, the slices files
+        # under slices/<type>/<token>/, the atom side files under
+        # analysis/atom/<type>/<token>/.
+        assert options.get("project_token") == token
+        assert options.get("slices_dir") == str(
+            tmp_path / "reports" / "slices" / "js" / token
+        )
+        assert options.get("side_files_dir") == str(
+            tmp_path / "reports" / "analysis" / "atom" / "js" / token
+        )
         # The tools' paths are spelled from the scanned tree, and blint waits
         # for the whole tree.
         assert options.get("scan_root") == str(tmp_path)
         assert options.get("skip_blint_review") is True
-        assert bom_file.endswith(f"sbom-js-{os.path.basename(src_dir)}.cdx.json")
-        assert os.path.dirname(os.path.abspath(bom_file)) == str(tmp_path / "reports")
+        assert bom_file.endswith(f"sbom-js-{token}.cdx.json")
+        assert os.path.dirname(os.path.abspath(bom_file)) == str(
+            tmp_path / "reports" / "boms" / "js" / token
+        )
     # The BOMs are kept per root, in root order, and no single one is
     # nominated: the scan reads them together.
     assert [os.path.basename(f) for f in result.bom_files] == [
@@ -262,8 +275,13 @@ def test_a_stale_document_of_an_earlier_run_is_removed(tmp_path, spy):
     other.write_text("{}")
     spy()
     create_boms_per_root(str(tmp_path), roots, str(reports), _options(tmp_path))
-    # The stale BOM is gone; the run wrote its own document in its place.
-    with open(stale, encoding="utf-8") as fp:
+    # The stale document of the earlier layout is gone; the run wrote its
+    # own in the project's place in the layout.
+    assert not stale.exists()
+    fresh = (
+        reports / "boms" / "js" / "services_b" / "sbom-js-services_b.cdx.json"
+    )
+    with open(fresh, encoding="utf-8") as fp:
         document = json.load(fp)
     assert document["components"][0]["purl"] == "pkg:npm/dep@services_b"
     assert not stale_slices.exists()

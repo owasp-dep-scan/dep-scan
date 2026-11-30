@@ -70,14 +70,15 @@ Every scan writes one directory, the reports directory named by `--reports-dir` 
 reports/
 ├── depscan.manifest.json          what ran, what did not, and why
 ├── depscan.findings.json          one finding per advisory and component
-├── evidence.jsonl                 the evidence store
-├── evidence.index.json            record ids by component and finding
-├── sbom-universal.cdx.json        the BOM documents
-├── depscan-universal.vdr.json     the VDR files
-├── license-universal.json         the licence report, when it ran
-├── cdx-audit-universal.json       the supply-chain audit report, when it ran
+├── evidence.db                    the evidence store (SQLite)
+├── sbom-universal.cdx.json        the BOM document
+├── depscan-universal.vdr.json     the VDR file
 ├── depscan.html, depscan.txt      the rendered reports
-└── analysis/                      raw reports of the tools dep-scan ran itself
+├── slices/universal/root/         the slices files and the OpenAPI document
+└── analysis/<producer>/universal/root/
+                                    raw reports of the tools dep-scan ran itself:
+                                    the licence report, the supply-chain audit
+                                    report, atom's side files
 ```
 
 The manifest is the honesty record: the inputs with their digests, the tool versions, the database flavor, the stages with their status and the not-assessed reasons. The [scan directory page](../results/scan-directory) documents every file; the [coverage page](../results/coverage) explains how to read what did not run.

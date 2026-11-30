@@ -172,10 +172,11 @@ def _generate_with_captured_args(monkeypatch, tmp_path, options):
     return args
 
 
-def test_per_root_run_is_no_recurse_with_root_named_slices(monkeypatch, tmp_path):
-    """A per-project run passes --no-recurse and names every slices file
-    after the root, so two roots' runs never read or overwrite each other's
-    slices."""
+def test_per_root_run_is_no_recurse_with_its_own_slices_dir(monkeypatch, tmp_path):
+    """A per-project run passes --no-recurse and points every slices file
+    into the project's own slices directory, so two roots' runs never read
+    or overwrite each other's slices."""
+    slices_dir = tmp_path / "reports" / "slices" / "js" / "services_web"
     args = _generate_with_captured_args(
         monkeypatch,
         tmp_path,
@@ -184,19 +185,23 @@ def test_per_root_run_is_no_recurse_with_root_named_slices(monkeypatch, tmp_path
             "profile": "research",
             "no_recurse": True,
             "slices_prefix": "js-services_web",
+            "slices_dir": str(slices_dir),
         },
     )
     assert "--no-recurse" in args
     for kind in ("deps", "usages", "callsites", "data-flow", "reachables", "semantics"):
-        assert f"js-services_web-{kind}.slices.json" in " ".join(args)
+        assert str(slices_dir / f"{kind}.slices.json") in " ".join(args)
 
 
 def test_single_root_run_keeps_the_recursive_default(monkeypatch, tmp_path):
     """A scan of a single project keeps today's recursive invocation: the
-    argument list carries no --no-recurse and the slices files are named
-    after the project type."""
+    argument list carries no --no-recurse and the slices files live in the
+    type's slices directory under the token root."""
+    slices_dir = tmp_path / "reports" / "slices" / "js" / "root"
     args = _generate_with_captured_args(
-        monkeypatch, tmp_path, {"project_type": ["js"], "profile": "research"}
+        monkeypatch,
+        tmp_path,
+        {"project_type": ["js"], "profile": "research", "slices_dir": str(slices_dir)},
     )
     assert "--no-recurse" not in args
-    assert "js-usages.slices.json" in " ".join(args)
+    assert str(slices_dir / "usages.slices.json") in " ".join(args)

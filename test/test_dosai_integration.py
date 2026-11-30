@@ -69,9 +69,9 @@ def _write_nuget_bom(bom_file: Path):
 def _merge_records(bom_dir: Path, adapter_result):
     """Merge one adapter result's records into the store, as the enrichment
     stage merges every result of a project type."""
-    path = str(Path(bom_dir) / evidence_store.EVIDENCE_FILE)
+    path = str(Path(bom_dir) / evidence_store.EVIDENCE_DB_FILE)
     base = evidence_store.read(path) if os.path.isfile(path) else []
-    evidence_store.write(path, evidence_store.merge(base, adapter_result.records))
+    evidence_store.build(path, evidence_store.merge(base, adapter_result.records))
 
 
 def _reached_purls(bom_dir: Path) -> set:
@@ -83,7 +83,7 @@ def _reached_purls(bom_dir: Path) -> set:
 
 
 def _reached_records(bom_dir: Path, purl: str):
-    path = str(Path(bom_dir) / evidence_store.EVIDENCE_FILE)
+    path = str(Path(bom_dir) / evidence_store.EVIDENCE_DB_FILE)
     return [
         record
         for record in evidence_store.read(path)

@@ -164,10 +164,17 @@ class _RecordObject:
     """
 
     _KEYS: ClassVar[Dict[str, str]] = {}
+    #: Dataclass fields that never reach the JSON: values the store keeps in
+    #: its own columns (the discriminator a record's id was hashed from, the
+    #: record's place inside its artifact). The schema is the JSON contract,
+    #: and a record written back to JSON stays exactly the producer's words.
+    _TRANSIENT: ClassVar[frozenset] = frozenset()
 
     def to_dict(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {}
         for field_ in fields(self):
+            if field_.name in self._TRANSIENT:
+                continue
             value = getattr(self, field_.name)
             if value is None:
                 continue
@@ -178,14 +185,20 @@ class _RecordObject:
     def from_dict(cls, data: Dict[str, Any]) -> Self:
         if not isinstance(data, dict):
             raise ValueError(f"{cls.__name__} expects a JSON object, got {type(data).__name__}")
-        keys = {cls._KEYS.get(field_.name, field_.name) for field_ in fields(cls)}
+        keys = {
+            cls._KEYS.get(field_.name, field_.name)
+            for field_ in fields(cls)
+            if field_.name not in cls._TRANSIENT
+        }
         unknown = sorted(set(data) - keys)
         if unknown:
             raise ValueError(f"unknown properties for {cls.__name__}: {', '.join(unknown)}")
         required = sorted(
             cls._KEYS.get(field_.name, field_.name)
             for field_ in fields(cls)
-            if field_.default is MISSING and field_.default_factory is MISSING
+            if field_.default is MISSING
+            and field_.default_factory is MISSING
+            and field_.name not in cls._TRANSIENT
         )
         missing = sorted(name for name in required if name not in data)
         if missing:
@@ -195,6 +208,8 @@ class _RecordObject:
         kwargs: Dict[str, Any] = {}
         hints = get_type_hints(cls)
         for field_ in fields(cls):
+            if field_.name in cls._TRANSIENT:
+                continue
             json_key = cls._KEYS.get(field_.name, field_.name)
             if json_key in data:
                 kwargs[field_.name] = _decode(
@@ -278,8 +293,23 @@ class Evidence(_RecordObject):
     path: Optional[List[EvidencePathNode]] = None
     confidence: Optional[str] = None
     attributes: Optional[Dict[str, Any]] = None
+    #: The discriminator the id was hashed from, and the place of the record
+    #: inside its artifact, as the store's columns carry them. Neither is a
+    #: property of the record's JSON.
+    discriminator: Optional[str] = None
+    place: Optional[str] = None
 
     _KEYS: ClassVar[Dict[str, str]] = {"schema_version": "schemaVersion"}
+    _TRANSIENT: ClassVar[frozenset] = frozenset({"discriminator", "place"})
+
+    def __eq__(self, other: Any) -> bool:
+        # Equality is the record's JSON contract, not the dataclass's
+        # fields: the store's transient columns (the discriminator, the
+        # place) never make two records of the same JSON different.
+        return isinstance(other, Evidence) and self.to_dict() == other.to_dict()
+
+    def __ne__(self, other: Any) -> bool:
+        return not self.__eq__(other)
 
 
 def record_id(

@@ -27,7 +27,7 @@ from analysis_lib.endpoints import (
 )
 from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceProducer
 from analysis_lib.evidence.adapters import SourcePaths, build_record
-from analysis_lib.evidence.store import stream as stream_evidence
+from analysis_lib.evidence.store import iter_records as stream_evidence
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
 from typing import Any, Callable, Dict, Iterable, Optional, Set, Tuple

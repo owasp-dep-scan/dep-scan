@@ -38,7 +38,7 @@ from analysis_lib import ReachabilityAnalysisKV
 from analysis_lib.evidence import EvidenceLocation, EvidencePathNode, EvidenceProducer
 from analysis_lib.evidence.adapters import build_record
 from analysis_lib.evidence.adapters.atom import extract as atom_extract
-from analysis_lib.evidence.store import merge, read as read_store, write as write_store
+from analysis_lib.evidence.store import merge, build as build_store, read as read_store
 from analysis_lib.reachability import (
     FrameworkReachability,
     SemanticReachability,
@@ -95,8 +95,8 @@ def _record(
 def _fill_store(bom_dir, records):
     """Write the records to the evidence store of ``bom_dir`` and return the
     store path."""
-    store = Path(bom_dir) / "evidence.jsonl"
-    write_store(str(store), records)
+    store = Path(bom_dir) / "evidence.db"
+    build_store(str(store), records)
     return str(store)
 
 
@@ -124,11 +124,11 @@ def test_the_kv_resolves_the_evidence_file_from_bom_dir(tmp_path):
     kv = ReachabilityAnalysisKV(
         project_types=["java"], src_dir=str(tmp_path), bom_dir=str(tmp_path)
     )
-    assert kv.evidence_file == str((tmp_path / "evidence.jsonl").resolve())
+    assert kv.evidence_file == str((tmp_path / "evidence.db").resolve())
 
 
 def test_the_kv_keeps_an_explicit_evidence_file(tmp_path):
-    other = tmp_path / "elsewhere" / "evidence.jsonl"
+    other = tmp_path / "elsewhere" / "evidence.db"
     kv = ReachabilityAnalysisKV(
         project_types=["java"],
         src_dir=str(tmp_path),
@@ -441,7 +441,7 @@ def test_direct_purls_count_top_level_components_and_every_entry(tmp_path, analy
     records = _cdxgen_records(bom, tmp_path)
     res = analyzer(_options(tmp_path, records, bom_files=[bom])).process()
     assert dict(res.direct_purls or {}) == {"pkg:pypi/top@1.0": 2}
-    stored = {r.subject.purls[0] for r in read_store(str(tmp_path / "evidence.jsonl"))}
+    stored = {r.subject.purls[0] for r in read_store(str(tmp_path / "evidence.db"))}
     assert {"pkg:pypi/mc@1.0", "pkg:pypi/child@1.0"} <= stored
 
 
@@ -759,7 +759,7 @@ def test_a_scan_without_a_store_and_without_a_bom_is_not_a_clean_result(tmp_path
         bom_files=[],
         slices_files=[],
         openapi_spec_files=[],
-        evidence_file=str((tmp_path / "evidence.jsonl").resolve()),
+        evidence_file=str((tmp_path / "evidence.db").resolve()),
     )
     res = SemanticReachability(kv).process()
     assert res.success is False
@@ -970,7 +970,7 @@ def test_pinned_java_sec_code_keeps_the_slices_reached_sets(tmp_path):
     # duplicates among the usages entries collapsed.
     from analysis_lib.evidence.store import canonical_record
 
-    assert len(read_store(str(Path(tmp_path) / "evidence.jsonl"))) == len(
+    assert len(read_store(str(Path(tmp_path) / "evidence.db"))) == len(
         {canonical_record(record) for record in records}
     )
 

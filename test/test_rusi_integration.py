@@ -140,9 +140,9 @@ def _reached_purls(bom_dir: Path) -> set:
 def _merge_records(bom_dir: Path, adapter_result):
     """Merge one adapter result's records into the store, as the enrichment
     stage merges every result of a project type."""
-    path = str(Path(bom_dir) / evidence_store.EVIDENCE_FILE)
+    path = str(Path(bom_dir) / evidence_store.EVIDENCE_DB_FILE)
     base = evidence_store.read(path) if os.path.isfile(path) else []
-    evidence_store.write(path, evidence_store.merge(base, adapter_result.records))
+    evidence_store.build(path, evidence_store.merge(base, adapter_result.records))
 
 
 # ---------------------------------------------------------------------------
@@ -285,9 +285,11 @@ def test_rusi_records_are_deterministic(tmp_path, rusi_env):
             },
         )
         assert result is not None and result.status == STATUS_COMPLETED
-        store_path = str(work_dir / evidence_store.EVIDENCE_FILE)
-        evidence_store.write(store_path, result.records)
-        return Path(store_path).read_bytes()
+        store_path = str(work_dir / evidence_store.EVIDENCE_DB_FILE)
+        evidence_store.build(store_path, result.records)
+        from analysis_lib.evidence import store as evidence_store_mod
+
+        return evidence_store_mod.dump(store_path).encode("utf-8")
 
     d1 = tmp_path / "d1"
     d2 = tmp_path / "d2"

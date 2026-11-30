@@ -335,7 +335,7 @@ def run_reachability(data_dir, analyzer, atom_version=None):
             project_types=["bom"],
             src_dir=str(data_dir),
             bom_dir=str(data_dir),
-            evidence_file=os.path.join(scratch, evidence_store.EVIDENCE_FILE),
+            evidence_file=os.path.join(scratch, evidence_store.EVIDENCE_DB_FILE),
         )
         results = bom_mod.discover_reachability_reports(
             str(data_dir),
@@ -391,7 +391,7 @@ def run_reachability(data_dir, analyzer, atom_version=None):
             if result.status == "completed"
             for record in result.records
         ]
-        evidence_store.write(options.evidence_file, records)
+        evidence_store.build(options.evidence_file, records)
         result = get_reachability_impl(analyzer, options).process()
     if not result or not result.success:
         raise ValidationFailure(f"{analyzer} reported failure over {data_dir}")

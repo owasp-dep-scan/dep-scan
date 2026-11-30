@@ -32,7 +32,7 @@ depscan scan "$SRC" -t go --bom-profile research --vdb-flavor app-only \
 
 ### What the scan proved
 python3 - "$SCANS/reports" <<'PY'
-import json, sys
+import json, sqlite3, sys
 d = sys.argv[1]
 m = json.load(open(f"{d}/depscan.manifest.json"))
 golem = [a for s in m["stages"] for a in s.get("analyzers", []) if a["name"] == "golem"][0]
@@ -48,8 +48,11 @@ print(f"reached finding: {x['rule']} on {x['components'][0]}")
 print(f"grade: {x['exploitability']['grade']} (rule {x['exploitability']['rule']})")
 print(f"presence: {x['exploitability']['axes']['presence']}, reach: {x['exploitability']['axes']['reach']}")
 witness = x["exploitability"]["witness"]
-for line in open(f"{d}/evidence.jsonl"):
-    r = json.loads(line)
+cur = sqlite3.connect(f"file:{d}/evidence.db?mode=ro", uri=True).execute(
+    "SELECT document FROM evidence ORDER BY id"
+)
+for (document,) in cur:
+    r = json.loads(document)
     if r["id"] == witness:
         hop = r["path"][0]
         print(f"witness kind: {r['kind']} from {r['producer']['name']} {r['producer']['version']}")

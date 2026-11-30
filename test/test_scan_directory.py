@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from depscan import api
 from depscan.lib import cdx_audit, doctor as doctor_mod
 from depscan.lib import pipeline, scan_directory, vdb_setup
 from depscan.lib import report as report_lib
+from analysis_lib.evidence import store as store_module
 from depscan.lib.scan_directory import (
     REDACTED,
     atomic_write_json,
@@ -438,7 +440,9 @@ def test_fixture_is_a_valid_scan_directory():
     """
     manifest = _manifest_of(FIXTURE_DIR)
     validate("depscan-manifest", manifest)
-    assert manifest["layoutVersion"] == scan_directory.LAYOUT_VERSION
+    # The fixture was recorded by the layout this manifest names; the
+    # current reader reads it by what it contains, never by the version.
+    assert manifest["layoutVersion"] == "2.0"
     assert manifest["depscanVersion"] == "7.0.0a1"
     assert manifest["startUtc"].endswith("Z") and "T" in manifest["startUtc"]
     assert manifest["endUtc"].endswith("Z") and "T" in manifest["endUtc"]
@@ -597,23 +601,39 @@ def test_fixture_is_a_valid_scan_directory():
     assert len(findings["findings"]) == 1
     finding = findings["findings"][0]
     validate("finding", finding)
-    # The store holds atom's record of the flow to requests, the index joins
-    # the finding to it, and the finding names it as the witness of its reach.
-    records = [
-        json.loads(line)
-        for line in (FIXTURE_DIR / "evidence.jsonl").read_text(encoding="utf-8").splitlines()
-    ]
-    assert len(records) == 1
-    (record,) = records
-    validate("evidence", record)
-    assert record["producer"]["name"] == "atom"
-    assert record["kind"] == "reached-flow"
-    assert record["subject"]["purls"] == ["pkg:pypi/requests@2.32.1"]
-    assert record["source"] == "python-reachables.slices.json"
-    assert len(record["path"]) == 5
-    index = json.loads((FIXTURE_DIR / "evidence.index.json").read_text())
-    assert index["byComponent"] == {"pkg:pypi/requests@2.32.1": [record["id"]]}
-    assert index["byFinding"] == {f"{finding['id']} {finding['components'][0]}": [record["id"]]}
+    # The fixture predates the SQLite store: a rebuild of the manifest's
+    # files gives the directory one, with the same record the scan wrote,
+    # and the finding joins it as the witness of its reach.
+    from analysis_lib.evidence import query
+    from depscan.lib.store_rebuild import rebuild_store
+
+    with tempfile.TemporaryDirectory() as scratch:
+        rebuilt = Path(scratch) / "fixture"
+        shutil.copytree(FIXTURE_DIR, rebuilt)
+        (rebuilt / "evidence.db").unlink(missing_ok=True)
+        rebuild_store(str(rebuilt))
+        db_path = str(rebuilt / "evidence.db")
+        conn = store_module.open_ro(db_path)
+        try:
+            records = [
+                json.loads(row["document"])
+                for row in conn.execute("SELECT document FROM evidence ORDER BY id")
+            ]
+        finally:
+            conn.close()
+        assert len(records) == 1
+        (record,) = records
+        validate("evidence", record)
+        assert record["producer"]["name"] == "atom"
+        assert record["kind"] == "reached-flow"
+        assert record["subject"]["purls"] == ["pkg:pypi/requests@2.32.1"]
+        assert record["source"] == "python-reachables.slices.json"
+        assert len(record["path"]) == 5
+        assert query.records_for_purl(db_path, "pkg:pypi/requests@2.32.1"), (
+            "the subject rows answer the purl lookup the index served"
+        )
+        joined = query.records_for_finding(db_path, finding["id"], finding["components"][0])
+        assert [r.id for r in joined] == [record["id"]]
     assert finding["exploitability"]["axes"]["reach"] == "likely"
     assert finding["exploitability"]["sources"]["reach"] == ["atom"]
     assert finding["exploitability"]["witness"] == record["id"]
@@ -655,32 +675,12 @@ def test_load_accepts_a_higher_minor_layout_version(tmp_path):
     assert loaded.vulnerabilities[0]["id"] == "CVE-2024-1111"
 
 
-def test_load_refuses_a_different_major_layout_version(tmp_path):
+def test_load_accepts_a_manifest_of_another_layout_major(tmp_path):
+    """No layout version gate: a manifest of any version is read by what it
+    contains."""
     variant = _copy_variant(tmp_path, "1.0")
-    with pytest.raises(api.ScanError) as excinfo:
-        api.load_scan(str(variant))
-    message = str(excinfo.value)
-    assert "1.0" in message and "2.0" in message, "the error names both versions"
-
-
-@pytest.mark.parametrize("old", ["1.0", "1.9"])
-def test_check_layout_version_refuses_layout_one_and_names_both_versions(old):
-    with pytest.raises(ValueError) as excinfo:
-        scan_directory.check_layout_version({"layoutVersion": old})
-    message = str(excinfo.value)
-    assert old in message
-    assert scan_directory.LAYOUT_VERSION in message
-
-
-@pytest.mark.parametrize("version", ["2.0", "2.7"])
-def test_check_layout_version_accepts_layout_two_minors(version):
-    scan_directory.check_layout_version({"layoutVersion": version})
-
-
-def test_check_layout_version_refuses_an_unreadable_version():
-    with pytest.raises(ValueError) as excinfo:
-        scan_directory.check_layout_version({"layoutVersion": "not-a-version"})
-    assert "not-a-version" in str(excinfo.value)
+    loaded = api.load_scan(str(variant))
+    assert loaded.vulnerabilities[0]["id"] == "CVE-2024-1111"
 
 
 # ---------------------------------------------------------------------------
@@ -954,7 +954,7 @@ def test_a_requested_risk_audit_records_what_it_could_audit(
     assert risk["status"] == "completed"
     assert calls["risk"], "the audit stub ran"
     outputs = [entry["file"] for entry in risk.get("outputs", [])]
-    assert outputs == ["cdx-audit-bom.json"]
+    assert outputs == ["analysis/cdx-audit/bom/root/cdx-audit-bom.json"]
 
     reports_missing = tmp_path / "reports-missing"
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: None)
@@ -1465,7 +1465,7 @@ def test_a_license_scan_counts_the_packages_without_license_data(
     assert licenses["notAssessed"] == [
         "1 of 1 packages carry no license data at all; their licenses were not assessed"
     ]
-    assert (reports / "license-bom.json").is_file()
+    assert (reports / "analysis" / "license" / "bom" / "root" / "license-bom.json").is_file()
 
 
 def test_a_scan_that_assessed_and_found_nothing_writes_the_empty_findings_file(
@@ -1585,15 +1585,49 @@ def test_classify_file_roles():
     entries = {
         "depscan.manifest.json": None,  # never classified; callers leave it out
         "depscan.findings.json": {"role": "findings", "producer": "dep-scan"},
+        "evidence.db": {"role": "evidence", "producer": "dep-scan"},
         "evidence.jsonl": {"role": "evidence", "producer": "dep-scan"},
-        "evidence.index.json": {"role": "evidence", "producer": "dep-scan"},
+        # The earlier layout's shallower analysis tree classifies the same way.
         "analysis/rusi/rusi.json": {"role": "raw-report", "producer": "rusi"},
         "analysis/dosai/dotnet-methods.json": {"role": "raw-report", "producer": "dosai"},
+        # The current layout names the project on the path.
+        "analysis/dosai/dotnet/web/dotnet-methods.json": {
+            "role": "raw-report",
+            "producer": "dosai",
+            "projectType": "dotnet",
+            "projectToken": "web",
+        },
+        "boms/js/web/sbom-js-web.cdx.json": {
+            "role": "bom",
+            "producer": "cdxgen",
+            "projectType": "js",
+            "projectToken": "web",
+        },
+        "boms/python/root/sbom-python.cdx.json.introspection.json": {
+            "role": "introspection",
+            "producer": "cdxgen",
+            "projectType": "python",
+            "projectToken": "root",
+        },
+        "slices/python/root/usages.slices.json": {
+            "role": "slices",
+            "producer": "cdxgen",
+            "projectType": "python",
+            "projectToken": "root",
+            "sliceKind": "usages",
+        },
+        "slices/python/root/openapi.json": {
+            "role": "openapi",
+            "producer": "cdxgen",
+            "projectType": "python",
+            "projectToken": "root",
+        },
         "depscan-universal.vdr.json": {"role": "vdr", "producer": "dep-scan"},
         "sbom-python.vdr.json": {"role": "vdr", "projectType": "python"},
         "sbom-python.cdx.json": {"role": "bom", "producer": "cdxgen", "projectType": "python"},
         "sbom-postbuild-python.cdx.json": {"role": "bom", "producer": "blint"},
         "bom.json": {"role": "bom", "producer": "user"},
+        # The top-level names of the earlier layouts keep their answers.
         "python-reachables.slices.json": {"role": "slices", "producer": "cdxgen"},
         "go-reachables.slices.json": {"role": "slices", "producer": "dep-scan"},
         "dotnet-reachables.slices_1.json": {"role": "slices", "producer": "dep-scan"},
@@ -1673,10 +1707,13 @@ def test_a_boms_producer_is_the_tool_its_metadata_names(tmp_path):
 
 def test_walk_files_hashes_the_scan_files_but_not_the_manifest(tmp_path):
     (tmp_path / "depscan.findings.json").write_text("{}")
-    (tmp_path / "evidence.jsonl").write_text("")
-    (tmp_path / "evidence.index.json").write_text("{}")
-    (tmp_path / "analysis" / "rusi").mkdir(parents=True)
-    (tmp_path / "analysis" / "rusi" / "rusi.json").write_text("{}")
+    (tmp_path / "evidence.db").write_text("")
+    (tmp_path / "slices" / "python" / "root").mkdir(parents=True)
+    (tmp_path / "slices" / "python" / "root" / "usages.slices.json").write_text("{}")
+    (tmp_path / "boms" / "python" / "root").mkdir(parents=True)
+    (tmp_path / "boms" / "python" / "root" / "sbom-python.cdx.json").write_text("{}")
+    (tmp_path / "analysis" / "rusi" / "python" / "root").mkdir(parents=True)
+    (tmp_path / "analysis" / "rusi" / "python" / "root" / "rusi.json").write_text("{}")
     (tmp_path / "depscan.manifest.json").write_text("{}")
     # A reports directory inside the scanned project, or a user's BOM
     # directory, can hold trees no scan wrote; they are not walked.
@@ -1686,17 +1723,21 @@ def test_walk_files_hashes_the_scan_files_but_not_the_manifest(tmp_path):
     (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     entries = scan_directory.walk_files(str(tmp_path))
     assert [entry["path"] for entry in entries] == [
-        "analysis/rusi/rusi.json",
+        "analysis/rusi/python/root/rusi.json",
+        "boms/python/root/sbom-python.cdx.json",
         "depscan.findings.json",
-        "evidence.index.json",
-        "evidence.jsonl",
+        "evidence.db",
+        "slices/python/root/usages.slices.json",
     ]
     for entry in entries:
         expected = hashlib.sha256((tmp_path / entry["path"]).read_bytes()).hexdigest()
         assert entry["sha256"] == expected
+        assert entry["size"] == (tmp_path / entry["path"]).stat().st_size
     assert entries[0]["role"] == "raw-report" and entries[0]["producer"] == "rusi"
-    for entry in entries[2:]:
-        assert entry["role"] == "evidence" and entry["producer"] == "dep-scan"
+    assert entries[0]["projectType"] == "python" and entries[0]["projectToken"] == "root"
+    assert entries[1]["role"] == "bom" and entries[1]["projectToken"] == "root"
+    assert entries[4]["role"] == "slices" and entries[4]["sliceKind"] == "usages"
+    assert entries[3]["role"] == "evidence" and entries[3]["producer"] == "dep-scan"
 
 
 def test_analyzer_entries_follow_the_adapter_results_and_the_doctor(fake_tools, tmp_path):
@@ -1903,13 +1944,14 @@ def test_a_tool_run_without_a_report_removes_split_slices(fake_tools, tmp_path):
 def test_a_source_scan_clears_tool_outputs_an_earlier_run_left(tmp_path):
     """A universal rerun into the same reports directory never runs dosai,
     so the earlier .NET run's slices, and the store an earlier scan wrote,
-    must not survive into it."""
+    must not survive into it. The layout directories are removed whole; the
+    legacy names of the earlier versions go file by file."""
     from depscan.lib.bom import clear_tool_outputs
-    from depscan.lib.scan_directory import EVIDENCE_FILE, EVIDENCE_INDEX_FILE
+    from depscan.lib.scan_directory import EVIDENCE_DB_FILE, EVIDENCE_FILE
 
     for name in (
+        EVIDENCE_DB_FILE,
         EVIDENCE_FILE,
-        EVIDENCE_INDEX_FILE,
         "dotnet-reachables.slices.json",
         "dotnet-reachables.slices-3.json",
         "go-reachables.slices.json",
@@ -1917,11 +1959,20 @@ def test_a_source_scan_clears_tool_outputs_an_earlier_run_left(tmp_path):
         "java-reachables.slices.json",
     ):
         (tmp_path / name).write_text("[]")
+    (tmp_path / "slices" / "dotnet" / "web").mkdir(parents=True)
+    (tmp_path / "slices" / "dotnet" / "web" / "usages.slices.json").write_text("[]")
+    (tmp_path / "boms" / "dotnet" / "web").mkdir(parents=True)
+    (tmp_path / "boms" / "dotnet" / "web" / "sbom-dotnet-web.cdx.json").write_text("{}")
+    (tmp_path / "analysis" / "dosai" / "dotnet" / "web").mkdir(parents=True)
+    (tmp_path / "analysis" / "dosai" / "dotnet" / "web" / "dotnet-methods.json").write_text("{}")
     clear_tool_outputs(str(tmp_path))
     remaining = sorted(p.name for p in tmp_path.glob("*.json"))
     # atom's slices come from cdxgen, which rewrites them; only the language
     # tools' own outputs and the store are cleared.
     assert remaining == ["java-reachables.slices.json"]
+    assert not (tmp_path / "slices").exists()
+    assert not (tmp_path / "boms").exists()
+    assert not (tmp_path / "analysis").exists()
 
 
 def test_documented_manifest_fields_match_the_schema():
@@ -2056,3 +2107,102 @@ def _blint_review_records():
     )
     assert result.status == "completed", result.reason
     return result.records
+
+
+def test_layout_place_reads_the_project_from_the_scan_directory_down(tmp_path):
+    """The layout names the project in the segments after the scan
+    directory; an absolute path above it that happens to contain a layout
+    name, and the producer segment of ``analysis/``, never read as one."""
+    from depscan.lib.scan_directory import layout_place
+
+    scan = tmp_path / "analysis" / "boms" / "out"
+    assert layout_place("slices/js/app/usages.slices.json") == ("slices", "js", "app")
+    assert layout_place("boms/go/root/sbom-go.cdx.json") == ("boms", "go", "root")
+    assert layout_place("analysis/atom/js/app/js-app.atom") == ("analysis", "js", "app")
+    assert layout_place("analysis/atom/js-app.atom") is None
+    assert layout_place(str(scan / "slices" / "js" / "app" / "usages.slices.json"), str(scan)) == (
+        "slices",
+        "js",
+        "app",
+    )
+    assert layout_place(str(scan / "sbom-js.cdx.json"), str(scan)) is None
+    assert layout_place(str(scan / "slices" / "js" / "app" / "x.json")) is None
+    assert layout_place(str(tmp_path / "elsewhere" / "slices" / "js" / "a" / "x"), str(scan)) is None
+
+
+def test_a_reports_directory_of_the_users_own_keeps_its_folders(tmp_path):
+    """A reports directory that no earlier scan wrote (``-o .`` in a
+    repository with its own ``analysis/``, ``boms/`` or ``slices/`` folder
+    and ``openapi.json``) loses none of them."""
+    from depscan.lib.bom import clear_tool_outputs
+    from xbom_lib.cdxgen import remove_stale_slices
+
+    for name in ("analysis", "boms", "slices"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "notes.md").write_text("mine")
+    (tmp_path / "openapi.json").write_text("{}")
+    (tmp_path / "usages.slices.json").write_text("[]")
+    (tmp_path / "python-usages.slices.json").write_text("[]")
+    clear_tool_outputs(str(tmp_path))
+    remove_stale_slices("python", str(tmp_path), layout=False)
+    for name in ("analysis", "boms", "slices"):
+        assert (tmp_path / name / "notes.md").read_text() == "mine"
+    assert (tmp_path / "openapi.json").exists()
+    assert (tmp_path / "usages.slices.json").exists()
+    # The prefixed name an earlier layout wrote at the top is the scan's own.
+    assert not (tmp_path / "python-usages.slices.json").exists()
+
+
+def test_a_lifecycle_type_reads_only_its_own_documents(scan_stubs, monkeypatch, tmp_path):
+    """Lifecycle mode points the type's BOM directory at the reports
+    directory, which holds every other type's documents too (the per-project
+    BOMs under boms/ included). The type reads only the documents its own
+    generator wrote, so another project's evidence is never read a second
+    time without the project root that spells its paths."""
+    from analysis_lib.evidence import store as evidence_store
+
+    reports = tmp_path / "reports"
+    own = reports / "sbom-prebuild-universal.cdx.json"
+    other = reports / "boms" / "js" / "app" / "sbom-js-app.cdx.json"
+    other.parent.mkdir(parents=True)
+
+    def bom(name):
+        return {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "components": [
+                {
+                    "name": name,
+                    "version": "1.0.0",
+                    "purl": f"pkg:npm/{name}@1.0.0",
+                    "bom-ref": f"pkg:npm/{name}@1.0.0",
+                    "type": "library",
+                    "evidence": {"occurrences": [{"location": "index.js#3"}]},
+                }
+            ],
+        }
+
+    own.write_text(json.dumps(bom("own")))
+    other.write_text(json.dumps(bom("other")))
+    monkeypatch.setattr(
+        pipeline,
+        "_generate_boms",
+        lambda ctx, scan: SimpleNamespace(
+            success=True, bom_files=[str(own)], primary=None, not_assessed=[]
+        ),
+    )
+    src = tmp_path / "app"
+    src.mkdir()
+    api.scan(
+        api.scan_options(
+            src_dir_image=str(src),
+            reports_dir=str(reports),
+            no_banner=True,
+            vuln_analyzer="LifecycleAnalyzer",
+        ),
+        render=False,
+    )
+    records = evidence_store.read(str(reports / evidence_store.EVIDENCE_DB_FILE))
+    purls = {purl for record in records for purl in record.subject.purls}
+    assert "pkg:npm/own@1.0.0" in purls
+    assert "pkg:npm/other@1.0.0" not in purls

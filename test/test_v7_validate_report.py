@@ -346,7 +346,9 @@ def test_a_loaded_scan_directory_prints_its_document_with_a_normalised_scan_dir(
     assert document["scanDir"] == json_path("scan-directory")
     assert os.path.isabs(document["scanDir"])
     assert document["scanDir"] == f"{json_path(os.getcwd())}/scan-directory"
-    assert document["manifest"]["layoutVersion"] == scan_directory.LAYOUT_VERSION
+    # The fixture records the layout the scan that wrote it used; the reader
+    # never gates on the version, so it loads as it is.
+    assert document["manifest"]["layoutVersion"] == "2.0"
     assert len(document["findings"]) == 1
     validate_schema("finding", document["findings"][0])
     assert captured.err == ""

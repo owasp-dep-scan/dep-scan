@@ -839,22 +839,22 @@ def test_a_tool_slice_is_removed_when_the_tool_produces_no_report(tmp_path, monk
 
 
 def test_clear_tool_outputs_removes_the_evidence_files(tmp_path):
-    """The store and its index are this scan's outputs: an earlier run's files
-    in a reused reports directory would be merged into the new store as if
-    this scan had produced those records."""
+    """The store is this scan's output: an earlier run's file in a reused
+    reports directory would be merged into the new store as if this scan
+    had produced those records."""
     from depscan.lib import bom as bom_mod
-    from depscan.lib.scan_directory import EVIDENCE_FILE, EVIDENCE_INDEX_FILE
+    from depscan.lib.scan_directory import EVIDENCE_DB_FILE, EVIDENCE_FILE
 
     for name in (
         EVIDENCE_FILE,
-        EVIDENCE_INDEX_FILE,
+        EVIDENCE_DB_FILE,
         "dotnet-reachables.slices.json",
         "go-reachables.slices.json",
     ):
         (tmp_path / name).write_text("[]")
     bom_mod.clear_tool_outputs(str(tmp_path))
     assert not (tmp_path / EVIDENCE_FILE).exists()
-    assert not (tmp_path / EVIDENCE_INDEX_FILE).exists()
+    assert not (tmp_path / EVIDENCE_DB_FILE).exists()
     assert not (tmp_path / "dotnet-reachables.slices.json").exists()
     assert not (tmp_path / "go-reachables.slices.json").exists()
 
@@ -1118,3 +1118,74 @@ def test_a_missing_language_tool_warns_once(tmp_path, monkeypatch, caplog, docto
         assert warnings[0] == f"rusi reachability was not assessed: {reason}"
     else:
         assert warnings[0].startswith("rusi reachability was not assessed: rusi binary not found")
+
+
+def _write_golem_report(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"tool": {"name": "golem"}, "callGraph": {}}), encoding="utf-8")
+
+
+def test_a_saved_scan_directory_gives_its_layout_reports_back(tmp_path):
+    """A BOM-directory read of a scan directory in the current layout finds
+    the report cdxgen persisted in the project's slices directory and the
+    raw report of a direct run under ``analysis/<tool>/<type>/<token>/``;
+    the earlier top-level names stay readable."""
+    from depscan.lib.bom import GOLEM_TOOL, _find_named_report
+
+    _write_golem_report(tmp_path / "slices" / "go" / "root" / "semantics.slices.json")
+    report, source = _find_named_report(str(tmp_path), GOLEM_TOOL, ["go"], False)
+    assert report is not None and source == "slices/go/root/semantics.slices.json"
+
+    direct = tmp_path / "direct"
+    _write_golem_report(direct / "analysis" / "golem" / "go" / "app" / "golem.json")
+    report, source = _find_named_report(str(direct), GOLEM_TOOL, ["go"], False, token="app")
+    assert source == "analysis/golem/go/app/golem.json"
+    # Without the token the root project's place is looked at, not app's.
+    assert _find_named_report(str(direct), GOLEM_TOOL, ["go"], False)[0] is None
+
+    legacy = tmp_path / "legacy"
+    _write_golem_report(legacy / "go-semantics.slices.json")
+    assert _find_named_report(str(legacy), GOLEM_TOOL, ["go"], False)[1] == (
+        "go-semantics.slices.json"
+    )
+    assert _find_named_report(str(legacy), GOLEM_TOOL, ["go"], False, legacy=False)[0] is None
+
+
+def test_a_project_report_read_creates_nothing_and_never_leaves_the_directory(tmp_path):
+    """Reading a per-project scan directory back creates no directory in it,
+    and a token from depscan-projects.json that names a path is never
+    joined to one."""
+    from depscan.lib.bom import GOLEM_TOOL, ProjectRootResult, _discover_project_reports
+
+    scan_dir = tmp_path / "scan"
+    scan_dir.mkdir()
+    outside = tmp_path / "outside"
+    _write_golem_report(outside / "semantics.slices.json")
+    _write_golem_report(scan_dir / "slices" / "go" / "app" / "semantics.slices.json")
+    projects = [
+        ProjectRootResult(root=str(tmp_path / "src" / "app"), safe_name="app", project_type="go"),
+        ProjectRootResult(root=str(tmp_path / "src" / "lib"), safe_name="lib", project_type="go"),
+        ProjectRootResult(
+            root=str(tmp_path / "src" / "evil"), safe_name="../../../outside", project_type="go"
+        ),
+    ]
+    before = sorted(str(p) for p in scan_dir.rglob("*"))
+    result = _discover_project_reports(
+        str(scan_dir), GOLEM_TOOL, projects, [], {}, False, str(tmp_path / "src")
+    )
+    assert sorted(str(p) for p in scan_dir.rglob("*")) == before
+    sources = {record.source for record in result.records}
+    assert all("outside" not in str(source) for source in sources)
+
+
+def test_a_tool_selected_slices_file_is_known_by_its_absolute_path(tmp_path):
+    """The slices files a scan lists are absolute; the owner type is read
+    from their place below the scan directory, so a dosai or golem report
+    cdxgen wrote at a slices path is never taken for atom's slices."""
+    from depscan.lib.bom import _slices_owner_type
+
+    path = tmp_path / "slices" / "csharp" / "root" / "usages.slices.json"
+    assert _slices_owner_type(str(path), str(tmp_path)) == "csharp"
+    assert _slices_owner_type("slices/go/app/usages.slices.json") == "go"
+    assert _slices_owner_type(str(tmp_path / "js-app-usages.slices.json"), str(tmp_path)) is None
+    assert _slices_owner_type(str(tmp_path / "go-usages.slices.json"), str(tmp_path)) == "go"
