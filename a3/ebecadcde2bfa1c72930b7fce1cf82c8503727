@@ -1,0 +1,27 @@
+documentation/docs/results/scan-directory.mdx
+  s_58de9a7e181d63::t_a7dbffd57aeddf 71-73
+test/test_readonly_scan.py
+  s_58de9a7e181d63::t_a7dbffd57aeddf 146-148,274-276
+depscan/lib/pipeline.py
+  s_58de9a7e181d63::t_52f765de8870ff 1104,1985-1988,1990-2004
+  s_58de9a7e181d63::t_02afcf026a10a0 1811-1817
+  s_58de9a7e181d63::t_93d9777ebdf3ae 1908-1916,1989
+  s_58de9a7e181d63::t_6f08d723e1b063 356-361,829,935-982,1096-1102
+  s_58de9a7e181d63::t_2bf8efc986e32d 1103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3ebecadcde2bfa1c72930b7fce1cf82c8503727",
+  "prompts": {},
+  "sessions": {
+    "s_58de9a7e181d63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_edcce5b5-c04a-4927-816e-781a59dd4c24",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
