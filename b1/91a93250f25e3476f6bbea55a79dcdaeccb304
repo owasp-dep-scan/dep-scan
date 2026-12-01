@@ -1,0 +1,33 @@
+contrib/corpus/labels/workspace-questions.json
+  s_58de9a7e181d63::t_35fb8910568d93 268-269,272,292,304,309,313,335,351-353,356,409-410,418-421,423,468,478
+  s_58de9a7e181d63::t_72088876c3fa19 506-507
+contrib/corpus/workspace_questions.py
+  s_58de9a7e181d63::t_72088876c3fa19 67-80,118,123
+  s_58de9a7e181d63::t_35fb8910568d93 259-282
+contrib/corpus/score.py
+  s_58de9a7e181d63::t_78238f96586943 1227,1260-1261
+  s_58de9a7e181d63::t_1e3c1478bf3508 1259,1262-1263
+contrib/corpus/workspace_accuracy.py
+  s_58de9a7e181d63::t_8d34a54f306cf4 414-415,472-473,479-484
+  s_58de9a7e181d63::t_8bf463d07b2241 110-113,132-140
+  s_58de9a7e181d63::t_60c93f18ebf6fe 419-471,474-478,493-496,498-500,507-509,570-577
+  s_58de9a7e181d63::t_a7a601dda35ae2 30
+  s_58de9a7e181d63::t_7f35f75d0326f1 141,485-492
+  s_58de9a7e181d63::t_247ec2d562a7e7 533-536
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b191a93250f25e3476f6bbea55a79dcdaeccb304",
+  "prompts": {},
+  "sessions": {
+    "s_58de9a7e181d63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_edcce5b5-c04a-4927-816e-781a59dd4c24",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
