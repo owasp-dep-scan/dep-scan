@@ -43,7 +43,7 @@ def test_the_environment_moves_cargo_gradle_and_swift_output_out_of_the_tree(tmp
     kept = build_output_env(
         str(tmp_path),
         env={
-            "CARGO_TARGET_DIR": "/elsewhere/target",
+            "CARGO_TARGET_DIR": str(tmp_path / "elsewhere" / "target"),
             "GRADLE_ARGS": "--offline --project-cache-dir=/x",
             "SWIFT_PACKAGE_ARGS": "--jobs 2",
         },

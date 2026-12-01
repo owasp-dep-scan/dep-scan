@@ -253,12 +253,13 @@ jobs:
           mkdir -p containertests_${{ matrix.os }}
           mkdir -p containertests_ubuntu-latest/microservices
           mkdir -p containertests_ubuntu-latest/nodegoat
-          mv containertests_ubuntu-latest/msd/sbom-go.cdx.json containertests_ubuntu-latest/microservices/sbom-msd-go.cdx.json
+          # The go scan ran per project, so each service has its own BOM under boms/go/<token>/.
+          cp containertests_ubuntu-latest/msd/boms/go/*/sbom-go-*.cdx.json containertests_ubuntu-latest/microservices/
           mv containertests_ubuntu-latest/ng-reports/sbom-js.cdx.json containertests_ubuntu-latest/nodegoat/sbom-js.cdx.json
           cp contrib/csaf.toml containertests_ubuntu-latest/microservices/csaf.toml
           cp contrib/csaf.toml containertests_ubuntu-latest/nodegoat/csaf.toml
           uv run depscan scan --no-banner ${GITHUB_WORKSPACE}/containertests_ubuntu-latest/sbom-docker.cdx.json -o containertests_${{ matrix.os }}/reports --no-vuln-table
-          uv run depscan scan --csaf --no-banner ${GITHUB_WORKSPACE}/containertests_ubuntu-latest/microservices/sbom-msd-go.cdx.json --reports-dir ${GITHUB_WORKSPACE}/containertests_${{ matrix.os }}/reports
+          uv run depscan scan --csaf --no-banner --target-kind bom-dir ${GITHUB_WORKSPACE}/containertests_ubuntu-latest/microservices --reports-dir ${GITHUB_WORKSPACE}/containertests_${{ matrix.os }}/reports
           uv run depscan scan --csaf --no-banner ${GITHUB_WORKSPACE}/containertests_ubuntu-latest/nodegoat/sbom-js.cdx.json --reports-dir ${GITHUB_WORKSPACE}/containertests_${{ matrix.os }}/ng-reports
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
