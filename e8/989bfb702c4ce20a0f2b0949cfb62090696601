@@ -1,0 +1,23 @@
+depscan/lib/resolve.py
+  s_62fcc23089f60d::t_65a3bc809f9a6e 1-727
+test/test_resolve.py
+  s_62fcc23089f60d::t_2385d1796af0d1 1-373
+test/test_workspace_identity.py
+  s_62fcc23089f60d::t_b4e1933b2a9c9f 132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e8989bfb702c4ce20a0f2b0949cfb62090696601",
+  "prompts": {},
+  "sessions": {
+    "s_62fcc23089f60d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22c78f4b-7243-4de1-acba-56cabf23be25",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
