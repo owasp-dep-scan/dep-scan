@@ -207,9 +207,7 @@ def test_per_project_paths_hold_on_posix_and_windows_style_tokens(tmp_path):
     assert os.sep not in token and "/" not in token, token
     slices = slices_output_dir(str(reports), "js", token)
     side = analysis_producer_dir(str(reports), "atom", "js", token)
-    bom_file = Path(
-        reports / "boms" / "js" / token / f"sbom-js-{token}.cdx.json"
-    )
+    bom_file = Path(reports / "boms" / "js" / token / f"sbom-js-{token}.cdx.json")
     for directory in (slices, side, str(bom_file.parent)):
         assert directory.startswith(str(reports) + os.sep), directory
         relative = os.path.relpath(directory, reports)
@@ -357,8 +355,17 @@ def test_a_report_under_its_unit_is_read_as_that_units_project(tmp_path):
     takes the unit from the path, for the group and for the artifact's
     repository; the unit-less path of an earlier scan directory still
     reads, its unit answered by the BOM entries."""
-    from depscan.lib.store_rebuild import _artifact_rows, _group_of, _resolve_unit
+    from depscan.lib import scan_directory
+    from depscan.lib.store_rebuild import _WORKSPACE, _artifact_rows, _group_of, _resolve_unit
 
+    workspace_dir = tmp_path / "workspace-scan"
+    workspace_dir.mkdir()
+    scan_directory.write_workspace(
+        str(workspace_dir), {"repositories": [{"name": "cdxgen"}, {"name": "caxa"}]}
+    )
+    plain_dir = tmp_path / "plain-scan"
+    plain_dir.mkdir()
+    flag = _WORKSPACE.set(True)
     unit_entry = {
         "path": "analysis/rusi/cdxgen/rust/cdxgen_tools/rusi-report.json",
         "role": "raw-report",
@@ -372,7 +379,9 @@ def test_a_report_under_its_unit_is_read_as_that_units_project(tmp_path):
         "role": "raw-report",
         "producer": "cdx-audit",
     }
-    rows = {row["path"]: row for row in _artifact_rows([unit_entry, audit_entry])}
+    rows = {
+        row["path"]: row for row in _artifact_rows([unit_entry, audit_entry], str(workspace_dir))
+    }
     assert rows[unit_entry["path"]]["repository"] == "cdxgen"
     assert rows[audit_entry["path"]]["repository"] == "caxa"
     old_entry = dict(unit_entry, path="analysis/rusi/rust/cdxgen_tools/rusi-report.json")
@@ -383,13 +392,14 @@ def test_a_report_under_its_unit_is_read_as_that_units_project(tmp_path):
         "projectType": "rust",
         "projectToken": "cdxgen_tools",
     }
+    _WORKSPACE.reset(flag)
     assert _group_of(old_entry) == (None, "rust", "cdxgen_tools")
     assert _resolve_unit([bom_entry], _group_of(old_entry)) == (
         "cdxgen",
         "rust",
         "cdxgen_tools",
     )
-    old_rows = _artifact_rows([old_entry])
+    old_rows = _artifact_rows([old_entry], str(plain_dir))
     assert old_rows[0]["repository"] == ""
 
 

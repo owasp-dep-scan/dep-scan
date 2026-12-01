@@ -160,16 +160,16 @@ def test_the_fixture_root_carries_its_repository_and_path(ws):
     assert fixtures[0].root == str(ws / "app" / "test" / "vulnerable-fixture")
 
 
-def test_a_repositories_tracked_files_keep_ignored_and_untracked_trees_out(tmp_path):
+def test_a_repositories_files_keep_ignored_trees_out_and_untracked_projects_in(tmp_path):
     app = _repo(tmp_path / "app", {"package.json": "{}", "src/index.js": "//"})
     (app / "build").mkdir()
     (app / "build" / "package.json").write_text('{"name": "build-output"}')
     (app / ".gitignore").write_text("build/\n")
     _commit(app, "ignore build")
-    (app / "untracked" / "vendor").mkdir(parents=True)
-    (app / "untracked" / "vendor" / "package.json").write_text('{"name": "v"}')
-    found = workspace.discover(str(tmp_path / "nonexistent")) if False else None
-    roots = per_project_roots(str(app), "js", ExclusionSet(), workspace=None)
+    # A project not yet committed and named by no ignore rule is part of
+    # the repository's files, so the scan reads it.
+    (app / "untracked" / "svc").mkdir(parents=True)
+    (app / "untracked" / "svc" / "package.json").write_text('{"name": "v"}')
     repository = workspace.Repository(
         name="app",
         path=str(app),
@@ -178,9 +178,8 @@ def test_a_repositories_tracked_files_keep_ignored_and_untracked_trees_out(tmp_p
     from depscan.lib.projects import _type_roots_of_unit
 
     roots = _type_roots_of_unit(str(app), "js", ExclusionSet(), repository)
-    assert roots == [str(app)]
-    assert not any(str(app / "build") == root for root in roots)
-    assert not any("untracked" in root for root in roots)
+    assert roots == [str(app), str(app / "untracked" / "svc")]
+    assert str(app / "build") not in roots
 
 
 def test_a_repository_whose_tracked_set_is_unknown_walks_as_it_stands(tmp_path):
@@ -261,3 +260,180 @@ def test_windows_separators_never_reach_a_unit_or_record_path(tmp_path):
     )
     assert workspace.is_tracked_file(repository.tracked, "lib/version.js")
     assert workspace.relative_path(str(tmp_path), str(tmp_path / "wt-cdxgen")) == "wt-cdxgen"
+
+
+def test_a_monorepo_subdirectory_is_a_single_repository_scan(tmp_path):
+    """A directory git places inside a work tree is never a workspace, even
+    when it holds a nested repository of its own."""
+    mono = _repo(
+        tmp_path / "mono",
+        {"packages/svc/package.json": "{}", "packages/lib/package.json": "{}"},
+    )
+    _repo(mono / "packages" / "inner", {"package.json": "{}"})
+    assert workspace.discover(str(mono / "packages")) is None
+    assert workspace.work_tree_top(str(mono / "packages")) == os.path.realpath(mono)
+    roots = per_project_roots(str(mono / "packages"), "js", ExclusionSet(), workspace=None)
+    assert {os.path.basename(root.root) for root in roots} >= {"svc", "lib"}
+
+
+def test_submodules_nested_and_unborn_repositories_are_units(tmp_path):
+    ws_root = tmp_path / "ws"
+    ws_root.mkdir()
+    library = _repo(tmp_path / "outside" / "lib-src", {"package.json": '{"name": "lib"}'})
+    app = _repo(ws_root / "app", {"package.json": "{}"})
+    _run(
+        [
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--quiet",
+            str(library),
+            "vendor/lib",
+        ],
+        app,
+    )
+    _commit(app, "submodule")
+    _repo(app / "nested", {"package.json": '{"name": "nested"}'})
+    unborn = ws_root / "fresh"
+    unborn.mkdir()
+    (unborn / "package.json").write_text("{}")
+    _run(["init", "--quiet", "-b", "main"], unborn)
+    found = workspace.discover(str(ws_root))
+    assert found is not None
+    paths = {
+        repository.name: workspace.relative_path(str(ws_root), repository.path)
+        for repository in found.repositories
+    }
+    assert paths == {
+        "app": "app",
+        "app_nested": "app/nested",
+        "app_vendor_lib": "app/vendor/lib",
+        "fresh": "fresh",
+    }
+    app_unit = found.repository_by_name("app")
+    assert set(app_unit.nested) == {"nested", "vendor/lib"}
+    assert not any(name.startswith(("nested/", "vendor/")) for name in app_unit.tracked)
+    assert found.repository_by_name("fresh").commit == ""
+    assert "package.json" in found.repository_by_name("fresh").tracked
+    roots = per_project_roots(str(ws_root), "js", ExclusionSet(), workspace=found)
+    # Each project is found once, by the innermost unit that holds it.
+    assert sorted((root.unit, os.path.relpath(root.root, ws_root)) for root in roots) == [
+        ("app", "app"),
+        ("app_nested", "app/nested"),
+        ("app_vendor_lib", "app/vendor/lib"),
+        ("fresh", "fresh"),
+    ]
+    assert workspace.unit_of(found, str(app / "vendor" / "lib" / "x")).name == "app_vendor_lib"
+
+
+def test_repositories_below_plain_directories_are_found(tmp_path):
+    _repo(tmp_path / "org" / "r1", {"package.json": "{}"})
+    (tmp_path / "org" / "notes").mkdir()
+    (tmp_path / "package.json").write_text("{}")
+    (tmp_path / "node_modules" / "x").mkdir(parents=True)
+    found = workspace.discover(str(tmp_path))
+    assert found is not None
+    assert [repository.name for repository in found.repositories] == ["org_r1"]
+    excluded = {entry["path"]: entry["reason"] for entry in found.excluded}
+    assert "not a git repository" in excluded["org/notes"]
+    assert "outside every git repository" in excluded["package.json"]
+    assert "dependency directory" in excluded["node_modules"]
+
+
+def test_exclude_patterns_stay_anchored_at_the_scan_root(tmp_path):
+    _repo(
+        tmp_path / "a",
+        {"package.json": "{}", "contest/package.json": "{}", "keep/package.json": "{}"},
+    )
+    found = workspace.discover(str(tmp_path))
+    exclusions = ExclusionSet.from_patterns(["a/contest/**"])
+    roots = per_project_roots(str(tmp_path), "js", exclusions, workspace=found)
+    assert sorted(os.path.relpath(root.root, tmp_path) for root in roots) == ["a", "a/keep"]
+    whole = per_project_roots(
+        str(tmp_path), "js", ExclusionSet.from_patterns(["a"]), workspace=found
+    )
+    assert whole == []
+    assert exclusions.rebased("a") == ["contest/**"]
+
+
+@pytest.mark.parametrize(
+    "files, expected",
+    [
+        ({"pytest.ini": "[pytest]\ntestpaths = itests\n    more\n"}, ["itests", "more"]),
+        # pytest.ini wins even with no [pytest] section.
+        ({"pytest.ini": "", "tox.ini": "[pytest]\ntestpaths = t\n"}, []),
+        (
+            {
+                "pyproject.toml": '[tool.pytest.ini_options]\ntestpaths = ["a", "b"]\n',
+                "tox.ini": "[pytest]\ntestpaths = t\n",
+            },
+            ["a", "b"],
+        ),
+        # A pyproject.toml without the table does not answer.
+        (
+            {"pyproject.toml": "[project]\nname = 'x'\n", "tox.ini": "[pytest]\ntestpaths = t\n"},
+            ["t"],
+        ),
+        ({"setup.cfg": "[tool:pytest]\ntestpaths =\n  it\n  more\n"}, ["it", "more"]),
+        ({"setup.cfg": "[metadata]\nname = x\n"}, []),
+    ],
+)
+def test_pytest_testpaths_follow_pytests_own_order(tmp_path, files, expected):
+    for name, content in files.items():
+        (tmp_path / name).write_text(content)
+    assert workspace.pytest_test_paths(str(tmp_path)) == expected
+
+
+def test_a_testpaths_entry_holding_a_project_is_not_a_fixture_tree(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\ntestpaths = [".", "src", "tests", "it*"]\n'
+    )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "package.json").write_text("{}")
+    assert workspace.fixture_test_paths(str(tmp_path)) == ("tests", "it*")
+    assert workspace.is_fixture_path(str(tmp_path), "itests/x", ("it*",))
+    assert not workspace.is_fixture_path(str(tmp_path), "src/x", ("tests",))
+
+
+def test_a_single_repository_scan_marks_its_fixtures(tmp_path):
+    app = _repo(
+        tmp_path / "app",
+        {"package.json": "{}", "test/fixture/package.json": "{}", "lib/package.json": "{}"},
+    )
+    roots = per_project_roots(str(app), "js", ExclusionSet(), workspace=None)
+    fixtures = [os.path.relpath(root.root, app) for root in roots if root.fixture]
+    assert fixtures == ["test/fixture"]
+    assert all(root.unit is None for root in roots)
+
+
+def test_a_dirty_checkout_at_the_same_commit_is_no_duplicate(ws):
+    (ws / "app-same" / "package.json").write_text('{"name": "changed"}')
+    found = workspace.discover(str(ws))
+    assert found is not None
+    assert "app-same" in [repository.name for repository in found.repositories]
+    assert found.duplicates == []
+
+
+def test_unit_names_keep_only_safe_characters(tmp_path):
+    odd = tmp_path / "we ird:name"
+    name = workspace.safe_unit_name("we ird:name", str(odd))
+    assert name.startswith("we_ird_name-")
+    assert all(ch.isalnum() or ch in "._-" for ch in name)
+    assert workspace.safe_unit_name("org/r1", str(tmp_path / "org" / "r1")) == "org_r1"
+    taken = {"org_r1"}
+    assert workspace.safe_unit_name("org_r1", str(tmp_path / "org_r1"), taken).startswith(
+        "org_r1-"
+    )
+
+
+def test_a_junction_is_not_walked(tmp_path, monkeypatch):
+    _repo(tmp_path / "app", {"package.json": "{}"})
+    (tmp_path / "linked").mkdir()
+    real = tmp_path / "linked"
+    monkeypatch.setattr(
+        os.path, "isjunction", lambda path: os.path.abspath(path) == str(real), raising=False
+    )
+    found = workspace.discover(str(tmp_path))
+    excluded = {entry["path"]: entry["reason"] for entry in found.excluded}
+    assert "symbolic link" in excluded["linked"]

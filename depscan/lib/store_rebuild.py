@@ -11,6 +11,7 @@ dump as the scan wrote.
 """
 
 import os
+from contextvars import ContextVar
 from typing import Any, Dict, List, Optional, Tuple
 
 from custom_json_diff.lib.utils import json_load
@@ -100,20 +101,12 @@ def _project_rows(scan_dir: str) -> List[Dict[str, Any]]:
     return _project_rows(scan_dir)
 
 
-def _artifact_rows(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The ``artifact`` rows of the manifest's files, the repository of a
-    file whose entry names none taken from the unit its place in the layout
-    names (a report under ``analysis/<producer>/<unit>/<type>/<token>/``)."""
+def _artifact_rows(files: List[Dict[str, Any]], scan_dir: str) -> List[Dict[str, Any]]:
+    """The ``artifact`` rows of the manifest's files, built the way the scan
+    builds them, so a scan and its rebuild agree on every file's repository."""
     from depscan.lib.pipeline import _artifact_rows
 
-    rows = _artifact_rows(files)
-    for row in rows:
-        if row.get("repository"):
-            continue
-        unit = _token_of(str(row.get("path") or ""))[0]
-        if unit:
-            row["repository"] = unit
-    return rows
+    return _artifact_rows(files, scan_dir)
 
 
 def _component_rows(scan_dir: str, files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -122,11 +115,17 @@ def _component_rows(scan_dir: str, files: List[Dict[str, Any]]) -> List[Dict[str
     return _component_rows(scan_dir, files)
 
 
+#: Whether the scan directory being rebuilt is a workspace scan, set once
+#: per rebuild from the directory's own records, so every layout reading
+#: below decides the unit level from the scan, not from a path's depth.
+_WORKSPACE: ContextVar[Optional[bool]] = ContextVar("depscan_rebuild_workspace", default=None)
+
+
 def _token_of(path: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """The ``(unit, type, token)`` a file's place in the layout names, for
     grouping the files of one project together. The unit is None for the
     layout without a unit level."""
-    place = scan_directory.layout_place(str(path))
+    place = scan_directory.layout_place(str(path), workspace=_WORKSPACE.get())
     if place is None:
         return None, None, None
     return place[1], place[2], place[3]
@@ -491,6 +490,29 @@ def rebuild_store(
     away from its tree); without it such a rebuild raises
     :class:`StoreError`.
     """
+
+    scan_dir = str(scan_dir)
+    if not os.path.isdir(scan_dir):
+        raise StoreError(f"'{scan_dir}' is not a directory.")
+    manifest = scan_directory.read_manifest(scan_dir)
+    if manifest is None:
+        raise StoreError(
+            f"'{scan_dir}' carries no manifest ({scan_directory.MANIFEST_FILE}); "
+            "a rebuild reads the files the manifest lists, so it needs one."
+        )
+    token = _WORKSPACE.set(scan_directory.is_workspace_scan(scan_dir))
+    try:
+        return _rebuild_from_manifest(scan_dir, manifest, export_to, source_root)
+    finally:
+        _WORKSPACE.reset(token)
+
+
+def _rebuild_from_manifest(
+    scan_dir: str,
+    manifest: Dict[str, Any],
+    export_to: Optional[str],
+    source_root: Optional[str],
+):
     from analysis_lib.evidence import store as evidence_store
     from analysis_lib.evidence.adapters import atom as atom_adapter
     from analysis_lib.evidence.adapters import blint as blint_adapter
@@ -503,15 +525,6 @@ def rebuild_store(
         version_aliases,
     )
 
-    scan_dir = str(scan_dir)
-    if not os.path.isdir(scan_dir):
-        raise StoreError(f"'{scan_dir}' is not a directory.")
-    manifest = scan_directory.read_manifest(scan_dir)
-    if manifest is None:
-        raise StoreError(
-            f"'{scan_dir}' carries no manifest ({scan_directory.MANIFEST_FILE}); "
-            "a rebuild reads the files the manifest lists, so it needs one."
-        )
     files = manifest.get("files")
     if not isinstance(files, list):
         files = scan_directory.walk_files(scan_dir)
@@ -769,7 +782,7 @@ def rebuild_store(
     db_path = os.path.join(scan_dir, scan_directory.EVIDENCE_DB_FILE)
     findings_document = scan_directory.read_findings(scan_dir) or {}
     findings = findings_document.get("findings") or []
-    artifacts = _artifact_rows(files)
+    artifacts = _artifact_rows(files, scan_dir)
     scan_row = {
         "depscan_version": manifest.get("depscanVersion"),
         "layout_version": manifest.get("layoutVersion"),

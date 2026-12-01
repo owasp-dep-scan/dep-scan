@@ -79,6 +79,7 @@ from depscan.lib import decisions as decisions_mod
 from depscan.lib import scan_directory, vdb_setup
 from depscan.lib.bom import (
     ScanFailureError,
+    absent_build_state_dirs,
     annotate_vdr,
     blint_reviews_requested,
     clear_tool_outputs,
@@ -199,6 +200,9 @@ class TypeScan:
     #: scan's binary-review stage; empty when the review ran or none was
     #: requested.
     review_not_assessed: List[str] = field(default_factory=list)
+    #: The build-state directories the type's single run from the scan root
+    #: could create there and that did not exist when it started.
+    build_state_candidates: List[str] = field(default_factory=list)
     # Why BOM generation failed for this type; the scan goes on to the next.
     inventory_error: Optional[str] = None
     bom_files: List[str] = field(default_factory=list)
@@ -258,6 +262,9 @@ class TypeScan:
     #: projects file with the fixture scope, never run, unless the scan
     #: asked for fixtures, which moves them to ``project_roots``.
     fixture_roots: List[Any] = field(default_factory=list)
+    #: The cdxgen ``--exclude`` patterns the type's single run from the scan
+    #: root passes, so the fixture projects stay out of its walk.
+    cdxgen_excludes: List[str] = field(default_factory=list)
     #: One outcome per project root of a per-project run, in scan order, as
     #: the BOM step reported them. Empty when the type did not run per
     #: project.
@@ -352,13 +359,21 @@ class ScanContext:
     #: there. atom offers a cache directory option, but no environment
     #: variable of cdxgen's reaches it, so the cache of every run lands in
     #: the scanned tree and the scan removes it again.
-    chen_dirs_before: Set[str] = field(default_factory=set)
-    #: The build-state directories (cargo ``target``, gradle ``.gradle``,
-    #: SwiftPM ``.build``, dotnet ``obj`` and the rest of
-    #: BUILD_STATE_DIR_NAMES) that existed under the scanned tree before the
-    #: scan ran, so the finisher removes exactly the ones this run's tools
-    #: created and never a directory that was already there.
-    build_state_dirs_before: Set[str] = field(default_factory=set)
+    chen_dirs_before: Optional[Set[str]] = None
+    #: The directory the build tools' output goes to instead of the scanned
+    #: tree (cargo's target directory, gradle's project cache, SwiftPM's
+    #: scratch path), and the environment values the scan replaced to send
+    #: it there, restored when the scan finishes.
+    build_output_dir: Optional[str] = None
+    build_output_saved_env: Dict[str, Optional[str]] = field(default_factory=dict)
+    #: The build-state directories a scanned project root did not hold when
+    #: its cdxgen run started (gradle ``build``, SwiftPM ``.swiftpm``,
+    #: dotnet ``obj`` and ``bin``, the ones no environment value moves out
+    #: of the tree). The finisher removes those that exist when it runs,
+    #: within the limits :func:`_removable_build_state` sets.
+    build_state_candidates: List[str] = field(default_factory=list)
+    #: Whether :func:`restore_scanned_tree` already ran for this scan.
+    tree_restored: bool = False
     #: atom's adapter results, one per group of atom output files read
     #: together, keyed by the group's sorted resolved paths. A file is read
     #: once per scan, by the first project type whose enrichment finds it,
@@ -823,10 +838,13 @@ def stage_setup(ctx):
     # so it learns no workspace either.
     from depscan.lib import workspace as workspace_lib
 
-    if not (args.bom_dir or getattr(args, "bom", None) or args.search_purl):
+    if _is_source_scan(args) and os.path.isdir(str(src_dir)):
         ctx.workspace = workspace_lib.discover(ctx.src_dir)
-    ctx.chen_dirs_before = find_chen_dirs(src_dir)
-    ctx.build_state_dirs_before = find_build_state_dirs(src_dir)
+        # Only a scan whose tools run in the tree records what the tree
+        # held: a BOM, BOM directory or purl scan never touches src_dir,
+        # which then defaults to the working directory.
+        ctx.chen_dirs_before = find_chen_dirs(src_dir)
+        _redirect_build_output(ctx)
     if not (args.bom_dir or getattr(args, "bom", None) or args.search_purl):
         # A source scan generates its BOM and the language tools' slices in
         # the reports directory; files an earlier run left there would read
@@ -932,51 +950,95 @@ def _clear_evidence_store(reports_dir) -> None:
             ) from e
 
 
-#: The directory names the build tools behind cdxgen's analysis write state
-#: into when they run in a project: cargo's ``target``, gradle's ``.gradle``
-#: and ``build``, Swift Package Manager's ``.build`` and ``.swiftpm``,
-#: dotnet's ``obj`` and ``bin``. A scan captures the ones that exist before
-#: it runs and removes the new ones when it finishes, so the analysed tree
-#: is left as it was found; directories that were already there stay.
-BUILD_STATE_DIR_NAMES = frozenset(
-    {"target", "build", ".gradle", ".build", ".swiftpm", "obj", "bin"}
-)
+def _is_source_scan(args) -> bool:
+    """Whether the scan runs its tools in a source tree: not a BOM, BOM
+    directory or purl scan."""
+    return not (
+        getattr(args, "bom_dir", None)
+        or getattr(args, "bom", None)
+        or getattr(args, "search_purl", None)
+    )
 
 
-def find_build_state_dirs(root: str) -> Set[str]:
-    """The build-state directories (:data:`BUILD_STATE_DIR_NAMES`) below
-    ``root``, absolute, as a set for the before-and-after comparison. Never
-    follows symlinks."""
-    found: Set[str] = set()
-    if not root or not os.path.isdir(root):
-        return found
-    for directory, dirs, _files in os.walk(root):
-        keep = []
-        for name in dirs:
-            if name in BUILD_STATE_DIR_NAMES:
-                found.add(os.path.join(directory, name))
-            else:
-                keep.append(name)
-        dirs[:] = keep
-    return found
+def _redirect_build_output(ctx) -> None:
+    """Send the build tools' output out of the scanned tree for this scan.
+
+    The values :func:`xbom_lib.cdxgen.build_output_env` names are set in
+    this process's environment, which cdxgen and the language tools dep-scan
+    starts itself inherit, pointing at a temporary directory; the values
+    they replaced are restored, and the directory removed, when the scan
+    finishes. A scan that asked for installs is building the project on
+    purpose and keeps the tools' own defaults.
+    """
+    import tempfile
+
+    from xbom_lib.cdxgen import build_output_env
+
+    if getattr(ctx.args, "install_deps", False):
+        return
+    try:
+        base = tempfile.mkdtemp(prefix="depscan-build-", dir=os.getenv("DEPSCAN_TEMP_DIR"))
+    except OSError as e:
+        LOG.debug("Could not create the build output directory: %s", e)
+        return
+    ctx.build_output_dir = base
+    for name, value in build_output_env(base).items():
+        ctx.build_output_saved_env[name] = os.environ.get(name)
+        os.environ[name] = value
 
 
-def remove_new_build_state_dirs(root: str, before: Set[str]) -> List[str]:
-    """Remove the build-state directories below ``root`` that ``before``
-    does not name, and return the paths removed.
+def _restore_build_output(ctx) -> None:
+    for name, value in (getattr(ctx, "build_output_saved_env", None) or {}).items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    ctx.build_output_saved_env = {}
+    if getattr(ctx, "build_output_dir", None):
+        shutil.rmtree(ctx.build_output_dir, ignore_errors=True)
+        ctx.build_output_dir = None
 
-    The build tools behind cdxgen's analysis (cargo, gradle, SwiftPM,
-    dotnet) write their caches and build output into the analysed project;
-    no option of cdxgen's points them elsewhere. Removing the directories
-    this run created keeps a source scan read-only for a tree whose
-    checkout must stay untouched; the ones that existed before stay, as
-    does anything a build directory held before the scan."""
+
+#: Directories a build-state removal never reaches into: dependency trees
+#: and virtual environments hold build output that is not the scan's.
+_NEVER_CLEANED_BELOW = frozenset({"node_modules", ".venv", "venv", "vendor", "bower_components"})
+
+
+def _removable_build_state(ctx, path: str) -> bool:
+    """Whether the finisher may remove a build-state directory a scanned
+    project root did not hold when its run started.
+
+    Never when the scan asked for installs or is no source scan, never a
+    symbolic link or junction, never the reports directory, one of its
+    ancestors or anything inside it, never outside the scanned tree, and
+    never below a dependency tree or virtual environment."""
+    from depscan.lib.workspace import is_link, relative_path
+
+    args = ctx.args
+    if getattr(args, "install_deps", False) or not _is_source_scan(args):
+        return False
+    if is_link(path) or not os.path.isdir(path):
+        return False
+    real = os.path.realpath(path)
+    reports = os.path.realpath(str(ctx.reports_dir or ""))
+    if reports and (
+        real == reports or reports.startswith(real + os.sep) or real.startswith(reports + os.sep)
+    ):
+        return False
+    relative = relative_path(str(ctx.src_dir), path)
+    if relative is None:
+        return False
+    return not any(part in _NEVER_CLEANED_BELOW for part in relative.split("/")[:-1])
+
+
+def remove_new_build_state(ctx) -> List[str]:
+    """Remove the build-state directories the scan's runs created at the
+    project roots they ran in, and return the paths removed."""
     removed: List[str] = []
-    for path in sorted(find_build_state_dirs(root)):
-        if path in before:
-            continue
-        shutil.rmtree(path, ignore_errors=True)
-        removed.append(path)
+    for path in sorted(set(getattr(ctx, "build_state_candidates", None) or [])):
+        if _removable_build_state(ctx, path):
+            shutil.rmtree(path, ignore_errors=True)
+            removed.append(path)
     return removed
 
 
@@ -1046,6 +1108,34 @@ def _start_scan_directory(ctx):
     ctx.scan_dir.record_stage("setup", "completed")
 
 
+def restore_scanned_tree(ctx) -> None:
+    """Remove what this run's tools wrote into the scanned tree.
+
+    Runs once per scan, whether or not the scan writes a scan directory,
+    before the manifest names the scan done: a source scan leaves the tree
+    it scanned as it found it. A caller that never ran the setup stage
+    records no before set, so nothing is removed.
+    """
+    if getattr(ctx, "tree_restored", False):
+        return
+    ctx.tree_restored = True
+    chen_before = getattr(ctx, "chen_dirs_before", None)
+    if chen_before is not None:
+        removed = remove_new_chen_dirs(ctx.src_dir, chen_before)
+        if removed:
+            LOG.info(
+                "Removed %d atom cache director(ies) this run wrote into the scanned tree.",
+                len(removed),
+            )
+    removed = remove_new_build_state(ctx)
+    if removed:
+        LOG.info(
+            "Removed %d build-state director(ies) this run's tools wrote into the scanned tree.",
+            len(removed),
+        )
+    _restore_build_output(ctx)
+
+
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     """Rebuild the evidence store one last time and write the manifest.
 
@@ -1078,30 +1168,12 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     findings array and the expectations document, or None when this run
     writes no scan directory.
     """
+    # A scan that writes no scan directory (a server request) still leaves
+    # the tree it read as it found it.
+    restore_scanned_tree(ctx)
     scan_dir = ctx.scan_dir
     if scan_dir is None:
         return None
-    # The caches this run's tools wrote into the scanned tree go now, before
-    # the manifest names the scan done: a source scan leaves the tree it
-    # scanned as it found it. A caller that never ran the setup stage
-    # records no before set, so nothing is removed.
-    chen_before = getattr(ctx, "chen_dirs_before", None)
-    if chen_before is not None:
-        removed = remove_new_chen_dirs(ctx.src_dir, chen_before)
-        if removed:
-            LOG.info(
-                "Removed %d atom cache director(ies) this run wrote into the scanned tree.",
-                len(removed),
-            )
-    build_before = getattr(ctx, "build_state_dirs_before", None)
-    if build_before is not None:
-        removed = remove_new_build_state_dirs(ctx.src_dir, build_before)
-        if removed:
-            LOG.info(
-                "Removed %d build-state director(ies) this run's tools wrote into the "
-                "scanned tree.",
-                len(removed),
-            )
     findings: List = getattr(ctx, "findings_list", [])
     decisions = getattr(ctx, "decisions", None)
     if decisions is not None:
@@ -1559,6 +1631,8 @@ def _generate_boms(ctx, scan):
     # survive into this run.
     slices_dir = slices_output_dir(str(ctx.reports_dir), scan.project_type)
     remove_stale_slices(scan.project_type, slices_dir, logger=LOG)
+    if not ctx.depscan_options.get("install_deps") and os.path.isdir(str(ctx.src_dir)):
+        scan.build_state_candidates = absent_build_state_dirs(str(ctx.src_dir), scan.project_type)
     try:
         return create_bom(
             scan.target_bom_file,
@@ -1574,6 +1648,9 @@ def _generate_boms(ctx, scan):
                 "operations_bom_file": scan.operations_bom_file,
                 "slices_dir": slices_dir,
                 "project_token": None,
+                # The fixture projects the discovery found below the scan
+                # root stay out of the single run's walk.
+                "cdxgen_excludes": list(getattr(scan, "cdxgen_excludes", None) or []),
                 "side_files_dir": analysis_producer_dir(
                     str(ctx.reports_dir), "atom", scan.project_type
                 ),
@@ -1634,15 +1711,15 @@ def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
     projects = []
     for project_type, entries in sorted(recorded.items()):
         for entry in entries:
-            fixture_only = entry.get("scope") == "fixture" and not (
-                entry.get("boms")
-            )
+            fixture_only = entry.get("scope") == "fixture" and not (entry.get("boms"))
             if fixture_only:
                 # A fixture project the scan listed and never ran wrote no
                 # documents, so a read of the directory has nothing for it.
                 continue
             rel = entry["path"]
-            root = _tree_root(ctx) if rel == "." else os.path.join(_tree_root(ctx), *rel.split("/"))
+            root = (
+                _tree_root(ctx) if rel == "." else os.path.join(_tree_root(ctx), *rel.split("/"))
+            )
             bom_files = [
                 os.path.join(scan_dir, *name.split("/"))
                 for name in entry.get("boms") or []
@@ -1738,9 +1815,11 @@ def _project_root_for(scan, path: str, scan_dir: Optional[str] = None) -> Option
     if place is not None:
         _, unit, layout_type, token = place
         for root_result in root_results:
-            if root_result.safe_name == token and (root_result.unit or None) == unit and (
-                root_result.project_type or scan.project_type
-            ) == layout_type:
+            if (
+                root_result.safe_name == token
+                and (root_result.unit or None) == unit
+                and (root_result.project_type or scan.project_type) == layout_type
+            ):
                 return root_result.root
         return None
     name = os.path.basename(path)
@@ -1772,49 +1851,101 @@ def _recorded_project_root(ctx, recorded, path: str, base: str) -> Optional[str]
     return None
 
 
+#: Project types whose scan reads no source tree, so no project discovery
+#: or unit split applies to them.
+_TREELESS_TYPES = frozenset(
+    {"docker", "podman", "oci", "container", "os", "hardware", "binary", "apk", "bom"}
+)
+
+
 def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     """The project roots this type runs per project, when the per-project
     rule applies.
 
-    The rule applies to a source scan of one named project type whose
-    reachability is on, when the type's discovery finds several projects
-    below the scan root. A scan of a BOM directory, a BOM file or a purl
-    never runs per project: there is nothing to generate. A single project
-    keeps the single invocation, which is the same command a per-project
-    run of one root would give. A workspace scan discovers the projects of
-    every unit it runs; the fixture roots the discovery names are recorded
-    on the scan with the fixture scope and never returned here, unless the
-    scan asked for fixtures.
+    A scan of a BOM directory, a BOM file or a purl never runs per project:
+    there is nothing to generate. In a workspace every type runs per
+    project, whatever the reachability analyzer: a type with a marker table
+    runs each project of every unit it finds, and a type without one
+    (``universal``) runs each unit once from the unit's root, walked whole
+    with the unit's fixtures, ignored paths and nested units excluded.
+    Outside a workspace the rule applies to a type whose reachability is on
+    and whose discovery finds several projects below the scan root; a
+    single project keeps the single invocation, the same command a
+    per-project run of one root would give, with the fixture projects the
+    discovery found passed to cdxgen as excludes.
+
+    The fixture roots are recorded on the scan with the fixture scope and
+    never returned here, unless the scan asked for fixtures.
     """
     args = ctx.args
-    if getattr(args, "bom", None) or getattr(args, "bom_dir", None) or getattr(args, "search_purl", None):
-        return []
-    if ctx.depscan_options.get("reachability_analyzer") in (None, "off"):
+    scan.cdxgen_excludes = []
+    if not _is_source_scan(args) or scan.project_type in _TREELESS_TYPES:
         return []
     if not ctx.src_dir or not os.path.isdir(ctx.src_dir):
         return []
     from depscan.lib.exclusions import ExclusionSet
-    from depscan.lib.projects import per_project_roots
+    from depscan.lib.projects import (
+        fixture_roots_of_any_type,
+        per_project_roots,
+        per_unit_roots,
+        unit_walk_excludes,
+    )
 
     exclusions = ExclusionSet.from_options(ctx.depscan_options)
     include_fixtures = bool(getattr(args, "include_fixtures", False))
+    workspace = getattr(ctx, "workspace", None)
+
+    def exclude_fixtures_from_the_single_run() -> None:
+        if scan.fixture_roots:
+            scan.cdxgen_excludes = list(
+                unit_walk_excludes(
+                    ctx.src_dir,
+                    ctx.src_dir,
+                    exclusions,
+                    [fixture.root for fixture in scan.fixture_roots],
+                )
+            )
+
+    if not _type_has_markers(scan.project_type):
+        if workspace is not None:
+            roots, fixtures = per_unit_roots(
+                ctx.src_dir, workspace, exclusions, include_fixtures=include_fixtures
+            )
+        else:
+            roots = []
+            fixtures = fixture_roots_of_any_type(ctx.src_dir, exclusions, None)
+        scan.fixture_roots = [] if include_fixtures else fixtures
+        _record_fixture_roots(ctx, scan)
+        if workspace is None:
+            exclude_fixtures_from_the_single_run()
+        elif roots:
+            LOG.info(
+                "The %s scan runs once per repository: %d units below %s.",
+                scan.project_type,
+                len(roots),
+                ctx.src_dir,
+            )
+        return roots
     discovered = per_project_roots(
         ctx.src_dir,
         scan.project_type,
         exclusions,
-        workspace=getattr(ctx, "workspace", None),
+        workspace=workspace,
     )
     fixtures = [root for root in discovered if root.fixture]
     scanned = discovered if include_fixtures else [root for root in discovered if not root.fixture]
-    scan.fixture_roots = fixtures
+    scan.fixture_roots = [] if include_fixtures else fixtures
     _record_fixture_roots(ctx, scan)
     # In a workspace every project of every unit runs as its own root,
-    # however few there are: a single-project type would otherwise run one
-    # invocation from the workspace root, which walks every unit, aggregates
-    # the whole workspace into one BOM and reads the fixtures of every
+    # however few there are and whatever the reachability analyzer: one
+    # invocation from the workspace root would walk every unit, aggregate
+    # the whole workspace into one BOM and read the fixtures of every
     # repository. A type whose roots are all fixtures returns no scanned
     # root here, and the caller skips it with that reason instead.
-    if getattr(ctx, "workspace", None) is None and len(scanned) < 2:
+    if workspace is None and (
+        len(scanned) < 2 or ctx.depscan_options.get("reachability_analyzer") in (None, "off")
+    ):
+        exclude_fixtures_from_the_single_run()
         return []
     LOG.info(
         "The %s scan runs per project: %d projects below %s.",
@@ -1985,20 +2116,23 @@ def _produce_boms(ctx, scan):
         if (
             not roots
             and getattr(ctx, "workspace", None) is not None
-            and not (getattr(args, "bom", None) or getattr(args, "bom_dir", None) or args.search_purl)
-            and _type_has_markers(scan.project_type)
+            and _is_source_scan(args)
+            and scan.project_type not in _TREELESS_TYPES
         ):
             # A workspace holds no scanned project of this type: every
-            # project the discovery found is a fixture. Running one
-            # invocation from the workspace root would aggregate every unit
-            # into one BOM and read the repositories' fixtures, so the type
-            # is skipped instead and its fixtures stay listed in the
-            # projects file with the fixture scope.
+            # project the discovery found is a fixture, or every unit is
+            # excluded. Running one invocation from the workspace root
+            # would aggregate every unit into one BOM and read the
+            # repositories' fixtures, so the type is skipped instead and
+            # its fixtures stay listed in the projects file with the
+            # fixture scope.
             scan.fixture_roots = getattr(scan, "fixture_roots", None) or []
             scan.inventory_error = (
                 f"the workspace holds no {scan.project_type} project outside the "
                 "fixture paths; the fixtures are listed in depscan-projects.json "
                 "and were not scanned (pass --include-fixtures to scan them)"
+                if scan.fixture_roots
+                else f"the workspace holds no {scan.project_type} project to scan"
             )
             LOG.info("No BOM for project type '%s': %s", scan.project_type, scan.inventory_error)
             return False
@@ -2020,6 +2154,11 @@ def _produce_boms(ctx, scan):
                 # a second time.
                 "doctor_report": ctx.doctor_report,
             }
+            workspace = getattr(ctx, "workspace", None)
+            if workspace is not None:
+                per_root_options["unit_paths"] = {
+                    repository.name: repository.path for repository in workspace.repositories
+                }
             per_root_options.pop("prebuild_bom_file", None)
             per_root_options.pop("build_bom_file", None)
             per_root_options.pop("postbuild_bom_file", None)
@@ -2232,6 +2371,9 @@ def stage_inventory(ctx, scan):
         loaded = _load_packages(ctx, scan)
         return loaded
     finally:
+        ctx.build_state_candidates.extend(getattr(scan, "build_state_candidates", None) or [])
+        for root_result in getattr(scan, "root_results", None) or []:
+            ctx.build_state_candidates.extend(root_result.build_state_candidates)
         _collect_inventory_evidence(ctx, scan, write_store=not loaded)
 
 
@@ -2269,6 +2411,25 @@ def _collect_inventory_evidence(ctx, scan, write_store: bool) -> None:
         scan.bom_documents = {}
 
 
+def _unit_package_keys(scan) -> Dict[str, Set[str]]:
+    """The license lookup keys of the packages each workspace unit's BOMs
+    name, keyed by unit; empty for a scan with no unit."""
+    from depscan.lib.license import license_lookup_key
+
+    units: Dict[str, Set[str]] = {}
+    for root_result in getattr(scan, "root_results", None) or []:
+        if not root_result.unit:
+            continue
+        keys = units.setdefault(root_result.unit, set())
+        for bom_file in root_result.bom_files:
+            packages, _ = get_pkg_list(bom_file)
+            for package in packages:
+                key = license_lookup_key(package)
+                if key:
+                    keys.add(key)
+    return units
+
+
 def stage_analysis_licenses(ctx, scan) -> bool:
     """Look up license risks, before any security-related analysis.
 
@@ -2295,11 +2456,29 @@ def stage_analysis_licenses(ctx, scan) -> bool:
         )
     from depscan.lib.bom import analysis_producer_dir
 
-    license_report_file = os.path.join(
-        analysis_producer_dir(str(ctx.reports_dir), "license", scan.project_type),
-        f"license-{scan.project_type}.json",
-    )
-    ltable = licenses_risk_table(scan.project_type, licenses_results, license_report_file)
+    units = _unit_package_keys(scan)
+    if units:
+        # A workspace writes one report per unit, so each report names the
+        # repository whose packages it lists; the console table covers the
+        # type as a whole.
+        for unit, keys in sorted(units.items()):
+            licenses_risk_table(
+                scan.project_type,
+                {key: value for key, value in licenses_results.items() if key in keys},
+                os.path.join(
+                    analysis_producer_dir(
+                        str(ctx.reports_dir), "license", scan.project_type, None, unit
+                    ),
+                    f"license-{scan.project_type}.json",
+                ),
+            )
+        ltable = licenses_risk_table(scan.project_type, licenses_results)
+    else:
+        license_report_file = os.path.join(
+            analysis_producer_dir(str(ctx.reports_dir), "license", scan.project_type),
+            f"license-{scan.project_type}.json",
+        )
+        ltable = licenses_risk_table(scan.project_type, licenses_results, license_report_file)
     if ltable and not args.no_vuln_table:
         console.print(ltable)
     return True
@@ -2521,26 +2700,34 @@ def _audit_report_suffixes(bom_files: List[str]) -> Dict[str, str]:
 
 
 def _audit_report_file(
-    ctx, scan, suffix: Optional[str], kind: str = "", bom_path: Optional[str] = None
+    ctx,
+    scan,
+    suffix: Optional[str],
+    kind: str = "",
+    bom_path: Optional[str] = None,
+    place: Optional[Tuple[Optional[str], Optional[str]]] = None,
 ) -> str:
     """The report file of one run: ``cdx-audit-<type>.json`` for a type
     with one BOM, and the BOM's suffix added when the type has several.
 
-    The report sits in ``analysis/cdx-audit/<type>/<token>/``, where the
-    token is the project of the BOM it audits when that BOM sits at a
-    project's place in the layout, and ``root`` otherwise."""
+    The report sits in ``analysis/cdx-audit/<type>/<token>/`` (one level
+    deeper, ``analysis/cdx-audit/<unit>/<type>/<token>/``, in a workspace),
+    where the unit and the token are those of the project whose BOM it
+    audits when that BOM sits at a project's place in the layout, and
+    ``root`` otherwise. ``place`` gives the ``(unit, token)`` directly, for a
+    run over several BOMs of one unit."""
     from depscan.lib.bom import analysis_producer_dir
 
     name = f"{AUDIT_OUTPUT_PREFIX}{kind}{scan.project_type}"
     if suffix:
         name += f"-{suffix}"
-    token = None
-    if bom_path:
-        place = scan_directory.layout_place(str(bom_path), str(ctx.reports_dir))
-        if place is not None and place[0] == scan_directory.BOMS_DIR:
-            token = place[3]
+    unit, token = place if place is not None else (None, None)
+    if bom_path and place is None:
+        found = scan_directory.layout_place(str(bom_path), str(ctx.reports_dir))
+        if found is not None and found[0] == scan_directory.BOMS_DIR:
+            unit, token = found[1], found[3]
     directory = analysis_producer_dir(
-        str(ctx.reports_dir), "cdx-audit", scan.project_type, token
+        str(ctx.reports_dir), "cdx-audit", scan.project_type, token, unit
     )
     return os.path.join(directory, f"{name}.json")
 
@@ -2587,7 +2774,7 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
 
 
 def _run_predictive_audit(ctx, scan, cmd, version, bom_files, private_ns, records, caveats):
-    """Run the predictive audit once for the type, over every BOM it holds.
+    """Run the predictive audit once per unit, over every BOM the unit holds.
 
     A lifecycle or BOM directory scan holds several BOMs that name the same
     dependencies, so they go to one cdx-audit run as one ``--bom-dir`` of
@@ -2595,12 +2782,36 @@ def _run_predictive_audit(ctx, scan, cmd, version, bom_files, private_ns, record
     the target cap and time budget bound the type as a whole. A failure is
     a coverage caveat with one warning, never a failure of the stage, since
     the direct audit already completed."""
+    # A workspace audits each unit's BOMs on their own, so every report
+    # names the repository (and the project, when the unit's BOMs are one
+    # project's) its findings belong to.
+    by_unit: Dict[Optional[str], List[str]] = {}
+    tokens_by_unit: Dict[Optional[str], Set[Optional[str]]] = {}
+    for bom_file in bom_files:
+        found = scan_directory.layout_place(str(bom_file), str(ctx.reports_dir))
+        in_layout = found is not None and found[0] == scan_directory.BOMS_DIR
+        unit = found[1] if in_layout else None
+        by_unit.setdefault(unit, []).append(bom_file)
+        tokens_by_unit.setdefault(unit, set()).add(found[3] if in_layout else None)
+    for unit in sorted(by_unit, key=lambda name: name or ""):
+        tokens = tokens_by_unit[unit]
+        token = next(iter(tokens)) if len(tokens) == 1 else None
+        _run_predictive_audit_once(
+            ctx, scan, cmd, version, by_unit[unit], private_ns, records, caveats, (unit, token)
+        )
+
+
+def _run_predictive_audit_once(
+    ctx, scan, cmd, version, bom_files, private_ns, records, caveats, place
+):
+    """One predictive audit run over ``bom_files``, its report at the
+    ``(unit, token)`` place."""
     import shutil
     import tempfile
 
     from analysis_lib.evidence import EvidenceCaveat
 
-    report_file = _audit_report_file(ctx, scan, None, kind="predictive-")
+    report_file = _audit_report_file(ctx, scan, None, kind="predictive-", place=place)
     input_dir = None
     try:
         if len(bom_files) == 1:
@@ -2735,9 +2946,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 name="direct",
                 version=version,
                 ctx=ctx,
-                project_root=_project_root_for(
-                    scan, bom.path, scan.bom_dir or ctx.reports_dir
-                ),
+                project_root=_project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir),
             )
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
@@ -2931,10 +3140,14 @@ def _attribute_atom_result(ctx, scan, result):
         names = declared_component_names([document], aliases)
         if project_root:
             combined_names.update(
-                {name: purls for name, purls in names.items() if name not in combined_names}
+                {name: set(purls) for name, purls in names.items() if name not in combined_names}
             )
         else:
-            combined_names.update(names)
+            # Several BOMs of one scan that both answer for a name make the
+            # name ambiguous: the purl sets are united, never replaced, so
+            # the unique-module join sees every candidate.
+            for name, purls in names.items():
+                combined_names.setdefault(name, set()).update(purls)
         index = build_evinse_index(
             document,
             source_root=project_root or ctx.source_root,
@@ -2949,9 +3162,7 @@ def _attribute_atom_result(ctx, scan, result):
         elif combined is None:
             combined = index
         else:
-            for key, purls in index.by_file_line.items():
-                known = combined.by_file_line.get(key, ())
-                combined.by_file_line[key] = tuple(dict.fromkeys((*known, *purls)))
+            combined.merge(index)
     if combined is not None:
         indexes[""] = combined
     attributed = []
@@ -3096,10 +3307,7 @@ def _atom_adapter_result(ctx, scan, options):
     )
 
     def selects_tool(owner: Optional[str]) -> bool:
-        return bool(
-            owner
-            and any(owner in tool.project_types for tool in _REACHABILITY_TOOLS)
-        )
+        return bool(owner and any(owner in tool.project_types for tool in _REACHABILITY_TOOLS))
 
     roles: Dict[str, str] = {}
     for path in options.slices_files or []:
@@ -3135,9 +3343,7 @@ def _atom_adapter_result(ctx, scan, options):
             if any(ATOM_TIMEOUT_REASON in reason for reason in root_result.not_assessed):
                 root_timeouts[root_result.root] = [ATOM_TIMEOUT_REASON]
         type_timeouts = [
-            reason
-            for reason in scan.not_assessed
-            if reason and not reason.startswith("project ")
+            reason for reason in scan.not_assessed if reason and not reason.startswith("project ")
         ]
         groups_by_root: Dict[str, List[str]] = {}
         base = scan.bom_dir or ctx.reports_dir
@@ -3166,9 +3372,7 @@ def _atom_adapter_result(ctx, scan, options):
                 callsites_files=of_role("callsites"),
                 openapi_files=of_role("openapi"),
                 timeout_reasons=(
-                    root_timeouts.get(project_root, [])
-                    if project_root
-                    else type_timeouts
+                    root_timeouts.get(project_root, []) if project_root else type_timeouts
                 ),
                 scan_dir=options.bom_dir,
                 source_root=project_root or ctx.source_root,
@@ -3740,17 +3944,28 @@ def _write_evidence_store(ctx, evidence_file: str, adapter_results: Dict) -> Non
 _ARTIFACT_ROLES = ("bom", "introspection", "slices", "openapi", "raw-report")
 
 
-def _artifact_rows(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The ``artifact`` rows for the store, from the manifest's file list."""
+def _artifact_rows(
+    files: List[Dict[str, Any]], scan_dir: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """The ``artifact`` rows for the store, from the manifest's file list.
+
+    An entry that names no unit takes the one its place in the layout
+    names (see :func:`scan_directory.layout_place`), so a manifest written
+    before the classifier recorded the unit still gives every artifact its
+    repository."""
     rows = []
     for entry in files:
         if entry.get("role") not in _ARTIFACT_ROLES:
             continue
+        unit = entry.get("projectUnit")
+        if not unit and isinstance(entry.get("path"), str):
+            place = scan_directory.layout_place(entry["path"], scan_dir)
+            unit = place[1] if place is not None else None
         rows.append(
             {
                 "path": entry.get("path"),
                 "producer": entry.get("producer"),
-                "repository": entry.get("projectUnit") or "",
+                "repository": unit or "",
                 "project_type": entry.get("projectType"),
                 "token": entry.get("projectToken") or "root",
                 "kind": entry.get("role"),
@@ -3885,7 +4100,7 @@ def _build_final_store(ctx, evidence_db: str, findings: List) -> None:
         },
         repositories=repositories,
         projects=_project_rows(str(ctx.reports_dir)),
-        artifacts=_artifact_rows(files),
+        artifacts=_artifact_rows(files, str(ctx.reports_dir)),
         components=_component_rows(str(ctx.reports_dir), files),
         findings=findings,
     )

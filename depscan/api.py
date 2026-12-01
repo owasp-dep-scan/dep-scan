@@ -780,7 +780,9 @@ def _run_stages(
         if isinstance(exc, pipeline.ScanStageError):
             raise ScanError(str(exc) or "The scan stopped early.") from exc
         raise
-    written = pipeline.finish_scan_directory(ctx) if write_scan_dir else None
+    # Without a scan directory the finisher writes nothing, but it still
+    # removes what the run's tools wrote into the scanned tree.
+    written = pipeline.finish_scan_directory(ctx)
     result = _result_from_context(ctx)
     if written is not None:
         result.manifest = written.get("manifest")
