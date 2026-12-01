@@ -1253,7 +1253,11 @@ def _fallback_report_dir(bom_dir: str, producer: str, options: Dict) -> str:
     reports_dir = options.get("reports_dir")
     if reports_dir and os.path.isdir(str(reports_dir)):
         return analysis_producer_dir(
-            str(reports_dir), producer, _options_project_type(options), options.get("project_token")
+            str(reports_dir),
+            producer,
+            _options_project_type(options),
+            options.get("project_token"),
+            options.get("project_unit"),
         )
     directory = analysis_report_dir(bom_dir, producer)
     subdir = options.get("analysis_subdir")

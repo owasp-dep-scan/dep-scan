@@ -304,6 +304,109 @@ def _read_bom_documents(scan_dir: str, files: List[Dict[str, Any]]) -> List[str]
     return paths
 
 
+def _resolve_unit(
+    files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str], Optional[str]]
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """``group`` with its unit filled in when the layout names none and the
+    BOM entries answer for it.
+
+    The layout of the earlier alphas carried the reports of a unit's
+    project without the unit segment (``analysis/<producer>/<type>/<token>/``),
+    and the manifest entries of such a file name no unit. Exactly one BOM
+    sits at that type and token, and its unit is the file's; several units
+    sharing a token would be ambiguous, and an ambiguous group stays
+    without a unit."""
+    if group[0] is not None:
+        return group
+    units = {
+        entry.get("projectUnit")
+        for entry in files
+        if entry.get("role") == "bom"
+        and entry.get("projectType") == group[1]
+        and (entry.get("projectToken") or "root") == (group[2] or "root")
+        and isinstance(entry.get("projectUnit"), str)
+        and entry.get("projectUnit")
+    }
+    if len(units) == 1:
+        return (next(iter(units)), group[1], group[2])
+    return group
+
+
+def _read_tool_report_records(
+    scan_dir: str,
+    files: List[Dict[str, Any]],
+    tool,
+    relative: str,
+    path: str,
+    group: Tuple[Optional[str], Optional[str], Optional[str]],
+    source_root: Optional[str],
+    versions: Dict[str, str],
+    reads: List[Tuple[str, Any]],
+) -> bool:
+    """Read one reachability tool's raw report the way the scan read it,
+    and append the ``(source, result)`` pair to ``reads``.
+
+    The report may sit at the semantics path cdxgen persists for the tool
+    (``slices/<type>/<token>/semantics.slices.json``) or, when dep-scan ran
+    the tool itself, at the tool's own place under
+    ``analysis/<producer>/<type>/<token>/``. Both are the tool's report of
+    the project the ``group`` names: the read spells the report's paths
+    from that project's directory, joins the records through that
+    project's BOM evidence, and returns whether the report was read."""
+    from depscan.lib.bom import _is_report_ok, _load_tool_report
+
+    group = _resolve_unit(files, group)
+    if not os.path.isfile(path):
+        return False
+    report = _load_tool_report(
+        tool.name,
+        path,
+        _is_report_ok(tool),
+        json_load,
+        require_report=True,
+        fail_on_error=False,
+    )
+    if report is None:
+        return False
+    group_scan_root = source_root
+    group_source_root = source_root
+    if group[1] is not None and source_root:
+        group_scan_root = source_root
+        group_source_root = _project_root_of(scan_dir, group, source_root)
+    evinse_index = _evinse_index_for(
+        scan_dir, files, group, group_source_root, group_scan_root
+    )
+    bom_data = {}
+    for entry in _bom_entries_of(files, group):
+        bom_path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
+        document = _read_json(bom_path)
+        if isinstance(document, dict):
+            bom_data = document
+            break
+    components = bom_data.get("components", []) or []
+    extra = []
+    meta_comp = (bom_data.get("metadata") or {}).get("component")
+    if isinstance(meta_comp, dict):
+        extra.append(meta_comp)
+    adapter = tool.import_adapter()
+    kwargs: Dict[str, Any] = dict(
+        source=relative,
+        producer_version=versions.get(tool.name, ""),
+        source_root=group_source_root,
+        scan_root=group_scan_root,
+        evinse_index=evinse_index,
+    )
+    if tool.name == "dosai":
+        kwargs["bom_index"] = adapter.build_bom_purl_index(
+            components, extra_components=extra
+        )
+    else:
+        kwargs["bom_components"] = components
+        kwargs["extra_components"] = extra
+    reads.append((relative, adapter.extract(report, **kwargs)))
+    return True
+
+
 def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str, Any]:
     """Build ``evidence.db`` for ``scan_dir`` from the files the manifest
     lists, and return a summary of what the store carries.
@@ -328,10 +431,6 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         attribute_atom_usages_evinse,
         load_documents,
         version_aliases,
-    )
-    from depscan.lib.bom import (
-        _is_report_ok,
-        _load_tool_report,
     )
 
     scan_dir = str(scan_dir)
@@ -377,8 +476,10 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         elif producer == "cdx-audit":
             # A per-project report sits under its project's token and spells
             # its paths from that project's directory, the way the scan ran
-            # it; the scan root spells the records' paths.
-            group = _token_of(relative)
+            # it; the scan root spells the records' paths. The manifest
+            # entries of the earlier layout name no unit, and the BOM entries
+            # answer for it when one unit sits at the type and token.
+            group = _resolve_unit(files, _token_of(relative))
             audit_root = None
             if group[1] is not None and source_root:
                 audit_root = _project_root_of(scan_dir, group, source_root)
@@ -401,6 +502,25 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                     tracebom_adapter.extract(document, source=relative, source_root=source_root),
                 )
             )
+        elif producer in ("rusi", "golem", "kosi", "dosai"):
+            # A report dep-scan's own fallback run wrote under
+            # analysis/<producer>/<type>/<token>/: the same tool report the
+            # scan read, of the project its place in the layout names.
+            from depscan.lib.bom import _REACHABILITY_TOOLS
+
+            tool = next((t for t in _REACHABILITY_TOOLS if t.name == producer), None)
+            if tool is not None:
+                _read_tool_report_records(
+                    scan_dir,
+                    files,
+                    tool,
+                    relative,
+                    path,
+                    _group_of(entry),
+                    source_root,
+                    versions,
+                    reads,
+                )
 
     # --- the BOM documents, through the cdxgen adapter ----------------------
     for entry in files:
@@ -483,39 +603,19 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                 from depscan.lib.bom import _REACHABILITY_TOOLS
 
                 tool = next((t for t in _REACHABILITY_TOOLS if t.name == tool_name), None)
-                if tool is not None and os.path.isfile(path):
-                    report = _load_tool_report(
-                        tool.name,
+                if tool is not None:
+                    group_tuple = (unit, project_type, token)
+                    tool_report_read = _read_tool_report_records(
+                        scan_dir,
+                        files,
+                        tool,
+                        relative,
                         path,
-                        _is_report_ok(tool),
-                        json_load,
-                        require_report=True,
-                        fail_on_error=False,
+                        group_tuple,
+                        source_root,
+                        versions,
+                        reads,
                     )
-                    if report is not None:
-                        tool_report_read = True
-                        bom_data = (_read_json(own_boms[0]) if own_boms else None) or {}
-                        components = bom_data.get("components", []) or []
-                        extra = []
-                        meta_comp = (bom_data.get("metadata") or {}).get("component")
-                        if isinstance(meta_comp, dict):
-                            extra.append(meta_comp)
-                        adapter = tool.import_adapter()
-                        kwargs: Dict[str, Any] = dict(
-                            source=relative,
-                            producer_version=versions.get(tool.name, ""),
-                            source_root=group_source_root,
-                            scan_root=group_scan_root,
-                            evinse_index=evinse_index,
-                        )
-                        if tool.name == "dosai":
-                            kwargs["bom_index"] = adapter.build_bom_purl_index(
-                                components, extra_components=extra
-                            )
-                        else:
-                            kwargs["bom_components"] = components
-                            kwargs["extra_components"] = extra
-                        reads.append((relative, adapter.extract(report, **kwargs)))
                 continue
             if "reachables.slices" in name:
                 reachables.append(path)
