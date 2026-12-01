@@ -1,0 +1,33 @@
+documentation/docs/Develop/measuring.mdx
+  s_7318da1b9edd46::t_aebf9c561359fe 129-145
+test/test_corpus_workspace.py
+  s_7318da1b9edd46::t_e0dc2b6d6dfae6 1-347
+contrib/corpus/depscan-score.schema.json
+  s_7318da1b9edd46::t_0e21542bf90f7c 102-108,180-202
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_ba22afa2a02894 1008
+contrib/corpus/floors.json
+  s_7318da1b9edd46::t_3c5176b15f589c 3,119,124,129,134,139,144,149,154
+contrib/corpus/inputs.py
+  s_7318da1b9edd46::t_60da8324763273 15,287-288,292-370,374-377,390-401
+contrib/corpus/score.py
+  s_7318da1b9edd46::t_c19d9237aafc98 566,1168-1255,1262-1264,1273-1274,1284-1292,1294-1295,1315-1317,1320,1322,1326-1331,1368,1370-1379,1382,1385-1394,1402-1408,1419-1450,1469-1473,1581,1602-1603,1606-1609,1634,1637-1638
+contrib/corpus/workspace_questions.py
+  s_7318da1b9edd46::t_31497733511fe8 23-27,29-31,84,119,145,165,188,224-226,232-236,362-364,370-381,383-388,390,393,395-399
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51c11f56145deec1fdde152018e09b45089e7d6f",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
