@@ -2215,3 +2215,47 @@ def test_a_lifecycle_type_reads_only_its_own_documents(scan_stubs, monkeypatch, 
     purls = {purl for record in records for purl in record.subject.purls}
     assert "pkg:npm/own@1.0.0" in purls
     assert "pkg:npm/other@1.0.0" not in purls
+
+
+def test_every_classifiable_role_is_in_the_manifest_schema():
+    """The classifier's roles cover every path shape it reads, and the
+    manifest schema's role enum must accept all of them, or the MCP tools
+    refuse a scan directory whose manifest names a role the schema does
+    not know."""
+    import json
+
+    from analysis_lib.findings.schemas import load_schema
+
+    schema_roles = set(
+        load_schema("depscan-manifest")["$defs"]["file"]["properties"]["role"]["enum"]
+    )
+    shapes = [
+        "boms/js/root/sbom-js-root.cdx.json",
+        "boms/unit/js/root/sbom-js-root.cdx.json",
+        "boms/js/root/sbom-js-root.cdx.json.introspection.json",
+        "sbom-js.vdr.json",
+        "depscan.findings.json",
+        "depscan.expectations.json",
+        "evidence.db",
+        "evidence.jsonl",
+        "depscan-projects.json",
+        "slices/js/root/usages.slices.json",
+        "slices/unit/js/root/usages.slices.json",
+        "slices/js/root/openapi.json",
+        "slices/unit/js/root/openapi.json",
+        "analysis/atom/js/root/js-root.atom",
+        "analysis/atom/unit/js/root/js-root.atom",
+        "analysis/blint/js/root/findings.json",
+        "analysis/cdx-audit/js/root/cdx-audit-js.json",
+        "analysis/rusi/rust/root/rusi.json",
+        "report.csaf.json",
+        "depscan.html",
+        "cdx-audit-input-js.json",
+        "license-js.json",
+        "notes.md",
+    ]
+    seen = {
+        scan_directory.classify_file(shape)["role"]
+        for shape in shapes
+    }
+    assert seen <= schema_roles, sorted(seen - schema_roles)

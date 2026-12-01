@@ -518,7 +518,8 @@
             "csaf",
             "report",
             "other",
-            "introspection"
+            "introspection",
+            "openapi"
           ],
           "description": "What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to."
         },
