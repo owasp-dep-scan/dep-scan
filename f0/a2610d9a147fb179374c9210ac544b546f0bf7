@@ -1,0 +1,24 @@
+depscan/lib/bom.py
+  s_58de9a7e181d63::t_50b92f39121a38 1256-1260
+depscan/lib/store_rebuild.py
+  s_58de9a7e181d63::t_0d9aabc2f64ebb 356
+  s_58de9a7e181d63::t_08b82fbbf391cd 335-355,357,359-409,505-523,606-612,614-617
+  s_58de9a7e181d63::t_d9f85d006c1a12 479-482
+  s_58de9a7e181d63::t_50b92f39121a38 307-334,358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0a2610d9a147fb179374c9210ac544b546f0bf7",
+  "prompts": {},
+  "sessions": {
+    "s_58de9a7e181d63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_edcce5b5-c04a-4927-816e-781a59dd4c24",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
