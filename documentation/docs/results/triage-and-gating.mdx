@@ -113,8 +113,18 @@ directory.
 `category`, `severity` (a floor, so `"unknown"`, the lowest, matches every
 finding that has a severity), `grade` (a floor on the exploitability grade), `reach`, `malware`, `rule` (an array of advisory and rule ids,
 aliases included), `purl` with an optional `version_range`, `confidence` (a
-floor) and `new` (true selects only findings the baseline does not contain,
-false only those it does). `reach = "reached"` matches the findings whose
+floor), `unit`, `project` and `new` (true selects only findings the baseline
+does not contain, false only those it does). `unit` and `project` select by
+where a finding lives in a workspace scan. A finding has no unit of its own;
+it lives in every unit and project whose BOM declares its component, and a
+finding with no component lives in the unit its first location is in. `unit`
+is a unit's name and `project` a project's token (`cdxgen`), its type and token
+(`js/cdxgen`) or its unit, type and token (`cdxgen/js/cdxgen`); with both, they
+name one project. A package declared by two units is one finding with one id
+that both selectors reach. A finding that cannot be placed matches no unit and no
+project, and a run that cannot place findings at all (a saved scan without its
+evidence store) reports the entry as not evaluated rather than as passed.
+`reach = "reached"` matches the findings whose
 reachability axis is proven or likely, `"not_reached"` the ones it marks
 unlikely or refuted, and `"not_assessed"` the ones no analyzer assessed; a
 reach recorded as `unknown` matches none of the three. `action` is `fail` or

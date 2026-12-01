@@ -1276,6 +1276,7 @@ def stage_decisions(ctx) -> bool:
             vulns=ctx.all_pkg_vulnerabilities,
             source="scan",
             scan_dir=str(ctx.reports_dir),
+            placement=lambda: _scan_placement(ctx),
         )
     except decision_lib.BaselineError as exc:
         ctx.decisions_outcome = "failed"
@@ -1297,6 +1298,18 @@ def stage_decisions(ctx) -> bool:
     ctx.expectations = document
     ctx.decisions_outcome = "done"
     return True
+
+
+def _scan_placement(ctx):
+    """The placement of this scan's findings, read from the BOMs the scan
+    wrote and the repositories it ran: the store that normally answers it
+    is built after the gate runs."""
+    from depscan.lib import placement as placement_lib
+
+    files = scan_directory.walk_files(str(ctx.reports_dir))
+    workspace = getattr(ctx, "workspace", None)
+    repositories = workspace.to_dict().get("repositories") or [] if workspace is not None else []
+    return placement_lib.from_rows(_component_rows(str(ctx.reports_dir), files), repositories)
 
 
 def stage_database(ctx):

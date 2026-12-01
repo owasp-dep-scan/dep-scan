@@ -93,6 +93,16 @@ def _open_current(path: str):
     return conn
 
 
+def open_current(path: str):
+    """A read-only connection to a store this version's queries can read.
+
+    The caller closes it. :class:`OutdatedStoreError` and
+    :class:`NewerStoreError` say the store needs a rebuild or a newer
+    dep-scan; a damaged file raises SQLite's own error.
+    """
+    return _open_current(path)
+
+
 def safe_source(source: Optional[str]) -> bool:
     """Whether a record's ``source`` is a path relative to the scan
     directory that stays inside it: not absolute in POSIX or Windows
@@ -665,6 +675,7 @@ def finding_records(path: str, finding_key: str) -> List[Evidence]:
 
 __all__ = [
     "NewerStoreError",
+    "open_current",
     "OutdatedStoreError",
     "UNSAFE_SOURCE_CAVEAT",
     "artifacts",

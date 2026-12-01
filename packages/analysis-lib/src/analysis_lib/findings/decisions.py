@@ -33,6 +33,11 @@ from datetime import date, datetime, time, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from analysis_lib.findings.fingerprint import normalise_purl, normalise_rule
+from analysis_lib.findings.placement import (
+    Placement,
+    placement_matches,
+    selectors_need_placement,
+)
 from analysis_lib.findings.schemas import load_schema, validation_errors
 from analysis_lib.findings.vdr_convert import comparable_purl, finding_from_vdr
 from analysis_lib.helpers import vers_scheme_for_purl
@@ -90,7 +95,8 @@ REACH_SELECTOR_VALUES = {
 
 #: The selector keys of an expect entry and the --fail-on grammar, in the
 #: order the documentation lists them. ``version_range`` narrows ``purl``
-#: and is not a selector on its own.
+#: and is not a selector on its own. ``unit`` and ``project`` select by where
+#: a finding lives in a workspace (see :mod:`analysis_lib.findings.placement`).
 SELECTOR_KEYS = (
     "category",
     "severity",
@@ -101,6 +107,8 @@ SELECTOR_KEYS = (
     "purl",
     "version_range",
     "confidence",
+    "unit",
+    "project",
     "new",
 )
 
@@ -811,6 +819,7 @@ def finding_matches_selectors(
     *,
     alias_map: Optional[Dict[str, Set[str]]] = None,
     has_baseline: bool = False,
+    placement: Optional[Placement] = None,
 ) -> bool:
     """Whether one finding document matches every selector.
 
@@ -819,7 +828,9 @@ def finding_matches_selectors(
     rule id itself is compared. ``has_baseline`` says the run compared with a baseline, which
     the ``new`` selector needs; without one the selector matches nothing and
     the gate reports the entry as not evaluated, so a selector the caller
-    cannot satisfy never passes silently.
+    cannot satisfy never passes silently. ``placement`` places the finding
+    in a unit and a project for the ``unit`` and ``project`` selectors, which
+    match nothing without it, for the same reason.
     """
     for key, value in selectors.items():
         if value is None:
@@ -861,6 +872,10 @@ def finding_matches_selectors(
                 return False
             if (finding.get("baseline") == "new") is not bool(value):
                 return False
+    if selectors_need_placement(selectors):
+        return placement_matches(
+            placement.of(finding) if placement is not None else None, selectors
+        )
     return True
 
 
@@ -1332,6 +1347,7 @@ def evaluate_gate(
     new: int = 0,
     existing: int = 0,
     alias_map: Optional[Dict[str, Set[str]]] = None,
+    placement: Optional[Placement] = None,
 ) -> GateEvaluation:
     """Evaluate the gate over one scan's findings and manifest stages.
 
@@ -1342,7 +1358,9 @@ def evaluate_gate(
     come from the decisions file with the ``--fail-on`` entries appended;
     the require entries come from the file. An entry selecting on ``new``
     without a baseline is not evaluated, with the reason, rather than
-    passed or failed.
+    passed or failed, and so is an entry selecting on ``unit`` or
+    ``project`` when the run has no ``placement`` to say where a finding
+    lives.
 
     :returns: The :class:`GateEvaluation`, whose ``exit_code`` is the exit
         code the gate adds to the run.
@@ -1374,12 +1392,25 @@ def evaluate_gate(
             )
             evaluation.results.append(result)
             continue
+        if selectors_need_placement(entry.selectors) and placement is None:
+            result.status = "not_evaluated"
+            result.reason = (
+                "the entry selects on unit or project, and the run could not say which "
+                "unit or project each finding lives in: the scan's BOMs and evidence "
+                "store were not available to place them"
+            )
+            evaluation.results.append(result)
+            continue
         result.findings = [
             str(finding.get("id"))
             for finding in findings
             if not _finding_is_suppressed(finding)
             and finding_matches_selectors(
-                finding, entry.selectors, alias_map=alias_map, has_baseline=has_baseline
+                finding,
+                entry.selectors,
+                alias_map=alias_map,
+                has_baseline=has_baseline,
+                placement=placement,
             )
         ]
         if not result.findings:

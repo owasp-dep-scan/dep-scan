@@ -959,6 +959,8 @@ FAIL_ON_SAMPLES = {
     "rule": ("CVE-2021-23337|CVE-1", ["CVE-2021-23337", "CVE-1"]),
     "purl": ("pkg:npm/lodash", "pkg:npm/lodash"),
     "confidence": ("high", "high"),
+    "unit": ("cdxgen", "cdxgen"),
+    "project": ("js/cdxgen", "js/cdxgen"),
     "new": ("true", True),
 }
 
