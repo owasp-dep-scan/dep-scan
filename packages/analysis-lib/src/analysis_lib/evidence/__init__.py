@@ -336,32 +336,42 @@ def record_id(
     purls: Iterable[str],
     first_location: Optional[EvidenceLocation],
     discriminator: str,
-    scope: Optional[Sequence[str]] = None,
+    scope: Optional[Sequence[Optional[str]]] = None,
 ) -> str:
     """The record id, reproducible from the identity parts alone.
 
     ``purls`` are compared and sorted before hashing, so spelling variants
     of one purl do not split ids. ``first_location`` is the record's first
     location when it has one and ``None`` when it does not. ``scope`` is
-    the record's project as ``[unit, project token]`` (or
-    ``[project token]`` when the scan ran no units), hashed for a record
-    with no location and ignored for one with, whose location already
-    makes it unique.
+    the record's project as ``(unit, project type, project token)``, each
+    None where the layout names none (the unit of a scan that ran no
+    units). It is hashed for a record with no location, as an object keyed
+    by the three names so no two scopes spell the same payload, and ignored
+    for a record with a location, whose location already makes it unique.
+    A record with no location and no scope digests the array earlier
+    versions digested, so its id is the bare id of its identity parts.
     """
     subject = sorted(comparable_purl(purl) for purl in purls)
-    if first_location is None:
-        location: List[Any] = []
-        scope_part: List[Any] = [str(item) for item in scope] if scope else []
+    if first_location is None and scope:
+        if len(scope) != 3:
+            raise ValueError("scope is (unit, project type, project token)")
+        unit, project_type, token = (None if item is None else str(item) for item in scope)
         payload = json.dumps(
             [
                 EVIDENCE_SCHEMA_VERSION,
                 producer_name,
                 kind,
                 subject,
-                location,
-                scope_part,
+                [],
+                {"unit": unit, "type": project_type, "token": token},
                 discriminator,
             ],
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    elif first_location is None:
+        payload = json.dumps(
+            [EVIDENCE_SCHEMA_VERSION, producer_name, kind, subject, [], discriminator],
             sort_keys=True,
             separators=(",", ":"),
         )
@@ -396,18 +406,25 @@ def content_discriminator(obj: Any) -> str:
     ).hexdigest()
 
 
-def scoped_id(record: "Evidence", unit: Optional[str], token: Optional[str]) -> str:
+def scoped_id(
+    record: "Evidence",
+    unit: Optional[str],
+    project_type: Optional[str],
+    token: Optional[str],
+) -> str:
     """The id a record with no location carries for the project ``(unit,
-    token)`` names. The same identity parts and discriminator under another
-    project give another id, so two projects' records never share one."""
-    scope = [item for item in (unit, token) if item]
+    project type, token)`` names. The same identity parts and discriminator
+    under another project give another id, so two projects' records never
+    share one; a token repeats across project types, so the type is part
+    of the project. A scope that names nothing gives the bare id."""
+    scope = (unit or None, project_type or None, token or None)
     return record_id(
         record.producer.name,
         record.kind,
         record.subject.purls,
         None,
         record.discriminator or "",
-        scope=scope or None,
+        scope=scope if any(scope) else None,
     )
 
 
@@ -419,8 +436,8 @@ def apply_scope(records: Iterable["Evidence"], place_of) -> Iterable["Evidence"]
     tuple the scan directory's layout spells there, or None when the source
     names no place in the layout. A record with no location cannot be told
     apart from the same record of another project by its identity parts, so
-    its id hashes the unit and the project token of the project the report
-    belongs to. A record with a location keeps its id: the location already
+    its id hashes the unit, the project type and the project token of the
+    project the report belongs to. A record with a location keeps its id: the location already
     makes it unique. A record whose source names no place in the layout
     keeps the bare id of the identity parts, and the store's collision
     suffixes remain the last resort. The ids are a pure function of the
@@ -435,8 +452,8 @@ def apply_scope(records: Iterable["Evidence"], place_of) -> Iterable["Evidence"]
         place = place_of(record.source or "")
         if not place:
             continue
-        _layout, unit, _project_type, token = place
-        record.id = scoped_id(record, unit, token)
+        _layout, unit, project_type, token = place
+        record.id = scoped_id(record, unit, project_type, token)
     return records
 
 

@@ -1361,7 +1361,7 @@ def _evidence_scan(make_scan_dir, name):
         [unlocated],
         lambda source: ("boms", "cdxgen", "js", "root") if source.startswith("boms/") else None,
     )
-    unlocated.id = scoped_id(unlocated, "cdxgen", "root")
+    unlocated.id = scoped_id(unlocated, "cdxgen", "js", "root")
     artifacts, projects, repositories = _unit_store_rows()
     _write_evidence(
         scan_dir, [located, other, second, unlocated], artifacts, projects, repositories
