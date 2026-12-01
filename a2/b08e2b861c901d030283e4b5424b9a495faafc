@@ -1,0 +1,21 @@
+depscan/commands/translate.py
+  s_7318da1b9edd46::t_a1b79b43a3ee48 530-537
+test/test_v7_verbs.py
+  s_7318da1b9edd46::t_a1319fb99cb7a3 321-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2b08e2b861c901d030283e4b5424b9a495faafc",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
