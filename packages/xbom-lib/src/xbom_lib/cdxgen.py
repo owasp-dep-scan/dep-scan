@@ -426,9 +426,7 @@ def slices_file_paths(project_type, dir, join=os.path.join):
     builds the path: a directory inside a Linux container needs
     :func:`posixpath.join` whatever the host's separator is.
     """
-    return [
-        (f"--{kind}-slices-file", join(dir, f"{kind}.slices.json")) for kind in SLICE_KINDS
-    ]
+    return [(f"--{kind}-slices-file", join(dir, f"{kind}.slices.json")) for kind in SLICE_KINDS]
 
 
 def set_slices_args(project_type_list, args, dir, join=os.path.join):
@@ -471,9 +469,7 @@ def remove_stale_slices(
         candidates.append(os.path.join(dir, "openapi.json"))
     # The prefixed names the earlier layouts wrote at the top of a reports
     # directory go too, so a reused directory never reads an old run's file.
-    candidates += [
-        os.path.join(dir, f"{project_type}-{kind}.slices.json") for kind in SLICE_KINDS
-    ]
+    candidates += [os.path.join(dir, f"{project_type}-{kind}.slices.json") for kind in SLICE_KINDS]
     candidates.append(os.path.join(dir, f"{project_type}-openapi.json"))
     for candidate in candidates:
         if os.path.isfile(candidate):
@@ -690,11 +686,17 @@ class CdxgenServerGenerator(CdxgenGenerator):
             sbom_url = f"{cdxgen_server}/sbom"
             if self.logger:
                 self.logger.debug("Invoking cdxgen server at %s", sbom_url)
+            # The server reads its own camel-case parameter names: a scan
+            # installs nothing unless the caller asked, so installDeps is
+            # always sent, false by default, and the snake-case option the
+            # server would ignore is left out.
+            payload = {key: value for key, value in options.items() if key != "install_deps"}
+            payload["installDeps"] = bool(options.get("install_deps"))
             try:
                 r = client.post(
                     sbom_url,
                     json={
-                        **options,
+                        **payload,
                         "url": options.get("url", ""),
                         "path": options.get("path", src_dir),
                         "type": ",".join(project_type_list),
@@ -794,6 +796,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             if relative.startswith(".."):
                 return posixpath.join(image_output_dir, os.path.basename(host_path))
             return posixpath.join(image_output_dir, *relative.replace(os.sep, "/").split("/"))
+
         run_command_args = [
             container_command,
             "run",

@@ -224,6 +224,22 @@ def build_parser():
         "reports, empty slices, and empty package lists.",
     )
     parser.add_argument(
+        "--install-deps",
+        action="store_true",
+        default=False,
+        dest="install_deps",
+        help="Let cdxgen run the package managers and build tools that install "
+        "dependencies. Off by default, so a scan leaves the tree it reads unchanged.",
+    )
+    parser.add_argument(
+        "--include-fixtures",
+        action="store_true",
+        default=False,
+        dest="include_fixtures",
+        help="Scan the fixture projects (test, tests, __tests__, fixtures, testdata, "
+        "*-repotest and pytest test paths) instead of only listing them.",
+    )
+    parser.add_argument(
         "--cdxgen-args",
         default=os.getenv("CDXGEN_ARGS"),
         dest="cdxgen_args",

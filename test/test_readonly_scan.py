@@ -31,9 +31,7 @@ GIT_IDENTITY = ["-c", "user.name=dep-scan tests", "-c", "user.email=tests@exampl
 BOM_DOCUMENT = {
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
-    "components": [
-        {"type": "library", "name": "fakedep", "purl": "pkg:pypi/fakedep@1.0"}
-    ],
+    "components": [{"type": "library", "name": "fakedep", "purl": "pkg:pypi/fakedep@1.0"}],
 }
 
 
@@ -105,7 +103,7 @@ def readonly_stubs(monkeypatch):
     does; a positive control asserts the cache was there before the finisher
     ran, so its absence afterwards is this scan's cleanup and not an
     artifact of a fake that wrote nothing."""
-    calls = {"cdxgen": []}
+    calls = {"cdxgen": [], "caches": []}
 
     monkeypatch.setattr(
         vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb", False, "app-only")
@@ -138,11 +136,14 @@ def readonly_stubs(monkeypatch):
                 Path(argv[index + 1]).write_text(
                     '{"overall": {"score": 72, "tier": "lockfile", "confidence": "high"}}'
                 )
-        cwd = k.get("cwd")
+        # exec_tool takes the working directory and the environment as its
+        # second and third arguments, by position or by keyword.
+        cwd = k.get("cwd", a[0] if a else None)
         if cwd:
             chen = Path(cwd) / ".chen"
             chen.mkdir(exist_ok=True)
             (chen / "cache.bin").write_bytes(b"cache")
+            calls["caches"].append(str(chen))
             target = Path(cwd) / "target"
             target.mkdir(exist_ok=True)
             (target / "lib.rmeta").write_bytes(b"metadata")
@@ -193,15 +194,11 @@ def test_a_workspace_scan_runs_its_units_and_leaves_the_tree_untouched(
     found it, atom's cache included."""
     import sqlite3
 
-    from analysis_lib.evidence import store as evidence_store
     from depscan.lib import scan_directory
 
     workspace = two_unit_workspace
     reports = tmp_path / "reports"
-    before = {
-        name: _tree_state(workspace / name)
-        for name in ("app", "lib")
-    }
+    before = {name: _tree_state(workspace / name) for name in ("app", "lib")}
     calls = readonly_stubs
     options = api.scan_options(
         src_dir_image=str(workspace),
@@ -299,18 +296,20 @@ def test_the_same_project_token_in_two_units_keeps_its_records_apart(
     assert scan_rows
     connection = evidence_store.open_ro(str(reports / "evidence.db"))
     try:
-        ids = [
-            row["id"]
-            for row in connection.execute(
-                "SELECT id FROM evidence WHERE locations_count = 0"
-            )
-        ] if _has_locations_count(connection) else [
-            row[0]
-            for row in connection.execute(
-                "SELECT e.id FROM evidence e LEFT JOIN evidence_location l "
-                "ON l.evidence_id = e.id WHERE l.evidence_id IS NULL"
-            )
-        ]
+        ids = (
+            [
+                row["id"]
+                for row in connection.execute("SELECT id FROM evidence WHERE locations_count = 0")
+            ]
+            if _has_locations_count(connection)
+            else [
+                row[0]
+                for row in connection.execute(
+                    "SELECT e.id FROM evidence e LEFT JOIN evidence_location l "
+                    "ON l.evidence_id = e.id WHERE l.evidence_id IS NULL"
+                )
+            ]
+        )
     finally:
         connection.close()
     # The fixture's fakedep BOM produces no location-less records today;
@@ -321,10 +320,7 @@ def test_the_same_project_token_in_two_units_keeps_its_records_apart(
 
 
 def _has_locations_count(connection):
-    names = {
-        row[1]
-        for row in connection.execute("PRAGMA table_info(evidence)").fetchall()
-    }
+    names = {row[1] for row in connection.execute("PRAGMA table_info(evidence)").fetchall()}
     return "locations_count" in names
 
 
@@ -426,6 +422,73 @@ def test_the_workspace_question_harness_scores_a_fixture_scan(
         timeout=300,
         env={**os.environ},
     )
-    assert "2 of 3 workspace questions answered exactly" in result.stdout, result.stdout + result.stderr
+    assert "2 of 3 workspace questions answered exactly" in result.stdout, (
+        result.stdout + result.stderr
+    )
     assert "MISS q-wrong" in result.stdout
     assert result.returncode == 1
+
+
+def _run_cli(monkeypatch, argv):
+    from depscan import cli
+
+    monkeypatch.setattr(sys, "argv", ["depscan", *argv])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    return excinfo.value.code
+
+
+@pytest.mark.parametrize("flags", [[], ["--install-deps", "--include-fixtures"]])
+def test_the_install_and_fixture_flags_reach_cdxgen_from_the_command_line(
+    two_unit_workspace, readonly_stubs, tmp_path, monkeypatch, flags
+):
+    """--install-deps reaches the cdxgen argv and --include-fixtures runs the
+    fixture project, both from the command line through the scan verb."""
+    fixture = two_unit_workspace / "app" / "test" / "fx"
+    fixture.mkdir(parents=True)
+    (fixture / "package.json").write_text('{"name": "fx"}')
+    _commit(two_unit_workspace / "app")
+    reports = tmp_path / "reports-flags"
+    _run_cli(
+        monkeypatch,
+        [
+            "scan",
+            str(two_unit_workspace),
+            "--type",
+            "js",
+            "--reports-dir",
+            str(reports),
+            "--no-banner",
+            *flags,
+        ],
+    )
+    argvs = readonly_stubs["cdxgen"]
+    cwds = sorted(argv[-1] for argv in argvs)
+    if flags:
+        assert all("--install-deps" in argv for argv in argvs)
+        assert str(fixture) in cwds
+    else:
+        assert all("--no-install-deps" in argv for argv in argvs)
+        assert str(fixture) not in cwds
+    assert str(two_unit_workspace / "app") in cwds
+
+
+def test_a_scan_without_a_scan_directory_still_leaves_the_tree_untouched(
+    two_unit_workspace, readonly_stubs, tmp_path
+):
+    """The server's request path writes no scan directory; the caches its
+    tools wrote into the tree are removed all the same."""
+    workspace = two_unit_workspace
+    options = api.scan_options(
+        src_dir_image=str(workspace),
+        project_type=["js"],
+        reports_dir=str(tmp_path / "reports-nodir"),
+        profile="research",
+        no_banner=True,
+    )
+    api._run_stages(options, render=False, database=False)
+    assert readonly_stubs["caches"], "the fake cdxgen wrote no cache to remove"
+    assert not (tmp_path / "reports-nodir" / "depscan.manifest.json").exists()
+    for name in ("app", "lib"):
+        assert not list((workspace / name).rglob(".chen"))
+        assert not list((workspace / name).rglob("target"))

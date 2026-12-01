@@ -359,6 +359,8 @@ class ScanContext:
     #: scan ran, so the finisher removes exactly the ones this run's tools
     #: created and never a directory that was already there.
     build_state_dirs_before: Set[str] = field(default_factory=set)
+    #: Whether :func:`restore_scanned_tree` already ran for this scan.
+    tree_restored: bool = False
     #: atom's adapter results, one per group of atom output files read
     #: together, keyed by the group's sorted resolved paths. A file is read
     #: once per scan, by the first project type whose enrichment finds it,
@@ -1046,6 +1048,36 @@ def _start_scan_directory(ctx):
     ctx.scan_dir.record_stage("setup", "completed")
 
 
+def restore_scanned_tree(ctx) -> None:
+    """Remove what this run's tools wrote into the scanned tree.
+
+    Runs once per scan, whether or not the scan writes a scan directory,
+    before the manifest names the scan done: a source scan leaves the tree
+    it scanned as it found it. A caller that never ran the setup stage
+    records no before set, so nothing is removed.
+    """
+    if getattr(ctx, "tree_restored", False):
+        return
+    ctx.tree_restored = True
+    chen_before = getattr(ctx, "chen_dirs_before", None)
+    if chen_before is not None:
+        removed = remove_new_chen_dirs(ctx.src_dir, chen_before)
+        if removed:
+            LOG.info(
+                "Removed %d atom cache director(ies) this run wrote into the scanned tree.",
+                len(removed),
+            )
+    build_before = getattr(ctx, "build_state_dirs_before", None)
+    if build_before is not None:
+        removed = remove_new_build_state_dirs(ctx.src_dir, build_before)
+        if removed:
+            LOG.info(
+                "Removed %d build-state director(ies) this run's tools wrote into the "
+                "scanned tree.",
+                len(removed),
+            )
+
+
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     """Rebuild the evidence store one last time and write the manifest.
 
@@ -1078,30 +1110,12 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     findings array and the expectations document, or None when this run
     writes no scan directory.
     """
+    # A scan that writes no scan directory (a server request) still leaves
+    # the tree it read as it found it.
+    restore_scanned_tree(ctx)
     scan_dir = ctx.scan_dir
     if scan_dir is None:
         return None
-    # The caches this run's tools wrote into the scanned tree go now, before
-    # the manifest names the scan done: a source scan leaves the tree it
-    # scanned as it found it. A caller that never ran the setup stage
-    # records no before set, so nothing is removed.
-    chen_before = getattr(ctx, "chen_dirs_before", None)
-    if chen_before is not None:
-        removed = remove_new_chen_dirs(ctx.src_dir, chen_before)
-        if removed:
-            LOG.info(
-                "Removed %d atom cache director(ies) this run wrote into the scanned tree.",
-                len(removed),
-            )
-    build_before = getattr(ctx, "build_state_dirs_before", None)
-    if build_before is not None:
-        removed = remove_new_build_state_dirs(ctx.src_dir, build_before)
-        if removed:
-            LOG.info(
-                "Removed %d build-state director(ies) this run's tools wrote into the "
-                "scanned tree.",
-                len(removed),
-            )
     findings: List = getattr(ctx, "findings_list", [])
     decisions = getattr(ctx, "decisions", None)
     if decisions is not None:
@@ -1634,15 +1648,15 @@ def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
     projects = []
     for project_type, entries in sorted(recorded.items()):
         for entry in entries:
-            fixture_only = entry.get("scope") == "fixture" and not (
-                entry.get("boms")
-            )
+            fixture_only = entry.get("scope") == "fixture" and not (entry.get("boms"))
             if fixture_only:
                 # A fixture project the scan listed and never ran wrote no
                 # documents, so a read of the directory has nothing for it.
                 continue
             rel = entry["path"]
-            root = _tree_root(ctx) if rel == "." else os.path.join(_tree_root(ctx), *rel.split("/"))
+            root = (
+                _tree_root(ctx) if rel == "." else os.path.join(_tree_root(ctx), *rel.split("/"))
+            )
             bom_files = [
                 os.path.join(scan_dir, *name.split("/"))
                 for name in entry.get("boms") or []
@@ -1738,9 +1752,11 @@ def _project_root_for(scan, path: str, scan_dir: Optional[str] = None) -> Option
     if place is not None:
         _, unit, layout_type, token = place
         for root_result in root_results:
-            if root_result.safe_name == token and (root_result.unit or None) == unit and (
-                root_result.project_type or scan.project_type
-            ) == layout_type:
+            if (
+                root_result.safe_name == token
+                and (root_result.unit or None) == unit
+                and (root_result.project_type or scan.project_type) == layout_type
+            ):
                 return root_result.root
         return None
     name = os.path.basename(path)
@@ -1787,7 +1803,11 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     scan asked for fixtures.
     """
     args = ctx.args
-    if getattr(args, "bom", None) or getattr(args, "bom_dir", None) or getattr(args, "search_purl", None):
+    if (
+        getattr(args, "bom", None)
+        or getattr(args, "bom_dir", None)
+        or getattr(args, "search_purl", None)
+    ):
         return []
     if ctx.depscan_options.get("reachability_analyzer") in (None, "off"):
         return []
@@ -1985,7 +2005,9 @@ def _produce_boms(ctx, scan):
         if (
             not roots
             and getattr(ctx, "workspace", None) is not None
-            and not (getattr(args, "bom", None) or getattr(args, "bom_dir", None) or args.search_purl)
+            and not (
+                getattr(args, "bom", None) or getattr(args, "bom_dir", None) or args.search_purl
+            )
             and _type_has_markers(scan.project_type)
         ):
             # A workspace holds no scanned project of this type: every
@@ -2539,9 +2561,7 @@ def _audit_report_file(
         place = scan_directory.layout_place(str(bom_path), str(ctx.reports_dir))
         if place is not None and place[0] == scan_directory.BOMS_DIR:
             token = place[3]
-    directory = analysis_producer_dir(
-        str(ctx.reports_dir), "cdx-audit", scan.project_type, token
-    )
+    directory = analysis_producer_dir(str(ctx.reports_dir), "cdx-audit", scan.project_type, token)
     return os.path.join(directory, f"{name}.json")
 
 
@@ -2735,9 +2755,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 name="direct",
                 version=version,
                 ctx=ctx,
-                project_root=_project_root_for(
-                    scan, bom.path, scan.bom_dir or ctx.reports_dir
-                ),
+                project_root=_project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir),
             )
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
@@ -3096,10 +3114,7 @@ def _atom_adapter_result(ctx, scan, options):
     )
 
     def selects_tool(owner: Optional[str]) -> bool:
-        return bool(
-            owner
-            and any(owner in tool.project_types for tool in _REACHABILITY_TOOLS)
-        )
+        return bool(owner and any(owner in tool.project_types for tool in _REACHABILITY_TOOLS))
 
     roles: Dict[str, str] = {}
     for path in options.slices_files or []:
@@ -3135,9 +3150,7 @@ def _atom_adapter_result(ctx, scan, options):
             if any(ATOM_TIMEOUT_REASON in reason for reason in root_result.not_assessed):
                 root_timeouts[root_result.root] = [ATOM_TIMEOUT_REASON]
         type_timeouts = [
-            reason
-            for reason in scan.not_assessed
-            if reason and not reason.startswith("project ")
+            reason for reason in scan.not_assessed if reason and not reason.startswith("project ")
         ]
         groups_by_root: Dict[str, List[str]] = {}
         base = scan.bom_dir or ctx.reports_dir
@@ -3166,9 +3179,7 @@ def _atom_adapter_result(ctx, scan, options):
                 callsites_files=of_role("callsites"),
                 openapi_files=of_role("openapi"),
                 timeout_reasons=(
-                    root_timeouts.get(project_root, [])
-                    if project_root
-                    else type_timeouts
+                    root_timeouts.get(project_root, []) if project_root else type_timeouts
                 ),
                 scan_dir=options.bom_dir,
                 source_root=project_root or ctx.source_root,
