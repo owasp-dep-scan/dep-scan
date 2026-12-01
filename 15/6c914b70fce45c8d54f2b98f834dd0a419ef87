@@ -1,0 +1,38 @@
+depscan/api.py
+  h_0926447d100ad2 25,441-448
+depscan/lib/scan_directory.py
+  h_0926447d100ad2 30,36-44,51,954-956,1023-1025,1117-1127
+depscan/mcp_server/resources.py
+  h_0926447d100ad2 214,220
+depscan/mcp_server/tools.py
+  h_0926447d100ad2 186,190
+documentation/docs/results/scan-directory.mdx
+  h_0926447d100ad2 97-98
+packages/analysis-lib/src/analysis_lib/findings/handles.py
+  h_0926447d100ad2 1-178
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  h_0926447d100ad2 222
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  h_0926447d100ad2 66-73
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  h_0926447d100ad2 26-31
+packages/analysis-lib/tests/test_handles.py
+  h_0926447d100ad2 1-173
+test/scan_fixtures.py
+  h_0926447d100ad2 1-590
+test/test_scan_directory.py
+  h_0926447d100ad2 362,600-602
+test/test_scan_handles.py
+  h_0926447d100ad2 1-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "156c914b70fce45c8d54f2b98f834dd0a419ef87",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
