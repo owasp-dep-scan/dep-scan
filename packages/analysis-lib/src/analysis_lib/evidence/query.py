@@ -17,7 +17,7 @@ import json
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from analysis_lib.evidence import Evidence, EvidenceCaveat
-from analysis_lib.evidence.store import comparable_of, open_ro
+from analysis_lib.evidence.store import SCHEMA_VERSION, comparable_of, open_ro
 
 
 #: The tables and columns the selector queries read that a store written by
@@ -49,9 +49,27 @@ class OutdatedStoreError(ValueError):
         )
 
 
+class NewerStoreError(OutdatedStoreError):
+    """The store at ``path`` carries a table layout version a later dep-scan
+    wrote, which this one cannot be sure to read."""
+
+    def __init__(self, path: str, version: int):
+        self.path = path
+        self.missing = []
+        self.version = version
+        ValueError.__init__(
+            self,
+            f"the evidence store {path} has layout version {version}, written by a later "
+            f"dep-scan; this one reads version {SCHEMA_VERSION}",
+        )
+
+
 def _check_schema(conn, path: str) -> None:
     """Refuse a store that lacks a table or column :data:`_REQUIRED_COLUMNS`
-    names."""
+    names, and one a later dep-scan wrote."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > SCHEMA_VERSION:
+        raise NewerStoreError(path, version)
     missing: List[str] = []
     for table, columns in _REQUIRED_COLUMNS.items():
         present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
@@ -646,6 +664,7 @@ def finding_records(path: str, finding_key: str) -> List[Evidence]:
 
 
 __all__ = [
+    "NewerStoreError",
     "OutdatedStoreError",
     "UNSAFE_SOURCE_CAVEAT",
     "artifacts",

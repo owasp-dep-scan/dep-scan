@@ -90,6 +90,11 @@ _TABLES: Sequence[Any] = (
     ("finding_component", ("finding_key", "purl")),
 )
 
+#: The version of the table layout below, written to SQLite's
+#: ``user_version``. A store an earlier dep-scan wrote carries 0; a reader
+#: refuses a store whose version is higher than the one it knows.
+SCHEMA_VERSION = 2
+
 _SCHEMA = """
 CREATE TABLE scan (
   key TEXT PRIMARY KEY,
@@ -320,6 +325,7 @@ def _connect_new(path: str) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=DELETE")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(_SCHEMA)
+    conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
     return conn
 
 
@@ -666,9 +672,7 @@ def insert_findings(conn: sqlite3.Connection, findings: Iterable[Dict[str, Any]]
             if not finding_id:
                 continue
             key = _finding_key(finding)
-            purls = [
-                str(purl) for purl in finding.get("components") or [] if str(purl).strip()
-            ]
+            purls = [str(purl) for purl in finding.get("components") or [] if str(purl).strip()]
             exploitability = finding.get("exploitability")
             axes = None
             grade = None

@@ -884,6 +884,23 @@ def test_evidence_and_projects_name_the_rebuild_for_an_earlier_store(tmp_path):
         assert "artifact.slice_kind" in message and "the repository table" in message
 
 
+def test_a_store_a_later_dep_scan_wrote_is_refused_with_its_version(tmp_path):
+    """A fresh store carries this version's layout number; one with a higher
+    number is refused by name, not read as if it were this layout."""
+    import sqlite3
+
+    from analysis_lib.evidence.store import SCHEMA_VERSION
+
+    reports, result = _scan_with_store(tmp_path)
+    conn = sqlite3.connect(reports / "evidence.db")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.execute(f"PRAGMA user_version={SCHEMA_VERSION + 1}")
+    conn.commit()
+    conn.close()
+    with pytest.raises(api.ScanError, match=f"layout version {SCHEMA_VERSION + 1}"):
+        api.projects(result)
+
+
 def test_evidence_names_the_rebuild_for_a_damaged_store(tmp_path):
     reports, result = _scan_with_store(tmp_path)
     (reports / "evidence.db").write_bytes(b"not a database at all" * 100)

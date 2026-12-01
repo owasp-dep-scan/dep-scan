@@ -1481,7 +1481,7 @@ def _store_errors(result: ScanResult):
     """
     import sqlite3
 
-    from analysis_lib.evidence.query import OutdatedStoreError
+    from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError
 
     rebuild = (
         f"Run `depscan store rebuild {result.reports_dir}` to build it again from the raw "
@@ -1489,6 +1489,11 @@ def _store_errors(result: ScanResult):
     )
     try:
         yield
+    except NewerStoreError as exc:
+        raise ScanError(
+            f"The evidence store of the scan at '{result.reports_dir}' has layout version "
+            f"{exc.version}, written by a later dep-scan. Read it with that version, or {rebuild[0].lower()}{rebuild[1:]}"
+        ) from exc
     except OutdatedStoreError as exc:
         raise ScanError(
             f"The evidence store of the scan at '{result.reports_dir}' was written by an "
