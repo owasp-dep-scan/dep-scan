@@ -391,3 +391,37 @@ def test_a_report_under_its_unit_is_read_as_that_units_project(tmp_path):
     )
     old_rows = _artifact_rows([old_entry])
     assert old_rows[0]["repository"] == ""
+
+
+def test_a_rebuild_refuses_a_source_root_that_does_not_resolve(tmp_path):
+    """The rebuild spells every record path from the scanned tree. A
+    manifest whose sourceRoot does not resolve from the scan directory (a
+    copied scan directory) is refused with an error that names the root
+    and the option, never rebuilt with different paths; the option names
+    the tree, and a name that is not a directory is refused too."""
+    import json
+
+    from depscan.commands import store as store_command
+    from depscan.lib import scan_directory
+    from depscan.lib.store_rebuild import StoreError, rebuild_store
+
+    scan = tmp_path / "copy" / "out"
+    scan.mkdir(parents=True)
+    (scan / scan_directory.MANIFEST_FILE).write_text(
+        json.dumps({"sourceRoot": "../workspace", "files": []})
+    )
+    with pytest.raises(StoreError) as refused:
+        rebuild_store(str(scan))
+    message = str(refused.value)
+    assert "../workspace" in message and "--source-root" in message
+    assert not (scan / scan_directory.EVIDENCE_DB_FILE).exists()
+    with pytest.raises(StoreError):
+        rebuild_store(str(scan), source_root=str(tmp_path / "missing"))
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    rebuild_store(str(scan), source_root=str(tree))
+    assert (scan / scan_directory.EVIDENCE_DB_FILE).exists()
+    parser = argparse.ArgumentParser()
+    store_command.register(parser.add_subparsers())
+    args = parser.parse_args(["store", "rebuild", str(scan), "--source-root", str(tree)])
+    assert store_command.run(args) == 0

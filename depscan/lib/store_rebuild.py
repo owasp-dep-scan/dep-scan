@@ -41,16 +41,38 @@ def _read_json(path: str):
         return None
 
 
-def _manifest_source_root(scan_dir: str, manifest: Dict[str, Any]) -> Optional[str]:
-    """The scanned source directory the manifest records, resolved on this
-    machine; None when the scan read a BOM, a BOM directory or a purl."""
+def _manifest_source_root(
+    scan_dir: str, manifest: Dict[str, Any], given: Optional[str] = None
+) -> Optional[str]:
+    """The scanned source directory, resolved on this machine; None when the
+    scan read a BOM, a BOM directory or a purl.
+
+    ``given`` is the directory the caller names for it (``--source-root``)
+    and wins over the manifest's ``sourceRoot``, which a relative spelling
+    reads from the scan directory. Every record path is spelled from this
+    directory, so a source root that does not resolve to a directory is an
+    error, never a store whose paths differ from the scan's."""
+    if given:
+        resolved = os.path.abspath(os.path.expanduser(str(given)))
+        if not os.path.isdir(resolved):
+            raise StoreError(f"The source root '{given}' is not a directory.")
+        return resolved
     recorded = manifest.get("sourceRoot")
     if not isinstance(recorded, str) or not recorded:
         return None
     if os.path.isabs(recorded) or recorded.startswith("~"):
-        return os.path.abspath(os.path.expanduser(recorded))
-    resolved = os.path.normpath(os.path.join(os.path.abspath(scan_dir), *recorded.split("/")))
-    return resolved if os.path.isdir(resolved) else None
+        resolved = os.path.abspath(os.path.expanduser(recorded))
+    else:
+        resolved = os.path.normpath(os.path.join(os.path.abspath(scan_dir), *recorded.split("/")))
+    if not os.path.isdir(resolved):
+        raise StoreError(
+            f"The manifest records the scanned source root as '{recorded}', which "
+            f"resolves to '{resolved}', not a directory on this machine. The rebuild "
+            "spells every record path from that tree, so without it the store's "
+            "paths would differ from the scan's. Pass the tree the scan read with "
+            "--source-root <dir> (source_root= from Python)."
+        )
+    return resolved
 
 
 def _tool_versions(manifest: Dict[str, Any]) -> Dict[str, str]:
@@ -448,7 +470,9 @@ def _read_tool_report_records(
     return True
 
 
-def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str, Any]:
+def rebuild_store(
+    scan_dir: str, *, export_to: Optional[str] = None, source_root: Optional[str] = None
+) -> Dict[str, Any]:
     """Build ``evidence.db`` for ``scan_dir`` from the files the manifest
     lists, and return a summary of what the store carries.
 
@@ -461,6 +485,11 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
     (exact duplicates collapse, copies that differ only in caveats fold,
     colliding ids take the suffixes in canonical order) are applied by the
     build, so a rebuild gives the same record ids the scan wrote.
+
+    ``source_root`` names the tree the scan read when the manifest's
+    ``sourceRoot`` does not resolve here (a scan directory copied or moved
+    away from its tree); without it such a rebuild raises
+    :class:`StoreError`.
     """
     from analysis_lib.evidence import store as evidence_store
     from analysis_lib.evidence.adapters import atom as atom_adapter
@@ -486,7 +515,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
     files = manifest.get("files")
     if not isinstance(files, list):
         files = scan_directory.walk_files(scan_dir)
-    source_root = _manifest_source_root(scan_dir, manifest)
+    source_root = _manifest_source_root(scan_dir, manifest, source_root)
     versions = _tool_versions(manifest)
 
     records: List[Any] = []

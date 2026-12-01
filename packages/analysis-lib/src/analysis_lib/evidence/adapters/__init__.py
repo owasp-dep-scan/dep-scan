@@ -21,6 +21,7 @@ The per-producer modules own everything format-specific.
 """
 
 import functools
+import os
 import posixpath
 import re
 from dataclasses import dataclass, field
@@ -257,6 +258,21 @@ def _normalize_dir(path: str) -> str:
     return "" if normalized == "." else normalized.rstrip("/") or "/"
 
 
+def _real_path(path: str) -> str:
+    """``path`` (normalized, forward slashes) with its symbolic links
+    resolved when it exists on this machine, so ``/tmp/x`` and
+    ``/private/tmp/x`` compare equal; the path as given otherwise, and for a
+    path in the other operating system's spelling."""
+    if not path or (_DRIVE_RE.match(path) is not None) != (os.name == "nt"):
+        return path
+    try:
+        if not os.path.exists(path):
+            return path
+        return _normalize_dir(os.path.realpath(path))
+    except (OSError, ValueError):
+        return path
+
+
 def _under(path: str, directory: str) -> Optional[str]:
     """The part of ``path`` below ``directory``, or ``None`` when it is not
     below it. Windows drive paths compare without case."""
@@ -318,6 +334,12 @@ class SourcePaths:
     path stays relative to the scanned tree whichever project wrote it.
     Without ``scan_root`` the roots spell paths from themselves, as a tool
     run for the whole tree does.
+
+    A directory or file that exists on this machine is also compared by its
+    resolved path, symbolic links followed, so the records do not depend on
+    which spelling of the tree the report or the caller used (a report that
+    names ``/Users/me/tree`` against a source root given as a link to it, or
+    ``/tmp`` against ``/private/tmp``).
     """
 
     def __init__(
@@ -332,28 +354,45 @@ class SourcePaths:
         scan = _normalize_dir(scan_root) if isinstance(scan_root, str) else ""
         if not is_absolute_path(scan):
             scan = ""
+        scan_real = _real_path(scan) if scan else ""
+
+        def base_of(directory: str) -> str:
+            # The spelling of a directory below the scanned tree: empty for
+            # the tree itself and for a directory outside it.
+            if not scan:
+                return ""
+            below = _under(directory, scan)
+            if below is None:
+                below = _under(_real_path(directory), scan_real)
+            return below or ""
+
+        self._bases: Dict[str, str] = {}
         extra = [anchor, scan] if scan else []
         for root in [*roots, *extra]:
             normalized = _normalize_dir(root) if isinstance(root, str) else ""
-            if normalized and is_absolute_path(normalized) and normalized not in seen:
-                seen.add(normalized)
-                self._roots.append(normalized)
+            if not (normalized and is_absolute_path(normalized)):
+                continue
+            base = base_of(normalized)
+            for spelling in (normalized, _real_path(normalized)):
+                if spelling not in seen:
+                    seen.add(spelling)
+                    self._roots.append(spelling)
+                    self._bases[spelling] = base
         self._roots.sort(key=len, reverse=True)
-        # The spelling of each root below the scanned tree: empty for the
-        # tree itself and for a root outside it.
-        self._bases: Dict[str, str] = {}
-        for root in self._roots:
-            self._bases[root] = (_under(root, scan) or "") if scan else ""
         anchor_dir = _normalize_dir(anchor) if isinstance(anchor, str) and scan else ""
-        self._anchor_base = (_under(anchor_dir, scan) or "") if anchor_dir else ""
+        self._anchor_base = base_of(anchor_dir) if anchor_dir else ""
         self._prefixes: List[Tuple[str, str]] = []
         for directory, label in prefixes:
             normalized = _normalize_dir(directory) if isinstance(directory, str) else ""
-            if normalized and is_absolute_path(normalized) and label and normalized not in seen:
-                seen.add(normalized)
-                self._prefixes.append((normalized, label))
+            if not (normalized and is_absolute_path(normalized) and label):
+                continue
+            for spelling in (normalized, _real_path(normalized)):
+                if spelling not in seen:
+                    seen.add(spelling)
+                    self._prefixes.append((spelling, label))
         self._prefixes.sort(key=lambda pair: len(pair[0]), reverse=True)
         self._dropped: set = set()
+        self._real_cache: Dict[str, str] = {}
 
     @property
     def dropped(self) -> int:
@@ -375,6 +414,28 @@ class SourcePaths:
                 return None
             return normalized
         text = posixpath.normpath(text)
+        for spelling in self._spellings(text):
+            found = self._held(spelling)
+            if found is not None:
+                return found
+        cached = _cache_form(text)
+        if cached is not None:
+            return cached
+        self._dropped.add(text)
+        return None
+
+    def _spellings(self, text: str) -> Iterable[str]:
+        """``text`` as given, then its resolved spelling when that differs."""
+        yield text
+        real = self._real_cache.get(text)
+        if real is None:
+            real = self._real_cache[text] = _real_path(text)
+        if real != text:
+            yield real
+
+    def _held(self, text: str) -> Optional[str]:
+        """The record path of an absolute ``text`` a root or a package
+        directory holds, or None."""
         # A prefix is a package directory, which can sit inside the root
         # (a vendored module) and is then still spelled from the root.
         for root in self._roots:
@@ -385,10 +446,6 @@ class SourcePaths:
             below = _under(text, directory)
             if below is not None:
                 return f"{label}/{below}"
-        cached = _cache_form(text)
-        if cached is not None:
-            return cached
-        self._dropped.add(text)
         return None
 
     def _spelled(self, root: str, below: str) -> str:
@@ -421,18 +478,15 @@ class SourcePaths:
         directory holds it (``.`` for a root itself), its package cache
         spelling, or ``None``."""
         text = posixpath.normpath(_slashes(path.strip()))
-        for root in self._roots:
-            if (text.casefold() if _DRIVE_RE.match(root) else text) == (
-                root.casefold() if _DRIVE_RE.match(root) else root
-            ):
-                return self._bases.get(root) or "."
-            below = _under(text, root)
-            if below is not None:
-                return self._spelled(root, below)
-        for directory, label in self._prefixes:
-            below = _under(text, directory)
-            if below is not None:
-                return f"{label}/{below}"
+        for spelling in self._spellings(text):
+            for root in self._roots:
+                if (spelling.casefold() if _DRIVE_RE.match(root) else spelling) == (
+                    root.casefold() if _DRIVE_RE.match(root) else root
+                ):
+                    return self._bases.get(root) or "."
+            found = self._held(spelling)
+            if found is not None:
+                return found
         return _cache_form(text)
 
     def stable(self, value: Any) -> Any:

@@ -76,6 +76,8 @@ depscan store export <scan-dir>    # write evidence.jsonl, the export format
 depscan store dump <scan-dir>      # every table's rows as canonical JSON lines
 ```
 
+A rebuild spells every record path from the tree the scan read, which the manifest records as `sourceRoot` (relative to the scan directory when the scan wrote it that way). A scan directory copied or moved away from its tree is refused with an error that names the unresolved root; pass the tree with `depscan store rebuild <scan-dir> --source-root <dir>`. Paths are compared by their resolved form on both sides, so a tree reached through a symbolic link (`/tmp` against `/private/tmp` on macOS) gives the same records as its real path.
+
 A quick look at one package's records needs no dep-scan at all:
 
 ```bash
