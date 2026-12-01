@@ -1,0 +1,41 @@
+contrib/corpus/labels/workspace-questions.json
+  s_7318da1b9edd46::t_c19a9a9903838a 345,381,398,415,431-432,450-451,468-469
+depscan/api.py
+  s_7318da1b9edd46::t_997af8352d953b 17,1473-1549,1562,1572-1587,1593-1598,1610-1611,1624-1653,1655-1669,1680-1684,1686-1687,1692-1694,1714,1723-1766
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_a4fc1d571e1ef2 22-27,79-84,566-569,573-576,616-658,665,674,677,680,682,691-698,705,707,710-711,715,718,721-732,734,737,739-742,1203-1204,1211-1216
+packages/analysis-lib/src/analysis_lib/evidence/query.py
+  s_7318da1b9edd46::t_038a38d4f7176b 19,23-103,234,256,272-284,286-302,367-419,421-425,427,430-433,440-441,448-534,540,583,649-650,652,654,663,665-666
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_evidence-input.schema.json
+  s_7318da1b9edd46::t_d29d32f6893866 14,34,54,56,59,69,75-76
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_evidence-output.schema.json
+  s_7318da1b9edd46::t_6bc61512622b04 10,12-15,108
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_slices-input.schema.json
+  s_7318da1b9edd46::t_c65c427cc7c664 8,15,17-18,20,23,33,38,44-45
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_slices-output.schema.json
+  s_7318da1b9edd46::t_b57f8f005528c6 11,17-20,36-39,209-213
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_projects-input.schema.json
+  s_7318da1b9edd46::t_5f775c28b41379 5
+packages/analysis-lib/tests/test_mcp_schemas.py
+  s_7318da1b9edd46::t_849d39ca580694 682-766
+test/test_api.py
+  s_7318da1b9edd46::t_cfe80e8084ee66 832-1033
+test/test_mcp_tools.py
+  s_7318da1b9edd46::t_4a2aac9eb9e160 1188-1197,1215-1217,1223-1225,1395-1397,1430,1432,1645-1646,1657-1658,1668-1670,1676-1860
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f842f7d92a11960e93815206ae1caea94c8b12bd",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
