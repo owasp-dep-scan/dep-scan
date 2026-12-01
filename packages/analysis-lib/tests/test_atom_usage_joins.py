@@ -168,6 +168,7 @@ def test_the_atom_usage_join_answers_through_occurrences_not_callstack_frames():
     """A callstack frame sits on every application line of a chain that
     reaches the package; an atom usage at such a line is not a use of it."""
     index = evinse.build_evinse_index(copy.deepcopy(EVINSE_BOM))
+    assert index is not None
     at_frame = _usage("lib/parallel.js", [{"method": "__ecma.Array:map"}], line=59)
     at_occurrence = _usage("lib/files.js", [{"method": "glob:glob"}], line=3)
     joined, unmatched = attribute_atom_usages_evinse([at_frame, at_occurrence], lambda _r: index)
@@ -183,8 +184,11 @@ def test_the_atom_usage_join_answers_through_occurrences_not_callstack_frames():
 
 def test_merged_indexes_keep_both_boms_evidence():
     first = evinse.build_evinse_index(copy.deepcopy(EVINSE_BOM))
+    assert first is not None
     other = copy.deepcopy(EVINSE_BOM)
     other["components"][0]["purl"] = "pkg:npm/tar@7.5.22"
-    first.merge(evinse.build_evinse_index(other))
+    second = evinse.build_evinse_index(other)
+    assert second is not None
+    first.merge(second)
     location = EvidenceLocation(file="lib/files.js", line=3)
     assert first.purls_at((location,)) == ("pkg:npm/glob@14.0.4", "pkg:npm/tar@7.5.22")

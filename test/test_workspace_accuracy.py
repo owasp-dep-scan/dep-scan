@@ -346,7 +346,7 @@ def _scan_dir(tmp_path, projects, records=()):
 
 
 def _bom(path, purls, root=None):
-    document = {"components": [{"purl": purl} for purl in purls]}
+    document: dict = {"components": [{"purl": purl} for purl in purls]}
     if root:
         document["metadata"] = {"component": {"purl": root}}
     path.write_text(json.dumps(document), encoding="utf-8")

@@ -312,10 +312,12 @@ def test_submodules_nested_and_unborn_repositories_are_units(tmp_path):
         "fresh": "fresh",
     }
     app_unit = found.repository_by_name("app")
+    assert app_unit is not None
     assert set(app_unit.nested) == {"nested", "vendor/lib"}
-    assert not any(name.startswith(("nested/", "vendor/")) for name in app_unit.tracked)
-    assert found.repository_by_name("fresh").commit == ""
-    assert "package.json" in found.repository_by_name("fresh").tracked
+    assert not any(name.startswith(("nested/", "vendor/")) for name in app_unit.tracked or ())
+    fresh = found.repository_by_name("fresh")
+    assert fresh is not None and fresh.commit == ""
+    assert "package.json" in (fresh.tracked or ())
     roots = per_project_roots(str(ws_root), "js", ExclusionSet(), workspace=found)
     # Each project is found once, by the innermost unit that holds it.
     assert sorted((root.unit, os.path.relpath(root.root, ws_root)) for root in roots) == [
@@ -324,7 +326,8 @@ def test_submodules_nested_and_unborn_repositories_are_units(tmp_path):
         ("app_vendor_lib", "app/vendor/lib"),
         ("fresh", "fresh"),
     ]
-    assert workspace.unit_of(found, str(app / "vendor" / "lib" / "x")).name == "app_vendor_lib"
+    owner = workspace.unit_of(found, str(app / "vendor" / "lib" / "x"))
+    assert owner is not None and owner.name == "app_vendor_lib"
 
 
 def test_repositories_below_plain_directories_are_found(tmp_path):
@@ -435,5 +438,6 @@ def test_a_junction_is_not_walked(tmp_path, monkeypatch):
         os.path, "isjunction", lambda path: os.path.abspath(path) == str(real), raising=False
     )
     found = workspace.discover(str(tmp_path))
+    assert found is not None
     excluded = {entry["path"]: entry["reason"] for entry in found.excluded}
     assert "symbolic link" in excluded["linked"]

@@ -193,7 +193,7 @@ def test_a_failed_question_run_is_not_scored(tmp_path, monkeypatch, returncode, 
     summary, reason = corpus_score.run_workspace_questions(
         scan_dir, tmp_path / "ws", _questions_file(tmp_path, 3), str(out)
     )
-    assert summary is None and why in reason
+    assert summary is None and reason is not None and why in reason
 
 
 def test_a_question_run_reads_a_copy_and_writes_only_under_the_output(tmp_path, monkeypatch):
@@ -222,6 +222,7 @@ def test_the_question_runner_confines_the_server_to_the_scan_and_the_workspace(m
     spec = importlib.util.spec_from_file_location(
         "workspace_questions", os.path.join(CORPUS, "workspace_questions.py")
     )
+    assert spec is not None and spec.loader is not None
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
     seen = {}
@@ -312,7 +313,7 @@ def test_the_recorded_units_hash_to_the_manifest_digest():
 def test_a_pinned_workspace_resolves(tmp_path):
     item, _unit, scan_dir = _pinned_workspace(tmp_path)
     payload, reason = corpus_inputs.resolve_workspace(item, str(tmp_path))
-    assert reason is None and payload["scanDir"] == str(scan_dir)
+    assert reason is None and payload is not None and payload["scanDir"] == str(scan_dir)
 
 
 def test_a_moved_head_makes_the_workspace_not_assessed(tmp_path):
@@ -321,21 +322,21 @@ def test_a_moved_head_makes_the_workspace_not_assessed(tmp_path):
     _git(unit, "add", "b.txt")
     _git(unit, "commit", "-q", "-m", "two")
     payload, reason = corpus_inputs.resolve_workspace(item, str(tmp_path))
-    assert payload is None and "not at the recorded commit" in reason
+    assert payload is None and reason is not None and "not at the recorded commit" in reason
 
 
 def test_uncommitted_changes_make_the_workspace_not_assessed(tmp_path):
     item, unit, _scan_dir = _pinned_workspace(tmp_path)
     (unit / "a.txt").write_text("changed\n", encoding="utf-8")
     payload, reason = corpus_inputs.resolve_workspace(item, str(tmp_path))
-    assert payload is None and "uncommitted changes" in reason
+    assert payload is None and reason is not None and "uncommitted changes" in reason
 
 
 def test_another_digest_makes_the_workspace_not_assessed(tmp_path):
     item, _unit, _scan_dir = _pinned_workspace(tmp_path)
     item["sha256"] = "0" * 64
     payload, reason = corpus_inputs.resolve_workspace(item, str(tmp_path))
-    assert payload is None and "not to the digest the item pins" in reason
+    assert payload is None and reason is not None and "not to the digest the item pins" in reason
 
 
 def test_a_scan_of_other_commits_makes_the_workspace_not_assessed(tmp_path):
@@ -344,7 +345,7 @@ def test_a_scan_of_other_commits_makes_the_workspace_not_assessed(tmp_path):
     manifest["repositories"]["repositories"][0]["commit"] = "f" * 40
     (scan_dir / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     payload, reason = corpus_inputs.resolve_workspace(item, str(tmp_path))
-    assert payload is None and "the scan ran the unit 'u'" in reason
+    assert payload is None and reason is not None and "the scan ran the unit 'u'" in reason
 
 
 def test_line_answers_sort_by_line_number():
@@ -353,6 +354,7 @@ def test_line_answers_sort_by_line_number():
     spec = importlib.util.spec_from_file_location(
         "workspace_questions", os.path.join(CORPUS, "workspace_questions.py")
     )
+    assert spec is not None and spec.loader is not None
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
     document = {

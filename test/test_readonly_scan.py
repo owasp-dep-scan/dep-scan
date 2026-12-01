@@ -103,7 +103,7 @@ def readonly_stubs(monkeypatch):
     does; a positive control asserts the cache was there before the finisher
     ran, so its absence afterwards is this scan's cleanup and not an
     artifact of a fake that wrote nothing."""
-    calls = {"cdxgen": [], "caches": [], "targets": []}
+    calls: dict = {"cdxgen": [], "caches": [], "targets": []}
 
     monkeypatch.setattr(
         vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb", False, "app-only")

@@ -2789,10 +2789,12 @@ def _run_predictive_audit(ctx, scan, cmd, version, bom_files, private_ns, record
     tokens_by_unit: Dict[Optional[str], Set[Optional[str]]] = {}
     for bom_file in bom_files:
         found = scan_directory.layout_place(str(bom_file), str(ctx.reports_dir))
-        in_layout = found is not None and found[0] == scan_directory.BOMS_DIR
-        unit = found[1] if in_layout else None
+        if found is not None and found[0] == scan_directory.BOMS_DIR:
+            unit, token = found[1], found[3]
+        else:
+            unit, token = None, None
         by_unit.setdefault(unit, []).append(bom_file)
-        tokens_by_unit.setdefault(unit, set()).add(found[3] if in_layout else None)
+        tokens_by_unit.setdefault(unit, set()).add(token)
     for unit in sorted(by_unit, key=lambda name: name or ""):
         tokens = tokens_by_unit[unit]
         token = next(iter(tokens)) if len(tokens) == 1 else None
