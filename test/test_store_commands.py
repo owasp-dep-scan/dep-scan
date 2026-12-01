@@ -301,3 +301,93 @@ def test_the_rebuild_indexes_each_projects_bom_from_its_own_directory(tmp_path):
     index = indexes["/python/app"]
     assert ("app/lib/x.py", 3) in index.by_file_line
     assert ("lib/x.py", 3) not in index.by_file_line
+
+
+def _write_bom(path, components):
+    import json
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6", "components": components})
+    )
+
+
+def test_the_rebuild_unites_the_names_and_evidence_of_a_scans_several_boms(tmp_path):
+    """A scan that ran no type per project holds several BOMs under one
+    key. The rebuild unites their names name by name and their evidence
+    location by location, the way the scan does, so a name two BOMs carry
+    for two packages is ambiguous and no BOM's evidence is dropped."""
+    from depscan.lib.store_rebuild import _evinse_indexes, _name_indexes
+
+    scan = tmp_path / "scan"
+    _write_bom(
+        scan / "sbom-js.cdx.json",
+        [
+            {
+                "purl": "pkg:npm/yaml@2.9.1",
+                "evidence": {"occurrences": [{"location": "a.js", "line": 1}]},
+            }
+        ],
+    )
+    _write_bom(
+        scan / "sbom-universal.cdx.json",
+        [
+            {
+                "purl": "pkg:npm/yaml@1.10.2",
+                "evidence": {"occurrences": [{"location": "b.js", "line": 2}]},
+            },
+            {"purl": "pkg:npm/tar@7.5.22"},
+        ],
+    )
+    files = [
+        {"path": "sbom-js.cdx.json", "role": "bom"},
+        {"path": "sbom-universal.cdx.json", "role": "bom"},
+    ]
+    names = _name_indexes(str(scan), files, {})[""]
+    assert names["npm:yaml"] == {"pkg:npm/yaml@2.9.1", "pkg:npm/yaml@1.10.2"}
+    assert names["npm:tar"] == {"pkg:npm/tar@7.5.22"}
+    index = _evinse_indexes(str(scan), files, None, None)[""]
+    assert set(index.by_file_line) == {("a.js", 1), ("b.js", 2)}
+
+
+def test_a_report_under_its_unit_is_read_as_that_units_project(tmp_path):
+    """A workspace scan writes the fallback tools', blint, license and
+    cdx-audit reports under analysis/<producer>/<unit>/<type>/<token>/,
+    and a manifest entry may name the type and token alone. The rebuild
+    takes the unit from the path, for the group and for the artifact's
+    repository; the unit-less path of an earlier scan directory still
+    reads, its unit answered by the BOM entries."""
+    from depscan.lib.store_rebuild import _artifact_rows, _group_of, _resolve_unit
+
+    unit_entry = {
+        "path": "analysis/rusi/cdxgen/rust/cdxgen_tools/rusi-report.json",
+        "role": "raw-report",
+        "producer": "rusi",
+        "projectType": "rust",
+        "projectToken": "cdxgen_tools",
+    }
+    assert _group_of(unit_entry) == ("cdxgen", "rust", "cdxgen_tools")
+    audit_entry = {
+        "path": "analysis/cdx-audit/caxa/js/caxa/cdx-audit-js.json",
+        "role": "raw-report",
+        "producer": "cdx-audit",
+    }
+    rows = {row["path"]: row for row in _artifact_rows([unit_entry, audit_entry])}
+    assert rows[unit_entry["path"]]["repository"] == "cdxgen"
+    assert rows[audit_entry["path"]]["repository"] == "caxa"
+    old_entry = dict(unit_entry, path="analysis/rusi/rust/cdxgen_tools/rusi-report.json")
+    bom_entry = {
+        "path": "boms/cdxgen/rust/cdxgen_tools/sbom-rust.cdx.json",
+        "role": "bom",
+        "projectUnit": "cdxgen",
+        "projectType": "rust",
+        "projectToken": "cdxgen_tools",
+    }
+    assert _group_of(old_entry) == (None, "rust", "cdxgen_tools")
+    assert _resolve_unit([bom_entry], _group_of(old_entry)) == (
+        "cdxgen",
+        "rust",
+        "cdxgen_tools",
+    )
+    old_rows = _artifact_rows([old_entry])
+    assert old_rows[0]["repository"] == ""
