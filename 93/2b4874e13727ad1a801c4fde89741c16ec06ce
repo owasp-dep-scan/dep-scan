@@ -1,0 +1,31 @@
+agent-plugin/skills/depscan-reachability-proof/SKILL.md
+  s_7318da1b9edd46::t_aecc94b2745fd1 18-19
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_7318da1b9edd46::t_557c126a364efa 54-57,190-191
+agent-plugin/skills/depscan-triage/SKILL.md
+  s_7318da1b9edd46::t_04884e35b3b8c8 65
+documentation/docs/integrate/agents.mdx
+  s_7318da1b9edd46::t_84d3b3b491c70d 46-48
+documentation/docs/integrate/mcp.mdx
+  s_7318da1b9edd46::t_a0901f1a6f0c87 123-125,139-140,145
+documentation/docs/integrate/python-api.mdx
+  s_7318da1b9edd46::t_8f8b8384c4b149 91,99,101-116
+documentation/docs/lessons/08-agent-workflow.mdx
+  s_7318da1b9edd46::t_d8b77fbb8208e7 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "932b4874e13727ad1a801c4fde89741c16ec06ce",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
