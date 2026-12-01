@@ -192,3 +192,34 @@ def test_merged_indexes_keep_both_boms_evidence():
     first.merge(second)
     location = EvidenceLocation(file="lib/files.js", line=3)
     assert first.purls_at((location,)) == ("pkg:npm/glob@14.0.4", "pkg:npm/tar@7.5.22")
+
+
+def test_a_plain_call_joins_only_where_cdxgen_saw_the_file_use_the_package():
+    """``const tar = require("tar"); tar()`` reaches atom as a node whose
+    method is the bare binding name. It joins when cdxgen recorded an
+    occurrence of tar in the same file, and a local function called ``tar``
+    in a file with no such occurrence joins nothing."""
+    names = declared_component_names([copy.deepcopy(BOM)])
+    call = [{"symbol": "tar"}, {"symbol": "tar", "method": "tar"}]
+    used = _usage("lib/docker.js", call)
+    local = _usage("lib/table.js", call)
+
+    def file_purls(record):
+        return ("pkg:npm/tar@7.5.22",) if record.locations[0].file == "lib/docker.js" else ()
+
+    joined, unmatched = attribute_atom_usages_unique_module(
+        [used, local], lambda _r: names, None, file_purls
+    )
+    assert [(r.locations[0].file, r.subject.purls) for r in joined] == [
+        ("lib/docker.js", ["pkg:npm/tar@7.5.22"])
+    ]
+    assert unmatched == 1
+    # Without the file's occurrences, a plain call never joins.
+    assert _join([used]) == []
+
+
+def test_the_index_lists_the_packages_cdxgen_saw_a_file_use():
+    index = evinse.build_evinse_index(copy.deepcopy(EVINSE_BOM))
+    assert index is not None
+    assert index.purls_in_file("lib/files.js") == ("pkg:npm/glob@14.0.4",)
+    assert index.purls_in_file("lib/other.js") == ()

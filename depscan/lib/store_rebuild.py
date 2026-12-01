@@ -759,10 +759,17 @@ def _rebuild_from_manifest(
                 return name_indexes.get("")
             return name_indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}")
 
+        def file_purls(record):
+            index = index_for(record)
+            if index is None or not record.locations:
+                return ()
+            return index.purls_in_file(record.locations[0].file)
+
         module_joined, _module_unmatched = attribute_atom_usages_unique_module(
             [record for record in atom_records if record.id not in already],
             names_for,
             aliases,
+            file_purls,
         )
         records.extend(atom_records)
         records.extend(attributed)

@@ -666,6 +666,29 @@ def _python_module_head(method: str) -> Optional[str]:
     return head.lower()
 
 
+def _bare_call_names(record: Evidence) -> Set[str]:
+    """The names of the plain function calls one JavaScript or TypeScript
+    atom usage record makes, keyed like :func:`declared_component_names`.
+
+    atom spells a direct call of an imported default export
+    (``const express = require("express"); express()``) by the binding's
+    name alone, with no specifier. A local function call is spelled the same
+    way, so these names join only where cdxgen saw the file use the package
+    (see :func:`attribute_atom_usages_unique_module`)."""
+    file_name = (record.locations[0].file or "") if record.locations else ""
+    if not file_name.lower().endswith(JS_SOURCE_EXTENSIONS):
+        return set()
+    names: Set[str] = set()
+    for node in record.path or []:
+        method = node.method
+        if not isinstance(method, str) or not method:
+            continue
+        if any(mark in method for mark in (":", ".", "<", " ", "/")):
+            continue
+        names.add(f"npm:{method}")
+    return names
+
+
 def _usage_module_names(record: Evidence) -> Set[str]:
     """The import specifiers one atom usage record resolves, keyed the way
     :func:`declared_component_names` keys them.
@@ -697,9 +720,16 @@ def attribute_atom_usages_unique_module(
     records: Iterable[Evidence],
     names_for: Callable[[Evidence], Optional[Dict[str, Set[str]]]],
     aliases: Optional[Dict[str, str]] = None,
+    file_purls: Optional[Callable[[Evidence], Iterable[str]]] = None,
 ) -> Tuple[list, int]:
     """New usage records for the atom usage records every other join left
     without purls, joined by the import specifier the record resolves.
+
+    ``file_purls`` gives the purls cdxgen recorded an occurrence of in the
+    record's file. With it, a plain function call whose name a component
+    carries (:func:`_bare_call_names`) joins too, but only to a package
+    cdxgen saw that file use, so a local function of the same name never
+    credits a package the file does not import.
 
     ``names_for`` gives the name index of the record's own project, the
     mapping :func:`declared_component_names` builds from that project's BOM,
@@ -734,6 +764,15 @@ def attribute_atom_usages_unique_module(
         matched: Set[str] = set()
         for name in names:
             matched.update(index.get(name, ()))
+        if file_purls is not None:
+            used_here = {aliases.get(purl, purl) for purl in file_purls(record) or ()}
+            for name in _bare_call_names(record) - names:
+                hits = {
+                    purl for purl in index.get(name, ()) if aliases.get(purl, purl) in used_here
+                }
+                if hits:
+                    names.add(name)
+                    matched.update(hits)
         if len(matched) != 1:
             unmatched += 1
             continue

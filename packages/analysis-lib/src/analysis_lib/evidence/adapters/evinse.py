@@ -82,6 +82,18 @@ class EvinseIndex:
     by_file_line: Dict[Tuple[str, int], Tuple[str, ...]] = field(default_factory=dict)
     frames_by_file_line: Dict[Tuple[str, int], Tuple[str, ...]] = field(default_factory=dict)
 
+    def purls_in_file(self, file: Optional[str]) -> Tuple[str, ...]:
+        """The purls cdxgen recorded an occurrence of anywhere in ``file``:
+        the packages its own import reading saw the file use."""
+        found: List[str] = []
+        for (name, _line), purls in self.by_file_line.items():
+            if name != file:
+                continue
+            for purl in purls:
+                if purl not in found:
+                    found.append(purl)
+        return tuple(found)
+
     def purls_at(
         self, locations: Iterable[EvidenceLocation], frames: bool = False
     ) -> Tuple[str, ...]:

@@ -3228,8 +3228,16 @@ def _attribute_atom_result(ctx, scan, result):
             return None
         return combined_names or None
 
+    def file_purls(record):
+        index = indexes.get(
+            _project_root_for(scan, record.source, scan.bom_dir or ctx.reports_dir) or ""
+        ) or indexes.get("")
+        if index is None or not record.locations:
+            return ()
+        return index.purls_in_file(record.locations[0].file)
+
     module_joined, module_unmatched = attribute_atom_usages_unique_module(
-        remaining, names_for, aliases
+        remaining, names_for, aliases, file_purls
     )
     if module_unmatched:
         result = AdapterResult(
