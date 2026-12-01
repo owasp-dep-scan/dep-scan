@@ -1,0 +1,21 @@
+test/test_unit_layout.py
+  s_7318da1b9edd46::t_1c02ac43eedfb6 27-29
+test/test_workspace.py
+  s_7318da1b9edd46::t_825740baf23636 323-325,357-360,413-415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41838e4d8e0e4b4b8e25ee51b519ea84a0da0f1b",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
