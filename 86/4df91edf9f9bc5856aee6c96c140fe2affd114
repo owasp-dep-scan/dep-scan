@@ -1,0 +1,33 @@
+packages/analysis-lib/tests/test_atom_usage_joins.py
+  s_7318da1b9edd46::t_f8d023989c7cee 1-190
+documentation/docs/results/evidence.mdx
+  s_7318da1b9edd46::t_4d8851c670cea9 67
+documentation/docs/results/reachability.mdx
+  s_7318da1b9edd46::t_8ddaf9cb3b63d1 23
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_4fbe784bad5a4a 141
+packages/analysis-lib/src/analysis_lib/evidence/adapters/evinse.py
+  s_7318da1b9edd46::t_7dffc53a276f57 14-21,73,75-79,83,85-87,94-96,98,103-106,109-125,130-131,181,192-193,204-205,218
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_7318da1b9edd46::t_38b63815eb2378 277-305,308-315,444-451,476,509-582,586-599,610-615,617,622-624,628-666,669-681,683-692,702,706-708,742-744
+packages/analysis-lib/tests/test_evidence_evinse.py
+  s_7318da1b9edd46::t_b6d3c03c7382cf 65-67,87-88,131-135,139,205-211,213
+test/test_pipeline.py
+  s_7318da1b9edd46::t_45c9ac25b5eaa3 1565
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "864df91edf9f9bc5856aee6c96c140fe2affd114",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
