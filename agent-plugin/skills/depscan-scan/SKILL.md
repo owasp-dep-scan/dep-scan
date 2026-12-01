@@ -54,12 +54,14 @@ and purls, so keep it for any local project the user has not vouched for.
 A scan reads the tree it scans without changing it by default: installs
 are off (`--no-install-deps`), and `--install-deps` turns them back on
 when the user wants the completeness an install adds. In a tree of git
-repositories (a workspace), each repository is its own scan unit under
-`boms/<unit>/<type>/<token>/`, checkouts repeated at the same commit are
-recorded as duplicates and skipped, and fixture projects (under `test`,
-`tests`, `__tests__`, `fixtures`, `testdata`, `*-repotest`, or the test
-paths the repository's pytest configuration names) are listed with the
-`fixture` scope in `depscan-projects.json` and not scanned unless
+repositories (a workspace), each repository (submodules and nested
+repositories included) is its own scan unit under
+`boms/<unit>/<type>/<token>/`, and clean checkouts repeated at the same
+commit are recorded as duplicates and skipped; a monorepo subdirectory is
+a single-repository scan. In every source scan, fixture projects (under
+`test`, `tests`, `__tests__`, `fixtures`, `testdata`, `*-repotest`, or the
+pytest `testpaths` that do not name a project directory) are listed with
+the `fixture` scope in `depscan-projects.json` and not scanned unless
 `--include-fixtures` asks for them.
 
 ## Step 1: check what the scan will fetch, then run it
