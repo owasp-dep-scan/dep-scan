@@ -646,6 +646,10 @@ class CdxgenGenerator(XBOMGenerator):
         # installs. cdxgen's introspection report names the completeness an
         # install would have added.
         args.append("--install-deps" if options.get("install_deps") else "--no-install-deps")
+        # The paths dep-scan keeps out of the walk (fixture projects, ignored
+        # paths, nested repositories), relative to the scanned directory.
+        for pattern in options.get("cdxgen_excludes") or []:
+            args += ["--exclude", str(pattern)]
         if options.get("cdxgen_args"):
             args += shlex.split(options.get("cdxgen_args", ""))
         # Build introspection: the JSON report is named after the BOM so it
@@ -966,6 +970,8 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         run_command_args.append(
             "--install-deps" if self.options.get("install_deps") else "--no-install-deps"
         )
+        for pattern in self.options.get("cdxgen_excludes") or []:
+            run_command_args += ["--exclude", str(pattern)]
         if self.options.get("cdxgen_args"):
             run_command_args += shlex.split(self.options.get("cdxgen_args", ""))
         return image_name, run_command_args

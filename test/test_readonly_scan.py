@@ -478,6 +478,11 @@ def test_the_install_and_fixture_flags_reach_cdxgen_from_the_command_line(
         assert all("--no-install-deps" in argv for argv in argvs)
         assert str(fixture) not in cwds
     assert str(two_unit_workspace / "app") in cwds
+    from depscan.lib import scan_directory
+
+    paths = [entry["path"] for entry in scan_directory.read_projects(str(reports)).get("js") or []]
+    # The fixture is listed once, scanned or not.
+    assert paths.count("app/test/fx") == 1
 
 
 def test_a_scan_without_a_scan_directory_still_leaves_the_tree_untouched(
@@ -538,3 +543,87 @@ def test_the_build_state_removal_spares_units_reports_and_existing_directories(
     assert (workspace / "app" / "build").is_dir()
     for target in readonly_stubs["targets"]:
         assert not target.startswith(str(workspace))
+
+
+def _excludes_of(argv):
+    return [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == "--exclude"]
+
+
+def test_a_universal_workspace_scan_runs_each_unit_from_its_root(
+    two_unit_workspace, readonly_stubs, tmp_path
+):
+    """Without a type, a workspace runs each unit once from the unit's
+    root, walked whole, with the unit's fixtures and ignored paths excluded,
+    and its documents under the unit's layout; nothing runs from the
+    workspace root."""
+    workspace = two_unit_workspace
+    app = workspace / "app"
+    (app / "test" / "fx").mkdir(parents=True)
+    (app / "test" / "fx" / "package.json").write_text("{}")
+    (app / ".gitignore").write_text("out/\n")
+    _commit(app)
+    (app / "out").mkdir()
+    (app / "out" / "package.json").write_text("{}")
+    reports = tmp_path / "reports-universal"
+    options = api.scan_options(
+        src_dir_image=str(workspace),
+        reports_dir=str(reports),
+        profile="research",
+        no_banner=True,
+        cdxgen_args="--exclude lib/skip/**",
+    )
+    api.scan(options)
+    argvs = readonly_stubs["cdxgen"]
+    by_cwd = {argv[-1]: argv for argv in argvs}
+    assert set(by_cwd) == {str(app), str(workspace / "lib")}
+    for argv in argvs:
+        assert "--no-recurse" not in argv
+    assert {"test/fx/**", "out/**"} <= set(_excludes_of(by_cwd[str(app)]))
+    assert "skip/**" in _excludes_of(by_cwd[str(workspace / "lib")])
+    assert list((reports / "boms" / "app" / "universal").glob("*/sbom-universal-*.cdx.json"))
+    from depscan.lib import scan_directory
+
+    recorded = scan_directory.read_projects(str(reports)).get("universal") or []
+    fixtures = [entry for entry in recorded if entry.get("scope") == "fixture"]
+    assert [(entry["unit"], entry["path"]) for entry in fixtures] == [("app", "app/test/fx")]
+
+
+def test_a_workspace_runs_its_projects_with_the_reachability_analyzer_off(
+    two_unit_workspace, readonly_stubs, tmp_path
+):
+    options = api.scan_options(
+        src_dir_image=str(two_unit_workspace),
+        project_type=["js"],
+        reports_dir=str(tmp_path / "reports-off"),
+        reachability_analyzer="off",
+        no_banner=True,
+    )
+    api.scan(options)
+    cwds = sorted(argv[-1] for argv in readonly_stubs["cdxgen"])
+    assert cwds == [str(two_unit_workspace / "app"), str(two_unit_workspace / "lib")]
+    assert (tmp_path / "reports-off" / "boms" / "app" / "js").is_dir()
+
+
+def test_a_single_repository_keeps_its_fixtures_out_of_the_run(
+    two_unit_workspace, readonly_stubs, tmp_path
+):
+    app = two_unit_workspace / "app"
+    (app / "tests" / "fx").mkdir(parents=True)
+    (app / "tests" / "fx" / "package.json").write_text("{}")
+    _commit(app)
+    reports = tmp_path / "reports-single"
+    options = api.scan_options(
+        src_dir_image=str(app),
+        project_type=["js"],
+        reports_dir=str(reports),
+        profile="research",
+        no_banner=True,
+    )
+    api.scan(options)
+    argvs = readonly_stubs["cdxgen"]
+    assert len(argvs) == 1
+    assert "tests/fx/**" in _excludes_of(argvs[0])
+    from depscan.lib import scan_directory
+
+    recorded = scan_directory.read_projects(str(reports)).get("js") or []
+    assert [(entry["path"], entry["scope"]) for entry in recorded] == [("tests/fx", "fixture")]

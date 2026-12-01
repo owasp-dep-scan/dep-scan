@@ -262,6 +262,9 @@ class TypeScan:
     #: projects file with the fixture scope, never run, unless the scan
     #: asked for fixtures, which moves them to ``project_roots``.
     fixture_roots: List[Any] = field(default_factory=list)
+    #: The cdxgen ``--exclude`` patterns the type's single run from the scan
+    #: root passes, so the fixture projects stay out of its walk.
+    cdxgen_excludes: List[str] = field(default_factory=list)
     #: One outcome per project root of a per-project run, in scan order, as
     #: the BOM step reported them. Empty when the type did not run per
     #: project.
@@ -1645,6 +1648,9 @@ def _generate_boms(ctx, scan):
                 "operations_bom_file": scan.operations_bom_file,
                 "slices_dir": slices_dir,
                 "project_token": None,
+                # The fixture projects the discovery found below the scan
+                # root stay out of the single run's walk.
+                "cdxgen_excludes": list(getattr(scan, "cdxgen_excludes", None) or []),
                 "side_files_dir": analysis_producer_dir(
                     str(ctx.reports_dir), "atom", scan.project_type
                 ),
@@ -1845,53 +1851,101 @@ def _recorded_project_root(ctx, recorded, path: str, base: str) -> Optional[str]
     return None
 
 
+#: Project types whose scan reads no source tree, so no project discovery
+#: or unit split applies to them.
+_TREELESS_TYPES = frozenset(
+    {"docker", "podman", "oci", "container", "os", "hardware", "binary", "apk", "bom"}
+)
+
+
 def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     """The project roots this type runs per project, when the per-project
     rule applies.
 
-    The rule applies to a source scan of one named project type whose
-    reachability is on, when the type's discovery finds several projects
-    below the scan root. A scan of a BOM directory, a BOM file or a purl
-    never runs per project: there is nothing to generate. A single project
-    keeps the single invocation, which is the same command a per-project
-    run of one root would give. A workspace scan discovers the projects of
-    every unit it runs; the fixture roots the discovery names are recorded
-    on the scan with the fixture scope and never returned here, unless the
-    scan asked for fixtures.
+    A scan of a BOM directory, a BOM file or a purl never runs per project:
+    there is nothing to generate. In a workspace every type runs per
+    project, whatever the reachability analyzer: a type with a marker table
+    runs each project of every unit it finds, and a type without one
+    (``universal``) runs each unit once from the unit's root, walked whole
+    with the unit's fixtures, ignored paths and nested units excluded.
+    Outside a workspace the rule applies to a type whose reachability is on
+    and whose discovery finds several projects below the scan root; a
+    single project keeps the single invocation, the same command a
+    per-project run of one root would give, with the fixture projects the
+    discovery found passed to cdxgen as excludes.
+
+    The fixture roots are recorded on the scan with the fixture scope and
+    never returned here, unless the scan asked for fixtures.
     """
     args = ctx.args
-    if (
-        getattr(args, "bom", None)
-        or getattr(args, "bom_dir", None)
-        or getattr(args, "search_purl", None)
-    ):
-        return []
-    if ctx.depscan_options.get("reachability_analyzer") in (None, "off"):
+    scan.cdxgen_excludes = []
+    if not _is_source_scan(args) or scan.project_type in _TREELESS_TYPES:
         return []
     if not ctx.src_dir or not os.path.isdir(ctx.src_dir):
         return []
     from depscan.lib.exclusions import ExclusionSet
-    from depscan.lib.projects import per_project_roots
+    from depscan.lib.projects import (
+        fixture_roots_of_any_type,
+        per_project_roots,
+        per_unit_roots,
+        unit_walk_excludes,
+    )
 
     exclusions = ExclusionSet.from_options(ctx.depscan_options)
     include_fixtures = bool(getattr(args, "include_fixtures", False))
+    workspace = getattr(ctx, "workspace", None)
+
+    def exclude_fixtures_from_the_single_run() -> None:
+        if scan.fixture_roots:
+            scan.cdxgen_excludes = list(
+                unit_walk_excludes(
+                    ctx.src_dir,
+                    ctx.src_dir,
+                    exclusions,
+                    [fixture.root for fixture in scan.fixture_roots],
+                )
+            )
+
+    if not _type_has_markers(scan.project_type):
+        if workspace is not None:
+            roots, fixtures = per_unit_roots(
+                ctx.src_dir, workspace, exclusions, include_fixtures=include_fixtures
+            )
+        else:
+            roots = []
+            fixtures = fixture_roots_of_any_type(ctx.src_dir, exclusions, None)
+        scan.fixture_roots = [] if include_fixtures else fixtures
+        _record_fixture_roots(ctx, scan)
+        if workspace is None:
+            exclude_fixtures_from_the_single_run()
+        elif roots:
+            LOG.info(
+                "The %s scan runs once per repository: %d units below %s.",
+                scan.project_type,
+                len(roots),
+                ctx.src_dir,
+            )
+        return roots
     discovered = per_project_roots(
         ctx.src_dir,
         scan.project_type,
         exclusions,
-        workspace=getattr(ctx, "workspace", None),
+        workspace=workspace,
     )
     fixtures = [root for root in discovered if root.fixture]
     scanned = discovered if include_fixtures else [root for root in discovered if not root.fixture]
-    scan.fixture_roots = fixtures
+    scan.fixture_roots = [] if include_fixtures else fixtures
     _record_fixture_roots(ctx, scan)
     # In a workspace every project of every unit runs as its own root,
-    # however few there are: a single-project type would otherwise run one
-    # invocation from the workspace root, which walks every unit, aggregates
-    # the whole workspace into one BOM and reads the fixtures of every
+    # however few there are and whatever the reachability analyzer: one
+    # invocation from the workspace root would walk every unit, aggregate
+    # the whole workspace into one BOM and read the fixtures of every
     # repository. A type whose roots are all fixtures returns no scanned
     # root here, and the caller skips it with that reason instead.
-    if getattr(ctx, "workspace", None) is None and len(scanned) < 2:
+    if workspace is None and (
+        len(scanned) < 2 or ctx.depscan_options.get("reachability_analyzer") in (None, "off")
+    ):
+        exclude_fixtures_from_the_single_run()
         return []
     LOG.info(
         "The %s scan runs per project: %d projects below %s.",
@@ -2062,22 +2116,23 @@ def _produce_boms(ctx, scan):
         if (
             not roots
             and getattr(ctx, "workspace", None) is not None
-            and not (
-                getattr(args, "bom", None) or getattr(args, "bom_dir", None) or args.search_purl
-            )
-            and _type_has_markers(scan.project_type)
+            and _is_source_scan(args)
+            and scan.project_type not in _TREELESS_TYPES
         ):
             # A workspace holds no scanned project of this type: every
-            # project the discovery found is a fixture. Running one
-            # invocation from the workspace root would aggregate every unit
-            # into one BOM and read the repositories' fixtures, so the type
-            # is skipped instead and its fixtures stay listed in the
-            # projects file with the fixture scope.
+            # project the discovery found is a fixture, or every unit is
+            # excluded. Running one invocation from the workspace root
+            # would aggregate every unit into one BOM and read the
+            # repositories' fixtures, so the type is skipped instead and
+            # its fixtures stay listed in the projects file with the
+            # fixture scope.
             scan.fixture_roots = getattr(scan, "fixture_roots", None) or []
             scan.inventory_error = (
                 f"the workspace holds no {scan.project_type} project outside the "
                 "fixture paths; the fixtures are listed in depscan-projects.json "
                 "and were not scanned (pass --include-fixtures to scan them)"
+                if scan.fixture_roots
+                else f"the workspace holds no {scan.project_type} project to scan"
             )
             LOG.info("No BOM for project type '%s': %s", scan.project_type, scan.inventory_error)
             return False

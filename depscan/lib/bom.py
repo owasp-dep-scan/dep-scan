@@ -972,7 +972,15 @@ def create_boms_per_root(
         root, safe_name, unit = pair.root, pair.token, pair.unit
         label = _root_label(root, src_dir)
         try:
-            return _run_root(root, safe_name, label, unit, pair.fixture)
+            return _run_root(
+                root,
+                safe_name,
+                label,
+                unit,
+                pair.fixture,
+                recursive=bool(getattr(pair, "recursive", False)),
+                excludes=tuple(getattr(pair, "excludes", ()) or ()),
+            )
         except ScanFailureError:
             raise
         except Exception as e:  # noqa: BLE001 - one project's crash is that project's failure
@@ -991,7 +999,15 @@ def create_boms_per_root(
             )
             return (failed, {}), BomResult(success=False, failure_reason=reason)
 
-    def _run_root(root: str, safe_name: str, label: str, unit: Optional[str], fixture: bool):
+    def _run_root(
+        root: str,
+        safe_name: str,
+        label: str,
+        unit: Optional[str],
+        fixture: bool,
+        recursive: bool = False,
+        excludes: Tuple[str, ...] = (),
+    ):
         from depscan.lib.scan_directory import BOMS_DIR
 
         # The layout gives the run its own directories: the BOM and its
@@ -1013,8 +1029,12 @@ def create_boms_per_root(
             # One project per run, and directories that cannot collide with
             # another root's. The run is the invocation matrix's shape,
             # whose document is this project's own BOM: the calling scan's
-            # lifecycle stages are not repeated per root.
-            "no_recurse": True,
+            # lifecycle stages are not repeated per root. A workspace unit
+            # scanned for a type with no marker table is walked whole, with
+            # the excludes that keep its fixtures, ignored paths and nested
+            # units out of the walk.
+            "no_recurse": not recursive,
+            "cdxgen_excludes": list(excludes),
             # The records' paths are spelled from the scanned tree, not from
             # the project directory the tools ran in.
             "scan_root": os.path.abspath(src_dir),
