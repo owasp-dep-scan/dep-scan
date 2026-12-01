@@ -129,6 +129,7 @@ def test_a_gate_entry_on_a_unit_matches_the_merged_finding_through_either_unit(
         '[[expect]]\nid = "in-app-project-lib"\naction = "fail"\nunit = "app"\nproject = "js/lib"\n',
     )
     result = _scan(two_unit_workspace, reports, decisions)
+    assert result.expectations is not None
     gate = {entry["id"]: entry for entry in result.expectations["results"]}
     finding_id = next(f["id"] for f in result.findings if f["rule"] == ADVISORY)
     assert gate["in-app"]["status"] == "fail"

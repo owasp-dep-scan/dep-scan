@@ -45,6 +45,7 @@ __all__ = [
     "explain",
     "load_scan",
     "query",
+    "resolve",
     "scan",
     "scan_options",
     "triage_check",
@@ -1403,6 +1404,44 @@ def _matches_severities(vuln, wanted_severities) -> bool:
     if rating is None:
         return False
     return str(rating.get("severity") or "").strip().lower() in wanted_severities
+
+
+def resolve(
+    result: ScanResult,
+    text: str,
+    *,
+    limit: Optional[int] = None,
+    kinds: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Turn text into handles: every candidate ``text`` can mean in a scan.
+
+    ``text`` is a handle of any kind (``sc-``, ``cmp-``, ``unit:``,
+    ``project:``, ``file:``), a ``dsf1:`` finding id, an ``ev-`` record id,
+    an advisory id or an alias of one, a purl with or without a version or
+    qualifiers, a bare package name (``lodash``, ``@babel/core``,
+    ``%40babel/core``, ``group:artifact``), a unit or project name, or a file
+    path relative to the scanned tree or to a unit.
+
+    The answer lists every candidate with the facts that tell them apart
+    (kind, handle, purl, version, ecosystem, unit, project, declaring
+    manifest, finding count and the scan handle), in the order the answer's
+    ``order`` field states, and never picks one: when two fit, both are
+    returned and the caller chooses by handle. Text that matches nothing
+    returns an empty list with ``reason``; what the scan could not be
+    searched for (no store, an older store) is named in ``notSearched``.
+    Components, units, projects, files and evidence records are looked up in
+    the store with SQL, never by loading its records.
+
+    :param result: A result from :func:`load_scan`.
+    :param limit: At most this many candidates are returned (default 25,
+        at most 100); ``total`` counts all of them.
+    :param kinds: Only candidates of these kinds are returned: any of
+        ``component``, ``finding``, ``unit``, ``project``, ``file``,
+        ``evidence`` and ``scan``.
+    """
+    from depscan.lib import resolve as resolve_lib
+
+    return resolve_lib.resolve(result, text, limit=limit, kinds=kinds)
 
 
 def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts_file=None) -> str:

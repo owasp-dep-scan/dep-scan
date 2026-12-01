@@ -125,6 +125,19 @@ class Placement:
             }
         )
 
+    def all_declarations(self) -> List[Declaration]:
+        """Every declaration the placement holds."""
+        return [d for declarations in self._by_component.values() for d in declarations]
+
+    def unit_of_path(self, path: str) -> Optional[str]:
+        """The unit whose directory a path relative to the scanned tree is
+        in, the innermost when units nest."""
+        text = path.replace("\\", "/")
+        for name, prefix in self._repositories:
+            if prefix and (text == prefix or text.startswith(prefix + "/")):
+                return name
+        return None
+
     def declarations_of(self, purl: str) -> List[Declaration]:
         """Every project declaration of the component ``purl`` names."""
         return list(self._by_component.get(comparable_purl(purl), ()))
@@ -146,12 +159,10 @@ class Placement:
     def _unit_of_location(self, finding: Mapping[str, Any]) -> Optional[str]:
         for location in finding.get("locations") or []:
             file = location.get("file") if isinstance(location, dict) else None
-            if not isinstance(file, str) or not file:
-                continue
-            text = file.replace("\\", "/")
-            for name, path in self._repositories:
-                if path and (text == path or text.startswith(path + "/")):
-                    return name
+            if isinstance(file, str) and file:
+                unit = self.unit_of_path(file)
+                if unit:
+                    return unit
         return None
 
 

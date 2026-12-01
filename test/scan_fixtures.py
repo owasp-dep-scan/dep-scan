@@ -588,3 +588,252 @@ def finding_ids(reports: Path) -> List[str]:
 
 def relative(reports: Path, *parts: str) -> str:
     return os.path.join(str(reports), *parts)
+
+
+# --- the standard scans ----------------------------------------------------------
+
+LODASH = "pkg:npm/lodash@4.17.20"
+LODASH_NEW = "pkg:npm/lodash@4.17.21"
+EXPRESS = "pkg:npm/express@4.18.2"
+BABEL = "pkg:npm/%40babel/core@7.24.0"
+DEBUG = "pkg:npm/debug@4.3.4"
+DEBUG_OLD = "pkg:npm/debug@4.3.1"
+SEMVER = "pkg:npm/semver@7.5.0"
+RUSTIX = "pkg:cargo/rustix@1.1.5"
+SERDE = "pkg:cargo/serde@1.0.200"
+
+#: The advisories the standard scans carry.
+LODASH_ADVISORY = "CVE-2021-23337"
+LODASH_ALIAS = "GHSA-35jh-r3h4-6jhm"
+EXPRESS_ADVISORY = "CVE-2024-29041"
+RUSTIX_ADVISORY = "RUSTSEC-2024-0001"
+SEMVER_ADVISORY = "CVE-2022-25883"
+
+
+def workspace_scan(path: Path, **kwargs: Any) -> Path:
+    """A workspace of three units.
+
+    * ``app`` and ``lib`` each declare lodash 4.17.20 in their own
+      ``package-lock.json``, at the same relative path; ``app`` also declares
+      express (a direct dependency that pulls in ``@babel/core``, which
+      depends on semver) and debug 4.3.1, and ``lib`` declares debug 4.3.4,
+      so the bare name debug fits two components in two units.
+    * ``tools`` holds two Rust projects that both declare rustix 1.1.5, and
+      one fixture project the scan listed and did not run.
+    * lodash is used at ``app/src/index.js`` line 3 and reached from
+      ``app/src/routes.js``, so its finding grades high with reach likely;
+      express has a usage record and no reach evidence (reach unknown);
+      rustix is assessed for reach and not reached; semver's advisory is
+      declared only in ``lib`` and is not assessed for reach.
+    * The decisions file triages the express finding as not_affected, holds
+      a proposal for semver, and has a gate that fails on a reached finding
+      of grade high.
+    """
+    units = {
+        "app": {"path": "app", "remote": "git@example.invalid:team/app.git", "commit": "a" * 40},
+        "lib": {"path": "lib", "remote": "git@example.invalid:team/lib.git", "commit": "b" * 40},
+        "tools": {
+            "path": "tools",
+            "remote": "git@example.invalid:team/tools.git",
+            "commit": "c" * 40,
+            "dirty": True,
+        },
+    }
+    fixture = ScanFixture(path, units=units, **kwargs)
+    app = fixture.project(
+        Project(
+            unit="app",
+            project_type="js",
+            token="app",
+            root="app",
+            components=[
+                Dep(LODASH, depends_on=(), occurrences=[("package-lock.json", None)]),
+                Dep(EXPRESS, depends_on=(BABEL,)),
+                Dep(BABEL, depends_on=(SEMVER,), declared_in="package-lock.json,package.json"),
+                Dep(SEMVER, scope="optional"),
+                Dep(DEBUG_OLD),
+            ],
+            direct=[LODASH, EXPRESS, DEBUG_OLD],
+        )
+    )
+    fixture.project(
+        Project(
+            unit="lib",
+            project_type="js",
+            token="lib",
+            root="lib",
+            components=[
+                Dep(LODASH, depends_on=()),
+                Dep(DEBUG, declared_in=None, src_file="src/log.js"),
+                Dep(SEMVER),
+            ],
+            direct=[LODASH, DEBUG],
+        )
+    )
+    for token in ("tools_cdxrs", "tools_cdxui"):
+        fixture.project(
+            Project(
+                unit="tools",
+                project_type="rust",
+                token=token,
+                root="tools/" + token.split("_", 1)[1],
+                components=[
+                    Dep(RUSTIX, declared_in=None, src_file="Cargo.lock"),
+                    Dep(SERDE, declared_in=None, src_file="Cargo.lock"),
+                ],
+                direct=[RUSTIX, SERDE],
+            )
+        )
+    fixture.project(
+        Project(
+            unit="tools",
+            project_type="js",
+            token="tools_test_fixture",
+            root="tools/test/fixture",
+            assessed=False,
+            reason="a fixture project of the repository; not scanned (pass --include-fixtures to scan it)",
+        )
+    )
+
+    usages = fixture.slices_rel(app, "usages")
+    reachables = fixture.slices_rel(app, "reachables")
+    fixture.record(
+        evidence_record(
+            "occurrence", [LODASH], "app/src/index.js", 3, source=usages, discriminator="lodash-index"
+        )
+    )
+    fixture.record(
+        evidence_record(
+            "occurrence", [EXPRESS], "app/src/server.js", 10, source=usages, discriminator="express"
+        )
+    )
+    witness = fixture.record(
+        evidence_record(
+            "reached-flow",
+            [LODASH],
+            "app/src/routes.js",
+            12,
+            producer="atom",
+            source=reachables,
+            path=[
+                ("app/src/routes.js", 12, "handler"),
+                ("app/src/util.js", 40, "merge"),
+                ("lodash/template.js", 7, "template"),
+            ],
+            discriminator="lodash-flow",
+        )
+    )
+    tools_slices = fixture.slices_rel(
+        Project("tools", "rust", "tools_cdxrs", "tools/cdxrs"), "reachables"
+    )
+    fixture.record(
+        evidence_record(
+            "no-path",
+            [RUSTIX],
+            "tools/cdxrs/src/main.rs",
+            1,
+            producer="rusi",
+            source=tools_slices,
+            polarity="negative",
+            discriminator="rustix-nopath",
+        )
+    )
+
+    fixture.advisory(LODASH_ADVISORY, LODASH, severity="high", score=7.2, fixed="4.17.21",
+                     cwes=(94,), aliases=(LODASH_ALIAS,), affected_range="vers:npm/<4.17.21")
+    fixture.advisory(EXPRESS_ADVISORY, EXPRESS, severity="medium", score=6.1, fixed="4.19.2",
+                     cwes=(601,), affected_range="vers:npm/<4.19.2")
+    fixture.advisory(RUSTIX_ADVISORY, RUSTIX, severity="low", score=3.3, fixed="1.1.6")
+    fixture.advisory(SEMVER_ADVISORY, SEMVER, severity="high", score=7.5, fixed="7.5.2",
+                     cwes=(1333,), affected_range="vers:npm/<7.5.2")
+
+    fixture.grade(
+        LODASH_ADVISORY,
+        LODASH,
+        axes={"presence": "proven", "reach": "likely"},
+        grade="high",
+        rule="anonymous-route-reached",
+        sources={"presence": ["vdb", "cdxgen", "atom"], "reach": ["atom"]},
+        witness=witness.id,
+    )
+    fixture.grade(
+        EXPRESS_ADVISORY,
+        EXPRESS,
+        axes={"presence": "proven", "reach": "unknown"},
+        grade="low",
+        rule="not-observed",
+        sources={"presence": ["vdb", "cdxgen"], "reach": ["atom"]},
+    )
+    fixture.grade(
+        RUSTIX_ADVISORY,
+        RUSTIX,
+        axes={"presence": "likely", "reach": "unknown"},
+        grade="low",
+        rule="not-observed",
+        sources={"presence": ["vdb", "cdxgen"], "reach": ["rusi"]},
+    )
+    fixture.grade(SEMVER_ADVISORY, SEMVER, grade="moderate", rule="assessed")
+
+    fixture.decide(
+        {
+            "triage": [
+                {
+                    "advisory": EXPRESS_ADVISORY,
+                    "purl": "pkg:npm/express",
+                    "state": "not_affected",
+                    "justification": "code_not_reachable",
+                    "detail": "The redirect helper is not used.",
+                    "author": "release-team",
+                    "created": "2026-11-20T00:00:00Z",
+                },
+                {
+                    "advisory": SEMVER_ADVISORY,
+                    "purl": "pkg:npm/semver",
+                    "state": "not_affected",
+                    "justification": "requires_environment",
+                    "proposed_by": "triage-agent session 1",
+                    "created": "2026-11-21T00:00:00Z",
+                },
+            ],
+            "expect": [
+                {
+                    "id": "no-reached-high",
+                    "description": "No reached finding of grade high or above",
+                    "action": "fail",
+                    "grade": "high",
+                    "reach": "reached",
+                },
+                {"id": "warn-semver", "action": "warn", "rule": [SEMVER_ADVISORY]},
+            ],
+        }
+    )
+    return fixture.write()
+
+
+def monorepo_scan(path: Path, **kwargs: Any) -> Path:
+    """One repository with two projects of one type that declare two
+    versions of lodash, so the bare name is ambiguous in it."""
+    fixture = ScanFixture(path, **kwargs)
+    fixture.project(
+        Project(
+            unit=None,
+            project_type="js",
+            token="web",
+            root="services/web",
+            components=[Dep(LODASH), Dep(EXPRESS)],
+            direct=[LODASH, EXPRESS],
+        )
+    )
+    fixture.project(
+        Project(
+            unit=None,
+            project_type="js",
+            token="api",
+            root="services/api",
+            components=[Dep(LODASH_NEW), Dep(DEBUG)],
+            direct=[LODASH_NEW, DEBUG],
+        )
+    )
+    fixture.advisory(LODASH_ADVISORY, LODASH, severity="high", fixed="4.17.21", cwes=(94,))
+    fixture.grade(LODASH_ADVISORY, LODASH)
+    return fixture.write()
