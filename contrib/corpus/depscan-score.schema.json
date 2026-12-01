@@ -99,6 +99,13 @@
               "type": "integer",
               "description": "Floors of items the run did not select, which were not checked."
             },
+            "notAssessed": {
+              "type": "array",
+              "description": "Floors of a workspace item that was not assessed on this machine, each with the item's reason; they are neither checked nor violations.",
+              "items": {
+                "type": "object"
+              }
+            },
             "violations": {
               "type": "array",
               "items": {
@@ -169,6 +176,29 @@
         },
         "depscanVersion": {
           "type": "string"
+        },
+        "units": {
+          "type": "integer",
+          "description": "For a workspace item: the number of units its label file records."
+        },
+        "questions": {
+          "type": "object",
+          "description": "For a workspace item: the question corpus answered through the MCP server (total, passed, passedShare, misses, and failed with the reason when the run failed)."
+        },
+        "bom": {
+          "type": "object",
+          "description": "For a workspace item: the BOM completeness check (assessed, notScorable, complete, spelling, share)."
+        },
+        "precision": {
+          "type": "object",
+          "description": "For a workspace item: the evidence precision share per purl type.",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "recall": {
+          "type": "object",
+          "description": "For a workspace item: the evidence recall of the cdxgen unit's js and python projects."
         },
         "reachAssessedShare": {
           "type": "object",
