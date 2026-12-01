@@ -289,7 +289,7 @@
     },
     {
       "id": "q16-tar-files",
-      "question": "Which files of the cdxgen unit import the tar package statically?",
+      "question": "Which files of the cdxgen unit import the tar package?",
       "tool": "get_evidence",
       "arguments": {
         "scan_dir": "{scan_dir}",
@@ -306,7 +306,7 @@
           "cdxgen/lib/managers/docker.poku.js"
         ]
       },
-      "source": "those five files carry the only `from \"tar\"` imports in the clone at the recorded commit (grep over cdxgen/lib); the evidence may name further files whose named lines the precision check grades"
+      "source": "git grep over the clone at the recorded commit finds five files that import tar: cargoCache.js, cargoCacheSafety.poku.js and docker.js with a static `from \"tar\"` import, docker.poku.js with a static import and a dynamic `await import(\"tar\")`, and zigResolver.js with only the dynamic `await import(\"tar\")` at line 202; a dynamic import is an import, so all five are the answer. The other files that spell \"tar\" (callsites.poku.js, evinser.poku.js) hold it as test data, not as an import"
     },
     {
       "id": "q17-glob-files",
@@ -349,11 +349,11 @@
         "equals": [
           "cdxgen/contrib/bom-validate.py:5",
           "cdxgen/contrib/bom-validate.py:6",
-          "cdxgen/contrib/bom-validate.py:25",
-          "cdxgen/contrib/bom-validate.py:31"
+          "cdxgen/contrib/bom-validate.py:31",
+          "cdxgen/contrib/bom-validate.py:33"
         ]
       },
-      "source": "bom-validate.py imports jsonschema at lines 5 and 6 and calls its validate at lines 25 and 31; every use of the package in the file"
+      "source": "contrib/bom-validate.py is the only python file of the clone that names jsonschema (git grep at the recorded commit): it imports validate at line 5 and ValidationError at line 6, calls validate at line 31 and catches ValidationError at line 33; line 25 is the `def vsbom(bom_json):` header and uses nothing from the package"
     },
     {
       "id": "q19-semver-in-cdxgen",

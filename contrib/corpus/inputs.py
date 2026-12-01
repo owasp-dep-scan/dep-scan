@@ -12,6 +12,7 @@ or (None, reason), and a reason makes the item not assessed.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -283,15 +284,97 @@ def resolve_payload(item: dict, args):
             )
         return item["source"], None
     if kind == "workspace":
-        return resolve_workspace(item)
+        manifest = getattr(args, "manifest", None) or os.path.join(_HERE, "depscan.corpus.json")
+        return resolve_workspace(item, os.path.dirname(os.path.abspath(manifest)))
     return None, f"unknown item kind '{kind}'"
 
 
-def resolve_workspace(item: dict):
+def workspace_units_digest(units: list) -> str:
+    """The digest a workspace item pins: the SHA-256 of the compact JSON of
+    its units' sorted ``[name, remote, commit]`` triples."""
+    rows = sorted([unit.get("name"), unit.get("remote"), unit.get("commit")] for unit in units)
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _workspace_units(item: dict, manifest_dir: str):
+    """The units the item's label file records, as (units, None) or (None,
+    reason)."""
+    labels = os.path.join(manifest_dir, item.get("labels") or "")
+    try:
+        with open(labels, encoding="utf-8") as fp:
+            units = json.load(fp).get("units")
+    except (OSError, ValueError, AttributeError):
+        return None, f"the label file '{item.get('labels')}' that records the units is unreadable"
+    if not isinstance(units, list) or not units:
+        return None, f"the label file '{item.get('labels')}' records no units"
+    return units, None
+
+
+def _workspace_tree_mismatch(location: str, units: list):
+    """The first way the workspace copy differs from the recorded units: a
+    missing unit, another origin, another HEAD, or uncommitted changes."""
+    for unit in units:
+        name = unit.get("name") or ""
+        clone = os.path.join(location, name)
+        if not name or not os.path.isdir(clone):
+            return f"the unit '{name}' is not in the workspace copy"
+        head = git(clone, "rev-parse", "HEAD")
+        if head.returncode != 0:
+            return f"the unit '{name}' is not a git repository: {head.stderr.strip()}"
+        if head.stdout.strip() != unit.get("commit"):
+            return (
+                f"the unit '{name}' is at {head.stdout.strip()}, not at the recorded "
+                f"commit {unit.get('commit')}"
+            )
+        remote = git(clone, "remote", "get-url", "origin").stdout.strip()
+        if remote != unit.get("remote"):
+            return (
+                f"the unit '{name}' has origin '{remote}', not the recorded '{unit.get('remote')}'"
+            )
+        status = git(clone, "status", "--porcelain")
+        if status.returncode != 0 or status.stdout.strip():
+            return f"the unit '{name}' has uncommitted changes or untracked files"
+    return None
+
+
+def _scan_mismatch(scan_dir: str, units: list):
+    """The first way the scan directory's manifest repositories differ from
+    the recorded units."""
+    try:
+        with open(os.path.join(scan_dir, "depscan.manifest.json"), encoding="utf-8") as fp:
+            manifest = json.load(fp)
+    except (OSError, ValueError):
+        return "the scan directory carries no readable depscan.manifest.json"
+    section = manifest.get("repositories") if isinstance(manifest, dict) else None
+    recorded = (section or {}).get("repositories") if isinstance(section, dict) else None
+    if not isinstance(recorded, list):
+        return "the scan directory's manifest records no repositories"
+    scanned = {entry.get("name"): entry for entry in recorded if isinstance(entry, dict)}
+    expected = {unit.get("name"): unit for unit in units}
+    if set(scanned) != set(expected):
+        return (
+            f"the scan ran the units {sorted(scanned)}, not the recorded units {sorted(expected)}"
+        )
+    for name, unit in sorted(expected.items()):
+        entry = scanned[name]
+        if entry.get("commit") != unit.get("commit") or entry.get("remote") != unit.get("remote"):
+            return (
+                f"the scan ran the unit '{name}' at {entry.get('commit')} from "
+                f"'{entry.get('remote')}', not at the recorded commit and origin"
+            )
+        if entry.get("dirty"):
+            return f"the scan ran the unit '{name}' with uncommitted changes"
+    return None
+
+
+def resolve_workspace(item: dict, manifest_dir: str = _HERE):
     """The workspace a workspace item scores: its copy directory and the
     recorded scan directory its scan names. The item is scored from the
     recorded scan and runs no scan of its own, so both directories must
-    exist; a missing one names what the item needs."""
+    exist, the units its label file records must hash to the digest the
+    item pins, every unit of the copy must sit clean at its recorded commit
+    and origin, and the scan's manifest must name the same units at the
+    same commits. A mismatch names what differs."""
     location = os.path.expanduser(str((item.get("storage") or {}).get("location") or ""))
     scan_dir = os.path.expanduser(str((item.get("scan") or {}).get("scanDir") or ""))
     if not location or not os.path.isdir(location):
@@ -304,4 +387,16 @@ def resolve_workspace(item: dict):
             f"the workspace scan directory '{scan_dir or 'unnamed'}' does not exist; "
             "scan the workspace first"
         )
+    units, reason = _workspace_units(item, manifest_dir)
+    if units is None:
+        return None, reason
+    digest = workspace_units_digest(units)
+    if digest != item.get("sha256"):
+        return None, (
+            f"the recorded units hash to {digest}, not to the digest the item pins "
+            f"({item.get('sha256')})"
+        )
+    reason = _workspace_tree_mismatch(location, units) or _scan_mismatch(scan_dir, units)
+    if reason:
+        return None, reason
     return {"tree": location, "scanDir": scan_dir}, None

@@ -20,8 +20,15 @@ directory goes. A result that exceeds the response budget arrives as the
 documented spill envelope (``{"file", "count"}``); the client reads the
 spilled file, which the server wrote inside the scan directory.
 
+The server is confined to the scan directory and, with ``--workspace``,
+the workspace root. ``--only`` asks a comma-separated list of question ids
+(or id prefixes such as ``q16``); ``--json`` writes every result row, with
+the number of questions asked, to a file.
+
 Exit code 0 when every question matched; 1 when any answer differed, with
-one line per miss naming the question, the expectation and the answer.
+one line per miss naming the question, the expectation and the answer; 2
+when the run itself failed (the server could not start, a call raised), in
+which case no results file is written.
 """
 
 import argparse
@@ -74,9 +81,7 @@ def _answer_values(check: dict, document):
                     if record.get("artifactUnit")
                 }
             )
-        return sorted(
-            entry["name"] for entry in document.get("repositories") or []
-        )
+        return sorted(entry["name"] for entry in document.get("repositories") or [])
     if kind in ("duplicateNames", "excludedPaths"):
         key = {
             "duplicateNames": "duplicates",
@@ -111,9 +116,7 @@ def _answer_values(check: dict, document):
         if what == "repositories":
             return len(document.get("repositories") or [])
         if what == "projects with success true":
-            return sum(
-                1 for entry in document.get("projects") or [] if entry.get("success")
-            )
+            return sum(1 for entry in document.get("projects") or [] if entry.get("success"))
         if what.endswith("naming a fixture") or what.endswith("whose reason names a fixture"):
             project_type = check.get("projectType")
             return sum(
@@ -139,21 +142,17 @@ def _answer_values(check: dict, document):
         if kind == "fileNames":
             # A record with no location is evidence from a whole report; a
             # use of a package names a file, so only located records count.
-            return sorted(
-                {
-                    _file_of(record)
-                    for record in records
-                    if record.get("locations")
-                }
-            )
+            return sorted({_file_of(record) for record in records if record.get("locations")})
         if kind == "lines":
-            return sorted(
-                {
-                    f"{location['file']}:{location['line']}"
-                    for record in records
-                    for location in record.get("locations") or []
-                }
-            )
+            # file:line strings, ordered by file and then by line number, the
+            # order the label file writes them in.
+            located = {
+                (location["file"], location["line"])
+                for record in records
+                for location in record.get("locations") or []
+                if location.get("file") and isinstance(location.get("line"), int)
+            }
+            return [f"{file_name}:{line}" for file_name, line in sorted(located)]
         if kind == "linesOfFirstFile":
             file_name = None
             lines = set()
@@ -165,11 +164,7 @@ def _answer_values(check: dict, document):
             return sorted(line for line in lines if line is not None)
         if kind == "tokens":
             return sorted(
-                {
-                    record.get("artifactToken")
-                    for record in records
-                    if record.get("artifactToken")
-                }
+                {record.get("artifactToken") for record in records if record.get("artifactToken")}
             )
         if kind == "sources":
             return sorted({record.get("source") for record in records if record.get("source")})
@@ -192,9 +187,7 @@ def _boolean_answer(check: dict, document):
     question = check.get("of") or ""
     if "named in excludedDirectories" in question:
         needle = check.get("_needle") or ""
-        return needle in [
-            entry.get("path") for entry in document.get("excludedDirectories") or []
-        ]
+        return needle in [entry.get("path") for entry in document.get("excludedDirectories") or []]
     if "the answer carries at least one record" in question:
         return len(document.get("records") or []) > 0
     if "the answer carries no record" in question:
@@ -230,14 +223,19 @@ def _boolean_answer(check: dict, document):
     return None
 
 
-async def _ask_all(server_command, allow_dir, questions, scan_dir: Path):
-    """Every question's answer document, over one MCP session."""
+async def _ask_all(server_command, allow_dirs, questions, scan_dir: Path):
+    """Every question's answer document, over one MCP session confined to
+    the ``allow_dirs`` roots."""
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
     parameters = StdioServerParameters(
         command=server_command[0],
-        args=[*server_command[1:], "mcp", "--allow-dir", str(allow_dir)],
+        args=[
+            *server_command[1:],
+            "mcp",
+            *(part for root in allow_dirs for part in ("--allow-dir", str(root))),
+        ],
         env={**os.environ},
     )
     answers = {}
@@ -363,19 +361,44 @@ def main() -> int:
         default=str(Path(__file__).parent / "labels" / "workspace-questions.json"),
         help="the questions document",
     )
+    parser.add_argument("--workspace", help="the workspace root the scan ran over")
+    parser.add_argument("--only", help="comma-separated question ids or id prefixes to ask")
+    parser.add_argument("--json", dest="json_out", help="write the result rows to this file")
     args = parser.parse_args()
 
     document = json.loads(Path(args.questions).read_text(encoding="utf-8"))
     scan_dir = Path(args.scan_dir).resolve()
     questions = document["questions"]
+    if args.only:
+        wanted = [part.strip() for part in args.only.split(",") if part.strip()]
+        questions = [
+            question
+            for question in questions
+            if any(
+                question["id"] == want or question["id"].startswith(want + "-") for want in wanted
+            )
+        ]
+    allow_dirs = [scan_dir]
+    if args.workspace:
+        allow_dirs.append(Path(args.workspace).resolve())
     command = _depscan_command()
-    answers = asyncio.run(_ask_all(command, scan_dir.parent, questions, scan_dir))
-    results = score(questions, answers)
+    try:
+        answers = asyncio.run(_ask_all(command, allow_dirs, questions, scan_dir))
+        results = score(questions, answers)
+    except Exception as exc:  # noqa: BLE001 - a failed run is its own exit code
+        print(f"the question run failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
     passed = sum(1 for result in results if result["passed"])
+    roots = " ".join(f"--allow-dir {root}" for root in allow_dirs)
     print(
         f"{passed} of {len(results)} workspace questions answered exactly "
-        f"(mcp server: {' '.join(command)} mcp --allow-dir {scan_dir.parent})"
+        f"(mcp server: {' '.join(command)} mcp {roots})"
     )
+    if args.json_out:
+        Path(args.json_out).write_text(
+            json.dumps({"asked": len(results), "results": results}, indent=1) + "\n",
+            encoding="utf-8",
+        )
     for result in results:
         if not result["passed"]:
             print(f"MISS {result['id']}: expected {json.dumps(result['expected'])}")

@@ -126,6 +126,23 @@ code is 0 when the run held, 1 when a floor dropped or a negative control
 fired, and 2 on a usage error such as an unknown item or an unreadable
 floors file.
 
+A workspace item (`workspace-p24c`) runs no scan: it is scored from a
+recorded workspace scan directory and the workspace copy it scanned, and
+only on the machine that holds both. Before scoring, the units its label
+file records must hash to the digest the item pins, every unit of the copy
+must sit clean at its recorded commit and origin, and the scan's manifest
+must name the same units at the same commits; any difference makes the item
+not assessed with the reason. The item answers its question corpus through
+`depscan mcp` over a copy of the scan directory made under `--output` (the
+server writes oversized answers into the directory it reads, so the copy
+keeps the recorded scan unchanged and is removed afterwards), and scores the
+BOM completeness, the evidence precision and the evidence recall with
+`contrib/corpus/workspace_accuracy.py`. A question run that exits with an
+error, or answers another number of questions than the label file holds,
+leaves the question shares empty so their floors drop. Where the item is not
+assessed, its floors are listed as not assessed with the reason instead of
+as violations.
+
 The reachability numbers per project and per analyser come from the same
 corpus: `python contrib/reachability_eval.py --scan-dir <scans>` scores
 `direct_purls` and the reached purls of both analysers against the `used`

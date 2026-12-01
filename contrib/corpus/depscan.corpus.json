@@ -1005,7 +1005,7 @@
       "description": "A developer's workspace, narrowed at the maintainer's direction to the five repositories that matter (cdxgen, cdxgen-plugins-bin, caxa, safer-exec, dosai): git repositories, scratch and output directories no repository backs, and the fixture projects the repositories carry. The scan runs one unit per repository, lists the fixtures without scanning them, and the item scores the question corpus and the accuracy floors from the recorded scan directory.",
       "source": "file:~/sandbox/p24c/workspace@units:6a28736fe688",
       "sha256": "6a28736fe688e9ad469055dbec29f895acd7686c8d37d1cc218bc5754c4b17db",
-      "digestNote": "The digest covers the canonical (name, remote, commit) list of the workspace's units, recorded in labels/workspace-questions.json, not a git archive: the input is a workspace of 19 repositories.",
+      "digestNote": "The digest covers the canonical (name, remote, commit) list of the workspace's units, recorded in labels/workspace-questions.json, not a git archive: the input is a workspace of five repositories. The scorer recomputes it from the label file and checks every unit of the copy and of the recorded scan against those units before scoring.",
       "license": "NOASSERTION",
       "storage": {
         "kind": "workspace",
