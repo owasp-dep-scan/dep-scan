@@ -1,0 +1,23 @@
+contrib/corpus/labels/workspace-questions.json
+  s_7318da1b9edd46::t_096d88a421cd38 292,309,352-353,356
+contrib/corpus/workspace_questions.py
+  s_7318da1b9edd46::t_625f75d841d27f 147-155
+test/test_corpus_workspace.py
+  s_7318da1b9edd46::t_48486a7d9339d9 348-369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ed2b832327b118b7094697674e2fb0b1b5d543c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
