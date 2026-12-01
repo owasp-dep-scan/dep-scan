@@ -1,0 +1,32 @@
+depscan/lib/decisions.py
+  h_0926447d100ad2 817-818
+depscan/lib/resolve.py
+  h_0926447d100ad2 214-216,227-229,304-306,336-339,384-388,392-394,490-496,554-556,558-560,592-593,618-622,631-635,648-652,659-661,667-671,691-693
+depscan/lib/scan_facts.py
+  h_0926447d100ad2 69-73,256
+depscan/lib/why.py
+  h_0926447d100ad2 147-151,215,273-278,466-468,471-475,478-482,528,546-548,669-671,735-738,753,757-758,783-785,816-817,867-868,875-880,884-886,895-897,987-990
+depscan/lib/why_render.py
+  h_0926447d100ad2 60-62,114-116,151-155,166-167,178-180,182-186,194-197,216-219,224-226,254-255,301-304,311-316,364-367,395-400,462-463,500-501,505-507,524-525,542-545,578-582,587-594,651-653
+depscan/lib/why_scope.py
+  h_0926447d100ad2 94-97,108-112,254,271-273,360-362,543-545,623-628,630-632
+packages/analysis-lib/src/analysis_lib/evidence/lookup.py
+  h_0926447d100ad2 135-137
+packages/analysis-lib/src/analysis_lib/findings/placement.py
+  h_0926447d100ad2 174
+packages/analysis-lib/tests/test_handles.py
+  h_0926447d100ad2 42-45,60-62,105-107
+packages/analysis-lib/tests/test_placement.py
+  h_0926447d100ad2 81-83,150,180-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4100229ab8263cb508ed3133577eb03a21741f98",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
