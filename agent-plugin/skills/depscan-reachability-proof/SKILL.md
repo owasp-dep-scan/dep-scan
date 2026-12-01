@@ -15,7 +15,8 @@ persisted for rusi, golem and dosai, or `analysis/<tool>/<type>/<token>/`
 when dep-scan ran the tool itself, which is always the case for kosi), and each finding's
 `exploitability.axes.reach`. Over the MCP server the same records answer
 without opening the store: `get_evidence` by purl, file, line or symbol,
-and `get_slices` for one project's slices kind, each record naming the
+and `get_slices` for one project's slices kind (`slice_kind` and
+`project_type`), each record naming the
 `ev-` id, the file and line, the callstack frames and the raw report path
 it was read from. The analyzers below are run directly only for
 what a scan does not record, and each step says what that is.

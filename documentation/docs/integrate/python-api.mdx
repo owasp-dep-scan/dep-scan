@@ -88,7 +88,7 @@ The explanation reads the evidence store (`evidence.db`) and the OpenAPI specifi
 
 ## Asking the evidence questions
 
-`evidence(result, *, purl=None, file=None, line=None, symbol=None, kind=None, producer=None, project=None, slice_kind=None, limit=None)` answers the questions the evidence store holds: where is a package used, what does a file or a line use, which records name a symbol. Every selector the call gives narrows the answer; give none and the call raises `ScanError`. Each answer record carries its `ev-` id, its locations as file and line, its callstack frames, and the raw report path it was read from:
+`evidence(result, *, purl=None, file=None, line=None, symbol=None, kind=None, producer=None, project=None, slice_kind=None, limit=None, after=None)` answers the questions the evidence store holds: where is a package used, what does a file or a line use, which records name a symbol. Every selector the call gives narrows the answer; give none and the call raises `ScanError`. Each answer record carries its `ev-` id, its locations as file and line, its callstack frames, and the raw report path it was read from:
 
 ```python
 answer = api.evidence(result, purl="pkg:npm/@babel/parser")
@@ -96,9 +96,24 @@ for record in answer["records"]:
     print(record["id"], record["locations"], record["source"])
 ```
 
-`project` narrows to one project with any of `unit` (the repository of a workspace scan), `projectType` and `token`. `slice_kind` narrows to the records of one slices kind (`usages`, `callsites` and the rest the layout names). A scan whose directory carries no `evidence.db` raises `ScanError` naming `depscan store rebuild`.
+`project` narrows to one project with any of `unit` (the repository of a workspace scan), `projectType` and `token`. It only narrows: a `project` without `slice_kind` and without another selector raises `ScanError`, as a call with no selector does. `slice_kind` narrows to the records of one slices kind (`callsites`, `data-flow`, `deps`, `reachables`, `semantics` or `usages`). `line` narrows `file`, and a `line` without `file` raises `ScanError`. A slices kind outside that list, or a project type or unit the scan does not carry, raises `ScanError` naming the ones it does carry, so a misspelled selector never reads as an empty answer.
 
-`projects(result)` lists the projects of the scan: one entry per project a per-project run executed, with its unit, its directory below the scanned tree, the BOM it wrote and the reason a fixture or failed project was not assessed, and the repository units beside them.
+`total` counts the whole answer. `limit` and `after` page it: the call returns at most `limit` records whose `ev-` id sorts after `after`, and `nextAfter` carries the id to pass as `after` for the page that follows when the answer goes on. Each page is read in SQL, so it decodes only its own records:
+
+```python
+after = None
+while True:
+    page = api.evidence(result, purl="pkg:npm/semver", limit=20, after=after)
+    for record in page["records"]:
+        print(record["id"], record["source"])
+    after = page.get("nextAfter")
+    if not after:
+        break
+```
+
+A record's `source` is relative to the scan directory. A stored path that is absolute or has a `..` segment is returned as `None`, with a `source-outside-scan` caveat on the record. A scan whose directory carries no `evidence.db`, or an `evidence.db` an earlier dep-scan wrote without the repository and slices columns, raises `ScanError` naming `depscan store rebuild`.
+
+`projects(result)` lists the projects of the scan: one entry per project a per-project run executed, with its unit, its directory below the scanned tree, the BOM it wrote and the reason a fixture or failed project was not assessed, and the repository units beside them. A BOM the manifest's inventory stage recorded whose project has no entry of its own (the one project of a single-BOM run, or a type that ran without a per-project run beside types that ran with one) gets an entry too, with the unit, type and token its place in the layout (`boms/[<unit>/]<type>/<token>/`) names.
 
 ```python
 document = api.projects(result)
