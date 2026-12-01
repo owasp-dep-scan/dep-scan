@@ -265,10 +265,11 @@
           599,
           627,
           3054,
-          3921
+          3921,
+          5472
         ]
       },
-      "source": "the uses of the package in that file are the import at line 13 and the babel parse calls at lines 599, 627, 3054 and 3921 (the JSON.parse calls are not the package); lines the evidence does not cover are a reported miss, not a wrong expectation"
+      "source": "the uses of the package in that file are the import at line 13 and the babel parse calls at lines 599, 627, 3054, 3921 and 5472 (the JSON.parse calls are not the package)"
     },
     {
       "id": "q15-tar-in-cdxgen",
@@ -288,7 +289,7 @@
     },
     {
       "id": "q16-tar-files",
-      "question": "Which files of the cdxgen unit use the tar package?",
+      "question": "Which files of the cdxgen unit import the tar package statically?",
       "tool": "get_evidence",
       "arguments": {
         "scan_dir": "{scan_dir}",
@@ -300,15 +301,16 @@
         "equals": [
           "cdxgen/lib/ecosystems/cargoCache.js",
           "cdxgen/lib/ecosystems/cargoCacheSafety.poku.js",
+          "cdxgen/lib/ecosystems/zigResolver.js",
           "cdxgen/lib/managers/docker.js",
           "cdxgen/lib/managers/docker.poku.js"
         ]
       },
-      "source": "those four files carry the only `from \"tar\"` imports in the clone's lib tree (grep over cdxgen/lib at the recorded commit)"
+      "source": "those five files carry the only `from \"tar\"` imports in the clone at the recorded commit (grep over cdxgen/lib); the evidence may name further files whose named lines the precision check grades"
     },
     {
       "id": "q17-glob-files",
-      "question": "Which files of the cdxgen unit use the glob package?",
+      "question": "Which files of the cdxgen unit import the glob package statically?",
       "tool": "get_evidence",
       "arguments": {
         "scan_dir": "{scan_dir}",
@@ -330,7 +332,7 @@
           "cdxgen/lib/testConventions.poku.js"
         ]
       },
-      "source": "those ten files carry the only `from \"glob\"` imports in the clone's lib tree at the recorded commit"
+      "source": "those ten files carry the only `from \"glob\"` imports in the clone at the recorded commit; the evidence may name further files whose named lines the precision check grades"
     },
     {
       "id": "q18-jsonschema-lines",
@@ -346,10 +348,12 @@
         "kind": "lines",
         "equals": [
           "cdxgen/contrib/bom-validate.py:5",
-          "cdxgen/contrib/bom-validate.py:6"
+          "cdxgen/contrib/bom-validate.py:6",
+          "cdxgen/contrib/bom-validate.py:25",
+          "cdxgen/contrib/bom-validate.py:31"
         ]
       },
-      "source": "contrib/bom-validate.py reads `from jsonschema import validate` at line 5 and `from jsonschema.exceptions import ValidationError` at line 6, and no other file of the python project imports jsonschema"
+      "source": "bom-validate.py imports jsonschema at lines 5 and 6 and calls its validate at lines 25 and 31; every use of the package in the file"
     },
     {
       "id": "q19-semver-in-cdxgen",
@@ -402,8 +406,8 @@
       "source": "the importer is golem's supplychain.go, so the project is the golem module (thirdparty/golem/go.mod)"
     },
     {
-      "id": "q22-xnet-not-imported",
-      "question": "Does any go source of the workspace import golang.org/x/net directly?",
+      "id": "q22-xnet-unit",
+      "question": "Which unit holds the go sources that import golang.org/x/net?",
       "tool": "get_evidence",
       "arguments": {
         "scan_dir": "{scan_dir}",
@@ -411,11 +415,12 @@
         "projectType": "go"
       },
       "check": {
-        "kind": "boolean",
-        "equals": true,
-        "of": "the answer carries no record"
+        "kind": "unitNames",
+        "equals": [
+          "safer-exec"
+        ]
       },
-      "source": "trivy's go.mod lists golang.org/x/net only as an indirect dependency and no go source imports it, so a correct scan carries no record for the purl"
+      "source": "safer-exec/go/internal/httptrace/parse.go imports golang.org/x/net/http2/hpack at line 7, and no other unit of the workspace imports the module; the earlier expectation predates the safer-exec checkout and the source showed it wrong"
     },
     {
       "id": "q23-usages-source",
@@ -460,7 +465,7 @@
       "tool": "get_slices",
       "arguments": {
         "scan_dir": "{scan_dir}",
-        "sliceKind": "usages",
+        "sliceKind": "semantics",
         "projectType": "go",
         "token": "cdxgen-plugins-bin_thirdparty_golem",
         "unit": "cdxgen-plugins-bin"
@@ -470,7 +475,7 @@
         "equals": true,
         "of": "the answer carries at least one record"
       },
-      "source": "thirdparty/golem is a go project with sources, so cdxgen's evidence run writes its usages slices"
+      "source": "a go project's usage evidence lives in the semantics slices file golem's run writes (the usages-slices path carries it), so the records are read under the semantics slice kind"
     },
     {
       "id": "q26-scanned-projects",
@@ -498,7 +503,8 @@
       "check": {
         "kind": "count",
         "equals": 171,
-        "of": "js projects whose reason names a fixture"
+        "of": "js projects whose reason names a fixture",
+        "projectType": "js"
       },
       "source": "the js discovery finds 188 js projects of the five units, 17 of them outside the fixture paths"
     },

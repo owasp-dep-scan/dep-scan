@@ -64,9 +64,21 @@ def _answer_values(check: dict, document):
     """The values of the answer the check compares, as the check's kind
     reads them."""
     kind = check["kind"]
-    if kind in ("unitNames", "duplicateNames", "excludedPaths"):
+    if kind == "unitNames":
+        if "records" in document:
+            # An evidence answer: the units of the records' raw reports.
+            return sorted(
+                {
+                    record.get("artifactUnit")
+                    for record in document.get("records") or []
+                    if record.get("artifactUnit")
+                }
+            )
+        return sorted(
+            entry["name"] for entry in document.get("repositories") or []
+        )
+    if kind in ("duplicateNames", "excludedPaths"):
         key = {
-            "unitNames": "repositories",
             "duplicateNames": "duplicates",
             "excludedPaths": "excludedDirectories",
         }[kind]
@@ -103,10 +115,12 @@ def _answer_values(check: dict, document):
                 1 for entry in document.get("projects") or [] if entry.get("success")
             )
         if what.endswith("naming a fixture") or what.endswith("whose reason names a fixture"):
+            project_type = check.get("projectType")
             return sum(
                 1
                 for entry in document.get("projects") or []
                 if "fixture" in str(entry.get("reason") or "")
+                and (project_type is None or entry.get("projectType") == project_type)
             )
         return None
     if kind == "boolean":
@@ -242,8 +256,30 @@ async def _ask_all(server_command, allow_dir, questions, scan_dir: Path):
                     answers[question["id"]] = {
                         "error": [content.text for content in result.content]
                     }
-                else:
-                    answers[question["id"]] = _document_of(result, scan_dir)
+                    continue
+                document = _document_of(result, scan_dir)
+                # The list tools page at 200; a workspace's projects file
+                # holds more rows than a page, so follow nextCursor to the
+                # end and merge the lists the checks read.
+                while isinstance(document, dict) and document.get("nextCursor"):
+                    arguments = {
+                        **arguments,
+                        "cursor": document["nextCursor"],
+                    }
+                    result = await session.call_tool(question["tool"], arguments)
+                    if result.is_error:
+                        document = {
+                            **document,
+                            "error": [content.text for content in result.content],
+                        }
+                        break
+                    page = _document_of(result, scan_dir)
+                    merged = dict(page)
+                    for key in ("projects", "records"):
+                        if key in document and key in page:
+                            merged[key] = [*document[key], *page[key]]
+                    document = merged
+                answers[question["id"]] = document
     return answers
 
 

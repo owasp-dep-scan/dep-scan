@@ -1224,6 +1224,7 @@ def score_workspace(item: dict, args, manifest_dir: str) -> dict:
     ]
     # The units document pins the tree the questions were checked against.
     units = questions_document.get("units") or []
+    total_questions = len(questions_document.get("questions") or [])
 
     # The accuracy checks: the accuracy module is loaded by path, as the
     # scorer's own tests load it.
@@ -1255,6 +1256,11 @@ def score_workspace(item: dict, args, manifest_dir: str) -> dict:
         "questions": {
             "summary": questions_summary,
             "passed": sum(1 for line in questions_run.stdout.splitlines() if line.startswith("MISS ")) == 0,
+            "passedShare": (
+                (total_questions - len(misses)) / total_questions
+                if total_questions
+                else None
+            ),
             "misses": misses,
         },
         "bom": {
