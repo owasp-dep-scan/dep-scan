@@ -8,7 +8,6 @@ which proves the stub ran.
 
 import json
 import os
-import shutil
 from pathlib import Path
 
 import pytest
@@ -616,3 +615,436 @@ def test_server_scanner_drops_the_console_recording(monkeypatch, tmp_path):
     # Positive control: the request did record, and the buffer was emptied.
     assert recorded and recorded[0] > 0
     assert pipeline.console._record_buffer == []
+
+
+# --- the evidence and projects API ---------------------------------------------------
+
+
+def _write_scan_directory(tmp_path, project_types=("js",)):
+    """A scan directory a load reads back: the manifest the builder writes,
+    an inventory BOM per type, a findings file and an empty findings list."""
+    from depscan.lib import scan_directory
+
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    for project_type in project_types:
+        _write_bom(reports / f"sbom-{project_type}.cdx.json")
+    builder = scan_directory.ScanDirectory(str(reports), depscan_version="7.0.0")
+    for project_type in project_types:
+        builder.record_stage(
+            "inventory",
+            "completed",
+            project_type=project_type,
+            outputs=[
+                {
+                    "file": f"sbom-{project_type}.cdx.json",
+                    "status": "completed",
+                }
+            ],
+        )
+        builder.record_stage("matching", "completed", project_type=project_type)
+    scan_directory.write_findings(str(reports), [], "7.0.0")
+    manifest = builder.build(
+        options={},
+        database_flavor=None,
+        shards_used=[],
+    )
+    scan_directory.write_manifest(builder, manifest)
+    return reports
+
+
+def _store_records():
+    from analysis_lib.evidence import (
+        Evidence,
+        EvidenceCaveat,
+        EvidenceLocation,
+        EvidencePathNode,
+        EvidenceProducer,
+        EvidenceSubject,
+        EVIDENCE_SCHEMA_VERSION,
+    )
+
+    def record(rid, *, kind="usage", purls=(), locations=(), path=(), source):
+        return Evidence(
+            schema_version=EVIDENCE_SCHEMA_VERSION,
+            id=rid,
+            producer=EvidenceProducer(name="atom", version="4.0", report_schema_version="4"),
+            kind=kind,
+            polarity="positive",
+            subject=EvidenceSubject(purls=list(purls)),
+            source=source,
+            locations=list(locations),
+            caveats=[EvidenceCaveat(kind="attributed", detail="dep-scan joined this record")],
+            path=list(path),
+            discriminator=f"disc-{rid}",
+        )
+
+    located = record(
+        "ev-located",
+        purls=["pkg:npm/semver@7.6.0"],
+        locations=[EvidenceLocation(file="lib/version.js", line=12, method="check")],
+        path=[EvidencePathNode(file="lib/version.js", line=12, symbol="semver.gt")],
+        source="slices/js/web/usages.slices.json",
+    )
+    callsite = record(
+        "ev-callsite",
+        kind="callsite",
+        purls=["pkg:npm/debug@4.3.4"],
+        locations=[EvidenceLocation(file="lib/log.js", line=3)],
+        source="slices/js/web/callsites.slices.json",
+    )
+    return located, callsite
+
+
+def _store_artifacts():
+    return [
+        {
+            "path": "slices/js/web/usages.slices.json",
+            "producer": "cdxgen",
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "kind": "slices",
+            "slice_kind": "usages",
+            "size": 10,
+            "sha256": "a" * 64,
+        },
+        {
+            "path": "slices/js/web/callsites.slices.json",
+            "producer": "cdxgen",
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "kind": "slices",
+            "slice_kind": "callsites",
+            "size": 10,
+            "sha256": "b" * 64,
+        },
+    ]
+
+
+def test_evidence_answers_by_purl_file_symbol_and_slices_kind(tmp_path):
+    from analysis_lib.evidence import store as evidence_store
+
+    reports = _write_scan_directory(tmp_path)
+    located, callsite = _store_records()
+    evidence_store.build(
+        str(reports / "evidence.db"), [located, callsite], artifacts=_store_artifacts()
+    )
+    result = api.load_scan(str(reports))
+    by_purl = api.evidence(result, purl="pkg:npm/semver")
+    assert by_purl["total"] == 1
+    record = by_purl["records"][0]
+    assert record["id"] == "ev-located"
+    assert record["locations"][0]["file"] == "lib/version.js"
+    assert record["locations"][0]["line"] == 12
+    assert record["frames"][0]["symbol"] == "semver.gt"
+    assert record["source"] == "slices/js/web/usages.slices.json"
+    assert record["artifactToken"] == "js_web"
+    by_file = api.evidence(result, file="lib/log.js")
+    assert [r["id"] for r in by_file["records"]] == ["ev-callsite"]
+    by_slices = api.evidence(
+        result, slice_kind="callsites", project={"projectType": "js", "token": "js_web"}
+    )
+    assert [r["id"] for r in by_slices["records"]] == ["ev-callsite"]
+    limited = api.evidence(result, purl="pkg:npm/semver", limit=0)
+    assert limited["records"] == [] and limited["total"] == 1
+
+
+def test_evidence_refuses_a_call_without_a_selector(tmp_path):
+    from analysis_lib.evidence import store as evidence_store
+
+    reports = _write_scan_directory(tmp_path)
+    located, callsite = _store_records()
+    evidence_store.build(
+        str(reports / "evidence.db"), [located, callsite], artifacts=_store_artifacts()
+    )
+    result = api.load_scan(str(reports))
+    with pytest.raises(api.ScanError, match="selector"):
+        api.evidence(result)
+
+
+def test_evidence_names_the_rebuild_when_the_store_is_missing(tmp_path):
+    reports = _write_scan_directory(tmp_path)
+    result = api.load_scan(str(reports))
+    with pytest.raises(api.ScanError, match="store rebuild"):
+        api.evidence(result, purl="pkg:npm/semver")
+
+
+def test_projects_answers_the_store_rows_and_the_repositories(tmp_path):
+    from analysis_lib.evidence import store as evidence_store
+
+    reports = _write_scan_directory(tmp_path)
+    located, callsite = _store_records()
+    projects = [
+        {
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "name": "js_web",
+            "root": "web",
+            "bom": "boms/cdxgen/js/js_web/sbom.cdx.json",
+            "success": True,
+            "reason": None,
+        }
+    ]
+    repositories = [
+        {
+            "name": "cdxgen",
+            "path": "cdxgen",
+            "remote": "git@github.com:cdxgen/cdxgen.git",
+            "commit": "c" * 40,
+            "dirty": False,
+        }
+    ]
+    evidence_store.build(
+        str(reports / "evidence.db"),
+        [located, callsite],
+        artifacts=_store_artifacts(),
+        projects=projects,
+        repositories=repositories,
+    )
+    result = api.load_scan(str(reports))
+    document = api.projects(result)
+    assert [project["token"] for project in document["projects"]] == ["js_web"]
+    assert document["projects"][0]["unit"] == "cdxgen"
+    assert document["repositories"][0]["remote"] == "git@github.com:cdxgen/cdxgen.git"
+
+
+def test_projects_answers_the_type_boms_when_no_project_ran(tmp_path):
+    """A scan that ran no project of its own answers with one entry per
+    type, named after the BOM the manifest settled on."""
+    from analysis_lib.evidence import store as evidence_store
+
+    reports = _write_scan_directory(tmp_path, project_types=("js", "python"))
+    located, callsite = _store_records()
+    evidence_store.build(
+        str(reports / "evidence.db"), [located, callsite], artifacts=_store_artifacts()
+    )
+    result = api.load_scan(str(reports))
+    document = api.projects(result)
+    assert [(project["project_type"], project["token"]) for project in document["projects"]] == [
+        ("js", "root"),
+        ("python", "root"),
+    ]
+    assert document["projects"][0]["bom"] == "sbom-js.cdx.json"
+    assert document["repositories"] == []
+
+
+def _age_store(db_path):
+    """Turn a store into the shape an earlier dep-scan wrote: no repository
+    table, and no repository or slices columns on the project and artifact
+    tables."""
+    import sqlite3
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.executescript(
+            """
+            DROP TABLE repository;
+            CREATE TABLE project_old AS
+              SELECT project_type, token, name, root, bom, success, reason FROM project;
+            DROP TABLE project;
+            ALTER TABLE project_old RENAME TO project;
+            ALTER TABLE artifact DROP COLUMN slice_kind;
+            ALTER TABLE artifact DROP COLUMN repository;
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _scan_with_store(tmp_path, records=None, **build_args):
+    from analysis_lib.evidence import store as evidence_store
+
+    reports = _write_scan_directory(tmp_path)
+    if records is None:
+        records = list(_store_records())
+    build_args.setdefault("artifacts", _store_artifacts())
+    evidence_store.build(str(reports / "evidence.db"), records, **build_args)
+    return reports, api.load_scan(str(reports))
+
+
+def test_evidence_and_projects_name_the_rebuild_for_an_earlier_store(tmp_path):
+    """A store an earlier dep-scan wrote lacks the repository and slices
+    columns; the API refuses it with the rebuild command, never a raw
+    SQLite error."""
+    reports, result = _scan_with_store(tmp_path)
+    _age_store(reports / "evidence.db")
+    for call in (
+        lambda: api.evidence(result, purl="pkg:npm/semver"),
+        lambda: api.evidence(result, slice_kind="usages", project={"projectType": "js"}),
+        lambda: api.projects(result),
+    ):
+        with pytest.raises(api.ScanError) as excinfo:
+            call()
+        message = str(excinfo.value)
+        assert f"depscan store rebuild {reports}" in message
+        assert "artifact.slice_kind" in message and "the repository table" in message
+
+
+def test_a_store_a_later_dep_scan_wrote_is_refused_with_its_version(tmp_path):
+    """A fresh store carries this version's layout number; one with a higher
+    number is refused by name, not read as if it were this layout."""
+    import sqlite3
+
+    from analysis_lib.evidence.store import SCHEMA_VERSION
+
+    reports, result = _scan_with_store(tmp_path)
+    conn = sqlite3.connect(reports / "evidence.db")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.execute(f"PRAGMA user_version={SCHEMA_VERSION + 1}")
+    conn.commit()
+    conn.close()
+    with pytest.raises(api.ScanError, match=f"layout version {SCHEMA_VERSION + 1}"):
+        api.projects(result)
+
+
+def test_evidence_names_the_rebuild_for_a_damaged_store(tmp_path):
+    reports, result = _scan_with_store(tmp_path)
+    (reports / "evidence.db").write_bytes(b"not a database at all" * 100)
+    with pytest.raises(api.ScanError, match="store rebuild"):
+        api.evidence(result, purl="pkg:npm/semver")
+
+
+def test_evidence_pages_by_record_id(tmp_path, monkeypatch):
+    """A page is read in SQL after the last id of the page before, so a page
+    decodes only its own records (and the one that says more follow), and
+    walking the pages gives the whole answer once, in id order."""
+    from analysis_lib.evidence import Evidence, EvidenceLocation
+
+    located, _ = _store_records()
+    records = []
+    for index in range(5):
+        record = Evidence.from_dict(located.to_dict())
+        record.id = f"ev-page-{index}"
+        record.discriminator = f"disc-page-{index}"
+        record.locations = [EvidenceLocation(file="lib/version.js", line=index + 1)]
+        records.append(record)
+    reports, result = _scan_with_store(tmp_path, records)
+    decoded = []
+    original = Evidence.from_dict.__func__
+
+    def counting(cls, data):
+        decoded.append(data["id"])
+        return original(cls, data)
+
+    monkeypatch.setattr(Evidence, "from_dict", classmethod(counting))
+    first = api.evidence(result, file="lib/version.js", limit=2)
+    assert [r["id"] for r in first["records"]] == ["ev-page-0", "ev-page-1"]
+    assert first["total"] == 5 and first["returned"] == 2
+    assert first["nextAfter"] == "ev-page-1"
+    assert len(decoded) == 3
+    seen = list(first["records"])
+    after = first["nextAfter"]
+    while after:
+        page = api.evidence(result, file="lib/version.js", limit=2, after=after)
+        assert page["total"] == 5
+        seen.extend(page["records"])
+        after = page.get("nextAfter")
+    assert [r["id"] for r in seen] == [f"ev-page-{index}" for index in range(5)]
+
+
+def test_evidence_refuses_a_line_without_a_file(tmp_path):
+    _, result = _scan_with_store(tmp_path)
+    with pytest.raises(api.ScanError, match="line without a file"):
+        api.evidence(result, purl="pkg:npm/semver", line=12)
+
+
+def test_evidence_refuses_a_misspelled_selector_with_the_known_ones(tmp_path):
+    """An unknown slices kind, project type or unit would answer nothing;
+    the API names what the scan carries instead."""
+    _, result = _scan_with_store(tmp_path)
+    with pytest.raises(api.ScanError) as excinfo:
+        api.evidence(result, slice_kind="usage", project={"projectType": "js"})
+    assert "callsites, data-flow, deps, reachables, semantics, usages" in str(excinfo.value)
+    with pytest.raises(api.ScanError) as excinfo:
+        api.evidence(result, slice_kind="usages", project={"projectType": "jss"})
+    assert "js" in str(excinfo.value).split("are:")[1]
+    with pytest.raises(api.ScanError) as excinfo:
+        api.evidence(result, purl="pkg:npm/semver", project={"unit": "cdxgn"})
+    assert "cdxgen" in str(excinfo.value)
+    # The documented kinds answer even when the scan holds no file of them.
+    empty = api.evidence(result, slice_kind="data-flow", project={"projectType": "js"})
+    assert empty["total"] == 0
+
+
+def test_evidence_withholds_a_source_outside_the_scan_directory(tmp_path):
+    """A stored source that is absolute or climbs out with .. is never
+    handed to a reader: the record keeps no source and says why."""
+    from analysis_lib.evidence import Evidence
+
+    located, callsite = _store_records()
+    climbing = Evidence.from_dict(located.to_dict())
+    climbing.id = "ev-climbing"
+    climbing.discriminator = "disc-climbing"
+    climbing.source = "slices/../../etc/passwd"
+    absolute = Evidence.from_dict(callsite.to_dict())
+    absolute.id = "ev-absolute"
+    absolute.discriminator = "disc-absolute"
+    absolute.source = "C:\\scans\\usages.slices.json"
+    _, result = _scan_with_store(tmp_path, [located, climbing, absolute])
+    by_id = {
+        record["id"]: record
+        for record in api.evidence(result, kind="usage")["records"]
+        + api.evidence(result, kind="callsite")["records"]
+    }
+    assert by_id["ev-located"]["source"] == "slices/js/web/usages.slices.json"
+    for rid in ("ev-climbing", "ev-absolute"):
+        assert by_id[rid]["source"] is None
+        assert "source-outside-scan" in [caveat["kind"] for caveat in by_id[rid]["caveats"]]
+
+
+def test_projects_lists_a_type_without_project_rows_beside_one_with_them(tmp_path):
+    """A type that ran without a per-project run keeps its entries when
+    another type has project rows, each with the token its BOM's place in
+    the layout names, and no two entries share a key."""
+    from analysis_lib.evidence import store as evidence_store
+    from depscan.lib import scan_directory
+
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    boms = {
+        "js": ["boms/js/web/sbom-js-web.cdx.json"],
+        "python": [
+            "boms/python/api/sbom-python-api.cdx.json",
+            "boms/python/worker/sbom-python-worker.cdx.json",
+        ],
+    }
+    builder = scan_directory.ScanDirectory(str(reports), depscan_version="7.0.0")
+    for project_type, files in boms.items():
+        for relative in files:
+            (reports / relative).parent.mkdir(parents=True, exist_ok=True)
+            _write_bom(reports / relative)
+        builder.record_stage(
+            "inventory",
+            "completed",
+            project_type=project_type,
+            outputs=[{"file": relative, "status": "completed"} for relative in files],
+        )
+        builder.record_stage("matching", "completed", project_type=project_type)
+    scan_directory.write_findings(str(reports), [], "7.0.0")
+    scan_directory.write_manifest(
+        builder, builder.build(options={}, database_flavor=None, shards_used=[])
+    )
+    evidence_store.build(
+        str(reports / "evidence.db"),
+        [],
+        projects=[
+            {
+                "project_type": "js",
+                "token": "web",
+                "name": "web",
+                "root": "web",
+                "bom": "boms/js/web/sbom-js-web.cdx.json",
+                "success": True,
+                "reason": None,
+            }
+        ],
+    )
+    document = api.projects(api.load_scan(str(reports)))
+    keys = [(p["unit"], p["project_type"], p["token"]) for p in document["projects"]]
+    assert keys == [(None, "js", "web"), (None, "python", "api"), (None, "python", "worker")]
+    assert document["projects"][0]["root"] == "web"
+    assert document["projects"][2]["bom"] == "boms/python/worker/sbom-python-worker.cdx.json"

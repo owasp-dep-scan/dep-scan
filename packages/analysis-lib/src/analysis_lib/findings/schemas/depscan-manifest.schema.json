@@ -163,6 +163,119 @@
         }
       ],
       "description": "The decisions the scan applied: the decisions file with its digest, the VEX documents and the --fail-on expressions, or null when it had none of them. A file the scan read is data about findings, reviewed in pull requests; the manifest records which one it was, so a report evaluates the same decisions."
+    },
+    "repositories": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The workspace the scan ran over: the git repositories it ran as its own units, the duplicates it recorded and skipped, and the directories it did not walk, each with the reason. Present when the scanned tree held git repositories of its own; absent for a scan of one repository or a plain tree.",
+      "required": [
+        "repositories",
+        "duplicates",
+        "excludedDirectories"
+      ],
+      "properties": {
+        "repositories": {
+          "type": "array",
+          "description": "The units the scan ran, in name order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "path",
+              "remote",
+              "commit",
+              "dirty"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The unit's name, the directory that holds the checkout, as the layout's unit segment spells it."
+              },
+              "path": {
+                "type": "string",
+                "description": "The checkout's directory below the scanned tree, with / separators."
+              },
+              "remote": {
+                "type": "string",
+                "description": "The repository's origin URL, empty when it has none."
+              },
+              "commit": {
+                "type": "string",
+                "description": "The checked out HEAD commit, empty when git could not be asked."
+              },
+              "dirty": {
+                "type": "boolean",
+                "description": "Whether the checkout carried uncommitted changes when the scan started."
+              }
+            }
+          }
+        },
+        "duplicates": {
+          "type": "array",
+          "description": "The further checkouts of a repository the scan already runs, at the same commit; none of them was scanned again.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "path",
+              "remote",
+              "commit",
+              "duplicateOf",
+              "reason"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The duplicate's unit name."
+              },
+              "path": {
+                "type": "string",
+                "description": "The duplicate checkout's directory below the scanned tree, with / separators."
+              },
+              "remote": {
+                "type": "string",
+                "description": "The repository's origin URL, empty when it has none."
+              },
+              "commit": {
+                "type": "string",
+                "description": "The commit the duplicate and the unit it repeats share."
+              },
+              "duplicateOf": {
+                "type": "string",
+                "description": "The name of the unit that was scanned instead."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why the unit was not scanned again."
+              }
+            }
+          }
+        },
+        "excludedDirectories": {
+          "type": "array",
+          "description": "The child directories of the scanned tree that no unit covers and that the scan did not walk.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The directory's name below the scanned tree."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why nothing inside it was walked: not a git repository, or a symbolic link."
+              }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -404,7 +517,9 @@
             "expectations",
             "csaf",
             "report",
-            "other"
+            "other",
+            "introspection",
+            "openapi"
           ],
           "description": "What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to."
         },
@@ -433,6 +548,10 @@
         "sliceKind": {
           "type": "string",
           "description": "The slices kind a slices file carries (deps, usages, callsites, data-flow, reachables or semantics), named by its file name."
+        },
+        "projectUnit": {
+          "type": "string",
+          "description": "The repository unit the file belongs to in a workspace scan, as the segment its directory sits under in the layout; absent for every other scan."
         }
       }
     }

@@ -45,9 +45,10 @@ def test_the_scan_root_itself_is_a_root_when_it_holds_a_manifest(tmp_path):
 
 
 def test_per_project_pairs_carry_a_safe_name():
-    pairs = dict(per_project_roots(FIXTURE, "python", ExclusionSet()))
-    assert pairs[os.path.join(FIXTURE, "services", "api")] == "services_api"
-    assert pairs[os.path.join(FIXTURE, "tools", "migrator")] == "tools_migrator"
+    roots = per_project_roots(FIXTURE, "python", ExclusionSet())
+    tokens = {root.root: root.token for root in roots}
+    assert tokens[os.path.join(FIXTURE, "services", "api")] == "services_api"
+    assert tokens[os.path.join(FIXTURE, "tools", "migrator")] == "tools_migrator"
 
 
 def test_safe_root_name_of_the_scan_root(tmp_path):
@@ -208,8 +209,10 @@ def test_colliding_tokens_are_made_unique(tmp_path):
     for rel in ("a/b_c", "a_b/c", "root", "plain"):
         _write(tmp_path / rel / "package.json")
     _write(tmp_path / "package.json")
-    pairs = per_project_roots(str(tmp_path), "js", ExclusionSet())
-    names = {os.path.relpath(root, tmp_path).replace(os.sep, "/"): name for root, name in pairs}
+    roots = per_project_roots(str(tmp_path), "js", ExclusionSet())
+    names = {
+        os.path.relpath(root.root, tmp_path).replace(os.sep, "/"): root.token for root in roots
+    }
     assert names["."] == "root"
     assert names["plain"] == "plain"
     assert len(set(names.values())) == len(names)
@@ -218,5 +221,5 @@ def test_colliding_tokens_are_made_unique(tmp_path):
     assert names["root"].startswith("root-")
     # The suffix comes from the relative path, so it is the same on every
     # machine and on Windows.
-    again = dict(per_project_roots(str(tmp_path), "js", ExclusionSet()))
-    assert sorted(again.values()) == sorted(names.values())
+    again = per_project_roots(str(tmp_path), "js", ExclusionSet())
+    assert sorted(root.token for root in again) == sorted(names.values())

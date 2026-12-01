@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-get_slices-input:1",
+  "title": "dep-scan mcp get_slices input",
+  "description": "The arguments the get_slices tool of `depscan mcp` accepts: a scan directory, one slices kind and the project whose slices it is. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scan_dir", "slice_kind", "project_type"],
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory whose slices are asked about, as an absolute path. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+    },
+    "slice_kind": {
+      "type": "string",
+      "enum": ["callsites", "data-flow", "deps", "reachables", "semantics", "usages"],
+      "description": "The kind of slices file to read: callsites, data-flow, deps, reachables, semantics or usages, as the scan directory's layout names them. Any other value is a tool error naming the kinds."
+    },
+    "project_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project type whose slices are read. A type the scan does not carry is a tool error naming the types it does carry."
+    },
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project's token in the layout; without it every project of the type answers."
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The repository unit whose slices are read, in a workspace scan. A unit the scan does not carry is a tool error naming the units it does carry."
+    },
+    "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The opaque page cursor a previous call returned as nextCursor. The cursor is the base64url encoding of the last record id of the previous page; the next page starts after that id, so a page reads only its own records. A value the server cannot decode is a tool error."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 10,
+      "description": "The maximum number of records on the page. The default is 10, which keeps a typical page within the 32 KB response budget, and the maximum 200; a larger value is a tool error. A page still over the budget is spilled to a file."
+    }
+  }
+}

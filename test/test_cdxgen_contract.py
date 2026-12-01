@@ -158,9 +158,7 @@ def _make_project(tmp_path):
 
 def _options(profile, types, lifecycles, bom_file):
     reports = bom_file.parent
-    slices_dir = (
-        reports / "slices" / types[0] / "root" if len(types) == 1 else reports
-    )
+    slices_dir = reports / "slices" / types[0] / "root" if len(types) == 1 else reports
     return {
         "bom_engine": "CdxgenGenerator",
         "project_type": list(types),
@@ -196,6 +194,9 @@ def _expected_argv(src, reports, profile, types, lifecycles, bom_name):
                 "semantics",
             ):
                 args += [f"--{s}-slices-file", os.path.join(slices_dir, f"{s}.slices.json")]
+    # A scan reads the tree it scans without changing it: installs are off
+    # unless the caller asked for them.
+    args.append("--no-install-deps")
     args += ["--introspect", "--introspect-json", f"{bom_file}.introspection.json"]
     if len(lifecycles) == 1:
         args += ["--lifecycle", lifecycles[0]]
@@ -562,3 +563,43 @@ def test_introspection_report_is_written_next_to_the_bom(fake_cdxgen, tmp_path):
     assert os.path.exists(intro)
     with open(intro, encoding="utf-8") as fp:
         assert json.load(fp)["overall"]["tier"] == "lockfile"
+
+
+@pytest.mark.parametrize("install_deps, expected", [(None, False), (True, True)])
+def test_the_cdxgen_server_request_names_install_deps_in_its_own_spelling(
+    tmp_path, monkeypatch, install_deps, expected
+):
+    """The server reads installDeps; a scan sends false unless the caller
+    asked for installs, and never the snake-case option it would ignore."""
+    posted = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"bomFormat": "CycloneDX", "specVersion": "1.6", "components": []}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def post(self, url, json=None, headers=None):
+            posted.update(json or {})
+            return FakeResponse()
+
+    monkeypatch.setattr(cdxgen_mod.httpx, "Client", FakeClient)
+    options = {"cdxgen_server": "http://127.0.0.1:9090", "project_type": ["js"]}
+    if install_deps is not None:
+        options["install_deps"] = install_deps
+    result = cdxgen_mod.CdxgenServerGenerator(
+        str(tmp_path), str(tmp_path / "bom.json"), options=options
+    ).generate()
+    assert result.success
+    assert posted["installDeps"] is expected
+    assert "install_deps" not in posted

@@ -14,6 +14,7 @@ module imports from
 The API is new in 7.0 and may change before the 7.0.0 release.
 """
 
+import contextlib
 import glob
 import os
 import re
@@ -779,7 +780,9 @@ def _run_stages(
         if isinstance(exc, pipeline.ScanStageError):
             raise ScanError(str(exc) or "The scan stopped early.") from exc
         raise
-    written = pipeline.finish_scan_directory(ctx) if write_scan_dir else None
+    # Without a scan directory the finisher writes nothing, but it still
+    # removes what the run's tools wrote into the scanned tree.
+    written = pipeline.finish_scan_directory(ctx)
     result = _result_from_context(ctx)
     if written is not None:
         result.manifest = written.get("manifest")
@@ -1449,6 +1452,358 @@ def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts
 
 # Style escapes the captured console render carries when colours are on.
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _evidence_store_of(result: ScanResult) -> str:
+    """The evidence store path of a scan result, refused when there is none.
+
+    The store is derived data: a scan of this version always writes it, and
+    ``depscan store rebuild`` builds it again from the raw files a scan
+    directory holds, so a missing file is an error naming the fix, never an
+    empty answer."""
+    store = os.path.join(str(result.reports_dir), scan_directory.EVIDENCE_DB_FILE)
+    if not os.path.isfile(store):
+        raise ScanError(
+            f"The scan at '{result.reports_dir}' carries no evidence store "
+            f"({scan_directory.EVIDENCE_DB_FILE}). Run `depscan store rebuild "
+            f"{result.reports_dir}` to build it from the raw reports the scan "
+            "directory holds."
+        )
+    return store
+
+
+@contextlib.contextmanager
+def _store_errors(result: ScanResult):
+    """Turn a store this version cannot read into a :class:`ScanError`.
+
+    A store an earlier dep-scan wrote lacks the repository, project and
+    slices columns the evidence and project questions read, and a damaged
+    file fails inside SQLite; either way the message names the rebuild that
+    fixes it, never a raw SQLite error.
+    """
+    import sqlite3
+
+    from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError
+
+    rebuild = (
+        f"Run `depscan store rebuild {result.reports_dir}` to build it again from the raw "
+        "reports the scan directory holds."
+    )
+    try:
+        yield
+    except NewerStoreError as exc:
+        raise ScanError(
+            f"The evidence store of the scan at '{result.reports_dir}' has layout version "
+            f"{exc.version}, written by a later dep-scan. Read it with that version, or {rebuild[0].lower()}{rebuild[1:]}"
+        ) from exc
+    except OutdatedStoreError as exc:
+        raise ScanError(
+            f"The evidence store of the scan at '{result.reports_dir}' was written by an "
+            f"earlier dep-scan and lacks {', '.join(exc.missing)}. {rebuild}"
+        ) from exc
+    except sqlite3.DatabaseError as exc:
+        raise ScanError(
+            f"The evidence store of the scan at '{result.reports_dir}' cannot be read "
+            f"({exc}). {rebuild}"
+        ) from exc
+
+
+def _check_project_selectors(
+    result: ScanResult,
+    store: str,
+    *,
+    unit: Optional[str],
+    project_type: Optional[str],
+    slice_kind: Optional[str],
+) -> None:
+    """Refuse a unit, project type or slices kind the scan does not carry,
+    naming the ones it does, so a misspelled selector is never read as an
+    empty answer."""
+    from analysis_lib.evidence import query as evidence_query
+
+    if slice_kind is not None:
+        known = sorted(set(evidence_query.slice_kinds(store)) | set(scan_directory._SLICE_KINDS))
+        if slice_kind not in known:
+            raise ScanError(
+                f"Unknown slices kind '{slice_kind}'; the slices kinds are: {', '.join(known)}."
+            )
+    if project_type is not None:
+        known = sorted(
+            set(evidence_query.project_types(store))
+            | {
+                str(name)
+                for name, _ in scan_directory.stage_outputs(result.manifest or {}, "inventory")
+                if name
+            }
+        )
+        if project_type not in known:
+            raise ScanError(
+                f"The scan carries no project of type '{project_type}'; its project types "
+                f"are: {', '.join(known) or 'none'}."
+            )
+    if unit:
+        known = evidence_query.units(store)
+        if unit not in known:
+            if not known:
+                raise ScanError(
+                    f"The scan carries no repository unit '{unit}': it is not a workspace "
+                    "scan, so leave the unit out."
+                )
+            raise ScanError(
+                f"The scan carries no repository unit '{unit}'; its units are: {', '.join(known)}."
+            )
+
+
+def evidence(
+    result: ScanResult,
+    *,
+    purl: Optional[str] = None,
+    file: Optional[str] = None,
+    line: Optional[int] = None,
+    symbol: Optional[str] = None,
+    kind: Optional[str] = None,
+    producer: Optional[str] = None,
+    project: Optional[Dict[str, Any]] = None,
+    slice_kind: Optional[str] = None,
+    limit: Optional[int] = None,
+    after: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Answer an evidence question about a scan: where is a package used,
+    what does a file use, which records name a symbol.
+
+    The answers come from the scan's evidence store over the query layer in
+    ``analysis_lib.evidence.query``. Every selector the call gives narrows
+    the answer; give none and the call is refused, because a scan-wide
+    record walk is :func:`analysis_lib.evidence.store.read`'s business.
+    ``project`` names the record's project as a dict of ``unit``,
+    ``projectType`` and ``token``, all optional; it only narrows, so a
+    ``project`` without ``slice_kind`` and without another selector is
+    refused too. ``slice_kind`` narrows an answer to the records of one
+    slices kind (``usages``, ``callsites`` and the rest). ``line`` narrows
+    ``file`` and is refused without it. A unit, project type or slices
+    kind the scan does not carry is refused with the ones it does carry.
+    Each answer record carries its ``ev-`` id, its locations as file and
+    line, its callstack frames, and the raw report path it was read from
+    (``source``, relative to the scan directory; a stored path that is
+    absolute or climbs out with ``..`` is returned as None with a
+    ``source-outside-scan`` caveat), so a caller can open what the record
+    summarizes.
+
+    ``limit`` and ``after`` page the answer: the records whose ``ev-`` id
+    sorts after ``after``, at most ``limit`` of them. The page is read in
+    SQL, so a page decodes only its own records.
+
+    :param result: A result from :func:`scan` or :func:`load_scan`.
+    :returns: ``{"records": [...], "returned": n, "total": m}`` where each
+        record carries ``id``, ``producer``, ``kind``, ``polarity``,
+        ``purls``, ``locations``, ``frames``, ``source`` and the project
+        its report belongs to, and ``total`` counts the whole answer. When
+        ``limit`` cut the answer short, ``nextAfter`` is the id to pass as
+        ``after`` for the page that follows.
+    :raises ScanError: When the scan carries no store or a store an earlier
+        dep-scan wrote, no selector was given, ``line`` came without
+        ``file``, or a selector names what the scan does not carry.
+    """
+    from analysis_lib.evidence import query as evidence_query
+
+    store = _evidence_store_of(result)
+    unit = project_type = token = None
+    if isinstance(project, dict):
+        unit = project.get("unit")
+        project_type = project.get("projectType") or project.get("project_type")
+        token = project.get("token")
+    elif isinstance(project, str) and project:
+        token = project
+    if line is not None and file is None:
+        raise ScanError("evidence was given a line without a file: a line narrows a file.")
+    if not (
+        purl
+        or file is not None
+        or symbol
+        or kind
+        or producer
+        or (slice_kind and (project_type or token or unit))
+    ):
+        raise ScanError(
+            "evidence needs a selector: a purl, a file, a symbol, a kind or a producer, "
+            "or a slices kind with the project whose slices it is"
+        )
+    selectors = {
+        "purl": purl,
+        "file": file,
+        "line": line,
+        "symbol": symbol,
+        "kind": kind,
+        "producer": producer,
+        "unit": unit,
+        "project_type": project_type,
+        "token": token,
+        "slice_kind": slice_kind,
+    }
+    page_size = None if limit is None else max(0, int(limit))
+    with _store_errors(result):
+        _check_project_selectors(
+            result, store, unit=unit, project_type=project_type, slice_kind=slice_kind
+        )
+        pairs = evidence_query.search(
+            store,
+            after=after,
+            limit=None if page_size is None else page_size + 1,
+            **selectors,
+        )
+        more = page_size is not None and len(pairs) > page_size
+        if more:
+            pairs = pairs[:page_size]
+        if page_size is None and after is None:
+            total = len(pairs)
+        else:
+            total = evidence_query.count(store, **selectors)
+    records = [_evidence_entry(record, artifact) for record, artifact in pairs]
+    answer: Dict[str, Any] = {"records": records, "returned": len(records), "total": total}
+    if more and records:
+        answer["nextAfter"] = records[-1]["id"]
+    return answer
+
+
+def _evidence_artifacts(result: ScanResult, **filters) -> List[Dict[str, Any]]:
+    """The artifact rows of the scan's store that match ``filters`` (unit,
+    project type, token, kind, slices kind or producer), with a store this
+    version cannot read refused as in :func:`evidence`."""
+    from analysis_lib.evidence import query as evidence_query
+
+    store = _evidence_store_of(result)
+    with _store_errors(result):
+        return evidence_query.artifacts(store, **filters)
+
+
+def projects(result: ScanResult) -> Dict[str, Any]:
+    """The projects of a scan: one entry per project a per-project run
+    executed, with its unit (the repository of a workspace scan), the
+    directory below the scanned tree, the BOM it wrote and why it was not
+    assessed when it was not, the repository units beside them, and, for a
+    workspace scan, the duplicates it skipped and the directories it did
+    not walk, as the manifest records them.
+
+    A BOM the manifest's inventory stage settled on whose project has no
+    row of its own (the one project of a single-BOM run, or a type that ran
+    without a per-project run beside types that ran with one) is listed as
+    an entry too, with the unit, type and token its place in the layout
+    names, so every BOM the inventory stage recorded has an entry.
+
+    :raises ScanError: When the scan carries no store, or a store an
+        earlier dep-scan wrote.
+    """
+    from analysis_lib.evidence import query as evidence_query
+
+    store = _evidence_store_of(result)
+    with _store_errors(result):
+        rows = evidence_query.projects(store)
+        repositories = evidence_query.repositories(store)
+    duplicates: List[Dict[str, Any]] = []
+    excluded: List[Dict[str, Any]] = []
+    record = (result.manifest or {}).get("repositories")
+    if isinstance(record, dict):
+        for duplicate in record.get("duplicates") or []:
+            if isinstance(duplicate, dict) and duplicate.get("name"):
+                duplicates.append(
+                    {
+                        "name": duplicate["name"],
+                        "path": duplicate.get("path"),
+                        "remote": duplicate.get("remote"),
+                        "commit": duplicate.get("commit"),
+                        "duplicateOf": duplicate.get("duplicateOf"),
+                        "reason": duplicate.get("reason"),
+                    }
+                )
+        for entry in record.get("excludedDirectories") or []:
+            if isinstance(entry, dict) and entry.get("path"):
+                excluded.append({"path": entry["path"], "reason": entry.get("reason")})
+    rows.extend(_inventory_projects(result, rows))
+    return {
+        "projects": rows,
+        "repositories": repositories,
+        "duplicates": duplicates,
+        "excludedDirectories": excluded,
+    }
+
+
+def _inventory_projects(result: ScanResult, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The entries of the inventory stage's BOMs that no project row names.
+
+    Each BOM's place in the layout (``boms/[<unit>/]<type>/<token>/``) gives
+    the entry its unit and token, and a BOM whose unit, type and token a
+    project row already carries adds nothing. A BOM outside the layout (the
+    flat ``sbom-<type>.cdx.json`` of a single-BOM run) cannot be matched to
+    a project, so it is listed only for a type no project row names: the
+    first one of its type takes the token ``root`` and any after it the
+    BOM's file stem, so no two entries share a key.
+    """
+    seen = {(row.get("unit"), row.get("project_type"), row.get("token")) for row in rows}
+    types_with_rows = {row.get("project_type") for row in rows}
+    extra: List[Dict[str, Any]] = []
+    for project_type, relative in scan_directory.stage_outputs(result.manifest or {}, "inventory"):
+        place = scan_directory.layout_place(relative, str(result.reports_dir))
+        if place is not None and place[0] == scan_directory.BOMS_DIR:
+            unit, token = place[1], place[3]
+        elif project_type in types_with_rows:
+            continue
+        else:
+            unit = None
+            token = "root"
+            if (unit, project_type, token) in seen:
+                token = os.path.basename(str(relative)).split(".", 1)[0] or str(relative)
+        key = (unit, project_type, token)
+        if key in seen:
+            continue
+        seen.add(key)
+        extra.append(
+            {
+                "unit": unit,
+                "project_type": project_type,
+                "token": token,
+                "name": token,
+                "root": None,
+                "bom": relative,
+                "success": True,
+                "reason": None,
+            }
+        )
+    return extra
+
+
+def _evidence_entry(record, artifact: Dict[str, Any]) -> Dict[str, Any]:
+    """One evidence record as the evidence API and the MCP tools publish
+    it: the identity, the locations and the frames, and the raw report the
+    record was read from."""
+    return {
+        "id": record.id,
+        "producer": record.producer.name,
+        "producerVersion": record.producer.version,
+        "kind": record.kind,
+        "polarity": record.polarity,
+        "confidence": record.confidence,
+        "purls": list(record.subject.purls),
+        "locations": [
+            {"file": location.file, "line": location.line, "method": location.method}
+            for location in record.locations
+        ],
+        "frames": [
+            {
+                "file": node.file,
+                "line": node.line,
+                "method": node.method,
+                "symbol": node.symbol,
+            }
+            for node in record.path or []
+        ],
+        "symbols": sorted({node.symbol for node in record.path or [] if node.symbol}),
+        "source": record.source,
+        "artifactUnit": artifact.get("repository") or None,
+        "artifactProjectType": artifact.get("project_type"),
+        "artifactToken": artifact.get("token"),
+        "artifactSliceKind": artifact.get("slice_kind"),
+        "caveats": [{"kind": caveat.kind, "detail": caveat.detail} for caveat in record.caveats],
+    }
 
 
 def _explain_missing_message(result: ScanResult, mode: str) -> str:

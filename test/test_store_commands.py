@@ -18,6 +18,7 @@ import pytest
 from analysis_lib.evidence import store as evidence_store
 from depscan import api
 from depscan.lib import bom as bom_lib
+from depscan.lib.projects import ProjectRoot
 from test.test_evidence_wiring import FIXTURES, install_scan_stubs
 
 
@@ -206,9 +207,7 @@ def test_per_project_paths_hold_on_posix_and_windows_style_tokens(tmp_path):
     assert os.sep not in token and "/" not in token, token
     slices = slices_output_dir(str(reports), "js", token)
     side = analysis_producer_dir(str(reports), "atom", "js", token)
-    bom_file = Path(
-        reports / "boms" / "js" / token / f"sbom-js-{token}.cdx.json"
-    )
+    bom_file = Path(reports / "boms" / "js" / token / f"sbom-js-{token}.cdx.json")
     for directory in (slices, side, str(bom_file.parent)):
         assert directory.startswith(str(reports) + os.sep), directory
         relative = os.path.relpath(directory, reports)
@@ -220,9 +219,12 @@ def test_two_projects_run_by_workers_writes_separate_directories(tmp_path, monke
     """With two project workers, each root's run still writes into its own
     boms, slices and atom directories: the directories are the runs'
     isolation, whatever the concurrency."""
-    roots = [(str(tmp_path / "web"), "web"), (str(tmp_path / "api"), "api")]
-    for name, _token in roots:
-        (tmp_path / name).mkdir()
+    roots = [
+        ProjectRoot(root=str(tmp_path / "web"), token="web"),
+        ProjectRoot(root=str(tmp_path / "api"), token="api"),
+    ]
+    for root in roots:
+        os.makedirs(root.root, exist_ok=True)
     reports = tmp_path / "reports"
     calls = []
 
@@ -294,6 +296,142 @@ def test_the_rebuild_indexes_each_projects_bom_from_its_own_directory(tmp_path):
     )
     files = [{"path": "boms/python/app/sbom-python-app.cdx.json", "role": "bom"}]
     indexes = _evinse_indexes(str(scan), files, str(tree), str(tree))
-    index = indexes["python/app"]
+    index = indexes["/python/app"]
     assert ("app/lib/x.py", 3) in index.by_file_line
     assert ("lib/x.py", 3) not in index.by_file_line
+
+
+def _write_bom(path, components):
+    import json
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6", "components": components})
+    )
+
+
+def test_the_rebuild_unites_the_names_and_evidence_of_a_scans_several_boms(tmp_path):
+    """A scan that ran no type per project holds several BOMs under one
+    key. The rebuild unites their names name by name and their evidence
+    location by location, the way the scan does, so a name two BOMs carry
+    for two packages is ambiguous and no BOM's evidence is dropped."""
+    from depscan.lib.store_rebuild import _evinse_indexes, _name_indexes
+
+    scan = tmp_path / "scan"
+    _write_bom(
+        scan / "sbom-js.cdx.json",
+        [
+            {
+                "purl": "pkg:npm/yaml@2.9.1",
+                "evidence": {"occurrences": [{"location": "a.js", "line": 1}]},
+            }
+        ],
+    )
+    _write_bom(
+        scan / "sbom-universal.cdx.json",
+        [
+            {
+                "purl": "pkg:npm/yaml@1.10.2",
+                "evidence": {"occurrences": [{"location": "b.js", "line": 2}]},
+            },
+            {"purl": "pkg:npm/tar@7.5.22"},
+        ],
+    )
+    files = [
+        {"path": "sbom-js.cdx.json", "role": "bom"},
+        {"path": "sbom-universal.cdx.json", "role": "bom"},
+    ]
+    names = _name_indexes(str(scan), files, {})[""]
+    assert names["npm:yaml"] == {"pkg:npm/yaml@2.9.1", "pkg:npm/yaml@1.10.2"}
+    assert names["npm:tar"] == {"pkg:npm/tar@7.5.22"}
+    index = _evinse_indexes(str(scan), files, None, None)[""]
+    assert set(index.by_file_line) == {("a.js", 1), ("b.js", 2)}
+
+
+def test_a_report_under_its_unit_is_read_as_that_units_project(tmp_path):
+    """A workspace scan writes the fallback tools', blint, license and
+    cdx-audit reports under analysis/<producer>/<unit>/<type>/<token>/,
+    and a manifest entry may name the type and token alone. The rebuild
+    takes the unit from the path, for the group and for the artifact's
+    repository; the unit-less path of an earlier scan directory still
+    reads, its unit answered by the BOM entries."""
+    from depscan.lib import scan_directory
+    from depscan.lib.store_rebuild import _WORKSPACE, _artifact_rows, _group_of, _resolve_unit
+
+    workspace_dir = tmp_path / "workspace-scan"
+    workspace_dir.mkdir()
+    scan_directory.write_workspace(
+        str(workspace_dir), {"repositories": [{"name": "cdxgen"}, {"name": "caxa"}]}
+    )
+    plain_dir = tmp_path / "plain-scan"
+    plain_dir.mkdir()
+    flag = _WORKSPACE.set(True)
+    unit_entry = {
+        "path": "analysis/rusi/cdxgen/rust/cdxgen_tools/rusi-report.json",
+        "role": "raw-report",
+        "producer": "rusi",
+        "projectType": "rust",
+        "projectToken": "cdxgen_tools",
+    }
+    assert _group_of(unit_entry) == ("cdxgen", "rust", "cdxgen_tools")
+    audit_entry = {
+        "path": "analysis/cdx-audit/caxa/js/caxa/cdx-audit-js.json",
+        "role": "raw-report",
+        "producer": "cdx-audit",
+    }
+    rows = {
+        row["path"]: row for row in _artifact_rows([unit_entry, audit_entry], str(workspace_dir))
+    }
+    assert rows[unit_entry["path"]]["repository"] == "cdxgen"
+    assert rows[audit_entry["path"]]["repository"] == "caxa"
+    old_entry = dict(unit_entry, path="analysis/rusi/rust/cdxgen_tools/rusi-report.json")
+    bom_entry = {
+        "path": "boms/cdxgen/rust/cdxgen_tools/sbom-rust.cdx.json",
+        "role": "bom",
+        "projectUnit": "cdxgen",
+        "projectType": "rust",
+        "projectToken": "cdxgen_tools",
+    }
+    _WORKSPACE.reset(flag)
+    assert _group_of(old_entry) == (None, "rust", "cdxgen_tools")
+    assert _resolve_unit([bom_entry], _group_of(old_entry)) == (
+        "cdxgen",
+        "rust",
+        "cdxgen_tools",
+    )
+    old_rows = _artifact_rows([old_entry], str(plain_dir))
+    assert old_rows[0]["repository"] == ""
+
+
+def test_a_rebuild_refuses_a_source_root_that_does_not_resolve(tmp_path):
+    """The rebuild spells every record path from the scanned tree. A
+    manifest whose sourceRoot does not resolve from the scan directory (a
+    copied scan directory) is refused with an error that names the root
+    and the option, never rebuilt with different paths; the option names
+    the tree, and a name that is not a directory is refused too."""
+    import json
+
+    from depscan.commands import store as store_command
+    from depscan.lib import scan_directory
+    from depscan.lib.store_rebuild import StoreError, rebuild_store
+
+    scan = tmp_path / "copy" / "out"
+    scan.mkdir(parents=True)
+    (scan / scan_directory.MANIFEST_FILE).write_text(
+        json.dumps({"sourceRoot": "../workspace", "files": []})
+    )
+    with pytest.raises(StoreError) as refused:
+        rebuild_store(str(scan))
+    message = str(refused.value)
+    assert "../workspace" in message and "--source-root" in message
+    assert not (scan / scan_directory.EVIDENCE_DB_FILE).exists()
+    with pytest.raises(StoreError):
+        rebuild_store(str(scan), source_root=str(tmp_path / "missing"))
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    rebuild_store(str(scan), source_root=str(tree))
+    assert (scan / scan_directory.EVIDENCE_DB_FILE).exists()
+    parser = argparse.ArgumentParser()
+    store_command.register(parser.add_subparsers())
+    args = parser.parse_args(["store", "rebuild", str(scan), "--source-root", str(tree)])
+    assert store_command.run(args) == 0

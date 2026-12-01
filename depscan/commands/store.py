@@ -51,6 +51,15 @@ def register(subparsers) -> None:
         dest="export_evidence_jsonl",
         help="Also write evidence.jsonl beside the store.",
     )
+    rebuild.add_argument(
+        "--source-root",
+        default=None,
+        dest="source_root",
+        help="The source tree the scan read, when the manifest's sourceRoot "
+        "does not resolve from the scan directory (a copied or moved scan "
+        "directory). The rebuild refuses to run without it in that case, "
+        "because every record path is spelled from that tree.",
+    )
 
     export = store_subparsers.add_parser(
         "export",
@@ -67,8 +76,7 @@ def register(subparsers) -> None:
         "--out",
         default=None,
         dest="out",
-        help="The file to write (default: evidence.jsonl in the scan "
-        "directory).",
+        help="The file to write (default: evidence.jsonl in the scan directory).",
     )
 
     dump = store_subparsers.add_parser(
@@ -97,7 +105,11 @@ def run(args: argparse.Namespace) -> int:
                 from depscan.lib.scan_directory import EVIDENCE_FILE
 
                 export_to = os.path.join(str(args.scan_dir), EVIDENCE_FILE)
-            store_rebuild.rebuild_store(str(args.scan_dir), export_to=export_to)
+            store_rebuild.rebuild_store(
+                str(args.scan_dir),
+                export_to=export_to,
+                source_root=getattr(args, "source_root", None),
+            )
             return 0
         if command == "export":
             target = store_rebuild.export_store(str(args.scan_dir), getattr(args, "out", None))

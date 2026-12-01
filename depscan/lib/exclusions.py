@@ -27,7 +27,7 @@ import os
 import re
 import shlex
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator, List, Optional, Sequence, Tuple
+from typing import Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 _EXCLUDE_FLAG = "--exclude"
 
@@ -257,6 +257,39 @@ class ExclusionSet:
                     return True
         return False
 
+    def rebased(self, prefix: str) -> List[str]:
+        """The patterns as they read for a tool that runs from the
+        directory ``prefix`` below the scan root, so a pattern the user
+        anchored at the scan root keeps naming the same paths.
+
+        A pattern whose leading segments name ``prefix`` loses them; a
+        ``**`` segment may absorb any part of the prefix; a pattern that
+        names no path below the prefix is dropped. A pattern that names the
+        prefix itself becomes ``**``: everything below it is excluded."""
+        prefix_parts = [p for p in prefix.replace("\\", "/").split("/") if p and p != "."]
+
+        def rebase(pattern: List[str], parts: List[str]) -> List[str]:
+            if not parts:
+                return ["/".join(pattern) if pattern else "**"]
+            if not pattern:
+                return []
+            head = pattern[0]
+            if head == "**":
+                found = ["/".join(pattern)]
+                for skip in range(1, len(parts) + 1):
+                    found.extend(rebase(pattern[1:], parts[skip:]))
+                return found
+            if _segment_regex(head).match(parts[0]):
+                return rebase(pattern[1:], parts[1:])
+            return []
+
+        rebased: List[str] = []
+        for pattern in self.patterns:
+            for value in rebase(pattern.split("/"), prefix_parts):
+                if value and value not in rebased:
+                    rebased.append(value)
+        return rebased
+
     def excludes_path(self, root: str, path: str) -> bool:
         """Whether an absolute or root-relative ``path`` below ``root`` is
         excluded. A path outside ``root`` is never excluded."""
@@ -270,28 +303,35 @@ class ExclusionSet:
 
 
 def walk_kept(
-    root: str, exclusions: ExclusionSet, skip_dirs: Iterable[str] = ()
+    root: str,
+    exclusions: ExclusionSet,
+    skip_dirs: Iterable[str] = (),
+    exclusion_root: Optional[str] = None,
 ) -> Iterator[Tuple[str, List[str], List[str], bool]]:
     """Walk ``root`` top-down without entering excluded directories.
 
     Yields ``(directory, kept_dirs, kept_files, pruned)`` where ``pruned``
     says an excluded entry sits directly in this directory. ``skip_dirs``
     names directories never entered, whatever the patterns say.
+    ``exclusion_root`` is the directory the patterns are anchored at, the
+    scan root, when the walk starts below it (a unit of a workspace); it
+    defaults to ``root``.
     """
     skip = set(skip_dirs)
+    anchor = exclusion_root or root
     for directory, dirs, files in os.walk(root):
         pruned = False
         kept_dirs = []
         for name in dirs:
             if name in skip:
                 continue
-            if exclusions.excludes_path(root, os.path.join(directory, name)):
+            if exclusions.excludes_path(anchor, os.path.join(directory, name)):
                 pruned = True
             else:
                 kept_dirs.append(name)
         kept_files = []
         for name in files:
-            if exclusions.excludes_path(root, os.path.join(directory, name)):
+            if exclusions.excludes_path(anchor, os.path.join(directory, name)):
                 pruned = True
             else:
                 kept_files.append(name)
@@ -347,6 +387,9 @@ def project_roots(
     markers: Sequence[str],
     skip_dirs: Iterable[str] = (),
     stop_below_roots: bool = True,
+    tracked_dirs: "Optional[Set[str]]" = None,
+    tracked_files: "Optional[frozenset]" = None,
+    exclusion_root: Optional[str] = None,
 ) -> List[str]:
     """The kept directories under ``root`` that hold one of the ``markers``
     (a file name, or a ``*.ext`` suffix). The scan root counts when it holds
@@ -356,27 +399,80 @@ def project_roots(
     found, so a root is the topmost of its tree; that is what a tool run per
     directory needs. With ``stop_below_roots=False`` every marked directory
     is a root, the way cdxgen's builders walk the whole tree for every
-    manifest pattern."""
+    manifest pattern.
+
+    ``tracked_dirs`` and ``tracked_files`` carry a git repository's tracked
+    directories and files, as relative forward-slash paths (the root as the
+    empty string), and the walk then never enters a directory that holds no
+    tracked file and never takes an untracked file for a marker: a path the
+    repository's .gitignore ignores and a directory with no tracked file
+    below it are not walked.
+
+    ``exclusion_root`` is the directory the patterns are anchored at when
+    the walk starts below the scan root, as a workspace unit's walk does:
+    the patterns stay relative to the scan root the user wrote them for."""
     root = os.path.abspath(root)
     found: List[str] = []
 
-    def has_marker(names: List[str]) -> bool:
+    def has_marker(names: List[str], directory: str) -> bool:
         for marker in markers:
             if marker.startswith("*"):
-                if any(n.endswith(marker[1:]) for n in names):
+                suffix = marker[1:]
+                matched = [n for n in names if n.endswith(suffix)]
+                if not matched:
+                    continue
+                if tracked_files is None or any(
+                    _tracked_relative(directory, n, root) in tracked_files for n in matched
+                ):
                     return True
             elif marker in names:
-                return True
+                if (
+                    tracked_files is None
+                    or _tracked_relative(directory, marker, root) in tracked_files
+                ):
+                    return True
         return False
 
-    for directory, kept_dirs, kept_files, _pruned in walk_kept(root, exclusions, skip_dirs):
+    for directory, kept_dirs, kept_files, _pruned in walk_kept(
+        root, exclusions, skip_dirs, exclusion_root=exclusion_root
+    ):
+        relative = _walk_relative(directory, root)
+        if tracked_dirs is not None and relative not in tracked_dirs:
+            kept_dirs[:] = []
+            continue
         if stop_below_roots and any(
             directory == f or directory.startswith(f + os.sep) for f in found
         ):
             kept_dirs[:] = []
             continue
-        if has_marker(kept_files):
+        if tracked_files is not None:
+            kept_files = [
+                name
+                for name in kept_files
+                if _tracked_relative(directory, name, root) in tracked_files
+            ]
+        if tracked_dirs is not None:
+            kept_dirs = [
+                name
+                for name in kept_dirs
+                if _walk_relative(os.path.join(directory, name), root) in tracked_dirs
+            ]
+        if has_marker(kept_files, directory):
             found.append(directory)
             if stop_below_roots:
                 kept_dirs[:] = []
     return found
+
+
+def _walk_relative(directory: str, root: str) -> str:
+    """A walked directory as its forward-slash path below the walk root;
+    the root itself is the empty string."""
+    relative = os.path.relpath(directory, root)
+    if relative == os.curdir:
+        return ""
+    return relative.replace(os.sep, "/")
+
+
+def _tracked_relative(directory: str, name: str, root: str) -> str:
+    """A walked file as its forward-slash path below the walk root."""
+    return _walk_relative(os.path.join(directory, name), root)

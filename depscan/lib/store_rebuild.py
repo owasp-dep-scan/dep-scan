@@ -11,6 +11,7 @@ dump as the scan wrote.
 """
 
 import os
+from contextvars import ContextVar
 from typing import Any, Dict, List, Optional, Tuple
 
 from custom_json_diff.lib.utils import json_load
@@ -41,16 +42,38 @@ def _read_json(path: str):
         return None
 
 
-def _manifest_source_root(scan_dir: str, manifest: Dict[str, Any]) -> Optional[str]:
-    """The scanned source directory the manifest records, resolved on this
-    machine; None when the scan read a BOM, a BOM directory or a purl."""
+def _manifest_source_root(
+    scan_dir: str, manifest: Dict[str, Any], given: Optional[str] = None
+) -> Optional[str]:
+    """The scanned source directory, resolved on this machine; None when the
+    scan read a BOM, a BOM directory or a purl.
+
+    ``given`` is the directory the caller names for it (``--source-root``)
+    and wins over the manifest's ``sourceRoot``, which a relative spelling
+    reads from the scan directory. Every record path is spelled from this
+    directory, so a source root that does not resolve to a directory is an
+    error, never a store whose paths differ from the scan's."""
+    if given:
+        resolved = os.path.abspath(os.path.expanduser(str(given)))
+        if not os.path.isdir(resolved):
+            raise StoreError(f"The source root '{given}' is not a directory.")
+        return resolved
     recorded = manifest.get("sourceRoot")
     if not isinstance(recorded, str) or not recorded:
         return None
     if os.path.isabs(recorded) or recorded.startswith("~"):
-        return os.path.abspath(os.path.expanduser(recorded))
-    resolved = os.path.normpath(os.path.join(os.path.abspath(scan_dir), *recorded.split("/")))
-    return resolved if os.path.isdir(resolved) else None
+        resolved = os.path.abspath(os.path.expanduser(recorded))
+    else:
+        resolved = os.path.normpath(os.path.join(os.path.abspath(scan_dir), *recorded.split("/")))
+    if not os.path.isdir(resolved):
+        raise StoreError(
+            f"The manifest records the scanned source root as '{recorded}', which "
+            f"resolves to '{resolved}', not a directory on this machine. The rebuild "
+            "spells every record path from that tree, so without it the store's "
+            "paths would differ from the scan's. Pass the tree the scan read with "
+            "--source-root <dir> (source_root= from Python)."
+        )
+    return resolved
 
 
 def _tool_versions(manifest: Dict[str, Any]) -> Dict[str, str]:
@@ -78,10 +101,12 @@ def _project_rows(scan_dir: str) -> List[Dict[str, Any]]:
     return _project_rows(scan_dir)
 
 
-def _artifact_rows(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _artifact_rows(files: List[Dict[str, Any]], scan_dir: str) -> List[Dict[str, Any]]:
+    """The ``artifact`` rows of the manifest's files, built the way the scan
+    builds them, so a scan and its rebuild agree on every file's repository."""
     from depscan.lib.pipeline import _artifact_rows
 
-    return _artifact_rows(files)
+    return _artifact_rows(files, scan_dir)
 
 
 def _component_rows(scan_dir: str, files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -90,27 +115,47 @@ def _component_rows(scan_dir: str, files: List[Dict[str, Any]]) -> List[Dict[str
     return _component_rows(scan_dir, files)
 
 
-def _token_of(path: str) -> Tuple[Optional[str], Optional[str]]:
-    """The ``(type, token)`` a file's place in the layout names, for
-    grouping the files of one project together."""
-    place = scan_directory.layout_place(str(path))
+#: Whether the scan directory being rebuilt is a workspace scan, set once
+#: per rebuild from the directory's own records, so every layout reading
+#: below decides the unit level from the scan, not from a path's depth.
+_WORKSPACE: ContextVar[Optional[bool]] = ContextVar("depscan_rebuild_workspace", default=None)
+
+
+def _token_of(path: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """The ``(unit, type, token)`` a file's place in the layout names, for
+    grouping the files of one project together. The unit is None for the
+    layout without a unit level."""
+    place = scan_directory.layout_place(str(path), workspace=_WORKSPACE.get())
     if place is None:
-        return None, None
-    return place[1], place[2]
+        return None, None, None
+    return place[1], place[2], place[3]
 
 
-def _group_of(entry: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
-    """The ``(type, token)`` group a manifest file entry belongs to: the
-    project the entry names when the manifest recorded one (a BOM of a
+def _group_of(entry: Dict[str, Any]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """The ``(unit, type, token)`` group a manifest file entry belongs to:
+    the project the entry names when the manifest recorded one (a BOM of a
     per-project scan, a slices file of the earlier layout named after its
     type), else the file's place in the layout, else the type the file's
     own name carries (``python-reachables.slices_1.json`` and the other
-    split parts of the earlier layout name no project in the manifest)."""
+    split parts of the earlier layout name no project in the manifest).
+
+    An entry that names its type and token but no unit takes the unit its
+    place in the layout names for the same type and token: the reports a
+    workspace scan writes under ``analysis/<producer>/<unit>/<type>/<token>/``
+    carry the unit in the path alone."""
     project_type = entry.get("projectType")
-    if isinstance(project_type, str) and project_type:
-        return project_type, str(entry.get("projectToken") or "root")
     from_path = _token_of(str(entry.get("path") or ""))
-    if from_path[0] is not None:
+    if isinstance(project_type, str) and project_type:
+        unit = entry.get("projectUnit")
+        token = str(entry.get("projectToken") or "root")
+        if not (isinstance(unit, str) and unit) and from_path[1:] == (project_type, token):
+            unit = from_path[0]
+        return (
+            str(unit) if isinstance(unit, str) and unit else None,
+            project_type,
+            token,
+        )
+    if from_path[1] is not None:
         return from_path
     name = os.path.basename(str(entry.get("path") or ""))
     if ".slices" in name and name.endswith(".json"):
@@ -124,7 +169,7 @@ def _group_of(entry: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
         stem = re.sub(r"\.slices[_-]\d+$", ".slices", stem)
         parsed = _parse_slice_project_type(stem)
         if parsed:
-            return parsed, "root"
+            return None, parsed, "root"
     return from_path
 
 
@@ -169,9 +214,9 @@ def _stored_atom_version(
 
 
 def _bom_entries_of(
-    files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str]]
+    files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str], Optional[str]]
 ) -> List[Dict[str, Any]]:
-    """The BOM entries of one ``(type, token)`` group."""
+    """The BOM entries of one ``(unit, type, token)`` group."""
     return [
         entry
         for entry in files
@@ -182,7 +227,7 @@ def _bom_entries_of(
 def _evinse_index_for(
     scan_dir: str,
     files: List[Dict[str, Any]],
-    group: Tuple[Optional[str], Optional[str]],
+    group: Tuple[Optional[str], Optional[str], Optional[str]],
     source_root: Optional[str],
     scan_root: Optional[str],
 ):
@@ -209,14 +254,33 @@ def _evinse_indexes(
     source_root: Optional[str],
     scan_root: Optional[str],
 ) -> Dict[str, Any]:
-    """The evinse index of every project's BOM, keyed by ``type/token`` and,
-    for the scans that ran no type per project, by the empty key."""
+    """The evinse index of every project's BOM, keyed by ``unit/type/token``
+    and, for the scans that ran no type per project, by the empty key, whose
+    index holds the evidence of every such BOM, the way the scan unites
+    them."""
+    from analysis_lib.evidence.adapters.evinse import build_evinse_index
+
     indexes: Dict[str, Any] = {}
     for entry in files:
         if entry.get("role") != "bom":
             continue
         group = _group_of(entry)
-        key = f"{group[0]}/{group[1]}" if group[0] is not None else ""
+        if group[1] is None:
+            path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
+            document = _read_json(path)
+            if not isinstance(document, dict):
+                continue
+            index = build_evinse_index(
+                document, source_root=source_root or str(scan_dir), scan_root=scan_root
+            )
+            if index is None:
+                continue
+            if "" in indexes:
+                indexes[""].merge(index)
+            else:
+                indexes[""] = index
+            continue
+        key = f"{group[0] or ''}/{group[1]}/{group[2]}"
         if key in indexes:
             continue
         # A project's BOM spells its occurrences from the project's own
@@ -224,7 +288,7 @@ def _evinse_indexes(
         # tree as the scan root, the way the scan built it.
         project_root = source_root
         group_scan_root = scan_root
-        if group[0] is not None and source_root:
+        if source_root:
             project_root = _project_root_of(scan_dir, group, source_root)
             group_scan_root = source_root
         index = _evinse_index_for(scan_dir, files, group, project_root, group_scan_root)
@@ -233,20 +297,62 @@ def _evinse_indexes(
     return indexes
 
 
+def _name_indexes(
+    scan_dir: str, files: List[Dict[str, Any]], aliases: Dict[str, str]
+) -> Dict[str, Any]:
+    """The import and module name index of every project's BOM, keyed like
+    :func:`_evinse_indexes`: the names the join against a record's own
+    project answers for. The empty key, for the scans that ran no type per
+    project, unites the names of every such BOM name by name, the way the
+    scan unites them, so a name two BOMs carry for two packages is
+    ambiguous."""
+    from analysis_lib.reachability import declared_component_names
+
+    indexes: Dict[str, Any] = {}
+    for entry in files:
+        if entry.get("role") != "bom":
+            continue
+        group = _group_of(entry)
+        if group[1] is None:
+            key = ""
+        else:
+            key = f"{group[0] or ''}/{group[1]}/{group[2]}"
+        if key and key in indexes:
+            continue
+        path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
+        document = _read_json(path)
+        if not isinstance(document, dict):
+            continue
+        names = declared_component_names([document], aliases)
+        if key:
+            indexes[key] = names
+            continue
+        united = indexes.setdefault("", {})
+        for name, purls in names.items():
+            united[name] = set(united.get(name, ())) | set(purls)
+    return indexes
+
+
 def _project_root_of(
-    scan_dir: str, group: Tuple[Optional[str], Optional[str]], source_root: Optional[str]
+    scan_dir: str,
+    group: Tuple[Optional[str], Optional[str], Optional[str]],
+    source_root: Optional[str],
 ) -> str:
-    """The project directory a ``(type, token)`` group ran in, below the
-    scanned tree; the scanned tree itself when the scan ran no project for
-    the group or the group is the scan root's."""
-    if source_root is None or group[0] is None:
+    """The project directory a ``(unit, type, token)`` group ran in, below
+    the scanned tree; the scanned tree itself when the scan ran no project
+    for the group or the group is the scan root's."""
+    if source_root is None or group[1] is None:
         return source_root or str(scan_dir)
-    for project in scan_directory.read_projects(scan_dir).get(group[0] or "") or []:
-        if str(project.get("name")) == group[1]:
-            path = str(project.get("path") or "")
-            if path and path != ".":
-                return os.path.join(source_root, *path.split("/"))
-            break
+    for project in scan_directory.read_projects(scan_dir).get(group[1] or "") or []:
+        if str(project.get("name")) != group[2]:
+            continue
+        unit = project.get("unit")
+        if (str(unit) if isinstance(unit, str) and unit else None) != group[0]:
+            continue
+        path = str(project.get("path") or "")
+        if path and path != ".":
+            return os.path.join(source_root, *path.split("/"))
+        break
     return source_root
 
 
@@ -262,7 +368,110 @@ def _read_bom_documents(scan_dir: str, files: List[Dict[str, Any]]) -> List[str]
     return paths
 
 
-def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str, Any]:
+def _resolve_unit(
+    files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str], Optional[str]]
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """``group`` with its unit filled in when the layout names none and the
+    BOM entries answer for it.
+
+    The layout of the earlier alphas carried the reports of a unit's
+    project without the unit segment (``analysis/<producer>/<type>/<token>/``),
+    and the manifest entries of such a file name no unit. Exactly one BOM
+    sits at that type and token, and its unit is the file's; several units
+    sharing a token would be ambiguous, and an ambiguous group stays
+    without a unit."""
+    if group[0] is not None:
+        return group
+    units = {
+        entry.get("projectUnit")
+        for entry in files
+        if entry.get("role") == "bom"
+        and entry.get("projectType") == group[1]
+        and (entry.get("projectToken") or "root") == (group[2] or "root")
+        and isinstance(entry.get("projectUnit"), str)
+        and entry.get("projectUnit")
+    }
+    if len(units) == 1:
+        return (next(iter(units)), group[1], group[2])
+    return group
+
+
+def _read_tool_report_records(
+    scan_dir: str,
+    files: List[Dict[str, Any]],
+    tool,
+    relative: str,
+    path: str,
+    group: Tuple[Optional[str], Optional[str], Optional[str]],
+    source_root: Optional[str],
+    versions: Dict[str, str],
+    reads: List[Tuple[str, Any]],
+) -> bool:
+    """Read one reachability tool's raw report the way the scan read it,
+    and append the ``(source, result)`` pair to ``reads``.
+
+    The report may sit at the semantics path cdxgen persists for the tool
+    (``slices/<type>/<token>/semantics.slices.json``) or, when dep-scan ran
+    the tool itself, at the tool's own place under
+    ``analysis/<producer>/<unit>/<type>/<token>/`` (without the unit level in
+    a scan directory of an earlier alpha, or of a scan of one repository).
+    Both are the tool's report of
+    the project the ``group`` names: the read spells the report's paths
+    from that project's directory, joins the records through that
+    project's BOM evidence, and returns whether the report was read."""
+    from depscan.lib.bom import _is_report_ok, _load_tool_report
+
+    group = _resolve_unit(files, group)
+    if not os.path.isfile(path):
+        return False
+    report = _load_tool_report(
+        tool.name,
+        path,
+        _is_report_ok(tool),
+        json_load,
+        require_report=True,
+        fail_on_error=False,
+    )
+    if report is None:
+        return False
+    group_scan_root = source_root
+    group_source_root = source_root
+    if group[1] is not None and source_root:
+        group_scan_root = source_root
+        group_source_root = _project_root_of(scan_dir, group, source_root)
+    evinse_index = _evinse_index_for(scan_dir, files, group, group_source_root, group_scan_root)
+    bom_data = {}
+    for entry in _bom_entries_of(files, group):
+        bom_path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
+        document = _read_json(bom_path)
+        if isinstance(document, dict):
+            bom_data = document
+            break
+    components = bom_data.get("components", []) or []
+    extra = []
+    meta_comp = (bom_data.get("metadata") or {}).get("component")
+    if isinstance(meta_comp, dict):
+        extra.append(meta_comp)
+    adapter = tool.import_adapter()
+    kwargs: Dict[str, Any] = dict(
+        source=relative,
+        producer_version=versions.get(tool.name, ""),
+        source_root=group_source_root,
+        scan_root=group_scan_root,
+        evinse_index=evinse_index,
+    )
+    if tool.name == "dosai":
+        kwargs["bom_index"] = adapter.build_bom_purl_index(components, extra_components=extra)
+    else:
+        kwargs["bom_components"] = components
+        kwargs["extra_components"] = extra
+    reads.append((relative, adapter.extract(report, **kwargs)))
+    return True
+
+
+def rebuild_store(
+    scan_dir: str, *, export_to: Optional[str] = None, source_root: Optional[str] = None
+) -> Dict[str, Any]:
     """Build ``evidence.db`` for ``scan_dir`` from the files the manifest
     lists, and return a summary of what the store carries.
 
@@ -275,7 +484,35 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
     (exact duplicates collapse, copies that differ only in caveats fold,
     colliding ids take the suffixes in canonical order) are applied by the
     build, so a rebuild gives the same record ids the scan wrote.
+
+    ``source_root`` names the tree the scan read when the manifest's
+    ``sourceRoot`` does not resolve here (a scan directory copied or moved
+    away from its tree); without it such a rebuild raises
+    :class:`StoreError`.
     """
+
+    scan_dir = str(scan_dir)
+    if not os.path.isdir(scan_dir):
+        raise StoreError(f"'{scan_dir}' is not a directory.")
+    manifest = scan_directory.read_manifest(scan_dir)
+    if manifest is None:
+        raise StoreError(
+            f"'{scan_dir}' carries no manifest ({scan_directory.MANIFEST_FILE}); "
+            "a rebuild reads the files the manifest lists, so it needs one."
+        )
+    token = _WORKSPACE.set(scan_directory.is_workspace_scan(scan_dir))
+    try:
+        return _rebuild_from_manifest(scan_dir, manifest, export_to, source_root)
+    finally:
+        _WORKSPACE.reset(token)
+
+
+def _rebuild_from_manifest(
+    scan_dir: str,
+    manifest: Dict[str, Any],
+    export_to: Optional[str],
+    source_root: Optional[str],
+):
     from analysis_lib.evidence import store as evidence_store
     from analysis_lib.evidence.adapters import atom as atom_adapter
     from analysis_lib.evidence.adapters import blint as blint_adapter
@@ -287,24 +524,11 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         load_documents,
         version_aliases,
     )
-    from depscan.lib.bom import (
-        _is_report_ok,
-        _load_tool_report,
-    )
 
-    scan_dir = str(scan_dir)
-    if not os.path.isdir(scan_dir):
-        raise StoreError(f"'{scan_dir}' is not a directory.")
-    manifest = scan_directory.read_manifest(scan_dir)
-    if manifest is None:
-        raise StoreError(
-            f"'{scan_dir}' carries no manifest ({scan_directory.MANIFEST_FILE}); "
-            "a rebuild reads the files the manifest lists, so it needs one."
-        )
     files = manifest.get("files")
     if not isinstance(files, list):
         files = scan_directory.walk_files(scan_dir)
-    source_root = _manifest_source_root(scan_dir, manifest)
+    source_root = _manifest_source_root(scan_dir, manifest, source_root)
     versions = _tool_versions(manifest)
 
     records: List[Any] = []
@@ -335,10 +559,12 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         elif producer == "cdx-audit":
             # A per-project report sits under its project's token and spells
             # its paths from that project's directory, the way the scan ran
-            # it; the scan root spells the records' paths.
-            group = _token_of(relative)
+            # it; the scan root spells the records' paths. The manifest
+            # entries of the earlier layout name no unit, and the BOM entries
+            # answer for it when one unit sits at the type and token.
+            group = _resolve_unit(files, _token_of(relative))
             audit_root = None
-            if group[0] is not None and source_root:
+            if group[1] is not None and source_root:
                 audit_root = _project_root_of(scan_dir, group, source_root)
             reads.append(
                 (
@@ -359,6 +585,26 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                     tracebom_adapter.extract(document, source=relative, source_root=source_root),
                 )
             )
+        elif producer in ("rusi", "golem", "kosi", "dosai"):
+            # A report dep-scan's own fallback run wrote under
+            # analysis/<producer>/<unit>/<type>/<token>/ (no unit level in an
+            # earlier alpha's directory): the same tool report the scan
+            # read, of the project its place in the layout names.
+            from depscan.lib.bom import _REACHABILITY_TOOLS
+
+            tool = next((t for t in _REACHABILITY_TOOLS if t.name == producer), None)
+            if tool is not None:
+                _read_tool_report_records(
+                    scan_dir,
+                    files,
+                    tool,
+                    relative,
+                    path,
+                    _group_of(entry),
+                    source_root,
+                    versions,
+                    reads,
+                )
 
     # --- the BOM documents, through the cdxgen adapter ----------------------
     for entry in files:
@@ -374,7 +620,7 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         introspection = _read_json(introspection_path)
         project_root = None
         scan_root = None
-        if group[0] is not None and source_root:
+        if group[1] is not None and source_root:
             scan_root = source_root
             project_root = _project_root_of(scan_dir, group, source_root)
         reads.append(
@@ -394,16 +640,18 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
         )
 
     # --- the slices files and OpenAPI documents, per project group ----------
-    slices_by_group: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    slices_by_group: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = {}
     for entry in files:
         if entry.get("role") not in ("slices", "openapi"):
             continue
         group = _group_of(entry)
-        slices_by_group.setdefault((group[0] or "", group[1] or "root"), []).append(entry)
+        slices_by_group.setdefault(
+            (group[0] or "", group[1] or "", group[2] or "root"), []
+        ).append(entry)
 
     atom_records: List[Any] = []
     for group, entries in sorted(slices_by_group.items()):
-        project_type, token = group
+        unit, project_type, token = group
         if not project_type:
             continue
         # The scan ran every project of a per-project type with the tree
@@ -439,39 +687,19 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                 from depscan.lib.bom import _REACHABILITY_TOOLS
 
                 tool = next((t for t in _REACHABILITY_TOOLS if t.name == tool_name), None)
-                if tool is not None and os.path.isfile(path):
-                    report = _load_tool_report(
-                        tool.name,
+                if tool is not None:
+                    group_tuple = (unit, project_type, token)
+                    tool_report_read = _read_tool_report_records(
+                        scan_dir,
+                        files,
+                        tool,
+                        relative,
                         path,
-                        _is_report_ok(tool),
-                        json_load,
-                        require_report=True,
-                        fail_on_error=False,
+                        group_tuple,
+                        source_root,
+                        versions,
+                        reads,
                     )
-                    if report is not None:
-                        tool_report_read = True
-                        bom_data = (_read_json(own_boms[0]) if own_boms else None) or {}
-                        components = bom_data.get("components", []) or []
-                        extra = []
-                        meta_comp = (bom_data.get("metadata") or {}).get("component")
-                        if isinstance(meta_comp, dict):
-                            extra.append(meta_comp)
-                        adapter = tool.import_adapter()
-                        kwargs: Dict[str, Any] = dict(
-                            source=relative,
-                            producer_version=versions.get(tool.name, ""),
-                            source_root=group_source_root,
-                            scan_root=group_scan_root,
-                            evinse_index=evinse_index,
-                        )
-                        if tool.name == "dosai":
-                            kwargs["bom_index"] = adapter.build_bom_purl_index(
-                                components, extra_components=extra
-                            )
-                        else:
-                            kwargs["bom_components"] = components
-                            kwargs["extra_components"] = extra
-                        reads.append((relative, adapter.extract(report, **kwargs)))
                 continue
             if "reachables.slices" in name:
                 reachables.append(path)
@@ -497,12 +725,13 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
     if atom_records:
         indexes = _evinse_indexes(scan_dir, files, source_root, source_root)
         aliases = version_aliases(load_documents(all_bom_paths)) if all_bom_paths else {}
+        name_indexes = _name_indexes(scan_dir, files, aliases) if all_bom_paths else {}
 
         def index_for(record):
             group = _token_of(record.source or "")
-            if group[0] is None:
+            if group[1] is None:
                 return indexes.get("")
-            return indexes.get(f"{group[0]}/{group[1]}") or indexes.get("")
+            return indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}") or indexes.get("")
 
         attributed, unmatched = attribute_atom_usages_evinse(atom_records, index_for, aliases)
         if unmatched:
@@ -511,27 +740,70 @@ def rebuild_store(scan_dir: str, *, export_to: Optional[str] = None) -> Dict[str
                 "evidence at their location and were left unattributed.",
                 unmatched,
             )
+        # The records both joins left without purls get the import and
+        # module name join, against the components of the record's own
+        # project only, and only when exactly one component answers for the
+        # name. The scan applies the same rule from the same places, so the
+        # records and their ids agree.
+        from analysis_lib.reachability import attribute_atom_usages_unique_module
+
+        already = {
+            str(record.discriminator)[len("attributed:") :]
+            for record in attributed
+            if record.discriminator and str(record.discriminator).startswith("attributed:")
+        }
+
+        def names_for(record):
+            group = _token_of(record.source or "")
+            if group[1] is None:
+                return name_indexes.get("")
+            return name_indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}")
+
+        def file_purls(record):
+            index = index_for(record)
+            if index is None or not record.locations:
+                return ()
+            return index.purls_in_file(record.locations[0].file)
+
+        module_joined, _module_unmatched = attribute_atom_usages_unique_module(
+            [record for record in atom_records if record.id not in already],
+            names_for,
+            aliases,
+            file_purls,
+        )
         records.extend(atom_records)
         records.extend(attributed)
+        records.extend(module_joined)
 
     for _source, result in reads:
         if result is not None and result.status == "completed":
             records.extend(result.records)
 
+    # The scan ids every location-less record from the project its report
+    # belongs to; the rebuild applies the same rule so the ids agree.
+    from analysis_lib.evidence import apply_scope
+
+    apply_scope(records, lambda source: scan_directory.layout_place(source, scan_dir))
+
     # --- the store ----------------------------------------------------------
     db_path = os.path.join(scan_dir, scan_directory.EVIDENCE_DB_FILE)
     findings_document = scan_directory.read_findings(scan_dir) or {}
     findings = findings_document.get("findings") or []
-    artifacts = _artifact_rows(files)
+    artifacts = _artifact_rows(files, scan_dir)
     scan_row = {
         "depscan_version": manifest.get("depscanVersion"),
         "layout_version": manifest.get("layoutVersion"),
         "tools": manifest.get("tools"),
     }
+    repositories = manifest.get("repositories")
+    repositories_rows = (
+        list(repositories.get("repositories") or []) if isinstance(repositories, dict) else []
+    )
     written = evidence_store.build(
         db_path,
         records,
         scan=scan_row,
+        repositories=repositories_rows,
         projects=_project_rows(scan_dir),
         artifacts=artifacts,
         components=_component_rows(scan_dir, files),

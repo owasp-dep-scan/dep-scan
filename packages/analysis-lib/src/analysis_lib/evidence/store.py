@@ -77,9 +77,10 @@ PLACE_WALK_MAX_BYTES = 256 * 1024 * 1024
 #: primary key, so the dump is the deterministic form of the store.
 _TABLES: Sequence[Any] = (
     ("scan", ("key",)),
-    ("project", ("project_type", "token")),
+    ("repository", ("name",)),
+    ("project", ("repository", "project_type", "token")),
     ("artifact", ("path",)),
-    ("component", ("purl", "project_type", "token")),
+    ("component", ("purl", "repository", "project_type", "token")),
     ("evidence", ("id",)),
     ("evidence_subject", ("evidence_id", "purl")),
     ("evidence_location", ("evidence_id", "position")),
@@ -89,6 +90,11 @@ _TABLES: Sequence[Any] = (
     ("finding_component", ("finding_key", "purl")),
 )
 
+#: The version of the table layout below, written to SQLite's
+#: ``user_version``. A store an earlier dep-scan wrote carries 0; a reader
+#: refuses a store whose version is higher than the one it knows.
+SCHEMA_VERSION = 2
+
 _SCHEMA = """
 CREATE TABLE scan (
   key TEXT PRIMARY KEY,
@@ -96,7 +102,15 @@ CREATE TABLE scan (
   layout_version TEXT,
   tools TEXT
 );
+CREATE TABLE repository (
+  name TEXT PRIMARY KEY,
+  path TEXT,
+  remote TEXT,
+  "commit" TEXT,
+  dirty INTEGER
+);
 CREATE TABLE project (
+  repository TEXT NOT NULL DEFAULT '',
   project_type TEXT NOT NULL,
   token TEXT NOT NULL,
   name TEXT,
@@ -104,14 +118,16 @@ CREATE TABLE project (
   bom TEXT,
   success INTEGER,
   reason TEXT,
-  PRIMARY KEY (project_type, token)
+  PRIMARY KEY (repository, project_type, token)
 );
 CREATE TABLE artifact (
   path TEXT PRIMARY KEY,
   producer TEXT NOT NULL,
+  repository TEXT,
   project_type TEXT,
   token TEXT,
   kind TEXT NOT NULL,
+  slice_kind TEXT,
   size INTEGER,
   sha256 TEXT,
   record_count INTEGER
@@ -119,13 +135,14 @@ CREATE TABLE artifact (
 CREATE TABLE component (
   purl TEXT NOT NULL,
   comparable TEXT NOT NULL,
+  repository TEXT NOT NULL DEFAULT '',
+  project_type TEXT,
+  token TEXT,
   bom_ref TEXT,
   name TEXT,
   version TEXT,
   scope TEXT,
-  project_type TEXT,
-  token TEXT,
-  PRIMARY KEY (purl, project_type, token)
+  PRIMARY KEY (purl, repository, project_type, token)
 );
 CREATE INDEX idx_component_comparable ON component(comparable);
 CREATE TABLE evidence (
@@ -308,6 +325,7 @@ def _connect_new(path: str) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=DELETE")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(_SCHEMA)
+    conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
     return conn
 
 
@@ -400,6 +418,7 @@ def build(
     records: Iterable[Evidence],
     *,
     scan: Optional[Dict[str, Any]] = None,
+    repositories: Iterable[Dict[str, Any]] = (),
     projects: Iterable[Dict[str, Any]] = (),
     artifacts: Iterable[Dict[str, Any]] = (),
     components: Iterable[Dict[str, Any]] = (),
@@ -421,12 +440,16 @@ def build(
     file and leaves the previous store intact.
 
     ``scan`` is the one ``scan`` row's values (depscan version, layout
-    version, the run's times, the tool versions). ``projects`` are the
-    per-project entries of ``depscan-projects.json``. ``artifacts`` are the
-    scan directory's raw files (path relative to the scan directory,
-    producer, project type, token, kind, size, SHA-256); the record count of
-    each artifact is derived here from the records. ``components`` are the
-    BOM components (purl, bom-ref, name, version, scope, project). Each
+    version, the run's times, the tool versions). ``repositories`` are the
+    units a workspace scan ran (name, path, remote, commit, dirty); a scan
+    of one repository or a plain tree writes none, and its project rows
+    carry the empty repository, which is the no-unit value everywhere a
+    column names one. ``projects`` are the per-project entries of
+    ``depscan-projects.json``. ``artifacts`` are the scan directory's raw
+    files (path relative to the scan directory, producer, unit, project
+    type, token, slices kind, size, SHA-256); the record count of each
+    artifact is derived here from the records. ``components`` are the BOM
+    components (purl, bom-ref, name, version, scope, unit, project). Each
     record's ``source`` names its artifact by the artifact table's path when
     one matches, and its project columns follow that artifact's.
     """
@@ -487,10 +510,25 @@ def build(
                         _json_or_none(scan_row.get("tools")),
                     ),
                 )
+                for repository in repositories:
+                    name = str(repository.get("name") or "")
+                    if not name:
+                        continue
+                    conn.execute(
+                        "INSERT OR REPLACE INTO repository VALUES (?, ?, ?, ?, ?)",
+                        (
+                            name,
+                            repository.get("path"),
+                            repository.get("remote"),
+                            repository.get("commit"),
+                            1 if repository.get("dirty") else 0,
+                        ),
+                    )
                 for project in projects:
                     conn.execute(
-                        "INSERT OR REPLACE INTO project VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT OR REPLACE INTO project VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         (
+                            str(project.get("repository") or ""),
                             str(project.get("project_type") or ""),
                             str(project.get("token") or "root"),
                             project.get("name"),
@@ -502,13 +540,15 @@ def build(
                     )
                 for entry in artifact_rows:
                     conn.execute(
-                        "INSERT OR REPLACE INTO artifact VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT OR REPLACE INTO artifact VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             str(entry.get("path")),
                             str(entry.get("producer") or "unknown"),
+                            entry.get("repository"),
                             entry.get("project_type"),
                             entry.get("token"),
                             str(entry.get("kind") or "raw-report"),
+                            entry.get("slice_kind"),
                             entry.get("size"),
                             entry.get("sha256"),
                             entry.get("record_count"),
@@ -519,16 +559,17 @@ def build(
                     if not purl:
                         continue
                     conn.execute(
-                        "INSERT OR REPLACE INTO component VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT OR REPLACE INTO component VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             purl,
                             component.get("comparable") or comparable_of(purl),
+                            str(component.get("repository") or ""),
+                            component.get("project_type"),
+                            component.get("token"),
                             component.get("bom_ref"),
                             component.get("name"),
                             component.get("version"),
                             component.get("scope"),
-                            component.get("project_type"),
-                            component.get("token"),
                         ),
                     )
                 for record in final:
@@ -631,9 +672,7 @@ def insert_findings(conn: sqlite3.Connection, findings: Iterable[Dict[str, Any]]
             if not finding_id:
                 continue
             key = _finding_key(finding)
-            purls = [
-                str(purl) for purl in finding.get("components") or [] if str(purl).strip()
-            ]
+            purls = [str(purl) for purl in finding.get("components") or [] if str(purl).strip()]
             exploitability = finding.get("exploitability")
             axes = None
             grade = None

@@ -51,6 +51,19 @@ each with `target`, `kind`, `scanDir`, `manifest` and `findings`. Logs and
 tables go to stderr. `CDXGEN_SECURE_MODE=true` keeps cdxgen from running
 package managers or builds; dep-scan sets it by itself only for git URLs
 and purls, so keep it for any local project the user has not vouched for.
+A scan reads the tree it scans without changing it by default: dep-scan
+runs cdxgen with its installs off, and dep-scan's `--install-deps` turns
+them back on when the user wants the completeness an install adds
+(`--no-install-deps` is cdxgen's flag, not dep-scan's). In a tree of git
+repositories (a workspace), each repository (submodules and nested
+repositories included) is its own scan unit under
+`boms/<unit>/<type>/<token>/`, and clean checkouts repeated at the same
+commit are recorded as duplicates and skipped; a monorepo subdirectory is
+a single-repository scan. In every source scan, fixture projects (under
+`test`, `tests`, `__tests__`, `fixtures`, `testdata`, `*-repotest`, or the
+pytest `testpaths` that do not name a project directory) are listed with
+the `fixture` scope in `depscan-projects.json` and not scanned unless
+`--include-fixtures` asks for them.
 
 ## Step 1: check what the scan will fetch, then run it
 
@@ -173,6 +186,13 @@ assessed when summarising, and never upgrade "not assessed" into clean.
 For a readable explanation of a finished scan use `depscan-triage`.
 
 ## After the scan
+
+Answer "what used this package" and "which projects does this tree hold"
+from the scan directory, through `depscan mcp` (`list_projects`,
+`get_evidence` by purl, file or symbol, `get_slices` with `slice_kind`
+and `project_type`) or from Python
+(`api.evidence`, `api.projects`), before reaching for a grep: the records
+name the file, the line and the raw report they were read from.
 
 Offer the natural next step rather than stopping at the findings file:
 

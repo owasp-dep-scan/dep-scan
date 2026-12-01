@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-get_evidence-input:1",
+  "title": "dep-scan mcp get_evidence input",
+  "description": "The arguments the get_evidence tool of `depscan mcp` accepts: a scan directory, one question (a purl, a file, or a symbol) with optional narrowing, and the page controls. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scan_dir"],
+  "anyOf": [
+    {"required": ["purl"]},
+    {"required": ["file"]},
+    {"required": ["symbol"]}
+  ],
+  "dependentRequired": {"line": ["file"]},
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory whose evidence is asked about, as an absolute path. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+    },
+    "purl": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ask where this package is used: the records whose subject purls match it, compared in the comparable form, so a purl without a version matches every version and qualifier spelling variants meet."
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ask what a file uses: the records located in it, spelled relative to the scanned source root with forward slashes, as every record location is."
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "With file: narrow the answer to the records located at this line. A line without file is refused."
+    },
+    "symbol": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ask which records name this symbol: a location method or a witness node symbol."
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Narrow the answer to records of this kind (reached-flow, usage, callsite, occurrence, callstack and the rest the evidence schema names)."
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Narrow the answer to records of this producer (atom, cdxgen, dosai, golem, rusi, kosi, blint, cdx-audit, tracebom)."
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Narrow the answer to the records of one repository unit of a workspace scan. A unit the scan does not carry is a tool error naming the units it does carry."
+    },
+    "project_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Narrow the answer to the records of one project type. A type the scan does not carry is a tool error naming the types it does carry."
+    },
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Narrow the answer to the records of the project this token names in the layout."
+    },
+    "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The opaque page cursor a previous call returned as nextCursor. The cursor is the base64url encoding of the last record id of the previous page; the next page starts after that id, so a page reads only its own records. A value the server cannot decode is a tool error."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 10,
+      "description": "The maximum number of records on the page. The default is 10, which keeps a typical page within the 32 KB response budget, and the maximum 200; a larger value is a tool error. A page still over the budget is spilled to a file."
+    }
+  }
+}

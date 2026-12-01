@@ -445,11 +445,8 @@ def test_stage_analysis_licenses_writes_the_report_when_nothing_matched(tmp_path
     bare.pkg_list = [{"name": "bare", "version": "2.0.0", "purl": "pkg:npm/bare@2.0.0"}]
     assert pipeline.stage_analysis_licenses(ctx, bare) is True
     assert (
-        (Path(ctx.reports_dir) / "analysis" / "license" / "npm" / "root" / "license-npm.json")
-        .read_text()
-        .strip()
-        == "[]"
-    )
+        Path(ctx.reports_dir) / "analysis" / "license" / "npm" / "root" / "license-npm.json"
+    ).read_text().strip() == "[]"
     assert bare.license_not_assessed == (
         "1 of 1 packages carry no license data at all; their licenses were not assessed"
     )
@@ -484,9 +481,7 @@ def _audit_stub(monkeypatch, reports=None, fail=None):
             raise cdx_audit.CdxAuditError(fail[kind])
         report = chosen[kind]
         Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
-        return cdx_audit.CdxAuditResult(
-            report=report, results=report.get("results")
-        )
+        return cdx_audit.CdxAuditResult(report=report, results=report.get("results"))
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
@@ -627,9 +622,7 @@ def test_stage_analysis_risk_names_why_it_could_not_run(tmp_path, monkeypatch):
     assert "universal" in reason
 
 
-def test_stage_analysis_risk_records_the_audits_coverage_gaps_in_order(
-    tmp_path, monkeypatch
-):
+def test_stage_analysis_risk_records_the_audits_coverage_gaps_in_order(tmp_path, monkeypatch):
     """What the audit could not assess is kept, once each and in the order
     the reports stated it, for the manifest's risk stage.
 
@@ -703,9 +696,7 @@ def test_stage_analysis_risk_fails_when_the_report_cannot_be_read(tmp_path, monk
     assert "cdx-audit" not in scan.adapter_results
 
 
-def test_stage_analysis_risk_reads_a_report_whatever_shape_version_it_names(
-    tmp_path, monkeypatch
-):
+def test_stage_analysis_risk_reads_a_report_whatever_shape_version_it_names(tmp_path, monkeypatch):
     """The shape version a cdx-audit report names, or its absence, is
     recorded and never refuses the audit."""
 
@@ -743,7 +734,9 @@ def test_a_failed_predictive_run_keeps_the_direct_audit(tmp_path, monkeypatch, c
     ctx.perform_risk_audit = True
     ctx.depscan_options["scan_profile"] = "deep"
     scan = pipeline.TypeScan(project_type="npm")
-    scan.nominated_bom_file = _write_bom(Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS)
+    scan.nominated_bom_file = _write_bom(
+        Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS
+    )
 
     with caplog.at_level("INFO", logger=pipeline.LOG.name):
         assert pipeline.stage_analysis_risk(ctx, scan) is True
@@ -768,14 +761,18 @@ def test_the_predictive_audit_skips_a_bom_without_npm_pypi_or_cargo(tmp_path, mo
     ctx.perform_risk_audit = True
     ctx.depscan_options["scan_profile"] = "deep"
     scan = pipeline.TypeScan(project_type="java")
-    maven = [{"name": "guava", "version": "1.0", "purl": "pkg:maven/g/guava@1.0", "type": "library"}]
+    maven = [
+        {"name": "guava", "version": "1.0", "purl": "pkg:maven/g/guava@1.0", "type": "library"}
+    ]
     scan.nominated_bom_file = _write_bom(Path(ctx.reports_dir) / "sbom-java.cdx.json", maven)
     assert pipeline.stage_analysis_risk(ctx, scan) is True
     assert len(runs) == 1 and "--direct-bom-audit" in runs[0]
 
     runs.clear()
     scan = pipeline.TypeScan(project_type="npm")
-    scan.nominated_bom_file = _write_bom(Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS)
+    scan.nominated_bom_file = _write_bom(
+        Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS
+    )
     assert pipeline.stage_analysis_risk(ctx, scan) is True
     assert len(runs) == 2
 
@@ -872,7 +869,10 @@ def test_a_lifecycle_run_audits_only_its_own_type_boms(tmp_path, monkeypatch):
     ctx = _ctx(tmp_path, ["-t", "npm"])
     ctx.perform_risk_audit = True
     reports = Path(ctx.reports_dir)
-    own = [_write_bom(reports / "sbom-npm-prebuild.cdx.json"), _write_bom(reports / "sbom-npm-build.cdx.json")]
+    own = [
+        _write_bom(reports / "sbom-npm-prebuild.cdx.json"),
+        _write_bom(reports / "sbom-npm-build.cdx.json"),
+    ]
     other = _write_bom(reports / "sbom-java-build.cdx.json")
     scan = pipeline.TypeScan(project_type="npm")
     scan.lifecycle_mode = True
@@ -887,17 +887,29 @@ def test_a_lifecycle_run_audits_only_its_own_type_boms(tmp_path, monkeypatch):
     "project_type,root_type,purl,expected",
     [
         ("npm", "application", "pkg:npm/a@1", ("package-integrity", "dependency-source")),
-        ("cargo", "application", "pkg:cargo/time@0.1.45", ("package-integrity", "dependency-source", "cargo-security")),
+        (
+            "cargo",
+            "application",
+            "pkg:cargo/time@0.1.45",
+            ("package-integrity", "dependency-source", "cargo-security"),
+        ),
         ("docker", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
         ("podman", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
         ("rootfs", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
         ("oci-dir", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
         ("image", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
         ("bom", "container", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
-        ("bom", "container", "pkg:cargo/time@0.1.45", (*pipeline.CONTAINER_AUDIT_CATEGORIES, "cargo-security")),
+        (
+            "bom",
+            "container",
+            "pkg:cargo/time@0.1.45",
+            (*pipeline.CONTAINER_AUDIT_CATEGORIES, "cargo-security"),
+        ),
     ],
 )
-def test_the_audit_categories_fit_the_bom(tmp_path, monkeypatch, project_type, root_type, purl, expected):
+def test_the_audit_categories_fit_the_bom(
+    tmp_path, monkeypatch, project_type, root_type, purl, expected
+):
     """Every container alias cdxgen and dep-scan use, and a BOM whose root
     component is a container, add the image packs to the package packs; a
     BOM with Cargo crates adds the crate pack."""
@@ -949,7 +961,9 @@ def test_the_stage_warns_once_and_keeps_caveats_off_the_console(tmp_path, monkey
     with caplog.at_level("INFO", logger=pipeline.LOG.name):
         for project_type in ("npm", "python"):
             scan = pipeline.TypeScan(project_type=project_type)
-            scan.nominated_bom_file = _write_bom(Path(ctx.reports_dir) / f"sbom-{project_type}.json")
+            scan.nominated_bom_file = _write_bom(
+                Path(ctx.reports_dir) / f"sbom-{project_type}.json"
+            )
             assert pipeline.stage_analysis_risk(ctx, scan) is False
             assert scan.risk_not_assessed
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
@@ -1315,7 +1329,9 @@ def test_generate_boms_removes_every_old_tool_slice_before_generation(tmp_path, 
         pipeline, "create_bom", lambda *a, **k: seen.append([p.exists() for p in old]) or "bom"
     )
     ctx = SimpleNamespace(
-        src_dir=str(tmp_path), depscan_options={}, doctor_report=None,
+        src_dir=str(tmp_path),
+        depscan_options={},
+        doctor_report=None,
         reports_dir=str(tmp_path),
     )
     scan = SimpleNamespace(
@@ -1459,11 +1475,13 @@ def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypat
     assert reach_axis(inputs.scope, "pkg:maven/a/b@1") == "likely"
 
 
-def test_atom_usages_the_evidence_does_not_cover_are_counted_not_joined(tmp_path):
-    """The evinse join replaces the module-name join when the BOM carries
-    evidence: a usage whose location the evidence does not cover gets no
-    attributed record, and the loss is counted in one caveat on the result
-    instead of being joined by module name."""
+def test_atom_usages_the_evidence_does_not_cover_are_counted_then_joined_by_the_unique_module(
+    tmp_path,
+):
+    """The evinse join answers first: a usage whose location the evidence
+    does not cover is counted in one caveat on the result. The module join
+    answers next, only when exactly one component of the project carries
+    the import or module name the record names."""
     from analysis_lib.evidence.adapters import atom as atom_adapter
     from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
 
@@ -1528,11 +1546,96 @@ def test_atom_usages_the_evidence_does_not_cover_are_counted_not_joined(tmp_path
         SimpleNamespace(source_root=str(tmp_path)), scan, atom
     )
     records = scan.adapter_results["atom"].records
-    assert [r for r in records if r.producer.name == "atom" and r.subject.purls] == []
+    joined = [r for r in records if r.producer.name == "atom" and r.subject.purls]
+    assert [r.subject.purls for r in joined] == [["pkg:pypi/requests@2.31.0"]]
+    detail = joined[0].caveats[-1].detail
+    assert "exactly one component" in detail and "requests" in detail
     counted = [
         c
         for c in scan.adapter_results["atom"].caveats
         if c.kind == "record-skipped" and "evinse evidence" in c.detail
+    ]
+    assert counted and "1 atom usage records" in counted[0].detail
+
+
+def test_an_ambiguous_module_name_joins_nothing(tmp_path):
+    """A module name two components of the project carry is ambiguous: the
+    usage record stays without purls, and the ambiguity is counted."""
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+    from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
+
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [
+            {
+                "type": "library",
+                "name": "pyyaml",
+                "purl": "pkg:pypi/pyyaml@6.0.2",
+                "bom-ref": "pyyaml",
+                "properties": [{"name": "internal:ImportedModules", "value": "yaml"}],
+            },
+            {
+                "type": "library",
+                "name": "yaml",
+                "purl": "pkg:pypi/yaml@0.1.0",
+                "bom-ref": "yaml",
+            },
+        ],
+    }
+    bom_file = tmp_path / "sbom-python.cdx.json"
+    bom_file.write_text(json.dumps(bom))
+    cdxgen_read = cdxgen_adapter.extract(bom_file.read_text(), source="sbom-python.cdx.json")
+    usages = tmp_path / "python-usages.slices.json"
+    usages.write_text(
+        json.dumps(
+            {
+                "objectSlices": [
+                    {
+                        "fullName": "app",
+                        "fileName": "app.py",
+                        "lineNumber": 4,
+                        "usages": [
+                            {
+                                "targetObj": {
+                                    "name": "x",
+                                    "resolvedMethod": "yaml.safe_load",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                                "definedBy": {
+                                    "name": "x",
+                                    "resolvedMethod": "yaml.safe_load",
+                                    "lineNumber": 4,
+                                    "label": "CALL",
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    atom = atom_adapter.extract([], usages_files=[str(usages)])
+    scan = SimpleNamespace(
+        project_type="python",
+        reachability_succeeded=True,
+        reached_purls={},
+        adapter_results={"atom": atom, "cdxgen": cdxgen_read},
+        pkg_list=[{"purl": "pkg:pypi/pyyaml@6.0.2"}],
+        bom_dir=str(tmp_path),
+        bom_files=[str(bom_file)],
+        cdxgen_reads={"sbom-python.cdx.json": cdxgen_read},
+    )
+    scan.adapter_results["atom"] = pipeline._attribute_atom_result(
+        SimpleNamespace(source_root=str(tmp_path)), scan, atom
+    )
+    records = scan.adapter_results["atom"].records
+    assert [r for r in records if r.producer.name == "atom" and r.subject.purls] == []
+    counted = [
+        c
+        for c in scan.adapter_results["atom"].caveats
+        if c.kind == "record-skipped" and "exactly one component" in c.detail
     ]
     assert counted and "1 atom usage records" in counted[0].detail
 
@@ -1955,9 +2058,7 @@ def test_unreadable_cdxgen_documents_give_one_line(tmp_path, caplog):
 
 
 @pytest.mark.parametrize("checks_requested,audits", [(False, True), (True, False)])
-def test_a_purl_search_audits_only_when_no_checks_were_named(
-    tmp_path, checks_requested, audits
-):
+def test_a_purl_search_audits_only_when_no_checks_were_named(tmp_path, checks_requested, audits):
     """A bare purl search turns the supply-chain audit on; a scan that named
     its checks or a profile runs exactly those."""
     ctx = _ctx(tmp_path, ["--purl", "pkg:npm/left-pad@1.3.0"])
@@ -1972,7 +2073,12 @@ def test_the_sample_config_leaves_the_resolved_profile_and_checks_out(tmp_path):
     the stages; a depscan.toml.sample read back must not turn them into
     settings, so they are never written."""
     path = tmp_path / "depscan.toml.sample"
-    options = {"scan_profile": "deep", "checks_requested": True, "no_banner": True, "risk_audit": True}
+    options = {
+        "scan_profile": "deep",
+        "checks_requested": True,
+        "no_banner": True,
+        "risk_audit": True,
+    }
     assert pipeline.write_config_file(options, str(path))
     text = path.read_text()
     assert "risk_audit" in text
@@ -1992,7 +2098,9 @@ def test_a_bare_purl_search_does_not_warn_when_cdx_audit_is_missing(tmp_path, mo
         ctx.perform_risk_audit = checks_requested
         pipeline.finalize_setup(ctx)
         scan = pipeline.TypeScan(project_type="npm")
-        scan.pkg_list = [{"name": "left-pad", "version": "1.3.0", "purl": "pkg:npm/left-pad@1.3.0"}]
+        scan.pkg_list = [
+            {"name": "left-pad", "version": "1.3.0", "purl": "pkg:npm/left-pad@1.3.0"}
+        ]
         with caplog.at_level("INFO", logger=pipeline.LOG.name):
             assert pipeline.stage_analysis_risk(ctx, scan) is False
         assert "cdx-audit was not found" in (scan.risk_not_assessed or "")
@@ -2023,7 +2131,10 @@ def test_a_failed_direct_run_does_not_stop_the_other_boms(tmp_path, monkeypatch)
     ctx = _ctx(tmp_path, ["--bom-dir", str(bom_dir)])
     ctx.perform_risk_audit = True
     scan = pipeline.TypeScan(project_type="bom")
-    scan.bom_files = [_write_bom(bom_dir / "a-bad.cdx.json"), _write_bom(bom_dir / "b-good.cdx.json")]
+    scan.bom_files = [
+        _write_bom(bom_dir / "a-bad.cdx.json"),
+        _write_bom(bom_dir / "b-good.cdx.json"),
+    ]
     assert pipeline.stage_analysis_risk(ctx, scan) is True
     assert runs == ["a-bad.cdx.json", "b-good.cdx.json"]
     assert scan.risk_error and "a-bad.cdx.json" in scan.risk_error
@@ -2116,7 +2227,9 @@ def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_pa
     from depscan.lib import bom as bom_mod
     from xbom_lib import blint as blint_mod
 
-    blint_data = Path(__file__).parent.parent / "packages" / "analysis-lib" / "tests" / "data" / "blint"
+    blint_data = (
+        Path(__file__).parent.parent / "packages" / "analysis-lib" / "tests" / "data" / "blint"
+    )
 
     def fake_run(src_dirs, reports_dir, exclude=()):
         os.makedirs(reports_dir, exist_ok=True)
@@ -2130,7 +2243,9 @@ def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_pa
     bom_file = os.path.join(reports, "sbom-binary.cdx.json")
     options = {"deep": True, "reports_dir": reports, "project_type": ["binary"]}
     assert bom_mod._run_blint_review(bom_file, str(tmp_path), options) == []
-    assert os.path.isfile(os.path.join(reports, "analysis", "blint", "binary", "root", "findings.json"))
+    assert os.path.isfile(
+        os.path.join(reports, "analysis", "blint", "binary", "root", "findings.json")
+    )
     scan = pipeline.TypeScan(project_type="binary")
     result = pipeline._blint_adapter_result(ctx, scan)
     assert result is not None and result.records
@@ -2158,4 +2273,69 @@ def test_another_types_slices_are_spelled_from_their_recorded_project(tmp_path):
     assert pipeline._recorded_project_root(ctx, recorded, root, base) == str(tmp_path / "tree")
     other = os.path.join(base, "slices", "go", "app", "usages.slices.json")
     assert pipeline._recorded_project_root(ctx, recorded, other, base) is None
-    assert pipeline._recorded_project_root(ctx, recorded, os.path.join(base, "x.json"), base) is None
+    assert (
+        pipeline._recorded_project_root(ctx, recorded, os.path.join(base, "x.json"), base) is None
+    )
+
+
+def test_a_name_two_boms_of_one_scan_answer_for_stays_ambiguous(tmp_path):
+    """A scan that did not run per project but holds two BOMs unites the
+    purls each BOM names for a module: two versions of one package make the
+    name ambiguous, and the usage joins nothing instead of the last BOM's."""
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+    from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
+
+    bom_files = []
+    for index, version in enumerate(("2.31.0", "2.32.0")):
+        bom = {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "components": [
+                {
+                    "type": "library",
+                    "name": "requests",
+                    "purl": f"pkg:pypi/requests@{version}",
+                    "bom-ref": f"requests-{version}",
+                    "evidence": {"occurrences": [{"location": "app.py", "line": 99}]},
+                }
+            ],
+        }
+        path = tmp_path / f"sbom-python-{index}.cdx.json"
+        path.write_text(json.dumps(bom))
+        bom_files.append(str(path))
+    cdxgen_read = cdxgen_adapter.extract(
+        Path(bom_files[0]).read_text(), source="sbom-python-0.cdx.json"
+    )
+    usages = tmp_path / "python-usages.slices.json"
+    call = {"name": "x", "resolvedMethod": "requests.get", "lineNumber": 4, "label": "CALL"}
+    usages.write_text(
+        json.dumps(
+            {
+                "objectSlices": [
+                    {
+                        "fullName": "app",
+                        "fileName": "app.py",
+                        "lineNumber": 4,
+                        "usages": [{"targetObj": call, "definedBy": call}],
+                    }
+                ]
+            }
+        )
+    )
+    atom = atom_adapter.extract([], usages_files=[str(usages)])
+    scan = SimpleNamespace(
+        project_type="python",
+        reachability_succeeded=True,
+        reached_purls={},
+        adapter_results={"atom": atom, "cdxgen": cdxgen_read},
+        pkg_list=[],
+        bom_dir=str(tmp_path),
+        bom_files=bom_files,
+        cdxgen_reads={},
+    )
+    result = pipeline._attribute_atom_result(
+        SimpleNamespace(source_root=str(tmp_path)), scan, atom
+    )
+    joined = [r for r in result.records if r.producer.name == "atom" and r.subject.purls]
+    assert joined == []
+    assert any("exactly one component" in c.detail for c in result.caveats)

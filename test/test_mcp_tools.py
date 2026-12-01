@@ -48,10 +48,10 @@ DATA_DIR = Path(__file__).parent / "data"
 #: published number rather than imported from the implementation.
 TOOL_BUDGET_BYTES = 32 * 1024
 
-#: The tools the four later tasks own. None of them may be registered.
-FORBIDDEN_TOOLS = ("get_evidence", "policy_status", "remediation_plan", "record_triage")
+#: The tools the later tasks own. None of them may be registered.
+FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The twelve tools, in registration order.
+#: The fifteen tools, in registration order.
 TOOL_NAMES = (
     "scan_summary",
     "list_findings",
@@ -59,6 +59,9 @@ TOOL_NAMES = (
     "explain_finding",
     "coverage",
     "list_components",
+    "list_projects",
+    "get_evidence",
+    "get_slices",
     "diff_scans",
     "doctor",
     "vdb_status",
@@ -344,7 +347,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_twelve_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_fifteen_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
@@ -1177,6 +1180,696 @@ def test_an_oversized_coverage_report_spills_inside_the_scan_directory(
 
 
 # --- list_components -----------------------------------------------------------------
+
+
+# --- the evidence tools --------------------------------------------------------------
+
+
+def _evidence_record(
+    record_id,
+    *,
+    producer="atom",
+    kind="usage",
+    purls=(),
+    locations=(),
+    path=(),
+    source="slices/js/web/usages.slices.json",
+):
+    from analysis_lib.evidence import (
+        Evidence,
+        EvidenceCaveat,
+        EvidenceProducer,
+        EvidenceSubject,
+        EVIDENCE_SCHEMA_VERSION,
+    )
+
+    return Evidence(
+        schema_version=EVIDENCE_SCHEMA_VERSION,
+        id=record_id,
+        producer=EvidenceProducer(name=producer, version="1.0", report_schema_version="4"),
+        kind=kind,
+        polarity="positive",
+        subject=EvidenceSubject(purls=list(purls)),
+        source=source,
+        locations=list(locations),
+        caveats=[
+            EvidenceCaveat(kind="attributed", detail="dep-scan joined this record to its package")
+        ],
+        path=list(path),
+        discriminator=f"disc-{record_id}",
+    )
+
+
+def _write_evidence(
+    scan_dir: Path, records, artifacts=(), projects=(), repositories=(), findings=()
+):
+    """Overwrite the fixture scan's store with the rows a test asks about.
+
+    The store is derived data, so a test may build the exact rows it wants
+    beside the manifest and findings the fixture scan wrote; the tools read
+    the store alone."""
+    from analysis_lib.evidence import store as evidence_store
+
+    evidence_store.build(
+        str(Path(scan_dir) / "evidence.db"),
+        records,
+        repositories=repositories,
+        projects=projects,
+        artifacts=artifacts,
+        findings=findings,
+    )
+
+
+def _unit_records():
+    """One usage record of a project in each of two units, and one record
+    with no location, whose id the project names."""
+    from analysis_lib.evidence import EvidenceLocation, EvidencePathNode
+
+    located = _evidence_record(
+        "ev-located",
+        purls=["pkg:npm/semver@7.6.0"],
+        locations=[EvidenceLocation(file="lib/version.js", line=12, method="check")],
+        path=[
+            EvidencePathNode(file="lib/version.js", line=12, method="check", symbol="semver.gt")
+        ],
+    )
+    other_unit = _evidence_record(
+        "ev-other",
+        purls=["pkg:npm/debug@4.3.4"],
+        locations=[EvidenceLocation(file="lib/log.js", line=3, method="enable")],
+        source="slices/wt-other/web/usages.slices.json",
+    )
+    second = _evidence_record(
+        "ev-second",
+        purls=["pkg:npm/semver@7.6.0"],
+        locations=[EvidenceLocation(file="lib/version.js", line=15, method="parse")],
+    )
+    unlocated = _evidence_record(
+        "ev-bare",
+        kind="introspection",
+        source="boms/cdxgen/js/root/sbom-js-root.cdx.json",
+    )
+    return located, other_unit, second, unlocated
+
+
+def _unit_store_rows():
+    """The artifact, project and repository rows the unit records sit in."""
+    artifacts = [
+        {
+            "path": "slices/js/web/usages.slices.json",
+            "producer": "cdxgen",
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "kind": "slices",
+            "slice_kind": "usages",
+            "size": 10,
+            "sha256": "a" * 64,
+        },
+        {
+            "path": "slices/wt-other/web/usages.slices.json",
+            "producer": "cdxgen",
+            "repository": "wt-other",
+            "project_type": "js",
+            "token": "wt-other_web",
+            "kind": "slices",
+            "slice_kind": "usages",
+            "size": 10,
+            "sha256": "b" * 64,
+        },
+        {
+            "path": "boms/cdxgen/js/root/sbom-js-root.cdx.json",
+            "producer": "cdxgen",
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "root",
+            "kind": "bom",
+            "slice_kind": None,
+            "size": 10,
+            "sha256": "c" * 64,
+        },
+    ]
+    projects = [
+        {
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "name": "js_web",
+            "root": "web",
+            "bom": "boms/cdxgen/js/js_web/sbom-js-js_web.cdx.json",
+            "success": True,
+            "reason": None,
+        },
+        {
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "root",
+            "name": "root",
+            "root": ".",
+            "bom": "boms/cdxgen/js/root/sbom-js-root.cdx.json",
+            "success": True,
+            "reason": None,
+        },
+        {
+            "repository": "wt-other",
+            "project_type": "js",
+            "token": "wt-other_web",
+            "name": "wt-other_web",
+            "root": "web",
+            "bom": None,
+            "success": False,
+            "reason": "a fixture project of the repository; not scanned (pass --include-fixtures to scan it)",
+        },
+    ]
+    repositories = [
+        {
+            "name": "cdxgen",
+            "path": "cdxgen",
+            "remote": "git@github.com:cdxgen/cdxgen.git",
+            "commit": "e" * 40,
+            "dirty": False,
+        },
+        {
+            "name": "wt-other",
+            "path": "wt-other",
+            "remote": "git@github.com:cdxgen/cdxgen.git",
+            "commit": "f" * 40,
+            "dirty": True,
+        },
+    ]
+    return artifacts, projects, repositories
+
+
+def _evidence_scan(make_scan_dir, name):
+    """A fixture scan directory whose store carries two units' records."""
+    scan_dir = make_scan_dir(name)
+    located, other, second, unlocated = _unit_records()
+    # The unlocated record's id is what apply_scope gives it in a layout
+    # with the unit: recomputed here from the same rule the scan applies.
+    from analysis_lib.evidence import apply_scope, scoped_id
+
+    apply_scope(
+        [unlocated],
+        lambda source: ("boms", "cdxgen", "js", "root") if source.startswith("boms/") else None,
+    )
+    unlocated.id = scoped_id(unlocated, "cdxgen", "js", "root")
+    artifacts, projects, repositories = _unit_store_rows()
+    _write_evidence(
+        scan_dir, [located, other, second, unlocated], artifacts, projects, repositories
+    )
+    return scan_dir
+
+
+def test_list_projects_answers_the_projects_and_the_units(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "projects")
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_projects",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_projects-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    # Three store rows, and the fixture scan's python BOM, whose type has
+    # no project row.
+    assert document["total"] == 4
+    by_token = {project["token"]: project for project in document["projects"]}
+    assert by_token["js_web"]["unit"] == "cdxgen"
+    assert by_token["js_web"]["root"] == "web"
+    assert by_token["js_web"]["success"] is True
+    fixture = by_token["wt-other_web"]
+    assert fixture["success"] is False
+    assert "fixture" in fixture["reason"]
+    repositories = {repository["name"]: repository for repository in document["repositories"]}
+    assert repositories["cdxgen"]["remote"] == "git@github.com:cdxgen/cdxgen.git"
+    assert repositories["wt-other"]["dirty"] is True
+    assert document["duplicates"] == [] and document["excludedDirectories"] == []
+
+
+def test_list_projects_pages(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "projects-paged")
+
+    async def scenario(session):
+        first = await call_document(
+            session,
+            "list_projects",
+            {"scan_dir": str(scan_dir), "limit": 1},
+            "depscan-mcp-list_projects-output",
+        )
+        assert "nextCursor" in first
+        return await call_document(
+            session,
+            "list_projects",
+            {"scan_dir": str(scan_dir), "limit": 2, "cursor": first["nextCursor"]},
+            "depscan-mcp-list_projects-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 4
+    assert len(document["projects"]) == 2
+    assert "nextCursor" in document
+
+
+def test_get_evidence_answers_by_purl_file_line_and_symbol(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "evidence")
+
+    async def scenario(session):
+        by_purl = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "purl": "pkg:npm/semver"},
+            "depscan-mcp-get_evidence-output",
+        )
+        by_file = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "file": "lib/version.js", "line": 12},
+            "depscan-mcp-get_evidence-output",
+        )
+        by_symbol = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "symbol": "semver.gt"},
+            "depscan-mcp-get_evidence-output",
+        )
+        return by_purl, by_file, by_symbol
+
+    by_purl, by_file, by_symbol = drive(open_session, scenario, (scan_dir.parent,))
+    assert [record["id"] for record in by_purl["records"]] == ["ev-located", "ev-second"]
+    assert by_purl["total"] == 2
+    record = by_file["records"][0]
+    assert record["id"] == "ev-located"
+    assert record["locations"][0]["file"] == "lib/version.js"
+    assert record["locations"][0]["line"] == 12
+    assert record["frames"][0]["symbol"] == "semver.gt"
+    assert record["source"] == "slices/js/web/usages.slices.json"
+    assert record["artifactUnit"] == "cdxgen"
+    assert record["purls"] == ["pkg:npm/semver@7.6.0"]
+    assert by_symbol["records"][0]["id"] == "ev-located"
+
+
+def test_get_evidence_narrows_by_unit_and_project(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "evidence-narrow")
+
+    async def scenario(session):
+        unit = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "purl": "pkg:npm/debug", "unit": "wt-other"},
+            "depscan-mcp-get_evidence-output",
+        )
+        other_unit = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "purl": "pkg:npm/debug", "unit": "cdxgen"},
+            "depscan-mcp-get_evidence-output",
+        )
+        return unit, other_unit
+
+    unit, other_unit = drive(open_session, scenario, (scan_dir.parent,))
+    assert [record["id"] for record in unit["records"]] == ["ev-other"]
+    assert other_unit["records"] == []
+
+
+def test_get_evidence_refuses_the_arguments_the_schema_refuses(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "evidence-refused")
+
+    async def scenario(session):
+        without_selector = await call_error(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir)},
+        )
+        unknown = await call_error(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "purl": "pkg:npm/x", "colour": "red"},
+        )
+        return without_selector, unknown
+
+    without_selector, unknown = drive(open_session, scenario, (scan_dir.parent,))
+    assert "input schema" in without_selector
+    assert "input schema" in unknown
+
+
+def test_get_evidence_pages(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "evidence-paged")
+
+    async def scenario(session):
+        first = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "file": "lib/version.js", "limit": 1},
+            "depscan-mcp-get_evidence-output",
+        )
+        assert first["total"] == 2
+        assert "nextCursor" in first
+        return await call_document(
+            session,
+            "get_evidence",
+            {
+                "scan_dir": str(scan_dir),
+                "file": "lib/version.js",
+                "limit": 5,
+                "cursor": first["nextCursor"],
+            },
+            "depscan-mcp-get_evidence-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert [record["id"] for record in document["records"]] == ["ev-second"]
+    assert "nextCursor" not in document
+
+
+def test_get_evidence_spills_when_the_page_exceeds_the_budget(open_session, make_scan_dir):
+    from analysis_lib.evidence import EvidenceLocation, EvidencePathNode
+
+    scan_dir = make_scan_dir("evidence-spill")
+    records = [
+        _evidence_record(
+            f"ev-big-{index:03d}",
+            purls=["pkg:npm/semver@7.6.0"],
+            locations=[EvidenceLocation(file="lib/version.js", line=index + 1)],
+            path=[
+                EvidencePathNode(file="lib/version.js", line=index + 1, symbol="s" * 200)
+                for _ in range(40)
+            ],
+        )
+        for index in range(64)
+    ]
+    artifacts = [
+        {
+            "path": "slices/js/web/usages.slices.json",
+            "producer": "cdxgen",
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "kind": "slices",
+            "slice_kind": "usages",
+            "size": 10,
+            "sha256": "a" * 64,
+        }
+    ]
+    _write_evidence(scan_dir, records, artifacts)
+    spill_path = (
+        Path(scan_dir)
+        / "mcp"
+        / f"get_evidence-{hashlib.sha256(canonical_args({'scan_dir': expected_path(scan_dir), 'file': 'lib/version.js', 'limit': 200}).encode('utf-8')).hexdigest()}.json"
+    )
+
+    async def scenario(session):
+        result = await session.call_tool(
+            "get_evidence",
+            {"scan_dir": expected_path(scan_dir), "file": "lib/version.js", "limit": 200},
+        )
+        assert result.is_error is False
+        return json.loads(result.content[0].text), spill_path.read_text(encoding="utf-8")
+
+    envelope, spilled = drive(open_session, scenario, (scan_dir.parent,))
+    assert envelope["file"] == expected_path(spill_path)
+    assert envelope["count"] == 64
+    document = json.loads(spilled)
+    assert len(document["records"]) == 64
+
+
+def test_get_slices_reads_one_kind_of_one_project(open_session, make_scan_dir):
+    from analysis_lib.evidence import EvidenceLocation
+
+    scan_dir = make_scan_dir("slices-tool")
+    usages = _evidence_record(
+        "ev-usage",
+        purls=["pkg:npm/semver@7.6.0"],
+        locations=[EvidenceLocation(file="lib/version.js", line=12)],
+    )
+    callsites = _evidence_record(
+        "ev-callsite",
+        kind="callsite",
+        purls=["pkg:npm/debug@4.3.4"],
+        locations=[EvidenceLocation(file="lib/log.js", line=3)],
+        source="slices/js/web/callsites.slices.json",
+    )
+    artifacts = [
+        {
+            "path": "slices/js/web/usages.slices.json",
+            "producer": "cdxgen",
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "kind": "slices",
+            "slice_kind": "usages",
+            "size": 10,
+            "sha256": "a" * 64,
+        },
+        {
+            "path": "slices/js/web/callsites.slices.json",
+            "producer": "cdxgen",
+            "repository": "cdxgen",
+            "project_type": "js",
+            "token": "js_web",
+            "kind": "slices",
+            "slice_kind": "callsites",
+            "size": 10,
+            "sha256": "d" * 64,
+        },
+    ]
+    _write_evidence(scan_dir, [usages, callsites], artifacts)
+
+    async def scenario(session):
+        usages_page = await call_document(
+            session,
+            "get_slices",
+            {
+                "scan_dir": str(scan_dir),
+                "slice_kind": "usages",
+                "project_type": "js",
+                "token": "js_web",
+                "unit": "cdxgen",
+            },
+            "depscan-mcp-get_slices-output",
+        )
+        none = await call_document(
+            session,
+            "get_slices",
+            {
+                "scan_dir": str(scan_dir),
+                "slice_kind": "data-flow",
+                "project_type": "js",
+                "token": "js_web",
+                "unit": "cdxgen",
+            },
+            "depscan-mcp-get_slices-output",
+        )
+        return usages_page, none
+
+    usages_page, none = drive(open_session, scenario, (scan_dir.parent,))
+    assert usages_page["sliceKind"] == "usages"
+    assert usages_page["slicesFile"] == "slices/js/web/usages.slices.json"
+    assert usages_page["scanDir"] == expected_path(scan_dir)
+    assert "slicesFile" not in none
+    assert [record["id"] for record in usages_page["records"]] == ["ev-usage"]
+    assert usages_page["records"][0]["source"] == "slices/js/web/usages.slices.json"
+    assert none["records"] == []
+
+
+def _age_store(db_path):
+    """Turn a store into the shape an earlier dep-scan wrote: no repository
+    table, and no repository or slices columns on the project and artifact
+    tables."""
+    import sqlite3
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.executescript(
+            """
+            DROP TABLE repository;
+            CREATE TABLE project_old AS
+              SELECT project_type, token, name, root, bom, success, reason FROM project;
+            DROP TABLE project;
+            ALTER TABLE project_old RENAME TO project;
+            ALTER TABLE artifact DROP COLUMN slice_kind;
+            ALTER TABLE artifact DROP COLUMN repository;
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_the_evidence_tools_name_the_rebuild_for_an_earlier_store(open_session, make_scan_dir):
+    """list_projects, get_evidence and get_slices refuse a store an earlier
+    dep-scan wrote with a tool error naming the rebuild, as explain_finding
+    does for its own failures, never a raw SQLite error."""
+    scan_dir = _evidence_scan(make_scan_dir, "evidence-aged")
+    _age_store(scan_dir / "evidence.db")
+
+    async def scenario(session):
+        return [
+            await call_error(session, "list_projects", {"scan_dir": str(scan_dir)}),
+            await call_error(
+                session, "get_evidence", {"scan_dir": str(scan_dir), "purl": "pkg:npm/semver"}
+            ),
+            await call_error(
+                session,
+                "get_slices",
+                {"scan_dir": str(scan_dir), "slice_kind": "usages", "project_type": "js"},
+            ),
+        ]
+
+    for message in drive(open_session, scenario, (scan_dir.parent,)):
+        assert "depscan store rebuild" in message
+        assert "OperationalError" not in message
+
+
+def test_get_slices_and_get_evidence_refuse_a_misspelled_selector(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "evidence-misspelled")
+
+    async def scenario(session):
+        return (
+            await call_error(
+                session,
+                "get_slices",
+                {"scan_dir": str(scan_dir), "slice_kind": "usage", "project_type": "js"},
+            ),
+            await call_error(
+                session,
+                "get_slices",
+                {"scan_dir": str(scan_dir), "slice_kind": "usages", "project_type": "jss"},
+            ),
+            await call_error(
+                session,
+                "get_evidence",
+                {"scan_dir": str(scan_dir), "purl": "pkg:npm/semver", "unit": "wt-othr"},
+            ),
+            await call_error(
+                session,
+                "get_evidence",
+                {"scan_dir": str(scan_dir), "purl": "pkg:npm/semver", "line": 12},
+            ),
+            await call_error(
+                session,
+                "get_slices",
+                {"scan_dir": str(scan_dir), "sliceKind": "usages", "projectType": "js"},
+            ),
+        )
+
+    kind, project_type, unit, line, camel = drive(open_session, scenario, (scan_dir.parent,))
+    assert "input schema" in kind and "usages" in kind
+    assert "jss" in project_type and "js" in project_type.split("are:")[1]
+    assert "wt-other" in unit
+    assert "input schema" in line and "file" in line
+    assert "input schema" in camel
+
+
+def test_get_evidence_pages_by_record_id_with_a_small_default(open_session, make_scan_dir):
+    """The evidence tools page in SQL: the cursor carries the last record id,
+    and the default page is ten records."""
+    from analysis_lib.evidence import EvidenceLocation
+
+    scan_dir = make_scan_dir("evidence-keyset")
+    records = [
+        _evidence_record(
+            f"ev-k{index:02d}",
+            purls=["pkg:npm/semver@7.6.0"],
+            locations=[EvidenceLocation(file="lib/version.js", line=index + 1)],
+        )
+        for index in range(12)
+    ]
+    _write_evidence(scan_dir, records, _unit_store_rows()[0])
+
+    async def scenario(session):
+        first = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "purl": "pkg:npm/semver"},
+            "depscan-mcp-get_evidence-output",
+        )
+        second = await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "purl": "pkg:npm/semver", "cursor": first["nextCursor"]},
+            "depscan-mcp-get_evidence-output",
+        )
+        return first, second
+
+    first, second = drive(open_session, scenario, (scan_dir.parent,))
+    assert [r["id"] for r in first["records"]] == [f"ev-k{index:02d}" for index in range(10)]
+    assert first["total"] == 12 and first["scanDir"] == expected_path(scan_dir)
+    padded = first["nextCursor"] + "=" * (-len(first["nextCursor"]) % 4)
+    assert json.loads(base64.urlsafe_b64decode(padded)) == {"a": "ev-k09"}
+    assert [r["id"] for r in second["records"]] == ["ev-k10", "ev-k11"]
+    assert "nextCursor" not in second
+
+
+def test_get_evidence_withholds_a_source_outside_the_scan_directory(open_session, make_scan_dir):
+    from analysis_lib.evidence import EvidenceLocation
+
+    scan_dir = make_scan_dir("evidence-source")
+    record = _evidence_record(
+        "ev-escape",
+        purls=["pkg:npm/semver@7.6.0"],
+        locations=[EvidenceLocation(file="lib/version.js", line=1)],
+        source="/etc/passwd",
+    )
+    _write_evidence(scan_dir, [record])
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir), "purl": "pkg:npm/semver"},
+            "depscan-mcp-get_evidence-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["records"][0]["source"] is None
+    assert "source-outside-scan" in [c["kind"] for c in document["records"][0]["caveats"]]
+
+
+def test_list_projects_keeps_a_type_that_ran_without_project_rows(open_session, make_scan_dir):
+    """The fixture scan's python BOM has no project row while js has
+    several; the python BOM is still listed, with the token its place
+    names."""
+    scan_dir = _evidence_scan(make_scan_dir, "projects-mixed")
+    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    inventory = [
+        output["file"]
+        for stage in manifest["stages"]
+        if stage.get("name") == "inventory" and stage.get("projectType") == "python"
+        for output in stage.get("outputs") or []
+        if output.get("status") == "completed"
+    ]
+    assert inventory
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_projects",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_projects-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    python = [project for project in document["projects"] if project["projectType"] == "python"]
+    assert [project["bom"] for project in python] == inventory
+    assert document["total"] == 3 + len(inventory)
+    keys = [(p["unit"], p["projectType"], p["token"]) for p in document["projects"]]
+    assert len(keys) == len(set(keys))
+
+
+def test_get_evidence_refuses_a_directory_outside_the_roots(open_session, make_scan_dir):
+    scan_dir = _evidence_scan(make_scan_dir, "evidence-confined")
+
+    async def scenario(session):
+        return await call_error(
+            session,
+            "get_evidence",
+            {"scan_dir": str(scan_dir.parent.parent / "elsewhere"), "purl": "pkg:npm/x"},
+        )
+
+    message = drive(open_session, scenario, (scan_dir.parent,))
+    assert "outside" in message or "roots" in message
 
 
 def test_list_components_returns_the_bom_components(open_session, make_scan_dir):

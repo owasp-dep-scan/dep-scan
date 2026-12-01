@@ -68,8 +68,8 @@ usage: depscan scan [-h] [--target-kind {purl,git,container,bom,bom-dir,binary,a
                     [--bom-engine {auto,CdxgenGenerator,CdxgenServerGenerator,CdxgenImageBasedGenerator,BlintGenerator} | --vulnerability-analyzer {auto,VDRAnalyzer,LifecycleAnalyzer}]
                     [--reachability-analyzer {off,FrameworkReachability,SemanticReachability}] [--spec-version SPEC_VERSION] [--cdxgen-args CDXGEN_ARGS] [--cdxgen-server CDXGEN_SERVER]
                     [--rust-analyzer-backend {stable,compiler}] [--go-analyzer-network {auto,offline}] [--go-analyzer-cgo] [--exploitability-rules EXPLOITABILITY_RULES] [--no-suggest]
-                    [--fail-on-error] [-t PROJECT_TYPE [PROJECT_TYPE ...]] [--private-ns PRIVATE_NS] [--deep] [--fuzzy-search] [--search-order {purl,pcu,cpe,cpu,url}]
-                    [--severity {low,medium,high,critical}] [--malware-only]
+                    [--fail-on-error] [--install-deps] [--include-fixtures] [-t PROJECT_TYPE [PROJECT_TYPE ...]] [--private-ns PRIVATE_NS] [--deep] [--fuzzy-search]
+                    [--search-order {purl,pcu,cpe,cpu,url}] [--severity {low,medium,high,critical}] [--malware-only]
                     [--vdb-flavor {full,full-extended,full-2y,full-2y-extended,full-10y,full-10y-extended,app-only,app-extended,app-2y,app-2y-extended,app-10y,app-10y-extended}]
                     [--vdb-scope {app,app+os}] [--vdb-time {2y,default,10y}] [--vdb-extended] [--vdb-compression {xz,zst}] [--vdb-distro {alpine,debian,redhat,alma,rocky,ubuntu}]
                     [--vdb-image VDB_IMAGE] [--no-universal] [--no-vuln-table] [--export-evidence-jsonl] [--explanation-mode {Endpoints,EndpointsAndReachables,NonReachables,LLMPrompts}] [--annotate]
@@ -151,6 +151,10 @@ options:
   --no-suggest          Disable suggest mode
   --fail-on-error       Abort the scan with a non-zero exit code instead of silently degrading. Passed through to cdxgen so extractor failures fail BOM generation, and applied to blint, rusi, golem,
                         and dosai failures, unreadable reachability reports, empty slices, and empty package lists.
+  --install-deps        Let cdxgen run the package managers and build tools that install dependencies (npm install, dotnet restore). A scan reads the tree it scans without changing it by default:
+                        installs are off, and cdxgen's introspection report names the completeness that an install would have added.
+  --include-fixtures    Scan the fixture projects the repositories hold: the projects under test, tests, __tests__, fixtures, testdata and *-repotest directories and under the test paths the
+                        repository's own pytest configuration names. They are listed in the scan directory with the fixture scope and not scanned by default.
   -t, --type PROJECT_TYPE [PROJECT_TYPE ...]
                         Override project types if auto-detection is incorrect. Multiple values supported.
   --private-ns PRIVATE_NS

@@ -396,6 +396,45 @@ def find_cdxgen_cmd(use_bin=True, logger: Optional[Logger] = None):
         return cdxgen_cmd
 
 
+def build_output_env(base_dir: str, env: Optional[Dict] = None) -> Dict[str, str]:
+    """The environment values that send the build tools' output below
+    ``base_dir`` instead of into the analysed project.
+
+    cargo (run by cdxgen and by rusi) writes its ``target`` directory where
+    ``CARGO_TARGET_DIR`` says; gradle writes its project cache (``.gradle``)
+    where ``--project-cache-dir`` says, which cdxgen passes on from
+    ``GRADLE_ARGS``; SwiftPM writes ``.build`` where ``--scratch-path``
+    says, which cdxgen passes on from ``SWIFT_PACKAGE_ARGS`` and
+    ``SWIFT_BUILD_ARGS``. A value the caller already set is kept: an
+    absolute ``CARGO_TARGET_DIR`` and a flag already present in the
+    argument variables. cdxgen splits the argument variables on spaces, so
+    a ``base_dir`` with whitespace sets only ``CARGO_TARGET_DIR``.
+
+    Returns only the variables to set; ``env`` (default ``os.environ``) is
+    read for the values already there.
+    """
+    current = os.environ if env is None else env
+    values: Dict[str, str] = {}
+    cargo = current.get("CARGO_TARGET_DIR", "")
+    if not (cargo and os.path.isabs(cargo)):
+        values["CARGO_TARGET_DIR"] = os.path.join(base_dir, "cargo-target")
+    if any(char.isspace() for char in base_dir):
+        return values
+    for name, flag, directory in (
+        ("GRADLE_ARGS", "--project-cache-dir", "gradle-project-cache"),
+        ("SWIFT_PACKAGE_ARGS", "--scratch-path", "swift-build"),
+        ("SWIFT_BUILD_ARGS", "--scratch-path", "swift-build"),
+    ):
+        existing = current.get(name, "")
+        if flag in existing.split() or any(
+            part.startswith(f"{flag}=") for part in existing.split()
+        ):
+            continue
+        value = f"{flag} {os.path.join(base_dir, directory)}"
+        values[name] = f"{existing} {value}".strip()
+    return values
+
+
 def cdxgen_source_arg(source_dir: str) -> str:
     """The source argument to hand cdxgen for ``source_dir``.
 
@@ -426,9 +465,7 @@ def slices_file_paths(project_type, dir, join=os.path.join):
     builds the path: a directory inside a Linux container needs
     :func:`posixpath.join` whatever the host's separator is.
     """
-    return [
-        (f"--{kind}-slices-file", join(dir, f"{kind}.slices.json")) for kind in SLICE_KINDS
-    ]
+    return [(f"--{kind}-slices-file", join(dir, f"{kind}.slices.json")) for kind in SLICE_KINDS]
 
 
 def set_slices_args(project_type_list, args, dir, join=os.path.join):
@@ -471,9 +508,7 @@ def remove_stale_slices(
         candidates.append(os.path.join(dir, "openapi.json"))
     # The prefixed names the earlier layouts wrote at the top of a reports
     # directory go too, so a reused directory never reads an old run's file.
-    candidates += [
-        os.path.join(dir, f"{project_type}-{kind}.slices.json") for kind in SLICE_KINDS
-    ]
+    candidates += [os.path.join(dir, f"{project_type}-{kind}.slices.json") for kind in SLICE_KINDS]
     candidates.append(os.path.join(dir, f"{project_type}-openapi.json"))
     for candidate in candidates:
         if os.path.isfile(candidate):
@@ -604,6 +639,17 @@ class CdxgenGenerator(XBOMGenerator):
             # must not walk the whole tree again and aggregate the other
             # projects into this root's BOM.
             args.append("--no-recurse")
+        # A scan reads the tree it scans without changing it: the installs
+        # (npm install, dotnet restore) that cdxgen runs by default would
+        # write lockfiles and build output into the checked out project, so
+        # dep-scan passes --no-install-deps unless the caller asked for
+        # installs. cdxgen's introspection report names the completeness an
+        # install would have added.
+        args.append("--install-deps" if options.get("install_deps") else "--no-install-deps")
+        # The paths dep-scan keeps out of the walk (fixture projects, ignored
+        # paths, nested repositories), relative to the scanned directory.
+        for pattern in options.get("cdxgen_excludes") or []:
+            args += ["--exclude", str(pattern)]
         if options.get("cdxgen_args"):
             args += shlex.split(options.get("cdxgen_args", ""))
         # Build introspection: the JSON report is named after the BOM so it
@@ -683,11 +729,17 @@ class CdxgenServerGenerator(CdxgenGenerator):
             sbom_url = f"{cdxgen_server}/sbom"
             if self.logger:
                 self.logger.debug("Invoking cdxgen server at %s", sbom_url)
+            # The server reads its own camel-case parameter names: a scan
+            # installs nothing unless the caller asked, so installDeps is
+            # always sent, false by default, and the snake-case option the
+            # server would ignore is left out.
+            payload = {key: value for key, value in options.items() if key != "install_deps"}
+            payload["installDeps"] = bool(options.get("install_deps"))
             try:
                 r = client.post(
                     sbom_url,
                     json={
-                        **options,
+                        **payload,
                         "url": options.get("url", ""),
                         "path": options.get("path", src_dir),
                         "type": ",".join(project_type_list),
@@ -787,6 +839,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             if relative.startswith(".."):
                 return posixpath.join(image_output_dir, os.path.basename(host_path))
             return posixpath.join(image_output_dir, *relative.replace(os.sep, "/").split("/"))
+
         run_command_args = [
             container_command,
             "run",
@@ -912,6 +965,13 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args.append("--fail-on-error")
         if self.options.get("no_recurse"):
             run_command_args.append("--no-recurse")
+        # Install behaviour follows the local generator: off unless the
+        # caller asked for it, though an image scan installs nothing anyway.
+        run_command_args.append(
+            "--install-deps" if self.options.get("install_deps") else "--no-install-deps"
+        )
+        for pattern in self.options.get("cdxgen_excludes") or []:
+            run_command_args += ["--exclude", str(pattern)]
         if self.options.get("cdxgen_args"):
             run_command_args += shlex.split(self.options.get("cdxgen_args", ""))
         return image_name, run_command_args

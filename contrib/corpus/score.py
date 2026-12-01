@@ -41,6 +41,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from datetime import datetime, timezone
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -562,7 +563,7 @@ def reach_assessed_share(findings: list) -> dict:
         for purl in finding.get("components") or []:
             if isinstance(purl, str) and purl.startswith("pkg:") and "/" in purl:
                 types.add(purl[4:].split("/", 1)[0].split("?")[0].lower() or "other")
-        axes = ((finding.get("exploitability") or {}).get("axes") or {})
+        axes = (finding.get("exploitability") or {}).get("axes") or {}
         assessed = axes.get("reach") not in (None, "not_assessed")
         for ptype in types or {"other"}:
             entry = counts.setdefault(ptype, {"findings": 0, "reachAssessed": 0})
@@ -1164,12 +1165,189 @@ def score_one(item: dict, labels, args) -> dict:
     return not_assessed(reason) if reason else score_item(scan, labels)
 
 
+def run_workspace_questions(scan_dir: Path, tree: Path, questions_path: str, output: str):
+    """The question corpus answered by the MCP client runner over a copy of
+    the recorded scan directory, as ``(summary, None)`` or ``(None,
+    reason)``.
+
+    The MCP server writes the documents it spills into the scan directory
+    it answers about, so the runner reads a copy made under ``output`` and
+    the copy is removed afterwards: the run writes nothing outside its
+    output directory. A runner that exits with anything other than 0 (every
+    answer matched) or 1 (some answers differed), writes no results file,
+    or answers another number of questions than the label file holds is a
+    failed run."""
+    import shutil
+    import subprocess
+
+    questions_document = load_json(questions_path)
+    total = len((questions_document or {}).get("questions") or [])
+    copy_root = Path(output).resolve() / "workspace-scan"
+    copy = copy_root / scan_dir.name
+    results_path = Path(output).resolve() / "workspace-questions.json"
+    if copy.exists():
+        shutil.rmtree(copy)
+    results_path.unlink(missing_ok=True)
+    shutil.copytree(scan_dir, copy, ignore=shutil.ignore_patterns("mcp"), symlinks=True)
+    runner = Path(_REPO_ROOT) / "contrib" / "corpus" / "workspace_questions.py"
+    try:
+        run = subprocess.run(
+            [
+                sys.executable,
+                str(runner),
+                "--scan-dir",
+                str(copy),
+                "--workspace",
+                str(tree),
+                "--questions",
+                str(Path(questions_path).resolve()),
+                "--json",
+                str(results_path),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=3600,
+        )
+    finally:
+        shutil.rmtree(copy_root, ignore_errors=True)
+    tail = " ".join((run.stderr or "").strip().splitlines()[-3:])
+    if run.returncode not in (0, 1):
+        return None, f"the question runner exited with {run.returncode}: {tail}"
+    results = load_json(str(results_path))
+    rows = (results or {}).get("results") if isinstance(results, dict) else None
+    if not isinstance(rows, list):
+        return None, f"the question runner wrote no results file: {tail}"
+    if len(rows) != total or not total:
+        return None, (
+            f"the question runner answered {len(rows)} questions, the label file holds {total}"
+        )
+    misses = [row.get("id") for row in rows if not row.get("passed")]
+    if (run.returncode == 0) != (not misses):
+        return None, (
+            f"the question runner exited with {run.returncode} but recorded {len(misses)} misses"
+        )
+    return {
+        "total": total,
+        "passed": total - len(misses),
+        "passedShare": (total - len(misses)) / total,
+        "misses": misses,
+    }, None
+
+
+def load_workspace_accuracy():
+    """The workspace accuracy module, loaded by path as the scorer's own
+    tests load it, or None. Its checks only read the scan directory and the
+    workspace."""
+    import importlib.util
+
+    accuracy_path = Path(_REPO_ROOT) / "contrib" / "corpus" / "workspace_accuracy.py"
+    spec = importlib.util.spec_from_file_location("workspace_accuracy", accuracy_path)
+    if spec is None or spec.loader is None:
+        return None
+    accuracy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(accuracy)
+    return accuracy
+
+
+def score_workspace(item: dict, args, manifest_dir: str) -> dict:
+    """One workspace item's score: the question corpus answered through
+    the MCP server, and the accuracy shares of the BOM, the evidence
+    precision and the evidence recall, all from the recorded scan
+    directory. No scan runs here: the recorded scan is the input, and the
+    runner and the accuracy scorer are the pieces the corpus has for the
+    rest. The entry carries no categories, reachability or joins; a
+    question run that failed leaves the question shares empty, with the
+    reason, so their floors drop."""
+    payload, reason = resolve_payload(item, args)
+    if payload is None:
+        return {
+            "item": item["name"],
+            "kind": item.get("kind"),
+            "state": "not-assessed",
+            "reason": reason,
+        }
+    scan_dir = Path(payload["scanDir"]).resolve()
+    tree = Path(payload["tree"]).resolve()
+    questions_path = os.path.join(manifest_dir, item.get("labels") or "")
+    questions_document = load_json(questions_path)
+    if not isinstance(questions_document, dict):
+        return {
+            "item": item["name"],
+            "kind": item.get("kind"),
+            "state": "error",
+            "reason": f"the questions document '{item.get('labels')}' is unreadable",
+        }
+    questions, failure = run_workspace_questions(scan_dir, tree, questions_path, args.output)
+    if questions is None:
+        questions = {
+            "total": len(questions_document.get("questions") or []),
+            "passed": None,
+            "passedShare": None,
+            "misses": [],
+            "failed": failure,
+        }
+
+    accuracy = load_workspace_accuracy()
+    if accuracy is None:
+        return {
+            "item": item["name"],
+            "kind": item.get("kind"),
+            "state": "error",
+            "reason": "the accuracy module could not be loaded",
+        }
+    from depscan.lib.workspace import tracked_files
+
+    def tracked_files_of(name):
+        return tracked_files(str(tree / name))
+
+    bom = accuracy.score_boms(scan_dir, tree, None, None)
+    precision = accuracy.score_precision(scan_dir, tree, 200, 42)
+    recall = accuracy.score_recall(scan_dir, tree, "cdxgen", tracked_files_of)
+
+    return {
+        "item": item["name"],
+        "kind": item.get("kind"),
+        "state": "scored",
+        "categories": {},
+        "units": len(questions_document.get("units") or []),
+        "questions": questions,
+        "bom": {
+            "assessed": bom.get("assessed"),
+            "notScorable": bom.get("notScorable"),
+            "complete": bom.get("complete"),
+            "spelling": bom.get("spelling"),
+            "share": bom.get("share"),
+        },
+        "precision": {
+            eco: {
+                "share": entry.get("share"),
+                "checked": entry.get("checked"),
+                "good": entry.get("good"),
+                "unreadable": entry.get("unreadable"),
+            }
+            for eco, entry in (precision.get("languages") or {}).items()
+        },
+        "recall": {
+            "unit": recall.get("unit"),
+            "importedInSource": recall.get("importedInSource"),
+            "withLocatedEvidence": recall.get("withLocatedEvidence"),
+            "share": recall.get("share"),
+        },
+    }
+
+
 def score_guarded(item: dict, manifest_dir: str, args) -> dict:
     """:func:`score_one`, with an unexpected exception (a broken label file,
     a tool the host lacks) recorded as the item's error instead of ending
     the run, so the other items are still scored and exit 1 keeps meaning a
     dropped floor or a fired control."""
     try:
+        if item.get("kind") == "workspace":
+            return score_workspace(item, args, manifest_dir)
         return score_one(item, load_labels(manifest_dir, item), args)
     except Exception as exc:  # noqa: BLE001 - one item's failure is its result
         return {
@@ -1187,21 +1365,33 @@ def selected_floors(floors_doc: dict, score_doc: dict) -> list:
     return [floor for floor in floors_doc.get("floors") or [] if floor.get("item") in names]
 
 
-def check_floors(floors_doc: dict, score_doc: dict) -> list:
+def floor_outcomes(floors_doc: dict, score_doc: dict):
     """The recorded floors of the run's items that dropped, each with its
-    current value.
+    current value, and the floors that were not assessed.
 
-    A floor names an item and a dotted path into its score entry, such as
-    ``reachability.SemanticReachability.reached.recall``. A missing value
-    (an item not scored, a None rate) is a violation too. Floors of items
-    the run did not select are not checked.
+    A floor names an item, a dotted path into its score entry, such as
+    ``reachability.SemanticReachability.reached.recall``, and the
+    ``minimum`` the value must reach. A missing value (an item not scored, a
+    None rate) is a violation too, except for a workspace item that was not
+    assessed: such an item is scored only on the machine that holds its
+    workspace copy and recorded scan, so elsewhere its floors are reported
+    as not assessed, with the item's reason, instead of as violations.
+    Floors of items the run did not select are not checked.
     """
     violations = []
+    not_assessed = []
     by_item = {entry["item"]: entry for entry in score_doc.get("items", [])}
     for floor in selected_floors(floors_doc, score_doc):
-        node = by_item.get(floor["item"])
-        if not node or node.get("state") != "scored":
-            node = None
+        entry = by_item.get(floor["item"]) or {}
+        if entry.get("kind") == "workspace" and entry.get("state") == "not-assessed":
+            not_assessed.append(
+                {
+                    **{k: floor.get(k) for k in ("item", "path", "minimum")},
+                    "reason": entry.get("reason") or "",
+                }
+            )
+            continue
+        node = entry if entry.get("state") == "scored" else None
         for part in floor["path"].split("."):
             node = node.get(part) if isinstance(node, dict) else None
         value = node if isinstance(node, (int, float)) and not isinstance(node, bool) else None
@@ -1209,7 +1399,13 @@ def check_floors(floors_doc: dict, score_doc: dict) -> list:
             violations.append(
                 {**{k: floor[k] for k in ("item", "path", "minimum")}, "value": value}
             )
-    return violations
+    return violations, not_assessed
+
+
+def check_floors(floors_doc: dict, score_doc: dict) -> list:
+    """The recorded floors of the run's items that dropped, each with its
+    current value; see :func:`floor_outcomes`."""
+    return floor_outcomes(floors_doc, score_doc)[0]
 
 
 def rates(score: dict) -> str:
@@ -1218,6 +1414,38 @@ def rates(score: dict) -> str:
     return "/".join(
         "-" if score.get(k) is None else str(score[k]) for k in ("recall", "precision")
     )
+
+
+def _share(value) -> str:
+    return "-" if value is None else f"{value:.3f}"
+
+
+def workspace_cells(entry: dict) -> str:
+    """A scored workspace entry's numbers as one table cell: the questions
+    answered, the BOM completeness, the precision per language and the
+    recall."""
+    questions = entry.get("questions") or {}
+    if questions.get("failed"):
+        question_cell = f"questions: run failed ({questions['failed'][:80]})"
+    else:
+        question_cell = f"questions {questions.get('passed')}/{questions.get('total')}" + (
+            f" (missed {', '.join(questions['misses'])})" if questions.get("misses") else ""
+        )
+    bom = entry.get("bom") or {}
+    bom_cell = (
+        f"BOM {bom.get('complete')}/{bom.get('assessed')} complete, "
+        f"{bom.get('notScorable')} not scorable, {bom.get('spelling')} case-only spellings"
+    )
+    precision_cell = "precision " + ", ".join(
+        f"{eco} {_share(score.get('share'))}"
+        for eco, score in sorted((entry.get("precision") or {}).items())
+    )
+    recall = entry.get("recall") or {}
+    recall_cell = (
+        f"recall {recall.get('withLocatedEvidence')}/{recall.get('importedInSource')} "
+        f"({_share(recall.get('share'))})"
+    )
+    return "; ".join((question_cell, bom_cell, precision_cell, recall_cell))
 
 
 def render_markdown(score_doc: dict) -> str:
@@ -1237,6 +1465,11 @@ def render_markdown(score_doc: dict) -> str:
             reason = (entry.get("reason") or "").replace("|", "/")
             state = "error" if entry["state"] == "error" else "not assessed"
             lines.append(f"| {entry['item']} | {state} | | | {reason[:120]} |")
+            continue
+        if entry.get("kind") == "workspace":
+            lines.append(
+                f"| {entry['item']} | scored | | {workspace_cells(entry).replace('|', '/')} | |"
+            )
             continue
         assessed = {
             analyzer: scores
@@ -1345,7 +1578,7 @@ def run(args) -> int:
     fired = [
         {"item": entry["item"], **control}
         for entry in scored
-        for category in entry["categories"].values()
+        for category in (entry.get("categories") or {}).values()
         for control in category.get("forbiddenFired") or []
     ]
     summary: dict = {
@@ -1366,12 +1599,14 @@ def run(args) -> int:
         "summary": summary,
     }
     if floors_doc is not None:
-        checked = len(selected_floors(floors_doc, score_doc))
+        selected = len(selected_floors(floors_doc, score_doc))
+        violations, floors_not_assessed = floor_outcomes(floors_doc, score_doc)
         summary["floors"] = {
             "commit": floors_doc.get("commit"),
-            "checked": checked,
-            "skipped": len(floors_doc.get("floors") or []) - checked,
-            "violations": check_floors(floors_doc, score_doc),
+            "checked": selected - len(floors_not_assessed),
+            "skipped": len(floors_doc.get("floors") or []) - selected,
+            "notAssessed": floors_not_assessed,
+            "violations": violations,
         }
     os.makedirs(args.output, exist_ok=True)
     score_path = os.path.join(args.output, "score.json")
@@ -1396,8 +1631,11 @@ def run(args) -> int:
     print(
         f"Floors: {floors['checked']} checked at commit {floors['commit']}, "
         f"{floors['skipped']} of unselected items skipped, "
+        f"{len(floors['notAssessed'])} not assessed, "
         f"{len(floors['violations'])} violations"
     )
+    for floor in floors["notAssessed"]:
+        print(f"  {floor['item']} {floor['path']}: not assessed ({floor['reason']})")
     for violation in floors["violations"]:
         print(
             f"  {violation['item']} {violation['path']}: {violation['value']} < {violation['minimum']}"

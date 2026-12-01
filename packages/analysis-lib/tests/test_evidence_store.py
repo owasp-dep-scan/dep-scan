@@ -108,6 +108,133 @@ def test_record_id_without_locations_encodes_an_empty_location():
     assert with_location != without_location
 
 
+def test_a_record_without_location_is_id_ed_from_its_project():
+    """Two projects' location-less records share every identity part, so
+    the scope (the unit, the project type and the project token) is what
+    keeps their ids apart; a located record keeps its id whatever the
+    scope."""
+    base = dict(
+        producer_name="cdxgen",
+        kind="introspection",
+        purls=[],
+        first_location=None,
+        discriminator="doc-1",
+    )
+    plain = record_id(**base)
+    one = record_id(**base, scope=("cdxgen", "js", "root"))
+    other = record_id(**base, scope=("wt-master-cmp", "js", "root"))
+    both = record_id(**base, scope=("cdxgen", "js", "lib"))
+    assert len({plain, one, other, both}) == 4
+    # The scope of a scan that ran no units has no unit, and it differs
+    # from the id with no scope at all.
+    assert record_id(**base, scope=(None, "js", "lib")) != plain
+    located = EvidenceLocation(file="src/app/main.py", line=3, method="run")
+    with_location = record_id("cdxgen", "occurrence", ["pkg:pypi/x@1"], located, "d-1")
+    assert with_location == record_id(
+        "cdxgen", "occurrence", ["pkg:pypi/x@1"], located, "d-1", scope=("cdxgen", "js", "lib")
+    )
+
+
+def test_the_scope_names_the_project_type_and_spells_each_part_apart():
+    """A token repeats across project types, so two types' projects of one
+    token get two ids; a unit with no token and a token with no unit never
+    hash alike."""
+    from analysis_lib.evidence import EvidenceProducer, EvidenceSubject, apply_scope
+
+    def unlocated(source):
+        return Evidence(
+            schema_version=EVIDENCE_SCHEMA_VERSION,
+            id="ev-unscoped",
+            producer=EvidenceProducer(name="cdxgen", version="1", report_schema_version="1"),
+            kind="introspection",
+            polarity="positive",
+            subject=EvidenceSubject(purls=[]),
+            source=source,
+            locations=[],
+            caveats=[],
+            discriminator="d1",
+        )
+
+    places = {
+        "js": ("boms", "cdxgen", "js", "root"),
+        "python": ("boms", "cdxgen", "python", "root"),
+        "unit-only": ("boms", "x", None, None),
+        "token-only": ("boms", None, None, "x"),
+    }
+    records = {name: unlocated(name) for name in places}
+    apply_scope(records.values(), places.get)
+    assert records["js"].id != records["python"].id
+    assert records["unit-only"].id != records["token-only"].id
+
+
+def test_a_record_without_location_or_scope_keeps_the_bare_id():
+    """The id of a location-less record with no scope digests the array
+    earlier versions digested, so it does not change."""
+    payload = json.dumps(
+        [EVIDENCE_SCHEMA_VERSION, "cdxgen", "introspection", [], [], "doc-1"],
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    expected = "ev-" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    assert record_id("cdxgen", "introspection", [], None, "doc-1") == expected
+    from analysis_lib.evidence import EvidenceProducer, EvidenceSubject, scoped_id
+
+    record = Evidence(
+        schema_version=EVIDENCE_SCHEMA_VERSION,
+        id="ev-unscoped",
+        producer=EvidenceProducer(name="cdxgen", version="1", report_schema_version="1"),
+        kind="introspection",
+        polarity="positive",
+        subject=EvidenceSubject(purls=[]),
+        source="depscan.findings.json",
+        locations=[],
+        caveats=[],
+        discriminator="doc-1",
+    )
+    assert scoped_id(record, None, None, None) == expected
+
+
+def test_apply_scope_reids_only_the_unlocated_records_of_a_placed_source():
+    """The scan and the rebuild re-id a location-less record from the
+    project its report's place in the layout names; a record with a
+    location, and one whose source names no place, keep their ids."""
+    from analysis_lib.evidence import EvidenceProducer, EvidenceSubject, apply_scope
+
+    def unlocated(source, discriminator):
+        return Evidence(
+            schema_version=EVIDENCE_SCHEMA_VERSION,
+            id="ev-unscoped",
+            producer=EvidenceProducer(name="cdxgen", version="1", report_schema_version="1"),
+            kind="introspection",
+            polarity="positive",
+            subject=EvidenceSubject(purls=[]),
+            source=source,
+            locations=[],
+            caveats=[],
+            discriminator=discriminator,
+        )
+
+    places = {
+        "boms/cdxgen/js/root/sbom-js-root.cdx.json": ("boms", "cdxgen", "js", "root"),
+        "boms/js/root/sbom-js-root.cdx.json": ("boms", None, "js", "root"),
+    }
+
+    def place_of(source):
+        return places.get(source)
+
+    unit_record = unlocated("boms/cdxgen/js/root/sbom-js-root.cdx.json", "d1")
+    plain_record = unlocated("boms/js/root/sbom-js-root.cdx.json", "d1")
+    outside = unlocated("depscan.findings.json", "d1")
+    apply_scope([unit_record, plain_record, outside], place_of)
+    assert unit_record.id != plain_record.id
+    assert outside.id == "ev-unscoped"
+    # The id is a pure function of the record and its project, so the same
+    # call again changes nothing.
+    ids = [unit_record.id, plain_record.id]
+    apply_scope([unit_record, plain_record, outside], place_of)
+    assert [unit_record.id, plain_record.id] == ids
+
+
 # --- the store -------------------------------------------------------------------
 
 
@@ -336,9 +463,9 @@ def test_the_query_api_answers_the_lookups_the_index_served(tmp_path):
     flow3 = _record("flow-3", purls=["pkg:npm/lodash@4.17.21", "pkg:pypi/requests@2.32.1"])
     db = _build(tmp_path, [flow1, flow2, flow3])
 
-    assert sorted(r.id for r in query.records_for_purl(str(db), "pkg:npm/lodash@4.17.21")) == sorted(
-        [flow1.id, flow3.id]
-    )
+    assert sorted(
+        r.id for r in query.records_for_purl(str(db), "pkg:npm/lodash@4.17.21")
+    ) == sorted([flow1.id, flow3.id])
     # The comparable form of a purl answers for its spellings.
     assert {
         r.id for r in query.records_for_purl(str(db), "pkg:nuget/newtonsoft.json@13.0.3?arch=x86")
@@ -408,12 +535,18 @@ def test_two_versions_of_one_package_keep_separate_finding_joins(tmp_path):
         {"id": FINDING_ID, "components": ["pkg:golang/golang.org/x/crypto@v0.57.0"]},
     ]
     db = _finding_join_db(tmp_path, [flow56, flow57], findings)
-    assert {r.id for r in query.records_for_finding(str(db), FINDING_ID, "pkg:golang/golang.org/x/crypto@v0.56.0")} == {
-        flow56.id
-    }
-    assert {r.id for r in query.records_for_finding(str(db), FINDING_ID, "pkg:golang/golang.org/x/crypto@v0.57.0")} == {
-        flow57.id
-    }
+    assert {
+        r.id
+        for r in query.records_for_finding(
+            str(db), FINDING_ID, "pkg:golang/golang.org/x/crypto@v0.56.0"
+        )
+    } == {flow56.id}
+    assert {
+        r.id
+        for r in query.records_for_finding(
+            str(db), FINDING_ID, "pkg:golang/golang.org/x/crypto@v0.57.0"
+        )
+    } == {flow57.id}
 
 
 def test_a_finding_without_components_keeps_a_row_and_joins_nothing(tmp_path):

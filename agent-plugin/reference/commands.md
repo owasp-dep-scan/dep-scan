@@ -42,7 +42,7 @@ see [safety.md](safety.md).
 
 | Command | Use for | Document |
 | --- | --- | --- |
-| `depscan mcp` | The MCP server over stdio: ten tools, nine that read and a `run_scan` that only plans a scan unless the person starting the server passed `--allow-scans` | no document: stdout is the protocol channel; `--format` is refused |
+| `depscan mcp` | The MCP server over stdio: fifteen tools, thirteen that read, a `run_scan` that only plans a scan unless the person starting the server passed `--allow-scans`, and a `propose_triage` that writes proposals on a server started with `--allow-propose` | no document: stdout is the protocol channel; `--format` is refused |
 | `depscan serve` | dep-scan as an HTTP server | `{"serving": {"host", "port", "url"}}` |
 | `depscan config show` | The effective scan options and where each came from | `{"options": {...}}` |
 | `depscan config init` | Write `.config/depscan.toml` (or `$DEPSCAN_CONFIG`) with the effective scan options (a file write: ask first) | `{"written": "..."}` |

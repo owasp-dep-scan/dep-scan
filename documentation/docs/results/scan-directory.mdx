@@ -33,14 +33,19 @@ reports/
 │                                    Markdown, and its VDR when one is written
 ├── slices/<type>/<token>/           the project's slices files, named after their
 │                                    kind (usages.slices.json), and its openapi.json
-└── analysis/<producer>/<type>/<token>/
-                                     every other raw report a tool writes: atom's
-                                     database and flowsummary files, golem, rusi,
-                                     kosi and dosai reports, blint, cdx-audit, the
-                                     license reports
+├── analysis/<producer>/<type>/<token>/
+│                                    every other raw report a tool writes: atom's
+│                                    database and flowsummary files, golem, rusi,
+│                                    kosi and dosai reports, blint, cdx-audit, the
+│                                    license reports
+└── (a workspace scan holds the repository one level above the type:
+     boms/<unit>/<type>/<token>/, slices/<unit>/<type>/<token>/,
+     analysis/<producer>/<unit>/<type>/<token>/)
 ```
 
-`<token>` is the project token a type scanned one project at a time names its files with; a scan with a single project per type uses the token `root`, and that scan's BOM stays at the top under the name it has always had. The container engine mounts the same layout, and the slices and OpenAPI paths are passed to cdxgen explicitly, so nothing is written to one place and moved to another except atom's side files, which the run collects into `analysis/atom/` after it finishes. Files the user passed in (`--bom`, `--bom-dir`) stay where they are and are recorded in the manifest's `inputs`.
+`<token>` is the project token a type scanned one project at a time names its files with; a scan with a single project per type uses the token `root`, and that scan's BOM stays at the top under the name it has always had.
+
+A scanned tree that holds git repositories of its own is a workspace, and the scan runs each child repository as its own unit. Every document a unit's projects write carries the repository's name one level above the project type, and the manifest gains a `repositories` section: the units with their origin URL, HEAD commit and dirty flag, each further checkout of a repository at the same commit recorded as a duplicate of the unit that was scanned, and every child directory that is no repository with the reason nothing inside it was walked. A scan of a directory that is itself a repository, or holds none, keeps the layout above with no unit level. The container engine mounts the same layout, and the slices and OpenAPI paths are passed to cdxgen explicitly, so nothing is written to one place and moved to another except atom's side files, which the run collects into `analysis/atom/` after it finishes. Files the user passed in (`--bom`, `--bom-dir`) stay where they are and are recorded in the manifest's `inputs`.
 
 A scan writes only the files that apply to it: a package URL target has no BOM, so its scan writes no BOM and no VDR, and its findings are in `depscan.findings.json` alone. The manifest's `files` array carries one entry for every file at the top of the directory and under `boms/`, `slices/` and `analysis/`, with its path relative to the directory (always forward slashes), a `role`, the producer, the project type and token when the file's place names them, and the SHA-256 digest of the bytes, so a copied directory can be checked file by file.
 
@@ -52,7 +57,7 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 | `findings` | `depscan.findings.json` | dep-scan |
 | `expectations` | `depscan.expectations.json` | dep-scan |
 | `evidence` | `evidence.db` (the store; `evidence.jsonl` when `--export-evidence-jsonl` asked for the export) | dep-scan |
-| `slices` | `*.slices.json` under `slices/<type>/<token>/` | cdxgen |
+| `slices` | `*.slices.json` under `slices/<type>/<token>/`, named with their `sliceKind` | cdxgen |
 | `openapi` | `openapi.json` under `slices/<type>/<token>/` | cdxgen |
 | `raw-report` | everything under `analysis/<producer>/<type>/<token>/` | the tool named by the directory |
 | `csaf` | `*.csaf.json` | dep-scan |
@@ -61,7 +66,11 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 
 The top-level names of the earlier layouts (a `python-usages.slices.json` beside the BOM, the license and audit reports at the top) still classify and read: a directory is read by what it contains, never by the layout version its manifest names.
 
-`depscan-projects.json` lists, per project type scanned one project at a time, every project: its directory below the scanned path, the token its files are named with, the BOMs it wrote, its package count, and the reasons it was not assessed. A later `--bom-dir` scan of the directory reads it to spell each per-project document's paths from the scanned tree, as the scan did.
+`depscan-projects.json` lists, per project type scanned one project at a time, every project: its directory below the scanned path, the token its files are named with, the repository unit it belongs to in a workspace scan, the BOMs it wrote, its package count, and the reasons it was not assessed. A project the repository holds as a test fixture is listed with the `fixture` scope and was not scanned, in a workspace and in a single repository or plain tree alike: a project whose path below its repository (or below the scanned path) has a segment named `test`, `tests`, `__tests__`, `fixtures`, `testdata` or ending in `-repotest`, or that sits below a `testpaths` entry of the repository's pytest configuration. pytest's own order decides which configuration counts (`pytest.ini`, then `pyproject.toml` with `[tool.pytest.ini_options]`, then `tox.ini` with `[pytest]`, then `setup.cfg` with `[tool:pytest]`; the first file that qualifies answers), and a `testpaths` entry never marks fixtures when it names the repository root or a directory that holds a project manifest or lockfile at its top, so `testpaths = ["src", "tests"]` does not turn a project in `src/` into a fixture. A scan that keeps a single cdxgen run from the scanned path passes the fixture directories to cdxgen as `--exclude` patterns. `--include-fixtures` scans fixture projects and marks the entries it included. The workspace section beside the project types repeats the units, the duplicates and the excluded directories the manifest carries. A later `--bom-dir` scan of the directory reads the projects to spell each per-project document's paths from the scanned tree, as the scan did.
+
+A scan reads the tree it scans without changing it: cdxgen runs with `--no-install-deps` unless `--install-deps` asks for installs, so no `npm install`, no lockfile write and no `dotnet restore` touches the checked-out project. For the duration of a source scan, dep-scan points the build tools' output at a temporary directory outside the tree through their environment: `CARGO_TARGET_DIR` for cargo (run by cdxgen and by rusi), `--project-cache-dir` in `GRADLE_ARGS` for gradle's `.gradle` cache, and `--scratch-path` in `SWIFT_PACKAGE_ARGS` and `SWIFT_BUILD_ARGS` for SwiftPM's `.build`; values the caller already set are kept, and the environment is restored when the scan finishes. The atom AST caches (`.chen`) the run created are removed again. The build state no environment value moves (gradle `build`, SwiftPM `.swiftpm`, dotnet `obj` and `bin`) is removed only when it is a directory the project type's tools create, directly at a project root the scan ran, absent when that run started, not a link, not the reports directory, one of its ancestors or a path inside it, and not below `node_modules`, a virtual environment or `vendor`. Nothing is removed under `--install-deps`, and a BOM, BOM directory or purl scan records nothing of the tree. The same holds for a scan that writes no scan directory, such as a server request. cdxgen's own introspection report names the completeness an install would have added.
+
+A workspace scan runs every project of every unit per project, however few projects a type has, and never runs one aggregate invocation from the workspace root: a type whose every project is a fixture is skipped with that reason, its fixtures listed in `depscan-projects.json` with the fixture scope.
 
 ## The evidence store
 
@@ -99,6 +108,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `options` | The parsed scan options. Options whose name can hold a secret are recorded as the string "&lt;redacted&gt;" when they were set, and path-valued options are recorded in inputs instead, so no absolute path appears here. |
 | `files` | Every file at the top of the scan directory and under analysis/, except the manifest itself. Other subdirectories are not listed. Paths are relative to the directory, always with forward slashes. |
 | `decisions` | The decisions the scan applied: the decisions file with its digest, the VEX documents and the --fail-on expressions, or null when it had none of them. A file the scan read is data about findings, reviewed in pull requests; the manifest records which one it was, so a report evaluates the same decisions. |
+| `repositories` | The workspace the scan ran over: the git repositories it ran as its own units, the duplicates it recorded and skipped, and the directories it did not walk, each with the reason. Present when the scanned tree held git repositories of its own; absent for a scan of one repository or a plain tree. |
 
 ### input fields
 
@@ -160,6 +170,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `size` | The file's size in bytes. |
 | `projectToken` | The project token of the file's directory in the layout (boms/&lt;type&gt;/&lt;token&gt;/ and its siblings); absent for the files of a scan that ran no type per project. |
 | `sliceKind` | The slices kind a slices file carries (deps, usages, callsites, data-flow, reachables or semantics), named by its file name. |
+| `projectUnit` | The repository unit the file belongs to in a workspace scan, as the segment its directory sits under in the layout; absent for every other scan. |
 <!-- manifest fields end -->
 
 One naming detail prevents a common misreading: options are recorded under their internal names, and both `--bom-profile` and `--profile` land on the same key, `profile`. A manifest from a scan run with `--bom-profile research` alone shows `profile: research` although no scan profile was set. Which checks ran is not an options key at all: the stage list is the record, with a `licenses`, `risk` or `explain` stage skipped when a check or explanation was not requested, and a `check-<name>` stage per check `--checks all` had to leave off.

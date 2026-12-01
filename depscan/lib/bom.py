@@ -48,6 +48,8 @@ from depscan.lib.utils import cleanup_license_string
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from depscan.lib.projects import ProjectRoot
+
 
 def _blint_generator_class() -> type:
     """The BlintGenerator class, imported on first use.
@@ -100,6 +102,12 @@ class ProjectRootResult:
         (``the scan root`` for the root itself), as reasons name it.
     :param project_type: the type the root was scanned as; its files are
         named ``<project_type>-<safe_name>``.
+    :param unit: the workspace repository the root belongs to, whose name
+        sits one level above the type in the layout; None when the scan
+        runs one repository or a plain tree.
+    :param fixture: whether the repository holds the root as a test
+        fixture; a fixture root is scanned only when the scan asks for
+        fixtures, and the projects file marks it with the fixture scope.
     :param success: whether the root's BOM was written.
     :param bom_files: the documents written for this root.
     :param not_assessed: reasons this root's analysis did not run, prefixed
@@ -113,11 +121,53 @@ class ProjectRootResult:
     safe_name: str
     label: str = ""
     project_type: str = ""
+    unit: Optional[str] = None
+    fixture: bool = False
     success: bool = False
     bom_files: List[str] = field(default_factory=list)
     not_assessed: List[str] = field(default_factory=list)
     failure_reason: Optional[str] = None
     package_count: Optional[int] = None
+    build_state_candidates: List[str] = field(default_factory=list)
+
+
+#: The build-state directories a project type's tools create at the project
+#: root and no environment value moves out of the tree: gradle's ``build``,
+#: SwiftPM's ``.swiftpm`` and dotnet's ``obj`` and ``bin``. cargo's
+#: ``target``, gradle's ``.gradle`` and SwiftPM's ``.build`` are moved out
+#: through the environment (:func:`xbom_lib.cdxgen.build_output_env`), so
+#: a new one at a project root is not the scan's and is never removed.
+_BUILD_STATE_BY_TYPE: Dict[str, Tuple[str, ...]] = {
+    "java": ("build",),
+    "gradle": ("build",),
+    "kotlin": ("build",),
+    "scala": ("build",),
+    "groovy": ("build",),
+    "android": ("build",),
+    "swift": (".swiftpm",),
+    "dotnet": ("obj", "bin"),
+    "csharp": ("obj", "bin"),
+    "netcore": ("obj", "bin"),
+    "vb": ("obj", "bin"),
+    "fsharp": ("obj", "bin"),
+}
+
+#: Types whose run reads every ecosystem a tree holds.
+_ALL_ECOSYSTEM_TYPES = frozenset({"universal"})
+
+
+def absent_build_state_dirs(root: str, project_type: str) -> List[str]:
+    """The build-state directories the tools of ``project_type`` may create
+    at ``root`` that do not exist there now, as absolute paths: the
+    candidates the finisher removes when a run created them."""
+    ptype = str(project_type or "").lower()
+    if ptype in _ALL_ECOSYSTEM_TYPES:
+        names = sorted({name for names in _BUILD_STATE_BY_TYPE.values() for name in names})
+    else:
+        names = list(_BUILD_STATE_BY_TYPE.get(ptype, ()))
+    return [
+        os.path.join(root, name) for name in names if not os.path.lexists(os.path.join(root, name))
+    ]
 
 
 @dataclass(frozen=True)
@@ -786,7 +836,7 @@ def _root_label(root: str, src_dir: str) -> str:
 
 
 def _merge_root_adapter_results(
-    per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]]
+    per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]],
 ) -> Dict[str, AdapterResult]:
     """One adapter result per producer from the per-root results.
 
@@ -839,7 +889,7 @@ def _merge_root_adapter_results(
 
 def create_boms_per_root(
     src_dir: str,
-    roots: List[Tuple[str, str]],
+    roots: List["ProjectRoot"],
     bom_dir: str,
     options: Dict,
 ) -> BomResult:
@@ -850,10 +900,13 @@ def create_boms_per_root(
     per run: a recursive run would walk the whole tree again and aggregate
     the other projects into this root's BOM), its slices files and
     introspection report named after the root, and its own
-    ``CDXGEN_TIMEOUT_MS`` budget. A root whose run failed is recorded with
-    the reason and the scan goes on to the next root, so one slow or broken
-    project no longer stops the whole type; under ``--fail-on-error`` a
-    failed root stops the scan the way a failed single BOM does.
+    ``CDXGEN_TIMEOUT_MS`` budget. A root of a workspace carries the
+    repository it belongs to on its documents' paths
+    (``boms/<unit>/<type>/<token>/`` and the rest). A root whose run failed
+    is recorded with the reason and the scan goes on to the next root, so
+    one slow or broken project no longer stops the whole type; under
+    ``--fail-on-error`` a failed root stops the scan the way a failed single
+    BOM does.
 
     The language tools run per root inside :func:`create_bom`, against that
     root's BOM, and their adapter results are merged here: completed roots
@@ -875,7 +928,9 @@ def create_boms_per_root(
         # a file left over from a previous scan of the same directory (the
         # type's single-project BOM and slices, or the files of a root this
         # tree no longer holds) would be read back as this run's output. The
-        # type's names are cleared once, before the first root runs.
+        # type's names are cleared once, before the first root runs, at the
+        # top of the reports directory and inside every unit directory of
+        # the layout.
         escaped = glob.escape(bom_dir)
         patterns = [
             f"sbom-{stage}{project_type}{tail}"
@@ -887,15 +942,24 @@ def create_boms_per_root(
             f"{project_type}-openapi.json",
             f"{project_type}-*-openapi.json",
         ]
-        for pattern in patterns:
-            for stale in glob.glob(os.path.join(escaped, pattern)):
-                for document in (stale, f"{stale}.introspection.json"):
-                    try:
-                        os.remove(document)
-                    except FileNotFoundError:
-                        pass
-                    except OSError as e:
-                        LOG.debug("Could not remove the stale document %s: %s", document, e)
+        search_dirs = [escaped]
+        from depscan.lib.scan_directory import BOMS_DIR
+
+        units_dir = os.path.join(bom_dir, BOMS_DIR)
+        if os.path.isdir(units_dir):
+            search_dirs.extend(
+                glob.escape(os.path.join(units_dir, name)) for name in os.listdir(units_dir)
+            )
+        for search_dir in search_dirs:
+            for pattern in patterns:
+                for stale in glob.glob(os.path.join(search_dir, pattern)):
+                    for document in (stale, f"{stale}.introspection.json"):
+                        try:
+                            os.remove(document)
+                        except FileNotFoundError:
+                            pass
+                        except OSError as e:
+                            LOG.debug("Could not remove the stale document %s: %s", document, e)
         for stale_dir in glob.glob(
             os.path.join(escaped, ANALYSIS_DIR_STR, "*", f"{project_type}-*")
         ):
@@ -903,12 +967,20 @@ def create_boms_per_root(
                 shutil.rmtree(stale_dir, ignore_errors=True)
 
     def run_one_root(
-        pair: Tuple[str, str],
+        pair: "ProjectRoot",
     ) -> Tuple[Tuple[ProjectRootResult, Dict[str, AdapterResult]], BomResult]:
-        root, safe_name = pair
+        root, safe_name, unit = pair.root, pair.token, pair.unit
         label = _root_label(root, src_dir)
         try:
-            return _run_root(root, safe_name, label)
+            return _run_root(
+                root,
+                safe_name,
+                label,
+                unit,
+                pair.fixture,
+                recursive=bool(getattr(pair, "recursive", False)),
+                excludes=tuple(getattr(pair, "excludes", ()) or ()),
+            )
         except ScanFailureError:
             raise
         except Exception as e:  # noqa: BLE001 - one project's crash is that project's failure
@@ -919,23 +991,35 @@ def create_boms_per_root(
                 safe_name=safe_name,
                 label=label,
                 project_type=project_type,
+                unit=unit,
+                fixture=pair.fixture,
                 success=False,
                 not_assessed=[f"project {label}: {reason}"],
                 failure_reason=reason,
             )
             return (failed, {}), BomResult(success=False, failure_reason=reason)
 
-    def _run_root(root: str, safe_name: str, label: str):
+    def _run_root(
+        root: str,
+        safe_name: str,
+        label: str,
+        unit: Optional[str],
+        fixture: bool,
+        recursive: bool = False,
+        excludes: Tuple[str, ...] = (),
+    ):
         from depscan.lib.scan_directory import BOMS_DIR
 
         # The layout gives the run its own directories: the BOM and its
-        # introspection report under boms/<type>/<token>/, the slices files
-        # and the OpenAPI document under slices/<type>/<token>/, the raw
-        # reports of the run's own tool starts under
-        # analysis/<producer>/<type>/<token>/.
-        bom_file = os.path.join(
-            bom_dir, BOMS_DIR, project_type, safe_name, f"sbom-{project_type}-{safe_name}.cdx.json"
-        )
+        # introspection report under boms/<type>/<token>/ (a workspace scan
+        # under boms/<unit>/<type>/<token>/), the slices files and the
+        # OpenAPI document under slices/<type>/<token>/, the raw reports of
+        # the run's own tool starts under analysis/<producer>/<type>/<token>/.
+        bom_parts = [bom_dir, BOMS_DIR]
+        if unit:
+            bom_parts.append(unit)
+        bom_parts += [project_type, safe_name, f"sbom-{project_type}-{safe_name}.cdx.json"]
+        bom_file = os.path.join(*bom_parts)
         os.makedirs(os.path.dirname(bom_file), exist_ok=True)
         slices_prefix = f"{project_type}-{safe_name}"
         root_options = {
@@ -945,17 +1029,22 @@ def create_boms_per_root(
             # One project per run, and directories that cannot collide with
             # another root's. The run is the invocation matrix's shape,
             # whose document is this project's own BOM: the calling scan's
-            # lifecycle stages are not repeated per root.
-            "no_recurse": True,
+            # lifecycle stages are not repeated per root. A workspace unit
+            # scanned for a type with no marker table is walked whole, with
+            # the excludes that keep its fixtures, ignored paths and nested
+            # units out of the walk.
+            "no_recurse": not recursive,
+            "cdxgen_excludes": list(excludes),
             # The records' paths are spelled from the scanned tree, not from
             # the project directory the tools ran in.
             "scan_root": os.path.abspath(src_dir),
             "slices_prefix": slices_prefix,
             "analysis_subdir": slices_prefix,
-            "slices_dir": slices_output_dir(bom_dir, project_type, safe_name),
+            "slices_dir": slices_output_dir(bom_dir, project_type, safe_name, unit),
             "project_token": safe_name,
+            "project_unit": unit,
             "side_files_dir": analysis_producer_dir(
-                bom_dir, "atom", project_type, safe_name
+                bom_dir, "atom", project_type, safe_name, unit
             ),
             "lifecycle_analysis_mode": False,
             "lifecycles": [],
@@ -982,6 +1071,9 @@ def create_boms_per_root(
         if run_slices_dir:
             remove_stale_slices(project_type, str(run_slices_dir), logger=LOG)
         remove_stale_slices(project_type, bom_dir, logger=LOG, layout=False)
+        build_state_candidates = (
+            [] if options.get("install_deps") else absent_build_state_dirs(root, project_type)
+        )
         with console_status(
             f"Generating BOM for the project '{label}' with cdxgen.", spinner=SPINNER
         ):
@@ -994,10 +1086,7 @@ def create_boms_per_root(
         failure_reason = (
             None
             if root_success
-            else (
-                result.failure_reason
-                or f"the BOM for the project '{label}' was not created"
-            )
+            else (result.failure_reason or f"the BOM for the project '{label}' was not created")
         )
         if root_success:
             package_count = len(get_pkg_list_json(result.bom_files[0]))
@@ -1015,11 +1104,14 @@ def create_boms_per_root(
             safe_name=safe_name,
             label=label,
             project_type=project_type,
+            unit=unit,
+            fixture=fixture,
             success=root_success,
             bom_files=list(result.bom_files),
             not_assessed=not_assessed,
             failure_reason=failure_reason,
             package_count=package_count,
+            build_state_candidates=build_state_candidates,
         )
         return (root_result, dict(result.adapter_results or {})), result
 
@@ -1065,19 +1157,31 @@ def create_boms_per_root(
         all_extractor_failures.extend(getattr(result, "extractor_failures", None) or [])
     # The binary check reviews the whole tree once: the binaries a monorepo
     # holds are not one project's.
-    review_not_assessed = (
-        _run_blint_review(os.path.join(bom_dir, "binaries"), src_dir, options)
-        if any_success and blint_reviews_requested(options)
-        else []
-    )
+    review_not_assessed: List[str] = []
+    if any_success and blint_reviews_requested(options):
+        unit_paths = options.get("unit_paths") or {}
+        units = sorted({r.unit for r, _ in per_root if r.unit and r.unit in unit_paths})
+        if units:
+            # A workspace reviews each unit's tree on its own, so the review
+            # never reads a directory no unit covers and its reports name
+            # the repository they belong to.
+            for unit in units:
+                review_not_assessed.extend(
+                    _run_blint_review(
+                        os.path.join(bom_dir, "binaries"),
+                        unit_paths[unit],
+                        {**options, "project_unit": unit, "project_token": None},
+                    )
+                )
+        else:
+            review_not_assessed = _run_blint_review(
+                os.path.join(bom_dir, "binaries"), src_dir, options
+            )
     failure_reason = None
     if not any_success:
-        failure_reason = (
-            f"no project of the type '{project_type}' produced a BOM: "
-            + "; ".join(
-                f"{root_result.label} ({root_result.failure_reason})"
-                for root_result, _results in per_root
-            )
+        failure_reason = f"no project of the type '{project_type}' produced a BOM: " + "; ".join(
+            f"{root_result.label} ({root_result.failure_reason})"
+            for root_result, _results in per_root
         )
     return BomResult(
         success=any_success,
@@ -1117,10 +1221,15 @@ def _introspection_coverage_gaps(introspection_file: str) -> List[str]:
                     detail = str(reason.get("detail") or "")
                     break
             gaps.append(f"cdxgen could not assess the {name} ecosystem: {detail}".strip(": "))
-    if not gaps and isinstance(overall, dict) and overall.get("tier") not in (
-        None,
-        "resolved",
-        "lockfile",
+    if (
+        not gaps
+        and isinstance(overall, dict)
+        and overall.get("tier")
+        not in (
+            None,
+            "resolved",
+            "lockfile",
+        )
     ):
         score = overall.get("score")
         gaps.append(f"cdxgen rated the project's fidelity {overall.get('tier')} ({score}/100)")
@@ -1189,7 +1298,7 @@ def _slices_owner_type(path: str, scan_dir: Optional[str] = None) -> Optional[st
 
     place = layout_place(str(path), scan_dir)
     if place is not None and place[0] == SLICES_DIR:
-        return place[1]
+        return place[2]
     name = os.path.basename(str(path))
     for tool in _REACHABILITY_TOOLS:
         for prefix in (tool.default_prefix, *tool.project_types):
@@ -1220,7 +1329,11 @@ def _fallback_report_dir(bom_dir: str, producer: str, options: Dict) -> str:
     reports_dir = options.get("reports_dir")
     if reports_dir and os.path.isdir(str(reports_dir)):
         return analysis_producer_dir(
-            str(reports_dir), producer, _options_project_type(options), options.get("project_token")
+            str(reports_dir),
+            producer,
+            _options_project_type(options),
+            options.get("project_token"),
+            options.get("project_unit"),
         )
     directory = analysis_report_dir(bom_dir, producer)
     subdir = options.get("analysis_subdir")
@@ -1252,7 +1365,11 @@ def _fallback_source_for(tool: "ReachabilityTool", options: Dict) -> str:
         from depscan.lib.scan_directory import recorded_path
 
         directory = analysis_producer_dir(
-            str(reports_dir), tool.name, _options_project_type(options), options.get("project_token")
+            str(reports_dir),
+            tool.name,
+            _options_project_type(options),
+            options.get("project_token"),
+            options.get("project_unit"),
         )
         return recorded_path(os.path.join(directory, name), str(reports_dir))
     return tool.fallback_source
@@ -1808,7 +1925,9 @@ def _bom_carries_purl_type(bom_file: Optional[str], purl_type: str) -> bool:
     )
 
 
-def _run_reachability_tool(bom_file, src_dir, options, tool, evinse_index=None) -> Optional[AdapterResult]:
+def _run_reachability_tool(
+    bom_file, src_dir, options, tool, evinse_index=None
+) -> Optional[AdapterResult]:
     """Run one reachability tool and hand its raw report to its adapter.
 
     Returns None when the tool did not apply: the project type does not
@@ -1893,7 +2012,9 @@ def _run_reachability_tool(bom_file, src_dir, options, tool, evinse_index=None) 
         require_report=True,
         fail_on_error=fail_on_error,
     )
-    source = _scan_relative(source or os.path.basename(cdxgen_report_path), options, cdxgen_report_path)
+    source = _scan_relative(
+        source or os.path.basename(cdxgen_report_path), options, cdxgen_report_path
+    )
     if report is not None:
         LOG.debug(
             "%s reachability: using cdxgen-produced report at %s",
@@ -2122,26 +2243,43 @@ def reachability_slice_files() -> Dict[str, str]:
     return {tool.name: tool.slice_file for tool in _REACHABILITY_TOOLS}
 
 
-def slices_output_dir(reports_dir: str, project_type: str, token: Optional[str] = None) -> str:
+def slices_output_dir(
+    reports_dir: str, project_type: str, token: Optional[str] = None, unit: Optional[str] = None
+) -> str:
     """The ``slices/<type>/<token>/`` directory of one project's slices
     files and OpenAPI document, created so cdxgen can be given the final
-    paths. A scan with one project per type uses the token ``root``."""
+    paths. A workspace scan holds the repository one level above the type
+    (``slices/<unit>/<type>/<token>/``). A scan with one project per type
+    uses the token ``root``."""
     from depscan.lib.scan_directory import SLICES_DIR
 
-    directory = os.path.join(reports_dir, SLICES_DIR, project_type, token or "root")
+    parts = [reports_dir, SLICES_DIR]
+    if unit:
+        parts.append(unit)
+    parts += [project_type, token or "root"]
+    directory = os.path.join(*parts)
     os.makedirs(directory, exist_ok=True)
     return directory
 
 
 def analysis_producer_dir(
-    reports_dir: str, producer: str, project_type: str, token: Optional[str] = None
+    reports_dir: str,
+    producer: str,
+    project_type: str,
+    token: Optional[str] = None,
+    unit: Optional[str] = None,
 ) -> str:
     """The ``analysis/<producer>/<type>/<token>/`` directory of one
     producer's raw reports for one project, created so a run lands in its
-    final place. A scan with one project per type uses the token ``root``."""
+    final place. A workspace scan holds the repository one level above the
+    type. A scan with one project per type uses the token ``root``."""
     from depscan.lib.scan_directory import ANALYSIS_DIR
 
-    directory = os.path.join(reports_dir, ANALYSIS_DIR, producer, project_type, token or "root")
+    parts = [reports_dir, ANALYSIS_DIR, producer]
+    if unit:
+        parts.append(unit)
+    parts += [project_type, token or "root"]
+    directory = os.path.join(*parts)
     os.makedirs(directory, exist_ok=True)
     return directory
 
@@ -2185,19 +2323,29 @@ def _layout_types(tool, tool_types) -> List[str]:
     return types
 
 
-def _layout_report_names(tool, tool_types, token: Optional[str]) -> List[str]:
+def _unit_prefix(unit: Optional[str]) -> str:
+    """The layout's unit segment with its separator, empty without a unit."""
+    safe = _safe_token(unit) if unit else None
+    return f"{safe}/" if safe else ""
+
+
+def _layout_report_names(
+    tool, tool_types, token: Optional[str], unit: Optional[str] = None
+) -> List[str]:
     """The places the current layout keeps one project's report of ``tool``:
     the report cdxgen persisted at ``slices/<type>/<token>/semantics.slices.json``,
     then the raw report a direct run wrote under
-    ``analysis/<tool>/<type>/<token>/``."""
+    ``analysis/<tool>/<type>/<token>/``; a workspace project's places carry
+    its ``unit`` one level above the type."""
     token = _safe_token(token)
     if token is None:
         return []
     types = _layout_types(tool, tool_types)
-    names = [f"slices/{t}/{token}/semantics.slices.json" for t in types]
+    prefix = _unit_prefix(unit)
+    names = [f"slices/{prefix}{t}/{token}/semantics.slices.json" for t in types]
     if tool.fallback_source:
         base = posixpath.basename(str(tool.fallback_source))
-        names.extend(f"{ANALYSIS_DIR_STR}/{tool.name}/{t}/{token}/{base}" for t in types)
+        names.extend(f"{ANALYSIS_DIR_STR}/{tool.name}/{prefix}{t}/{token}/{base}" for t in types)
     return names
 
 
@@ -2210,6 +2358,7 @@ def _find_named_report(
     *,
     layout: bool = True,
     legacy: bool = True,
+    unit: Optional[str] = None,
 ):
     """The first of ``tool``'s known report names that holds a readable raw
     report, as (parsed report, directory-relative name).
@@ -2221,7 +2370,7 @@ def _find_named_report(
 
     is_report_ok = _is_report_ok(tool)
     relatives = [
-        *(_layout_report_names(tool, tool_types, token) if layout else []),
+        *(_layout_report_names(tool, tool_types, token, unit) if layout else []),
         *(tool.report_names(tool_types) if legacy else []),
     ]
     for relative in relatives:
@@ -2267,7 +2416,9 @@ def _combined_dosai_report(bom_dir, directory: str, fail_on_error):
     )
     if not methods and not dataflows:
         return None, ""
-    meta = (dataflows or {}).get("Metadata") or (methods or {}).get("Metadata") or {"Tool": "Dosai"}
+    meta = (
+        (dataflows or {}).get("Metadata") or (methods or {}).get("Metadata") or {"Tool": "Dosai"}
+    )
     combined = {"Metadata": meta, "methods": methods or {}, "dataflows": dataflows or {}}
     source = dataflows_relative if os.path.isfile(dataflows_path) else methods_relative
     return combined, source
@@ -2281,6 +2432,7 @@ def _find_dosai_report(
     *,
     layout: bool = True,
     legacy: bool = True,
+    unit: Optional[str] = None,
 ):
     """The dosai report a BOM directory holds, as (report, relative name).
 
@@ -2312,14 +2464,15 @@ def _find_dosai_report(
         )
 
     if layout and safe is not None:
+        prefix = _unit_prefix(unit)
         for t in types:
-            relative = f"slices/{t}/{safe}/semantics.slices.json"
+            relative = f"slices/{prefix}{t}/{safe}/semantics.slices.json"
             data = load(relative)
             if data is not None:
                 return data, relative
         for t in types:
             combined, source = _combined_dosai_report(
-                bom_dir, f"{ANALYSIS_DIR_STR}/dosai/{t}/{safe}", fail_on_error
+                bom_dir, f"{ANALYSIS_DIR_STR}/dosai/{prefix}{t}/{safe}", fail_on_error
             )
             if combined is not None:
                 return combined, source
@@ -2479,8 +2632,10 @@ def _discover_project_reports(
                 return _find_dosai_report(bom_dir, types, fail_on_error, **where)
             return _find_named_report(bom_dir, tool, types, fail_on_error, **where)
 
-        report, source = find(project_types, token=project.safe_name, legacy=False)
-        if report is None:
+        report, source = find(
+            project_types, token=project.safe_name, legacy=False, unit=project.unit
+        )
+        if report is None and not project.unit:
             report, source = find([stem], layout=False)
         if report is None:
             result = not_assessed(
@@ -2642,7 +2797,11 @@ def _run_blint_review(bom_file: str, src_dir: str, options: Dict) -> List[str]:
     reports_dir = (options or {}).get("reports_dir")
     if reports_dir and os.path.isdir(str(reports_dir)):
         review_dir = analysis_producer_dir(
-            str(reports_dir), "blint", _options_project_type(options), options.get("project_token")
+            str(reports_dir),
+            "blint",
+            _options_project_type(options),
+            options.get("project_token"),
+            options.get("project_unit"),
         )
     else:
         review_dir = analysis_report_dir(os.path.dirname(os.path.abspath(bom_file)), "blint")

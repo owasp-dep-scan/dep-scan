@@ -9,6 +9,7 @@ import pytest
 
 from depscan.lib import bom as bom_lib
 from depscan.lib.bom import ProjectRootResult, create_boms_per_root
+from depscan.lib.projects import ProjectRoot
 
 ROOTS = None
 
@@ -18,7 +19,7 @@ def _make_roots(tmp_path):
     for name in ("services_a", "services_b", "services_c"):
         root = tmp_path / name
         root.mkdir(exist_ok=True)
-        roots.append((str(root), name))
+        roots.append(ProjectRoot(root=str(root), token=name))
     return roots
 
 
@@ -319,7 +320,7 @@ def test_per_project_roots_gate(tmp_path, monkeypatch):
     (tmp_path / "api").mkdir()
     (tmp_path / "api" / "package.json").write_text("{}")
     roots = _per_project_roots(make_ctx(), scan)
-    assert [os.path.basename(r) for r, _name in roots] == ["api", "web"]
+    assert [os.path.basename(root.root) for root in roots] == ["api", "web"]
     # Reachability off keeps the single invocation.
     scan.project_type = "js"
     assert _per_project_roots(make_ctx(reachability_analyzer="off"), scan) == []
@@ -411,7 +412,7 @@ def test_vdr_of_a_per_project_scan_is_named_for_the_type(tmp_path):
     scan = type("Scan", (), {})()
     scan.bom_file = None
     scan.bom_dir = None
-    scan.project_roots = [(str(tmp_path / "web"), "web")]
+    scan.project_roots = [ProjectRoot(root=str(tmp_path / "web"), token="web")]
     ctx = type("Ctx", (), {})()
     ctx.reports_dir = str(tmp_path)
     scan.project_type = "js"
@@ -537,7 +538,7 @@ def test_project_workers_reads_the_environment(monkeypatch, tmp_path_factory, sp
             str(tmp_path_factory.mktemp("workers-src")),
             roots,
             str(tmp_path_factory.mktemp("workers-reports")),
-            _options(roots[0][0]),
+            _options(roots[0].root),
         )
         assert result.success and len(result.bom_files) == 3
 

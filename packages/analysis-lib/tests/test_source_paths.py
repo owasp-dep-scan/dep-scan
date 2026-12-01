@@ -49,3 +49,32 @@ def test_windows_project_paths():
     )
     assert paths.relative("src\\index.js") == "services/web/src/index.js"
     assert paths.relative("c:\\Tree\\services\\web\\src\\index.js") == "services/web/src/index.js"
+
+
+def test_the_spelling_of_a_linked_tree_does_not_change_the_paths(tmp_path):
+    """A report that names the tree by its real directory, read against a
+    source root given as a link to it (or the other way round), spells the
+    same record paths: both sides are compared by their resolved path."""
+    real = tmp_path / "real"
+    (real / "proj" / "internal").mkdir(parents=True)
+    (real / "proj" / "internal" / "a.go").write_text("package internal\n")
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    real_file = str(real / "proj" / "internal" / "a.go")
+    link_file = str(link / "proj" / "internal" / "a.go")
+    # The report names its working directory by the real path; the caller
+    # names the tree and the project through the link.
+    paths = SourcePaths(
+        [str(real / "proj"), str(link / "proj")],
+        scan_root=str(link),
+        anchor=str(link / "proj"),
+    )
+    assert paths.relative(real_file) == "proj/internal/a.go"
+    assert paths.relative(link_file) == "proj/internal/a.go"
+    assert paths.relative("internal/a.go") == "proj/internal/a.go"
+    # The caller names the real tree; the report names the file through
+    # the link, a spelling no root carries.
+    paths = SourcePaths([str(real / "proj")], scan_root=str(real), anchor=str(real / "proj"))
+    assert paths.relative(link_file) == "proj/internal/a.go"
+    assert paths.absolute_form(str(link / "proj")) == "proj"
+    assert paths.dropped == 0

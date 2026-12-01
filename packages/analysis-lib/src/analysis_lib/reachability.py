@@ -274,10 +274,45 @@ def alias_records(records: Iterable[Evidence], aliases: Dict[str, str]) -> list:
     return result
 
 
+def _purl_parts(purl: str) -> Tuple[str, str, str]:
+    """The ``(type, namespace, name)`` of a purl, percent-decoded, with the
+    version, qualifiers and subpath dropped; empty strings for a purl that
+    does not parse."""
+    from urllib.parse import unquote
+
+    text = str(purl or "")
+    if not text.startswith("pkg:"):
+        return "", "", ""
+    text = text[len("pkg:") :].split("#", 1)[0].split("?", 1)[0]
+    purl_type, _sep, rest = text.partition("/")
+    # A literal ``@`` may open an npm scope; the version's ``@`` comes after.
+    version_at = rest.find("@", 1)
+    if version_at > 0:
+        rest = rest[:version_at]
+    namespace, _sep, name = rest.rpartition("/")
+    return purl_type.lower(), unquote(namespace), unquote(name)
+
+
+def _npm_package_name(purl: str) -> Optional[str]:
+    """The name an npm purl's package is imported by, scope kept
+    (``pkg:npm/%40npmcli/fs@6.0.0`` is ``@npmcli/fs``); None for another
+    type."""
+    purl_type, namespace, name = _purl_parts(purl)
+    if purl_type != "npm" or not name:
+        return None
+    return f"{namespace}/{name}" if namespace else name
+
+
 def _module_names(purl: str) -> Set[str]:
     """The module names a package purl is imported as, as far as its name
-    says: the name itself, lower case, with ``-`` and ``.`` read as ``_``."""
-    name = strip_version(purl).rsplit("/", 1)[-1].lower()
+    says: the name itself, lower case, with ``-`` and ``.`` read as ``_``.
+    An npm package keeps its scope (``@npmcli/fs`` is never ``fs``)."""
+    npm_name = _npm_package_name(purl)
+    if npm_name is not None:
+        return {npm_name.lower()}
+    name = _purl_parts(purl)[2].lower()
+    if not name:
+        return set()
     return {name, re.sub(r"[-.]", "_", name)}
 
 
@@ -406,7 +441,14 @@ def attribute_atom_usages_evinse(
     atom's usage slices carry resolved method names and no purl. The join
     this function makes is the one the evidence itself states: an occurrence
     cdxgen recorded in the BOM at the usage's file and line, with the purls
-    of the component it was attributed to. ``index_for`` gives the
+    of the component it was attributed to. Only occurrences join: a
+    callstack frame sits on every line of a call chain that reaches the
+    package, application frames included, and says nothing about the
+    usage at that line. atom anchors a usage record at the line of the
+    method it sits in and its nodes carry the line of the object they
+    target, not of the call, so the join is on the record's own location;
+    every usage record of a method whose line carries an occurrence of the
+    package joins it. ``index_for`` gives the
     :class:`~analysis_lib.evidence.adapters.evinse.EvinseIndex` of the BOM
     that describes a record's project, or None when there is none. Each
     joined record becomes a new record of the same producer, with the
@@ -431,7 +473,7 @@ def attribute_atom_usages_evinse(
         ):
             continue
         index = index_for(record)
-        joined = index.purls_at(record.locations) if index is not None else ()
+        joined = index.purls_at(record.locations, frames=False) if index is not None else ()
         if not joined:
             unmatched += 1
             continue
@@ -454,6 +496,307 @@ def attribute_atom_usages_evinse(
                 discriminator=f"attributed:{record.id}",
                 polarity=record.polarity,
                 purls=mapped,
+                locations=tuple(record.locations),
+                path=tuple(record.path),
+                confidence=record.confidence,
+                attributes=record.attributes,
+                caveats=(*record.caveats, EvidenceCaveat(kind="attributed", detail=detail)),
+            )
+        )
+    return attributed, unmatched
+
+
+#: The file extensions whose atom usage records name npm module specifiers.
+JS_SOURCE_EXTENSIONS = (
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".ts",
+    ".mts",
+    ".cts",
+    ".tsx",
+    ".vue",
+    ".svelte",
+    ".astro",
+)
+
+#: The file extensions whose atom usage records name Python modules.
+PYTHON_SOURCE_EXTENSIONS = (".py", ".pyi")
+
+#: The Node.js built-in modules, which a bare specifier such as ``fs`` names
+#: before any npm package of the same name.
+NODE_BUILTIN_MODULES = frozenset(
+    {
+        "assert",
+        "async_hooks",
+        "buffer",
+        "child_process",
+        "cluster",
+        "console",
+        "constants",
+        "crypto",
+        "dgram",
+        "diagnostics_channel",
+        "dns",
+        "domain",
+        "events",
+        "fs",
+        "http",
+        "http2",
+        "https",
+        "inspector",
+        "module",
+        "net",
+        "os",
+        "path",
+        "perf_hooks",
+        "process",
+        "punycode",
+        "querystring",
+        "readline",
+        "repl",
+        "stream",
+        "string_decoder",
+        "sys",
+        "timers",
+        "tls",
+        "trace_events",
+        "tty",
+        "url",
+        "util",
+        "v8",
+        "vm",
+        "wasi",
+        "worker_threads",
+        "zlib",
+    }
+)
+
+
+def _python_stdlib_modules() -> frozenset:
+    import sys
+
+    return frozenset(getattr(sys, "stdlib_module_names", ()))
+
+
+def declared_component_names(
+    documents: Iterable[dict], aliases: Optional[Dict[str, str]] = None
+) -> Dict[str, Set[str]]:
+    """The import specifiers one project's BOM answers for, by purl.
+
+    Only names a source file imports a package by are keys, each prefixed
+    with its ecosystem so an npm package and a PyPI module of one name stay
+    apart. An npm package is keyed by its name with the scope kept
+    (``npm:@npmcli/fs``); the member names cdxgen lists in
+    ``internal:ImportedModules`` for npm are not import specifiers and are
+    not keys. A PyPI package is keyed by the module names its name implies
+    and by the top-level modules cdxgen records for it: every
+    ``internal:Namespaces`` entry and the first dotted segment of every
+    ``internal:ImportedModules`` entry (``pypi:yaml``). Other ecosystems
+    have no keys. A purl an inferred version names is keyed by the declared
+    purl of its package (see :func:`version_aliases`), so the join emits
+    the purl the findings name."""
+    aliases = aliases or {}
+    index: Dict[str, Set[str]] = defaultdict(set)
+    for document in documents:
+        for component in document.get("components") or []:
+            if not isinstance(component, dict):
+                continue
+            purl = component.get("purl")
+            if not (isinstance(purl, str) and purl):
+                continue
+            target = aliases.get(purl, purl)
+            npm_name = _npm_package_name(purl)
+            if npm_name is not None:
+                index[f"npm:{npm_name}"].add(target)
+                continue
+            if _purl_parts(purl)[0] != "pypi":
+                continue
+            for module in _module_names(purl):
+                index[f"pypi:{module}"].add(target)
+            for prop in component.get("properties") or []:
+                if not isinstance(prop, dict) or prop.get("name") not in MODULE_PROPERTIES:
+                    continue
+                for entry in re.split(r"[,\n]", str(prop.get("value") or "")):
+                    module = entry.strip().split(".", 1)[0].lower()
+                    if module:
+                        index[f"pypi:{module}"].add(target)
+    return dict(index)
+
+
+def _npm_specifier_package(method: str) -> Optional[str]:
+    """The npm package a resolved method's module specifier names, or None.
+
+    atom spells a call through an import as ``<specifier>:<member>``
+    (``glob:Glob``, ``@npmcli/fs:readFile``, ``zod/v4:z``). A method in
+    atom's file-scope spelling (``lib/a.js::program:f``), a ``node:``
+    built-in, a Node.js built-in named bare, a relative or absolute path
+    and a spelling with no colon name no package."""
+    text = method.strip()
+    if not text or "::" in text:
+        return None
+    head, sep, _member = text.partition(":")
+    if not sep or not head or head == "node":
+        return None
+    if head.startswith((".", "/")) or any(char.isspace() for char in head):
+        return None
+    pieces = head.split("/")
+    if head.startswith("@"):
+        if len(pieces) < 2 or not pieces[1]:
+            return None
+        package = "/".join(pieces[:2])
+    else:
+        package = pieces[0]
+    if package in NODE_BUILTIN_MODULES:
+        return None
+    return package
+
+
+def _python_module_head(method: str) -> Optional[str]:
+    """The top-level module a resolved Python method names, lower case, or
+    None for a standard library module and a spelling that is not a dotted
+    module path."""
+    text = method.strip()
+    head, sep, _rest = text.partition(".")
+    if not sep or not head.isidentifier() or head.startswith("_"):
+        return None
+    if head in _python_stdlib_modules():
+        return None
+    return head.lower()
+
+
+def _bare_call_names(record: Evidence) -> Set[str]:
+    """The names of the plain function calls one JavaScript or TypeScript
+    atom usage record makes, keyed like :func:`declared_component_names`.
+
+    atom spells a direct call of an imported default export
+    (``const express = require("express"); express()``) by the binding's
+    name alone, with no specifier. A local function call is spelled the same
+    way, so these names join only where cdxgen saw the file use the package
+    (see :func:`attribute_atom_usages_unique_module`)."""
+    file_name = (record.locations[0].file or "") if record.locations else ""
+    if not file_name.lower().endswith(JS_SOURCE_EXTENSIONS):
+        return set()
+    names: Set[str] = set()
+    for node in record.path or []:
+        method = node.method
+        if not isinstance(method, str) or not method:
+            continue
+        if any(mark in method for mark in (":", ".", "<", " ", "/")):
+            continue
+        names.add(f"npm:{method}")
+    return names
+
+
+def _usage_module_names(record: Evidence) -> Set[str]:
+    """The import specifiers one atom usage record resolves, keyed the way
+    :func:`declared_component_names` keys them.
+
+    Only the resolved methods of the witness nodes count, and only their
+    module part: the package of an npm ``<specifier>:<member>`` spelling in
+    a JavaScript or TypeScript file, the top-level module of a dotted
+    method in a Python file. A node's bare symbol (a local variable, a
+    parameter, a member name such as ``create`` or ``test``) names no
+    import, and neither does the record's own method."""
+    file_name = (record.locations[0].file or "") if record.locations else ""
+    lowered = file_name.lower()
+    names: Set[str] = set()
+    for node in record.path or []:
+        if not isinstance(node.method, str):
+            continue
+        if lowered.endswith(JS_SOURCE_EXTENSIONS):
+            package = _npm_specifier_package(node.method)
+            if package:
+                names.add(f"npm:{package}")
+        elif lowered.endswith(PYTHON_SOURCE_EXTENSIONS):
+            module = _python_module_head(node.method)
+            if module:
+                names.add(f"pypi:{module}")
+    return names
+
+
+def attribute_atom_usages_unique_module(
+    records: Iterable[Evidence],
+    names_for: Callable[[Evidence], Optional[Dict[str, Set[str]]]],
+    aliases: Optional[Dict[str, str]] = None,
+    file_purls: Optional[Callable[[Evidence], Iterable[str]]] = None,
+) -> Tuple[list, int]:
+    """New usage records for the atom usage records every other join left
+    without purls, joined by the import specifier the record resolves.
+
+    ``file_purls`` gives the purls cdxgen recorded an occurrence of in the
+    record's file. With it, a plain function call whose name a component
+    carries (:func:`_bare_call_names`) joins too, but only to a package
+    cdxgen saw that file use, so a local function of the same name never
+    credits a package the file does not import.
+
+    ``names_for`` gives the name index of the record's own project, the
+    mapping :func:`declared_component_names` builds from that project's BOM,
+    or None when the project has none. A record joins when the specifiers
+    its resolved methods name (:func:`_usage_module_names`) match exactly
+    one component of its project: an ambiguous name is
+    no join, and the record stays without purls and is counted in the
+    returned number. Each joined record becomes a new record of the same
+    producer, with the original's locations and path, the joined purl, a
+    new id derived from the original's id and the purls, and an
+    ``attributed`` caveat that names the module name the join answered
+    through. The original is not changed."""
+    records = list(records)
+    aliases = aliases or {}
+    attributed = []
+    unmatched = 0
+    for record in records:
+        if not (
+            record.producer.name == "atom"
+            and record.kind == "usage"
+            and record.polarity == "positive"
+            and record.path
+            and not record.subject.purls
+            and record.locations
+        ):
+            continue
+        index = names_for(record)
+        if not index:
+            unmatched += 1
+            continue
+        names = _usage_module_names(record)
+        matched: Set[str] = set()
+        for name in names:
+            matched.update(index.get(name, ()))
+        if file_purls is not None:
+            used_here = {aliases.get(purl, purl) for purl in file_purls(record) or ()}
+            for name in _bare_call_names(record) - names:
+                hits = {
+                    purl for purl in index.get(name, ()) if aliases.get(purl, purl) in used_here
+                }
+                if hits:
+                    names.add(name)
+                    matched.update(hits)
+        if len(matched) != 1:
+            unmatched += 1
+            continue
+        joined = next(iter(matched))
+        purl = aliases.get(joined, joined)
+        hits = sorted(
+            name.split(":", 1)[1] for name in names if index.get(name) and joined in index[name]
+        )
+        detail = (
+            f"dep-scan joined this atom usage to {purl}: the record names the module "
+            f"{', '.join(hits)}, which exactly one component of the project carries"
+        )
+        attributed.append(
+            build_record(
+                source=record.source,
+                producer=EvidenceProducer(
+                    name=record.producer.name,
+                    version=record.producer.version,
+                    report_schema_version=record.producer.report_schema_version,
+                ),
+                kind=record.kind,
+                discriminator=f"attributed:{record.id}",
+                polarity=record.polarity,
+                purls=(purl,),
                 locations=tuple(record.locations),
                 path=tuple(record.path),
                 confidence=record.confidence,

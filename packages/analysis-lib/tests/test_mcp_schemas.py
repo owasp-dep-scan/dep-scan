@@ -1,6 +1,6 @@
 """Tests for the published `depscan mcp` tool schemas.
 
-The twenty-eight files pin the twelve tools of the `depscan mcp` server:
+The thirty-four files pin the fifteen tools of the `depscan mcp` server:
 each tool's arguments and its result document. The sample documents here are
 built from the tool table and the committed scan-directory fixture, and
 validate against the output schemas through the published validation entry
@@ -16,7 +16,7 @@ from jsonschema import Draft202012Validator
 
 from analysis_lib.findings.schemas import load_schema, schema_names, validate
 
-#: The twelve tools, in the order the server registers them and the listing
+#: The fifteen tools, in the order the server registers them and the listing
 #: carries their schemas: each tool's input schema, then its output schema.
 MCP_TOOL_NAMES = (
     "scan_summary",
@@ -25,6 +25,9 @@ MCP_TOOL_NAMES = (
     "explain_finding",
     "coverage",
     "list_components",
+    "list_projects",
+    "get_evidence",
+    "get_slices",
     "diff_scans",
     "doctor",
     "vdb_status",
@@ -676,3 +679,88 @@ def test_run_scan_input_rejects_unknown_or_wrong_typed_arguments():
         "depscan-mcp-run_scan-input",
         {"target": "/tmp/project/src", "profile": "thorough"},
     )
+
+
+# --- the evidence tools --------------------------------------------------------------
+
+
+def _evidence_record_entry(source: Any = "slices/js/web/usages.slices.json") -> Dict[str, Any]:
+    return {
+        "id": "ev-1",
+        "producer": "atom",
+        "producerVersion": "4.0",
+        "kind": "usage",
+        "polarity": "positive",
+        "confidence": None,
+        "purls": ["pkg:npm/semver@7.6.0"],
+        "locations": [{"file": "lib/version.js", "line": 12, "method": "check"}],
+        "frames": [{"file": "lib/version.js", "line": 12, "method": "check", "symbol": "s"}],
+        "symbols": ["s"],
+        "source": source,
+        "artifactUnit": None,
+        "artifactProjectType": "js",
+        "artifactToken": "web",
+        "artifactSliceKind": "usages",
+        "caveats": [],
+    }
+
+
+def test_the_evidence_inputs_take_snake_case_arguments():
+    _valid(
+        "depscan-mcp-get_evidence-input",
+        {"scan_dir": "/s", "purl": "pkg:npm/semver", "project_type": "js", "token": "web"},
+    )
+    _invalid(
+        "depscan-mcp-get_evidence-input",
+        {"scan_dir": "/s", "purl": "pkg:npm/semver", "projectType": "js"},
+    )
+    _valid(
+        "depscan-mcp-get_slices-input",
+        {"scan_dir": "/s", "slice_kind": "usages", "project_type": "js"},
+    )
+    _invalid(
+        "depscan-mcp-get_slices-input",
+        {"scan_dir": "/s", "sliceKind": "usages", "projectType": "js"},
+    )
+
+
+def test_get_slices_input_rejects_an_unknown_slices_kind():
+    for kind in ("callsites", "data-flow", "deps", "reachables", "semantics", "usages"):
+        _valid(
+            "depscan-mcp-get_slices-input",
+            {"scan_dir": "/s", "slice_kind": kind, "project_type": "js"},
+        )
+    _invalid(
+        "depscan-mcp-get_slices-input",
+        {"scan_dir": "/s", "slice_kind": "usage", "project_type": "js"},
+    )
+
+
+def test_get_evidence_input_rejects_a_line_without_a_file():
+    _valid("depscan-mcp-get_evidence-input", {"scan_dir": "/s", "file": "a.js", "line": 3})
+    _invalid("depscan-mcp-get_evidence-input", {"scan_dir": "/s", "purl": "pkg:npm/x", "line": 3})
+
+
+def test_list_projects_input_takes_no_filters():
+    _valid("depscan-mcp-list_projects-input", {"scan_dir": "/s", "limit": 5})
+    _invalid("depscan-mcp-list_projects-input", {"scan_dir": "/s", "project_type": "js"})
+
+
+def test_the_evidence_outputs_carry_the_scan_directory_and_a_nullable_source():
+    for source in ("slices/js/web/usages.slices.json", None):
+        _valid(
+            "depscan-mcp-get_evidence-output",
+            {"scanDir": "/s", "records": [_evidence_record_entry(source)], "total": 1},
+        )
+        _valid(
+            "depscan-mcp-get_slices-output",
+            {
+                "scanDir": "/s",
+                "records": [_evidence_record_entry(source)],
+                "total": 1,
+                "sliceKind": "usages",
+                "slicesFile": "slices/js/web/usages.slices.json",
+            },
+        )
+    _invalid("depscan-mcp-get_evidence-output", {"records": [], "total": 0})
+    _invalid("depscan-mcp-get_slices-output", {"records": [], "total": 0, "sliceKind": "usages"})

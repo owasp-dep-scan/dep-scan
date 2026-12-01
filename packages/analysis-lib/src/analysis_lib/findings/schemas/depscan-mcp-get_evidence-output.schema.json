@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-get_evidence-output:1",
+  "title": "dep-scan mcp get_evidence output",
+  "description": "One page of the evidence records that answer the call's question, or the result spilled to a file when it exceeds the response budget.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scanDir", "records", "total"],
+      "properties": {
+        "scanDir": {
+          "type": "string",
+          "description": "The scan directory the answer was read from, spelled as the server spells paths. Every record's source is relative to it."
+        },
+        "records": {
+          "type": "array",
+          "description": "The records of this page, each with its ev- id, its locations, its callstack frames and the raw report path it was read from.",
+          "items": {
+            "$ref": "#/$defs/record"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "description": "How many records the whole answer carries, the pages included."
+        },
+        "nextCursor": {
+          "type": "string",
+          "description": "The cursor to pass as cursor on the next call to read the page that follows."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The JSON file the full result was spilled into, inside the scan directory."
+        },
+        "count": {
+          "type": "integer",
+          "description": "How many records the spilled result carries."
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "producer",
+        "producerVersion",
+        "kind",
+        "polarity",
+        "purls",
+        "locations",
+        "frames",
+        "symbols",
+        "source",
+        "artifactUnit",
+        "artifactProjectType",
+        "artifactToken",
+        "artifactSliceKind",
+        "caveats"
+      ],
+      "properties": {
+        "id": {"type": "string", "description": "The record's ev- id, stable across runs."},
+        "producer": {"type": "string", "description": "The tool that produced the record."},
+        "producerVersion": {"type": ["string", "null"], "description": "The producer version the record carries."},
+        "kind": {"type": "string", "description": "The record kind (reached-flow, usage, callsite, occurrence and the rest the evidence schema names)."},
+        "polarity": {"type": "string", "description": "Whether the record says something was observed (positive) or was not (negative)."},
+        "confidence": {"type": ["string", "null"], "description": "The confidence string the producer stated, when it stated one."},
+        "purls": {"type": "array", "description": "The package URLs the record is about.", "items": {"type": "string"}},
+        "locations": {
+          "type": "array",
+          "description": "Where the evidence lives: files relative to the scanned source root, with lines where one is known.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "line", "method"],
+            "properties": {
+              "file": {"type": "string", "description": "The file, relative to the scanned source root with forward slashes."},
+              "line": {"type": ["integer", "null"], "description": "The line, when one is known."},
+              "method": {"type": ["string", "null"], "description": "The method or function the location names, when one is known."}
+            }
+          }
+        },
+        "frames": {
+          "type": "array",
+          "description": "The callstack frames the record's witness path carries, in the producer's order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "line", "method", "symbol"],
+            "properties": {
+              "file": {"type": ["string", "null"], "description": "The frame's file."},
+              "line": {"type": ["integer", "null"], "description": "The frame's line."},
+              "method": {"type": ["string", "null"], "description": "The frame's method."},
+              "symbol": {"type": ["string", "null"], "description": "The frame's symbol."}
+            }
+          }
+        },
+        "symbols": {"type": "array", "description": "The distinct symbols the witness path names.", "items": {"type": "string"}},
+        "source": {"type": ["string", "null"], "description": "The raw report the record was read from, relative to the scan directory; open it for what the record summarizes. Null when the stored path is absolute or climbs out of the scan directory with a .. segment; the record then carries a source-outside-scan caveat."},
+        "artifactUnit": {"type": ["string", "null"], "description": "The repository unit the report belongs to in a workspace scan, null for every other scan."},
+        "artifactProjectType": {"type": ["string", "null"], "description": "The project type the report belongs to."},
+        "artifactToken": {"type": ["string", "null"], "description": "The project token the report belongs to in the layout."},
+        "artifactSliceKind": {"type": ["string", "null"], "description": "The slices kind of the report, when it is a slices file."},
+        "caveats": {
+          "type": "array",
+          "description": "What a reader of the record should discount or know.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "detail"],
+            "properties": {
+              "kind": {"type": "string", "description": "The caveat kind."},
+              "detail": {"type": "string", "description": "The caveat's own words."}
+            }
+          }
+        }
+      }
+    }
+  }
+}

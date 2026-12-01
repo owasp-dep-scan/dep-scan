@@ -318,6 +318,8 @@ def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
         "suggest",
         "risk_audit",
         "fail_on_error",
+        "install_deps",
+        "include_fixtures",
         "cdxgen_args",
         "spec_version",
         "private_ns",
