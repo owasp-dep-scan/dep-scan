@@ -2154,6 +2154,11 @@ def _produce_boms(ctx, scan):
                 # a second time.
                 "doctor_report": ctx.doctor_report,
             }
+            workspace = getattr(ctx, "workspace", None)
+            if workspace is not None:
+                per_root_options["unit_paths"] = {
+                    repository.name: repository.path for repository in workspace.repositories
+                }
             per_root_options.pop("prebuild_bom_file", None)
             per_root_options.pop("build_bom_file", None)
             per_root_options.pop("postbuild_bom_file", None)
@@ -2406,6 +2411,25 @@ def _collect_inventory_evidence(ctx, scan, write_store: bool) -> None:
         scan.bom_documents = {}
 
 
+def _unit_package_keys(scan) -> Dict[str, Set[str]]:
+    """The license lookup keys of the packages each workspace unit's BOMs
+    name, keyed by unit; empty for a scan with no unit."""
+    from depscan.lib.license import license_lookup_key
+
+    units: Dict[str, Set[str]] = {}
+    for root_result in getattr(scan, "root_results", None) or []:
+        if not root_result.unit:
+            continue
+        keys = units.setdefault(root_result.unit, set())
+        for bom_file in root_result.bom_files:
+            packages, _ = get_pkg_list(bom_file)
+            for package in packages:
+                key = license_lookup_key(package)
+                if key:
+                    keys.add(key)
+    return units
+
+
 def stage_analysis_licenses(ctx, scan) -> bool:
     """Look up license risks, before any security-related analysis.
 
@@ -2432,11 +2456,29 @@ def stage_analysis_licenses(ctx, scan) -> bool:
         )
     from depscan.lib.bom import analysis_producer_dir
 
-    license_report_file = os.path.join(
-        analysis_producer_dir(str(ctx.reports_dir), "license", scan.project_type),
-        f"license-{scan.project_type}.json",
-    )
-    ltable = licenses_risk_table(scan.project_type, licenses_results, license_report_file)
+    units = _unit_package_keys(scan)
+    if units:
+        # A workspace writes one report per unit, so each report names the
+        # repository whose packages it lists; the console table covers the
+        # type as a whole.
+        for unit, keys in sorted(units.items()):
+            licenses_risk_table(
+                scan.project_type,
+                {key: value for key, value in licenses_results.items() if key in keys},
+                os.path.join(
+                    analysis_producer_dir(
+                        str(ctx.reports_dir), "license", scan.project_type, None, unit
+                    ),
+                    f"license-{scan.project_type}.json",
+                ),
+            )
+        ltable = licenses_risk_table(scan.project_type, licenses_results)
+    else:
+        license_report_file = os.path.join(
+            analysis_producer_dir(str(ctx.reports_dir), "license", scan.project_type),
+            f"license-{scan.project_type}.json",
+        )
+        ltable = licenses_risk_table(scan.project_type, licenses_results, license_report_file)
     if ltable and not args.no_vuln_table:
         console.print(ltable)
     return True
@@ -2658,25 +2700,35 @@ def _audit_report_suffixes(bom_files: List[str]) -> Dict[str, str]:
 
 
 def _audit_report_file(
-    ctx, scan, suffix: Optional[str], kind: str = "", bom_path: Optional[str] = None
+    ctx,
+    scan,
+    suffix: Optional[str],
+    kind: str = "",
+    bom_path: Optional[str] = None,
+    place: Optional[Tuple[Optional[str], Optional[str]]] = None,
 ) -> str:
     """The report file of one run: ``cdx-audit-<type>.json`` for a type
     with one BOM, and the BOM's suffix added when the type has several.
 
-    The report sits in ``analysis/cdx-audit/<type>/<token>/``, where the
-    token is the project of the BOM it audits when that BOM sits at a
-    project's place in the layout, and ``root`` otherwise."""
+    The report sits in ``analysis/cdx-audit/<type>/<token>/`` (one level
+    deeper, ``analysis/cdx-audit/<unit>/<type>/<token>/``, in a workspace),
+    where the unit and the token are those of the project whose BOM it
+    audits when that BOM sits at a project's place in the layout, and
+    ``root`` otherwise. ``place`` gives the ``(unit, token)`` directly, for a
+    run over several BOMs of one unit."""
     from depscan.lib.bom import analysis_producer_dir
 
     name = f"{AUDIT_OUTPUT_PREFIX}{kind}{scan.project_type}"
     if suffix:
         name += f"-{suffix}"
-    token = None
-    if bom_path:
-        place = scan_directory.layout_place(str(bom_path), str(ctx.reports_dir))
-        if place is not None and place[0] == scan_directory.BOMS_DIR:
-            token = place[3]
-    directory = analysis_producer_dir(str(ctx.reports_dir), "cdx-audit", scan.project_type, token)
+    unit, token = place if place is not None else (None, None)
+    if bom_path and place is None:
+        found = scan_directory.layout_place(str(bom_path), str(ctx.reports_dir))
+        if found is not None and found[0] == scan_directory.BOMS_DIR:
+            unit, token = found[1], found[3]
+    directory = analysis_producer_dir(
+        str(ctx.reports_dir), "cdx-audit", scan.project_type, token, unit
+    )
     return os.path.join(directory, f"{name}.json")
 
 
@@ -2722,7 +2774,7 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
 
 
 def _run_predictive_audit(ctx, scan, cmd, version, bom_files, private_ns, records, caveats):
-    """Run the predictive audit once for the type, over every BOM it holds.
+    """Run the predictive audit once per unit, over every BOM the unit holds.
 
     A lifecycle or BOM directory scan holds several BOMs that name the same
     dependencies, so they go to one cdx-audit run as one ``--bom-dir`` of
@@ -2730,12 +2782,36 @@ def _run_predictive_audit(ctx, scan, cmd, version, bom_files, private_ns, record
     the target cap and time budget bound the type as a whole. A failure is
     a coverage caveat with one warning, never a failure of the stage, since
     the direct audit already completed."""
+    # A workspace audits each unit's BOMs on their own, so every report
+    # names the repository (and the project, when the unit's BOMs are one
+    # project's) its findings belong to.
+    by_unit: Dict[Optional[str], List[str]] = {}
+    tokens_by_unit: Dict[Optional[str], Set[Optional[str]]] = {}
+    for bom_file in bom_files:
+        found = scan_directory.layout_place(str(bom_file), str(ctx.reports_dir))
+        in_layout = found is not None and found[0] == scan_directory.BOMS_DIR
+        unit = found[1] if in_layout else None
+        by_unit.setdefault(unit, []).append(bom_file)
+        tokens_by_unit.setdefault(unit, set()).add(found[3] if in_layout else None)
+    for unit in sorted(by_unit, key=lambda name: name or ""):
+        tokens = tokens_by_unit[unit]
+        token = next(iter(tokens)) if len(tokens) == 1 else None
+        _run_predictive_audit_once(
+            ctx, scan, cmd, version, by_unit[unit], private_ns, records, caveats, (unit, token)
+        )
+
+
+def _run_predictive_audit_once(
+    ctx, scan, cmd, version, bom_files, private_ns, records, caveats, place
+):
+    """One predictive audit run over ``bom_files``, its report at the
+    ``(unit, token)`` place."""
     import shutil
     import tempfile
 
     from analysis_lib.evidence import EvidenceCaveat
 
-    report_file = _audit_report_file(ctx, scan, None, kind="predictive-")
+    report_file = _audit_report_file(ctx, scan, None, kind="predictive-", place=place)
     input_dir = None
     try:
         if len(bom_files) == 1:
@@ -3064,10 +3140,14 @@ def _attribute_atom_result(ctx, scan, result):
         names = declared_component_names([document], aliases)
         if project_root:
             combined_names.update(
-                {name: purls for name, purls in names.items() if name not in combined_names}
+                {name: set(purls) for name, purls in names.items() if name not in combined_names}
             )
         else:
-            combined_names.update(names)
+            # Several BOMs of one scan that both answer for a name make the
+            # name ambiguous: the purl sets are united, never replaced, so
+            # the unique-module join sees every candidate.
+            for name, purls in names.items():
+                combined_names.setdefault(name, set()).update(purls)
         index = build_evinse_index(
             document,
             source_root=project_root or ctx.source_root,
@@ -3866,17 +3946,28 @@ def _write_evidence_store(ctx, evidence_file: str, adapter_results: Dict) -> Non
 _ARTIFACT_ROLES = ("bom", "introspection", "slices", "openapi", "raw-report")
 
 
-def _artifact_rows(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The ``artifact`` rows for the store, from the manifest's file list."""
+def _artifact_rows(
+    files: List[Dict[str, Any]], scan_dir: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """The ``artifact`` rows for the store, from the manifest's file list.
+
+    An entry that names no unit takes the one its place in the layout
+    names (see :func:`scan_directory.layout_place`), so a manifest written
+    before the classifier recorded the unit still gives every artifact its
+    repository."""
     rows = []
     for entry in files:
         if entry.get("role") not in _ARTIFACT_ROLES:
             continue
+        unit = entry.get("projectUnit")
+        if not unit and isinstance(entry.get("path"), str):
+            place = scan_directory.layout_place(entry["path"], scan_dir)
+            unit = place[1] if place is not None else None
         rows.append(
             {
                 "path": entry.get("path"),
                 "producer": entry.get("producer"),
-                "repository": entry.get("projectUnit") or "",
+                "repository": unit or "",
                 "project_type": entry.get("projectType"),
                 "token": entry.get("projectToken") or "root",
                 "kind": entry.get("role"),
@@ -4011,7 +4102,7 @@ def _build_final_store(ctx, evidence_db: str, findings: List) -> None:
         },
         repositories=repositories,
         projects=_project_rows(str(ctx.reports_dir)),
-        artifacts=_artifact_rows(files),
+        artifacts=_artifact_rows(files, str(ctx.reports_dir)),
         components=_component_rows(str(ctx.reports_dir), files),
         findings=findings,
     )

@@ -25,7 +25,7 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from custom_json_diff.lib.utils import json_load
 
@@ -329,7 +329,9 @@ def _classify_boms_file(name, project_type, token, is_cyclonedx=None) -> Dict[st
             "projectToken": token,
         }
     producer = (
-        "blint" if name.startswith("sbom-postbuild-") or _document_names_tool(is_cyclonedx, "blint") else "cdxgen"
+        "blint"
+        if name.startswith("sbom-postbuild-") or _document_names_tool(is_cyclonedx, "blint")
+        else "cdxgen"
     )
     return {
         "role": "bom",
@@ -365,7 +367,12 @@ def _classify_slices_file(name, project_type, token) -> Dict[str, Any]:
             "projectType": project_type,
             "projectToken": token,
         }
-    return {"role": "other", "producer": "cdxgen", "projectType": project_type, "projectToken": token}
+    return {
+        "role": "other",
+        "producer": "cdxgen",
+        "projectType": project_type,
+        "projectToken": token,
+    }
 
 
 def _document_names_tool(document, tool: str) -> bool:
@@ -471,7 +478,10 @@ def _project_stems(projects: Dict[str, List[Dict[str, Any]]]) -> Dict[str, str]:
 
 
 def classify_file(
-    relative_path: str, is_cyclonedx=None, project_stems: Optional[Dict[str, str]] = None
+    relative_path: str,
+    is_cyclonedx=None,
+    project_stems: Optional[Dict[str, str]] = None,
+    workspace: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """One ``files`` entry: role, producer and project type of a file.
 
@@ -483,48 +493,49 @@ def classify_file(
     ``project_stems`` maps the ``<type>-<name>`` stem of every project a
     per-project scan ran to its type, so the files named after a project
     (``sbom-js-services_web.cdx.json``) record the project type ``js``.
+    ``workspace`` says whether the layout carries the unit level (see
+    :func:`layout_place`).
     """
-    entry = _classify_file(relative_path, is_cyclonedx)
+    entry = _classify_file(relative_path, is_cyclonedx, workspace=workspace)
     project_type = entry.get("projectType")
     if project_stems and project_type in project_stems:
         entry["projectType"] = project_stems[project_type]
     return entry
 
 
-def _classify_file(relative_path: str, is_cyclonedx=None) -> Dict[str, Any]:
+def _classify_file(
+    relative_path: str, is_cyclonedx=None, workspace: Optional[bool] = None
+) -> Dict[str, Any]:
     name = os.path.basename(relative_path)
     parts = relative_path.split("/")
     stem = name[: -len(".json")] if name.endswith(".json") else None
     entry: Dict[str, Any] = {"path": relative_path}
-    # The layout directories carry the project on the path:
-    # boms/<type>/<token>/, slices/<type>/<token>/ and
+    # The layout directories carry the project on the path, read through
+    # layout_place: boms/<type>/<token>/, slices/<type>/<token>/ and
     # analysis/<producer>/<type>/<token>/, with one more segment, the
-    # repository, in a workspace scan: boms/<unit>/<type>/<token>/ and
-    # analysis/<producer>/<unit>/<type>/<token>/. An earlier alpha's
-    # shallower analysis tree (analysis/<producer>/<project>/file) keeps
-    # classifying, with the project directory left to the file's own name.
+    # repository, in a workspace scan. An earlier alpha's shallower
+    # analysis tree (analysis/<producer>/<project>/file) keeps classifying,
+    # with the project directory left to the file's own name.
+    place = layout_place(relative_path, workspace=workspace)
     if parts[0] == ANALYSIS_DIR and len(parts) > 2:
         entry.update(role="raw-report", producer=parts[1])
-        if len(parts) > 5:
-            entry.update(projectUnit=parts[2], projectType=parts[3], projectToken=parts[4])
-        elif len(parts) > 4:
-            entry.update(projectType=parts[2], projectToken=parts[3])
+        if place is not None:
+            _, unit, layout_type, token = place
+            if unit:
+                entry["projectUnit"] = unit
+            entry.update(projectType=layout_type, projectToken=token)
         return entry
-    if parts[0] == BOMS_DIR and len(parts) > 4:
-        classified = _classify_boms_file(name, parts[2], parts[3], is_cyclonedx)
-        entry.update(classified)
-        entry["projectUnit"] = parts[1]
+    if place is not None and parts[0] == BOMS_DIR:
+        _, unit, layout_type, token = place
+        entry.update(_classify_boms_file(name, layout_type, token, is_cyclonedx))
+        if unit:
+            entry["projectUnit"] = unit
         return entry
-    if parts[0] == BOMS_DIR and len(parts) > 3:
-        classified = _classify_boms_file(name, parts[1], parts[2], is_cyclonedx)
-        entry.update(classified)
-        return entry
-    if parts[0] == SLICES_DIR and len(parts) > 4:
-        entry.update(_classify_slices_file(name, parts[2], parts[3]))
-        entry["projectUnit"] = parts[1]
-        return entry
-    if parts[0] == SLICES_DIR and len(parts) > 3:
-        entry.update(_classify_slices_file(name, parts[1], parts[2]))
+    if place is not None and parts[0] == SLICES_DIR:
+        _, unit, layout_type, token = place
+        entry.update(_classify_slices_file(name, layout_type, token))
+        if unit:
+            entry["projectUnit"] = unit
         return entry
     if name == FINDINGS_FILE:
         entry.update(role="findings", producer="dep-scan")
@@ -603,6 +614,7 @@ def walk_files(reports_dir: str) -> List[Dict[str, Any]]:
     """
     entries = []
     project_stems = _project_stems(read_projects(reports_dir))
+    workspace = is_workspace_scan(reports_dir)
     layout_roots = tuple(
         os.path.join(reports_dir, name) for name in (ANALYSIS_DIR, BOMS_DIR, SLICES_DIR)
     )
@@ -620,7 +632,12 @@ def walk_files(reports_dir: str) -> List[Dict[str, Any]]:
                 continue
             relative = os.path.relpath(absolute, reports_dir).replace(os.sep, "/")
             document = _parse_json_document(absolute) if name.endswith(".cdx.json") else None
-            entry = classify_file(relative, is_cyclonedx=document, project_stems=project_stems)
+            entry = classify_file(
+                relative,
+                is_cyclonedx=document,
+                project_stems=project_stems,
+                workspace=workspace,
+            )
             try:
                 entry["sha256"] = sha256_file(absolute)
                 entry["size"] = os.path.getsize(absolute)
@@ -738,7 +755,34 @@ def recorded_path(path: str, scan_dir: str) -> str:
     return relative.replace(os.sep, "/")
 
 
-def layout_place(path: str, scan_dir: Optional[str] = None):
+_WORKSPACE_FLAGS: Dict[Tuple[str, float], bool] = {}
+
+
+def is_workspace_scan(scan_dir: str) -> bool:
+    """Whether the scan that wrote ``scan_dir`` ran over a workspace: its
+    projects file, or its manifest, records the repositories it ran. The
+    answer is cached per directory and projects-file modification time."""
+    path = os.path.join(str(scan_dir), PROJECTS_FILE)
+    try:
+        key = (os.path.realpath(path), os.path.getmtime(path))
+    except OSError:
+        key = (os.path.realpath(path), -1.0)
+    cached = _WORKSPACE_FLAGS.get(key)
+    if cached is not None:
+        return cached
+    found = bool(read_workspace(str(scan_dir)).get("repositories"))
+    if not found:
+        manifest = os.path.join(str(scan_dir), MANIFEST_FILE)
+        document = json_load(manifest) if os.path.isfile(manifest) else None
+        record = document.get("repositories") if isinstance(document, dict) else None
+        found = isinstance(record, dict) and bool(record.get("repositories"))
+    if len(_WORKSPACE_FLAGS) > 256:
+        _WORKSPACE_FLAGS.clear()
+    _WORKSPACE_FLAGS[key] = found
+    return found
+
+
+def layout_place(path: str, scan_dir: Optional[str] = None, workspace: Optional[bool] = None):
     """The ``(layout directory, unit, project type, token)`` a file's place
     in the layout names, or None for a file outside the three layout
     directories.
@@ -751,10 +795,15 @@ def layout_place(path: str, scan_dir: Optional[str] = None):
     ``analysis/<producer>/<unit>/<type>/<token>/``, and the unit segment is
     then the second (or third) one. The unit is None for the layout without
     it, which is every scan of a tree that is one repository or no
-    repository. A relative path is read as relative to the scan directory;
-    an absolute one is made relative to ``scan_dir`` first, so a directory
-    above the scan directory that happens to be called ``boms`` or
-    ``analysis`` never reads as the layout.
+    repository.
+
+    Whether the layout has the unit level is ``workspace`` when the caller
+    knows it, else what ``scan_dir``'s own records say
+    (:func:`is_workspace_scan`); only a caller with neither falls back to
+    reading it from the path's depth. A relative path is read as relative
+    to the scan directory; an absolute one is made relative to ``scan_dir``
+    first, so a directory above the scan directory that happens to be
+    called ``boms`` or ``analysis`` never reads as the layout.
     """
     text = str(path)
     if os.path.isabs(text):
@@ -766,17 +815,23 @@ def layout_place(path: str, scan_dir: Optional[str] = None):
     parts = [part for part in text.replace("\\", "/").split("/") if part]
     if not parts:
         return None
+    if workspace is None and scan_dir:
+        workspace = is_workspace_scan(scan_dir)
     if parts[0] in (BOMS_DIR, SLICES_DIR):
-        if len(parts) >= 5:
-            return parts[0], parts[1], parts[2], parts[3]
-        if len(parts) >= 4:
-            return parts[0], None, parts[1], parts[2]
+        head, rest = parts[0], parts[1:]
+    elif parts[0] == ANALYSIS_DIR and len(parts) > 2:
+        head, rest = parts[0], parts[2:]
+    else:
         return None
-    if parts[0] == ANALYSIS_DIR:
-        if len(parts) >= 6:
-            return parts[0], parts[2], parts[3], parts[4]
-        if len(parts) >= 5:
-            return parts[0], None, parts[2], parts[3]
+    # ``rest`` is ``[<unit>,] <type>, <token>, <file>...``.
+    if workspace is None:
+        workspace = len(rest) >= 4
+    if workspace:
+        if len(rest) >= 4:
+            return head, rest[0], rest[1], rest[2]
+        return None
+    if len(rest) >= 3:
+        return head, None, rest[0], rest[1]
     return None
 
 

@@ -1157,11 +1157,26 @@ def create_boms_per_root(
         all_extractor_failures.extend(getattr(result, "extractor_failures", None) or [])
     # The binary check reviews the whole tree once: the binaries a monorepo
     # holds are not one project's.
-    review_not_assessed = (
-        _run_blint_review(os.path.join(bom_dir, "binaries"), src_dir, options)
-        if any_success and blint_reviews_requested(options)
-        else []
-    )
+    review_not_assessed: List[str] = []
+    if any_success and blint_reviews_requested(options):
+        unit_paths = options.get("unit_paths") or {}
+        units = sorted({r.unit for r, _ in per_root if r.unit and r.unit in unit_paths})
+        if units:
+            # A workspace reviews each unit's tree on its own, so the review
+            # never reads a directory no unit covers and its reports name
+            # the repository they belong to.
+            for unit in units:
+                review_not_assessed.extend(
+                    _run_blint_review(
+                        os.path.join(bom_dir, "binaries"),
+                        unit_paths[unit],
+                        {**options, "project_unit": unit, "project_token": None},
+                    )
+                )
+        else:
+            review_not_assessed = _run_blint_review(
+                os.path.join(bom_dir, "binaries"), src_dir, options
+            )
     failure_reason = None
     if not any_success:
         failure_reason = f"no project of the type '{project_type}' produced a BOM: " + "; ".join(
@@ -1354,6 +1369,7 @@ def _fallback_source_for(tool: "ReachabilityTool", options: Dict) -> str:
             tool.name,
             _options_project_type(options),
             options.get("project_token"),
+            options.get("project_unit"),
         )
         return recorded_path(os.path.join(directory, name), str(reports_dir))
     return tool.fallback_source
@@ -2307,19 +2323,29 @@ def _layout_types(tool, tool_types) -> List[str]:
     return types
 
 
-def _layout_report_names(tool, tool_types, token: Optional[str]) -> List[str]:
+def _unit_prefix(unit: Optional[str]) -> str:
+    """The layout's unit segment with its separator, empty without a unit."""
+    safe = _safe_token(unit) if unit else None
+    return f"{safe}/" if safe else ""
+
+
+def _layout_report_names(
+    tool, tool_types, token: Optional[str], unit: Optional[str] = None
+) -> List[str]:
     """The places the current layout keeps one project's report of ``tool``:
     the report cdxgen persisted at ``slices/<type>/<token>/semantics.slices.json``,
     then the raw report a direct run wrote under
-    ``analysis/<tool>/<type>/<token>/``."""
+    ``analysis/<tool>/<type>/<token>/``; a workspace project's places carry
+    its ``unit`` one level above the type."""
     token = _safe_token(token)
     if token is None:
         return []
     types = _layout_types(tool, tool_types)
-    names = [f"slices/{t}/{token}/semantics.slices.json" for t in types]
+    prefix = _unit_prefix(unit)
+    names = [f"slices/{prefix}{t}/{token}/semantics.slices.json" for t in types]
     if tool.fallback_source:
         base = posixpath.basename(str(tool.fallback_source))
-        names.extend(f"{ANALYSIS_DIR_STR}/{tool.name}/{t}/{token}/{base}" for t in types)
+        names.extend(f"{ANALYSIS_DIR_STR}/{tool.name}/{prefix}{t}/{token}/{base}" for t in types)
     return names
 
 
@@ -2332,6 +2358,7 @@ def _find_named_report(
     *,
     layout: bool = True,
     legacy: bool = True,
+    unit: Optional[str] = None,
 ):
     """The first of ``tool``'s known report names that holds a readable raw
     report, as (parsed report, directory-relative name).
@@ -2343,7 +2370,7 @@ def _find_named_report(
 
     is_report_ok = _is_report_ok(tool)
     relatives = [
-        *(_layout_report_names(tool, tool_types, token) if layout else []),
+        *(_layout_report_names(tool, tool_types, token, unit) if layout else []),
         *(tool.report_names(tool_types) if legacy else []),
     ]
     for relative in relatives:
@@ -2405,6 +2432,7 @@ def _find_dosai_report(
     *,
     layout: bool = True,
     legacy: bool = True,
+    unit: Optional[str] = None,
 ):
     """The dosai report a BOM directory holds, as (report, relative name).
 
@@ -2436,14 +2464,15 @@ def _find_dosai_report(
         )
 
     if layout and safe is not None:
+        prefix = _unit_prefix(unit)
         for t in types:
-            relative = f"slices/{t}/{safe}/semantics.slices.json"
+            relative = f"slices/{prefix}{t}/{safe}/semantics.slices.json"
             data = load(relative)
             if data is not None:
                 return data, relative
         for t in types:
             combined, source = _combined_dosai_report(
-                bom_dir, f"{ANALYSIS_DIR_STR}/dosai/{t}/{safe}", fail_on_error
+                bom_dir, f"{ANALYSIS_DIR_STR}/dosai/{prefix}{t}/{safe}", fail_on_error
             )
             if combined is not None:
                 return combined, source
@@ -2603,8 +2632,10 @@ def _discover_project_reports(
                 return _find_dosai_report(bom_dir, types, fail_on_error, **where)
             return _find_named_report(bom_dir, tool, types, fail_on_error, **where)
 
-        report, source = find(project_types, token=project.safe_name, legacy=False)
-        if report is None:
+        report, source = find(
+            project_types, token=project.safe_name, legacy=False, unit=project.unit
+        )
+        if report is None and not project.unit:
             report, source = find([stem], layout=False)
         if report is None:
             result = not_assessed(
@@ -2766,7 +2797,11 @@ def _run_blint_review(bom_file: str, src_dir: str, options: Dict) -> List[str]:
     reports_dir = (options or {}).get("reports_dir")
     if reports_dir and os.path.isdir(str(reports_dir)):
         review_dir = analysis_producer_dir(
-            str(reports_dir), "blint", _options_project_type(options), options.get("project_token")
+            str(reports_dir),
+            "blint",
+            _options_project_type(options),
+            options.get("project_token"),
+            options.get("project_unit"),
         )
     else:
         review_dir = analysis_report_dir(os.path.dirname(os.path.abspath(bom_file)), "blint")

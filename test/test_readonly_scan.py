@@ -254,6 +254,11 @@ def test_a_workspace_scan_runs_its_units_and_leaves_the_tree_untouched(
             )
         }
         assert {"app", "lib"} <= artifact_units
+        unitless = connection.execute(
+            "SELECT path FROM artifact WHERE (repository IS NULL OR repository = '') AND "
+            "(path LIKE 'boms/%' OR path LIKE 'slices/%' OR path LIKE 'analysis/%')"
+        ).fetchall()
+        assert unitless == []
     finally:
         connection.close()
 
