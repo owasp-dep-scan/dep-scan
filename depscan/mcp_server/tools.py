@@ -19,8 +19,12 @@ next request.
 
 Response budget: a result may carry at most 32 KB of JSON, measured on the
 compact serialization of the whole document. The list tools
-(``list_findings``, ``list_components``) page first, with the ``cursor``
-and ``limit`` arguments; a page that is still over the budget is written
+(``list_findings``, ``list_components``, ``list_projects``, ``get_evidence``
+and ``get_slices``) page first, with the ``cursor`` and ``limit``
+arguments. The evidence tools page in SQL: their cursor carries the last
+record id of the previous page, so a page decodes only its own records,
+and their default page is smaller because a record carries its locations
+and frames. A page that is still over the budget is written
 with ``indent=2`` to ``<scan-dir>/mcp/<tool>-<sha256 of the canonical
 arguments>.json`` and the tool returns the file path and the item count
 instead. The single-document tools spill the same way when a scan
@@ -71,6 +75,12 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The page size bounds of the list tools.
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
+
+#: The default page size of get_evidence and get_slices. An evidence record
+#: carries its locations and witness frames, so a page of this many records
+#: fits the response budget for the records a scan typically holds; a page
+#: that still does not is spilled like any other.
+DEFAULT_RECORD_LIMIT = 10
 
 #: The run_scan target kinds that always name a filesystem path, and are
 #: therefore confined. A purl, a git URL and a container image reference
@@ -553,13 +563,17 @@ def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     One entry per project a per-project run executed: its unit, the
     directory below the scanned tree, the BOM it wrote, and why it was not
     assessed when it was not. A fixture project the scan listed and never
-    ran carries the fixture reason. A scan that ran no project of its own
-    answers with one entry per type, named after the BOM the scan settled
-    on, so the answer always shows what the scan actually scanned."""
+    ran carries the fixture reason. A BOM the inventory stage recorded
+    whose project has no entry of its own (the one project of a single-BOM
+    run, or a type that ran without a per-project run) is listed with the
+    unit and token its place in the layout names."""
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
-    document = api.projects(result)
+    try:
+        document = api.projects(result)
+    except api.ScanError as exc:
+        raise ToolError(str(exc)) from exc
     entries = [
         {
             "unit": project.get("unit"),
@@ -599,13 +613,56 @@ def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     return out, page, scan_dir
 
 
+def _decode_record_cursor(cursor: str) -> str:
+    """The last record id a get_evidence or get_slices cursor carries.
+
+    The cursor is the base64url encoding of ``{"a": <ev- id>}``: the next
+    page starts after that id in the store's id order, so a page reads only
+    its own records. Anything else is a tool error.
+    """
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        after = payload["a"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ToolError(
+            f"invalid cursor {cursor!r}: the cursor is the base64url encoding of "
+            "{'a': <last record id>}, as a previous call's nextCursor carried it"
+        ) from exc
+    if not isinstance(after, str) or not after:
+        raise ToolError(f"invalid cursor {cursor!r}: the last record id must be a string")
+    return after
+
+
+def _encode_record_cursor(after: str) -> str:
+    payload = json.dumps({"a": after}, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _record_page_limit(args: Dict[str, Any]) -> int:
+    limit = args.get("limit", DEFAULT_RECORD_LIMIT)
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
+        raise ToolError(f"limit must be an integer between 1 and {MAX_LIMIT}; got {limit!r}")
+    return limit
+
+
+def _record_page(result: api.ScanResult, args: Dict[str, Any], **selectors) -> Dict[str, Any]:
+    """One page of evidence records, read in SQL after the cursor's id."""
+    after = _decode_record_cursor(str(args["cursor"])) if "cursor" in args else None
+    try:
+        answer = api.evidence(result, limit=_record_page_limit(args), after=after, **selectors)
+    except api.ScanError as exc:
+        raise ToolError(str(exc)) from exc
+    return answer
+
+
 def get_evidence_tool(args, roots, allow_scans=False, allow_propose=False):
     """The evidence records that answer one question about a scan, one
     page at a time.
 
     Ask by purl (where is this package used), by file and optional line
     (what does this line use), or by symbol; narrow the answer with kind,
-    producer, unit or project (``projectType`` with ``token``, and
+    producer, unit or project (``project_type`` with ``token``, and
     ``unit`` for a workspace scan). Each record carries its ``ev-`` id, its
     locations as file and line, its callstack frames, and the raw report
     path it was read from, so the next read can open what the record
@@ -614,14 +671,15 @@ def get_evidence_tool(args, roots, allow_scans=False, allow_propose=False):
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     project = None
-    if any(key in args for key in ("unit", "projectType", "token")):
+    if any(key in args for key in ("unit", "project_type", "token")):
         project = {
             "unit": args.get("unit"),
-            "projectType": args.get("projectType"),
+            "projectType": args.get("project_type"),
             "token": args.get("token"),
         }
-    answer = api.evidence(
+    answer = _record_page(
         result,
+        args,
         purl=args.get("purl"),
         file=args.get("file"),
         line=args.get("line"),
@@ -630,49 +688,58 @@ def get_evidence_tool(args, roots, allow_scans=False, allow_propose=False):
         producer=args.get("producer"),
         project=project,
     )
-    records = answer["records"]
-    limit = _page_limit(args)
-    offset = _page_offset(args)
-    page = records[offset : offset + limit]
-    out: Dict[str, Any] = {"records": page, "total": answer["total"]}
-    if offset + len(page) < len(records):
-        out["nextCursor"] = _encode_cursor(offset + len(page))
+    page = answer["records"]
+    out: Dict[str, Any] = {
+        "scanDir": json_path(scan_dir),
+        "records": page,
+        "total": answer["total"],
+    }
+    if answer.get("nextAfter"):
+        out["nextCursor"] = _encode_record_cursor(answer["nextAfter"])
     return out, page, scan_dir
 
 
 def get_slices_tool(args, roots, allow_scans=False, allow_propose=False):
     """The records of one slices kind for one project, one page at a time.
 
-    ``sliceKind`` is the kind of slices file (``usages``, ``callsites``,
+    ``slice_kind`` is the kind of slices file (``usages``, ``callsites``,
     ``reachables``, ``deps``, ``data-flow``, ``semantics``);
-    ``projectType`` names the project's type, ``token`` its token in the
+    ``project_type`` names the project's type, ``token`` its token in the
     layout and ``unit`` its repository in a workspace scan. The records are
     the ones the producer read from that project's slices file of that
-    kind; the answer names the file beside them."""
+    kind. When the selection names one slices file, the answer carries its
+    path as ``slicesFile``; every record names its own file as ``source``."""
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
+    slice_kind = str(args["slice_kind"])
     project = {
         "unit": args.get("unit"),
-        "projectType": args.get("projectType"),
+        "projectType": args.get("project_type"),
         "token": args.get("token"),
     }
-    answer = api.evidence(
-        result,
-        slice_kind=str(args["sliceKind"]),
-        project=project,
-    )
-    records = answer["records"]
-    limit = _page_limit(args)
-    offset = _page_offset(args)
-    page = records[offset : offset + limit]
+    answer = _record_page(result, args, slice_kind=slice_kind, project=project)
+    page = answer["records"]
+    try:
+        files = api._evidence_artifacts(
+            result,
+            unit=args.get("unit"),
+            project_type=args.get("project_type"),
+            token=args.get("token"),
+            slice_kind=slice_kind,
+        )
+    except api.ScanError as exc:
+        raise ToolError(str(exc)) from exc
     out: Dict[str, Any] = {
+        "scanDir": json_path(scan_dir),
         "records": page,
         "total": answer["total"],
-        "sliceKind": str(args["sliceKind"]),
+        "sliceKind": slice_kind,
     }
-    if offset + len(page) < len(records):
-        out["nextCursor"] = _encode_cursor(offset + len(page))
+    if len(files) == 1:
+        out["slicesFile"] = files[0]["path"]
+    if answer.get("nextAfter"):
+        out["nextCursor"] = _encode_record_cursor(answer["nextAfter"])
     return out, page, scan_dir
 
 
@@ -1133,17 +1200,20 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "does this line use), or by symbol, and narrow with kind, "
         "producer, unit or project. Each record carries its ev- id, its "
         "locations as file and line, its callstack frames, and the raw "
-        "report path it was read from. One page at a time; pass nextCursor "
+        "report path it was read from. One page at a time, ten records by "
+        "default; pass nextCursor "
         "from the previous page to read on.",
         get_evidence_tool,
     ),
     _spec(
         "get_slices",
         "Read the records of one slices kind for one project of a dep-scan "
-        "scan: the sliceKind (usages, callsites, reachables, deps, "
-        "data-flow, semantics), the project's type, and optionally its "
-        "token and repository unit. One page at a time; the answer names "
-        "the slices file beside the records.",
+        "scan: the slice_kind (callsites, data-flow, deps, reachables, "
+        "semantics, usages), the project_type, and optionally its token and "
+        "repository unit. One page at a time, ten records by default; pass "
+        "nextCursor from the previous page to read on. Each record names the "
+        "slices file it was read from, and the answer names it as slicesFile "
+        "when the selection is one project's file of one kind.",
         get_slices_tool,
     ),
     _spec(

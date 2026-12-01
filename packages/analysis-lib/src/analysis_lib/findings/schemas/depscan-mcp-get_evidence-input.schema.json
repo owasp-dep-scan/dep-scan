@@ -11,6 +11,7 @@
     {"required": ["file"]},
     {"required": ["symbol"]}
   ],
+  "dependentRequired": {"line": ["file"]},
   "properties": {
     "scan_dir": {
       "type": "string",
@@ -30,7 +31,7 @@
     "line": {
       "type": "integer",
       "minimum": 1,
-      "description": "With file: narrow the answer to the records located at this line."
+      "description": "With file: narrow the answer to the records located at this line. A line without file is refused."
     },
     "symbol": {
       "type": "string",
@@ -50,12 +51,12 @@
     "unit": {
       "type": "string",
       "minLength": 1,
-      "description": "Narrow the answer to the records of one repository unit of a workspace scan."
+      "description": "Narrow the answer to the records of one repository unit of a workspace scan. A unit the scan does not carry is a tool error naming the units it does carry."
     },
-    "projectType": {
+    "project_type": {
       "type": "string",
       "minLength": 1,
-      "description": "Narrow the answer to the records of one project type."
+      "description": "Narrow the answer to the records of one project type. A type the scan does not carry is a tool error naming the types it does carry."
     },
     "token": {
       "type": "string",
@@ -65,14 +66,14 @@
     "cursor": {
       "type": "string",
       "minLength": 1,
-      "description": "The opaque page cursor a previous call returned as nextCursor. The cursor is the base64url encoding of the page offset; a value the server cannot decode is a tool error."
+      "description": "The opaque page cursor a previous call returned as nextCursor. The cursor is the base64url encoding of the last record id of the previous page; the next page starts after that id, so a page reads only its own records. A value the server cannot decode is a tool error."
     },
     "limit": {
       "type": "integer",
       "minimum": 1,
       "maximum": 200,
-      "default": 50,
-      "description": "The maximum number of records on the page. The default is 50 and the maximum 200; a larger value is a tool error."
+      "default": 10,
+      "description": "The maximum number of records on the page. The default is 10, which keeps a typical page within the 32 KB response budget, and the maximum 200; a larger value is a tool error. A page still over the budget is spilled to a file."
     }
   }
 }

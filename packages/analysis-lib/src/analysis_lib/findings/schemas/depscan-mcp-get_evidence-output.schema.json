@@ -7,8 +7,12 @@
     {
       "type": "object",
       "additionalProperties": false,
-      "required": ["records", "total"],
+      "required": ["scanDir", "records", "total"],
       "properties": {
+        "scanDir": {
+          "type": "string",
+          "description": "The scan directory the answer was read from, spelled as the server spells paths. Every record's source is relative to it."
+        },
         "records": {
           "type": "array",
           "description": "The records of this page, each with its ev- id, its locations, its callstack frames and the raw report path it was read from.",
@@ -101,7 +105,7 @@
           }
         },
         "symbols": {"type": "array", "description": "The distinct symbols the witness path names.", "items": {"type": "string"}},
-        "source": {"type": "string", "description": "The raw report the record was read from, relative to the scan directory; open it for what the record summarizes."},
+        "source": {"type": ["string", "null"], "description": "The raw report the record was read from, relative to the scan directory; open it for what the record summarizes. Null when the stored path is absolute or climbs out of the scan directory with a .. segment; the record then carries a source-outside-scan caveat."},
         "artifactUnit": {"type": ["string", "null"], "description": "The repository unit the report belongs to in a workspace scan, null for every other scan."},
         "artifactProjectType": {"type": ["string", "null"], "description": "The project type the report belongs to."},
         "artifactToken": {"type": ["string", "null"], "description": "The project token the report belongs to in the layout."},

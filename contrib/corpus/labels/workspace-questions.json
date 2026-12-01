@@ -342,7 +342,7 @@
         "scan_dir": "{scan_dir}",
         "purl": "pkg:pypi/jsonschema",
         "unit": "cdxgen",
-        "projectType": "python"
+        "project_type": "python"
       },
       "check": {
         "kind": "lines",
@@ -378,7 +378,7 @@
       "arguments": {
         "scan_dir": "{scan_dir}",
         "purl": "pkg:golang/golang.org/x/mod",
-        "projectType": "go"
+        "project_type": "go"
       },
       "check": {
         "kind": "unitNames",
@@ -395,7 +395,7 @@
       "arguments": {
         "scan_dir": "{scan_dir}",
         "purl": "pkg:golang/golang.org/x/mod",
-        "projectType": "go"
+        "project_type": "go"
       },
       "check": {
         "kind": "tokens",
@@ -412,7 +412,7 @@
       "arguments": {
         "scan_dir": "{scan_dir}",
         "purl": "pkg:golang/golang.org/x/net",
-        "projectType": "go"
+        "project_type": "go"
       },
       "check": {
         "kind": "unitNames",
@@ -428,8 +428,8 @@
       "tool": "get_slices",
       "arguments": {
         "scan_dir": "{scan_dir}",
-        "sliceKind": "usages",
-        "projectType": "js",
+        "slice_kind": "usages",
+        "project_type": "js",
         "token": "cdxgen",
         "unit": "cdxgen"
       },
@@ -447,8 +447,8 @@
       "tool": "get_slices",
       "arguments": {
         "scan_dir": "{scan_dir}",
-        "sliceKind": "callsites",
-        "projectType": "js",
+        "slice_kind": "callsites",
+        "project_type": "js",
         "token": "cdxgen",
         "unit": "cdxgen"
       },
@@ -465,8 +465,8 @@
       "tool": "get_slices",
       "arguments": {
         "scan_dir": "{scan_dir}",
-        "sliceKind": "semantics",
-        "projectType": "go",
+        "slice_kind": "semantics",
+        "project_type": "go",
         "token": "cdxgen-plugins-bin_thirdparty_golem",
         "unit": "cdxgen-plugins-bin"
       },

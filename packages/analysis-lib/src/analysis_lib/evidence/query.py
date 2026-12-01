@@ -16,8 +16,89 @@ key and an ``affects`` ref spelled differently still meet.
 import json
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from analysis_lib.evidence import Evidence
+from analysis_lib.evidence import Evidence, EvidenceCaveat
 from analysis_lib.evidence.store import comparable_of, open_ro
+
+
+#: The tables and columns the selector queries read that a store written by
+#: an earlier dep-scan does not carry. A store without them answers no
+#: project or slices question, so a reader refuses it with
+#: :class:`OutdatedStoreError` instead of failing inside SQLite.
+_REQUIRED_COLUMNS: Dict[str, Tuple[str, ...]] = {
+    "repository": ("name", "path", "remote", "commit", "dirty"),
+    "project": ("repository", "project_type", "token", "name", "root", "bom"),
+    "artifact": ("path", "repository", "project_type", "token", "slice_kind"),
+}
+
+#: The caveat kind a returned record carries when its stored ``source`` was
+#: refused: an absolute path or one with a ``..`` segment would point a
+#: reader outside the scan directory, so the record keeps no source.
+UNSAFE_SOURCE_CAVEAT = "source-outside-scan"
+
+
+class OutdatedStoreError(ValueError):
+    """The store at ``path`` was written by an earlier dep-scan and lacks
+    the tables or columns the query needs; ``missing`` names them."""
+
+    def __init__(self, path: str, missing: List[str]):
+        self.path = path
+        self.missing = missing
+        super().__init__(
+            f"the evidence store {path} was written by an earlier dep-scan and lacks "
+            f"{', '.join(missing)}"
+        )
+
+
+def _check_schema(conn, path: str) -> None:
+    """Refuse a store that lacks a table or column :data:`_REQUIRED_COLUMNS`
+    names."""
+    missing: List[str] = []
+    for table, columns in _REQUIRED_COLUMNS.items():
+        present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if not present:
+            missing.append(f"the {table} table")
+            continue
+        missing.extend(f"{table}.{column}" for column in columns if column not in present)
+    if missing:
+        raise OutdatedStoreError(path, missing)
+
+
+def _open_current(path: str):
+    """A read-only connection to a store this version's selector queries can
+    read, or :class:`OutdatedStoreError`."""
+    conn = open_ro(path)
+    try:
+        _check_schema(conn, path)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def safe_source(source: Optional[str]) -> bool:
+    """Whether a record's ``source`` is a path relative to the scan
+    directory that stays inside it: not absolute in POSIX or Windows
+    spelling, and without a ``..`` segment."""
+    if not source or not isinstance(source, str):
+        return False
+    text = source.replace("\\", "/")
+    if text.startswith("/") or (len(text) > 1 and text[1] == ":"):
+        return False
+    return ".." not in text.split("/")
+
+
+def _checked_source(record: Evidence) -> Evidence:
+    """The record with an unsafe ``source`` removed and named in a caveat,
+    so a reader is never handed a path outside the scan directory."""
+    if safe_source(record.source):
+        return record
+    detail = (
+        f"the stored source {record.source!r} is not a path inside the scan directory, "
+        "so the record names no source"
+    )
+    record.source = None  # type: ignore[assignment]
+    record.caveats = [*record.caveats, EvidenceCaveat(kind=UNSAFE_SOURCE_CAVEAT, detail=detail)]
+    return record
 
 
 def _records(conn, where: str, params: Any = ()) -> Iterator[Evidence]:
@@ -150,7 +231,7 @@ def records_for_project(
     """The records of one project of the scan, by the project its artifact
     belongs to. ``unit`` names the workspace repository for a scan that ran
     over one; None matches every unit."""
-    conn = open_ro(path)
+    conn = _open_current(path)
     try:
         clauses = ["a.project_type = ?"]
         params: list = [project_type]
@@ -172,7 +253,7 @@ def records_for_project(
 def repositories(path: str) -> List[Dict[str, Any]]:
     """The repository units of the scan, as the ``repository`` table carries
     them; empty for a scan that ran one repository or a plain tree."""
-    conn = open_ro(path)
+    conn = _open_current(path)
     try:
         return [
             {
@@ -188,33 +269,37 @@ def repositories(path: str) -> List[Dict[str, Any]]:
         conn.close()
 
 
-def search(
-    path: str,
-    *,
-    purl: Optional[str] = None,
-    file: Optional[str] = None,
-    line: Optional[int] = None,
-    symbol: Optional[str] = None,
-    kind: Optional[str] = None,
-    producer: Optional[str] = None,
-    unit: Optional[str] = None,
-    project_type: Optional[str] = None,
-    token: Optional[str] = None,
-    slice_kind: Optional[str] = None,
-) -> List[Tuple[Evidence, Dict[str, Any]]]:
-    """The ``(record, artifact)`` pairs that match every given selector,
-    in id order, each record once.
+#: The artifact columns returned beside each record :func:`search` answers.
+_ARTIFACT_COLUMNS = (
+    "path",
+    "producer",
+    "repository",
+    "project_type",
+    "token",
+    "kind",
+    "slice_kind",
+    "size",
+    "sha256",
+    "record_count",
+)
 
-    At least one of ``purl``, ``file``, ``symbol``, ``kind`` or
-    ``producer`` must name a selector: the call without one is refused with
-    a ValueError, because a scan-wide walk is :func:`store.iter_records`'s
-    business. ``file`` matches the record locations' own spelling (forward
-    slashes, relative to the scanned source root), with ``line`` narrowing
-    it. ``unit``, ``project_type``, ``token`` and ``slice_kind`` select
-    through the record's artifact, which is the report the record was read
-    from; the artifact row is returned beside the record so an answer names
-    its raw report and its project.
-    """
+
+def _selection(
+    *,
+    purl: Optional[str],
+    file: Optional[str],
+    line: Optional[int],
+    symbol: Optional[str],
+    kind: Optional[str],
+    producer: Optional[str],
+    unit: Optional[str],
+    project_type: Optional[str],
+    token: Optional[str],
+    slice_kind: Optional[str],
+) -> Tuple[str, List[str], List[Any]]:
+    """The joins, the where clauses and their parameters of one selection."""
+    if line is not None and file is None:
+        raise ValueError("a line narrows a file: give file with line")
     if not (
         purl
         or file is not None
@@ -279,35 +364,170 @@ def search(
     if producer is not None:
         where.append("e.producer = ?")
         params.append(producer)
-    clause = " WHERE " + " AND ".join(where) if where else ""
-    artifact_columns = (
-        "path",
-        "producer",
-        "repository",
-        "project_type",
-        "token",
-        "kind",
-        "slice_kind",
-        "size",
-        "sha256",
-        "record_count",
+    return joins, where, params
+
+
+def search(
+    path: str,
+    *,
+    purl: Optional[str] = None,
+    file: Optional[str] = None,
+    line: Optional[int] = None,
+    symbol: Optional[str] = None,
+    kind: Optional[str] = None,
+    producer: Optional[str] = None,
+    unit: Optional[str] = None,
+    project_type: Optional[str] = None,
+    token: Optional[str] = None,
+    slice_kind: Optional[str] = None,
+    after: Optional[str] = None,
+    limit: Optional[int] = None,
+) -> List[Tuple[Evidence, Dict[str, Any]]]:
+    """The ``(record, artifact)`` pairs that match every given selector,
+    in id order, each record once.
+
+    At least one of ``purl``, ``file``, ``symbol``, ``kind`` or
+    ``producer`` must name a selector: the call without one is refused with
+    a ValueError, because a scan-wide walk is :func:`store.iter_records`'s
+    business. ``file`` matches the record locations' own spelling (forward
+    slashes, relative to the scanned source root), with ``line`` narrowing
+    it; a ``line`` without a ``file`` is refused. ``unit``,
+    ``project_type``, ``token`` and ``slice_kind`` select through the
+    record's artifact, which is the report the record was read from; the
+    artifact row is returned beside the record so an answer names its raw
+    report and its project.
+
+    ``after`` and ``limit`` page the answer in SQL: the records whose id
+    sorts after ``after``, at most ``limit`` of them, so a page decodes only
+    its own records. A record whose stored ``source`` is absolute or climbs
+    out with ``..`` is returned without a source and with a
+    :data:`UNSAFE_SOURCE_CAVEAT` caveat.
+
+    :raises OutdatedStoreError: When the store predates the artifact and
+        project columns the selectors read.
+    """
+    joins, where, params = _selection(
+        purl=purl,
+        file=file,
+        line=line,
+        symbol=symbol,
+        kind=kind,
+        producer=producer,
+        unit=unit,
+        project_type=project_type,
+        token=token,
+        slice_kind=slice_kind,
     )
-    selected = ", ".join(f"a.{name} AS a_{name}" for name in artifact_columns)
+    if after is not None:
+        where.append("e.id > ?")
+        params.append(after)
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    selected = ", ".join(f"a.{name} AS a_{name}" for name in _ARTIFACT_COLUMNS)
     sql = (
-        f"SELECT DISTINCT e.document AS document, {selected} "
+        f"SELECT DISTINCT e.id AS id, e.document AS document, {selected} "
         f"FROM evidence e{joins}{clause} ORDER BY e.id"
     )
-    conn = open_ro(path)
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(max(0, int(limit)))
+    conn = _open_current(path)
     try:
         out: List[Tuple[Evidence, Dict[str, Any]]] = []
         cursor = conn.execute(sql, params)
         cursor.arraysize = 256
         while rows := cursor.fetchmany():
             for row in rows:
-                record = Evidence.from_dict(json.loads(row["document"]))
-                artifact = {name: row[f"a_{name}"] for name in artifact_columns}
+                record = _checked_source(Evidence.from_dict(json.loads(row["document"])))
+                artifact = {name: row[f"a_{name}"] for name in _ARTIFACT_COLUMNS}
                 out.append((record, artifact))
         return out
+    finally:
+        conn.close()
+
+
+def count(
+    path: str,
+    *,
+    purl: Optional[str] = None,
+    file: Optional[str] = None,
+    line: Optional[int] = None,
+    symbol: Optional[str] = None,
+    kind: Optional[str] = None,
+    producer: Optional[str] = None,
+    unit: Optional[str] = None,
+    project_type: Optional[str] = None,
+    token: Optional[str] = None,
+    slice_kind: Optional[str] = None,
+) -> int:
+    """How many records :func:`search` answers for the same selectors,
+    counted in SQL without decoding a record."""
+    joins, where, params = _selection(
+        purl=purl,
+        file=file,
+        line=line,
+        symbol=symbol,
+        kind=kind,
+        producer=producer,
+        unit=unit,
+        project_type=project_type,
+        token=token,
+        slice_kind=slice_kind,
+    )
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    conn = _open_current(path)
+    try:
+        row = conn.execute(f"SELECT COUNT(DISTINCT e.id) FROM evidence e{joins}{clause}", params)
+        return int(row.fetchone()[0])
+    finally:
+        conn.close()
+
+
+def slice_kinds(path: str) -> List[str]:
+    """The slices kinds the scan's artifacts carry, sorted."""
+    conn = _open_current(path)
+    try:
+        return [
+            row[0]
+            for row in conn.execute(
+                "SELECT DISTINCT slice_kind FROM artifact WHERE slice_kind IS NOT NULL "
+                "AND slice_kind != '' ORDER BY slice_kind"
+            )
+        ]
+    finally:
+        conn.close()
+
+
+def units(path: str) -> List[str]:
+    """The repository units the scan's repositories, projects and artifacts
+    name, sorted; empty for a scan that ran one repository or a plain
+    tree."""
+    conn = _open_current(path)
+    try:
+        return [
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM repository WHERE name != '' "
+                "UNION SELECT repository FROM project WHERE repository != '' "
+                "UNION SELECT repository FROM artifact WHERE repository IS NOT NULL "
+                "AND repository != '' ORDER BY 1"
+            )
+        ]
+    finally:
+        conn.close()
+
+
+def project_types(path: str) -> List[str]:
+    """The project types the scan's projects and artifacts name, sorted."""
+    conn = _open_current(path)
+    try:
+        return [
+            row[0]
+            for row in conn.execute(
+                "SELECT project_type FROM project WHERE project_type IS NOT NULL "
+                "UNION SELECT project_type FROM artifact WHERE project_type IS NOT NULL "
+                "ORDER BY 1"
+            )
+        ]
     finally:
         conn.close()
 
@@ -317,7 +537,7 @@ def projects(
 ) -> List[Dict[str, Any]]:
     """The projects of the scan, as the ``project`` table carries them,
     optionally filtered by unit and project type."""
-    conn = open_ro(path)
+    conn = _open_current(path)
     try:
         clauses = []
         params: list = []
@@ -360,7 +580,7 @@ def artifacts(
 ) -> List[Dict[str, Any]]:
     """The artifacts of the scan, filtered by unit, project, token, kind,
     slices kind or producer."""
-    conn = open_ro(path)
+    conn = _open_current(path)
     try:
         clauses = []
         params: list = []
@@ -426,8 +646,12 @@ def finding_records(path: str, finding_key: str) -> List[Evidence]:
 
 
 __all__ = [
+    "OutdatedStoreError",
+    "UNSAFE_SOURCE_CAVEAT",
     "artifacts",
+    "count",
     "finding_records",
+    "project_types",
     "projects",
     "records_for_file",
     "records_for_finding",
@@ -436,5 +660,8 @@ __all__ = [
     "records_for_symbol",
     "repositories",
     "scan_info",
+    "safe_source",
     "search",
+    "slice_kinds",
+    "units",
 ]
