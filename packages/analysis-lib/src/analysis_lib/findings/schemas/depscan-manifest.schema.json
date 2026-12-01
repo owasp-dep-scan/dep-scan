@@ -23,7 +23,12 @@
     "layoutVersion": {
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+$",
-      "description": "The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store. A reader accepts any minor version of a major it knows and refuses any other major."
+      "description": "The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store; 3.1 added the scan's handle. A reader accepts any minor version of a major it knows and refuses any other major."
+    },
+    "handle": {
+      "type": "string",
+      "pattern": "^sc-[0-9a-f]{12,64}$",
+      "description": "The scan's handle: sc- and the first hex digits of the SHA-256 of this document's canonical JSON (sorted keys, compact separators, UTF-8) with this field left out. A manifest cannot hold the digest of its own bytes, and the canonical form does not change when the file is copied or re-indented. Optional: a manifest written before layout 3.1 has none, and a reader computes the same value from the document."
     },
     "depscanVersion": {
       "type": "string",

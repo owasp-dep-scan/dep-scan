@@ -211,13 +211,13 @@ def _document(scan_root: str, parsed: ParsedResourceUri) -> Any:
             scan_root, scan_directory.FINDINGS_FILE, "schemaVersion and findings array"
         )
     version = findings_document["schemaVersion"]
-    if version != scan_directory.FINDINGS_SCHEMA_VERSION:
+    if not scan_directory.findings_version_supported(version):
         raise MCPError(
             code=types.INVALID_PARAMS,
             message=(
                 f"{scan_directory.FINDINGS_FILE} of '{scan_root}' uses findings schema "
                 f"version {version}, and this dep-scan reads version "
-                f"{scan_directory.FINDINGS_SCHEMA_VERSION}; scan the project again"
+                f"{scan_directory.FINDINGS_SCHEMA_MAJOR} with any minor; scan the project again"
             ),
         )
     if parsed.kind == "findings":

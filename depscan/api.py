@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 
+from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 from vdb.lib.utils import parse_purl
 
@@ -436,6 +437,14 @@ class ScanResult:
     def vulnerabilities(self) -> List[Dict[str, Any]]:
         """Every vulnerability of every type, in type then write order."""
         return [vuln for tscan in self.types for vuln in tscan.vulnerabilities]
+
+    @property
+    def handle(self) -> Optional[str]:
+        """The scan's handle: the one its manifest records, or, for a scan
+        directory written before manifests carried it, the one computed from
+        the manifest on read and never written back. None for a directory
+        without a manifest."""
+        return handles.recorded_or_computed_scan_handle(self.manifest)
 
 
 @dataclass
