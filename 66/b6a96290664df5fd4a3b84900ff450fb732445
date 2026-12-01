@@ -1,0 +1,22 @@
+.github/workflows/dockertests.yml
+  s_7318da1b9edd46::t_e5cf534b720afd 262
+  s_7318da1b9edd46::t_c0bb5c3199e131 256-257
+test/test_build_state.py
+  s_7318da1b9edd46::t_2449d0c4a11e88 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66b6a96290664df5fd4a3b84900ff450fb732445",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
