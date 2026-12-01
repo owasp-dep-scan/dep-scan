@@ -103,7 +103,7 @@ def readonly_stubs(monkeypatch):
     does; a positive control asserts the cache was there before the finisher
     ran, so its absence afterwards is this scan's cleanup and not an
     artifact of a fake that wrote nothing."""
-    calls = {"cdxgen": [], "caches": []}
+    calls = {"cdxgen": [], "caches": [], "targets": []}
 
     monkeypatch.setattr(
         vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb", False, "app-only")
@@ -144,9 +144,16 @@ def readonly_stubs(monkeypatch):
             chen.mkdir(exist_ok=True)
             (chen / "cache.bin").write_bytes(b"cache")
             calls["caches"].append(str(chen))
-            target = Path(cwd) / "target"
-            target.mkdir(exist_ok=True)
+            # cargo writes its target directory where CARGO_TARGET_DIR
+            # says, and into the project only without it.
+            env = k.get("env", a[1] if len(a) > 1 else None) or {}
+            target = Path(env.get("CARGO_TARGET_DIR") or Path(cwd) / "target")
+            target.mkdir(parents=True, exist_ok=True)
             (target / "lib.rmeta").write_bytes(b"metadata")
+            calls["targets"].append(str(target))
+            # A maven or gradle run writes its build output into the project.
+            if (Path(cwd) / "pom.xml").is_file():
+                (Path(cwd) / "build" / "classes").mkdir(parents=True, exist_ok=True)
         return cdxgen_mod.BOMResult(success=True, command_output="BOM saved")
 
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
@@ -492,3 +499,42 @@ def test_a_scan_without_a_scan_directory_still_leaves_the_tree_untouched(
     for name in ("app", "lib"):
         assert not list((workspace / name).rglob(".chen"))
         assert not list((workspace / name).rglob("target"))
+
+
+def test_the_build_state_removal_spares_units_reports_and_existing_directories(
+    readonly_stubs, tmp_path
+):
+    """A unit named build, a reports directory below a project's own build
+    directory, and a bin directory the project already had all stay; the
+    build directory each run created at its project root goes."""
+    workspace = tmp_path / "ws"
+    for name in ("build", "app"):
+        repo = workspace / name
+        repo.mkdir(parents=True)
+        (repo / "pom.xml").write_text("<project/>")
+        _run(["init", "--quiet", "-b", "main"], repo)
+        _commit(repo)
+    (workspace / "app" / "bin").mkdir()
+    (workspace / "app" / "bin" / "tool.sh").write_text("echo")
+    (workspace / "app" / ".gitignore").write_text("build/\n")
+    _commit(workspace / "app")
+    before = {name: _tree_state(workspace / name) for name in ("build", "app")}
+    reports = workspace / "app" / "build" / "depscan"
+    options = api.scan_options(
+        src_dir_image=str(workspace),
+        project_type=["java"],
+        reports_dir=str(reports),
+        profile="research",
+        no_banner=True,
+    )
+    api.scan(options)
+    assert len(readonly_stubs["cdxgen"]) == 2
+    assert (reports / "depscan.manifest.json").is_file()
+    assert (workspace / "build" / "pom.xml").is_file()
+    assert not (workspace / "build" / "build").exists()
+    assert (workspace / "app" / "bin" / "tool.sh").is_file()
+    assert _tree_state(workspace / "build") == before["build"]
+    # The app's ignored build directory holds the reports, which stay.
+    assert (workspace / "app" / "build").is_dir()
+    for target in readonly_stubs["targets"]:
+        assert not target.startswith(str(workspace))

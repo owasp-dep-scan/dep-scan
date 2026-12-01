@@ -396,6 +396,45 @@ def find_cdxgen_cmd(use_bin=True, logger: Optional[Logger] = None):
         return cdxgen_cmd
 
 
+def build_output_env(base_dir: str, env: Optional[Dict] = None) -> Dict[str, str]:
+    """The environment values that send the build tools' output below
+    ``base_dir`` instead of into the analysed project.
+
+    cargo (run by cdxgen and by rusi) writes its ``target`` directory where
+    ``CARGO_TARGET_DIR`` says; gradle writes its project cache (``.gradle``)
+    where ``--project-cache-dir`` says, which cdxgen passes on from
+    ``GRADLE_ARGS``; SwiftPM writes ``.build`` where ``--scratch-path``
+    says, which cdxgen passes on from ``SWIFT_PACKAGE_ARGS`` and
+    ``SWIFT_BUILD_ARGS``. A value the caller already set is kept: an
+    absolute ``CARGO_TARGET_DIR`` and a flag already present in the
+    argument variables. cdxgen splits the argument variables on spaces, so
+    a ``base_dir`` with whitespace sets only ``CARGO_TARGET_DIR``.
+
+    Returns only the variables to set; ``env`` (default ``os.environ``) is
+    read for the values already there.
+    """
+    current = os.environ if env is None else env
+    values: Dict[str, str] = {}
+    cargo = current.get("CARGO_TARGET_DIR", "")
+    if not (cargo and os.path.isabs(cargo)):
+        values["CARGO_TARGET_DIR"] = os.path.join(base_dir, "cargo-target")
+    if any(char.isspace() for char in base_dir):
+        return values
+    for name, flag, directory in (
+        ("GRADLE_ARGS", "--project-cache-dir", "gradle-project-cache"),
+        ("SWIFT_PACKAGE_ARGS", "--scratch-path", "swift-build"),
+        ("SWIFT_BUILD_ARGS", "--scratch-path", "swift-build"),
+    ):
+        existing = current.get(name, "")
+        if flag in existing.split() or any(
+            part.startswith(f"{flag}=") for part in existing.split()
+        ):
+            continue
+        value = f"{flag} {os.path.join(base_dir, directory)}"
+        values[name] = f"{existing} {value}".strip()
+    return values
+
+
 def cdxgen_source_arg(source_dir: str) -> str:
     """The source argument to hand cdxgen for ``source_dir``.
 

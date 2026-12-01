@@ -128,6 +128,46 @@ class ProjectRootResult:
     not_assessed: List[str] = field(default_factory=list)
     failure_reason: Optional[str] = None
     package_count: Optional[int] = None
+    build_state_candidates: List[str] = field(default_factory=list)
+
+
+#: The build-state directories a project type's tools create at the project
+#: root and no environment value moves out of the tree: gradle's ``build``,
+#: SwiftPM's ``.swiftpm`` and dotnet's ``obj`` and ``bin``. cargo's
+#: ``target``, gradle's ``.gradle`` and SwiftPM's ``.build`` are moved out
+#: through the environment (:func:`xbom_lib.cdxgen.build_output_env`), so
+#: a new one at a project root is not the scan's and is never removed.
+_BUILD_STATE_BY_TYPE: Dict[str, Tuple[str, ...]] = {
+    "java": ("build",),
+    "gradle": ("build",),
+    "kotlin": ("build",),
+    "scala": ("build",),
+    "groovy": ("build",),
+    "android": ("build",),
+    "swift": (".swiftpm",),
+    "dotnet": ("obj", "bin"),
+    "csharp": ("obj", "bin"),
+    "netcore": ("obj", "bin"),
+    "vb": ("obj", "bin"),
+    "fsharp": ("obj", "bin"),
+}
+
+#: Types whose run reads every ecosystem a tree holds.
+_ALL_ECOSYSTEM_TYPES = frozenset({"universal"})
+
+
+def absent_build_state_dirs(root: str, project_type: str) -> List[str]:
+    """The build-state directories the tools of ``project_type`` may create
+    at ``root`` that do not exist there now, as absolute paths: the
+    candidates the finisher removes when a run created them."""
+    ptype = str(project_type or "").lower()
+    if ptype in _ALL_ECOSYSTEM_TYPES:
+        names = sorted({name for names in _BUILD_STATE_BY_TYPE.values() for name in names})
+    else:
+        names = list(_BUILD_STATE_BY_TYPE.get(ptype, ()))
+    return [
+        os.path.join(root, name) for name in names if not os.path.lexists(os.path.join(root, name))
+    ]
 
 
 @dataclass(frozen=True)
@@ -796,7 +836,7 @@ def _root_label(root: str, src_dir: str) -> str:
 
 
 def _merge_root_adapter_results(
-    per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]]
+    per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]],
 ) -> Dict[str, AdapterResult]:
     """One adapter result per producer from the per-root results.
 
@@ -951,9 +991,7 @@ def create_boms_per_root(
             )
             return (failed, {}), BomResult(success=False, failure_reason=reason)
 
-    def _run_root(
-        root: str, safe_name: str, label: str, unit: Optional[str], fixture: bool
-    ):
+    def _run_root(root: str, safe_name: str, label: str, unit: Optional[str], fixture: bool):
         from depscan.lib.scan_directory import BOMS_DIR
 
         # The layout gives the run its own directories: the BOM and its
@@ -1013,6 +1051,9 @@ def create_boms_per_root(
         if run_slices_dir:
             remove_stale_slices(project_type, str(run_slices_dir), logger=LOG)
         remove_stale_slices(project_type, bom_dir, logger=LOG, layout=False)
+        build_state_candidates = (
+            [] if options.get("install_deps") else absent_build_state_dirs(root, project_type)
+        )
         with console_status(
             f"Generating BOM for the project '{label}' with cdxgen.", spinner=SPINNER
         ):
@@ -1025,10 +1066,7 @@ def create_boms_per_root(
         failure_reason = (
             None
             if root_success
-            else (
-                result.failure_reason
-                or f"the BOM for the project '{label}' was not created"
-            )
+            else (result.failure_reason or f"the BOM for the project '{label}' was not created")
         )
         if root_success:
             package_count = len(get_pkg_list_json(result.bom_files[0]))
@@ -1053,6 +1091,7 @@ def create_boms_per_root(
             not_assessed=not_assessed,
             failure_reason=failure_reason,
             package_count=package_count,
+            build_state_candidates=build_state_candidates,
         )
         return (root_result, dict(result.adapter_results or {})), result
 
@@ -1105,12 +1144,9 @@ def create_boms_per_root(
     )
     failure_reason = None
     if not any_success:
-        failure_reason = (
-            f"no project of the type '{project_type}' produced a BOM: "
-            + "; ".join(
-                f"{root_result.label} ({root_result.failure_reason})"
-                for root_result, _results in per_root
-            )
+        failure_reason = f"no project of the type '{project_type}' produced a BOM: " + "; ".join(
+            f"{root_result.label} ({root_result.failure_reason})"
+            for root_result, _results in per_root
         )
     return BomResult(
         success=any_success,
@@ -1150,10 +1186,15 @@ def _introspection_coverage_gaps(introspection_file: str) -> List[str]:
                     detail = str(reason.get("detail") or "")
                     break
             gaps.append(f"cdxgen could not assess the {name} ecosystem: {detail}".strip(": "))
-    if not gaps and isinstance(overall, dict) and overall.get("tier") not in (
-        None,
-        "resolved",
-        "lockfile",
+    if (
+        not gaps
+        and isinstance(overall, dict)
+        and overall.get("tier")
+        not in (
+            None,
+            "resolved",
+            "lockfile",
+        )
     ):
         score = overall.get("score")
         gaps.append(f"cdxgen rated the project's fidelity {overall.get('tier')} ({score}/100)")
@@ -1289,7 +1330,10 @@ def _fallback_source_for(tool: "ReachabilityTool", options: Dict) -> str:
         from depscan.lib.scan_directory import recorded_path
 
         directory = analysis_producer_dir(
-            str(reports_dir), tool.name, _options_project_type(options), options.get("project_token")
+            str(reports_dir),
+            tool.name,
+            _options_project_type(options),
+            options.get("project_token"),
         )
         return recorded_path(os.path.join(directory, name), str(reports_dir))
     return tool.fallback_source
@@ -1845,7 +1889,9 @@ def _bom_carries_purl_type(bom_file: Optional[str], purl_type: str) -> bool:
     )
 
 
-def _run_reachability_tool(bom_file, src_dir, options, tool, evinse_index=None) -> Optional[AdapterResult]:
+def _run_reachability_tool(
+    bom_file, src_dir, options, tool, evinse_index=None
+) -> Optional[AdapterResult]:
     """Run one reachability tool and hand its raw report to its adapter.
 
     Returns None when the tool did not apply: the project type does not
@@ -1930,7 +1976,9 @@ def _run_reachability_tool(bom_file, src_dir, options, tool, evinse_index=None) 
         require_report=True,
         fail_on_error=fail_on_error,
     )
-    source = _scan_relative(source or os.path.basename(cdxgen_report_path), options, cdxgen_report_path)
+    source = _scan_relative(
+        source or os.path.basename(cdxgen_report_path), options, cdxgen_report_path
+    )
     if report is not None:
         LOG.debug(
             "%s reachability: using cdxgen-produced report at %s",
@@ -2321,7 +2369,9 @@ def _combined_dosai_report(bom_dir, directory: str, fail_on_error):
     )
     if not methods and not dataflows:
         return None, ""
-    meta = (dataflows or {}).get("Metadata") or (methods or {}).get("Metadata") or {"Tool": "Dosai"}
+    meta = (
+        (dataflows or {}).get("Metadata") or (methods or {}).get("Metadata") or {"Tool": "Dosai"}
+    )
     combined = {"Metadata": meta, "methods": methods or {}, "dataflows": dataflows or {}}
     source = dataflows_relative if os.path.isfile(dataflows_path) else methods_relative
     return combined, source

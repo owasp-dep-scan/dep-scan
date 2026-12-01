@@ -79,6 +79,7 @@ from depscan.lib import decisions as decisions_mod
 from depscan.lib import scan_directory, vdb_setup
 from depscan.lib.bom import (
     ScanFailureError,
+    absent_build_state_dirs,
     annotate_vdr,
     blint_reviews_requested,
     clear_tool_outputs,
@@ -199,6 +200,9 @@ class TypeScan:
     #: scan's binary-review stage; empty when the review ran or none was
     #: requested.
     review_not_assessed: List[str] = field(default_factory=list)
+    #: The build-state directories the type's single run from the scan root
+    #: could create there and that did not exist when it started.
+    build_state_candidates: List[str] = field(default_factory=list)
     # Why BOM generation failed for this type; the scan goes on to the next.
     inventory_error: Optional[str] = None
     bom_files: List[str] = field(default_factory=list)
@@ -352,13 +356,19 @@ class ScanContext:
     #: there. atom offers a cache directory option, but no environment
     #: variable of cdxgen's reaches it, so the cache of every run lands in
     #: the scanned tree and the scan removes it again.
-    chen_dirs_before: Set[str] = field(default_factory=set)
-    #: The build-state directories (cargo ``target``, gradle ``.gradle``,
-    #: SwiftPM ``.build``, dotnet ``obj`` and the rest of
-    #: BUILD_STATE_DIR_NAMES) that existed under the scanned tree before the
-    #: scan ran, so the finisher removes exactly the ones this run's tools
-    #: created and never a directory that was already there.
-    build_state_dirs_before: Set[str] = field(default_factory=set)
+    chen_dirs_before: Optional[Set[str]] = None
+    #: The directory the build tools' output goes to instead of the scanned
+    #: tree (cargo's target directory, gradle's project cache, SwiftPM's
+    #: scratch path), and the environment values the scan replaced to send
+    #: it there, restored when the scan finishes.
+    build_output_dir: Optional[str] = None
+    build_output_saved_env: Dict[str, Optional[str]] = field(default_factory=dict)
+    #: The build-state directories a scanned project root did not hold when
+    #: its cdxgen run started (gradle ``build``, SwiftPM ``.swiftpm``,
+    #: dotnet ``obj`` and ``bin``, the ones no environment value moves out
+    #: of the tree). The finisher removes those that exist when it runs,
+    #: within the limits :func:`_removable_build_state` sets.
+    build_state_candidates: List[str] = field(default_factory=list)
     #: Whether :func:`restore_scanned_tree` already ran for this scan.
     tree_restored: bool = False
     #: atom's adapter results, one per group of atom output files read
@@ -825,10 +835,13 @@ def stage_setup(ctx):
     # so it learns no workspace either.
     from depscan.lib import workspace as workspace_lib
 
-    if not (args.bom_dir or getattr(args, "bom", None) or args.search_purl):
+    if _is_source_scan(args) and os.path.isdir(str(src_dir)):
         ctx.workspace = workspace_lib.discover(ctx.src_dir)
-    ctx.chen_dirs_before = find_chen_dirs(src_dir)
-    ctx.build_state_dirs_before = find_build_state_dirs(src_dir)
+        # Only a scan whose tools run in the tree records what the tree
+        # held: a BOM, BOM directory or purl scan never touches src_dir,
+        # which then defaults to the working directory.
+        ctx.chen_dirs_before = find_chen_dirs(src_dir)
+        _redirect_build_output(ctx)
     if not (args.bom_dir or getattr(args, "bom", None) or args.search_purl):
         # A source scan generates its BOM and the language tools' slices in
         # the reports directory; files an earlier run left there would read
@@ -934,51 +947,95 @@ def _clear_evidence_store(reports_dir) -> None:
             ) from e
 
 
-#: The directory names the build tools behind cdxgen's analysis write state
-#: into when they run in a project: cargo's ``target``, gradle's ``.gradle``
-#: and ``build``, Swift Package Manager's ``.build`` and ``.swiftpm``,
-#: dotnet's ``obj`` and ``bin``. A scan captures the ones that exist before
-#: it runs and removes the new ones when it finishes, so the analysed tree
-#: is left as it was found; directories that were already there stay.
-BUILD_STATE_DIR_NAMES = frozenset(
-    {"target", "build", ".gradle", ".build", ".swiftpm", "obj", "bin"}
-)
+def _is_source_scan(args) -> bool:
+    """Whether the scan runs its tools in a source tree: not a BOM, BOM
+    directory or purl scan."""
+    return not (
+        getattr(args, "bom_dir", None)
+        or getattr(args, "bom", None)
+        or getattr(args, "search_purl", None)
+    )
 
 
-def find_build_state_dirs(root: str) -> Set[str]:
-    """The build-state directories (:data:`BUILD_STATE_DIR_NAMES`) below
-    ``root``, absolute, as a set for the before-and-after comparison. Never
-    follows symlinks."""
-    found: Set[str] = set()
-    if not root or not os.path.isdir(root):
-        return found
-    for directory, dirs, _files in os.walk(root):
-        keep = []
-        for name in dirs:
-            if name in BUILD_STATE_DIR_NAMES:
-                found.add(os.path.join(directory, name))
-            else:
-                keep.append(name)
-        dirs[:] = keep
-    return found
+def _redirect_build_output(ctx) -> None:
+    """Send the build tools' output out of the scanned tree for this scan.
+
+    The values :func:`xbom_lib.cdxgen.build_output_env` names are set in
+    this process's environment, which cdxgen and the language tools dep-scan
+    starts itself inherit, pointing at a temporary directory; the values
+    they replaced are restored, and the directory removed, when the scan
+    finishes. A scan that asked for installs is building the project on
+    purpose and keeps the tools' own defaults.
+    """
+    import tempfile
+
+    from xbom_lib.cdxgen import build_output_env
+
+    if getattr(ctx.args, "install_deps", False):
+        return
+    try:
+        base = tempfile.mkdtemp(prefix="depscan-build-", dir=os.getenv("DEPSCAN_TEMP_DIR"))
+    except OSError as e:
+        LOG.debug("Could not create the build output directory: %s", e)
+        return
+    ctx.build_output_dir = base
+    for name, value in build_output_env(base).items():
+        ctx.build_output_saved_env[name] = os.environ.get(name)
+        os.environ[name] = value
 
 
-def remove_new_build_state_dirs(root: str, before: Set[str]) -> List[str]:
-    """Remove the build-state directories below ``root`` that ``before``
-    does not name, and return the paths removed.
+def _restore_build_output(ctx) -> None:
+    for name, value in (getattr(ctx, "build_output_saved_env", None) or {}).items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    ctx.build_output_saved_env = {}
+    if getattr(ctx, "build_output_dir", None):
+        shutil.rmtree(ctx.build_output_dir, ignore_errors=True)
+        ctx.build_output_dir = None
 
-    The build tools behind cdxgen's analysis (cargo, gradle, SwiftPM,
-    dotnet) write their caches and build output into the analysed project;
-    no option of cdxgen's points them elsewhere. Removing the directories
-    this run created keeps a source scan read-only for a tree whose
-    checkout must stay untouched; the ones that existed before stay, as
-    does anything a build directory held before the scan."""
+
+#: Directories a build-state removal never reaches into: dependency trees
+#: and virtual environments hold build output that is not the scan's.
+_NEVER_CLEANED_BELOW = frozenset({"node_modules", ".venv", "venv", "vendor", "bower_components"})
+
+
+def _removable_build_state(ctx, path: str) -> bool:
+    """Whether the finisher may remove a build-state directory a scanned
+    project root did not hold when its run started.
+
+    Never when the scan asked for installs or is no source scan, never a
+    symbolic link or junction, never the reports directory, one of its
+    ancestors or anything inside it, never outside the scanned tree, and
+    never below a dependency tree or virtual environment."""
+    from depscan.lib.workspace import is_link, relative_path
+
+    args = ctx.args
+    if getattr(args, "install_deps", False) or not _is_source_scan(args):
+        return False
+    if is_link(path) or not os.path.isdir(path):
+        return False
+    real = os.path.realpath(path)
+    reports = os.path.realpath(str(ctx.reports_dir or ""))
+    if reports and (
+        real == reports or reports.startswith(real + os.sep) or real.startswith(reports + os.sep)
+    ):
+        return False
+    relative = relative_path(str(ctx.src_dir), path)
+    if relative is None:
+        return False
+    return not any(part in _NEVER_CLEANED_BELOW for part in relative.split("/")[:-1])
+
+
+def remove_new_build_state(ctx) -> List[str]:
+    """Remove the build-state directories the scan's runs created at the
+    project roots they ran in, and return the paths removed."""
     removed: List[str] = []
-    for path in sorted(find_build_state_dirs(root)):
-        if path in before:
-            continue
-        shutil.rmtree(path, ignore_errors=True)
-        removed.append(path)
+    for path in sorted(set(getattr(ctx, "build_state_candidates", None) or [])):
+        if _removable_build_state(ctx, path):
+            shutil.rmtree(path, ignore_errors=True)
+            removed.append(path)
     return removed
 
 
@@ -1067,15 +1124,13 @@ def restore_scanned_tree(ctx) -> None:
                 "Removed %d atom cache director(ies) this run wrote into the scanned tree.",
                 len(removed),
             )
-    build_before = getattr(ctx, "build_state_dirs_before", None)
-    if build_before is not None:
-        removed = remove_new_build_state_dirs(ctx.src_dir, build_before)
-        if removed:
-            LOG.info(
-                "Removed %d build-state director(ies) this run's tools wrote into the "
-                "scanned tree.",
-                len(removed),
-            )
+    removed = remove_new_build_state(ctx)
+    if removed:
+        LOG.info(
+            "Removed %d build-state director(ies) this run's tools wrote into the scanned tree.",
+            len(removed),
+        )
+    _restore_build_output(ctx)
 
 
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
@@ -1573,6 +1628,8 @@ def _generate_boms(ctx, scan):
     # survive into this run.
     slices_dir = slices_output_dir(str(ctx.reports_dir), scan.project_type)
     remove_stale_slices(scan.project_type, slices_dir, logger=LOG)
+    if not ctx.depscan_options.get("install_deps") and os.path.isdir(str(ctx.src_dir)):
+        scan.build_state_candidates = absent_build_state_dirs(str(ctx.src_dir), scan.project_type)
     try:
         return create_bom(
             scan.target_bom_file,
@@ -2254,6 +2311,9 @@ def stage_inventory(ctx, scan):
         loaded = _load_packages(ctx, scan)
         return loaded
     finally:
+        ctx.build_state_candidates.extend(getattr(scan, "build_state_candidates", None) or [])
+        for root_result in getattr(scan, "root_results", None) or []:
+            ctx.build_state_candidates.extend(root_result.build_state_candidates)
         _collect_inventory_evidence(ctx, scan, write_store=not loaded)
 
 
