@@ -345,3 +345,25 @@ def test_a_scan_of_other_commits_makes_the_workspace_not_assessed(tmp_path):
     (scan_dir / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     payload, reason = corpus_inputs.resolve_workspace(item, str(tmp_path))
     assert payload is None and "the scan ran the unit 'u'" in reason
+
+
+def test_line_answers_sort_by_line_number():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "workspace_questions", os.path.join(CORPUS, "workspace_questions.py")
+    )
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    document = {
+        "records": [
+            {"locations": [{"file": "a.py", "line": 31}, {"file": "a.py", "line": 5}]},
+            {"locations": [{"file": "a.py", "line": 33}, {"file": "a.py", "line": 6}]},
+        ]
+    }
+    assert runner._answer_values({"kind": "lines"}, document) == [
+        "a.py:5",
+        "a.py:6",
+        "a.py:31",
+        "a.py:33",
+    ]

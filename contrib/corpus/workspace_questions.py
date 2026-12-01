@@ -144,13 +144,15 @@ def _answer_values(check: dict, document):
             # use of a package names a file, so only located records count.
             return sorted({_file_of(record) for record in records if record.get("locations")})
         if kind == "lines":
-            return sorted(
-                {
-                    f"{location['file']}:{location['line']}"
-                    for record in records
-                    for location in record.get("locations") or []
-                }
-            )
+            # file:line strings, ordered by file and then by line number, the
+            # order the label file writes them in.
+            located = {
+                (location["file"], location["line"])
+                for record in records
+                for location in record.get("locations") or []
+                if location.get("file") and isinstance(location.get("line"), int)
+            }
+            return [f"{file_name}:{line}" for file_name, line in sorted(located)]
         if kind == "linesOfFirstFile":
             file_name = None
             lines = set()
