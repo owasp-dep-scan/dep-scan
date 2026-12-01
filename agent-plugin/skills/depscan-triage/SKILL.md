@@ -62,7 +62,7 @@ severity, purl, cwe, rule, reachable), `get_finding`, `explain_finding`,
 `coverage`, `list_components`, `list_projects`, `get_evidence` (the
 evidence records behind a purl, a file or a symbol, each with its `ev-`
 id, its locations and callstack frames, and the raw report it was read
-from), `get_slices`, `diff_scans`, `doctor`, `vdb_status`,
+from; ten records a page by default), `get_slices`, `diff_scans`, `doctor`, `vdb_status`,
 `run_scan` (a dry run by default), `get_decisions` (the triage entries of a
 scan with their handles and status, `shadowed` for an entry another one
 overrides, the last gate result, and warnings when the recorded file is

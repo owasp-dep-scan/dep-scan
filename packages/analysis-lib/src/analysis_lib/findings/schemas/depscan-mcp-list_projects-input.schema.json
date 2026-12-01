@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-list_projects-input:1",
   "title": "dep-scan mcp list_projects input",
-  "description": "The arguments the list_projects tool of `depscan mcp` accepts: a scan directory, optional filters and the page controls. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "description": "The arguments the list_projects tool of `depscan mcp` accepts: a scan directory and the page controls; the tool takes no filters. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
   "type": "object",
   "additionalProperties": false,
   "required": ["scan_dir"],
