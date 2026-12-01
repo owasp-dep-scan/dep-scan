@@ -144,7 +144,11 @@ class Context:
         if self._source_root is None:
             present = False
             if isinstance(recorded, str) and recorded:
-                path = recorded if os.path.isabs(recorded) else os.path.join(self.reports_dir, recorded)
+                path = (
+                    recorded
+                    if os.path.isabs(recorded)
+                    else os.path.join(self.reports_dir, recorded)
+                )
                 present = os.path.isdir(path)
             self._source_root = (recorded if isinstance(recorded, str) else None, present)
         recorded_path, present = self._source_root
@@ -208,9 +212,7 @@ def finding_entry(finding: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def top_findings(
-    findings: Sequence[Dict[str, Any]], limit: int, source: str
-) -> Dict[str, Any]:
+def top_findings(findings: Sequence[Dict[str, Any]], limit: int, source: str) -> Dict[str, Any]:
     """The ``limit`` highest-ranked findings of a set, with the set's size."""
     ranked = sorted(findings, key=finding_rank)
     return listing([finding_entry(f) for f in ranked[:limit]], len(ranked), source)
@@ -268,7 +270,12 @@ def rule_document(ctx: Context, rule_id: Optional[str]) -> Optional[Dict[str, An
                 f"the scan graded with the rule table {path}, which is not available here",
                 needs="source-tree",
             )
-            return {"id": rule_id, "kind": "table", "description": None, "source": f"the rule table {path}"}
+            return {
+                "id": rule_id,
+                "kind": "table",
+                "description": None,
+                "source": f"the rule table {path}",
+            }
     if rules is None:
         rules = load_rules()
     for position, row in enumerate(rules.rows, start=1):
@@ -456,13 +463,23 @@ def advisory_document(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[st
             continue
         for version in affect.get("versions") or []:
             if isinstance(version, dict):
-                ranges.append({k: version[k] for k in ("range", "version", "status") if k in version})
+                ranges.append(
+                    {k: version[k] for k in ("range", "version", "status") if k in version}
+                )
     aliases = []
     for reference in vuln.get("references") or []:
-        if isinstance(reference, dict) and reference.get("id") and reference["id"] != vuln.get("id"):
+        if (
+            isinstance(reference, dict)
+            and reference.get("id")
+            and reference["id"] != vuln.get("id")
+        ):
             aliases.append(str(reference["id"]))
     ratings = [
-        {k: rating.get(k) for k in ("method", "severity", "score", "vector") if rating.get(k) is not None}
+        {
+            k: rating.get(k)
+            for k in ("method", "severity", "score", "vector")
+            if rating.get(k) is not None
+        }
         for rating in vuln.get("ratings") or []
         if isinstance(rating, dict)
     ][:4]
@@ -508,9 +525,7 @@ def _decision_entry(ctx: Context, finding: Dict[str, Any]) -> Dict[str, Any]:
     resolution = decisions_lib.resolve_for_saved_scan(manifest, ctx.reports_dir)
     if resolution.path is None:
         reason = (
-            resolution.warnings[0]
-            if resolution.warnings
-            else "the scan read no decisions file"
+            resolution.warnings[0] if resolution.warnings else "the scan read no decisions file"
         )
         needs = "source-tree" if resolution.missing else None
         ctx.note("the decisions-file entry that set the triage state", reason, needs=needs)
@@ -528,7 +543,9 @@ def _decision_entry(ctx: Context, finding: Dict[str, Any]) -> Dict[str, Any]:
                 "handle": entry.get("handle"),
                 "file": resolution.record.get("file") if resolution.record else None,
                 "selector": {
-                    k: entry[k] for k in ("finding", "advisory", "purl", "versionRange") if k in entry
+                    k: entry[k]
+                    for k in ("finding", "advisory", "purl", "versionRange")
+                    if k in entry
                 },
             }
     return {"found": False, "reason": "no live entry of the decisions file selects this finding"}
@@ -649,7 +666,9 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     finding = find_finding(ctx, candidate)
     if finding is None:
         raise LookupError(f"no finding {candidate.get('id')} in the scan")
-    exploitability = finding.get("exploitability") if isinstance(finding.get("exploitability"), dict) else None
+    exploitability = (
+        finding.get("exploitability") if isinstance(finding.get("exploitability"), dict) else None
+    )
     components = [c for c in finding.get("components") or [] if isinstance(c, str)]
     comparables = [handles_comparable(c) for c in components]
     document: Dict[str, Any] = {
@@ -713,7 +732,10 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         ],
     }
     for reason in document["coverage"]["reasons"]:
-        ctx.note(f"{reason.get('capability')} for this finding", reason.get("detail") or reason.get("reason") or "")
+        ctx.note(
+            f"{reason.get('capability')} for this finding",
+            reason.get("detail") or reason.get("reason") or "",
+        )
     document["advisory"] = advisory_document(ctx, finding)
     document["triage"] = triage_document(ctx, finding)
     document["baseline"] = (
@@ -728,13 +750,12 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         "recommendation": clip(fix.get("recommendation")),
     }
     document["declaredBy"] = declared_by(ctx, finding)
-    placed = next(
-        (where for f, where in ctx.placed_findings() if f is finding), None
-    )
+    placed = next((where for f, where in ctx.placed_findings() if f is finding), None)
     document["lives"] = {
         "units": sorted(placed.units) if placed else [],
         "projects": sorted(
-            handles.project_handle(u or None, t, k) for u, t, k in (placed.projects if placed else ())
+            handles.project_handle(u or None, t, k)
+            for u, t, k in (placed.projects if placed else ())
         )[: ctx.limit],
         "projectCount": len(placed.projects) if placed else 0,
     }
@@ -759,7 +780,9 @@ def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         }
     }
     if not ctx.need_store("why the component is in the scan"):
-        document["declaredBy"] = listing([], 0, "the evidence store, which this scan does not carry")
+        document["declaredBy"] = listing(
+            [], 0, "the evidence store, which this scan does not carry"
+        )
         document["usedAt"] = listing([], 0, "the evidence store, which this scan does not carry")
     else:
         declared = lookup.declarations(ctx.db(), [comparable])[comparable]
@@ -790,7 +813,8 @@ def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     findings = [
         finding
         for finding, _where in ctx.placed_findings()
-        if comparable in {handles_comparable(c) for c in finding.get("components") or [] if isinstance(c, str)}
+        if comparable
+        in {handles_comparable(c) for c in finding.get("components") or [] if isinstance(c, str)}
     ]
     document["findings"] = {
         "byGrade": count_by(findings, grade_of),
@@ -840,18 +864,26 @@ def why_file(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             findings = [
                 f
                 for f, _w in ctx.placed_findings()
-                if row["comparable"] in {handles_comparable(c) for c in f.get("components") or [] if isinstance(c, str)}
+                if row["comparable"]
+                in {handles_comparable(c) for c in f.get("components") or [] if isinstance(c, str)}
             ]
             packages.append(
                 {
                     "handle": handle,
                     "purl": row["purl"],
                     "sites": [
-                        {"line": s["line"], "evidence": s["id"], "kind": s["kind"], "producer": s["producer"]}
+                        {
+                            "line": s["line"],
+                            "evidence": s["id"],
+                            "kind": s["kind"],
+                            "producer": s["producer"],
+                        }
                         for s in row["sites"][: ctx.limit]
                     ],
                     "siteCount": len(row["sites"]),
-                    "findings": top_findings(findings, 3, f"findings that name {row['comparable']}"),
+                    "findings": top_findings(
+                        findings, 3, f"findings that name {row['comparable']}"
+                    ),
                 }
             )
     document["components"] = listing(
@@ -860,7 +892,9 @@ def why_file(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     located = [
         f
         for f, _w in ctx.placed_findings()
-        if any(isinstance(loc, dict) and loc.get("file") == path for loc in f.get("locations") or [])
+        if any(
+            isinstance(loc, dict) and loc.get("file") == path for loc in f.get("locations") or []
+        )
     ]
     document["findingsLocatedHere"] = top_findings(
         located, ctx.limit, f"findings of the scan whose location is {path}"
@@ -950,8 +984,10 @@ def _small(attributes: Any) -> Optional[Dict[str, Any]]:
     out: Dict[str, Any] = {}
     for key in sorted(attributes)[:8]:
         value = attributes[key]
-        out[key] = value if isinstance(value, (int, float, bool)) or value is None else clip(
-            value if isinstance(value, str) else json.dumps(value, sort_keys=True), 160
+        out[key] = (
+            value
+            if isinstance(value, (int, float, bool)) or value is None
+            else clip(value if isinstance(value, str) else json.dumps(value, sort_keys=True), 160)
         )
     return out
 

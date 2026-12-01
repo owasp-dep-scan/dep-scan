@@ -132,7 +132,9 @@ def comparables_for_name(conn: sqlite3.Connection, text: str) -> List[str]:
     return sorted(found)
 
 
-def declarations(conn: sqlite3.Connection, comparables: Sequence[str]) -> Dict[str, List[Dict[str, Any]]]:
+def declarations(
+    conn: sqlite3.Connection, comparables: Sequence[str]
+) -> Dict[str, List[Dict[str, Any]]]:
     """The projects that declare each comparable purl: one row per project
     BOM, with the purl as the BOM spells it, the BOM's own reference and
     scope, and the project's unit, type and token."""

@@ -39,7 +39,10 @@ def test_the_digest_is_at_least_twelve_hex_digits():
         ("pkg:npm/%40babel/core@7.24.0", "pkg:npm/@babel/core@7.24.0"),
         ("pkg:npm/@babel/core@7.24.0", "pkg:npm/@babel/core@7.24.0"),
         # Qualifiers and subpath are not part of the comparable form.
-        ("pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1?type=jar", "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"),
+        (
+            "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1?type=jar",
+            "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1",
+        ),
         ("pkg:golang/golang.org/x/net@v0.55.0#http2", "pkg:golang/golang.org/x/net@v0.55.0"),
         # NuGet ids and versions are case-insensitive, so the form is lower case.
         ("pkg:nuget/Newtonsoft.Json@13.0.3", "pkg:nuget/newtonsoft.json@13.0.3"),
@@ -54,7 +57,9 @@ def test_two_spellings_of_one_package_share_a_handle_and_two_versions_do_not():
         "pkg:npm/@babel/core@7.24.0"
     )
     assert component_handle("pkg:npm/lodash@4.17.20") != component_handle("pkg:npm/lodash@4.17.21")
-    assert component_handle("pkg:npm/lodash@4.17.21") != component_handle("pkg:pypi/lodash@4.17.21")
+    assert component_handle("pkg:npm/lodash@4.17.21") != component_handle(
+        "pkg:pypi/lodash@4.17.21"
+    )
 
 
 MANIFEST = {
@@ -97,7 +102,9 @@ def test_the_scan_handle_survives_a_copy_that_rewrites_the_file():
     reindented = json.dumps(dict(reversed(list(MANIFEST.items()))), indent=4)
     escaped = json.dumps(MANIFEST, ensure_ascii=True)
     assert "\\u00ef" in escaped
-    handles_seen = {scan_handle(json.loads(text)) for text in (original, crlf, reindented, escaped)}
+    handles_seen = {
+        scan_handle(json.loads(text)) for text in (original, crlf, reindented, escaped)
+    }
     assert len(handles_seen) == 1
 
 

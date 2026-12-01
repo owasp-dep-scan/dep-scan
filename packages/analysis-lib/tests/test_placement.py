@@ -78,7 +78,9 @@ def test_a_unit_nested_in_another_claims_its_own_files():
     placement = Placement(repositories=[("outer", "outer"), ("inner", "outer/inner")])
     finding = _finding(components=(), locations=[{"file": "outer/inner/a.py"}])
     assert placement.of(finding).units == {"inner"}
-    assert placement.of(_finding(components=(), locations=[{"file": "outer/b.py"}])).units == {"outer"}
+    assert placement.of(_finding(components=(), locations=[{"file": "outer/b.py"}])).units == {
+        "outer"
+    }
 
 
 def test_a_finding_nothing_places_has_no_unit_and_no_project():
@@ -145,9 +147,7 @@ def test_unit_and_project_combine_with_the_other_selectors_by_and():
     placement = _placement()
     selectors = {"unit": "app", "category": "vulnerability", "severity": "high"}
     assert finding_matches_selectors(_finding(), selectors, placement=placement)
-    assert not finding_matches_selectors(
-        _finding(severity="low"), selectors, placement=placement
-    )
+    assert not finding_matches_selectors(_finding(severity="low"), selectors, placement=placement)
     assert not finding_matches_selectors(
         _finding(), {**selectors, "category": "malware"}, placement=placement
     )
@@ -177,8 +177,18 @@ def test_an_expect_entry_with_a_unit_gates_only_the_findings_of_that_unit():
     decisions = decisions_from_document(
         {
             "expect": [
-                {"id": "no-tools-vulns", "action": "fail", "unit": "tools", "category": "vulnerability"},
-                {"id": "no-app-vulns", "action": "fail", "unit": "app", "category": "vulnerability"},
+                {
+                    "id": "no-tools-vulns",
+                    "action": "fail",
+                    "unit": "tools",
+                    "category": "vulnerability",
+                },
+                {
+                    "id": "no-app-vulns",
+                    "action": "fail",
+                    "unit": "app",
+                    "category": "vulnerability",
+                },
             ]
         }
     )

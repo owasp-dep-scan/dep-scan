@@ -171,9 +171,7 @@ def selectors_need_placement(selectors: Mapping[str, Any]) -> bool:
     return any(selectors.get(key) is not None for key in ("unit", "project"))
 
 
-def placement_matches(
-    placement: Optional[FindingPlacement], selectors: Mapping[str, Any]
-) -> bool:
+def placement_matches(placement: Optional[FindingPlacement], selectors: Mapping[str, Any]) -> bool:
     """Whether a finding's placement satisfies the ``unit`` and ``project``
     selectors in ``selectors``; true when it carries neither."""
     unit = selectors.get("unit")

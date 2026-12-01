@@ -91,7 +91,10 @@ def _ecosystems(conn: sqlite3.Connection, scope: Scope) -> List[Dict[str, Any]]:
         f"WHERE {clause} GROUP BY ecosystem ORDER BY components DESC, ecosystem",
         params,
     ).fetchall()
-    return [{"ecosystem": row["ecosystem"] or "unknown", "components": row["components"]} for row in rows]
+    return [
+        {"ecosystem": row["ecosystem"] or "unknown", "components": row["components"]}
+        for row in rows
+    ]
 
 
 def _project_types(conn: sqlite3.Connection, scope: Scope) -> List[Dict[str, Any]]:
@@ -102,7 +105,11 @@ def _project_types(conn: sqlite3.Connection, scope: Scope) -> List[Dict[str, Any
         params,
     ).fetchall()
     return [
-        {"projectType": r["project_type"], "projects": r["projects"], "assessed": r["assessed"] or 0}
+        {
+            "projectType": r["project_type"],
+            "projects": r["projects"],
+            "assessed": r["assessed"] or 0,
+        }
         for r in rows
     ]
 
@@ -244,9 +251,7 @@ def _producer_records(conn: sqlite3.Connection, scope: Scope) -> List[Dict[str, 
     return [{"producer": r["producer"], "records": r["records"]} for r in rows]
 
 
-def _not_assessed_projects(
-    conn: sqlite3.Connection, scope: Scope, limit: int
-) -> Dict[str, Any]:
+def _not_assessed_projects(conn: sqlite3.Connection, scope: Scope, limit: int) -> Dict[str, Any]:
     """The projects of the scope that were listed and not assessed, or were
     assessed with a stated gap, each with its reason."""
     clause, params = scope.where("repository", "project_type", "token")
@@ -263,7 +268,9 @@ def _not_assessed_projects(
     return listing(
         [
             {
-                "handle": handles.project_handle(row["repository"] or None, row["project_type"], row["token"]),
+                "handle": handles.project_handle(
+                    row["repository"] or None, row["project_type"], row["token"]
+                ),
                 "assessed": bool(row["success"]),
                 "reason": row["reason"],
             }
@@ -350,7 +357,9 @@ def _openapi(ctx: Context, scope: Scope) -> Dict[str, Any]:
             f"{len(rows) - MAX_OPENAPI_READ} of {len(rows)} OpenAPI documents were not read",
         )
     if unreadable:
-        ctx.note("the routes of an OpenAPI document", f"{unreadable} document(s) could not be read")
+        ctx.note(
+            "the routes of an OpenAPI document", f"{unreadable} document(s) could not be read"
+        )
     return {
         "documents": len(rows),
         "documentsRead": read,
@@ -531,7 +540,9 @@ def _project_facts(ctx: Context, scope: Scope) -> Optional[Dict[str, Any]]:
 
 def why_project(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     unit = candidate.get("unit") or None
-    scope = Scope("project", unit=unit or "", project=(candidate["projectType"], candidate["token"]))
+    scope = Scope(
+        "project", unit=unit or "", project=(candidate["projectType"], candidate["token"])
+    )
     document: Dict[str, Any] = {
         "project": {
             "handle": candidate["handle"],
@@ -609,9 +620,16 @@ def why_unit(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
 def why_scan(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     manifest = ctx.result.manifest or {}
     scope = Scope("scan")
-    units: Dict[str, Any] = {"total": 0, "shown": 0, "items": [], "from": "evidence.db: repository rows"}
+    units: Dict[str, Any] = {
+        "total": 0,
+        "shown": 0,
+        "items": [],
+        "from": "evidence.db: repository rows",
+    }
     if ctx.conn is not None:
-        rows = ctx.conn.execute("SELECT name, \"commit\", dirty FROM repository ORDER BY name").fetchall()
+        rows = ctx.conn.execute(
+            'SELECT name, "commit", dirty FROM repository ORDER BY name'
+        ).fetchall()
         units = listing(
             [
                 {
@@ -646,4 +664,3 @@ def why_scan(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
 
 
 __all__ = ["Scope", "why_project", "why_scan", "why_unit"]
-

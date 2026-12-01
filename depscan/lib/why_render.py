@@ -57,7 +57,9 @@ def _declaration_line(item: Dict[str, Any]) -> str:
     if manifests:
         parts.append("declared in " + ", ".join(manifests))
     elif item.get("foundIn"):
-        parts.append("found in " + ", ".join(item["foundIn"]) + " (the producer records no declaration)")
+        parts.append(
+            "found in " + ", ".join(item["foundIn"]) + " (the producer records no declaration)"
+        )
     else:
         parts.append("the producer records no declaring manifest")
     if item.get("direct") is True:
@@ -109,7 +111,9 @@ def _counts(counts: Dict[str, int]) -> str:
 
 
 def _grade_counts(counts: Dict[str, int]) -> str:
-    ordered = [g for g in ("critical", "high", "moderate", "low", "shielded", "unassessed") if g in counts]
+    ordered = [
+        g for g in ("critical", "high", "moderate", "low", "shielded", "unassessed") if g in counts
+    ]
     ordered += [g for g in counts if g not in ordered]
     return ", ".join(f"{g} {counts[g]}" for g in ordered) or "none"
 
@@ -144,7 +148,11 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                     "; ".join(f"{axis} in {', '.join(values)}" for axis, values in match.items())
                     or "any axis values"
                 )
-                where = f"row {rule['position']} of {rule['source']}" if rule.get("position") else rule["source"]
+                where = (
+                    f"row {rule['position']} of {rule['source']}"
+                    if rule.get("position")
+                    else rule["source"]
+                )
                 lines.append(f"set by the rule {rule['id']} ({where}): accepts {accepted}")
         axes = document.get("axes") or {}
         rows = []
@@ -155,7 +163,8 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                     axis,
                     entry["value"],
                     ", ".join(entry["sources"]) or None,
-                    f"{ev['total']} record(s)" + (": " + ", ".join(i["id"] for i in ev["items"]) if ev["items"] else ""),
+                    f"{ev['total']} record(s)"
+                    + (": " + ", ".join(i["id"] for i in ev["items"]) if ev["items"] else ""),
                 ]
             )
         if rows:
@@ -166,9 +175,15 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
             witness = entry.get("witness")
             if witness:
                 path = witness["path"]
-                lines.append(f"reach witness {witness['id']} ({witness['producer']} {witness['kind']}):")
+                lines.append(
+                    f"reach witness {witness['id']} ({witness['producer']} {witness['kind']}):"
+                )
                 for step in path["items"]:
-                    where = f"{step['file']}:{step['line']}" if step.get("line") else (step["file"] or "?")
+                    where = (
+                        f"{step['file']}:{step['line']}"
+                        if step.get("line")
+                        else (step["file"] or "?")
+                    )
                     lines.append(f"  {where}  {step['symbol'] or ''}".rstrip())
                 more = _more(path)
                 if more:
@@ -176,7 +191,10 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
     sections.append(Section("Grade", lines))
     advisory = document.get("advisory")
     if advisory:
-        lines = [f"{advisory['id']}" + (f", also {', '.join(advisory['aliases'])}" if advisory["aliases"] else "")]
+        lines = [
+            f"{advisory['id']}"
+            + (f", also {', '.join(advisory['aliases'])}" if advisory["aliases"] else "")
+        ]
         for item in advisory["affected"]:
             if item.get("range"):
                 lines.append(f"{item.get('status', 'affected')} range {item['range']}")
@@ -195,12 +213,17 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
     triage = document["triage"]
     lines = []
     if triage.get("state"):
-        lines.append(f"state {triage['state']}" + (f" ({triage['justification']})" if triage.get("justification") else ""))
+        lines.append(
+            f"state {triage['state']}"
+            + (f" ({triage['justification']})" if triage.get("justification") else "")
+        )
         who = [f"{k} {triage[k]}" for k in ("author", "approver", "proposedBy") if triage.get(k)]
         if who:
             lines.append(", ".join(who))
         if triage.get("expires"):
-            lines.append(f"expires {triage['expires']}" + (" (expired)" if triage.get("expired") else ""))
+            lines.append(
+                f"expires {triage['expires']}" + (" (expired)" if triage.get("expired") else "")
+            )
         if triage.get("detail"):
             lines.append(triage["detail"])
         entry = triage.get("entry") or {}
@@ -228,7 +251,8 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
         lines.append("no gate entry matched this finding")
     else:
         lines.extend(
-            f"{m['id']}: {m.get('status')} ({m.get('action') or m.get('kind')})" for m in gate["matched"]
+            f"{m['id']}: {m.get('status')} ({m.get('action') or m.get('kind')})"
+            for m in gate["matched"]
         )
     sections.append(Section("Gate", lines))
     fix = document["fix"]
@@ -274,14 +298,22 @@ def _component(document: Dict[str, Any]) -> List[Section]:
     if more:
         lines.append(more)
     sections.append(
-        Section(f"Why it is in the scan ({document['declaredBy']['total']} declaration(s))", lines or ["no project declares it"])
+        Section(
+            f"Why it is in the scan ({document['declaredBy']['total']} declaration(s))",
+            lines or ["no project declares it"],
+        )
     )
     used = document["usedAt"]
     lines = [_evidence_line(item) for item in used["items"]]
     more = _more(used)
     if more:
         lines.append(more)
-    sections.append(Section(f"Where it is used ({used['total']} located record(s))", lines or ["no record locates it"]))
+    sections.append(
+        Section(
+            f"Where it is used ({used['total']} located record(s))",
+            lines or ["no record locates it"],
+        )
+    )
     findings = document["findings"]
     lines = [f"by grade: {_grade_counts(findings['byGrade'])}"]
     lines += _findings_table(findings["list"])
@@ -329,7 +361,10 @@ def _evidence(document: Dict[str, Any]) -> List[Section]:
         sections.append(
             Section(
                 "Locations",
-                [f"{x['file']}:{x['line']}" if x.get("line") else x["file"] for x in document["locations"]]
+                [
+                    f"{x['file']}:{x['line']}" if x.get("line") else x["file"]
+                    for x in document["locations"]
+                ]
                 or ["none"],
             )
         )
@@ -357,7 +392,12 @@ def _scope(document: Dict[str, Any], head: Section) -> List[Section]:
             "Made of",
             [
                 "ecosystems: "
-                + (", ".join(f"{e['ecosystem']} {e['components']}" for e in document["ecosystems"]) or "none"),
+                + (
+                    ", ".join(
+                        f"{e['ecosystem']} {e['components']}" for e in document["ecosystems"]
+                    )
+                    or "none"
+                ),
                 "project types: "
                 + (
                     ", ".join(
@@ -419,7 +459,8 @@ def _scope(document: Dict[str, Any], head: Section) -> List[Section]:
         )
     ]
     lines.append(
-        "records: " + (", ".join(f"{r['producer']} {r['records']}" for r in producers["records"]) or "none")
+        "records: "
+        + (", ".join(f"{r['producer']} {r['records']}" for r in producers["records"]) or "none")
     )
     sections.append(Section("Producers", lines))
     gaps = document["notAssessedProjects"]
@@ -456,11 +497,14 @@ def _unit(document: Dict[str, Any]) -> List[Section]:
     unit = document["unit"]
     head = [
         f"origin {unit.get('origin') or 'none recorded'}",
-        f"commit {unit.get('commit') or 'unknown'}" + (" (dirty: uncommitted changes)" if unit.get("dirty") else ""),
+        f"commit {unit.get('commit') or 'unknown'}"
+        + (" (dirty: uncommitted changes)" if unit.get("dirty") else ""),
         f"directory {unit.get('directory')}",
     ]
     for duplicate in unit["duplicates"]:
-        head.append(f"duplicate of this unit, not scanned: {duplicate.get('path')} at {duplicate.get('commit')}")
+        head.append(
+            f"duplicate of this unit, not scanned: {duplicate.get('path')} at {duplicate.get('commit')}"
+        )
     fixtures = unit["fixtureProjects"]
     head.append(f"{fixtures['total']} fixture project(s) listed and not scanned")
     for item in fixtures["items"]:
@@ -477,7 +521,8 @@ def _scan(document: Dict[str, Any]) -> List[Section]:
         f"dep-scan {info['depscanVersion']}, layout {info['layoutVersion']}",
         f"started {info['startUtc']}, ended {info['endUtc']}",
         f"database {info['database']['flavor']}, built {info['database']['createdUtc']}",
-        f"{info['units']['total']} unit(s): " + (", ".join(u["handle"] for u in info["units"]["items"]) or "none"),
+        f"{info['units']['total']} unit(s): "
+        + (", ".join(u["handle"] for u in info["units"]["items"]) or "none"),
     ]
     return _scope(document, Section(f"Scan {info['handle']}", head))
 
@@ -494,7 +539,10 @@ def _candidates(document: Dict[str, Any]) -> List[Section]:
                 c.get("findingCount"),
             ]
         )
-    lines: List[Line] = [document["reason"], Table(["handle", "kind", "what", "unit", "findings"], rows)]
+    lines: List[Line] = [
+        document["reason"],
+        Table(["handle", "kind", "what", "unit", "findings"], rows),
+    ]
     if document["total"] > document["returned"]:
         lines.append(f"... and {document['total'] - document['returned']} more")
     return [Section("Candidates", lines)]
@@ -527,12 +575,23 @@ def sections(document: Dict[str, Any]) -> List[Section]:
         out.append(
             Section(
                 "Not assessed",
-                [f"{g['fact']}: {g['reason']}" + (f" (needs the {g['needs']})" if g.get("needs") else "") for g in gaps],
+                [
+                    f"{g['fact']}: {g['reason']}"
+                    + (f" (needs the {g['needs']})" if g.get("needs") else "")
+                    for g in gaps
+                ],
             )
         )
     tree = document.get("sourceTree") or {}
     if any(g.get("needs") == "source-tree" for g in gaps) and tree.get("present") is False:
-        out.append(Section("Source tree", ["the source tree the scan read is not here; the facts above that need it are not shown"]))
+        out.append(
+            Section(
+                "Source tree",
+                [
+                    "the source tree the scan read is not here; the facts above that need it are not shown"
+                ],
+            )
+        )
     return out
 
 
@@ -589,6 +648,8 @@ def render_markdown(document: Dict[str, Any]) -> str:
                     out.append("| " + " | ".join(_md_cell(c) for c in row) + " |")
                 out.append("")
             else:
-                bullets.append(f"- {line.strip()}" if not line.startswith("  ") else f"  - {line.strip()}")
+                bullets.append(
+                    f"- {line.strip()}" if not line.startswith("  ") else f"  - {line.strip()}"
+                )
         out.extend(bullets)
     return "\n".join(out).rstrip() + "\n"

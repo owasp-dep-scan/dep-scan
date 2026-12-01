@@ -814,7 +814,8 @@ def apply_run_decisions(
     application = decision_lib.apply_triage(findings, decisions.triage, alias_map=alias_map)
     resolved_placement = None
     if any(
-        selectors_need_placement(entry.selectors) for entry in [*decisions.expects, *run.cli_expects]
+        selectors_need_placement(entry.selectors)
+        for entry in [*decisions.expects, *run.cli_expects]
     ):
         resolved_placement = placement() if callable(placement) else placement
     evaluation = decision_lib.evaluate_gate(

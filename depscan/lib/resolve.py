@@ -211,7 +211,9 @@ def component_candidate(
     """One component candidate: the package at a version, with the projects
     that declare it (capped, with the full count)."""
     head, version = lookup.split_purl_version(comparable)
-    projects = [declaration_facts(reports_dir, conn, row) for row in declared[:MAX_PROJECTS_PER_CANDIDATE]]
+    projects = [
+        declaration_facts(reports_dir, conn, row) for row in declared[:MAX_PROJECTS_PER_CANDIDATE]
+    ]
     units = sorted({row["repository"] for row in declared if row["repository"]})
     manifests = sorted({manifest for project in projects for manifest in project["declaredIn"]})
     purl = declared[0]["purl"] if declared else comparable
@@ -222,7 +224,9 @@ def component_candidate(
         "matched": matched,
         "purl": purl,
         "comparablePurl": comparable,
-        "name": declared[0]["name"] if declared and declared[0].get("name") else head.rsplit("/", 1)[-1],
+        "name": declared[0]["name"]
+        if declared and declared[0].get("name")
+        else head.rsplit("/", 1)[-1],
         "version": version,
         "ecosystem": lookup.purl_type(comparable),
         "units": units,
@@ -297,7 +301,9 @@ def _findings_by_text(result: Any, text: str) -> Tuple[List[Dict[str, Any]], str
     return via_alias, "alias"
 
 
-def _unit_candidates(conn, name: str, scan: Optional[str], by_handle: bool) -> List[Dict[str, Any]]:
+def _unit_candidates(
+    conn, name: str, scan: Optional[str], by_handle: bool
+) -> List[Dict[str, Any]]:
     out = []
     rows = lookup.repositories_named(conn, name)
     if not rows and name in _unit_names(conn):
@@ -327,7 +333,10 @@ def _unit_candidates(conn, name: str, scan: Optional[str], by_handle: bool) -> L
 
 def _unit_names(conn) -> Set[str]:
     names = {row[0] for row in conn.execute("SELECT name FROM repository")}
-    names |= {row[0] for row in conn.execute("SELECT DISTINCT repository FROM project WHERE repository != ''")}
+    names |= {
+        row[0]
+        for row in conn.execute("SELECT DISTINCT repository FROM project WHERE repository != ''")
+    }
     return names
 
 
@@ -372,11 +381,17 @@ def _path_forms(conn, text: str) -> List[Tuple[str, str]]:
 
 
 def _file_candidates(
-    result: Any, conn: Optional[sqlite3.Connection], text: str, scan: Optional[str], by_handle: bool
+    result: Any,
+    conn: Optional[sqlite3.Connection],
+    text: str,
+    scan: Optional[str],
+    by_handle: bool,
 ) -> List[Dict[str, Any]]:
     cleaned = text[len(handles.FILE_PREFIX) :] if by_handle else text
     out: Dict[str, Dict[str, Any]] = {}
-    forms = _path_forms(conn, cleaned) if conn is not None else [(cleaned.replace("\\", "/"), "path")]
+    forms = (
+        _path_forms(conn, cleaned) if conn is not None else [(cleaned.replace("\\", "/"), "path")]
+    )
     for path, how in forms:
         # A finding's own location (a manifest or lockfile a supply-chain
         # finding names) is a file the scan knows even when no record is
@@ -472,7 +487,13 @@ def _sort_key(candidate: Dict[str, Any]) -> Tuple[Any, ...]:
         )
     else:
         inner = ()
-    return (rank, kind_rank, *inner, str(candidate.get("handle") or ""), str(candidate.get("purl") or ""))
+    return (
+        rank,
+        kind_rank,
+        *inner,
+        str(candidate.get("handle") or ""),
+        str(candidate.get("purl") or ""),
+    )
 
 
 def resolve(
@@ -530,9 +551,13 @@ def resolve(
                 )
         elif kind_of_handle == "component" and conn is not None:
             digest = needle.lower()[len(handles.COMPONENT_PREFIX) :]
-            candidates += _components(reports_dir, conn, lookup.comparables_for_handle(conn, digest), scan, "handle")
+            candidates += _components(
+                reports_dir, conn, lookup.comparables_for_handle(conn, digest), scan, "handle"
+            )
         elif kind_of_handle == "finding":
-            wanted = [f for f in result.findings if isinstance(f, dict) and f.get("id") == needle.lower()]
+            wanted = [
+                f for f in result.findings if isinstance(f, dict) and f.get("id") == needle.lower()
+            ]
             candidates += _finding_candidates(result, wanted, "id", scan)
         elif kind_of_handle == "evidence" and conn is not None:
             candidates += _evidence_candidates(conn, needle, scan)
@@ -564,7 +589,8 @@ def resolve(
         key = (
             candidate["kind"],
             str(candidate.get("handle")),
-            str((candidate.get("narrowedBy") or {}).get("component", "")) + str(candidate.get("purl") or "")
+            str((candidate.get("narrowedBy") or {}).get("component", ""))
+            + str(candidate.get("purl") or "")
             if candidate["kind"] == "finding"
             else "",
         )
@@ -589,7 +615,11 @@ def _enrich(result: Any, reports_dir: str, candidates: List[Dict[str, Any]]) -> 
     placement = placement_lib.from_store(reports_dir)
     if placement is None:
         return
-    placed = [(finding, placement.of(finding)) for finding in result.findings if isinstance(finding, dict)]
+    placed = [
+        (finding, placement.of(finding))
+        for finding in result.findings
+        if isinstance(finding, dict)
+    ]
     for candidate in needing:
         if candidate["kind"] == "unit":
             name = candidate["unit"]
@@ -598,7 +628,11 @@ def _enrich(result: Any, reports_dir: str, candidates: List[Dict[str, Any]]) -> 
                 {d.comparable for d in placement.all_declarations() if d.unit == name}
             )
         elif candidate["kind"] == "project":
-            key = (candidate.get("unit") or "", str(candidate.get("projectType")), str(candidate.get("token")))
+            key = (
+                candidate.get("unit") or "",
+                str(candidate.get("projectType")),
+                str(candidate.get("token")),
+            )
             candidate["findingCount"] = sum(1 for _f, where in placed if key in where.projects)
             candidate["componentCount"] = len(
                 {d.comparable for d in placement.all_declarations() if d.project == key}
@@ -611,20 +645,30 @@ def _enrich(result: Any, reports_dir: str, candidates: List[Dict[str, Any]]) -> 
 
 
 def _components(
-    reports_dir: str, conn: sqlite3.Connection, comparables: List[str], scan: Optional[str], matched: str
+    reports_dir: str,
+    conn: sqlite3.Connection,
+    comparables: List[str],
+    scan: Optional[str],
+    matched: str,
 ) -> List[Dict[str, Any]]:
     if not comparables:
         return []
     declared = lookup.declarations(conn, comparables)
     counts = lookup.finding_counts(conn, comparables)
     return [
-        component_candidate(reports_dir, conn, comparable, declared[comparable], counts[comparable], scan, matched)
+        component_candidate(
+            reports_dir, conn, comparable, declared[comparable], counts[comparable], scan, matched
+        )
         for comparable in comparables
     ]
 
 
 def _free_text(
-    result: Any, conn: Optional[sqlite3.Connection], text: str, scan: Optional[str], reports_dir: str
+    result: Any,
+    conn: Optional[sqlite3.Connection],
+    text: str,
+    scan: Optional[str],
+    reports_dir: str,
 ) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     # An advisory id or an alias of one: its findings.
@@ -644,7 +688,9 @@ def _free_text(
         )
         out += _with_qualifiers(found, text)
     else:
-        out += _components(reports_dir, conn, lookup.comparables_for_name(conn, text), scan, "name")
+        out += _components(
+            reports_dir, conn, lookup.comparables_for_name(conn, text), scan, "name"
+        )
         out += _unit_candidates(conn, text, scan, False)
         out += _project_candidates(conn, lookup.projects_named(conn, text), scan, False)
         out += _file_candidates(result, conn, text, scan, False)
@@ -724,4 +770,3 @@ __all__ = [
     "open_store",
     "resolve",
 ]
-

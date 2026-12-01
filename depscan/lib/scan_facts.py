@@ -66,7 +66,11 @@ def _split_files(value: str) -> List[str]:
 def _property_values(component: Dict[str, Any], name: str) -> List[str]:
     values: List[str] = []
     for prop in component.get("properties") or []:
-        if isinstance(prop, dict) and prop.get("name") == name and isinstance(prop.get("value"), str):
+        if (
+            isinstance(prop, dict)
+            and prop.get("name") == name
+            and isinstance(prop.get("value"), str)
+        ):
             values.extend(_split_files(prop["value"]))
     return values
 
@@ -249,9 +253,7 @@ def declaration_of(
     else:
         trail = _find_path(index, refs)
         if trail is None:
-            reason = (
-                "the BOM's dependency graph records no path from the project to the component"
-            )
+            reason = "the BOM's dependency graph records no path from the project to the component"
         else:
             direct = len(trail) == 1
             if len(trail) > MAX_PATH_HOPS:
