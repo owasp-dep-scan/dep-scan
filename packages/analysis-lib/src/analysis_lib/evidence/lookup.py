@@ -262,3 +262,197 @@ def purl_type(comparable: str) -> str:
 def digest_length_ok(digest: str) -> bool:
     """Whether ``digest`` is long enough to name a component."""
     return len(digest) >= HANDLE_DIGEST_LENGTH
+
+
+# --- the queries behind ``why`` ------------------------------------------------------
+
+#: The record kinds that place a package at a source line: the BOM producer's
+#: occurrences and call stacks, atom's usages and call sites, and the language
+#: tools' reached flows (whose location is a node of the flow, which need not
+#: be a line that uses the package).
+USAGE_SITE_KINDS = ("occurrence", "usage", "callsite", "callstack", "reached-flow")
+
+#: The record kinds that count as usage evidence of a package for presence.
+PRESENCE_KINDS = ("occurrence", "callstack")
+
+#: The kinds that count as reached evidence, as the reachability engine
+#: counts them.
+REACH_KINDS = ("reached-flow", "usage", "callsite")
+
+#: The kinds dosai attributes exposure and barrier evidence through.
+EXPOSURE_KINDS = ("reached-flow", "entry-point", "exploit-chain")
+
+
+def _marks(values: Sequence[Any]) -> str:
+    return ", ".join("?" * len(values))
+
+
+def component_records(
+    conn: sqlite3.Connection,
+    comparable: str,
+    *,
+    kinds: Optional[Sequence[str]] = None,
+    producers: Optional[Sequence[str]] = None,
+    located: bool = False,
+    limit: int = 10,
+) -> Tuple[int, List[Dict[str, Any]]]:
+    """The records about one component, as ``(total, first limit)``.
+
+    Each row carries the record's id, kind, producer, polarity, its first
+    location and its project. ``located`` keeps only records with a location.
+    The count is taken in SQL over the same selection, so it names the whole
+    answer however many rows are returned.
+    """
+    where = ["es.comparable = ?"]
+    params: List[Any] = [comparable]
+    if kinds:
+        where.append(f"e.kind IN ({_marks(kinds)})")
+        params += list(kinds)
+    if producers:
+        where.append(f"e.producer IN ({_marks(producers)})")
+        params += list(producers)
+    joins = (
+        "FROM evidence_subject es JOIN evidence e ON e.id = es.evidence_id "
+        "LEFT JOIN evidence_location l ON l.evidence_id = e.id AND l.position = 0 "
+        "LEFT JOIN artifact a ON a.path = e.artifact"
+    )
+    if located:
+        where.append("l.file IS NOT NULL")
+    clause = " WHERE " + " AND ".join(where)
+    total = conn.execute(f"SELECT COUNT(DISTINCT e.id) {joins}{clause}", params).fetchone()[0]
+    rows = conn.execute(
+        "SELECT DISTINCT e.id AS id, e.kind AS kind, e.producer AS producer, "
+        "e.polarity AS polarity, e.confidence AS confidence, l.file AS file, l.line AS line, "
+        "a.repository AS unit, a.project_type AS project_type, a.token AS token "
+        f"{joins}{clause} ORDER BY l.file, l.line, e.id LIMIT ?",
+        [*params, max(0, int(limit))],
+    ).fetchall()
+    return int(total), [dict(row) for row in rows]
+
+
+def frames_of(
+    conn: sqlite3.Connection, record_id: str, limit: int = 12
+) -> Tuple[int, List[Dict[str, Any]]]:
+    """The witness frames of one record, in path order: ``(total, first
+    limit)``."""
+    total = conn.execute(
+        "SELECT COUNT(*) FROM callstack_frame WHERE evidence_id = ?", (record_id,)
+    ).fetchone()[0]
+    rows = conn.execute(
+        "SELECT position, file, line, symbol FROM callstack_frame WHERE evidence_id = ? "
+        "ORDER BY position LIMIT ?",
+        (record_id, max(0, int(limit))),
+    ).fetchall()
+    return int(total), [dict(row) for row in rows]
+
+
+def locations_of(conn: sqlite3.Connection, record_id: str) -> List[Dict[str, Any]]:
+    """The locations of one record, in order."""
+    return [
+        dict(row)
+        for row in conn.execute(
+            "SELECT file, line, method FROM evidence_location WHERE evidence_id = ? "
+            "ORDER BY position",
+            (record_id,),
+        )
+    ]
+
+
+def subjects_of(conn: sqlite3.Connection, record_id: str) -> List[Dict[str, Any]]:
+    """The packages one record is about."""
+    return [
+        dict(row)
+        for row in conn.execute(
+            "SELECT purl, comparable FROM evidence_subject WHERE evidence_id = ? ORDER BY purl",
+            (record_id,),
+        )
+    ]
+
+
+def record_attributes(conn: sqlite3.Connection, record_id: str) -> Dict[str, Any]:
+    """The producer, confidence, caveats and attributes columns of one
+    record, decoded; the document column is not read."""
+    import json
+
+    row = conn.execute(
+        "SELECT producer_version, report_schema_version, confidence, caveats, attributes, source "
+        "FROM evidence WHERE id = ?",
+        (record_id,),
+    ).fetchone()
+    if row is None:
+        return {}
+    out: Dict[str, Any] = {
+        "producerVersion": row["producer_version"],
+        "reportSchemaVersion": row["report_schema_version"],
+        "confidence": row["confidence"],
+        "source": row["source"],
+        "caveats": [],
+        "attributes": None,
+    }
+    for column, key in (("caveats", "caveats"), ("attributes", "attributes")):
+        text = row[column]
+        if text:
+            try:
+                out[key] = json.loads(text)
+            except ValueError:
+                out[key] = None
+    return out
+
+
+def findings_of_record(
+    conn: sqlite3.Connection, record_id: str, limit: int = 10
+) -> Tuple[int, List[str]]:
+    """The finding keys a record backs (through its subjects' comparable
+    purls): ``(total, first limit)``."""
+    total = conn.execute(
+        "SELECT COUNT(DISTINCT finding_key) FROM finding_evidence WHERE evidence_id = ?",
+        (record_id,),
+    ).fetchone()[0]
+    rows = conn.execute(
+        "SELECT DISTINCT finding_key FROM finding_evidence WHERE evidence_id = ? "
+        "ORDER BY finding_key LIMIT ?",
+        (record_id, max(0, int(limit))),
+    ).fetchall()
+    return int(total), [row[0] for row in rows]
+
+
+def file_components(
+    conn: sqlite3.Connection, file: str, limit: int = 10
+) -> Tuple[int, List[Dict[str, Any]]]:
+    """The packages the records located at ``file`` are about, with the
+    lines and record ids: ``(total packages, first limit)``."""
+    total = conn.execute(
+        "SELECT COUNT(DISTINCT es.comparable) FROM evidence_location l "
+        "JOIN evidence_subject es ON es.evidence_id = l.evidence_id WHERE l.file = ?",
+        (file,),
+    ).fetchone()[0]
+    packages = conn.execute(
+        "SELECT es.comparable AS comparable, MIN(es.purl) AS purl, "
+        "COUNT(DISTINCT l.evidence_id) AS records FROM evidence_location l "
+        "JOIN evidence_subject es ON es.evidence_id = l.evidence_id WHERE l.file = ? "
+        "GROUP BY es.comparable ORDER BY records DESC, es.comparable LIMIT ?",
+        (file, max(0, int(limit))),
+    ).fetchall()
+    out: List[Dict[str, Any]] = []
+    for package in packages:
+        sites = conn.execute(
+            "SELECT DISTINCT l.line AS line, e.id AS id, e.kind AS kind, e.producer AS producer "
+            "FROM evidence_location l JOIN evidence e ON e.id = l.evidence_id "
+            "JOIN evidence_subject es ON es.evidence_id = e.id "
+            "WHERE l.file = ? AND es.comparable = ? ORDER BY l.line, e.id",
+            (file, package["comparable"]),
+        ).fetchall()
+        out.append(
+            {
+                "comparable": package["comparable"],
+                "purl": package["purl"],
+                "records": package["records"],
+                "sites": [dict(site) for site in sites],
+            }
+        )
+    return int(total), out
+
+
+def count_where(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = ()) -> int:
+    """One count from a statement that selects one number."""
+    return int(conn.execute(sql, tuple(params)).fetchone()[0])

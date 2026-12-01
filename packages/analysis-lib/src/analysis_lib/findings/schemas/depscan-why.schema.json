@@ -1,0 +1,2266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:why:1",
+  "title": "dep-scan why",
+  "description": "The document `depscan why`, api.why and the MCP why tool produce: one subject of a saved scan explained from the scan directory alone. One document shape, told apart by `kind`: finding, component, file, project, unit, scan or evidence for the thing explained, `candidates` when the subject fits several things (it explains none, so no answer rests on a guess) and `no-match` when it fits none. Every claim cites an ev- record id, a rule row or the store table it was counted in; every list is capped before it is built and carries its full count; every fact the scan could not establish is in notAssessed with the reason. The text and Markdown views are renderings of this document.",
+  "type": "object",
+  "required": [
+    "kind"
+  ],
+  "properties": {
+    "kind": {
+      "enum": [
+        "finding",
+        "component",
+        "file",
+        "project",
+        "unit",
+        "scan",
+        "evidence",
+        "candidates",
+        "no-match"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "finding"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/finding_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "component"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/component_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "file"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/file_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "evidence"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/evidence_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "project"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/project_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "unit"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/unit_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "scan"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/scan_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "candidates"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/candidates_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "no-match"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/no_match_view"
+      }
+    }
+  ],
+  "$defs": {
+    "finding_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "handle": {
+          "type": "string"
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "severity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grade": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reach": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "triage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseline": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "purl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "componentHandles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "handle",
+        "rule",
+        "category",
+        "title",
+        "severity",
+        "grade",
+        "reach",
+        "triage",
+        "baseline",
+        "purl",
+        "componentHandles"
+      ],
+      "description": "A finding as a list carries it."
+    },
+    "findings_listing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "shown",
+        "items",
+        "from"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many there are in all."
+        },
+        "shown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many items this document carries; never more than the cap."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding_entry"
+          }
+        },
+        "from": {
+          "type": "string",
+          "description": "The store table, query or document the count was taken from."
+        }
+      },
+      "description": "A capped list of findings, highest grade first."
+    },
+    "evidence_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "producer": {
+          "type": "string"
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "producer",
+        "file",
+        "line",
+        "unit"
+      ],
+      "description": "One evidence record that backs a claim, by its ev- id."
+    },
+    "evidence_listing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "shown",
+        "items",
+        "from"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many there are in all."
+        },
+        "shown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many items this document carries; never more than the cap."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence_item"
+          }
+        },
+        "from": {
+          "type": "string",
+          "description": "The store table, query or document the count was taken from."
+        }
+      },
+      "description": "The records behind a claim."
+    },
+    "declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "handle": {
+          "type": "string"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectType": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "purl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "declaredIn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "declaredInBasis": {
+          "enum": [
+            "declaration",
+            "none"
+          ]
+        },
+        "foundIn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "direct": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "dependencyPath": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dependencyPathTruncated": {
+          "type": "boolean"
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unknownReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "unit",
+        "projectType",
+        "token",
+        "purl",
+        "scope",
+        "declaredIn",
+        "declaredInBasis",
+        "foundIn",
+        "direct",
+        "dependencyPath",
+        "dependencyPathTruncated",
+        "phases",
+        "bom",
+        "unknownReason"
+      ],
+      "description": "Why one project's BOM holds a component: the manifest that declares it (as the producer records it, relative to the scanned tree), whether the project depends on it directly, one dependency path from the project's root, and the lifecycle phase. A fact the BOM does not record is null with unknownReason."
+    },
+    "declaration_listing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "shown",
+        "items",
+        "from"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many there are in all."
+        },
+        "shown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many items this document carries; never more than the cap."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declaration"
+          }
+        },
+        "from": {
+          "type": "string",
+          "description": "The store table, query or document the count was taken from."
+        }
+      },
+      "description": "The projects that declare a component."
+    },
+    "not_assessed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fact": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "needs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact",
+        "reason"
+      ],
+      "description": "One fact the scan could not establish, and why; needs names what would give it (the source tree)."
+    },
+    "rule": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true,
+      "description": "The rule row that set a grade: its id, whether it is a table row or a fixed rule, its position, the axis values it accepts and the table it came from."
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "line",
+        "symbol"
+      ]
+    },
+    "frame_listing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "shown",
+        "items",
+        "from"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many there are in all."
+        },
+        "shown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many items this document carries; never more than the cap."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frame"
+          }
+        },
+        "from": {
+          "type": "string",
+          "description": "The store table, query or document the count was taken from."
+        }
+      },
+      "description": "The frames of a witness path, in order."
+    },
+    "axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence_listing"
+        },
+        "notAssessed": {
+          "type": "string"
+        },
+        "witness": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "producer",
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "producer": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "path": {
+              "$ref": "#/$defs/frame_listing"
+            }
+          },
+          "description": "The record whose witness path the reach value rests on."
+        }
+      },
+      "required": [
+        "value",
+        "sources",
+        "evidence"
+      ]
+    },
+    "scope_listing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "shown",
+        "items",
+        "from"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many there are in all."
+        },
+        "shown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many items this document carries; never more than the cap."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "from": {
+          "type": "string",
+          "description": "The store table, query or document the count was taken from."
+        }
+      },
+      "description": "A capped list."
+    },
+    "project_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "handle": {
+          "type": "string"
+        },
+        "assessed": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "assessed",
+        "reason"
+      ],
+      "description": "A project and why it was not assessed."
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "kind",
+        "handle"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "handle": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "matched": {
+          "type": "string"
+        }
+      },
+      "description": "One thing the text can mean, as api.resolve returns it."
+    },
+    "envelope": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "kind",
+        "scan",
+        "scanDir",
+        "query"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1"
+        },
+        "kind": {
+          "enum": [
+            "finding",
+            "component",
+            "file",
+            "project",
+            "unit",
+            "scan",
+            "evidence",
+            "candidates",
+            "no-match"
+          ]
+        },
+        "scan": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scan's handle."
+        },
+        "scanDir": {
+          "type": "string",
+          "description": "The scan directory, absolute, with forward slashes."
+        },
+        "query": {
+          "type": "string",
+          "description": "The subject text as it was given."
+        }
+      },
+      "description": "What every why document carries."
+    },
+    "explained": {
+      "type": "object",
+      "required": [
+        "subject",
+        "sourceTree",
+        "notAssessed"
+      ],
+      "properties": {
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "handle": {
+              "type": "string"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "matched": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "handle",
+            "label",
+            "matched"
+          ],
+          "description": "The one thing that was explained."
+        },
+        "sourceTree": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "recorded": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "present": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "recorded",
+            "present"
+          ],
+          "description": "Where the scan read its source, and whether that tree is here: a fact that needs it says so in notAssessed."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/not_assessed"
+          }
+        }
+      }
+    },
+    "scope_view": {
+      "type": "object",
+      "required": [
+        "findings"
+      ],
+      "properties": {
+        "ecosystems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "ecosystem": {
+                "type": "string"
+              },
+              "components": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ecosystem",
+              "components"
+            ]
+          }
+        },
+        "projectTypes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "projectType": {
+                "type": "string"
+              },
+              "projects": {
+                "type": "integer"
+              },
+              "assessed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "projectType",
+              "projects",
+              "assessed"
+            ]
+          }
+        },
+        "components": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "declared": {
+              "type": "integer"
+            },
+            "withUsageEvidence": {
+              "type": "integer"
+            },
+            "withLocatedEvidence": {
+              "type": "integer"
+            },
+            "byProjectType": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "projectType": {
+                    "type": "string"
+                  },
+                  "declared": {
+                    "type": "integer"
+                  },
+                  "withUsageEvidence": {
+                    "type": "integer"
+                  },
+                  "withLocatedEvidence": {
+                    "type": "integer"
+                  },
+                  "usageRecords": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "projectType",
+                  "declared",
+                  "withUsageEvidence",
+                  "withLocatedEvidence",
+                  "usageRecords"
+                ]
+              }
+            },
+            "sample": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "handle": {
+                    "type": "string"
+                  },
+                  "purl": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "handle",
+                  "purl",
+                  "evidence"
+                ]
+              }
+            },
+            "from": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "declared",
+            "withUsageEvidence",
+            "withLocatedEvidence",
+            "byProjectType",
+            "sample",
+            "from"
+          ]
+        },
+        "entryPoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "records": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "total",
+                "shown",
+                "items",
+                "from"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many there are in all."
+                },
+                "shown": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many items this document carries; never more than the cap."
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "route": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "exposure": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "producer": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "line": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "route",
+                      "exposure",
+                      "kind",
+                      "producer",
+                      "file",
+                      "line",
+                      "evidence"
+                    ]
+                  }
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The store table, query or document the count was taken from."
+                }
+              },
+              "description": "Entry-point records of the scope."
+            },
+            "openapi": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "documents": {
+                  "type": "integer"
+                },
+                "documentsRead": {
+                  "type": "integer"
+                },
+                "operations": {
+                  "type": "integer"
+                },
+                "routes": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "total",
+                    "shown",
+                    "items",
+                    "from"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many there are in all."
+                    },
+                    "shown": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many items this document carries; never more than the cap."
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "route": {
+                            "type": "string"
+                          },
+                          "methods": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "document": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "route",
+                          "methods",
+                          "document"
+                        ]
+                      }
+                    },
+                    "from": {
+                      "type": "string",
+                      "description": "The store table, query or document the count was taken from."
+                    }
+                  },
+                  "description": "Routes of the scope's OpenAPI documents."
+                }
+              },
+              "required": [
+                "documents",
+                "documentsRead",
+                "operations",
+                "routes"
+              ]
+            }
+          },
+          "required": [
+            "records",
+            "openapi"
+          ]
+        },
+        "executables": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "shown",
+            "items",
+            "from",
+            "bomsRead",
+            "bomsInScope"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many there are in all."
+            },
+            "shown": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many items this document carries; never more than the cap."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "purl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "recorded": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "project": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "purl",
+                  "type",
+                  "recorded",
+                  "project"
+                ]
+              }
+            },
+            "from": {
+              "type": "string",
+              "description": "The store table, query or document the count was taken from."
+            },
+            "bomsRead": {
+              "type": "integer"
+            },
+            "bomsInScope": {
+              "type": "integer"
+            }
+          },
+          "description": "Executables and binaries the scope's BOMs record: components that state they ship one or are typed application, file, device-driver or firmware. At most 25 BOMs are read; bomsRead and bomsInScope say how many were."
+        },
+        "producers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "projectType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "capability": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "caveats": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "projectType",
+                  "capability",
+                  "status",
+                  "reason",
+                  "caveats"
+                ]
+              }
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "producer": {
+                    "type": "string"
+                  },
+                  "records": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "producer",
+                  "records"
+                ]
+              }
+            }
+          },
+          "required": [
+            "stages",
+            "records"
+          ]
+        },
+        "notAssessedProjects": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "shown",
+            "items",
+            "from"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many there are in all."
+            },
+            "shown": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many items this document carries; never more than the cap."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/project_ref"
+              }
+            },
+            "from": {
+              "type": "string",
+              "description": "The store table, query or document the count was taken from."
+            }
+          },
+          "description": "Projects listed and not assessed, or assessed with a stated gap."
+        },
+        "findings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "total": {
+              "type": "integer"
+            },
+            "byGrade": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "description": "Findings of the scope by grade."
+            },
+            "byReach": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "description": "By reach axis value."
+            },
+            "reached": {
+              "type": "integer"
+            },
+            "reachedByGrade": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "description": "Reached findings by grade."
+            },
+            "top": {
+              "$ref": "#/$defs/findings_listing"
+            },
+            "from": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "total",
+            "byGrade",
+            "byReach",
+            "reached",
+            "reachedByGrade",
+            "top",
+            "from"
+          ]
+        }
+      },
+      "description": "What a piece of software is made of (only findings are present for a scan without an evidence store, with the reason in notAssessed): its ecosystems and project types, declared components against those with usage evidence, the entry points the scan knows, the producers that ran and what each could not assess, the projects not assessed, and its findings by grade and reach."
+    },
+    "finding_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "type": "object",
+          "required": [
+            "finding",
+            "grade",
+            "axes",
+            "coverage",
+            "advisory",
+            "triage",
+            "baseline",
+            "gate",
+            "fix",
+            "declaredBy",
+            "lives"
+          ],
+          "properties": {
+            "finding": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "handle": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "confidence": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "components": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "componentHandles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "cwes": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "locations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "producer": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "handle",
+                "rule",
+                "category",
+                "title",
+                "severity",
+                "confidence",
+                "components",
+                "componentHandles",
+                "cwes",
+                "locations",
+                "producer"
+              ]
+            },
+            "grade": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule": {
+                  "$ref": "#/$defs/rule"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value"
+              ]
+            },
+            "axes": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "required": [
+                "presence",
+                "reach",
+                "exposure",
+                "barrier"
+              ],
+              "properties": {
+                "presence": {
+                  "$ref": "#/$defs/axis"
+                },
+                "reach": {
+                  "$ref": "#/$defs/axis"
+                },
+                "exposure": {
+                  "$ref": "#/$defs/axis"
+                },
+                "barrier": {
+                  "$ref": "#/$defs/axis"
+                }
+              }
+            },
+            "coverage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "state",
+                "reasons"
+              ]
+            },
+            "advisory": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
+            },
+            "triage": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "state",
+                "pendingProposals"
+              ]
+            },
+            "baseline": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "state"
+              ]
+            },
+            "gate": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "evaluated",
+                "matched"
+              ]
+            },
+            "fix": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fixedVersions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "recommendation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "fixedVersions",
+                "recommendation"
+              ]
+            },
+            "declaredBy": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "handle": {
+                    "type": "string"
+                  },
+                  "purl": {
+                    "type": "string"
+                  },
+                  "declarations": {
+                    "$ref": "#/$defs/declaration_listing"
+                  }
+                },
+                "required": [
+                  "handle",
+                  "purl",
+                  "declarations"
+                ]
+              }
+            },
+            "lives": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "units": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "projectCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "units",
+                "projects",
+                "projectCount"
+              ]
+            },
+            "producerEvidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "component_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "type": "object",
+          "required": [
+            "component",
+            "declaredBy",
+            "usedAt",
+            "findings"
+          ],
+          "properties": {
+            "component": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "handle": {
+                  "type": "string"
+                },
+                "purl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comparablePurl": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ecosystem": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "handle",
+                "purl",
+                "comparablePurl",
+                "name",
+                "version",
+                "ecosystem"
+              ]
+            },
+            "declaredBy": {
+              "$ref": "#/$defs/declaration_listing"
+            },
+            "usedAt": {
+              "$ref": "#/$defs/evidence_listing"
+            },
+            "findings": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "byGrade": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "description": "Findings of the component by grade."
+                },
+                "list": {
+                  "$ref": "#/$defs/findings_listing"
+                }
+              },
+              "required": [
+                "byGrade",
+                "list"
+              ]
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "file_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "type": "object",
+          "required": [
+            "file",
+            "components",
+            "findingsLocatedHere"
+          ],
+          "properties": {
+            "file": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "handle": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "units": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "records": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "handle",
+                "path",
+                "unit",
+                "units",
+                "projects",
+                "records"
+              ]
+            },
+            "components": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "total",
+                "shown",
+                "items",
+                "from"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many there are in all."
+                },
+                "shown": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many items this document carries; never more than the cap."
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "handle": {
+                        "type": "string"
+                      },
+                      "purl": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "sites": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "line": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "evidence": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "producer": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "line",
+                            "evidence",
+                            "kind",
+                            "producer"
+                          ]
+                        }
+                      },
+                      "siteCount": {
+                        "type": "integer"
+                      },
+                      "findings": {
+                        "$ref": "#/$defs/findings_listing"
+                      }
+                    },
+                    "required": [
+                      "handle",
+                      "purl",
+                      "sites",
+                      "siteCount",
+                      "findings"
+                    ]
+                  }
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The store table, query or document the count was taken from."
+                }
+              },
+              "description": "The packages the records located at the file are about."
+            },
+            "findingsLocatedHere": {
+              "$ref": "#/$defs/findings_listing"
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "evidence_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "type": "object",
+          "required": [
+            "record",
+            "locations",
+            "frames",
+            "subjects",
+            "backs"
+          ],
+          "properties": {
+            "record": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "handle",
+                "producer",
+                "evidenceKind"
+              ]
+            },
+            "locations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "frames": {
+              "$ref": "#/$defs/frame_listing"
+            },
+            "subjects": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "total",
+                "shown",
+                "items",
+                "from"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many there are in all."
+                },
+                "shown": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many items this document carries; never more than the cap."
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "handle": {
+                        "type": "string"
+                      },
+                      "purl": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "handle",
+                      "purl"
+                    ]
+                  }
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The store table, query or document the count was taken from."
+                }
+              },
+              "description": "The packages the record is about."
+            },
+            "backs": {
+              "$ref": "#/$defs/findings_listing"
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "project_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "$ref": "#/$defs/scope_view"
+        },
+        {
+          "type": "object",
+          "required": [
+            "project"
+          ],
+          "properties": {
+            "project": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "handle",
+                "projectType",
+                "token"
+              ]
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "unit_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "$ref": "#/$defs/scope_view"
+        },
+        {
+          "type": "object",
+          "required": [
+            "unit"
+          ],
+          "properties": {
+            "unit": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "handle": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "origin": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "commit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dirty": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "directory": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "duplicates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "fixtureProjects": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "total",
+                    "shown",
+                    "items",
+                    "from"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many there are in all."
+                    },
+                    "shown": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many items this document carries; never more than the cap."
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "directory": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "directory"
+                        ]
+                      }
+                    },
+                    "from": {
+                      "type": "string",
+                      "description": "The store table, query or document the count was taken from."
+                    }
+                  },
+                  "description": "Fixture projects listed and not scanned."
+                }
+              },
+              "required": [
+                "handle",
+                "name",
+                "origin",
+                "commit",
+                "dirty",
+                "directory",
+                "duplicates",
+                "fixtureProjects"
+              ]
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "scan_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "$ref": "#/$defs/scope_view"
+        },
+        {
+          "type": "object",
+          "required": [
+            "scanInfo"
+          ],
+          "properties": {
+            "scanInfo": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "handle"
+              ]
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "candidates_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "required": [
+            "reason",
+            "total",
+            "returned",
+            "candidates",
+            "order",
+            "notSearched"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "total": {
+              "type": "integer"
+            },
+            "returned": {
+              "type": "integer"
+            },
+            "candidates": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/candidate"
+              }
+            },
+            "order": {
+              "type": "string",
+              "description": "The rule the candidates are ordered by."
+            },
+            "notSearched": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "no_match_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "required": [
+            "reason",
+            "notSearched"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "notSearched": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

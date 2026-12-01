@@ -60,6 +60,7 @@ def test_schema_names():
         "depscan-exploitability-rules",
         "depscan-decisions",
         "depscan-expectations",
+        "depscan-why",
         "depscan-scan-output",
         "depscan-report-output",
         "depscan-triage-output",

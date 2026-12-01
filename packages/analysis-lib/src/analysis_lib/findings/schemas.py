@@ -60,6 +60,10 @@ _SCHEMA_FILES = (
     # The data-file schema: the shape of the gate result a decisions file
     # evaluates to, written as depscan.expectations.json.
     "depscan-expectations.schema.json",
+    # The documents `depscan why`, `depscan query` and `depscan diff` write,
+    # and the MCP tools of the same names return: one subject explained, a
+    # filtered list of findings, and the difference between two scans.
+    "depscan-why.schema.json",
     # The output schemas, verb by verb in the verb registry's order, each
     # verb's subcommands in the order the verb registers them.
     "depscan-scan-output.schema.json",

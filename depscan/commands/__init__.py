@@ -39,6 +39,7 @@ from depscan.commands import (
     validate as validate_verb,
     vdb as vdb_verb,
     version as version_verb,
+    why as why_verb,
 )
 from depscan.commands import help as help_verb
 
@@ -46,6 +47,7 @@ from depscan.commands import help as help_verb
 VERBS = (
     "scan",
     "report",
+    "why",
     "triage",
     "vdb",
     "doctor",
@@ -62,6 +64,7 @@ VERBS = (
 _VERB_MODULES = {
     "scan": scan_verb,
     "report": report_verb,
+    "why": why_verb,
     "triage": triage_verb,
     "vdb": vdb_verb,
     "doctor": doctor_verb,

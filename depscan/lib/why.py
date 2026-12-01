@@ -1,0 +1,1028 @@
+"""``api.why``: explain one subject of a saved scan, from the scan directory.
+
+The answer is one document. Its ``kind`` says what was explained (a finding, a
+component, a file, a project, a unit, the scan, an evidence record) or that
+nothing was, because the text matched several things (``candidates``) or none
+(``no-match``). The text and Markdown views and the MCP tool render this
+document, so the three can never disagree.
+
+Every claim cites a record: a finding's grade names the rule row that set it
+and each axis the evidence ids behind it, a component's usage sites carry the
+``ev-`` ids of the records that locate them, and a count names the store
+table or document it was counted in. Every list is capped before it is built
+and carries its full count beside it, so the document of a large unit stays
+small without trimming afterwards. A fact the scan cannot establish is listed
+in ``notAssessed`` with the reason, never left out or answered as nothing
+found.
+
+Only the scan directory is read: the store, the BOMs and the documents the
+manifest lists. A fact that needs the source tree it was scanned from (the
+decisions file, a custom rule table) says so when the tree is not there.
+"""
+
+import json
+import os
+import sqlite3
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from analysis_lib.evidence import lookup
+from analysis_lib.findings import handles
+from analysis_lib.findings.decisions import alias_map_key
+from analysis_lib.findings.exploitability import (
+    AXES,
+    FIXED_RULE_IDS,
+    GRADES,
+    NOT_ASSESSED,
+    load_rules,
+)
+from analysis_lib.findings.placement import Placement
+
+from depscan.lib import placement as placement_lib
+from depscan.lib import resolve as resolve_lib
+from depscan.lib import scan_directory
+
+SCHEMA_VERSION = "1"
+
+#: The default and the largest number of items one list carries.
+DEFAULT_LIMIT = 10
+MAX_LIMIT = 50
+
+#: Longest text of a free-form value (an advisory description, a record
+#: attribute) the document carries.
+MAX_TEXT = 400
+
+_FIXED_RULES = {
+    "unassessed-cap": (
+        "any axis that is not_assessed caps the grade at moderate; four unassessed axes grade "
+        "unassessed"
+    ),
+    "proven-barrier": "a proven barrier lowers the grade by one step from what the table gives",
+    "no-matching-rule": "no row of the rule table matched the four axis values",
+}
+
+_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "unknown")
+
+
+class Context:
+    """What one answer reads: the scan, its store (when it has one), the
+    list cap, the facts that could not be established, and the placement of
+    its findings, built once and only when a view needs it."""
+
+    def __init__(self, result: Any, limit: Optional[int]):
+        self.result = result
+        self.reports_dir = str(result.reports_dir)
+        self.scan: Optional[str] = result.handle
+        self.limit = DEFAULT_LIMIT if limit is None else max(1, min(int(limit), MAX_LIMIT))
+        self.not_assessed: List[Dict[str, Any]] = []
+        self.conn: Optional[sqlite3.Connection] = None
+        self.store_reason: Optional[str] = None
+        try:
+            self.conn = resolve_lib.open_store(self.reports_dir)
+        except resolve_lib.StoreUnavailable as exc:
+            self.store_reason = exc.reason
+        self._placement: Optional[Placement] = None
+        self._placement_loaded = False
+        self._placed: Optional[List[Tuple[Dict[str, Any], Any]]] = None
+        self._source_root: Optional[Tuple[Optional[str], bool]] = None
+
+    def close(self) -> None:
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
+
+    # --- facts that could not be established ---------------------------------------
+
+    def note(self, fact: str, reason: str, needs: Optional[str] = None) -> None:
+        entry: Dict[str, Any] = {"fact": fact, "reason": reason}
+        if needs:
+            entry["needs"] = needs
+        if entry not in self.not_assessed:
+            self.not_assessed.append(entry)
+
+    def db(self) -> sqlite3.Connection:
+        """The store's connection, for a view that has already checked
+        :meth:`need_store`."""
+        if self.conn is None:
+            raise RuntimeError("the evidence store is not open")
+        return self.conn
+
+    def need_store(self, fact: str) -> bool:
+        """Whether the store is there; when it is not, the fact is noted."""
+        if self.conn is None:
+            self.note(fact, self.store_reason or "the scan carries no evidence store")
+            return False
+        return True
+
+    # --- the placement of the findings ----------------------------------------------
+
+    def placement(self) -> Optional[Placement]:
+        if not self._placement_loaded:
+            self._placement_loaded = True
+            self._placement = placement_lib.from_store(self.reports_dir)
+        return self._placement
+
+    def placed_findings(self) -> List[Tuple[Dict[str, Any], Any]]:
+        """Every finding with where it lives. Without a placement the
+        findings carry an empty one, and a view that depends on it notes
+        that."""
+        if self._placed is None:
+            placement = self.placement()
+            findings = [f for f in self.result.findings if isinstance(f, dict)]
+            if placement is None:
+                from analysis_lib.findings.placement import FindingPlacement
+
+                self._placed = [(f, FindingPlacement()) for f in findings]
+            else:
+                self._placed = [(f, placement.of(f)) for f in findings]
+        return self._placed
+
+    # --- the source tree --------------------------------------------------------------
+
+    def source_tree(self) -> Dict[str, Any]:
+        """Where the scanned source tree was, and whether it is here."""
+        recorded = (self.result.manifest or {}).get("sourceRoot")
+        if self._source_root is None:
+            present = False
+            if isinstance(recorded, str) and recorded:
+                path = recorded if os.path.isabs(recorded) else os.path.join(self.reports_dir, recorded)
+                present = os.path.isdir(path)
+            self._source_root = (recorded if isinstance(recorded, str) else None, present)
+        recorded_path, present = self._source_root
+        return {"recorded": recorded_path, "present": present if recorded_path else None}
+
+
+def listing(
+    items: Sequence[Any], total: int, source: str, *, limit: Optional[int] = None
+) -> Dict[str, Any]:
+    """A capped list: the items shown, the full count and where it was
+    counted. ``items`` is already cut to the cap by the query that built it."""
+    shown = list(items if limit is None else items[:limit])
+    return {"total": int(total), "shown": len(shown), "items": shown, "from": source}
+
+
+def clip(text: Any, limit: int = MAX_TEXT) -> Optional[str]:
+    if text is None:
+        return None
+    value = str(text)
+    return value if len(value) <= limit else value[: limit - 3] + "..."
+
+
+def grade_of(finding: Dict[str, Any]) -> Optional[str]:
+    exploitability = finding.get("exploitability")
+    return exploitability.get("grade") if isinstance(exploitability, dict) else None
+
+
+def reach_of(finding: Dict[str, Any]) -> Optional[str]:
+    exploitability = finding.get("exploitability")
+    axes = exploitability.get("axes") if isinstance(exploitability, dict) else None
+    return axes.get("reach") if isinstance(axes, dict) else None
+
+
+def finding_rank(finding: Dict[str, Any]) -> Tuple[int, int, str]:
+    grade = grade_of(finding)
+    severity = finding.get("severity")
+    return (
+        GRADES.index(grade) if grade in GRADES else len(GRADES),
+        _SEVERITY_ORDER.index(severity) if severity in _SEVERITY_ORDER else len(_SEVERITY_ORDER),
+        str(finding.get("id")),
+    )
+
+
+def finding_entry(finding: Dict[str, Any]) -> Dict[str, Any]:
+    """A finding as a list carries it: enough to tell it apart and to ask
+    about it."""
+    triage = finding.get("triage") if isinstance(finding.get("triage"), dict) else {}
+    components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+    return {
+        "handle": finding.get("id"),
+        "rule": finding.get("rule"),
+        "category": finding.get("category"),
+        "title": clip(finding.get("title"), 160),
+        "severity": finding.get("severity"),
+        "grade": grade_of(finding),
+        "reach": reach_of(finding),
+        "triage": triage.get("state"),
+        "baseline": finding.get("baseline"),
+        "purl": components[0] if components else None,
+        "componentHandles": handles.finding_component_handles(finding),
+    }
+
+
+def top_findings(
+    findings: Sequence[Dict[str, Any]], limit: int, source: str
+) -> Dict[str, Any]:
+    """The ``limit`` highest-ranked findings of a set, with the set's size."""
+    ranked = sorted(findings, key=finding_rank)
+    return listing([finding_entry(f) for f in ranked[:limit]], len(ranked), source)
+
+
+def count_by(findings: Sequence[Dict[str, Any]], key) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for finding in findings:
+        value = key(finding)
+        name = str(value) if value else "none"
+        counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+# --- the rule that set a grade --------------------------------------------------------
+
+
+def rule_document(ctx: Context, rule_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The rule row that set a grade: its position in the table, the axis
+    values it accepts and the grade it gives, or the fixed rule that
+    overrode the table. The table is the one the scan graded with: the
+    bundled one, or the file the manifest records when that file is here."""
+    if not rule_id:
+        return None
+    if rule_id in FIXED_RULE_IDS:
+        return {
+            "id": rule_id,
+            "kind": "fixed",
+            "description": _FIXED_RULES[rule_id],
+            "source": "fixed rules that apply whatever the rule table says",
+        }
+    inputs = (ctx.result.manifest or {}).get("inputs") or []
+    custom = next(
+        (
+            item
+            for item in inputs
+            if isinstance(item, dict) and "exploitability" in str(item.get("path") or "").lower()
+        ),
+        None,
+    )
+    rules = None
+    source = "the rule table bundled with dep-scan"
+    if custom is not None:
+        path = str(custom.get("path"))
+        resolved = path if os.path.isabs(path) else os.path.join(ctx.reports_dir, path)
+        if os.path.isfile(resolved):
+            try:
+                rules = load_rules(resolved)
+                source = f"the rule table {path}"
+            except ValueError:
+                rules = None
+        if rules is None:
+            ctx.note(
+                "the rule row that set the grade",
+                f"the scan graded with the rule table {path}, which is not available here",
+                needs="source-tree",
+            )
+            return {"id": rule_id, "kind": "table", "description": None, "source": f"the rule table {path}"}
+    if rules is None:
+        rules = load_rules()
+    for position, row in enumerate(rules.rows, start=1):
+        if row.id == rule_id:
+            return {
+                "id": rule_id,
+                "kind": "table",
+                "position": position,
+                "grade": row.grade,
+                "match": {axis: sorted(values) for axis, values in row.match.items()},
+                "description": (
+                    "the first row of the table whose axis values accept the finding's"
+                    if row.match
+                    else "the last row of the table, which accepts any axis values"
+                ),
+                "source": source,
+            }
+    ctx.note(
+        "the rule row that set the grade",
+        f"the row {rule_id!r} is not in {source}",
+    )
+    return {"id": rule_id, "kind": "table", "description": None, "source": source}
+
+
+# --- the evidence behind an axis ------------------------------------------------------
+
+
+def _evidence_items(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [
+        {
+            "id": row["id"],
+            "kind": row["kind"],
+            "producer": row["producer"],
+            "file": row["file"],
+            "line": row["line"],
+            "unit": row["unit"] or None,
+        }
+        for row in rows
+    ]
+
+
+def axis_evidence(
+    ctx: Context, axis: str, comparables: Sequence[str], sources: Sequence[str]
+) -> Dict[str, Any]:
+    """The records behind one axis of a finding: the ids that set its value,
+    capped, with how many there are. Presence rests on the BOM producer's
+    occurrence and call-stack records, reach on the reached-counted records
+    of the covering analyzers, exposure and barrier on dosai's."""
+    if ctx.conn is None:
+        return listing([], 0, "the evidence store, which this scan does not carry")
+    if axis == "presence":
+        kinds, producers = lookup.PRESENCE_KINDS, None
+    elif axis == "reach":
+        kinds, producers = lookup.REACH_KINDS, list(sources) or None
+        if not producers:
+            return listing([], 0, "no analyzer covers the package, so no record is read")
+    else:
+        kinds, producers = lookup.EXPOSURE_KINDS, ["dosai"]
+    total = 0
+    items: List[Dict[str, Any]] = []
+    for comparable in comparables:
+        count, rows = lookup.component_records(
+            ctx.conn, comparable, kinds=kinds, producers=producers, limit=ctx.limit
+        )
+        total += count
+        items.extend(_evidence_items(rows))
+    items = items[: ctx.limit]
+    where = f"evidence.db: records about {', '.join(comparables)} of kind {', '.join(kinds)}"
+    if producers:
+        where += f" from {', '.join(producers)}"
+    return listing(items, total, where)
+
+
+def _witness(ctx: Context, witness_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The witness path of a reach: the frames of the record the finding
+    names, in order, capped."""
+    if not witness_id or ctx.conn is None:
+        return None
+    row = lookup.evidence_row(ctx.conn, witness_id)
+    if row is None:
+        ctx.note("the reach witness", f"the record {witness_id} is not in the evidence store")
+        return None
+    total, frames = lookup.frames_of(ctx.conn, witness_id, ctx.limit + 2)
+    return {
+        "id": witness_id,
+        "producer": row["producer"],
+        "kind": row["kind"],
+        "path": listing(
+            [
+                {"file": f["file"] or None, "line": f["line"], "symbol": f["symbol"]}
+                for f in frames
+            ],
+            total,
+            f"evidence.db: callstack_frame of {witness_id}",
+            limit=ctx.limit + 2,
+        ),
+    }
+
+
+def _axis_reason(ctx: Context, axis: str, finding: Dict[str, Any], value: str) -> Optional[str]:
+    """Why an axis has no value, when it has none."""
+    if value != NOT_ASSESSED:
+        return None
+    components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+    ecosystem = lookup.purl_type(handles_comparable(components[0])) if components else ""
+    if axis in ("exposure", "barrier"):
+        if ecosystem and ecosystem != "nuget":
+            return (
+                f"exposure and barrier are assessed from dosai's records, which cover NuGet "
+                f"packages only; this package is {ecosystem}"
+            )
+        return _analyzer_reasons(ctx, "dosai") or "dosai did not assess this package"
+    if axis == "reach":
+        return _analyzer_reasons(ctx, None) or "no reachability analyzer assessed this package"
+    return None
+
+
+def handles_comparable(purl: str) -> str:
+    from analysis_lib.findings.vdr_convert import comparable_purl
+
+    return comparable_purl(purl)
+
+
+def _analyzer_reasons(ctx: Context, name: Optional[str]) -> Optional[str]:
+    """The not-assessed reasons the manifest's enrichment stages record for
+    the reachability analyzers (or for one named analyzer)."""
+    reasons = []
+    for stage in (ctx.result.manifest or {}).get("stages") or []:
+        if stage.get("name") != "enrichment":
+            continue
+        for analyzer in stage.get("analyzers") or []:
+            if not isinstance(analyzer, dict) or analyzer.get("status") != "not-assessed":
+                continue
+            if name and analyzer.get("name") != name:
+                continue
+            text = f"{analyzer.get('name')} ({stage.get('projectType') or 'scan'}): {analyzer.get('reason')}"
+            if text not in reasons:
+                reasons.append(text)
+    if name is None and not reasons:
+        for stage in (ctx.result.manifest or {}).get("stages") or []:
+            if stage.get("name") == "enrichment" and stage.get("status") != "completed":
+                reasons.append(
+                    f"the enrichment stage for {stage.get('projectType') or 'the scan'} was "
+                    f"{stage.get('status')}: {stage.get('reason') or 'no reason recorded'}"
+                )
+    return "; ".join(reasons[:3]) or None
+
+
+# --- the advisory -----------------------------------------------------------------------
+
+
+def _vdr_entry(result: Any, finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    wanted = alias_map_key(str(finding.get("rule") or ""))
+    components = {c for c in finding.get("components") or [] if isinstance(c, str)}
+    candidate = None
+    for tscan in result.types:
+        for vuln in tscan.vulnerabilities:
+            if alias_map_key(str(vuln.get("id") or "")) != wanted:
+                continue
+            refs = {a.get("ref") for a in vuln.get("affects") or [] if isinstance(a, dict)}
+            if components & refs:
+                return vuln
+            candidate = candidate or vuln
+    return candidate
+
+
+def advisory_document(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The advisory a vulnerability finding rests on: its id and aliases,
+    the affected range for the finding's component, the dates, the ratings
+    and the fix, from the VDR entry the scan wrote."""
+    if finding.get("category") not in ("vulnerability", "malware"):
+        return None
+    vuln = _vdr_entry(ctx.result, finding)
+    if vuln is None:
+        ctx.note(
+            "the advisory",
+            "the scan's VDR entries do not carry this advisory, so its affected range and "
+            "aliases are not available",
+        )
+        return None
+    components = {c for c in finding.get("components") or [] if isinstance(c, str)}
+    ranges: List[Dict[str, Any]] = []
+    for affect in vuln.get("affects") or []:
+        if not isinstance(affect, dict) or (components and affect.get("ref") not in components):
+            continue
+        for version in affect.get("versions") or []:
+            if isinstance(version, dict):
+                ranges.append({k: version[k] for k in ("range", "version", "status") if k in version})
+    aliases = []
+    for reference in vuln.get("references") or []:
+        if isinstance(reference, dict) and reference.get("id") and reference["id"] != vuln.get("id"):
+            aliases.append(str(reference["id"]))
+    ratings = [
+        {k: rating.get(k) for k in ("method", "severity", "score", "vector") if rating.get(k) is not None}
+        for rating in vuln.get("ratings") or []
+        if isinstance(rating, dict)
+    ][:4]
+    source = vuln.get("source") if isinstance(vuln.get("source"), dict) else {}
+    return {
+        "id": vuln.get("id"),
+        "aliases": aliases[:8],
+        "affected": ranges[:6],
+        "fixedLocation": vuln.get("fixed_location"),
+        "published": vuln.get("published"),
+        "updated": vuln.get("updated"),
+        "source": source.get("name"),
+        "url": source.get("url"),
+        "ratings": ratings,
+        "cwes": [c for c in vuln.get("cwes") or [] if isinstance(c, int)][:8],
+        "description": clip(vuln.get("description")),
+    }
+
+
+# --- triage, gate, proposals -----------------------------------------------------------
+
+
+def _expectations(ctx: Context) -> Optional[Dict[str, Any]]:
+    path = os.path.join(ctx.reports_dir, scan_directory.EXPECTATIONS_FILE)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        ctx.note("the gate result", f"{scan_directory.EXPECTATIONS_FILE} cannot be read")
+        return None
+    return document if isinstance(document, dict) else None
+
+
+def _decision_entry(ctx: Context, finding: Dict[str, Any]) -> Dict[str, Any]:
+    """The decisions-file entry that set a finding's triage state, found by
+    reading the file the scan recorded when it is here."""
+    from depscan import api
+    from depscan.lib import decisions as decisions_lib
+
+    manifest = ctx.result.manifest or {}
+    resolution = decisions_lib.resolve_for_saved_scan(manifest, ctx.reports_dir)
+    if resolution.path is None:
+        reason = (
+            resolution.warnings[0]
+            if resolution.warnings
+            else "the scan read no decisions file"
+        )
+        needs = "source-tree" if resolution.missing else None
+        ctx.note("the decisions-file entry that set the triage state", reason, needs=needs)
+        return {"found": False, "reason": reason}
+    try:
+        listing_document = api.triage_entries(file=resolution.path, scan_dir=ctx.reports_dir)
+    except api.TriageApiError as exc:
+        ctx.note("the decisions-file entry that set the triage state", str(exc))
+        return {"found": False, "reason": str(exc)}
+    finding_id = str(finding.get("id"))
+    for entry in listing_document["entries"]:
+        if entry.get("status") == "live" and finding_id in (entry.get("matches") or []):
+            return {
+                "found": True,
+                "handle": entry.get("handle"),
+                "file": resolution.record.get("file") if resolution.record else None,
+                "selector": {
+                    k: entry[k] for k in ("finding", "advisory", "purl", "versionRange") if k in entry
+                },
+            }
+    return {"found": False, "reason": "no live entry of the decisions file selects this finding"}
+
+
+def triage_document(ctx: Context, finding: Dict[str, Any]) -> Dict[str, Any]:
+    triage = finding.get("triage") if isinstance(finding.get("triage"), dict) else None
+    manifest_decisions = (ctx.result.manifest or {}).get("decisions")
+    document: Dict[str, Any] = {"state": triage.get("state") if triage else None}
+    if triage:
+        from analysis_lib.findings.decisions import is_expired
+
+        for key in ("justification", "responses", "author", "approver", "expires"):
+            if triage.get(key):
+                document[key] = triage[key]
+        if triage.get("proposed_by"):
+            document["proposedBy"] = triage["proposed_by"]
+        if triage.get("detail"):
+            document["detail"] = clip(triage["detail"])
+        document["expired"] = is_expired(triage.get("expires"))
+        document["entry"] = _decision_entry(ctx, finding)
+    else:
+        document["reason"] = (
+            "no decision selects this finding"
+            if manifest_decisions
+            else "the scan applied no decisions file, so no decision was recorded or looked for"
+        )
+    proposals: List[Dict[str, Any]] = []
+    expectations = _expectations(ctx)
+    if expectations is not None:
+        for report in (expectations.get("triage") or {}).get("proposals") or []:
+            if str(finding.get("id")) in (report.get("findings") or []):
+                proposals.append(
+                    {
+                        k: report.get(k)
+                        for k in ("handle", "state", "proposedBy")
+                        if report.get(k) is not None
+                    }
+                )
+    document["pendingProposals"] = proposals
+    return document
+
+
+def gate_document(ctx: Context, finding: Dict[str, Any]) -> Dict[str, Any]:
+    expectations = _expectations(ctx)
+    if expectations is None:
+        return {
+            "evaluated": False,
+            "reason": "the scan ran no gate: it recorded no depscan.expectations.json",
+            "matched": [],
+        }
+    matched = []
+    for result in expectations.get("results") or []:
+        if str(finding.get("id")) in (result.get("findings") or []):
+            matched.append(
+                {
+                    k: result.get(k)
+                    for k in ("id", "status", "action", "description", "kind")
+                    if result.get(k) is not None
+                }
+            )
+    return {"evaluated": True, "matched": matched}
+
+
+# --- the finding view -------------------------------------------------------------------
+
+
+def find_finding(ctx: Context, candidate: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The finding document a finding candidate names; two findings that
+    share an id are told apart by the component handle that narrows it."""
+    narrowed = (candidate.get("narrowedBy") or {}).get("component")
+    matches = [
+        f
+        for f in ctx.result.findings
+        if isinstance(f, dict) and f.get("id") == candidate.get("id")
+    ]
+    if narrowed:
+        for finding in matches:
+            if narrowed in handles.finding_component_handles(finding):
+                return finding
+    return matches[0] if matches else None
+
+
+def declared_by(ctx: Context, finding: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Why each component of a finding is in the scan: the projects that
+    declare it, with the manifest, whether it is direct and the dependency
+    path, capped per component."""
+    out = []
+    if ctx.conn is None:
+        ctx.note("the projects that declare the component", ctx.store_reason or "no store")
+        return out
+    for purl in [c for c in finding.get("components") or [] if isinstance(c, str)][:3]:
+        comparable = handles_comparable(purl)
+        declared = lookup.declarations(ctx.conn, [comparable])[comparable]
+        shown = [
+            resolve_lib.declaration_facts(ctx.reports_dir, ctx.conn, row)
+            for row in declared[: ctx.limit]
+        ]
+        out.append(
+            {
+                "handle": handles.component_handle(purl),
+                "purl": purl,
+                "declarations": listing(
+                    shown, len(declared), f"evidence.db: component rows of {comparable}"
+                ),
+            }
+        )
+        for item in shown:
+            if item.get("unknownReason"):
+                ctx.note(
+                    f"how {purl} is declared in {item.get('handle')}",
+                    item["unknownReason"],
+                )
+    return out
+
+
+def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
+    finding = find_finding(ctx, candidate)
+    if finding is None:
+        raise LookupError(f"no finding {candidate.get('id')} in the scan")
+    exploitability = finding.get("exploitability") if isinstance(finding.get("exploitability"), dict) else None
+    components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+    comparables = [handles_comparable(c) for c in components]
+    document: Dict[str, Any] = {
+        "finding": {
+            "handle": finding.get("id"),
+            "rule": finding.get("rule"),
+            "category": finding.get("category"),
+            "title": clip(finding.get("title"), 200),
+            "severity": finding.get("severity"),
+            "confidence": finding.get("confidence"),
+            "components": components,
+            "componentHandles": handles.finding_component_handles(finding),
+            "cwes": finding.get("cwes") or [],
+            "locations": [
+                {k: v for k, v in location.items() if v is not None}
+                for location in (finding.get("locations") or [])[:5]
+                if isinstance(location, dict)
+            ],
+            "producer": finding.get("producer"),
+        }
+    }
+    if exploitability is None:
+        document["grade"] = {
+            "value": None,
+            "reason": (
+                f"findings of category {finding.get('category')} carry no exploitability "
+                "assessment; the severity comes from the producer"
+            ),
+        }
+        document["axes"] = None
+    else:
+        axes = exploitability.get("axes") or {}
+        sources = exploitability.get("sources") or {}
+        document["grade"] = {
+            "value": exploitability.get("grade"),
+            "rule": rule_document(ctx, exploitability.get("rule")),
+        }
+        axis_docs: Dict[str, Any] = {}
+        for axis in AXES:
+            value = axes.get(axis)
+            reason = _axis_reason(ctx, axis, finding, str(value))
+            entry: Dict[str, Any] = {
+                "value": value,
+                "sources": sources.get(axis) or [],
+                "evidence": axis_evidence(ctx, axis, comparables, sources.get(axis) or []),
+            }
+            if reason:
+                entry["notAssessed"] = reason
+                ctx.note(f"the {axis} axis", reason)
+            if axis == "reach" and exploitability.get("witness"):
+                entry["witness"] = _witness(ctx, exploitability["witness"])
+            axis_docs[axis] = entry
+        document["axes"] = axis_docs
+    coverage = finding.get("coverage") if isinstance(finding.get("coverage"), dict) else {}
+    document["coverage"] = {
+        "state": coverage.get("state"),
+        "reasons": [
+            {k: clip(v, 240) for k, v in reason.items() if v}
+            for reason in (coverage.get("reasons") or [])[:5]
+            if isinstance(reason, dict)
+        ],
+    }
+    for reason in document["coverage"]["reasons"]:
+        ctx.note(f"{reason.get('capability')} for this finding", reason.get("detail") or reason.get("reason") or "")
+    document["advisory"] = advisory_document(ctx, finding)
+    document["triage"] = triage_document(ctx, finding)
+    document["baseline"] = (
+        {"state": finding.get("baseline")}
+        if finding.get("baseline")
+        else {"state": None, "reason": "the scan had no baseline to compare with"}
+    )
+    document["gate"] = gate_document(ctx, finding)
+    fix = finding.get("fix") if isinstance(finding.get("fix"), dict) else {}
+    document["fix"] = {
+        "fixedVersions": fix.get("fixed_versions") or [],
+        "recommendation": clip(fix.get("recommendation")),
+    }
+    document["declaredBy"] = declared_by(ctx, finding)
+    placed = next(
+        (where for f, where in ctx.placed_findings() if f is finding), None
+    )
+    document["lives"] = {
+        "units": sorted(placed.units) if placed else [],
+        "projects": sorted(
+            handles.project_handle(u or None, t, k) for u, t, k in (placed.projects if placed else ())
+        )[: ctx.limit],
+        "projectCount": len(placed.projects) if placed else 0,
+    }
+    if finding.get("evidence"):
+        document["producerEvidence"] = [clip(item, 300) for item in finding["evidence"][:3]]
+    return document
+
+
+# --- the component view -----------------------------------------------------------------
+
+
+def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
+    comparable = candidate["comparablePurl"]
+    document: Dict[str, Any] = {
+        "component": {
+            "handle": candidate["handle"],
+            "purl": candidate.get("purl"),
+            "comparablePurl": comparable,
+            "name": candidate.get("name"),
+            "version": candidate.get("version"),
+            "ecosystem": candidate.get("ecosystem"),
+        }
+    }
+    if not ctx.need_store("why the component is in the scan"):
+        document["declaredBy"] = listing([], 0, "the evidence store, which this scan does not carry")
+        document["usedAt"] = listing([], 0, "the evidence store, which this scan does not carry")
+    else:
+        declared = lookup.declarations(ctx.db(), [comparable])[comparable]
+        shown = [
+            resolve_lib.declaration_facts(ctx.reports_dir, ctx.db(), row)
+            for row in declared[: ctx.limit]
+        ]
+        document["declaredBy"] = listing(
+            shown, len(declared), f"evidence.db: component rows of {comparable}"
+        )
+        for item in shown:
+            if item.get("unknownReason"):
+                ctx.note(f"how it is declared in {item['handle']}", item["unknownReason"])
+        total, rows = lookup.component_records(
+            ctx.db(),
+            comparable,
+            kinds=lookup.USAGE_SITE_KINDS,
+            located=True,
+            limit=ctx.limit,
+        )
+        document["usedAt"] = listing(
+            _evidence_items(rows),
+            total,
+            f"evidence.db: located records of kind {', '.join(lookup.USAGE_SITE_KINDS)} about {comparable}",
+        )
+        if total == 0:
+            _note_no_usage(ctx, shown)
+    findings = [
+        finding
+        for finding, _where in ctx.placed_findings()
+        if comparable in {handles_comparable(c) for c in finding.get("components") or [] if isinstance(c, str)}
+    ]
+    document["findings"] = {
+        "byGrade": count_by(findings, grade_of),
+        "list": top_findings(findings, ctx.limit, f"findings of the scan that name {comparable}"),
+    }
+    return document
+
+
+def _note_no_usage(ctx: Context, declarations: Sequence[Dict[str, Any]]) -> None:
+    """Say what is and is not known when no record locates the component.
+
+    A component with no usage record may be unused, or the scan may not have
+    looked: the analyzers that read usage are named with their status, so
+    the reader can tell which."""
+    reasons = _analyzer_reasons(ctx, None)
+    if reasons:
+        ctx.note("where the component is used", f"no record locates it, and {reasons}")
+    else:
+        ctx.note(
+            "where the component is used",
+            "no record locates it; the analyzers that read usage completed, so it is declared "
+            "and no usage was found",
+        )
+
+
+# --- the file view ----------------------------------------------------------------------
+
+
+def why_file(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
+    path = candidate["path"]
+    document: Dict[str, Any] = {
+        "file": {
+            "handle": candidate["handle"],
+            "path": path,
+            "unit": candidate.get("unit"),
+            "units": candidate.get("units") or [],
+            "projects": (candidate.get("projects") or [])[: ctx.limit],
+            "records": candidate.get("records", 0),
+        }
+    }
+    packages: List[Dict[str, Any]] = []
+    total = 0
+    if ctx.need_store("the components a file uses"):
+        total, rows = lookup.file_components(ctx.db(), path, ctx.limit)
+        for row in rows:
+            handle = handles.component_handle_of_comparable(row["comparable"])
+            findings = [
+                f
+                for f, _w in ctx.placed_findings()
+                if row["comparable"] in {handles_comparable(c) for c in f.get("components") or [] if isinstance(c, str)}
+            ]
+            packages.append(
+                {
+                    "handle": handle,
+                    "purl": row["purl"],
+                    "sites": [
+                        {"line": s["line"], "evidence": s["id"], "kind": s["kind"], "producer": s["producer"]}
+                        for s in row["sites"][: ctx.limit]
+                    ],
+                    "siteCount": len(row["sites"]),
+                    "findings": top_findings(findings, 3, f"findings that name {row['comparable']}"),
+                }
+            )
+    document["components"] = listing(
+        packages, total, f"evidence.db: records located at {path}, by the package they are about"
+    )
+    located = [
+        f
+        for f, _w in ctx.placed_findings()
+        if any(isinstance(loc, dict) and loc.get("file") == path for loc in f.get("locations") or [])
+    ]
+    document["findingsLocatedHere"] = top_findings(
+        located, ctx.limit, f"findings of the scan whose location is {path}"
+    )
+    if not packages and not located:
+        ctx.note(
+            "what the file uses",
+            "no record is located at this file, and no finding names it as its location; it is "
+            "known only because a witness path passes through it",
+        )
+    return document
+
+
+# --- the evidence record view -----------------------------------------------------------
+
+
+def why_evidence(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
+    record_id = candidate["id"]
+    document: Dict[str, Any] = {
+        "record": {
+            "handle": record_id,
+            "producer": candidate.get("producer"),
+            "evidenceKind": candidate.get("evidenceKind"),
+            "polarity": candidate.get("polarity"),
+            "unit": candidate.get("unit"),
+            "projectType": candidate.get("projectType"),
+            "token": candidate.get("token"),
+            "source": candidate.get("source"),
+        }
+    }
+    if not ctx.need_store("the evidence record"):
+        return document
+    conn = ctx.db()
+    attributes = lookup.record_attributes(conn, record_id)
+    document["record"].update(
+        {
+            "producerVersion": attributes.get("producerVersion"),
+            "confidence": attributes.get("confidence"),
+            "caveats": [
+                {"kind": c.get("kind"), "detail": clip(c.get("detail"), 240)}
+                for c in (attributes.get("caveats") or [])[:5]
+                if isinstance(c, dict)
+            ],
+            "attributes": _small(attributes.get("attributes")),
+        }
+    )
+    document["locations"] = lookup.locations_of(conn, record_id)[: ctx.limit]
+    total, frames = lookup.frames_of(conn, record_id, ctx.limit)
+    document["frames"] = listing(
+        [{"file": f["file"] or None, "line": f["line"], "symbol": f["symbol"]} for f in frames],
+        total,
+        f"evidence.db: callstack_frame of {record_id}",
+    )
+    subjects = lookup.subjects_of(conn, record_id)
+    document["subjects"] = listing(
+        [
+            {
+                "handle": handles.component_handle_of_comparable(s["comparable"]),
+                "purl": s["purl"],
+            }
+            for s in subjects[: ctx.limit]
+        ],
+        len(subjects),
+        f"evidence.db: evidence_subject of {record_id}",
+    )
+    count, keys = lookup.findings_of_record(conn, record_id, ctx.limit)
+    by_key = {_finding_key(f): f for f in ctx.result.findings if isinstance(f, dict)}
+    document["backs"] = listing(
+        [finding_entry(by_key[key]) for key in keys if key in by_key],
+        count,
+        f"evidence.db: finding_evidence of {record_id}",
+    )
+    return document
+
+
+def _finding_key(finding: Dict[str, Any]) -> str:
+    purls = [str(p) for p in finding.get("components") or [] if str(p).strip()]
+    finding_id = str(finding.get("id") or "")
+    return f"{finding_id} {purls[0]}" if purls else finding_id
+
+
+def _small(attributes: Any) -> Optional[Dict[str, Any]]:
+    """A record's attributes cut to a few short values: the document names
+    what a producer attached, and the record in the store holds the rest."""
+    if not isinstance(attributes, dict):
+        return None
+    out: Dict[str, Any] = {}
+    for key in sorted(attributes)[:8]:
+        value = attributes[key]
+        out[key] = value if isinstance(value, (int, float, bool)) or value is None else clip(
+            value if isinstance(value, str) else json.dumps(value, sort_keys=True), 160
+        )
+    return out
+
+
+# --- the entry point --------------------------------------------------------------------
+
+
+def why(result: Any, subject: str, *, limit: Optional[int] = None) -> Dict[str, Any]:
+    """Explain ``subject``, a handle or text :func:`depscan.api.resolve`
+    accepts, in a saved scan.
+
+    When the text names exactly one thing, the document explains it. When it
+    names several, the document is the list of candidates (``kind`` is
+    ``candidates``) and explains none, so a caller never acts on a guess;
+    when it names nothing it is a ``no-match`` document carrying the reason.
+    """
+    resolved = resolve_lib.resolve(result, subject, limit=resolve_lib.MAX_LIMIT)
+    base: Dict[str, Any] = {
+        "schemaVersion": SCHEMA_VERSION,
+        "scan": result.handle,
+        "scanDir": str(result.reports_dir).replace(os.sep, "/"),
+        "query": subject,
+    }
+    if resolved["total"] == 0:
+        return {
+            **base,
+            "kind": "no-match",
+            "reason": resolved.get("reason") or f"nothing in the scan matches {subject!r}",
+            "notSearched": resolved["notSearched"],
+        }
+    if resolved["total"] > 1:
+        return {
+            **base,
+            "kind": "candidates",
+            "reason": (
+                f"{subject!r} fits {resolved['total']} things in this scan; pass one of the "
+                "handles below, so no answer rests on a guess"
+            ),
+            "total": resolved["total"],
+            "returned": resolved["returned"],
+            "candidates": resolved["candidates"],
+            "order": resolved["order"],
+            "notSearched": resolved["notSearched"],
+        }
+    candidate = resolved["candidates"][0]
+    ctx = Context(result, limit)
+    try:
+        from depscan.lib import why_scope
+
+        builders = {
+            "finding": why_finding,
+            "component": why_component,
+            "file": why_file,
+            "evidence": why_evidence,
+            "project": why_scope.why_project,
+            "unit": why_scope.why_unit,
+            "scan": why_scope.why_scan,
+        }
+        body = builders[candidate["kind"]](ctx, candidate)
+        document = {
+            **base,
+            "kind": candidate["kind"],
+            "subject": {
+                "handle": candidate["handle"],
+                "label": clip(candidate.get("label"), 200),
+                "matched": candidate.get("matched"),
+            },
+            **body,
+            "sourceTree": ctx.source_tree(),
+            "notAssessed": ctx.not_assessed,
+        }
+    finally:
+        ctx.close()
+    return document

@@ -48,6 +48,7 @@ __all__ = [
     "resolve",
     "scan",
     "scan_options",
+    "why",
     "triage_check",
     "triage_entries",
     "triage_remove",
@@ -1442,6 +1443,34 @@ def resolve(
     from depscan.lib import resolve as resolve_lib
 
     return resolve_lib.resolve(result, text, limit=limit, kinds=kinds)
+
+
+def why(result: ScanResult, subject: str, *, limit: Optional[int] = None) -> Dict[str, Any]:
+    """Explain one subject of a saved scan, as one JSON document.
+
+    ``subject`` is anything :func:`resolve` accepts: a finding id, a
+    component handle or purl or name, a file, a project or a unit (the whole
+    scan is ``sc-`` its handle). The document's ``kind`` says what it
+    explains: ``finding``, ``component``, ``file``, ``project``, ``unit``,
+    ``scan`` or ``evidence``. A subject that fits several things explains
+    none of them: ``kind`` is ``candidates`` and the candidates are listed,
+    so a caller never acts on a guess; one that fits nothing is a
+    ``no-match`` document with the reason.
+
+    Every claim cites a record id, a rule row or a store query, every list is
+    capped with its full count beside it, and every fact the scan could not
+    establish is in ``notAssessed`` with the reason. The text and Markdown
+    renderings of the ``why`` command and the MCP ``why`` tool are views of
+    this document, so the three agree. Only the scan directory is read: the
+    document is the same on a copy of it on another machine, and says which
+    facts need the source tree it was scanned from.
+
+    :param result: A result from :func:`load_scan`.
+    :param limit: How many items each list carries (default 10, at most 50).
+    """
+    from depscan.lib import why as why_lib
+
+    return why_lib.why(result, subject, limit=limit)
 
 
 def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts_file=None) -> str:

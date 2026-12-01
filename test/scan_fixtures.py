@@ -16,6 +16,7 @@ the committed fixture under ``test/data/scan-directory``, a manifest a real
 scan wrote.
 """
 
+import hashlib
 import json
 import os
 from dataclasses import dataclass, field
@@ -171,6 +172,10 @@ class ScanFixture:
         self.baseline_ids: Optional[set] = None
         self.cdx_audit_records: List[Evidence] = []
         self.extra_stages: List[Dict[str, Any]] = []
+        #: The source tree the scan read: the decisions file lives in it
+        #: (``.depscan/decisions.toml``), and the manifest records it
+        #: relative to the scan directory.
+        self.tree = self.path.parent / f"{self.path.name}-tree"
 
     # --- what a test states ------------------------------------------------------
 
@@ -463,6 +468,19 @@ class ScanFixture:
             scan_directory.atomic_write_json(
                 str(reports / scan_directory.EXPECTATIONS_FILE), expectations_document
             )
+            decisions_text = ""
+            if self.decisions:
+                import tomlkit
+
+                decisions_text = tomlkit.dumps(self.decisions)
+                target = self.tree / ".depscan" / "decisions.toml"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(decisions_text, encoding="utf-8")
+                self._decisions_record = {
+                    "file": os.path.relpath(target, reports).replace(os.sep, "/"),
+                    "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+                    "selectedBy": "default",
+                }
             stages_extra.append(
                 {
                     "name": "expectations",
@@ -538,6 +556,7 @@ class ScanFixture:
             )
         builder.stages.extend(stages_extra)
         builder.stages.extend(self.extra_stages)
+        builder.decisions_record = getattr(self, "_decisions_record", None)
         if workspace:
             builder.repositories_record = {
                 "repositories": repositories,
@@ -551,6 +570,8 @@ class ScanFixture:
         )
         base = json.loads(_BASE_MANIFEST.read_text(encoding="utf-8"))
         manifest["startUtc"] = self.start_utc
+        self.tree.mkdir(parents=True, exist_ok=True)
+        manifest["sourceRoot"] = os.path.relpath(self.tree, reports).replace(os.sep, "/")
         manifest["tools"] = base["tools"]
         manifest["platform"] = base["platform"]
         manifest["capabilities"] = base["capabilities"]
