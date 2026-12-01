@@ -11,6 +11,14 @@ carries is not. The index is built from one BOM document, the BOM of the
 project the slices describe, and answers one question: which purls does the
 evidence name at this file and line?
 
+Occurrences and callstack frames are kept apart. An occurrence is where
+cdxgen saw the package used. A callstack frame is any frame of a call chain
+that ends in the package, application frames included, so a frame says the
+package is reached from that line, not that the line uses it. The language
+tools' records join through both, the way they always have; atom's usage
+records join through the occurrences alone (see
+:func:`analysis_lib.reachability.attribute_atom_usages_evinse`).
+
 Declaration occurrences are not in the index. cdxgen 13.9 gives a component
 no analyzer saw in the sources the manifests that declare it as occurrences
 and names them in the component's ``cdx:evidence:occurrences:declaration``
@@ -62,41 +70,65 @@ def _is_declaration(occurrence: Any, declarations: Set[str]) -> bool:
 
 @dataclass
 class EvinseIndex:
-    """The use-site occurrences of one BOM, keyed by location.
+    """The use-site evidence of one BOM, keyed by location.
 
-    ``by_file_line`` maps a ``(file, line)`` pair to the purls whose evidence
-    sits there. ``declaration`` occurrences and entries without a location or
-    a line are absent by construction: they name no use at a line.
+    ``by_file_line`` maps a ``(file, line)`` pair to the purls whose
+    occurrences sit there, and ``frames_by_file_line`` to the purls whose
+    callstack frames do. ``declaration`` occurrences and entries without a
+    location or a line are absent by construction: they name no use at a
+    line.
     """
 
     by_file_line: Dict[Tuple[str, int], Tuple[str, ...]] = field(default_factory=dict)
+    frames_by_file_line: Dict[Tuple[str, int], Tuple[str, ...]] = field(default_factory=dict)
 
-    def purls_at(self, locations: Iterable[EvidenceLocation]) -> Tuple[str, ...]:
+    def purls_at(
+        self, locations: Iterable[EvidenceLocation], frames: bool = False
+    ) -> Tuple[str, ...]:
         """The purls the evidence names at the record's locations, united
         over all of them.
 
         Each location joins on its exact file and line, and a location with
         no line joins nothing, so a record whose evidence sits elsewhere
         stays unattributed. A flow that crosses several files collects every
-        package the evidence names at any of its locations.
+        package the evidence names at any of its locations. Only the
+        occurrences answer unless ``frames`` asks for the callstack frames
+        too.
         """
+        tables = (self.by_file_line, self.frames_by_file_line) if frames else (self.by_file_line,)
         found: List[str] = []
         for location in locations or ():
             if not location or not location.file or location.line is None:
                 continue
-            for purl in self.by_file_line.get((location.file, location.line), ()):
-                if purl not in found:
-                    found.append(purl)
+            for table in tables:
+                for purl in table.get((location.file, location.line), ()):
+                    if purl not in found:
+                        found.append(purl)
         return tuple(found)
 
+    def merge(self, other: "EvinseIndex") -> None:
+        """Add another BOM's evidence to this index, each location keeping
+        the purls of both."""
+        for mine, theirs in (
+            (self.by_file_line, other.by_file_line),
+            (self.frames_by_file_line, other.frames_by_file_line),
+        ):
+            for key, purls in theirs.items():
+                mine[key] = tuple(dict.fromkeys((*mine.get(key, ()), *purls)))
 
-def _add(index: EvinseIndex, file: str, line: Optional[int], purls: Iterable[str]) -> None:
+
+def _add(
+    table: Dict[Tuple[str, int], Tuple[str, ...]],
+    file: str,
+    line: Optional[int],
+    purls: Iterable[str],
+) -> None:
     clean = tuple(sorted({purl for purl in purls if purl}))
     if not clean or line is None:
         return
     key = (file, line)
-    known = index.by_file_line.get(key, ())
-    index.by_file_line[key] = tuple(dict.fromkeys((*known, *clean)))
+    known = table.get(key, ())
+    table[key] = tuple(dict.fromkeys((*known, *clean)))
 
 
 def build_evinse_index(
@@ -146,7 +178,7 @@ def build_evinse_index(
             if not file:
                 continue
             line = as_line(occurrence.get("line"))
-            _add(index, file, line, purls)
+            _add(index.by_file_line, file, line, purls)
         callstack = as_dict(evidence.get("callstack"))
         for frame in as_list(callstack.get("frames")):
             if not isinstance(frame, dict):
@@ -157,8 +189,8 @@ def build_evinse_index(
             file = paths.relative(raw_file) or paths.stable(raw_file)
             if not file:
                 continue
-            _add(index, file, as_line(frame.get("line")), purls)
-    if not index.by_file_line:
+            _add(index.frames_by_file_line, file, as_line(frame.get("line")), purls)
+    if not index.by_file_line and not index.frames_by_file_line:
         return None
     return index
 
@@ -169,8 +201,8 @@ def join_purls_for(records: list, index: Optional[EvinseIndex], kinds) -> Tuple[
 
     A record the producer stated purls for keeps them: a purl the report
     read from a lock file is the producer's own statement, not a join. A
-    record with no purls gets the ones the evidence names at its location,
-    and stays unattributed, counted in the returned number, when the
+    record with no purls gets the ones the evidence (occurrences and
+    callstack frames) names at its location, and stays unattributed, counted in the returned number, when the
     evidence names none there.
     """
     import dataclasses
@@ -183,7 +215,7 @@ def join_purls_for(records: list, index: Optional[EvinseIndex], kinds) -> Tuple[
         if record.kind not in kinds or not record.locations or record.subject.purls:
             out.append(record)
             continue
-        purls = index.purls_at(record.locations)
+        purls = index.purls_at(record.locations, frames=True)
         if not purls:
             unmatched += 1
             out.append(record)

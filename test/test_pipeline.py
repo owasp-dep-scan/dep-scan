@@ -1562,7 +1562,7 @@ def test_an_ambiguous_module_name_joins_nothing(tmp_path):
             {
                 "type": "library",
                 "name": "yaml",
-                "purl": "pkg:generic/yaml@2.2.2",
+                "purl": "pkg:pypi/yaml@0.1.0",
                 "bom-ref": "yaml",
             },
         ],

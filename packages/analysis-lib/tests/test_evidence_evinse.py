@@ -62,7 +62,9 @@ def test_index_keys_use_site_evidence_and_skips_declarations():
     index = evinse.build_evinse_index(copy.deepcopy(BOM))
     assert index is not None
     assert index.by_file_line[("src/main.rs", 7)] == ("pkg:cargo/sha2@0.10.9",)
-    assert index.by_file_line[("lib/server.js", 12)] == ("pkg:npm/express@4.19.2",)
+    # A callstack frame is kept apart from the occurrences.
+    assert ("lib/server.js", 12) not in index.by_file_line
+    assert index.frames_by_file_line[("lib/server.js", 12)] == ("pkg:npm/express@4.19.2",)
     # The declaration occurrence (the manifest that names the component,
     # with no line) is not a use and never joins a record.
     assert all(file != "Cargo.lock" for file, _line in index.by_file_line)
@@ -82,7 +84,8 @@ def test_purls_at_unions_the_record_locations():
         (
             EvidenceLocation(file="src/main.rs", line=7),
             EvidenceLocation(file="lib/server.js", line=12),
-        )
+        ),
+        frames=True,
     )
     assert found == ("pkg:cargo/sha2@0.10.9", "pkg:npm/express@4.19.2")
     # A location the evidence does not cover contributes nothing; a record
@@ -125,14 +128,15 @@ def test_dosai_dead_code_joins_through_the_evidence_or_stays_counted():
         evinse_index=index,
     )
     assert result.status == "completed"
-    dead = {r.attributes["kind"] + r.attributes["className"]: r for r in result.records
-            if r.kind == "dead-code"}
+    dead = {
+        r.attributes["kind"] + r.attributes["className"]: r
+        for r in result.records
+        if r.kind == "dead-code"
+    }
     # The dead method whose location the evidence covers carries the purl
     # the BOM names there.
     assert set(dead["MethodCovered"].subject.purls) == {"pkg:cargo/sha2@0.10.9"}
-    joined = [
-        c for c in dead["MethodCovered"].caveats if c.kind == "attributed"
-    ]
+    joined = [c for c in dead["MethodCovered"].caveats if c.kind == "attributed"]
     assert joined and "evinse" in joined[0].detail
     # The dead method nothing saw stays unattributed: no purl, no guess.
     assert not dead["MethodUncovered"].subject.purls
@@ -198,12 +202,15 @@ def test_windows_paths_in_a_report_stay_relative_or_outside(tmp_path):
     location stays in its outside-root form and the caveat counts it."""
     report = copy.deepcopy(DOSAI_REPORT)
     report["methods"]["DeadCode"] = [
-        {"NodeId": "n:w", "Name": "Win", "Kind": "Method", "FileName": "C:\\tree\\src\\win.rs",
-         "LineNumber": 4}
+        {
+            "NodeId": "n:w",
+            "Name": "Win",
+            "Kind": "Method",
+            "FileName": "C:\\tree\\src\\win.rs",
+            "LineNumber": 4,
+        }
     ]
-    result = dosai_extract(
-        report, source="analysis/dosai/report.json", source_root=str(tmp_path)
-    )
+    result = dosai_extract(report, source="analysis/dosai/report.json", source_root=str(tmp_path))
     dead = [r for r in result.records if r.kind == "dead-code"]
     assert len(dead) == 1
     assert not dead[0].locations
