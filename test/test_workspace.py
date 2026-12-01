@@ -320,7 +320,9 @@ def test_submodules_nested_and_unborn_repositories_are_units(tmp_path):
     assert "package.json" in (fresh.tracked or ())
     roots = per_project_roots(str(ws_root), "js", ExclusionSet(), workspace=found)
     # Each project is found once, by the innermost unit that holds it.
-    assert sorted((root.unit, os.path.relpath(root.root, ws_root)) for root in roots) == [
+    assert sorted(
+        (root.unit, os.path.relpath(root.root, ws_root).replace(os.sep, "/")) for root in roots
+    ) == [
         ("app", "app"),
         ("app_nested", "app/nested"),
         ("app_vendor_lib", "app/vendor/lib"),
@@ -352,7 +354,10 @@ def test_exclude_patterns_stay_anchored_at_the_scan_root(tmp_path):
     found = workspace.discover(str(tmp_path))
     exclusions = ExclusionSet.from_patterns(["a/contest/**"])
     roots = per_project_roots(str(tmp_path), "js", exclusions, workspace=found)
-    assert sorted(os.path.relpath(root.root, tmp_path) for root in roots) == ["a", "a/keep"]
+    assert sorted(os.path.relpath(root.root, tmp_path).replace(os.sep, "/") for root in roots) == [
+        "a",
+        "a/keep",
+    ]
     whole = per_project_roots(
         str(tmp_path), "js", ExclusionSet.from_patterns(["a"]), workspace=found
     )
@@ -405,7 +410,9 @@ def test_a_single_repository_scan_marks_its_fixtures(tmp_path):
         {"package.json": "{}", "test/fixture/package.json": "{}", "lib/package.json": "{}"},
     )
     roots = per_project_roots(str(app), "js", ExclusionSet(), workspace=None)
-    fixtures = [os.path.relpath(root.root, app) for root in roots if root.fixture]
+    fixtures = [
+        os.path.relpath(root.root, app).replace(os.sep, "/") for root in roots if root.fixture
+    ]
     assert fixtures == ["test/fixture"]
     assert all(root.unit is None for root in roots)
 

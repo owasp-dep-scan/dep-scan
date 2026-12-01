@@ -24,7 +24,9 @@ def test_a_fallback_report_source_names_the_directory_it_was_written_to(tmp_path
     tool = _tool("rusi")
     written = bom_mod._fallback_report_dir(str(tmp_path), tool.name, options)
     source = bom_mod._fallback_source_for(tool, options)
-    assert os.path.dirname(os.path.join(tmp_path, source)) == written
+    assert os.path.normpath(os.path.dirname(os.path.join(tmp_path, source))) == os.path.normpath(
+        written
+    )
     assert source.startswith("analysis/rusi/repoA/rust/svc/")
 
 
