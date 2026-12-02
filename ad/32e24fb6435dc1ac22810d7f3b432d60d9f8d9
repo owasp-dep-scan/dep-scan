@@ -1,0 +1,26 @@
+test/test_v7_rich_views.py
+  s_7318da1b9edd46::t_938da3a1cf893a 191-195,227-229
+  s_7318da1b9edd46::t_45cb6ac283a9f6 171,173-179
+  s_7318da1b9edd46::t_8d7abea6fa7051 183
+  s_7318da1b9edd46::t_557cddbd0f0596 53-54,56-57,137-145,163-169,172,180-182,184-190,196-226,230-240
+  s_7318da1b9edd46::t_a31891ac874b0d 6-7,146-162,170
+depscan/lib/rich_views.py
+  s_7318da1b9edd46::t_938da3a1cf893a 198-199
+  s_7318da1b9edd46::t_95d90ea41737d9 17-18,58-80,98-101,106-112,118-120,136-137,143-144,150-154,156-158,169-173,201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad32e24fb6435dc1ac22810d7f3b432d60d9f8d9",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
