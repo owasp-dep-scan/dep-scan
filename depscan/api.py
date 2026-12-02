@@ -1237,20 +1237,22 @@ def query(result: ScanResult, **filters: Any) -> Dict[str, Any]:
 
     This is the function behind ``depscan query``, and it reads, it does not
     explain. The filters are the selectors of the decisions file's
-    ``[[expect]]`` entries and of ``--fail-on``, matched by the same code, so
-    a query and a gate that say the same thing select the same findings:
-    ``category``, ``severity`` and ``grade`` (floors), ``reach``, ``malware``,
-    ``rule`` (an advisory id or an alias of one, or an analyzer rule id; a
-    sequence), ``purl`` with ``version_range``, ``confidence`` (a floor),
-    ``unit``, ``project`` and ``new``. ``where`` takes the same selectors as
-    one ``--fail-on`` expression, for example
-    ``"grade=high,reach=reached"``. Beside them, a few filters exist only
-    here: ``grades`` (a set of exploitability grades), ``cwe`` (a number or a
-    sequence of them), ``triage`` (a state or ``none``), ``component`` (a
-    ``cmp-`` handle) and ``scan`` (an ``sc-`` handle). Every filter combines
-    with the others by AND. ``limit`` and ``offset`` page the answer; the
-    findings come highest grade first.
-
+    ``[[expect]]`` entries and of ``--fail-on``: ``category``, ``severity`` and
+    ``grade`` (floors), ``reach``, ``malware``, ``rule`` (an advisory id or an
+    alias of one, or an analyzer rule id; a sequence), ``purl`` with
+    ``version_range``, ``confidence`` (a floor), ``unit``, ``project`` and
+    ``new``. ``where`` takes the same selectors as one ``--fail-on``
+    expression, for example ``"grade=high,reach=reached"``. They are matched
+    by the same code as the gate's, so a query and a gate that say the same
+    thing select the same findings, except that the gate leaves out the
+    findings a decision suppresses (``not_affected``, ``false_positive`` and
+    ``resolved``), which a query lists with their triage state. Beside the
+    selectors, a few filters exist only here: ``grades`` (a set of
+    exploitability grades), ``cwe`` (a number or a sequence of them),
+    ``triage`` (a state or ``none``), ``component`` (a ``cmp-`` handle) and
+    ``scan`` (an ``sc-`` handle). Every filter combines with the others by
+    AND. ``limit`` and ``offset`` page the answer; the findings come highest
+    grade first.
     A filter the scan could not decide for some findings, such as a reach on
     findings no analyzer covered, is named in the answer's ``notAssessed``
     with the number of findings it could not decide, so an empty answer is
@@ -1318,7 +1320,6 @@ def _affects_purl(vuln, wanted_purl: str, wanted_purl_obj) -> bool:
             continue
         return True
     return False
-
 
 
 def resolve(
@@ -1848,7 +1849,9 @@ def _diff_side(value: Any, label: str) -> Any:
         try:
             return scan_diff.side_from_result(load_scan(path), label)
         except ScanError as exc:
-            raise ScanError(f"the {label} input cannot be read as a scan directory: {exc}") from exc
+            raise ScanError(
+                f"the {label} input cannot be read as a scan directory: {exc}"
+            ) from exc
     if os.path.isfile(path):
         return scan_diff.side_from_file(path, label)
     raise ScanError(

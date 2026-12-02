@@ -4,7 +4,8 @@
 scripts and agents. The selectors are the ones the decisions file's
 ``[[expect]]`` entries and ``--fail-on`` use, matched by the same function
 (:func:`analysis_lib.findings.decisions.finding_matches_selectors`), so a
-query and a gate that say the same thing select the same findings. A few
+query and a gate that say the same thing select the same findings,
+except that the gate leaves out the findings a decision suppresses (``not_affected``, ``false_positive`` and ``resolved``), which a query lists with their triage state. A few
 filters exist only here: a set of grades, a CWE, a triage state, a component
 handle and a scan handle. Every filter combines with the others by AND.
 

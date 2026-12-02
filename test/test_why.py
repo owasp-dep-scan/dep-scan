@@ -311,6 +311,31 @@ def test_a_witness_step_names_the_parts_it_has(step, expected):
     assert why_render._step_location(step) == expected
 
 
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        # A matched entry's status is its action, so the action is not repeated.
+        ({"id": "no-reached-high", "status": "fail", "action": "fail"}, "no-reached-high: fail"),
+        ({"id": "reached-moderate", "status": "warn", "action": "warn"}, "reached-moderate: warn"),
+        # The control: a kind or an action that says more than the status stays.
+        (
+            {"id": "needs-reach", "status": "fail", "kind": "require"},
+            "needs-reach: fail (require)",
+        ),
+        ({"id": "x", "status": "not_evaluated", "action": "fail"}, "x: not_evaluated (fail)"),
+        ({"id": "bare", "status": "fail"}, "bare: fail"),
+    ],
+)
+def test_a_gate_entry_that_matched_a_finding_prints_its_status_once(entry, expected):
+    assert why_render._gate_line(entry) == expected
+
+
+def test_the_text_of_a_gated_finding_names_the_entry_without_repeating_it(workspace):
+    text = why_render.render_text(_why(workspace, LODASH_ADVISORY))
+    assert "no-reached-high: fail\n" in text
+    assert "fail (fail)" not in text
+
+
 def test_a_witness_step_without_a_file_prints_no_none(workspace):
     document = copy.deepcopy(_why(workspace, LODASH_ADVISORY))
     steps = document["axes"]["reach"]["witness"]["path"]["items"]

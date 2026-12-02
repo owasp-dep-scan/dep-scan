@@ -47,6 +47,16 @@ def _step_location(step: Dict[str, Any]) -> str:
     return "?"
 
 
+def _gate_line(entry: Dict[str, Any]) -> str:
+    """One gate entry that matched a finding: its id and its status, and the
+    action or kind of the entry when that says more than the status does (a
+    matched entry's status is its action, so the two are printed once)."""
+    status = entry.get("status")
+    detail = entry.get("action") or entry.get("kind")
+    suffix = f" ({detail})" if detail and detail != status else ""
+    return f"{entry['id']}: {status}{suffix}"
+
+
 def _more(listing: Dict[str, Any]) -> Optional[str]:
     """The line that says a capped list has more items than it shows."""
     total, shown = listing.get("total", 0), listing.get("shown", 0)
@@ -262,10 +272,7 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
     elif not gate["matched"]:
         lines.append("no gate entry matched this finding")
     else:
-        lines.extend(
-            f"{m['id']}: {m.get('status')} ({m.get('action') or m.get('kind')})"
-            for m in gate["matched"]
-        )
+        lines.extend(_gate_line(m) for m in gate["matched"])
     sections.append(Section("Gate", lines))
     fix = document["fix"]
     sections.append(

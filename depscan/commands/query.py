@@ -4,7 +4,8 @@
 :func:`depscan.api.query`. It reads, it does not explain: ``depscan why``
 explains one subject. The filters are the selectors the decisions file's
 ``[[expect]]`` entries and ``--fail-on`` use, matched by the same code, so a
-query and a gate that say the same thing select the same findings. They
+query and a gate that say the same thing select the same findings,
+except that the gate leaves out the findings a decision suppresses (``not_affected``, ``false_positive`` and ``resolved``), which a query lists with their triage state. They
 combine by AND.
 
 ``--where`` takes the gate's own expression (``"grade=high,reach=reached"``),
