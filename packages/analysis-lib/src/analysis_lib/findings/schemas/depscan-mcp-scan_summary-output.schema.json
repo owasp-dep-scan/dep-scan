@@ -14,6 +14,7 @@
         "findingCount",
         "countsByCategory",
         "countsBySeverity",
+        "verdict",
         "grants",
         "scan",
         "grounding",
@@ -79,6 +80,10 @@
             "minimum": 0
           },
           "description": "The findings counted by severity, using the finding schema's severity values. Every severity with at least one finding is present; a severity with no findings is absent."
+        },
+        "verdict": {
+          "$ref": "depscan-focus.schema.json#/$defs/verdict",
+          "description": "The focus verdict counts and deterministic verdict sentence for the scan."
         },
         "grants": {
           "type": "object",

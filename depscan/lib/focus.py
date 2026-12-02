@@ -55,14 +55,22 @@ MAX_EXCLUDED_SAMPLE = 5
 #: Cap on remedy clusters carried in the focus document so large scans stay
 #: well within the 32 KB MCP budget. Clusters referenced by focus items are
 #: always kept first.
-MAX_CLUSTERS = 15
+MAX_CLUSTERS = 10
+
+#: Cap on per-cluster sub-lists (full counts stay in resolvesCount).
+MAX_CLUSTER_RESOLVES = 10
+MAX_CLUSTER_PARENTS = 3
+MAX_CLUSTER_VERSIONS = 5
+MAX_CLUSTER_UNRESOLVED = 5
 
 #: Cap on not-assessed stage/analyzer lines carried in the verdict.
-MAX_NOT_ASSESSED_STAGES = 20
+MAX_NOT_ASSESSED_STAGES = 10
 
-#: Cap on free-form text fields.
-MAX_TITLE_LEN = 180
-MAX_REASON_LEN = 200
+#: Cap on per-item lists and free-form text fields.
+MAX_ITEM_COMPONENTS = 3
+MAX_ITEM_PROJECTS = 5
+MAX_TITLE_LEN = 140
+MAX_REASON_LEN = 160
 
 
 def _clip(text: Any, limit: int) -> str:
@@ -483,7 +491,8 @@ def _filter_findings_by_scope(
 
 
 def _serialize_cluster(cluster: Mapping[str, Any]) -> Dict[str, Any]:
-    """Strip internal/transient keys so cached and recomputed clusters match."""
+    """Strip internal/transient keys and apply list caps so cached and
+    recomputed clusters match and stay within the 32 KB budget."""
     allowed = (
         "id",
         "package",
@@ -506,7 +515,20 @@ def _serialize_cluster(cluster: Mapping[str, Any]) -> Dict[str, Any]:
         "upgradeCommand",
         "recommendation",
     )
-    return {key: cluster[key] for key in allowed if key in cluster}
+    out = {key: cluster[key] for key in allowed if key in cluster}
+    if isinstance(out.get("resolves"), list):
+        out["resolves"] = out["resolves"][:MAX_CLUSTER_RESOLVES]
+    if isinstance(out.get("resolvedRules"), list):
+        out["resolvedRules"] = out["resolvedRules"][:MAX_CLUSTER_RESOLVES]
+    if isinstance(out.get("directParents"), list):
+        out["directParents"] = out["directParents"][:MAX_CLUSTER_PARENTS]
+    if isinstance(out.get("versionsInUse"), list):
+        out["versionsInUse"] = out["versionsInUse"][:MAX_CLUSTER_VERSIONS]
+    if isinstance(out.get("componentHandles"), list):
+        out["componentHandles"] = out["componentHandles"][:MAX_CLUSTER_VERSIONS]
+    if isinstance(out.get("unresolved"), list):
+        out["unresolved"] = out["unresolved"][:MAX_CLUSTER_UNRESOLVED]
+    return out
 
 
 def _cap_clusters(
@@ -701,12 +723,16 @@ def build_focus(
     for decision in evaluation.focus_items:
         finding = decision.finding
         fid = str(finding.get("id") or "")
-        comps = [c for c in (finding.get("components") or []) if isinstance(c, str)]
-        comp_handles = handles.finding_component_handles(finding)
+        comps = [c for c in (finding.get("components") or []) if isinstance(c, str)][
+            :MAX_ITEM_COMPONENTS
+        ]
+        comp_handles = handles.finding_component_handles(finding)[:MAX_ITEM_COMPONENTS]
         where = placement.of(finding) if placement is not None else None
-        units = sorted(where.units) if where else []
+        units = sorted(where.units)[:MAX_ITEM_PROJECTS] if where else []
         projects = (
-            sorted(handles.project_handle(u or None, t, k) for u, t, k in where.projects)
+            sorted(handles.project_handle(u or None, t, k) for u, t, k in where.projects)[
+                :MAX_ITEM_PROJECTS
+            ]
             if where
             else []
         )

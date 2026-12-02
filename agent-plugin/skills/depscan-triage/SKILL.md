@@ -82,56 +82,14 @@ how many of the count are suppressed before calling it the gate's count.
 
 ## The MCP server
 
-When Claude Code offers the plugin's MCP tools, the same data is available
-over `depscan mcp`. Call `use_scan` once with the scan directory and leave
-`scan_dir` out of the calls that follow; a call that has neither is refused
-with the arguments the tool takes. Turn what the user typed (a package name,
-an advisory id, a purl, a path) into handles with `resolve`, and ask `why`
-about the one you chose. A text that fits more than one thing comes back as
-candidates, so choose by handle and pass the handle (`dsf1:`, `cmp-`,
-`unit:`, `project:`, `file:`, `ev-`) to the next tool, which takes it where
-it takes a purl or a path. A finding id that two versions of a package share
-needs `component`, the `cmp-` handle of the one you mean, on `why`,
-`get_finding` and `explain_finding`; the refusal lists the handles.
+When Claude Code offers the plugin's MCP tools, start from `use_scan` and `get_focus` instead of paging through `list_findings` and ranking findings by hand.
 
-Every response carries `grounding`, which says what it holds and whether the
-list was cut by paging or the size cap, and `next`, two or three calls with
-their arguments filled in from the response. Read `grounding` before you
-count or rank, and follow `next` before searching files by hand.
+1. Call `use_scan` once with the scan directory so later calls leave `scan_dir` out.
+2. Call `get_focus` (optional `limit` 5 to 12, `level` 0 or 1, `unit`, `project`). It returns the verdict counts and sentence, the ordered focus set with rule ids and intelligence signals, grouped exclusion counts, remedy clusters with target versions and upgrade commands, `grounding` (returned ids and whether the cap cut candidates) and `next` follow-ups.
+3. Follow `next`: call `why` on the top focus item or on any subject from `resolve` (`dsf1:`, `cmp-`, `unit:`, `project:`, `file:`, `ev-`). A finding id shared by two versions of a package needs `component`, the `cmp-` handle of the one you mean.
+4. Use `scan_summary` (which carries the verdict), `coverage`, `list_findings`, `get_finding`, `explain_finding`, `list_components`, `list_projects`, `get_evidence`, `get_slices`, `diff_scans`, `get_decisions` and `propose_triage` (requires `--allow-propose`) as needed. Read `grounding` before counting, and never restate facts or rankings the tools already returned.
 
-The read tools are `scan_summary`, `list_findings` (filters: category,
-severity, purl or `cmp-` handle, cwe, rule, reachable, reach, grade,
-triage), `get_finding`, `why`, `explain_finding` (the `why` document of a
-finding beside the explanation of the analysis), `coverage`,
-`list_components` (filters: scope, phase), `list_projects`, `get_evidence`
-(the evidence records behind a purl or `cmp-` handle, a file or a symbol,
-each with its `ev-` id, its locations and callstack frames, and the raw
-report it was read from; ten records a page by default), `get_slices`,
-`diff_scans`, `doctor`, `vdb_status`, `run_scan` (a dry run by default),
-`get_decisions` (the triage entries of a scan with their handles and
-status, `shadowed` for an entry another one overrides, the last gate
-result, and warnings when the recorded file is missing, changed or
-overridden) and `propose_triage` (writes a proposal; the server must have
-been started with `--allow-propose`). List results are paged: when a result
-carries `nextCursor`, pass it back as `cursor` until it is absent before
-counting or ranking, and a result too large for the reply is written to a
-spill file in the scan directory whose path the result names. The server
-exits 4 when the `mcp` extra is missing; installing `owasp-depscan[mcp]`
-into the environment the server launches from is a state change, so ask the
-user first, and never pass `--allow-scans`.
-
-The server reads only its working directory and the roots the client
-announces; the plugin's configuration passes no `--allow-dir`. A scan
-directory outside those roots is refused, so fall back to
-`depscan report <scan-dir> --format json` and `depscan why` rather than
-widening the server. The `reachable` and `reach` filters of `list_findings`
-read each finding's `exploitability.axes.reach`, and `why` names the
-analyzers behind a value. dep-scan writes no `unlikely` or `refuted` reach
-value, so `reachable=false` returns nothing, and an empty page from either
-filter is never "nothing is reachable". The `grade` filter takes an array of
-grades, so `grade=["critical", "high"]` is the fastest page of the
-worst-graded findings (the bundled table grades no higher than `high`, a
-replacement table can); a grade is never inferred from severity.
+The server reads only its working directory and the roots the client announces; fall back to `depscan report <scan-dir> --level 1 --format json` and `depscan why` when a directory sits outside those roots. Never pass `--allow-scans`, and ask before installing `owasp-depscan[mcp]`.
 
 ## How to propose a triage decision
 
@@ -163,44 +121,10 @@ When the user asks you to record a decision about a finding:
 
 ## How to triage
 
-1. Read the manifest's `stages` first. Any stage whose status is not
-   `completed`, or a stage missing after one that stopped the run, means
-   the categories it would have produced are **not assessed**; report them
-   as unknown rather than clean, with the stage's reason.
-2. Group the findings by severity, then by category, and for a scan of a
-   workspace by unit (`why unit:<name>` says what a unit holds, and a
-   finding that lives in two units is one finding that names both). For each
-   finding read `coverage.state`: `assessed` means the matcher evaluated it
-   against the database; anything else was not evaluated.
-3. Rank what to fix first by severity, reachability state where the scan
-   recorded one, and whether a fixed version exists: each finding's
-   `fix.fixed_versions` carries it, and the VDR the scan wrote
-   (`<bom>.vdr.json`, such as `sbom-docker.vdr.json`) repeats it in each
-   vulnerability's `recommendation` string. The VDR's `ratings` arrays can
-   hold empty objects, so read severities from the findings document. Say
-   what each ranking rests on.
-4. Answer reachability questions with what the scan records (the
-   reachability slices and the explanation with `--explain`). Absence of a
-   reachability entry is not evidence of "not reachable"; say the scan did
-   not assess it.
-5. Attribute every "fix this" item to where the component really comes
-   from before calling it the user's own: a universal or container scan
-   mixes the project's manifest-born components with image-born ones, and
-   the SBOM's `internal:SrcFile` property is a weak guide (a stamp such as
-   `pnpm-lock.yaml` can land on an image RPM). Ask `why` about the component
-   by its `cmp-` handle: it names the units and projects that hold the
-   package, the file that declares it and whether the dependency is direct
-   or transitive, and says what the producer did not record. Where no
-   declaration is recorded, confirm attribution by finding the exact
-   version in the project's own manifest or lockfile (the purl and version
-   must both match); a version the lockfile does not pin came from an image
-   or fixture, and a lockfile bump will not clear it. Count the noise
-   bucket from the findings themselves, not from a category name, and check
-   every count and total you state against the response's
-   `grounding.counts` or a `depscan query` you can show.
-6. Never mark a finding `not_affected` on your own authority: the state
-   reaches the user only through a proposal the review step approves. Never
-   quote a secret the findings or BOM carry. Name the component instead.
+1. Start from `get_focus` (or `depscan report <scan-dir> --level 1 --format json` and its `focus` block) rather than manually ranking `list_findings`. Report the verdict sentence, the focus items in order, the remedy clusters and the not-assessed gaps directly from the tool output.
+2. Call `why` on a focus item or component handle (`cmp-`) when the user asks why a finding has its grade, which rule or intelligence signal placed it in focus, or whether a dependency is direct or transitive.
+3. For a workspace scan, filter `get_focus` by `unit` or `project` instead of reading every finding across all units.
+4. Check every count against `grounding.counts` or `depscan query --focus in|candidate|excluded`. Never mark a finding `not_affected` on your own authority and never quote a secret from findings or BOMs.
 
 ## What this proves and what it does not
 

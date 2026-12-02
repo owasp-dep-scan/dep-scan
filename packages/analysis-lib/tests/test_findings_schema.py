@@ -84,6 +84,8 @@ def test_schema_names():
         "depscan-mcp-use_scan-output",
         "depscan-mcp-scan_summary-input",
         "depscan-mcp-scan_summary-output",
+        "depscan-mcp-get_focus-input",
+        "depscan-mcp-get_focus-output",
         "depscan-mcp-list_findings-input",
         "depscan-mcp-list_findings-output",
         "depscan-mcp-get_finding-input",

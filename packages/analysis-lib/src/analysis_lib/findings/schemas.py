@@ -96,6 +96,8 @@ _SCHEMA_FILES = (
     "depscan-mcp-use_scan-output.schema.json",
     "depscan-mcp-scan_summary-input.schema.json",
     "depscan-mcp-scan_summary-output.schema.json",
+    "depscan-mcp-get_focus-input.schema.json",
+    "depscan-mcp-get_focus-output.schema.json",
     "depscan-mcp-list_findings-input.schema.json",
     "depscan-mcp-list_findings-output.schema.json",
     "depscan-mcp-get_finding-input.schema.json",
