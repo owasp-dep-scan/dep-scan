@@ -65,17 +65,25 @@ result = api.load_scan("reports")
 print(len(result.vulnerabilities), result.manifest["layoutVersion"])
 ```
 
-## Querying vulnerabilities
-
-`query(result, *, purl=None, vuln_id=None, severities=None)` returns the VDR vulnerability objects of a result that match every filter given:
-
+## Querying findings
+`query(result, **filters)` filters the findings of a result and returns the `depscan-query` document, the one `depscan query --format json` prints. It reads and does not explain. The filters are the selectors of `--fail-on` and of the decisions file's `[[expect]]` entries, matched by the same code, so a query and a gate that say the same thing select the same findings: `category`, `severity` and `grade` (floors), `reach`, `malware`, `rule` (an advisory id, an alias of one or an analyzer rule id; one or a sequence), `purl` with `version_range`, `confidence` (a floor), `unit`, `project` and `new`. `where` takes them as one `--fail-on` expression. Five more exist only here: `grades` (a set of exploitability grades), `cwe` (a number or a sequence of them), `triage` (a state, or `none`), `component` (a `cmp-` handle) and `scan` (an `sc-` handle). Every filter combines with the others by AND, and `limit` and `offset` page the answer, highest grade first.
 ```python
-advisories = api.query(result, purl="pkg:npm/@babel/core")
-critical = api.query(result, severities={"critical"})
+reached = api.query(result, where="grade=high,reach=reached")
+express = api.query(result, purl="pkg:npm/express", grades=["moderate", "high"], limit=20)
+print(reached["total"], [row["rule"] for row in express["findings"]])
 ```
-
-A `purl` without a version matches every version, and the purl comparison follows purl semantics, so `pkg:npm/@babel/core` and `pkg:npm/%40babel/core` are the same package. `vuln_id` matches the vulnerability `id` or an id under its `references`, ignoring case, so a GHSA id finds the CVE entry that references it. When `purl` carries qualifiers or a subpath, the affected ref must carry the same ones. `severities` takes a CycloneDX severity name or a set of them (`critical`, `high`, `medium`, `low`, `info`, `none`, `unknown`) and matches them against the vulnerability's highest rating: the most severe rating, and of those the one with the greatest score. An empty set raises `ValueError`.
-
+The document carries `total` (every finding that matched), `returned`, `offset`, `scanned` (how many findings the result holds), the `selectors` in force, `findings` (one row for each finding, with its `id`, `rule`, `severity`, `grade`, `reach`, `triage`, `components`, `componentHandles`, `units` and `projects`) and `notAssessed`. A filter the scan could not decide for some findings, such as a reach filter on findings no analyzer covered, is named in `notAssessed` with the number of findings it could not decide, so an empty answer is never read as a clean one. A `where` key the grammar does not know, or a value that is not valid, raises `ValueError` naming the key and the valid values. A keyword that is not a filter is a `TypeError`, as in any Python call, and the `vuln_id` and `severities` of the earlier signature raise a `TypeError` that names their replacements.
+## Resolving a name and finding out why
+`resolve(result, text, *, limit=None, kinds=None)` turns text into the handles the scan knows. `text` is a handle of any kind (`sc-`, `cmp-`, `unit:`, `project:`, `file:`), a `dsf1:` finding id, an `ev-` record id, an advisory id or an alias of one, a purl with or without a version, a bare package name, a unit or project name, or a file path relative to the scanned tree or to a unit. The answer lists every candidate with the facts that tell them apart (its `kind`, `handle`, `purl`, `version`, `ecosystem`, `units`, `projects` and finding count) and never picks one: when two fit, both come back and the caller chooses by handle. Text that matches nothing returns an empty list with a `reason`, and what the scan could not be searched for, such as a scan without an evidence store, is named in `notSearched`. `limit` is 25 by default and at most 100, `total` counts every candidate, and `kinds` keeps only the candidates of the kinds it names.
+`why(result, subject, *, limit=None)` explains one subject as one JSON document, the `depscan-why` document that `depscan why --format json` prints and the MCP `why` tool returns. The subject is anything `resolve` accepts, and the document's `kind` says what it explains: `finding`, `component`, `file`, `project`, `unit`, `scan` or `evidence`. A subject that fits several things explains none of them: `kind` is `candidates` and they are listed, and one that fits nothing is a `no-match` document with the reason. Every claim cites a record id or a rule row, every list is capped at `limit` (10 by default, at most 50) with its full count beside it, and every fact the scan could not establish is in `notAssessed` with the reason. Only the scan directory is read, so the document is the same on a copy of it on another machine.
+```python
+answer = api.resolve(result, "lodash")
+for candidate in answer["candidates"]:
+    print(candidate["handle"], candidate["kind"], candidate.get("purl"), candidate.get("units"))
+document = api.why(result, answer["candidates"][0]["handle"])
+print(document["kind"], document["notAssessed"])
+```
+[Finding out why](../results/finding-out-why) shows the output for each kind of subject.
 ## Explaining a scan
 
 `explain(result, mode="EndpointsAndReachables", prompts_file=None)` runs the explanation the `--explain` option renders and returns its text, with colour codes stripped:
@@ -154,4 +162,4 @@ The `DoctorReport` carries `platform`, `tools`, `data` and `capabilities`; the [
 
 ## Exceptions
 
-`depscan.api.ScanError` is raised by `scan` when a stage stops the scan, and by `load_scan`, `explain`, `evidence` and `projects` when their input lacks what they need; the message always names the reason. `scan_options` raises `TypeError` for an unknown option name.
+`depscan.api.ScanError` is raised by `scan` when a stage stops the scan, and by `load_scan`, `explain`, `evidence`, `projects` and `diff` when their input lacks what they need; the message always names the reason. `scan_options` raises `TypeError` for an unknown option name.

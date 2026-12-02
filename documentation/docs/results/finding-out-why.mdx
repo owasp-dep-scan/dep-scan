@@ -1,0 +1,370 @@
+---
+title: Finding out why
+description: Ask a saved scan why a finding has its grade, why a package is in it, what a file uses, and what a project or a unit is made of, with depscan why and the handles that name each thing.
+---
+# Finding out why
+
+A scan lists what it found. The next question is why: why a finding has the grade it has, why a package is in the scan at all, what a file uses, and what a project or a unit is made of. `depscan why` answers from the scan directory alone. It runs no analyzer, reads no vulnerability database and needs no network, so a copy of the scan directory gives the same answer on another machine. Every claim in an answer names the record, rule row or declaration behind it, and every fact the scan could not establish is stated under "Not assessed" with the reason.
+
+The examples on this page read one saved scan of a workspace of five repositories, from the directory `reports`. [The CLI reference](../reference/cli#the-why-verb) lists the options, and [the scan directory](scan-directory) describes what a scan saves.
+
+```bash
+depscan why <subject> reports
+```
+
+## What to ask about
+
+The subject is anything the scan knows by name. A subject that fits one thing is explained, and a subject that fits several prints the candidates and exits 2.
+
+| Subject | Examples | What the answer explains |
+| --- | --- | --- |
+| A finding | `dsf1:e439f019...`, `CVE-2024-29041` | Why the finding has its grade, and where it lives. |
+| A component | `cmp-9dd68cd0898b`, `pkg:npm/express@4.18.2` | Why the package is in the scan, and where it is used. |
+| A file | `caxa/examples/web-application/source/index.mts` | What the file uses. |
+| A project | `project:caxa/js/caxa_examples_web-application` | What one project is made of. |
+| A unit | `unit:caxa` | What one repository of a workspace is made of. |
+| An evidence record | `ev-2ef09ea38868e1ee` | What the record observed, and the findings it backs. |
+| The scan | `sc-0e7e8b6865e3` | What the whole scan is made of. |
+
+An advisory id or an alias of one names the findings of that advisory, a package name names every package of that name, and a path is read relative to the scanned tree or to a unit.
+
+## Handles
+
+A handle names one thing in a scan. Every answer prints the handles of what it names, so the next question can pass one back instead of retyping a name.
+
+| Handle | Names |
+| --- | --- |
+| `sc-<12 hex digits>` | A scan: the first digits of the SHA-256 of its manifest's canonical form, without the handle field. |
+| `dsf1:<64 hex digits>` | A finding: its fingerprint id. |
+| `cmp-<12 hex digits>` | A component: one package at one version, from the SHA-256 of its comparable purl. Two spellings of one package share a handle. |
+| `unit:<name>` | A unit of a workspace scan. |
+| `project:<unit>/<type>/<token>` | A project of a workspace scan; `project:<type>/<token>` in a scan of one repository. |
+| `file:<path>` | A file, relative to the scanned tree. |
+| `ev-<id>` | An evidence record. |
+
+The scan and component handles are computed from content, so they do not change when the scan directory is copied to another place or machine. A scan written before handles existed has them too: they are computed when the scan is read and never written back. A handle carries twelve hex digits, and a longer form of the same digest is accepted.
+
+## A finding
+
+```bash
+depscan why dsf1:e439f019d43b20a5a3b0009879a2cadb9a28e1dc789ec682f817e2812cf73347 reports
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+Finding dsf1:e439f019d43b20a5a3b0009879a2cadb9a28e1dc789ec682f817e2812cf73347
+  CVE-2024-29041 (vulnerability, severity medium)
+  CVE-2024-29041 affects pkg:npm/express@4.18.2
+  components: pkg:npm/express@4.18.2
+  component handles: cmp-9dd68cd0898b
+
+Grade
+  grade moderate
+  set by the rule reached (row 3 of the rule table bundled with dep-scan): accepts presence in likely, proven; reach in likely, proven
+  axis      value         sources            evidence
+  presence  proven        vdb, cdxgen, atom  2 record(s): ev-7cf89d2725e52d7e, ev-98e1a201fd33137d
+  reach     likely        atom               2 record(s): ev-2ef09ea38868e1ee, ev-f6e9c41b8445d8cb
+  exposure  not_assessed  -                  0 record(s)
+  barrier   not_assessed  -                  0 record(s)
+  reach witness ev-2ef09ea38868e1ee (atom usage):
+    line 1  :program
+    ?  express
+    ?  app
+    line 3  express
+  exposure not assessed: exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is npm
+  barrier not assessed: exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is npm
+
+Advisory
+  CVE-2024-29041, also GHSA-rv95-896h-c2vc
+  affected range vers:npm/>=0.0.0|<4.19.2|!=4.19.2
+  unaffected version 4.19.2
+  rating CVSSv31 medium 6.1
+  published 2024-03-25T19:40:26Z, updated 2026-09-10T03:50:10Z
+  Express.js Open Redirect in malformed URLs
+
+Triage
+  the scan applied no decisions file, so no decision was recorded or looked for
+
+Baseline
+  the scan had no baseline to compare with
+
+Gate
+  the scan ran no gate: it recorded no depscan.expectations.json
+
+Fix
+  fixed in 4.19.2
+
+Lives in
+  units caxa
+  1 project(s): project:caxa/js/caxa_examples_web-application
+
+Why the component is in the scan
+  pkg:npm/express@4.18.2 (cmp-9dd68cd0898b):
+    project:caxa/js/caxa_examples_web-application; found in caxa/examples/web-application/package-lock.json (the producer records no declaration); direct dependency; phase pre-build; scope required
+
+Not assessed
+  the exposure axis: exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is npm
+  the barrier axis: exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is npm
+```
+
+The first lines name the finding, its rule and the components it is on, with their handles. **Grade** says which rule of the grading table set the grade: the row `reached`, which accepts a finding whose presence and reach are both `likely` or `proven`. The table under it lists each axis with its value, the producers that supplied the value and the evidence records it rests on. Reach is `likely` on two records from atom, and the witness is the path atom recorded. Exposure and barrier are `not_assessed`, and the lines beneath the table say why: they are assessed from dosai's records, which cover NuGet packages only, and this package is npm.
+
+The sections after the grade state what the scan recorded, or that it recorded nothing. This scan applied no decisions file, so the answer says that no decision was recorded or looked for, which is different from saying the finding is undecided. **Fix** is the version that fixes the advisory. **Lives in** names the units and projects whose BOM declares the component, and **Why the component is in the scan** names the file the component was found in, here a lock file, notes that the producer records no declaration of its own, and says the dependency is direct. **Not assessed** repeats every fact that could not be established, so a reader who skips to the end still sees the gaps.
+
+## A component
+
+```bash
+depscan why cmp-9dd68cd0898b reports
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+Component cmp-9dd68cd0898b
+  pkg:npm/express@4.18.2 (npm)
+
+Why it is in the scan (1 declaration(s))
+  project:caxa/js/caxa_examples_web-application; found in caxa/examples/web-application/package-lock.json (the producer records no declaration); direct dependency; phase pre-build; scope required
+
+Where it is used (4 located record(s))
+  ev-2ef09ea38868e1ee  atom usage  caxa/examples/web-application/source/index.mts:1
+  ev-7cf89d2725e52d7e  cdxgen occurrence  caxa/examples/web-application/source/index.mts:1
+  ev-98e1a201fd33137d  cdxgen occurrence  caxa/examples/web-application/source/index.mts:3
+  ev-f6e9c41b8445d8cb  atom callsite  caxa/examples/web-application/source/index.mts:3
+
+Findings (3)
+  by grade: moderate 2, none 1
+  finding                                                                rule            severity  grade     reach   triage  component
+  dsf1:e439f019d43b20a5a3b0009879a2cadb9a28e1dc789ec682f817e2812cf73347  CVE-2024-29041  medium    moderate  likely  -       npm/express@4.18.2
+  dsf1:9f74c2a0118fbfb2d51a6652196d5ada835c328d1b582328ddf61ed715cca38c  CVE-2024-43796  low       moderate  likely  -       npm/express@4.18.2
+  dsf1:13d2156ddda7cf3468aa2ac98fc1cced6717f659da74c5a7950f25d6e34a6f85  CI-003          medium    -         -       -       npm/express@4.18.2
+```
+
+A name fits more than one thing when the scan holds more than one, so the handle is the exact way to ask. The purl `pkg:npm/express@4.18.2` names the same component. **Why it is in the scan** lists each declaration. **Where it is used** lists the records that locate the package in a file, each with its record id, the producer and kind of the record, and its file and line. **Findings** lists the findings on the component, highest grade first.
+
+A package that two units declare is one component with two declarations, and a vulnerability in it is one finding that lives in both units:
+
+```bash
+depscan why cmp-389e652fd032 reports
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+Component cmp-389e652fd032
+  pkg:npm/minimatch@10.2.6 (npm)
+
+Why it is in the scan (2 declaration(s))
+  project:caxa/js/caxa; declared in caxa/package-lock.json; transitive via npm/archiver@8.0.0 > npm/readdir-glob@3.0.0 > npm/minimatch@10.2.6; phase pre-build; scope required
+  project:cdxgen/js/cdxgen; declared in cdxgen/pnpm-lock.yaml; transitive via npm/@npmcli/map-workspaces@6.0.0 > npm/minimatch@10.2.6; phase pre-build; scope required
+
+Where it is used (0 located record(s))
+  no record locates it
+
+Findings (1)
+  by grade: low 1
+  finding                                                                rule             severity  grade  reach    triage  component
+  dsf1:9e3a6bc15f276a7b20cea67dbcd9197926b01ad003c0da6bcdb14d85aaafc399  CVE-2026-118764  medium    low    unknown  -       npm/minimatch@10.2.6
+
+Not assessed
+  where the component is used: no record locates it; the analyzers that read usage completed, so it is declared and no usage was found
+```
+
+Each declaration names its project, the file that declares it and, where the BOM records the path, the chain of packages that pulls it in. The last lines say that no record locates the package in source, and that because the analyzers that read usage completed, it is declared and no usage was found.
+
+## A file
+
+```bash
+depscan why caxa/examples/web-application/source/index.mts reports
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+File caxa/examples/web-application/source/index.mts
+  7 record(s) located here
+  unit caxa
+
+Components it uses (1)
+  pkg:npm/express@4.18.2 (cmp-9dd68cd0898b): line 1 (ev-2ef09ea38868e1ee), line 1 (ev-7cf89d2725e52d7e), line 3 (ev-98e1a201fd33137d), line 3 (ev-f6e9c41b8445d8cb)
+    3 finding(s)
+
+Findings located here (0)
+  none
+```
+
+A file is explained by what the scan locates in it. The answer lists the components that records are about, with the lines and the record ids, and the findings whose own location is in the file. A file that nothing in the scan locates is not one the scan knows, and the answer says that no file matches it.
+
+## A project
+
+```bash
+depscan why project:caxa/js/caxa_examples_web-application reports --limit 5
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+Project project:caxa/js/caxa_examples_web-application
+  js project caxa_examples_web-application of unit caxa
+  directory caxa/examples/web-application; BOM boms/caxa/js/caxa_examples_web-application/sbom-js-caxa_examples_web-application.cdx.json
+  assessed; phase pre-build
+
+Made of
+  ecosystems: npm 67
+  project types: js 1 of 1 assessed
+
+Declared and used
+  67 declared, 1 with usage evidence, 1 with a located record
+  project type  declared  with usage evidence  with a located record
+  js            67        1                    1
+
+Entry points (0 record(s))
+  OpenAPI: 1 of 1 document(s) read, 0 operation(s)
+  executables and binaries the BOMs record: 2 (1 of 1 BOMs read)
+    pkg:npm/mime@1.6.0  cdx:npm:bin, cdx:npm:has_binary  project:caxa/js/caxa_examples_web-application
+    pkg:npm/typescript@4.8.4  cdx:npm:bin, cdx:npm:has_binary  project:caxa/js/caxa_examples_web-application
+
+Producers
+  producer   type  capability       status     reason
+  license    js    license          completed  -
+  cdx-audit  js    supply-chain     completed  -
+  atom       js    reachability     completed  -
+  vdb        js    vulnerabilities  completed  -
+  records: atom 5, cdxgen 4
+
+Findings
+  43 finding(s); by grade: moderate 3, low 13, none 27
+  by reach: likely 3, unknown 13, none 27
+  3 reached; by grade: moderate 3
+  finding                                                                rule             severity  grade     reach    triage  component
+  dsf1:e439f019d43b20a5a3b0009879a2cadb9a28e1dc789ec682f817e2812cf73347  CVE-2024-29041   medium    moderate  likely   -       npm/express@4.18.2
+  dsf1:46013eff07834b0494525e7533acaf58dd2b8124e83a10bddce9ddac33aea248  CVE-2024-43799   low       moderate  likely   -       npm/send@0.18.0
+  dsf1:9f74c2a0118fbfb2d51a6652196d5ada835c328d1b582328ddf61ed715cca38c  CVE-2024-43796   low       moderate  likely   -       npm/express@4.18.2
+  dsf1:4e2142c1ed3959cd6e04d184c857d2d5c7e2cdb45e6a9d78ac46c8a94e7b249b  CVE-2026-90711   critical  low       unknown  -       npm/proxy-addr@2.0.7
+  dsf1:15eba5eaa902bb2d44b490c9fae0e6d4442cb237b755afcec21fafc9c3db80cc  CVE-2026-111181  high      low       unknown  -       npm/body-parser@1.20.1
+  ... and 38 more (5 of 43 shown)
+```
+
+A project is one BOM that a per-project run produced, in one directory of one unit. The answer says what it is made of, how many of its packages are declared, how many have usage evidence and how many of those a record locates in a file, the entry points and executables the BOMs record, each producer that ran with its status and reason, and the findings, highest grade first. `--limit` caps every list, and the full count is printed beside it: `... and 38 more (5 of 43 shown)` is the way a capped list says so.
+
+## A unit
+
+```bash
+depscan why unit:caxa reports --limit 5
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+Unit unit:caxa
+  origin git@github.com:cdxgen/caxa.git
+  commit f3b76d926336b70aad5204cd1c23169af3949fa4
+  directory caxa
+  0 fixture project(s) listed and not scanned
+
+Made of
+  ecosystems: npm 166, cargo 40, generic 1
+  project types: js 3 of 3 assessed, rust 1 of 1 assessed
+
+Declared and used
+  207 declared, 7 with usage evidence, 7 with a located record
+  project type  declared  with usage evidence  with a located record
+  js            166       7                    7
+  rust          41        0                    0
+
+Entry points (0 record(s))
+  OpenAPI: 3 of 3 document(s) read, 0 operation(s)
+  executables and binaries the BOMs record: 10 (4 of 4 BOMs read)
+    pkg:npm/crc-32@1.2.2  cdx:npm:bin, cdx:npm:has_binary  project:caxa/js/caxa
+    pkg:npm/prettier@3.9.6  cdx:npm:bin, cdx:npm:has_binary  project:caxa/js/caxa
+    pkg:npm/typescript@6.0.3  cdx:npm:bin, cdx:npm:has_binary  project:caxa/js/caxa
+    pkg:npm/prebuild-install@7.1.1  cdx:npm:bin, cdx:npm:has_binary  project:caxa/js/caxa_examples_native-modules
+    pkg:npm/napi-build-utils@1.0.2  cdx:npm:binaryDownload  project:caxa/js/caxa_examples_native-modules
+
+Producers
+  producer   type  capability         status     reason
+  license    js    license            completed  -
+  cdx-audit  js    supply-chain       completed  -
+  atom       js    reachability       completed  -
+  vdb        js    vulnerabilities    completed  -
+  license    rust  license            completed  -
+  cdx-audit  rust  supply-chain       completed  -
+  atom       rust  reachability       completed  -
+  rusi       rust  reachability:rust  completed  -
+  vdb        rust  vulnerabilities    completed  -
+  records: atom 762, cdxgen 43
+
+Findings
+  202 finding(s); by grade: moderate 4, low 39, none 159
+  by reach: unknown 39, likely 4, none 159
+  4 reached; by grade: moderate 4
+  finding                                                                rule               severity  grade     reach    triage  component
+  dsf1:e439f019d43b20a5a3b0009879a2cadb9a28e1dc789ec682f817e2812cf73347  CVE-2024-29041     medium    moderate  likely   -       npm/express@4.18.2
+  dsf1:46013eff07834b0494525e7533acaf58dd2b8124e83a10bddce9ddac33aea248  CVE-2024-43799     low       moderate  likely   -       npm/send@0.18.0
+  dsf1:5b7693490fb7b9ed7b96a6a4af5178b478fe69737ce8869967a0e9b2256f92a0  RUSTSEC-2026-0391  low       moderate  likely   -       cargo/zstd@0.14.0
+  dsf1:9f74c2a0118fbfb2d51a6652196d5ada835c328d1b582328ddf61ed715cca38c  CVE-2024-43796     low       moderate  likely   -       npm/express@4.18.2
+  dsf1:4e2142c1ed3959cd6e04d184c857d2d5c7e2cdb45e6a9d78ac46c8a94e7b249b  CVE-2026-90711     critical  low       unknown  -       npm/proxy-addr@2.0.7
+  ... and 197 more (5 of 202 shown)
+
+Not assessed
+  usage of the rust components: none of the 41 declared rust components has a usage record: the BOM producer recorded no occurrence or call-stack record for any rust project, so usage of rust packages was not measured from the BOM
+```
+
+A unit is one repository of a workspace scan. The answer names where it came from and the commit it was scanned at, what its projects are made of and which producers ran for each project type. The last lines are the unit's gaps. Here none of the 41 declared Rust components has a usage record, because the BOM producer recorded no occurrence or call-stack record for any Rust project. The answer states that usage was not measured, and does not state that nothing uses those packages.
+
+## A name that fits more than one thing
+
+```bash
+depscan why express reports
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+Candidates
+  'express' fits 2 things in this scan; pass one of the handles below, so no answer rests on a guess
+  handle            kind       what                            unit  findings
+  cmp-9dd68cd0898b  component  pkg:npm/express@4.18.2          caxa  3
+  cmp-b44e8120869e  component  pkg:npm/@types/express@4.17.14  caxa  0
+```
+
+The bare name `express` fits the package and the type definitions published as `@types/express`, so the answer lists both with the facts that tell them apart and exits 2 without explaining either. A guess here would explain the wrong package with full confidence. Pass the handle of the one you meant. A name that fits nothing says so and also exits 2, and a scan directory that cannot be read exits 1.
+
+## Formats
+
+`--format markdown` prints the same answer as Markdown for a pull request comment, and `--format json` prints the document that validates against the published [`depscan-why`](../reference/schemas) schema. The three are views of one document, so they never disagree. The `grade` member of the finding above:
+
+```json
+{
+  "grade": {
+    "value": "moderate",
+    "rule": {
+      "id": "reached",
+      "kind": "table",
+      "position": 3,
+      "grade": "moderate",
+      "match": {
+        "presence": [
+          "likely",
+          "proven"
+        ],
+        "reach": [
+          "likely",
+          "proven"
+        ]
+      },
+      "description": "the first row of the table whose axis values accept the finding's",
+      "source": "the rule table bundled with dep-scan"
+    }
+  }
+}
+```
+
+## Asking from an agent
+
+The MCP server offers the same answers. `resolve` turns a name, a purl or a path into the handles the scan knows and lists every candidate, `why` returns the `depscan-why` document of one subject, and `use_scan` chooses the scan once so that later calls leave the scan directory out. Every response carries `grounding`, which says what it holds and whether it was cut, and `next`, the calls that follow from it with their arguments filled in. [The MCP server](../integrate/mcp) and [the agents page](../integrate/agents) describe the tools.
+
+## Related
+
+`depscan query` filters the findings of a scan with the selectors the gate uses, and `depscan diff` compares two scans; see [the CLI reference](../reference/cli) and [triage, baselines and gating](triage-and-gating#comparing-two-scans).

@@ -15,6 +15,9 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 | --- | --- |
 | `scan` | Scan a project, BOM, purl or container image for vulnerabilities. |
 | `report` | Render the console tables and explanations of a saved scan. |
+| `why` | Explain one finding, component, file, project or unit of a saved scan. |
+| `query` | Filter the findings of a saved scan, for scripts and agents. |
+| `diff` | Compare two saved scans: what is new, fixed and changed. |
 | `triage` | Record, review and check triage decisions and the gate. |
 | `vdb` | Download and inspect the vdb vulnerability database. |
 | `doctor` | Report the tools, data and capabilities a scan can use here. |
@@ -382,6 +385,43 @@ author or approver, a handle that matches no entry or more than one, and a
 file that does not parse exit 2. `check` exits 3 when the file does not
 parse or carries errors a gate would hit, naming the key, the line and the
 valid values. Every subcommand takes `--format json`.
+
+## The why verb
+
+`depscan why` explains one subject of a saved scan from the scan directory alone: it runs no analyzer, reads no vulnerability database and needs no network. The subject is a finding id (`dsf1:...`), an advisory id or an alias of one, a purl, a package name, a handle (`sc-`, `cmp-`, `unit:`, `project:`, `file:`, `ev-`), a unit or project name, or a file path relative to the scanned tree. The scan directory follows the subject and defaults to `DEPSCAN_REPORTS_DIR`, then `./reports`. [Finding out why](../results/finding-out-why) shows what it prints for each kind of subject.
+
+```bash
+depscan why dsf1:e439f019... reports
+depscan why unit:caxa reports --limit 5
+depscan why express reports --format markdown
+```
+
+A text that fits one thing explains it and exits 0. A text that fits more than one thing prints the candidates with their handles and exits 2, and a text that fits nothing says so and exits 2, so no answer rests on a guess; pass a handle from the candidates to choose. Exit 1 means the scan directory could not be read. The formats are text, Markdown (for a pull request comment) and JSON, whose document is [`depscan-why`](schemas). `--limit` sets how many items each list carries (10 by default, at most 50), and the full count of a list is always printed beside it. Every claim cites the record that supports it, and every fact the scan could not establish is stated under "Not assessed" with the reason.
+
+## The query verb
+
+`depscan query` filters the findings of a saved scan and prints the matches, highest grade first. It reads and does not explain; use `depscan why` for one subject. `--where` takes the expression `--fail-on` takes (`grade=high,reach=reached`), and each of the other options adds one condition in the same vocabulary: `--category`, `--severity` and `--grade` (floors), `--grades` (a set), `--reach`, `--rule` (an advisory id, an alias of one or an analyzer rule id; repeatable), `--purl` with `--version-range`, `--confidence`, `--unit`, `--project`, `--new` or `--existing`, `--malware`, `--cwe`, `--triage`, `--component` (a `cmp-` handle) and `--scan` (an `sc-` handle, which must be the scan's own). The conditions combine by AND, and the selectors are the ones the gate matches findings with, so a query and a gate expectation that say the same thing select the same findings.
+
+```bash
+# The findings the expectation grade=high,reach=reached would fail on
+depscan query reports --where "grade=high,reach=reached"
+
+# One unit of a workspace scan, as JSON for a script
+depscan query reports --unit caxa --category vulnerability --format json
+```
+
+`--format` is `table` (the default), `json` (the [`depscan-query`](schemas) document: the findings, `total`, the selectors in force and `notAssessed`), `jsonl` (one finding a line) or `csv`, and `--limit` and `--offset` page the matches. An empty answer exits 0. A filter the scan could not decide for some findings is named with a count, in `notAssessed` and under the table, so an empty answer is not read as a clean one.
+
+## The diff verb
+
+`depscan diff <old> <new>` compares two saved scans, each a scan directory or a `depscan.findings.json` file, by finding fingerprint, the `dsf1` id that baselines and decisions use. A finding is new when only the later scan has it, fixed when only the earlier scan has it, changed when both have it and its grade, severity, reach, exposure, triage state, gate result or components differ, and unchanged otherwise. Each changed field is listed with both values, a fixed finding carries the reason the two scans show (its component was removed, its version changed, or it is no longer reported), a finding that was triaged away is marked triaged and not fixed, and a finding of a unit the later scan did not cover is listed apart as not scanned and not fixed. Differences between the two scans that could explain a change alone (the units, the database flavor or build, the analyzers, the stages that ran) are printed first.
+
+```bash
+depscan diff reports-before reports-after --narrate
+depscan diff reports-before reports-after --format markdown > diff.md
+```
+
+`--narrate` adds a short summary built from templates, so the same two scans always give the same text. `--all` lists the unchanged findings, which are counted either way, and `--limit` caps each list (50 by default, 0 lists every finding) with the full count beside it. `--format` is `text` (the default), `markdown` (for a pull request comment) or `json`, whose document is [`depscan-diff`](schemas). A diff exits 0 whatever it finds, 1 when an input cannot be read and 2 on a usage error: failing a build is the work of a decisions file or `--fail-on`, and the diff says so. [Triage, baselines and gating](../results/triage-and-gating#comparing-two-scans) explains when to diff and when to gate.
 
 ## Several targets
 
