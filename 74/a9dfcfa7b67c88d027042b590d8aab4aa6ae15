@@ -1,0 +1,32 @@
+test/test_query.py
+  s_7318da1b9edd46::t_420b06b54a5a21 199-208,426-496
+  s_7318da1b9edd46::t_86f5285d248785 497-498
+packages/analysis-lib/tests/test_placement.py
+  s_7318da1b9edd46::t_a99debfb2403f8 218-236,239-240
+  s_7318da1b9edd46::t_fe864ac5a5b5d8 237-238
+depscan/lib/scan_query.py
+  s_7318da1b9edd46::t_94c6289f62b0fe 411
+  s_7318da1b9edd46::t_2655d9d43533db 8-10,34,144,150-151,153-154,160-166,168,205,209,213-219,224,237-241,249,269-275,292,335,376-385,387,407-410,415,449
+  s_7318da1b9edd46::t_3e3512c419641f 412-414,416,437-439,450-451,454
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_7318da1b9edd46::t_009b8c5b4f31c0 1607-1638,1645-1651,1654-1655,1669-1673
+  s_7318da1b9edd46::t_bf6ac706b79ede 1680
+packages/analysis-lib/src/analysis_lib/findings/placement.py
+  s_7318da1b9edd46::t_0e1628ab859476 146-154,156,160-165,169-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74a9dfcfa7b67c88d027042b590d8aab4aa6ae15",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
