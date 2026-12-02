@@ -1,0 +1,38 @@
+packages/xbom-lib/src/xbom_lib/process.py
+  s_7318da1b9edd46::t_d8c00c3620149c 390-397,399,401,417-418,420-438,443,445,450-452
+  s_7318da1b9edd46::t_972685d446e27f 419
+depscan/lib/bom.py
+  s_7318da1b9edd46::t_563cad4cad081a 762-763,768-791,793-796,799-833,1084
+test/test_v7_events.py
+  s_7318da1b9edd46::t_8af16474cad9f8 135-195
+depscan/lib/progress.py
+  s_7318da1b9edd46::t_bcb971bff06167 355-357,384,413,415
+  s_7318da1b9edd46::t_103ae2756ac094 392-402
+  s_7318da1b9edd46::t_fb6d0b8861824c 189-194
+  s_7318da1b9edd46::t_938da3a1cf893a 389-390
+test/test_v7_console.py
+  s_7318da1b9edd46::t_1ef5dcbfb780b0 500-526
+  s_7318da1b9edd46::t_28a623d4dca499 377,386-392,443-444
+depscan/api.py
+  s_7318da1b9edd46::t_103ae2756ac094 682
+packages/xbom-lib/src/xbom_lib/events.py
+  s_7318da1b9edd46::t_103ae2756ac094 16-18
+  s_7318da1b9edd46::t_b4bd251c891eb6 146-147
+  s_7318da1b9edd46::t_563cad4cad081a 164-167,176-177,254-255,258-260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab4fd0130b0f7415919643865838cd7a2d4dfce7",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
