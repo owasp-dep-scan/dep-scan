@@ -24,12 +24,13 @@ carry it. A diff names two scans, so its calls always say which.
 import json
 import os
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.findings import handles
 
 from depscan.commands.output import json_path
 from depscan.lib import resolve as resolve_lib
+from depscan.lib.scan_directory import FINDINGS_FILE
 from depscan.lib.scan_query import rank_key
 
 #: How many ids a grounding block lists.
@@ -100,6 +101,53 @@ def _store_usable(scan_dir: Optional[str]) -> bool:
         return False
     conn.close()
     return True
+
+
+def _shared_finding_ids(scan_dir: Optional[str]) -> Set[str]:
+    """The finding ids that more than one finding of the scan carries: one
+    advisory on two versions of a package is two findings with one id, and a
+    call that names such an id alone cannot say which one it means."""
+    if not scan_dir:
+        return set()
+    try:
+        with open(os.path.join(scan_dir, FINDINGS_FILE), encoding="utf-8") as fp:
+            document = json.load(fp)
+    except (OSError, ValueError):
+        return set()
+    findings = document.get("findings") if isinstance(document, dict) else None
+    seen: Dict[str, int] = {}
+    for finding in findings if isinstance(findings, list) else []:
+        if isinstance(finding, dict) and isinstance(finding.get("id"), str):
+            seen[finding["id"]] = seen.get(finding["id"], 0) + 1
+    return {key for key, count in seen.items() if count > 1}
+
+
+def _row_component(row: Dict[str, Any]) -> Optional[str]:
+    """The handle of the first component a finding row names."""
+    found = row.get("componentHandles") or handles.finding_component_handles(row)
+    return found[0] if found else None
+
+
+def _walk_findings(node: Any, found: List[Tuple[str, Optional[str]]]) -> None:
+    """Every finding row a document lists, as its id and its first component
+    handle, in document order."""
+    if isinstance(node, dict):
+        for key in ("handle", "id"):
+            value = node.get(key)
+            if isinstance(value, str) and handles.handle_kind(value) == "finding":
+                found.append((value, _row_component(node)))
+                break
+        for value in node.values():
+            _walk_findings(value, found)
+    elif isinstance(node, list):
+        for value in node:
+            _walk_findings(value, found)
+
+
+def _finding_rows(document: Dict[str, Any]) -> List[Tuple[str, Optional[str]]]:
+    found: List[Tuple[str, Optional[str]]] = []
+    _walk_findings(document, found)
+    return found
 
 
 # --- grounding ------------------------------------------------------------------------
@@ -376,6 +424,7 @@ class _Plan:
         scan_dir = call.scan_dir
         self.scan_dir_text = _text_path(scan_dir) if scan_dir else None
         self._store: Optional[bool] = None
+        self._shared: Dict[Optional[str], Set[str]] = {}
 
     @property
     def store(self) -> bool:
@@ -403,7 +452,39 @@ class _Plan:
         self._seen.add(key)
         self.calls.append({"tool": tool, "arguments": args, "reason": reason})
 
-    def why(self, subject: str, reason: str, **kwargs: Any) -> None:
+    def shared(self, finding_id: str, scan_dir: Optional[str] = None) -> bool:
+        """Whether more than one finding of the scan carries this id."""
+        directory = scan_dir or self.call.scan_dir
+        if directory not in self._shared:
+            self._shared[directory] = _shared_finding_ids(directory)
+        return finding_id in self._shared[directory]
+
+    def why(
+        self,
+        subject: str,
+        reason: str,
+        *,
+        component: Optional[str] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Offer why on ``subject``. A finding id that several findings share
+        is offered with the handle of the component the finding is on, or,
+        when the response does not say which finding it means, as a resolve
+        that lists them."""
+        if handles.handle_kind(subject) == "finding" and self.shared(
+            subject, kwargs.get("scan_dir")
+        ):
+            if component:
+                self.add("why", {"subject": subject, "component": component}, reason, **kwargs)
+            else:
+                self.add(
+                    "resolve",
+                    {"text": subject},
+                    "This id names several findings, one for each version of a package; "
+                    "list them to choose.",
+                    **kwargs,
+                )
+            return
         self.add("why", {"subject": subject}, reason, **kwargs)
 
     def finish(self) -> List[Dict[str, Any]]:
@@ -464,7 +545,7 @@ def _next_use_scan(plan: _Plan) -> None:
 def _next_scan_summary(plan: _Plan) -> None:
     top = _top(plan.items)
     if top:
-        plan.why(top["id"], "Explain the highest-grade finding.")
+        plan.why(top["id"], "Explain the highest-grade finding.", component=_row_component(top))
     plan.add("coverage", {}, "See which stages and analyzers ran.")
     plan.add("get_decisions", {}, "Read the triage decisions and the gate result.")
 
@@ -472,7 +553,11 @@ def _next_scan_summary(plan: _Plan) -> None:
 def _next_list_findings(plan: _Plan) -> None:
     top = _top(plan.document["findings"])
     if top:
-        plan.why(top["id"], "Explain the highest-grade finding of this page.")
+        plan.why(
+            top["id"],
+            "Explain the highest-grade finding of this page.",
+            component=_row_component(top),
+        )
         _evidence_of(
             plan, _first_component_handle(top), "See where the component of that finding is used."
         )
@@ -483,7 +568,11 @@ def _next_list_findings(plan: _Plan) -> None:
 
 def _next_get_finding(plan: _Plan) -> None:
     finding = plan.document["finding"]
-    plan.why(finding["id"], "Explain this finding: its grade, its evidence and where it lives.")
+    plan.why(
+        finding["id"],
+        "Explain this finding: its grade, its evidence and where it lives.",
+        component=_row_component(finding),
+    )
     component = _first_component_handle(finding)
     _evidence_of(plan, component, "See where the component of this finding is used.")
     _findings_of(plan, component, "List the other findings on the same component.")
@@ -548,7 +637,13 @@ def _next_diff(plan: _Plan) -> None:
     ):
         rows = document[key]["findings"]
         if rows:
-            plan.why(rows[0]["id"], label, scan_dir=directory, explicit=True)
+            plan.why(
+                rows[0]["id"],
+                label,
+                component=_row_component(rows[0]),
+                scan_dir=directory,
+                explicit=True,
+            )
     plan.add("scan_summary", {}, "Summarise the later scan.", scan_dir=new_dir, explicit=True)
     plan.add(
         "coverage", {}, "See what the later scan left unassessed.", scan_dir=new_dir, explicit=True
@@ -562,6 +657,7 @@ def _candidate_calls(plan: _Plan, candidates: List[Dict[str, Any]]) -> None:
         plan.why(
             candidate["handle"],
             f"Explain the {candidate['kind']} {candidate.get('label') or candidate['handle']}.",
+            component=(candidate.get("narrowedBy") or {}).get("component"),
         )
     if not candidates:
         return
@@ -597,6 +693,7 @@ def _next_why(plan: _Plan) -> None:
     for handle in found:
         if handle != own:
             by_kind.setdefault(handles.handle_kind(handle) or "", []).append(handle)
+    rows = [row for row in _finding_rows(document) if row[0] != own]
     if kind == "candidates":
         _candidate_calls(plan, document["candidates"])
     elif kind == "finding":
@@ -606,8 +703,10 @@ def _next_why(plan: _Plan) -> None:
             _evidence_of(plan, component, "See where the component is used.")
             _findings_of(plan, component, "List the findings on the same component.")
     elif kind == "component":
-        for finding in by_kind.get("finding", [])[:1]:
-            plan.why(finding, "Explain the highest-grade finding on this component.")
+        for finding, _ in rows[:1]:
+            plan.why(
+                finding, "Explain the highest-grade finding on this component.", component=own
+            )
         if own:
             _evidence_of(plan, own, "See where the component is used.")
         for project in by_kind.get("project", [])[:1]:
@@ -622,8 +721,8 @@ def _next_why(plan: _Plan) -> None:
         for component in by_kind.get("component", [])[:1]:
             plan.why(component, "Explain the first component the file uses.")
     elif kind in ("project", "unit", "scan"):
-        for finding in by_kind.get("finding", [])[:1]:
-            plan.why(finding, "Explain the highest-grade finding.")
+        for finding, component in rows[:1]:
+            plan.why(finding, "Explain the highest-grade finding.", component=component)
         for unit in by_kind.get("unit", [])[:1]:
             plan.why(unit, "Explain the first unit.")
         for component in by_kind.get("component", [])[:1]:
@@ -633,8 +732,8 @@ def _next_why(plan: _Plan) -> None:
     elif kind == "evidence":
         for component in by_kind.get("component", [])[:1]:
             plan.why(component, "Explain the component the record is about.")
-        for finding in by_kind.get("finding", [])[:1]:
-            plan.why(finding, "Explain the finding the record backs.")
+        for finding, component in rows[:1]:
+            plan.why(finding, "Explain the finding the record backs.", component=component)
     else:
         plan.add("scan_summary", {}, "Summarise the scan.")
 

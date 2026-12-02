@@ -1359,7 +1359,13 @@ def resolve(
     return resolve_lib.resolve(result, text, limit=limit, kinds=kinds)
 
 
-def why(result: ScanResult, subject: str, *, limit: Optional[int] = None) -> Dict[str, Any]:
+def why(
+    result: ScanResult,
+    subject: str,
+    *,
+    limit: Optional[int] = None,
+    component: Optional[str] = None,
+) -> Dict[str, Any]:
     """Explain one subject of a saved scan, as one JSON document.
 
     ``subject`` is anything :func:`resolve` accepts: a finding id, a
@@ -1381,10 +1387,16 @@ def why(result: ScanResult, subject: str, *, limit: Optional[int] = None) -> Dic
 
     :param result: A result from :func:`load_scan`.
     :param limit: How many items each list carries (default 10, at most 50).
+    :param component: The ``cmp-`` handle of one component, to choose among
+        findings that share an id: one advisory on two versions of a package
+        is two findings with one fingerprint, and the subject alone cannot
+        tell them apart. Only the candidates that are that component, or a
+        finding on it, are kept.
+    :raises ValueError: When ``component`` is not a component handle.
     """
     from depscan.lib import why as why_lib
 
-    return why_lib.why(result, subject, limit=limit)
+    return why_lib.why(result, subject, limit=limit, component=component)
 
 
 def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts_file=None) -> str:

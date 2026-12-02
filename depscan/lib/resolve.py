@@ -273,6 +273,7 @@ def _finding_candidates(
             "reach": _reach_of(finding),
             "triage": triage.get("state"),
             "purl": components[0] if components else None,
+            "components": components,
             "componentHandles": component_handles,
             "scan": scan,
         }

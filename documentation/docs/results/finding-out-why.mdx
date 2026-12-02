@@ -331,6 +331,32 @@ Candidates
 
 The bare name `express` fits the package and the type definitions published as `@types/express`, so the answer lists both with the facts that tell them apart and exits 2 without explaining either. A guess here would explain the wrong package with full confidence. Pass the handle of the one you meant. A name that fits nothing says so and also exits 2, and a scan directory that cannot be read exits 1.
 
+## Two findings with one id
+
+A finding id leaves the version of the package out, so one advisory on two versions of a package is two findings that carry one `dsf1:` id. The id alone cannot choose between them, and the handles in the candidates would be the same string, so the table adds the component handle that does:
+
+```bash
+depscan why dsf1:3bc8cd3536949cec8099005c68927f05bb1f0a2088448af68b09c3657cafbfb2 reports
+```
+
+```text
+scan sc-0e7e8b6865e3
+
+Candidates
+  'dsf1:3bc8cd3536949cec8099005c68927f05bb1f0a2088448af68b09c3657cafbfb2' fits 2 things in this scan; pass one of the handles below, so no answer rests on a guess. Findings that share one id (one advisory on two versions of a package) have the same handle, so choose with the component handle of the one you mean: the --component option, or the component argument
+  handle                                                                 kind     what                                                         unit  findings  choose with
+  dsf1:3bc8cd3536949cec8099005c68927f05bb1f0a2088448af68b09c3657cafbfb2  finding  GO-2026-5932 affects pkg:golang/golang.org/x/crypto@v0.56.0  -     -         --component cmp-ffc66d1b5ab3
+  dsf1:3bc8cd3536949cec8099005c68927f05bb1f0a2088448af68b09c3657cafbfb2  finding  GO-2026-5932 affects pkg:golang/golang.org/x/crypto@v0.57.0  -     -         --component cmp-55360d539248
+```
+
+`--component` takes the handle of one of the components and keeps the finding on it:
+
+```bash
+depscan why dsf1:3bc8cd3536949cec8099005c68927f05bb1f0a2088448af68b09c3657cafbfb2 reports --component cmp-55360d539248
+```
+
+The answer is the explanation of a finding, as above, for the finding on `x/crypto` v0.57.0. A component that none of the candidates is on gets no match, and a value that is not a component handle exits 2. The MCP tools `why`, `get_finding` and `explain_finding` take the same handle as `component`, and `api.why` as the keyword `component`; `get_finding` and `explain_finding` refuse an id that names several findings until it is given, and the refusal lists the handles to choose from.
+
 ## Formats
 
 `--format markdown` prints the same answer as Markdown for a pull request comment, and `--format json` prints the document that validates against the published [`depscan-why`](../reference/schemas) schema. The three are views of one document, so they never disagree. The `grade` member of the finding above:

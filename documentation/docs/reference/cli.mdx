@@ -396,7 +396,7 @@ depscan why unit:caxa reports --limit 5
 depscan why express reports --format markdown
 ```
 
-A text that fits one thing explains it and exits 0. A text that fits more than one thing prints the candidates with their handles and exits 2, and a text that fits nothing says so and exits 2, so no answer rests on a guess; pass a handle from the candidates to choose. Exit 1 means the scan directory could not be read. The formats are text, Markdown (for a pull request comment) and JSON, whose document is [`depscan-why`](schemas). `--limit` sets how many items each list carries (10 by default, at most 50), and the full count of a list is always printed beside it. Every claim cites the record that supports it, and every fact the scan could not establish is stated under "Not assessed" with the reason.
+A text that fits one thing explains it and exits 0. A text that fits more than one thing prints the candidates with their handles and exits 2, and a text that fits nothing says so and exits 2, so no answer rests on a guess; pass a handle from the candidates to choose. Exit 1 means the scan directory could not be read. The formats are text, Markdown (for a pull request comment) and JSON, whose document is [`depscan-why`](schemas). `--limit` sets how many items each list carries (10 by default, at most 50), and the full count of a list is always printed beside it. `--component` takes a `cmp-` handle and chooses among findings that share an id, which one advisory on two versions of a package does; the candidates list the handle that chooses each. Every claim cites the record that supports it, and every fact the scan could not establish is stated under "Not assessed" with the reason.
 
 ## The query verb
 

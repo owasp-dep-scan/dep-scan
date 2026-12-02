@@ -540,21 +540,24 @@ def _scan(document: Dict[str, Any]) -> List[Section]:
 
 
 def _candidates(document: Dict[str, Any]) -> List[Section]:
+    narrowing = any(c.get("narrowedBy") for c in document["candidates"])
     rows = []
     for c in document["candidates"]:
-        rows.append(
-            [
-                c["handle"],
-                c["kind"],
-                c.get("label"),
-                c.get("unit") or ", ".join(c.get("units") or []) or None,
-                c.get("findingCount"),
-            ]
-        )
-    lines: List[Line] = [
-        document["reason"],
-        Table(["handle", "kind", "what", "unit", "findings"], rows),
-    ]
+        row = [
+            c["handle"],
+            c["kind"],
+            c.get("label"),
+            c.get("unit") or ", ".join(c.get("units") or []) or None,
+            c.get("findingCount"),
+        ]
+        if narrowing:
+            chosen = (c.get("narrowedBy") or {}).get("component")
+            row.append(f"--component {chosen}" if chosen else None)
+        rows.append(row)
+    headers = ["handle", "kind", "what", "unit", "findings"]
+    if narrowing:
+        headers.append("choose with")
+    lines: List[Line] = [document["reason"], Table(headers, rows)]
     if document["total"] > document["returned"]:
         lines.append(f"... and {document['total'] - document['returned']} more")
     return [Section("Candidates", lines)]

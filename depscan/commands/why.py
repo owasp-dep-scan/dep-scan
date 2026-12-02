@@ -20,6 +20,7 @@ import argparse
 import os
 import sys
 
+from analysis_lib.findings import handles
 from depscan import api
 from depscan.commands.output import (
     EXIT_FAILURE,
@@ -81,6 +82,13 @@ def register(subparsers) -> None:
         help="How many items each list carries (default 10, at most 50). The full count "
         "is always shown beside a list.",
     )
+    parser.add_argument(
+        "--component",
+        default=None,
+        metavar="HANDLE",
+        help="A component handle (cmp-...) that chooses among findings which share an id: one "
+        "advisory on two versions of a package is two findings with one fingerprint.",
+    )
 
 
 def _render(document, fmt: str) -> str:
@@ -91,6 +99,16 @@ def _render(document, fmt: str) -> str:
 
 def run(args: argparse.Namespace) -> int:
     json_output = args.format == "json"
+    if args.component is not None and handles.handle_kind(args.component) != "component":
+        message = (
+            f"--component must be a cmp- handle with at least {handles.HANDLE_DIGEST_LENGTH} "
+            f"hex digits, not {args.component!r}"
+        )
+        if json_output:
+            print_error_document(EXIT_USAGE, "why", message)
+        else:
+            print(f"depscan why: {message}", file=sys.stderr)
+        return EXIT_USAGE
     scan_dir = args.scan_dir or default_scan_dir()
     try:
         result = api.load_scan(scan_dir)
@@ -102,7 +120,7 @@ def run(args: argparse.Namespace) -> int:
             print(f"depscan why: {message}", file=sys.stderr)
         return EXIT_FAILURE
     try:
-        document = api.why(result, args.subject, limit=args.limit)
+        document = api.why(result, args.subject, limit=args.limit, component=args.component)
     except Exception as exc:  # noqa: BLE001 - one failure becomes the verb's failure
         message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
         if json_output:

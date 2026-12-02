@@ -324,14 +324,55 @@ def _check_documents(scan_dir: str, result: api.ScanResult) -> None:
             ) from exc
 
 
-def _finding_by_id(result: api.ScanResult, finding_id: str) -> Dict[str, Any]:
-    for finding in result.findings:
-        if isinstance(finding, dict) and finding.get("id") == finding_id:
-            return finding
-    raise ToolError(
-        f"no finding with id {finding_id!r} in the scan at "
-        f"{json_path(result.reports_dir)}; list_findings returns the ids the scan carries"
-    )
+def _component_argument_ok(component: Any) -> str:
+    """The component handle argument, or a refusal that says what it takes."""
+    text = str(component)
+    if handles.handle_kind(text) != "component":
+        raise ToolError(
+            f"component must be a cmp- handle with at least {handles.HANDLE_DIGEST_LENGTH} hex "
+            f"digits, not {text!r}; the componentHandles of a finding name its components"
+        )
+    return text
+
+
+def _finding_by_id(
+    result: api.ScanResult, finding_id: str, component: Optional[str] = None
+) -> Dict[str, Any]:
+    """The finding with this id. One advisory on two versions of a package is
+    two findings with one id, so an id that names several findings is refused
+    unless ``component``, the handle of one of their components, chooses one:
+    returning the first would answer for a version nobody asked about."""
+    matches = [f for f in result.findings if isinstance(f, dict) and f.get("id") == finding_id]
+    if component is not None:
+        wanted = _component_argument_ok(component)
+        matches = [
+            f
+            for f in matches
+            if any(
+                handles.names_component(wanted, purl)
+                for purl in f.get("components") or []
+                if isinstance(purl, str)
+            )
+        ]
+    if not matches:
+        raise ToolError(
+            f"no finding with id {finding_id!r}"
+            + (f" on the component {component}" if component is not None else "")
+            + f" in the scan at {json_path(result.reports_dir)}; "
+            "list_findings returns the ids the scan carries"
+        )
+    choices = {tuple(handles.finding_component_handles(f)) for f in matches}
+    if len(choices) > 1:
+        listed = "; ".join(
+            f"{', '.join(choice)} ({', '.join(str(c) for c in f.get('components') or [])})"
+            for choice, f in ((tuple(handles.finding_component_handles(f)), f) for f in matches)
+        )
+        raise ToolError(
+            f"the id {finding_id!r} names {len(matches)} findings in the scan, one for each "
+            f"version of a package the advisory affects, so no answer can rest on one of them "
+            f"without a choice: pass component, the handle of the one you mean: {listed}"
+        )
+    return matches[0]
 
 
 def _counts(findings: List[Dict[str, Any]], field: str) -> Dict[str, int]:
@@ -531,7 +572,7 @@ def get_finding_tool(args, roots, allow_scans=False, allow_propose=False):
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
-    finding = _with_handles(_finding_by_id(result, str(args["finding_id"])))
+    finding = _with_handles(_finding_by_id(result, str(args["finding_id"]), args.get("component")))
     return {"finding": finding, "scan": result.handle}, [finding], scan_dir
 
 
@@ -547,13 +588,14 @@ def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
-    finding = _with_handles(_finding_by_id(result, str(args["finding_id"])))
+    finding = _with_handles(_finding_by_id(result, str(args["finding_id"]), args.get("component")))
     mode = str(args.get("mode") or "EndpointsAndReachables")
     try:
         text = api.explain(result, mode=mode)
     except api.ScanError as exc:
         raise ToolError(str(exc)) from exc
-    why = api.why(result, str(finding["id"]), limit=WHY_DEFAULT_LIMIT)
+    handle = (handles.finding_component_handles(finding) or [None])[0]
+    why = api.why(result, str(finding["id"]), limit=WHY_DEFAULT_LIMIT, component=handle)
     document = {"finding": finding, "explanation": text, "scan": result.handle, "why": why}
     return document, [finding], scan_dir
 
@@ -1034,7 +1076,10 @@ def why_tool(args, roots, allow_scans=False, allow_propose=False):
     result = _loaded_scan(scan_dir, roots)
     try:
         document = api.why(
-            result, str(args["subject"]), limit=int(args.get("limit") or WHY_DEFAULT_LIMIT)
+            result,
+            str(args["subject"]),
+            limit=int(args.get("limit") or WHY_DEFAULT_LIMIT),
+            component=args.get("component"),
         )
     except (api.ScanError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
@@ -1440,7 +1485,10 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     _spec(
         "get_finding",
         "Read one finding of a dep-scan scan directory by its fingerprint id "
-        "(dsf1 followed by the SHA-256 hex digest the finding's id carries).",
+        "(dsf1 followed by the SHA-256 hex digest the finding's id carries). One "
+        "advisory on two versions of a package is two findings with one id: pass "
+        "component, the cmp- handle of the one you mean, and the tool refuses an "
+        "id that names several findings without it.",
         get_finding_tool,
     ),
     _spec(
@@ -1463,7 +1511,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "project, a unit or the scan is made of. Every list is capped with its "
         "full count beside it; a fact the scan could not establish is stated with "
         "the reason. A subject that fits several things returns the candidates "
-        "and explains none. Pass a handle when you have one.",
+        "and explains none; findings that share an id, one advisory on two "
+        "versions of a package, are chosen with component, a cmp- handle. Pass a "
+        "handle when you have one.",
         why_tool,
     ),
     _spec(
@@ -1473,7 +1523,8 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "The explanation is rendered for the whole scan in this version, not for "
         "the finding alone; read it as the scan's context around the finding. "
         "Call why for the same document without the scan-wide text, and for any "
-        "other subject.",
+        "other subject. An id shared by findings on two versions of a package "
+        "needs component, as for get_finding.",
         explain_finding_tool,
     ),
     _spec(

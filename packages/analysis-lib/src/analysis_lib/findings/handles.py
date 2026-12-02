@@ -76,6 +76,20 @@ def component_handle(purl: str) -> str:
     return component_handle_of_comparable(comparable_purl(purl))
 
 
+def names_component(handle: str, purl: str) -> bool:
+    """Whether a component handle names the package of ``purl``.
+
+    The handle may carry more digest digits than the twelve a document
+    prints, and every digit it carries must match, so a longer handle is as
+    exact as the digest allows. Text that is not a component handle names
+    nothing."""
+    wanted = handle.strip().lower()
+    if not _COMPONENT.match(wanted):
+        return False
+    digest = hashlib.sha256(comparable_purl(purl).encode("utf-8")).hexdigest()
+    return digest.startswith(wanted[len(COMPONENT_PREFIX) :])
+
+
 def canonical_manifest_json(manifest: Mapping[str, Any]) -> str:
     """The manifest's canonical JSON without its handle field: the text the
     scan handle hashes."""

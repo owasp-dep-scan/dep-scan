@@ -649,6 +649,7 @@ LODASH_ALIAS = "GHSA-35jh-r3h4-6jhm"
 EXPRESS_ADVISORY = "CVE-2024-29041"
 RUSTIX_ADVISORY = "RUSTSEC-2024-0001"
 SEMVER_ADVISORY = "CVE-2022-25883"
+DEBUG_ADVISORY = "CVE-2017-16137"
 
 
 def workspace_scan(path: Path, **kwargs: Any) -> Path:
@@ -880,6 +881,38 @@ def workspace_scan(path: Path, **kwargs: Any) -> Path:
             ],
         }
     )
+    return fixture.write()
+
+
+def shared_id_scan(path: Path, **kwargs: Any) -> Path:
+    """One repository whose two projects declare two versions of debug that
+    one advisory affects: two findings with one id, one graded high and one
+    low so an explanation of the wrong one shows."""
+    fixture = ScanFixture(path, **kwargs)
+    fixture.project(
+        Project(
+            unit=None,
+            project_type="js",
+            token="web",
+            root="services/web",
+            components=[Dep(DEBUG_OLD), Dep(EXPRESS)],
+            direct=[DEBUG_OLD, EXPRESS],
+        )
+    )
+    fixture.project(
+        Project(
+            unit=None,
+            project_type="js",
+            token="api",
+            root="services/api",
+            components=[Dep(DEBUG)],
+            direct=[DEBUG],
+        )
+    )
+    fixture.advisory(DEBUG_ADVISORY, DEBUG_OLD, severity="high", fixed="4.4.0")
+    fixture.advisory(DEBUG_ADVISORY, DEBUG, severity="high", fixed="4.4.0")
+    fixture.grade(DEBUG_ADVISORY, DEBUG_OLD, grade="high")
+    fixture.grade(DEBUG_ADVISORY, DEBUG, grade="low")
     return fixture.write()
 
 

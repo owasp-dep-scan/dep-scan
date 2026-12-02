@@ -67,7 +67,9 @@ The subject is a `dsf1:` finding id, an advisory id or an alias of one, a
 purl, a package name, a handle (`cmp-`, `unit:`, `project:`, `file:`, `ev-`,
 `sc-`) or a path. A subject that fits more than one thing prints the
 candidates and exits 2: pass the handle of the one the user meant, never the
-first. For a finding the answer gives the grade and the rule that set it,
+first. One advisory on two versions of a package is two findings with one id, so
+the candidates carry the component handle that chooses each, and
+`--component <handle>` explains the one you chose. For a finding the answer gives the grade and the rule that set it,
 each axis with its sources and the records it rests on, the advisory, the
 triage decision, the baseline and gate result, the fix, where the component
 lives, and a `Not assessed` list with the reason for each fact the scan
@@ -86,7 +88,9 @@ an advisory id, a purl, a path) into handles with `resolve`, and ask `why`
 about the one you chose. A text that fits more than one thing comes back as
 candidates, so choose by handle and pass the handle (`dsf1:`, `cmp-`,
 `unit:`, `project:`, `file:`, `ev-`) to the next tool, which takes it where
-it takes a purl or a path.
+it takes a purl or a path. A finding id that two versions of a package share
+needs `component`, the `cmp-` handle of the one you mean, on `why`,
+`get_finding` and `explain_finding`; the refusal lists the handles.
 
 Every response carries `grounding`, which says what it holds and whether the
 list was cut by paging or the size cap, and `next`, two or three calls with

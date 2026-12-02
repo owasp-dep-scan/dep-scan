@@ -995,7 +995,22 @@ def _small(attributes: Any) -> Optional[Dict[str, Any]]:
 # --- the entry point --------------------------------------------------------------------
 
 
-def why(result: Any, subject: str, *, limit: Optional[int] = None) -> Dict[str, Any]:
+def _concerns(candidate: Dict[str, Any], component: str) -> bool:
+    """Whether a candidate is the component a handle names or a finding on it."""
+    if candidate.get("kind") == "component":
+        return handles.names_component(component, str(candidate.get("purl") or ""))
+    if candidate.get("kind") == "finding":
+        return any(handles.names_component(component, purl) for purl in candidate["components"])
+    return False
+
+
+def why(
+    result: Any,
+    subject: str,
+    *,
+    limit: Optional[int] = None,
+    component: Optional[str] = None,
+) -> Dict[str, Any]:
     """Explain ``subject``, a handle or text :func:`depscan.api.resolve`
     accepts, in a saved scan.
 
@@ -1003,8 +1018,36 @@ def why(result: Any, subject: str, *, limit: Optional[int] = None) -> Dict[str, 
     names several, the document is the list of candidates (``kind`` is
     ``candidates``) and explains none, so a caller never acts on a guess;
     when it names nothing it is a ``no-match`` document carrying the reason.
+
+    One advisory on two versions of a package is two findings with one id,
+    because a fingerprint leaves the version out. Such an id names several
+    things, and ``component``, the handle of one of the components, chooses
+    among them: only the candidates that are that component, or a finding on
+    it, are kept. A handle that is not a component handle raises
+    :class:`ValueError`.
     """
-    resolved = resolve_lib.resolve(result, subject, limit=resolve_lib.MAX_LIMIT)
+    if component is not None and handles.handle_kind(component) != "component":
+        raise ValueError(
+            f"component must be a cmp- handle with at least {handles.HANDLE_DIGEST_LENGTH} hex "
+            f"digits, not {component!r}"
+        )
+    resolved: Dict[str, Any] = resolve_lib.resolve(result, subject, limit=resolve_lib.MAX_LIMIT)
+    if component is not None:
+        kept = [c for c in resolved["candidates"] if _concerns(c, component)]
+        if resolved["total"] and not kept:
+            resolved = {
+                **resolved,
+                "total": 0,
+                "returned": 0,
+                "candidates": [],
+                "reason": (
+                    f"{subject!r} fits {resolved['total']} "
+                    f"{'thing' if resolved['total'] == 1 else 'things'} in this scan, and none "
+                    f"of them is the component {component} or a finding on it"
+                ),
+            }
+        else:
+            resolved = {**resolved, "total": len(kept), "returned": len(kept), "candidates": kept}
     base: Dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
         "scan": result.handle,
@@ -1025,6 +1068,13 @@ def why(result: Any, subject: str, *, limit: Optional[int] = None) -> Dict[str, 
             "reason": (
                 f"{subject!r} fits {resolved['total']} things in this scan; pass one of the "
                 "handles below, so no answer rests on a guess"
+                + (
+                    ". Findings that share one id (one advisory on two versions of a package) "
+                    "have the same handle, so choose with the component handle of the one you "
+                    "mean: the --component option, or the component argument"
+                    if any(c.get("narrowedBy") for c in resolved["candidates"])
+                    else ""
+                )
             ),
             "total": resolved["total"],
             "returned": resolved["returned"],
