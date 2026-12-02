@@ -1,0 +1,74 @@
+depscan/commands/translate.py
+  s_721f296d9a2eb7::t_dc5d74c8810b99 536
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  s_721f296d9a2eb7::t_469f26b31e9457 129,206-213
+  s_721f296d9a2eb7::t_69a59472f65a98 65-74,93-100,104-128
+depscan/lib/pipeline.py
+  s_721f296d9a2eb7::t_9a579f6a6aa523 4695-4697,4743-4744
+  s_721f296d9a2eb7::t_f8a58e4d0bb009 391-393
+  s_721f296d9a2eb7::t_ab01409e5a273f 4632,4649,4652,4657,4662,4674,4679,4685-4693,4711-4742
+  s_721f296d9a2eb7::t_f71c6ac3fb8d00 4196-4224,4244
+  s_721f296d9a2eb7::t_57c7183ab91c09 4511,4513,4515,4522,4539
+depscan/lib/decisions.py
+  s_721f296d9a2eb7::t_293f6166b545d4 959-961,971-973,975
+depscan/cli_options.py
+  s_721f296d9a2eb7::t_c438ebdf959efa 182-190
+  s_721f296d9a2eb7::t_f1a38426dc2970 181
+depscan/commands/query.py
+  s_721f296d9a2eb7::t_accbfa409bca2d 132-136
+  s_721f296d9a2eb7::t_d200e2203b2d01 189
+depscan/lib/progress.py
+  s_721f296d9a2eb7::t_b33984c35ab272 323
+  s_721f296d9a2eb7::t_0447d857bd9b8d 436-441,453-454,473-474
+depscan/lib/scan_query.py
+  s_721f296d9a2eb7::t_7408a68209ec3b 201,212,244-249
+  s_721f296d9a2eb7::t_f37d8cc5f30f0f 34,36,38,41,50-52
+  s_721f296d9a2eb7::t_3eceb79cdccb8e 447-453,469,474-486,493,496-504,528-530
+  s_721f296d9a2eb7::t_408a310fb42089 110-111,115-143
+  s_721f296d9a2eb7::t_9bd41ea0b62751 405
+  s_721f296d9a2eb7::t_882e95e763dcb2 53
+depscan/lib/report.py
+  s_721f296d9a2eb7::t_068761a6cfe19b 70,73-103
+  s_721f296d9a2eb7::t_ae0de6d04c6f2d 37
+  s_721f296d9a2eb7::t_eb52d60daf93dd 326-330,338-339,348-349
+  s_721f296d9a2eb7::t_bff2ed59e9dfe9 104,485,487-504,510,513,518-525,527-531
+  s_721f296d9a2eb7::t_8c02b01647f1ee 486
+depscan/lib/why.py
+  s_721f296d9a2eb7::t_81f10a24d3b639 833-835
+depscan/lib/why_scope.py
+  s_721f296d9a2eb7::t_6369b1d7e8e0be 733-737
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-report-output.schema.json
+  s_721f296d9a2eb7::t_beba098ab74a0b 35-38
+test/test_v7_validate_report.py
+  s_721f296d9a2eb7::t_341e7d2d12ceee 345
+depscan/commands/scan.py
+  s_721f296d9a2eb7::t_8fbcfe3ac9429e 450-459
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_721f296d9a2eb7::t_d1c30015d930a8 2202-2204
+  s_721f296d9a2eb7::t_693ebed2fca85b 1653-1678
+test/test_report_levels.py
+  s_721f296d9a2eb7::t_d8462cb1011514 1-134,136-141,143-257
+  s_721f296d9a2eb7::t_450c59c5480602 135,142
+depscan/lib/focus_render.py
+  s_721f296d9a2eb7::t_dd3416bd7c995e 16
+  s_721f296d9a2eb7::t_93fb5a9c98a94a 1-15,17-457
+depscan/lib/why_render.py
+  s_721f296d9a2eb7::t_c0a64000ba48d7 285-302
+  s_721f296d9a2eb7::t_0e69853c4ff3ac 588-598
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2bb2ac4c05028682f51407555b1a340a0bbf1892",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
