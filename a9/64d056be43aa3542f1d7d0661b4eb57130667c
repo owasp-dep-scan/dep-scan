@@ -1,0 +1,27 @@
+documentation/docs/integrate/agents.mdx
+  s_7318da1b9edd46::t_f49db56577c37a 13,146-160
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_e2758efd1686ca 305
+documentation/docs/reference/configuration.mdx
+  s_7318da1b9edd46::t_c53dedaab3c243 105-132
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_cdd6bb2cc341c3 150
+test/test_v7_console.py
+  s_7318da1b9edd46::t_b28a8c3e2aa046 126-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a964d056be43aa3542f1d7d0661b4eb57130667c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
