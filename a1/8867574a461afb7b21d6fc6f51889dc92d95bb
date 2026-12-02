@@ -1,0 +1,32 @@
+test/test_report_levels.py
+  s_721f296d9a2eb7::t_4ff7eaaa0b883d 139
+test/test_focus_document.py
+  s_721f296d9a2eb7::t_8774052c482936 107
+packages/analysis-lib/tests/test_clusters.py
+  s_721f296d9a2eb7::t_d5af90b4cc22bf 35
+  s_721f296d9a2eb7::t_2a0ac6f65e2fbb 6
+depscan/lib/focus.py
+  s_721f296d9a2eb7::t_bef631cec1679e 571,581,583-585
+  s_721f296d9a2eb7::t_1b937dadecbb1f 740-743
+packages/analysis-lib/tests/test_focus_rules.py
+  s_721f296d9a2eb7::t_c84753e52ae236 52
+  s_721f296d9a2eb7::t_39c19e756c7921 7
+test/test_markdown_report.py
+  s_721f296d9a2eb7::t_04bf333797d55a 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a18867574a461afb7b21d6fc6f51889dc92d95bb",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
