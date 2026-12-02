@@ -260,7 +260,8 @@ def _with_units(
     known = project_units(conn)
     for row in rows:
         if not row.get(key) and row.get("project_type"):
-            row[key] = known.get((row["project_type"], row.get("token"))) or row.get(key)
+            place = (str(row["project_type"]), str(row.get("token") or ""))
+            row[key] = known.get(place) or row.get(key)
     return rows
 
 

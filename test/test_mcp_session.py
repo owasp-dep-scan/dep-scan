@@ -776,7 +776,7 @@ def test_why_reads_no_file_outside_the_roots_that_the_manifest_names(tmp_path):
     assert wide["grade"]["rule"]["source"] == f"the rule table {rules}"
 
 
-def test_use_scan_says_when_it_cut_the_units(root, tmp_path):
+def test_use_scan_says_when_it_cut_the_units(root, monkeypatch):
     from depscan.mcp_server import tools as tools_mod
 
     scan = workspace_scan(root / "cut-units")
@@ -784,11 +784,7 @@ def test_use_scan_says_when_it_cut_the_units(root, tmp_path):
     async def scenario(session):
         return await call(session, "use_scan", {"scan_dir": str(scan)})
 
-    original = tools_mod.USE_SCAN_UNITS
-    tools_mod.USE_SCAN_UNITS = 2
-    try:
-        chosen = drive(scenario, [root])
-    finally:
-        tools_mod.USE_SCAN_UNITS = original
+    monkeypatch.setattr(tools_mod, "USE_SCAN_UNITS", 2)
+    chosen = drive(scenario, [root])
     assert chosen["grounding"]["counts"]["units"] == {"returned": 2, "total": 3}
     assert chosen["grounding"]["cut"] == "size-cap"

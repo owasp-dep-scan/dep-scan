@@ -441,6 +441,7 @@ def test_a_longer_scan_handle_names_the_scan(workspace):
     from depscan.lib import scan_directory
 
     manifest = scan_directory.read_manifest(str(workspace.reports_dir))
+    assert manifest is not None
     digest = hashlib.sha256(handles.canonical_manifest_json(manifest).encode()).hexdigest()
     longer = "sc-" + digest[:20]
     assert [c["kind"] for c in api.resolve(workspace, longer)["candidates"]] == ["scan"]
