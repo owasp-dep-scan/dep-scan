@@ -138,11 +138,21 @@ def fake_server(monkeypatch):
 # --- the vdb download status spinner ---------------------------------------------
 
 
-def test_stage_database_downloads_behind_a_quiet_status(monkeypatch, capsys):
-    """On a redirected stderr the download status draws nothing and stops cleanly."""
+def test_stage_database_downloads_through_the_shared_display(monkeypatch, capsys, caplog):
+    """The download is one tool run on the shared display and one plain log
+    line; it opens no spinner of its own."""
+    from depscan.lib import logger as logger_lib
     from depscan.lib import vdb_setup
+    from xbom_lib import events
 
     calls = {}
+    seen = []
+
+    class Recorder:
+        def on_event(self, event):
+            if event.kind == "tool":
+                seen.append((event.phase, event.tool, event.project))
+
     monkeypatch.setattr(
         vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb-img", False, "app-only")
     )
@@ -155,17 +165,31 @@ def test_stage_database_downloads_behind_a_quiet_status(monkeypatch, capsys):
     monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
     monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: None)
     monkeypatch.setattr(pipeline, "VDB_USE_SHARDS", False)
-    # IS_CI false takes the branch that stops the status early.
-    monkeypatch.setattr(pipeline, "IS_CI", False)
+    monkeypatch.setattr(
+        logger_lib, "interactive", lambda stream=None: logger_lib.Interactive(False, "test", "ci")
+    )
+    # An earlier quiet run leaves the logger disabled for the process.
+    monkeypatch.setattr(logger_lib.LOG, "disabled", False)
+    caplog.set_level("INFO")
     ctx = pipeline.build_context(
         argparse.Namespace(risk_audit=False, enable_debug=False, vdb_offline=False)
     )
-
-    pipeline.stage_database(ctx)
-
+    recorder = Recorder()
+    events.add_observer(recorder)
+    try:
+        pipeline.stage_database(ctx)
+    finally:
+        events.remove_observer(recorder)
     assert calls["download"] == "oras://vdb-img"
+    assert seen == [
+        ("start", "vdb download", "vulnerability database"),
+        ("end", "vdb download", "vulnerability database"),
+    ]
+    assert any(
+        record.getMessage().startswith("Downloading the latest vulnerability database")
+        for record in caplog.records
+    )
     captured = capsys.readouterr()
-    assert "Downloading the latest vulnerability database" not in captured.err
     assert captured.out == ""
 
 

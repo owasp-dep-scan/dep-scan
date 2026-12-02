@@ -51,6 +51,10 @@ FINDINGS_SCHEMA_MAJOR = "2"
 LAYOUT_VERSION = "3.1"
 
 MANIFEST_FILE = "depscan.manifest.json"
+#: The run's log, written beside the manifest while the scan runs. The
+#: manifest does not list it: it is still being written when the manifest's
+#: digests are taken, and it records the run rather than its results.
+SCAN_LOG_FILE = "scan.log"
 FINDINGS_FILE = "depscan.findings.json"
 EXPECTATIONS_FILE = "depscan.expectations.json"
 
@@ -632,7 +636,7 @@ def walk_files(reports_dir: str) -> List[Dict[str, Any]]:
             dirs[:] = []
             continue
         for name in sorted(names):
-            if name == MANIFEST_FILE:
+            if name == MANIFEST_FILE or (root == reports_dir and name == SCAN_LOG_FILE):
                 continue
             absolute = os.path.join(root, name)
             if not os.path.isfile(absolute):

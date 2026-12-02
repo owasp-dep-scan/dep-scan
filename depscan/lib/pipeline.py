@@ -100,7 +100,8 @@ from depscan.lib.config import (
     write_vdb_image_marker,
 )
 from depscan.lib.license import build_license_data, bulk_lookup, packages_without_license_data
-from depscan.lib.logger import DEBUG, IS_CI, LOG, SPINNER, console, log_console
+from depscan.lib.logger import DEBUG, LOG, console, log_console
+from depscan.lib.progress import tool_activity
 
 LOGO = """
   _|  _  ._   _  _  _. ._
@@ -1363,12 +1364,11 @@ def stage_database(ctx):
         # database stops the scan instead of looking like a clean one.
         should_download, dl_reason = vdb_setup.vdb_download_needed(scan_vdb_url, config.DATA_DIR)
         if should_download:
-            with logger_lib.console_status(
-                f"Downloading the latest vulnerability database to {config.DATA_DIR}. Please wait ...",
-                spinner=SPINNER,
-            ) as vdb_download_status:
-                if not IS_CI:
-                    vdb_download_status.stop()
+            LOG.info(
+                "Downloading the latest vulnerability database to %s. Please wait ...",
+                config.DATA_DIR,
+            )
+            with tool_activity("vdb download", "vulnerability database"):
                 # The download raises once every retry has failed. The layer
                 # that fails varies (vdb's own errors, urllib3 IncompleteRead,
                 # requests ChunkedEncodingError), so any exception stops the

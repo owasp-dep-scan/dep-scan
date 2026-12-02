@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from depscan.lib import logger
+from xbom_lib import events
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -243,15 +244,12 @@ def test_console_status_spins_for_a_terminal(monkeypatch):
     assert recorded == {"args": ("Generating BOM",), "kwargs": {"spinner": "dots"}}
 
 
-def test_bom_spins_through_the_console_status_helper(monkeypatch, tmp_path):
-    """The blint BOM generator runs inside the gated status context."""
+def test_bom_shows_a_tool_line_through_the_shared_display(monkeypatch, tmp_path):
+    """The blint BOM generator announces itself as a tool run, which the
+    shared display draws; bom.py opens no spinner of its own."""
     from depscan.lib import bom
 
-    entered = []
-
-    def spy_status(message, **kwargs):
-        entered.append((message, kwargs))
-        return logger._QuietStatus()
+    seen = []
 
     class StubGenerator:
         def __init__(self, src_dir, bom_file, logger=None, options=None):
@@ -261,16 +259,25 @@ def test_bom_spins_through_the_console_status_helper(monkeypatch, tmp_path):
             Path(self.bom_file).write_text("{}", encoding="utf-8")
             return SimpleNamespace(success=True)
 
-    monkeypatch.setattr(bom, "console_status", spy_status)
+    class Recorder:
+        def on_event(self, event):
+            seen.append((event.kind, event.phase, event.tool, event.project))
+
+    recorder = Recorder()
+    events.add_observer(recorder)
     monkeypatch.setattr(bom, "BlintGenerator", StubGenerator)
-    assert bom.create_blint_bom(str(tmp_path / "bom.json"), str(tmp_path)) is True
-    assert entered == [
-        (f"Generating BOM for the source '{tmp_path}' with blint.", {"spinner": bom.SPINNER})
+    try:
+        assert bom.create_blint_bom(str(tmp_path / "bom.json"), str(tmp_path)) is True
+    finally:
+        events.remove_observer(recorder)
+    assert seen == [
+        ("tool", "start", "blint", tmp_path.name),
+        ("tool", "end", "blint", tmp_path.name),
     ]
 
 
 def test_bom_has_no_ungated_spinner_sites():
-    """Every spinner in bom.py draws through console_status."""
+    """bom.py starts no spinner of its own."""
     from depscan.lib import bom
 
     source = Path(bom.__file__).read_text(encoding="utf-8")
