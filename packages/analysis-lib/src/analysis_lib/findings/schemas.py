@@ -57,6 +57,8 @@ _SCHEMA_FILES = (
     # The data-file schema: the shape of the focus rule table that selects
     # the focus set and records why every other finding was left out.
     "depscan-focus-rules.schema.json",
+    # The focus document written to depscan.focus.json and computed on read.
+    "depscan-focus.schema.json",
     # The data-file schema: the shape of a decisions file, the triage,
     # baseline and expectations statements people make about findings.
     "depscan-decisions.schema.json",

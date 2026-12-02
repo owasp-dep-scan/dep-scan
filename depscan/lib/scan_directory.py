@@ -48,7 +48,7 @@ FINDINGS_SCHEMA_MAJOR = "2"
 #: by what it contains, so the scan directories of the earlier alphas load,
 #: and a directory that predates a layout's conventions is rebuilt into the
 #: current one by ``depscan store rebuild`` rather than rejected.
-LAYOUT_VERSION = "3.1"
+LAYOUT_VERSION = "3.2"
 
 MANIFEST_FILE = "depscan.manifest.json"
 #: The run's log, written beside the manifest while the scan runs. The
@@ -57,6 +57,7 @@ MANIFEST_FILE = "depscan.manifest.json"
 SCAN_LOG_FILE = "scan.log"
 FINDINGS_FILE = "depscan.findings.json"
 EXPECTATIONS_FILE = "depscan.expectations.json"
+FOCUS_FILE = "depscan.focus.json"
 
 #: Named in the layout and in the enrichment stage's outputs. ``evidence.db``
 #: is the store; ``evidence.jsonl`` is its export, written only when the scan
@@ -560,6 +561,9 @@ def _classify_file(
         return entry
     if name == EXPECTATIONS_FILE:
         entry.update(role="expectations", producer="dep-scan")
+        return entry
+    if name == FOCUS_FILE:
+        entry.update(role="focus", producer="dep-scan")
         return entry
     if name == EVIDENCE_DB_FILE or name == EVIDENCE_FILE:
         entry.update(role="evidence", producer="dep-scan")

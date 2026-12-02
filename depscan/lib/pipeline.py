@@ -1199,8 +1199,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     if getattr(ctx, "decisions_outcome", "pending") == "pending" and (
         ctx.scans or ctx.blint_review_ran
     ):
-        findings_document = scan_directory.write_findings(
-            ctx.reports_dir,
+        findings = scan_directory.build_findings(
             ctx.all_pkg_vulnerabilities,
             get_version(),
             exploitability=ctx.exploitability,
@@ -1209,7 +1208,21 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             evidence_records=ctx.evidence_records,
             usage_not_assessed=ctx.usage_not_assessed,
         )
-        findings = findings_document["findings"]
+        from depscan.lib import focus as focus_lib
+
+        focus_lib.apply_focus_to_findings(
+            findings,
+            rules=ctx.focus_rules,
+            vulns=ctx.all_pkg_vulnerabilities,
+            placement=_scan_placement(ctx),
+        )
+        scan_directory.write_findings(
+            ctx.reports_dir,
+            ctx.all_pkg_vulnerabilities,
+            get_version(),
+            findings=findings,
+        )
+        ctx.findings_list = findings
     evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(evidence_db) or ctx.evidence_records:
         _build_final_store(ctx, evidence_db, findings)
@@ -1217,6 +1230,28 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             evidence_store.export(
                 evidence_db, os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_FILE)
             )
+    focus_doc = None
+    if ctx.scans or ctx.blint_review_ran or findings:
+        from depscan.lib import focus as focus_lib
+
+        focus_doc = focus_lib.build_focus(
+            findings,
+            manifest={"stages": list(scan_dir.stages), "decisions": scan_dir.decisions_record},
+            expectations=getattr(ctx, "expectations", None),
+            vulns=ctx.all_pkg_vulnerabilities,
+            rules=ctx.focus_rules,
+            limit=ctx.focus_limit,
+            reports_dir=str(ctx.reports_dir),
+            decisions_digest=(
+                (scan_dir.decisions_record or {}).get("sha256")
+                if isinstance(scan_dir.decisions_record, dict)
+                else None
+            ),
+        )
+        scan_directory.atomic_write_json(
+            os.path.join(str(ctx.reports_dir), scan_directory.FOCUS_FILE), focus_doc
+        )
+        ctx.focus_document = focus_doc
     manifest = scan_dir.build(
         options=ctx.depscan_options,
         database_flavor=ctx.vdb_flavor,
@@ -1227,6 +1262,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         "manifest": manifest,
         "findings": findings,
         "expectations": getattr(ctx, "expectations", None),
+        "focus": focus_doc,
     }
 
 
@@ -1300,6 +1336,14 @@ def stage_decisions(ctx) -> bool:
         ctx.decisions_outcome = "failed"
         raise ScanStageError(str(exc)) from exc
     if wrote_findings:
+        from depscan.lib import focus as focus_lib
+
+        focus_lib.apply_focus_to_findings(
+            findings,
+            rules=ctx.focus_rules,
+            vulns=ctx.all_pkg_vulnerabilities,
+            placement=_scan_placement(ctx),
+        )
         scan_directory.write_findings(
             ctx.reports_dir, ctx.all_pkg_vulnerabilities, get_version(), findings=findings
         )

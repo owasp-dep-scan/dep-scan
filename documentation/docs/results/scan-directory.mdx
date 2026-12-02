@@ -94,7 +94,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 
 | Field | What it holds |
 | --- | --- |
-| `layoutVersion` | The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store; 3.1 added the scan's handle. A reader accepts any minor version of a major it knows and refuses any other major. |
+| `layoutVersion` | The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store; 3.1 added the scan's handle; 3.2 added the focus file role. A reader accepts any minor version of a major it knows and refuses any other major. |
 | `handle` | The scan's handle: sc- and the first hex digits of the SHA-256 of this document's canonical JSON (sorted keys, compact separators, UTF-8) with this field left out. A manifest cannot hold the digest of its own bytes, and the canonical form does not change when the file is copied or re-indented. Optional: a manifest written before layout 3.1 has none, and a reader computes the same value from the document. |
 | `depscanVersion` | The version of dep-scan that ran the scan. |
 | `startUtc` | When the scan started, in UTC, as an RFC 3339 date-time. |

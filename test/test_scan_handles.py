@@ -129,7 +129,7 @@ def test_a_finding_without_components_records_no_handles(tmp_path):
 
 
 def test_the_manifest_layout_moves_to_its_next_minor():
-    assert scan_directory.LAYOUT_VERSION == "3.1"
+    assert scan_directory.LAYOUT_VERSION == "3.2"
 
 
 @pytest.mark.parametrize(

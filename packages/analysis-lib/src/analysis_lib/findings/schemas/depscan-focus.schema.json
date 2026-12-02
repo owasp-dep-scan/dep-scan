@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:focus:1",
+  "title": "dep-scan focus document",
+  "description": "The verdict, capped focus set, grouped exclusions and remedy clusters computed from a scan directory and the decisions in force. Written to depscan.focus.json at scan time and recomputed on read whenever the findings, decisions, focus rules, baseline or cap differ from the digests recorded in cache.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "rules",
+    "cache",
+    "verdict",
+    "items",
+    "excluded",
+    "clusters",
+    "clustersTotal",
+    "clustersOmitted"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1"
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "path", "sha256", "limit"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["bundled", "override"]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 12
+        }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findingsSha256",
+        "decisionsSha256",
+        "expectationsSha256",
+        "focusRulesSha256",
+        "baselineSha256",
+        "limit"
+      ],
+      "properties": {
+        "findingsSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "decisionsSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectationsSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "focusRulesSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "baselineSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 12
+        }
+      }
+    },
+    "verdict": {
+      "$ref": "#/$defs/verdict"
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/focusItem"
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/excludedBucket"
+      }
+    },
+    "clusters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/remedyCluster"
+      }
+    },
+    "clustersTotal": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clustersOmitted": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "candidates",
+        "focusCount",
+        "excludedTotal",
+        "excludedByReason",
+        "notAssessedFindings",
+        "notAssessedByReason",
+        "notAssessedStages",
+        "notAssessedStagesTotal",
+        "gate",
+        "baseline",
+        "sentence"
+      ],
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "candidates": {"type": "integer", "minimum": 0},
+        "focusCount": {"type": "integer", "minimum": 0},
+        "excludedTotal": {"type": "integer", "minimum": 0},
+        "excludedByReason": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        },
+        "notAssessedFindings": {"type": "integer", "minimum": 0},
+        "notAssessedByReason": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        },
+        "notAssessedStages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["stage", "reason"],
+            "properties": {
+              "stage": {"type": "string"},
+              "projectType": {"type": ["string", "null"]},
+              "capability": {"type": ["string", "null"]},
+              "analyzer": {"type": ["string", "null"]},
+              "reason": {"type": "string"}
+            }
+          }
+        },
+        "notAssessedStagesTotal": {"type": "integer", "minimum": 0},
+        "gate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ran", "status", "exitCode", "failed", "warned", "requireFailed"],
+          "properties": {
+            "ran": {"type": "boolean"},
+            "status": {
+              "type": ["string", "null"],
+              "enum": ["pass", "warn", "fail", "not-assessed", null]
+            },
+            "exitCode": {"type": ["integer", "null"]},
+            "failed": {"type": "integer", "minimum": 0},
+            "warned": {"type": "integer", "minimum": 0},
+            "requireFailed": {"type": "integer", "minimum": 0}
+          }
+        },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["used", "new", "existing"],
+          "properties": {
+            "used": {"type": "boolean"},
+            "new": {"type": "integer", "minimum": 0},
+            "existing": {"type": "integer", "minimum": 0}
+          }
+        },
+        "sentence": {"type": "string", "minLength": 1}
+      }
+    },
+    "focusItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "id",
+        "rule",
+        "category",
+        "title",
+        "severity",
+        "components",
+        "componentHandles",
+        "units",
+        "projects",
+        "reasons",
+        "clusterId",
+        "next"
+      ],
+      "properties": {
+        "position": {"type": "integer", "minimum": 1},
+        "id": {"type": "string", "pattern": "^dsf1:[0-9a-f]{64}$"},
+        "rule": {"type": "string", "minLength": 1},
+        "category": {"type": "string", "minLength": 1},
+        "title": {"type": "string"},
+        "severity": {"type": "string"},
+        "components": {"type": "array", "items": {"type": "string"}},
+        "componentHandles": {"type": "array", "items": {"type": "string"}},
+        "units": {"type": "array", "items": {"type": "string"}},
+        "projects": {"type": "array", "items": {"type": "string"}},
+        "reasons": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "focusRule",
+            "focusRulePosition",
+            "grade",
+            "gradeRule",
+            "reach",
+            "witnessIds",
+            "exposure",
+            "barrier",
+            "intelligence",
+            "movedByIntelligence",
+            "fix"
+          ],
+          "properties": {
+            "focusRule": {"type": "string", "minLength": 1},
+            "focusRulePosition": {"type": "integer", "minimum": 1},
+            "focusRuleDescription": {"type": ["string", "null"]},
+            "grade": {"type": ["string", "null"]},
+            "gradeRule": {"type": ["string", "null"]},
+            "reach": {"type": ["string", "null"]},
+            "witnessIds": {"type": "array", "items": {"type": "string"}},
+            "exposure": {"type": ["string", "null"]},
+            "barrier": {"type": ["string", "null"]},
+            "intelligence": {"type": "array", "items": {"type": "string"}},
+            "movedByIntelligence": {"type": ["string", "null"]},
+            "fix": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fixedVersions", "targetVersion", "recommendation"],
+              "properties": {
+                "fixedVersions": {"type": "array", "items": {"type": "string"}},
+                "targetVersion": {"type": ["string", "null"]},
+                "recommendation": {"type": ["string", "null"]}
+              }
+            }
+          }
+        },
+        "clusterId": {"type": ["string", "null"]},
+        "next": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "label"],
+            "properties": {
+              "kind": {"type": "string"},
+              "label": {"type": "string"},
+              "command": {"type": "string"},
+              "tool": {"type": "string"},
+              "arguments": {"type": "object"}
+            }
+          }
+        }
+      }
+    },
+    "excludedBucket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason", "rule", "count", "sample", "omitted"],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "triaged",
+            "not-assessed",
+            "below-cap",
+            "unreachable",
+            "shielded",
+            "informational",
+            "no-matching-rule"
+          ]
+        },
+        "rule": {"type": "string", "minLength": 1},
+        "count": {"type": "integer", "minimum": 1},
+        "sample": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {"type": "string"}
+        },
+        "omitted": {"type": "integer", "minimum": 0}
+      }
+    },
+    "remedyCluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "package",
+        "ecosystem",
+        "componentHandle",
+        "componentHandles",
+        "versionsInUse",
+        "targetVersion",
+        "crossesMajor",
+        "dependencyType",
+        "directParents",
+        "resolves",
+        "resolvedRules",
+        "resolvesCount",
+        "unresolved",
+        "highestGrade",
+        "inFocus",
+        "bestFocusPosition",
+        "upgradeCommand",
+        "recommendation"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^cl-[0-9a-f]{12}$"},
+        "package": {"type": "string", "minLength": 1},
+        "ecosystem": {"type": "string"},
+        "componentHandle": {"type": "string"},
+        "componentHandles": {"type": "array", "items": {"type": "string"}},
+        "versionsInUse": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["version", "purl", "componentHandle", "units", "projects"],
+            "properties": {
+              "version": {"type": "string"},
+              "purl": {"type": "string"},
+              "componentHandle": {"type": "string"},
+              "units": {"type": "array", "items": {"type": "string"}},
+              "projects": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "targetVersion": {"type": "string", "minLength": 1},
+        "crossesMajor": {"type": "string", "enum": ["yes", "no", "unknown"]},
+        "dependencyType": {"type": "string", "enum": ["direct", "transitive", "both", "unknown"]},
+        "directParents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["purl", "handle", "path"],
+            "properties": {
+              "purl": {"type": "string"},
+              "handle": {"type": "string"},
+              "path": {"type": "string"}
+            }
+          }
+        },
+        "transitiveNote": {"type": "string"},
+        "resolves": {"type": "array", "items": {"type": "string"}},
+        "resolvedRules": {"type": "array", "items": {"type": "string"}},
+        "resolvesCount": {"type": "integer", "minimum": 0},
+        "unresolved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "rule", "component", "reason"],
+            "properties": {
+              "id": {"type": "string"},
+              "rule": {"type": "string"},
+              "component": {"type": "string"},
+              "reason": {"type": "string"}
+            }
+          }
+        },
+        "highestGrade": {"type": ["string", "null"]},
+        "inFocus": {"type": "boolean"},
+        "bestFocusPosition": {"type": ["integer", "null"]},
+        "upgradeCommand": {"type": "string"},
+        "recommendation": {"type": "string"}
+      }
+    }
+  }
+}
