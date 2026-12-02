@@ -64,6 +64,7 @@ _SCHEMA_FILES = (
     # and the MCP tools of the same names return: one subject explained, a
     # filtered list of findings, and the difference between two scans.
     "depscan-why.schema.json",
+    "depscan-query.schema.json",
     # The output schemas, verb by verb in the verb registry's order, each
     # verb's subcommands in the order the verb registers them.
     "depscan-scan-output.schema.json",

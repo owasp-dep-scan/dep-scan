@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:query:1",
+  "title": "dep-scan query",
+  "description": "The document `depscan query`, api.query and the MCP list_findings tool's query form produce: the findings of a saved scan that match every filter, highest grade first. A filter the scan could not decide for some findings is named in notAssessed with the number of findings, so an empty list is never mistaken for a clean scan.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "scan",
+    "scanDir",
+    "selectors",
+    "total",
+    "returned",
+    "offset",
+    "scanned",
+    "findings",
+    "notAssessed"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1"
+    },
+    "scan": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The scan's handle."
+    },
+    "scanDir": {
+      "type": "string",
+      "description": "The scan directory, absolute, with forward slashes."
+    },
+    "selectors": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The filters in force, as the gate's grammar and the query-only filters spell them. Every filter combines with the others by AND.",
+      "properties": {
+        "category": {
+          "enum": [
+            "vulnerability",
+            "malware",
+            "memory-safety",
+            "supply-chain",
+            "binary-hardening",
+            "mobile",
+            "code",
+            "license",
+            "crypto",
+            "health"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info",
+            "unknown"
+          ],
+          "description": "A floor: this severity or more severe."
+        },
+        "grade": {
+          "enum": [
+            "critical",
+            "high",
+            "moderate",
+            "low",
+            "shielded",
+            "unassessed"
+          ],
+          "description": "A floor on the exploitability grade."
+        },
+        "reach": {
+          "enum": [
+            "reached",
+            "not_reached",
+            "not_assessed"
+          ]
+        },
+        "malware": {
+          "type": "boolean"
+        },
+        "rule": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Advisory ids, aliases and rule ids."
+        },
+        "purl": {
+          "type": "string",
+          "pattern": "^pkg:"
+        },
+        "version_range": {
+          "type": "string"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "new": {
+          "type": "boolean"
+        },
+        "grades": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "critical",
+              "high",
+              "moderate",
+              "low",
+              "shielded",
+              "unassessed"
+            ]
+          },
+          "minItems": 1,
+          "description": "A set of exploitability grades, not a floor."
+        },
+        "cwe": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1
+        },
+        "triage": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "resolved",
+              "resolved_with_pedigree",
+              "exploitable",
+              "in_triage",
+              "false_positive",
+              "not_affected",
+              "none"
+            ]
+          },
+          "minItems": 1,
+          "description": "Triage states; none selects findings no decision selects."
+        },
+        "component": {
+          "type": "string",
+          "pattern": "^cmp-[0-9a-f]{12,64}$"
+        },
+        "scan": {
+          "type": "string",
+          "pattern": "^sc-[0-9a-f]{12,64}$"
+        }
+      }
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many findings matched."
+    },
+    "returned": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many are in this document: the page asked for."
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many matching findings the page starts after."
+    },
+    "scanned": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many findings the scan holds."
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "category",
+          "rule",
+          "title",
+          "severity",
+          "grade",
+          "reach",
+          "triage",
+          "baseline",
+          "components",
+          "componentHandles",
+          "units",
+          "projects"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^dsf1:[0-9a-f]{64}$"
+          },
+          "category": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reach": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exposure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "triage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cwes": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "componentHandles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fixedVersions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "One finding: its id, what it is, how it was graded and decided, and where it lives."
+      }
+    },
+    "notAssessed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "selector",
+          "findings",
+          "reason"
+        ],
+        "properties": {
+          "selector": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "description": "A filter the scan could not decide, for how many findings, and why."
+      }
+    }
+  }
+}

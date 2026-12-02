@@ -3,8 +3,9 @@
 ``scan`` runs the same stage pipeline the ``depscan`` command runs, in the
 same order, and returns a :class:`ScanResult` instead of exiting the process.
 ``load_scan`` rebuilds a result from a reports directory a scan wrote,
-``query`` filters the vulnerabilities of a result, ``explain`` returns the
-text the ``--explain`` rendering produces and ``diff` compares two results.
+``query`` filters the findings of a result, ``resolve`` turns text into
+handles, ``why`` explains one subject, ``explain`` returns the text the
+``--explain`` rendering produces and ``diff`` compares two results.
 
 The command line (the verb dispatch in ``depscan.cli``) and the depscan
 server call these functions; they do not drive the pipeline directly. This
@@ -1258,56 +1259,52 @@ def _type_from_vdr_name(filename: str, stem: str) -> str:
     return stem
 
 
-def query(
-    result: ScanResult,
-    *,
-    purl: Optional[str] = None,
-    vuln_id: Optional[str] = None,
-    severities=None,
-) -> List[Dict[str, Any]]:
-    """Return the vulnerabilities of a result that match every given filter.
+def query(result: ScanResult, **filters: Any) -> Dict[str, Any]:
+    """Filter the findings of a result and return the ``depscan-query``
+    document: the filters in force, how many findings matched, the page asked
+    for and what the filters could not decide.
 
-    ``purl`` matches a vulnerability whose ``affects`` refers to that package
-    URL; a purl without a version matches every version, and the comparison
-    follows purl semantics (``pkg:npm/@babel/core`` and
-    ``pkg:npm/%40babel/core`` are the same package). ``vuln_id`` matches the
-    vulnerability ``id`` or an id under ``references``, ignoring case.
-    ``severities`` is a CycloneDX severity name or a set of them
-    (``critical``, ``high``, ``medium``, ``low``, ``info``, ``none``,
-    ``unknown``) matched against the vulnerability's highest rating: the most
-    severe rating, and of those the one with the greatest score. A
-    vulnerability without ratings matches no severity filter, and an empty
-    set raises ``ValueError``.
+    This is the function behind ``depscan query``, and it reads, it does not
+    explain. The filters are the selectors of the decisions file's
+    ``[[expect]]`` entries and of ``--fail-on``, matched by the same code, so
+    a query and a gate that say the same thing select the same findings:
+    ``category``, ``severity`` and ``grade`` (floors), ``reach``, ``malware``,
+    ``rule`` (an advisory id or an alias of one, or an analyzer rule id; a
+    sequence), ``purl`` with ``version_range``, ``confidence`` (a floor),
+    ``unit``, ``project`` and ``new``. ``where`` takes the same selectors as
+    one ``--fail-on`` expression, for example
+    ``"grade=high,reach=reached"``. Beside them, a few filters exist only
+    here: ``grades`` (a set of exploitability grades), ``cwe`` (a number or a
+    sequence of them), ``triage`` (a state or ``none``), ``component`` (a
+    ``cmp-`` handle) and ``scan`` (an ``sc-`` handle). Every filter combines
+    with the others by AND. ``limit`` and ``offset`` page the answer; the
+    findings come highest grade first.
 
-    When ``purl`` carries qualifiers or a subpath, the affected ref must carry
-    the same ones; a ``purl`` without them matches any.
+    A filter the scan could not decide for some findings, such as a reach on
+    findings no analyzer covered, is named in the answer's ``notAssessed``
+    with the number of findings it could not decide, so an empty answer is
+    never mistaken for a clean one.
 
     :param result: A result from :func:`scan` or :func:`load_scan`.
-    :param purl: Package URL to match, with or without version.
-    :param vuln_id: Vulnerability id to match, ignoring case.
-    :param severities: A severity name or names to match against the highest
-        rating.
-    :returns: The matching VDR vulnerability objects, in result order.
+    :raises ValueError: When a filter is not one the grammar knows or its value
+        is not valid; the message names the key and the valid values.
     """
-    wanted_purl_obj = parse_purl(purl) if purl else None
-    if isinstance(severities, str):
-        severities = {severities}
-    wanted_severities = None
-    if severities is not None:
-        wanted_severities = {str(name).strip().lower() for name in severities}
-        if not wanted_severities:
-            raise ValueError("severities is empty; pass None to match every severity.")
-    matches = []
-    for tscan in result.types:
-        for vuln in tscan.vulnerabilities:
-            if purl and not _affects_purl(vuln, purl, wanted_purl_obj):
-                continue
-            if vuln_id and not _matches_vuln_id(vuln, vuln_id):
-                continue
-            if wanted_severities is not None and not _matches_severities(vuln, wanted_severities):
-                continue
-            matches.append(vuln)
-    return matches
+    from depscan.lib import scan_query
+
+    removed = {
+        "vuln_id": "rule=[<advisory id>], which also matches an alias of the advisory",
+        "severities": "severity=<floor> for the severity, or grades=[...] for exploitability grades",
+    }
+    for name, instead in removed.items():
+        if name in filters:
+            raise TypeError(
+                f"query() no longer takes {name}: it filters findings, not VDR vulnerabilities, "
+                f"and returns a document. Use {instead}."
+            )
+    try:
+        return scan_query.query(result, **filters)
+    except scan_query.QueryError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def _affects_purl(vuln, wanted_purl: str, wanted_purl_obj) -> bool:
@@ -1352,20 +1349,6 @@ def _affects_purl(vuln, wanted_purl: str, wanted_purl_obj) -> bool:
     return False
 
 
-def _matches_vuln_id(vuln, vuln_id: str) -> bool:
-    """Match the vulnerability id or a reference id, ignoring case."""
-    wanted = str(vuln_id).strip().lower()
-    if str(vuln.get("id") or "").strip().lower() == wanted:
-        return True
-    for reference in vuln.get("references") or []:
-        if (
-            isinstance(reference, dict)
-            and str(reference.get("id") or "").strip().lower() == wanted
-        ):
-            return True
-    return False
-
-
 # CycloneDX severity names, most severe first.
 _SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "none", "unknown")
 
@@ -1398,13 +1381,6 @@ def _highest_rating(vuln) -> Optional[Dict[str, Any]]:
         if best_key is None or key > best_key:
             best, best_key = rating, key
     return best
-
-
-def _matches_severities(vuln, wanted_severities) -> bool:
-    rating = _highest_rating(vuln)
-    if rating is None:
-        return False
-    return str(rating.get("severity") or "").strip().lower() in wanted_severities
 
 
 def resolve(

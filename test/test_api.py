@@ -265,56 +265,17 @@ def test_load_scan_reads_todays_layout(tmp_path):
 # ---------------------------------------------------------------------------
 # query
 # ---------------------------------------------------------------------------
-
-
-def test_query_with_no_filters_returns_every_vulnerability():
+# The findings-level query is tested in test_query.py. What remains here is
+# the contract the vulnerability-level function used to have, which changed.
+def test_query_returns_a_document_not_a_list_of_vulnerabilities():
     result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result) == [VULN_REQUESTS, VULN_BABEL]
-
-
-def test_query_purl_matches_the_exact_version_only():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    # Only the version differs from the affected requests purl.
-    assert api.query(result, purl="pkg:pypi/requests@2.32.0") == []
-    assert api.query(result, purl="pkg:pypi/requests@2.32.1") == [VULN_REQUESTS]
-
-
-def test_query_purl_without_a_version_matches_every_version():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result, purl="pkg:pypi/requests") == [VULN_REQUESTS]
-    # The encoded and decoded spellings of a namespace are the same package.
-    assert api.query(result, purl="pkg:npm/@babel/core") == [VULN_BABEL]
-    assert api.query(result, purl="pkg:npm/%40babel/core") == [VULN_BABEL]
-
-
-def test_query_vuln_id_matches_references_ignoring_case():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result, vuln_id="cve-2024-1111") == [VULN_REQUESTS]
-    # The id appears only under references, not as the vulnerability id.
-    assert api.query(result, vuln_id="ghsa-aaaa-bbbb-cccc") == [VULN_REQUESTS]
-    assert api.query(result, vuln_id="CVE-2024-9999") == []
-
-
-def test_query_severities_match_the_highest_rating():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    # VULN_BABEL carries a low and a high rating; the higher score wins, so
-    # a filter for the low rating must not match it.
-    assert api.query(result, severities={"low"}) == []
-    assert api.query(result, severities={"high"}) == [VULN_REQUESTS, VULN_BABEL]
-    assert api.query(result, severities={"HIGH", "critical"}) == [VULN_REQUESTS, VULN_BABEL]
-    assert api.query(result, severities={"info"}) == []
-
-
-def test_query_severities_ignore_a_vulnerability_without_ratings():
-    unrated = {"id": "CVE-2024-3333", "affects": [{"ref": "pkg:pypi/requests@2.32.1"}]}
-    result = _result_with_vulns("reports", [VULN_REQUESTS, unrated])
-    assert api.query(result, severities={"high", "unknown"}) == [VULN_REQUESTS]
-
-
-def test_query_combines_filters():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result, purl="pkg:pypi/requests", vuln_id="CVE-2024-1111") == [VULN_REQUESTS]
-    assert api.query(result, purl="pkg:pypi/requests", vuln_id="CVE-2024-2222") == []
+    document = api.query(result)
+    assert isinstance(document, dict)
+    assert document["total"] == 0 and document["scanned"] == 0  # a result with no findings
+    assert document["findings"] == []
+    # The same result still holds its vulnerabilities for the readers that
+    # take VDR entries.
+    assert result.vulnerabilities == [VULN_REQUESTS, VULN_BABEL]
 
 
 # ---------------------------------------------------------------------------
@@ -540,34 +501,6 @@ def test_server_does_not_start_without_a_database(monkeypatch):
     with pytest.raises(pipeline.ScanStageError):
         pipeline.start_server_mode(ctx)
     assert served == []
-
-
-def test_query_takes_a_single_severity_name_and_refuses_an_empty_set():
-    result = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", severity="high")])
-    assert [v["id"] for v in api.query(result, severities="high")] == ["CVE-1"]
-    assert api.query(result, severities="low") == []
-    with pytest.raises(ValueError):
-        api.query(result, severities=set())
-
-
-def test_query_ranks_severity_before_score():
-    vuln = {
-        "id": "CVE-1",
-        "affects": [{"ref": "pkg:pypi/a@1"}],
-        "ratings": [{"severity": "critical"}, {"severity": "low", "score": 2.0}],
-    }
-    result = _result_with_vulns("reports", [vuln])
-    assert api.query(result, severities={"critical"}) == [vuln]
-    assert api.query(result, severities={"low"}) == []
-
-
-def test_query_purl_qualifiers_must_match_when_given():
-    vuln = _vuln("CVE-1", "pkg:maven/org.a/b@1.0?type=jar")
-    result = _result_with_vulns("reports", [vuln])
-    assert api.query(result, purl="pkg:maven/org.a/b@1.0?type=jar") == [vuln]
-    assert api.query(result, purl="pkg:maven/org.a/b@1.0?type=pom") == []
-    # A purl without qualifiers matches any.
-    assert api.query(result, purl="pkg:maven/org.a/b@1.0") == [vuln]
 
 
 def test_unusable_database_raises_scan_error_not_system_exit(scan_calls, monkeypatch, tmp_path):
