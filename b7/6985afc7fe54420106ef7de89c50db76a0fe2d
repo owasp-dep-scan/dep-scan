@@ -1,0 +1,52 @@
+test/test_v7_colour_terminals.py
+  s_7318da1b9edd46::t_0583dc20a05748 248-249,252,264,273,280
+  s_8c23bf0f7fe061::t_f6ed25c7fec6f9 23,247,262-263,266-267,269-272,274-275
+  s_7318da1b9edd46::t_54ec87b9cf3ee2 265
+depscan/lib/scan_directory.py
+  s_8c23bf0f7fe061::t_e67b1525c77345 54-57,639
+depscan/lib/bom.py
+  s_8c23bf0f7fe061::t_d755caa7541179 46-47,313-318,762,1082,1499,1540,1577,1613,2818,2902,2996,3000,3020,3033,3067
+test/test_v7_console.py
+  s_7318da1b9edd46::t_54cda533004884 198
+  s_7318da1b9edd46::t_9933789cb8a74f 1-197,199-454
+depscan/lib/pipeline.py
+  s_8c23bf0f7fe061::t_94dbecdf0608fc 103-104,1367-1371
+depscan/lib/progress.py
+  s_7318da1b9edd46::t_2cdda25d99862e 1-473
+depscan/api.py
+  s_bab50c253cf1bd::t_33343dcd5d14ef 30,33,620-646,653,658-664,846,851-861
+test/test_v7_serve.py
+  s_bab50c253cf1bd::t_302acac790c080 141-144,146,149-155,168-173,177-182,184-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b76985afc7fe54420106ef7de89c50db76a0fe2d",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_8c23bf0f7fe061": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "297a0a82-8453-499b-b5b7-4d3259202a22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_bab50c253cf1bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa160150ee0adddf3",
+        "model": "unknown"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
