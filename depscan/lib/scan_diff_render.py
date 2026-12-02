@@ -24,10 +24,13 @@ GATING_NOTE = (
 )
 
 _COVERAGE_PHRASES = {
+    "units": "the units differ",
     "database-flavor": "the database flavors differ",
     "database-build": "the database builds differ",
     "analyzers": "the analyzers differ",
     "stages": "a stage did not complete in both",
+    "project-types": "the project types scanned differ",
+    "projects": "the projects assessed differ",
 }
 
 
@@ -73,14 +76,18 @@ def _unit_sentence(document: Dict[str, Any]) -> Optional[str]:
     if not parts:
         return None
     sentence = "Of the units, " + "; ".join(parts) + "."
-    not_scanned = document["summary"]["notScanned"]
-    if not_scanned:
-        sentence += (
-            f" The {not_scanned} {_word(not_scanned, 'finding', 'findings')} of the removed "
-            f"{_word(len(units['removed']), 'unit', 'units')} "
-            f"{_word(not_scanned, 'is', 'are')} not counted as fixed."
-        )
     return sentence
+
+
+def _not_scanned_sentence(document: Dict[str, Any]) -> Optional[str]:
+    count = document["summary"]["notScanned"]
+    if not count:
+        return None
+    return (
+        f"{count} {_word(count, 'finding', 'findings')} of the old scan "
+        f"{_word(count, 'is', 'are')} not in the new scan because it did not cover "
+        f"{_word(count, 'it', 'them')}, and {_word(count, 'is', 'are')} not counted as fixed."
+    )
 
 
 def _coverage_sentence(document: Dict[str, Any]) -> str:
@@ -96,7 +103,11 @@ def _coverage_sentence(document: Dict[str, Any]) -> str:
         )
     old, new = document["scans"]["old"], document["scans"]["new"]
     if old["database"] is not None and new["database"] is not None:
-        same = "the same database"
+        built = (old["database"].get("builtUtc"), new["database"].get("builtUtc"))
+        if built[0] and built[0] == built[1]:
+            same = "the same database"
+        else:
+            same = "the same database flavor (a scan did not record its database build)"
         if old["analyzers"] is not None and new["analyzers"] is not None:
             same += " and analyzers"
         return f"Coverage is the same in both scans: {same}."
@@ -139,9 +150,9 @@ def narrative(document: Dict[str, Any]) -> str:
             f"The highest-grade new finding is {top['rule']} on {_components(top)} "
             f"(grade {grade}, severity {top['severity']}, reach {reach})."
         )
-    unit_sentence = _unit_sentence(document)
-    if unit_sentence:
-        sentences.append(unit_sentence)
+    for sentence in (_unit_sentence(document), _not_scanned_sentence(document)):
+        if sentence:
+            sentences.append(sentence)
     sentences.append(_coverage_sentence(document))
     return " ".join(sentences)
 
@@ -236,7 +247,7 @@ def _category(
     for unit, group in groups:
         if units:
             where = f"in unit {unit}" if unit is not None else "in no unit"
-            heading = f"{title} {where} ({len(group)})"
+            heading = f"{title} {where} ({len(group)}{' shown' if more else ''})"
         else:
             heading = f"{title} ({listing['count']})"
         table = (
@@ -324,7 +335,7 @@ def sections(document: Dict[str, Any]) -> List[Section]:
     out += _category(
         document,
         "notScanned",
-        "Findings of units the new scan did not cover",
+        "Findings the new scan did not cover",
         units=workspace,
         reasons=True,
     )

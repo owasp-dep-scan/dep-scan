@@ -428,7 +428,9 @@
               "database-flavor",
               "database-build",
               "analyzers",
-              "stages"
+              "stages",
+              "project-types",
+              "projects"
             ]
           },
           "message": {
@@ -787,6 +789,8 @@
                       "component-removed",
                       "no-longer-reported",
                       "unit-removed",
+                      "coverage-removed",
+                      "coverage-added",
                       "not-determined"
                     ]
                   },
@@ -974,6 +978,8 @@
                       "component-removed",
                       "no-longer-reported",
                       "unit-removed",
+                      "coverage-removed",
+                      "coverage-added",
                       "not-determined"
                     ]
                   },
@@ -1161,6 +1167,8 @@
                       "component-removed",
                       "no-longer-reported",
                       "unit-removed",
+                      "coverage-removed",
+                      "coverage-added",
                       "not-determined"
                     ]
                   },
@@ -1348,6 +1356,8 @@
                       "component-removed",
                       "no-longer-reported",
                       "unit-removed",
+                      "coverage-removed",
+                      "coverage-added",
                       "not-determined"
                     ]
                   },
@@ -1535,6 +1545,8 @@
                       "component-removed",
                       "no-longer-reported",
                       "unit-removed",
+                      "coverage-removed",
+                      "coverage-added",
                       "not-determined"
                     ]
                   },

@@ -712,12 +712,19 @@ def test_unit_warnings_come_before_database_warnings(tmp_path):
     old = workspace(tmp_path / "old")
     new_fixture = workspace(tmp_path / "new", tools=False)
     document = diff_document(old, new_fixture)
-    assert [w["kind"] for w in document["warnings"]] == ["units"]
+    # Without the tools unit the new scan runs no Rust project, so rusi and
+    # the rust type are coverage the old scan had alone.
+    assert [w["kind"] for w in document["warnings"]] == ["units", "analyzers", "project-types"]
     other = simple_scan(
         tmp_path / "other", [LODASH], [(LODASH_ADV, LODASH, "high")], flavor="full"
     )
     document = diff_document(old, other)
-    assert [w["kind"] for w in document["warnings"]] == ["units", "database-flavor"]
+    assert [w["kind"] for w in document["warnings"]] == [
+        "units",
+        "database-flavor",
+        "analyzers",
+        "project-types",
+    ]
 
 
 # --- findings files and old scans -------------------------------------------------------------
@@ -932,7 +939,11 @@ def test_narrate_names_triage_units_and_coverage(workspaces, tmp_path):
         "Of the units, 1 added (extra); 1 removed (tools); 1 moved to another commit (app); 1 became dirty (app)."
         in text
     )
-    assert "The 1 finding of the removed unit is not counted as fixed." in text
+    assert (
+        "1 finding of the old scan is not in the new scan because it did not cover it, "
+        "and is not counted as fixed."
+    ) in text
+    assert "the units differ" in text
     advisories = [(LODASH_ADV, LODASH, "high")]
     old = simple_scan(tmp_path / "old", [LODASH], advisories)
     new = simple_scan(
@@ -946,8 +957,8 @@ def test_narrate_names_triage_units_and_coverage(workspaces, tmp_path):
     text = diff_document(old, new, narrate=True)["narrative"]
     assert "1 of the changed findings was triaged away" in text and "not a fix" in text
     assert (
-        "Coverage changed between the scans: the database flavors differ and the database builds differ."
-        in text
+        "Coverage changed between the scans: the units differ, the database flavors differ "
+        "and the database builds differ." in text
     )
     assert "No finding" not in text
 
@@ -977,7 +988,7 @@ def test_text_and_markdown_say_what_the_document_says(workspaces):
     assert "Unchanged findings (1)" in text and "not listed; --all lists them" in text
     assert "## Unchanged findings (1)" in markdown and "- not listed; --all lists them" in markdown
     assert "New findings in unit extra (1)" in text
-    assert "Findings of units the new scan did not cover in unit tools (1)" in text
+    assert "Findings the new scan did not cover in unit tools (1)" in text
     assert "## New findings in unit extra (1)" in markdown
     assert markdown.startswith("# dep-scan diff")
     assert "| unit | status | old commit | new commit |" in markdown
@@ -1360,3 +1371,108 @@ def test_two_real_scans_of_consecutive_commits_list_exactly_what_the_commit_chan
     assert document["fixed"]["findings"][0]["reason"]["code"] == "version-changed"
     assert document["warnings"] == []
     assert document["scans"]["old"]["handle"] != document["scans"]["new"]["handle"]
+
+
+# --- coverage the two scans did not share, and inputs of the wrong shape --------------------
+
+
+def _two_types(path, *, rust=True, rust_assessed=True):
+    """A scan of a js project with lodash and, unless ``rust`` is false, a
+    rust project with rustix, assessed unless ``rust_assessed`` is false."""
+    fixture = ScanFixture(path)
+    fixture.project(Project(None, "js", "app", "app", components=[Dep(LODASH)], direct=[LODASH]))
+    if rust:
+        fixture.project(
+            Project(
+                None,
+                "rust",
+                "cr",
+                "cr",
+                components=[Dep(RUSTIX)] if rust_assessed else [],
+                direct=[RUSTIX] if rust_assessed else [],
+                assessed=rust_assessed,
+                reason=None if rust_assessed else "cargo was not found",
+            )
+        )
+    fixture.advisory(LODASH_ADV, LODASH)
+    if rust and rust_assessed:
+        fixture.advisory(RUSTIX_ADV, RUSTIX)
+    return fixture.write()
+
+
+def test_a_type_the_new_scan_did_not_run_is_not_scanned_never_fixed(tmp_path):
+    old = _two_types(tmp_path / "old")
+    document = diff_document(old, _two_types(tmp_path / "new", rust=False), narrate=True)
+    assert rules(document["fixed"]) == []
+    (row,) = document["notScanned"]["findings"]
+    assert row["rule"] == RUSTIX_ADV
+    assert row["reason"]["code"] == "coverage-removed"
+    assert "did not inventory and match rust projects" in row["reason"]["detail"]
+    assert "project-types" in [w["kind"] for w in document["warnings"]]
+    assert "the project types scanned differ" in document["narrative"]
+    # The other way round, the finding is new because the old scan did not
+    # look, not because a component was added.
+    reverse = diff_document(_two_types(tmp_path / "old2", rust=False), old)
+    (new_row,) = reverse["new"]["findings"]
+    assert new_row["reason"]["code"] == "coverage-added"
+
+
+def test_a_project_the_new_scan_did_not_assess_is_not_scanned_never_fixed(tmp_path):
+    old = _two_types(tmp_path / "old")
+    document = diff_document(old, _two_types(tmp_path / "new", rust_assessed=False), narrate=True)
+    assert rules(document["fixed"]) == []
+    (row,) = document["notScanned"]["findings"]
+    assert row["reason"] == {
+        "code": "coverage-removed",
+        "detail": "the new scan listed project:rust/cr and did not assess it",
+    }
+    assert [w["kind"] for w in document["warnings"]] == ["projects"]
+    assert "Coverage is the same" not in document["narrative"]
+
+
+def test_an_analyzer_that_ran_in_one_scan_alone_is_a_warning(tmp_path):
+    advisories = [(LODASH_ADV, LODASH, "high")]
+    old = simple_scan(tmp_path / "old", [LODASH], advisories)
+    new = simple_scan(tmp_path / "new", [LODASH], advisories, analyzers={"js": []})
+    document = diff_document(old, new, narrate=True)
+    (warning,) = [w for w in document["warnings"] if w["kind"] == "analyzers"]
+    assert "not run in the new scan" in warning["message"]
+    assert "Coverage is the same" not in document["narrative"]
+
+
+def test_a_database_build_one_scan_did_not_record_is_not_called_the_same(tmp_path):
+    advisories = [(LODASH_ADV, LODASH, "high")]
+    old = simple_scan(tmp_path / "old", [LODASH], advisories)
+    new = simple_scan(tmp_path / "new", [LODASH], advisories, db_created=None)
+    document = diff_document(old, new, narrate=True)
+    assert "the same database and" not in document["narrative"]
+    assert "did not record its database build" in document["narrative"]
+
+
+def test_a_scan_directory_without_a_manifest_is_compared_on_its_findings(tmp_path):
+    advisories = [(LODASH_ADV, LODASH, "high")]
+    old = simple_scan(tmp_path / "old", [LODASH], advisories)
+    bare = tmp_path / "bare"
+    shutil.copytree(old, bare)
+    (bare / "depscan.manifest.json").unlink()
+    document = diff_document(old, bare)
+    assert counts(document)["unchanged"] == 1 and counts(document)["fixed"] == 0
+    reasons = [n["reason"] for n in document["notAssessed"]]
+    assert any("a scan directory without a manifest" in r for r in reasons)
+
+
+@pytest.mark.parametrize(
+    "field,value", [("components", 5), ("components", LODASH), ("severity", 3), ("rule", ["x"])]
+)
+def test_a_findings_file_with_a_wrong_type_one_level_down_still_diffs(tmp_path, field, value):
+    advisories = [(LODASH_ADV, LODASH, "high")]
+    old = simple_scan(tmp_path / "old", [LODASH], advisories)
+    good = findings_file(old, tmp_path / "good.json")
+    document = json.loads(Path(good).read_text())
+    document["findings"][0][field] = value
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(document))
+    result = diff_document(good, str(bad))
+    rows = [r for key in ("new", "fixed", "changed") for r in result[key]["findings"]]
+    for row in rows:
+        assert all(isinstance(c, str) and c.startswith("pkg:") for c in row["components"])

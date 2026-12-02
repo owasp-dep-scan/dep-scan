@@ -21,9 +21,12 @@ Two scans give five lists:
   marked ``triaged``: it is still in the scan, with a decision, and a decision
   is not a fix;
 * ``unchanged``: the rest, counted, and listed only on request;
-* ``notScanned``: findings of a unit the new scan did not cover. A finding
-  that is gone because its unit was not scanned is neither fixed nor still
-  present, and the diff says that instead of calling it fixed.
+* ``notScanned``: findings the new scan could not have reported: their unit
+  is not in it, their packages are of a project type it did not inventory
+  and match, or every project that declares them is one it listed and did
+  not assess. Such a finding is neither fixed nor still present, and the
+  diff says that instead of calling it fixed. A new finding of a type or a
+  project the old scan did not cover is new with that reason.
 
 An id can stand for two versions of one package in one scan, because the
 fingerprint leaves the version out. The findings of such an id are paired by
@@ -73,11 +76,21 @@ REASON_CODES = (
     "component-removed",
     "no-longer-reported",
     "unit-removed",
+    "coverage-removed",
+    "coverage-added",
     "not-determined",
 )
 
 #: The kinds of warning: what the two scans looked at differently.
-WARNING_KINDS = ("units", "database-flavor", "database-build", "analyzers", "stages")
+WARNING_KINDS = (
+    "units",
+    "database-flavor",
+    "database-build",
+    "analyzers",
+    "stages",
+    "project-types",
+    "projects",
+)
 
 #: The tags a unit carries in a workspace comparison.
 UNIT_STATUSES = ("added", "removed", "moved", "became-dirty", "became-clean")
@@ -122,9 +135,31 @@ def _slashes(path: str) -> str:
     return str(path).replace(os.sep, "/").replace("\\", "/")
 
 
+#: The fields of a finding a diff prints as text; any other value of one of
+#: them reads as absent (a severity as ``unknown``).
+_TEXT_FIELDS = ("category", "rule", "title", "severity")
+
+
 def _valid_findings(findings: Iterable[Any]) -> Tuple[List[Dict[str, Any]], int]:
+    """The findings that carry an id, and how many entries carry none.
+
+    A finding with a wrong type one level down (components that are not a
+    list, a severity that is a number) is kept with that field read as
+    absent, so a malformed document never crashes the diff, never names a
+    component by its characters and never yields a document its schema
+    refuses."""
     items = list(findings or [])
-    valid = [f for f in items if isinstance(f, dict) and isinstance(f.get("id"), str) and f["id"]]
+    valid = []
+    for item in items:
+        if not (isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]):
+            continue
+        fixed = dict(item)
+        if not isinstance(fixed.get("components"), list):
+            fixed["components"] = []
+        for name in _TEXT_FIELDS:
+            if name in fixed and not isinstance(fixed[name], str):
+                fixed[name] = "unknown" if name == "severity" else None
+        valid.append(fixed)
     return valid, len(items) - len(valid)
 
 
@@ -168,7 +203,8 @@ def side_from_result(result: Any, label: str) -> Side:
         that an old scan is never compared as one with no findings.
     """
     reports_dir = str(result.reports_dir)
-    if not result.findings:
+    raw_findings = result.findings
+    if not raw_findings:
         path = os.path.join(reports_dir, scan_directory.FINDINGS_FILE)
         if not os.path.isfile(path):
             raise DiffInputError(
@@ -176,13 +212,21 @@ def side_from_result(result: Any, label: str) -> Side:
                 f"{scan_directory.FINDINGS_FILE}: it was written before scans recorded "
                 "findings, so there is nothing to compare"
             )
+        # A scan directory without a manifest loads by the older reader,
+        # which reads no findings document; the file itself is the answer.
+        try:
+            document = scan_directory.read_findings(reports_dir) or {}
+        except ValueError as exc:
+            raise DiffInputError(f"the {label} scan's findings cannot be read: {exc}") from exc
+        if isinstance(document.get("findings"), list):
+            raw_findings = document["findings"]
     version = getattr(result, "findings_version", None)
     if version is not None and not scan_directory.findings_version_supported(version):
         raise DiffInputError(
             f"the {label} scan's findings document has schema version {version!r}; this "
             f"version of dep-scan reads {scan_directory.FINDINGS_SCHEMA_MAJOR} and its minor versions"
         )
-    findings, skipped = _valid_findings(result.findings)
+    findings, skipped = _valid_findings(raw_findings)
     expectations, reason = _read_expectations(result.expectations, reports_dir)
     placement, placement_reason = _placement(reports_dir)
     return Side(
@@ -569,7 +613,54 @@ _COVERAGE_LABELS = {
     "database-build": "the database build",
     "analyzers": "the analyzers",
     "stages": "the stages that completed",
+    "project-types": "the project types scanned",
+    "projects": "the projects assessed",
 }
+
+
+def _covered_types(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """The project types whose inventory and matching both completed in a
+    scan, by the purl type their packages carry; None without a manifest.
+
+    A purl type that is in one scan's map and not in the other's is a type
+    one scan did not look at, so its findings can neither be fixed nor new
+    between the two."""
+    from analysis_lib.config import LANG_PKG_TYPES
+
+    if not manifest:
+        return None
+    statuses = _stage_statuses(manifest)
+    covered: Dict[str, str] = {}
+    for (stage, project_type), status in statuses.items():
+        if stage != "inventory" or status != "completed" or not project_type:
+            continue
+        if statuses.get(("matching", project_type)) != "completed":
+            continue
+        purl_type = LANG_PKG_TYPES.get(project_type)
+        if purl_type:
+            covered.setdefault(purl_type, project_type)
+    return covered
+
+
+def _projects_by_assessment(side: Side) -> Dict[bool, Set[Tuple[str, str, str]]]:
+    """The ``(unit, type, token)`` of every project a scan listed, under
+    whether it assessed the project (a fixture project, or one whose
+    inventory failed, is listed and not assessed)."""
+    out: Dict[bool, Set[Tuple[str, str, str]]] = {True: set(), False: set()}
+    if not side.reports_dir:
+        return out
+    for project_type, entries in (scan_directory.read_projects(side.reports_dir) or {}).items():
+        for entry in entries or []:
+            if isinstance(entry, dict) and isinstance(entry.get("assessed"), bool):
+                unit = entry.get("unit")
+                out[entry["assessed"]].add(
+                    (
+                        str(unit) if isinstance(unit, str) else "",
+                        str(project_type),
+                        str(entry.get("name") or "root"),
+                    )
+                )
+    return out
 
 
 class _Comparison:
@@ -589,10 +680,19 @@ class _Comparison:
         self.new_units = _unit_records(new)
         self.added_units: Set[str] = set()
         self.removed_units: Set[str] = set()
+        self.old_types = _covered_types(old.manifest)
+        self.new_types = _covered_types(new.manifest)
+        old_projects, new_projects = _projects_by_assessment(old), _projects_by_assessment(new)
+        self.old_unassessed = old_projects[False]
+        self.new_unassessed = new_projects[False]
+        self.assessed_only_old = old_projects[True] & new_projects[False]
+        self.assessed_only_new = new_projects[True] & old_projects[False]
         self.notes: List[Dict[str, str]] = []
         self.warnings: List[Dict[str, Any]] = []
         self._warn_about_units()
         self._warn_about_coverage()
+        self._warn_about_types()
+        self._warn_about_projects()
         self._note_what_is_missing()
         kinds = [w["kind"] for w in self.warnings if w["kind"] in _COVERAGE_LABELS]
         self.coverage_kinds = kinds
@@ -668,8 +768,9 @@ class _Comparison:
             old_map = {(a["projectType"], a["name"]): a for a in old_an}
             new_map = {(a["projectType"], a["name"]): a for a in new_an}
             differences = []
-            for key in sorted(set(old_map) & set(new_map), key=lambda k: (str(k[0]), k[1])):
-                before, after = old_map[key], new_map[key]
+            missing = {"status": "not run", "version": None}
+            for key in sorted(set(old_map) | set(new_map), key=lambda k: (str(k[0]), k[1])):
+                before, after = old_map.get(key, missing), new_map.get(key, missing)
                 if (before["status"], before["version"]) != (after["status"], after["version"]):
 
                     def label(item: Dict[str, Any]) -> str:
@@ -727,6 +828,82 @@ class _Comparison:
                 new_differing,
             )
 
+    def _warn_about_types(self) -> None:
+        if self.old_types is None or self.new_types is None:
+            return
+        only_old = sorted(self.old_types[t] for t in set(self.old_types) - set(self.new_types))
+        only_new = sorted(self.new_types[t] for t in set(self.new_types) - set(self.old_types))
+        if not (only_old or only_new):
+            return
+        parts = []
+        if only_old:
+            parts.append(f"only the old scan inventoried and matched {_names(only_old)} projects")
+        if only_new:
+            parts.append(f"only the new scan inventoried and matched {_names(only_new)} projects")
+        self._warn(
+            "project-types",
+            "The two scans covered different project types: "
+            + "; ".join(parts)
+            + ". The findings of a type one scan did not cover are not counted as fixed or "
+            "new for that reason.",
+            sorted(self.old_types.values()),
+            sorted(self.new_types.values()),
+        )
+
+    def _warn_about_projects(self) -> None:
+        if not (self.assessed_only_old or self.assessed_only_new):
+            return
+
+        def listed(keys: Set[Tuple[str, str, str]]) -> List[str]:
+            return sorted(handles.project_handle(u or None, t, k) for u, t, k in keys)
+
+        parts = []
+        for keys, which, other in (
+            (self.assessed_only_old, "old", "new"),
+            (self.assessed_only_new, "new", "old"),
+        ):
+            if keys:
+                names = listed(keys)
+                shown = _names(names[:_NAMES_SHOWN]) + (
+                    f" and {len(names) - _NAMES_SHOWN} more" if len(names) > _NAMES_SHOWN else ""
+                )
+                parts.append(
+                    f"only the {which} scan assessed {shown}, which the {other} scan listed"
+                )
+        self._warn(
+            "projects",
+            "The two scans assessed different projects: "
+            + "; ".join(parts)
+            + ". The findings of a project one scan did not assess are not counted as fixed or "
+            "new for that reason.",
+            listed(self.assessed_only_old),
+            listed(self.assessed_only_new),
+        )
+
+    def coverage_gap(self, finding: Dict[str, Any], holder: Side, other: Side) -> Optional[str]:
+        """Why ``other`` could not have reported a finding ``holder``
+        reports, when one of the scans says so: the finding's packages are
+        of a type ``other`` did not inventory and match, or every project
+        that declares them in ``holder`` is one ``other`` listed and did not
+        assess. None when ``other`` covered it."""
+        holder_types = self.old_types if holder is self.old else self.new_types
+        other_types = self.new_types if holder is self.old else self.old_types
+        purls = _component_purls(finding)
+        if holder_types is not None and other_types is not None and purls:
+            kinds = {lookup.purl_type(comparable_purl(p)) for p in purls}
+            if kinds <= set(holder_types) and not kinds & set(other_types):
+                names = _names(sorted(holder_types[k] for k in kinds))
+                return f"the {other.label} scan did not inventory and match {names} projects"
+        unassessed = self.new_unassessed if holder is self.old else self.old_unassessed
+        if holder.placement is not None and unassessed:
+            projects = holder.placement.of(finding).projects
+            if projects and set(projects) <= unassessed:
+                listed = _names(
+                    sorted(handles.project_handle(u or None, t, k) for u, t, k in projects)
+                )
+                return f"the {other.label} scan listed {listed} and did not assess it"
+        return None
+
     def _note_what_is_missing(self) -> None:
         for side in (self.old, self.new):
             if side.skipped:
@@ -739,10 +916,19 @@ class _Comparison:
                 )
         if self.old.manifest is None or self.new.manifest is None:
             missing = [s for s in (self.old, self.new) if s.manifest is None]
+
+            def what(side: Side) -> str:
+                return (
+                    "a findings file"
+                    if side.kind == FINDINGS_FILE
+                    else "a scan directory without a manifest"
+                )
+
             who = (
-                "both inputs are findings files, which carry"
+                f"the old input is {what(missing[0])} and the new input {what(missing[1])}, "
+                "and neither carries"
                 if len(missing) == 2
-                else f"the {missing[0].label} input is a findings file, which carries"
+                else f"the {missing[0].label} input is {what(missing[0])}, which carries"
             )
             self.notes.append(
                 {
@@ -791,8 +977,21 @@ class _Comparison:
                 text += "; the advisory may have been withdrawn or its affected range changed, and the scans do not record which"
             return text
         if self.old.manifest is not None and self.new.manifest is not None:
+            if not self.same_database_build:
+                return (
+                    "the analyzers are the same in both scans; a scan does not record its "
+                    "database build, so the databases were not compared"
+                )
             return "the database and the analyzers are the same in both scans, and nothing else the scans record explains it"
         return "the two scans' databases and analyzers were not compared"
+
+    @property
+    def same_database_build(self) -> bool:
+        """Whether both scans record their database build and it is one."""
+        old_db, new_db = _database(self.old.manifest), _database(self.new.manifest)
+        return bool(
+            old_db and new_db and old_db["builtUtc"] and old_db["builtUtc"] == new_db["builtUtc"]
+        )
 
     def _component_state(
         self, purl: str, other: Optional[Dict[str, Set[str]]]
@@ -918,11 +1117,15 @@ class _Comparison:
             for old in only_old:
                 units = self.units_of(self.old, old)
                 entry = DiffEntry(id=finding_id, old=old, units=units)
+                gap = self.coverage_gap(old, self.old, self.new)
                 if units and self.removed_units and set(units) <= self.removed_units:
                     entry.reason = {
                         "code": "unit-removed",
                         "detail": f"{_names(units)} is not in the new scan",
                     }
+                    diff.not_scanned.append(entry)
+                elif gap:
+                    entry.reason = {"code": "coverage-removed", "detail": gap}
                     diff.not_scanned.append(entry)
                 else:
                     entry.reason = self.reason_fixed(old)
@@ -930,7 +1133,11 @@ class _Comparison:
             for new in only_new:
                 units = self.units_of(self.new, new)
                 entry = DiffEntry(id=finding_id, new=new, units=units)
-                entry.reason = self.reason_new(new, units)
+                gap = self.coverage_gap(new, self.new, self.old)
+                if gap and not (units and self.added_units and set(units) <= self.added_units):
+                    entry.reason = {"code": "coverage-added", "detail": gap}
+                else:
+                    entry.reason = self.reason_new(new, units)
                 diff.new.append(entry)
         for entries in (diff.new, diff.fixed, diff.changed, diff.unchanged, diff.not_scanned):
             entries.sort(key=lambda e: (rank_key(e.finding), _component_purls(e.finding)))
