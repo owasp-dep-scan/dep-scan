@@ -158,4 +158,19 @@ jobs:
 
 The cache key carries the ISO year and week, so the job starts from a fresh database at least once a week instead of reusing the first download forever, and the scan passes `--vdb-flavor app-only` so it reads the same flavor the key names (the default flavor is `full`). The `mkdir` line and the `--user` option matter because the image runs as the user `owasp`: without them the container cannot write into the directories Docker creates for the bind mounts, and `HOME=/tmp` gives the runner's user a writable home inside the container.
 
+## Pull request summaries
+
+`depscan report --format markdown` writes a pull-request summary from a saved scan directory sized for GitHub comments and job step summaries (capped at 65,000 characters, below GitHub's 65,536-character limit):
+
+```yaml
+- name: Write job summary
+  if: always()
+  run: |
+    depscan report reports/ --format markdown \
+      --report-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+      >> "$GITHUB_STEP_SUMMARY"
+```
+
+The summary includes the verdict, the gate status and exit code, the focus set table in the same order as text, JSON and MCP, the remedy clusters with text-only upgrade commands, new and fixed findings against the baseline (reusing `depscan diff` when the decisions file or `--baseline` names one), the not-assessed lines and the optional link from `--report-url`. Every value coming from the scanned project is escaped for Markdown tables so pipes, backticks, HTML tags and newlines stay literal text, and long lists are cut with a count of omitted rows.
+
 The server mode is the other shape of CI integration, a long-running service that many pipelines post scans to; it keeps every check of the command line and adds API key authentication, host and path allowlists, and request size limits ([the server page](server)).

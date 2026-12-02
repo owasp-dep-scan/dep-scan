@@ -21,7 +21,7 @@ vdb_flavor = "app-only"
 vdb_compression = "zst"
 ```
 
-The database options (`vdb_flavor`, `vdb_compression`, `vdb_image`) and the check and analyzer options are the ones most often persisted. Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the configuration file or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
+The database options (`vdb_flavor`, `vdb_compression`, `vdb_image`) and the check and analyzer options are the ones most often persisted. Rule-table overrides (`exploitability_rules` and `focus_rules`) accept paths; a relative path in `depscan.toml` resolves against the directory holding `depscan.toml`. `focus_limit` sets the focus cap (5 to 12) and `report_level` sets the default console level (0 to 3). Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the configuration file or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
 
 ## The decisions file
 

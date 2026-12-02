@@ -1,4 +1,4 @@
-read tools (16): coverage, diff_scans, doctor, explain_finding, get_decisions, get_evidence, get_finding, get_slices, list_components, list_findings, list_projects, resolve, scan_summary, use_scan, vdb_status, why
+read tools (17): coverage, diff_scans, doctor, explain_finding, get_decisions, get_evidence, get_finding, get_focus, get_slices, list_components, list_findings, list_projects, resolve, scan_summary, use_scan, vdb_status, why
 scan tool: run_scan
 write tool: propose_triage
 findingCount:
