@@ -1,0 +1,138 @@
+agent-plugin/agents/vuln-triager.md
+  h_0926447d100ad2 58-62,64
+agent-plugin/evals/select-depscan-triage/graders/runs-the-command.md
+  h_0926447d100ad2 4
+agent-plugin/reference/commands.md
+  h_0926447d100ad2 3,15-17,48
+agent-plugin/skills/depscan-reachability-proof/SKILL.md
+  h_0926447d100ad2 16-22
+agent-plugin/skills/depscan-scan/SKILL.md
+  h_0926447d100ad2 190-200
+agent-plugin/skills/depscan-triage/SKILL.md
+  h_0926447d100ad2 57-78,82-109,112-115,120-125,128,164-168,184-194,204-209
+depscan/mcp_server/followups.py
+  h_0926447d100ad2 1-735
+depscan/mcp_server/resources.py
+  h_0926447d100ad2 342-343,352-367,371,387,396-406,420-421,428-429
+depscan/mcp_server/server.py
+  h_0926447d100ad2 8,71-83,86,89-94
+depscan/mcp_server/tools.py
+  h_0926447d100ad2 35-51,63-64,83,85,103-112,179-275,375,394-400,425-427,429-434,465-468,522-523,534-535,539-540,544-545,550,556-557,592,600-605,619,622-625,629-636,670-678,703-705,709-711,727,731-735,761-763,777,791,861-865,869,880,903,909-911,918,967-968,976-1050,1214-1219,1243-1247,1281,1384-1386,1394,1405,1416-1423,1433-1435,1446-1468,1472-1476,1506-1507,1601-1628,1649,1653-1663,1671-1672,1714-1721
+documentation/docs/integrate/agent-plugin.mdx
+  h_0926447d100ad2 41
+documentation/docs/integrate/agents.mdx
+  h_0926447d100ad2 23-25,39,43,46-49,51-52,55-58,67-76
+documentation/docs/integrate/mcp.mdx
+  h_0926447d100ad2 3,8,109,111-159,161,164-181,183-187,190,192,219
+documentation/docs/lessons/08-agent-workflow.mdx
+  h_0926447d100ad2 10,94-95,101,104-105,131
+documentation/docs/reference/schemas.mdx
+  h_0926447d100ad2 19,53-55,62-65
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  h_0926447d100ad2 18,185-189,195
+documentation/lessons/08-agent-workflow/expect.txt
+  h_0926447d100ad2 1
+documentation/lessons/08-agent-workflow/run.sh
+  h_0926447d100ad2 78-79
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  h_0926447d100ad2 85-87,90-91,98-101
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-diff.schema.json
+  h_0926447d100ad2 1653-1660
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-coverage-input.schema.json
+  h_0926447d100ad2 12
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-coverage-output.schema.json
+  h_0926447d100ad2 5,11,40-52,60,71-78
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-diff_scans-output.schema.json
+  h_0926447d100ad2 5,8-14,20,25,31-38
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-doctor-output.schema.json
+  h_0926447d100ad2 5-22
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-explain_finding-input.schema.json
+  h_0926447d100ad2 8,13
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-explain_finding-output.schema.json
+  h_0926447d100ad2 5,11,21-37,45,56-63
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_decisions-input.schema.json
+  h_0926447d100ad2 12
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_decisions-output.schema.json
+  h_0926447d100ad2 5,8,158-170
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_evidence-input.schema.json
+  h_0926447d100ad2 18,23,41-42,52,64-68
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_evidence-output.schema.json
+  h_0926447d100ad2 5,10,30-42,49,58-65
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_finding-input.schema.json
+  h_0926447d100ad2 8,13
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_finding-output.schema.json
+  h_0926447d100ad2 5,8-30,36,47-54
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_slices-input.schema.json
+  h_0926447d100ad2 8-12,17,27,37-42
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_slices-output.schema.json
+  h_0926447d100ad2 5,14-17,46-58,67-69,79-86
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_components-input.schema.json
+  h_0926447d100ad2 12-28
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_components-output.schema.json
+  h_0926447d100ad2 5,11,25-42,50,61-68,103-123
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_findings-input.schema.json
+  h_0926447d100ad2 12,38,54-86
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_findings-output.schema.json
+  h_0926447d100ad2 5,11,25-42,50,61-68
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_projects-input.schema.json
+  h_0926447d100ad2 12
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_projects-output.schema.json
+  h_0926447d100ad2 5,16-19,40,48-52,174-189,198-200,210-217,227,238-242
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-propose_triage-input.schema.json
+  h_0926447d100ad2 8,26-27,78
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-propose_triage-output.schema.json
+  h_0926447d100ad2 5,8,53-65
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-resolve-input.schema.json
+  h_0926447d100ad2 1-45
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-resolve-output.schema.json
+  h_0926447d100ad2 1-143
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-response.schema.json
+  h_0926447d100ad2 1-93
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-run_scan-output.schema.json
+  h_0926447d100ad2 5,11,26-33,38-60,66,77-84
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-scan_summary-input.schema.json
+  h_0926447d100ad2 12
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-scan_summary-output.schema.json
+  h_0926447d100ad2 5,17-20,101-113,123-125,137-144
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-use_scan-input.schema.json
+  h_0926447d100ad2 1-16
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-use_scan-output.schema.json
+  h_0926447d100ad2 1-78
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-vdb_status-output.schema.json
+  h_0926447d100ad2 5-22
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-why-input.schema.json
+  h_0926447d100ad2 1-28
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-why-output.schema.json
+  h_0926447d100ad2 1-43
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  h_0926447d100ad2 766-773
+packages/analysis-lib/tests/data/why/finding.json
+  h_0926447d100ad2 1-175
+packages/analysis-lib/tests/test_findings_schema.py
+  h_0926447d100ad2 80-82,89-92
+packages/analysis-lib/tests/test_mcp_schemas.py
+  h_0926447d100ad2 3-5,20,23,27-28,74-91,107-108,110,189,198,220-226,233-237,243,250-254,258,265-271,275-277,280,284-291,295-301,306-315,344,352,368,371,386-387,391,394-398,404,425-429,433-438,440-442,526,545-548,553-556,601-602,604-610,640-649,665,683,689-698,705,713-714,775,923,927-935
+test/mcp_client.py
+  h_0926447d100ad2 1-101
+test/test_mcp_next.py
+  h_0926447d100ad2 1-504
+test/test_mcp_resources.py
+  h_0926447d100ad2 631,634-635,655
+test/test_mcp_session.py
+  h_0926447d100ad2 1-732
+test/test_mcp_tools.py
+  h_0926447d100ad2 35,55,57,61-62,353,949-957,992-994,996,999,2111-2114,2192-2196,2334-2342,2462,2555-2556,2584,2588-2589
+test/test_v7_output_contract.py
+  h_0926447d100ad2 1445-1449,1455,1460-1461
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cac4c290d7017f534f7c94d1cb5b6a7a7072648e",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
