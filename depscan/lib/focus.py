@@ -568,7 +568,7 @@ def _build_excluded_buckets(evaluation: FocusEvaluation) -> Tuple[List[Dict[str,
         rule = decision.rule
         by_reason[reason] = by_reason.get(reason, 0) + 1
         key = (reason, rule)
-        bucket = buckets.get(key)
+        bucket: Optional[Dict[str, Any]] = buckets.get(key)
         if bucket is None:
             bucket = {
                 "reason": reason,
@@ -578,10 +578,11 @@ def _build_excluded_buckets(evaluation: FocusEvaluation) -> Tuple[List[Dict[str,
                 "omitted": 0,
             }
             buckets[key] = bucket
-        bucket["count"] += 1
+        bucket["count"] = int(bucket["count"]) + 1
         fid = str(decision.finding.get("id") or "")
-        if fid and len(bucket["sample"]) < MAX_EXCLUDED_SAMPLE and fid not in bucket["sample"]:
-            bucket["sample"].append(fid)
+        sample_list: List[str] = bucket["sample"]
+        if fid and len(sample_list) < MAX_EXCLUDED_SAMPLE and fid not in sample_list:
+            sample_list.append(fid)
 
     ordered_buckets = sorted(
         buckets.values(),
@@ -736,8 +737,10 @@ def build_focus(
             if where
             else []
         )
-        exp = finding.get("exploitability") if isinstance(finding.get("exploitability"), Mapping) else {}
-        axes = exp.get("axes") if isinstance(exp.get("axes"), Mapping) else {}
+        raw_exp = finding.get("exploitability")
+        exp: Mapping[str, Any] = raw_exp if isinstance(raw_exp, Mapping) else {}
+        raw_axes = exp.get("axes")
+        axes: Mapping[str, Any] = raw_axes if isinstance(raw_axes, Mapping) else {}
         witness = exp.get("witness")
         witness_ids = [str(witness)] if isinstance(witness, str) and witness else []
         fix_obj = finding.get("fix") if isinstance(finding.get("fix"), Mapping) else {}

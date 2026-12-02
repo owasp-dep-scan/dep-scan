@@ -3,6 +3,7 @@ transitive parents, major-version crossing, and offline database checks."""
 
 import json
 from pathlib import Path
+from typing import Any
 
 from analysis_lib.findings.clusters import (
     apply_cluster_recommendations,
@@ -31,7 +32,7 @@ def _vuln_finding(
     grade: str = "moderate",
     triage: dict | None = None,
 ) -> dict:
-    doc = {
+    doc: dict[str, Any] = {
         "id": fid,
         "category": "vulnerability",
         "rule": rule,

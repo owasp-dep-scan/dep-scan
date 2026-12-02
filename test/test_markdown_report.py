@@ -42,7 +42,7 @@ def test_markdown_escaping_neutralises_pipes_backticks_script_and_newlines():
 
 
 def test_markdown_summary_stays_under_65000_chars_on_huge_scan():
-    findings = []
+    findings: list[dict[str, object]] = []
     for i in range(500):
         findings.append(
             {

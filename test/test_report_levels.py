@@ -136,6 +136,7 @@ def test_why_states_focus_place_and_scan_leads_with_verdict(tmp_path):
     assert "focus item #1 (included by rule kev-listed)" in rendered_finding
     assert "moved by intelligence: kev" in rendered_finding
 
+    assert result.handle is not None
     scan_why = api.why(result, result.handle)
     validate("depscan-why", scan_why)
     assert "verdict" in scan_why

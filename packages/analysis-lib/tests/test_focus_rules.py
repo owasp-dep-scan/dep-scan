@@ -4,6 +4,7 @@ import copy
 import json
 import random
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -48,7 +49,7 @@ def _finding(
     props = list(properties or [])
     if insights:
         props.append({"name": "depscan:insights", "value": insights})
-    doc = {
+    doc: dict[str, Any] = {
         "id": finding_id,
         "category": category,
         "rule": rule,

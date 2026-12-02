@@ -104,7 +104,7 @@ def test_workspace_two_unit_focus_items_and_clusters_carry_units_and_projects(tm
 
 
 def test_focus_document_stays_under_32kb_on_large_scan():
-    findings = []
+    findings: list[dict[str, object]] = []
     for i in range(400):
         findings.append(
             {
