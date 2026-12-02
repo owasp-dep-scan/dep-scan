@@ -65,10 +65,16 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json"),
+        choices=("text", "json", "markdown"),
         default="text",
-        help="text renders the report, json prints the scan directory's "
-        "documents as one JSON object (default: text)",
+        help="text renders the report, markdown writes a pull-request summary, "
+        "json prints the scan directory's documents as one JSON object (default: text)",
+    )
+    parser.add_argument(
+        "--report-url",
+        default=None,
+        dest="report_url",
+        help="Link to the full report artifact included in --format markdown output.",
     )
     parser.add_argument(
         "--level",
@@ -508,6 +514,26 @@ def run_report_args(args: argparse.Namespace) -> int:
         for warning in (expectations or {}).get("warnings") or []:
             LOG.warning("depscan report: %s", warning)
         _run_json_report(result, expectations, focus_document)
+        return gate_exit_code
+    if args.format == "markdown":
+        from depscan.lib import markdown_report
+
+        md_level = focus_render.resolve_level(
+            getattr(args, "level", None), getattr(args, "audience", None), default=1
+        )
+        diff_doc = markdown_report.compute_baseline_diff(
+            result, expectations, cli_baseline=getattr(args, "baseline", None)
+        )
+        rendered = markdown_report.render_markdown_report(
+            focus_document,
+            level=md_level,
+            audience=audience,
+            expectations=expectations,
+            diff_doc=diff_doc,
+            report_url=getattr(args, "report_url", None),
+        )
+        sys.stdout.write(rendered)
+        sys.stdout.flush()
         return gate_exit_code
     manifest = result.manifest or {}
     header = (
