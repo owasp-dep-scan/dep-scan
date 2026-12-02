@@ -138,6 +138,14 @@ def run(args: argparse.Namespace) -> int:
     module = _VERB_MODULES.get(verb)
     if module is None:
         return 2
+    # Live output follows the kind of run, decided once in the logger.
+    from depscan.lib import logger as logger_lib
+
+    logger_lib.set_run_mode(
+        json=getattr(args, "format", None) == "json",
+        quiet=bool(getattr(args, "quiet", False)),
+        service=verb if verb in ("mcp", "serve") else "",
+    )
     if getattr(args, "format", None) != "json":
         return module.run(args)
     # In json format stdout carries one document whatever happens, so an
