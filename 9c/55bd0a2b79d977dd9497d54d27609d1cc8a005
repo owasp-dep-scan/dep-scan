@@ -1,0 +1,22 @@
+packages/analysis-lib/tests/test_clusters.py
+  s_721f296d9a2eb7::t_d2f3ab2aa6007d 199-200,202-204,207-208
+  s_721f296d9a2eb7::t_c5c57cd1896451 1-198,201,205-206,209-225
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_721f296d9a2eb7::t_44d71d23f18db2 1-712
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c55bd0a2b79d977dd9497d54d27609d1cc8a005",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
