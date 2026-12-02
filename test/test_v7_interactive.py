@@ -218,3 +218,16 @@ def test_ci_set_to_false_is_not_ci(monkeypatch, value, ci):
     monkeypatch.setenv("CI", value)
     decision = logger.interactive()
     assert (decision.code == "ci") is ci
+
+
+def test_the_workspace_package_loggers_are_not_silenced():
+    """A package imported before depscan.lib.logger keeps logging; another
+    library's logger is muted."""
+    own = [logging.getLogger(n) for n in ("xbom_lib.probe", "analysis_lib.vex.probe", "server_lib.probe")]
+    other = logging.getLogger("someother_lib.probe")
+    try:
+        logger.silence_external_loggers()
+        assert [log.disabled for log in own] == [False, False, False]
+        assert other.disabled
+    finally:
+        other.disabled = False

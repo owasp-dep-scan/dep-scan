@@ -514,12 +514,25 @@ if os.getenv("SCAN_DEBUG_MODE") == "debug":
     LOG.setLevel(logging.DEBUG)
 
 DEBUG = logging.DEBUG
-for log_name, log_obj in logging.Logger.manager.loggerDict.items():
-    # loggerDict also contains PlaceHolder entries for intermediate dotted
-    # names (e.g. "depscan.lib" when only "depscan.lib.a" was ever created);
-    # those cannot be muted and must be skipped.
-    if not log_name.startswith("depscan") and isinstance(log_obj, logging.Logger):
-        log_obj.disabled = True
+
+# dep-scan's own packages log under these names; every other library is muted.
+OWN_LOGGERS = ("depscan", "analysis_lib", "xbom_lib", "server_lib")
+
+
+def silence_external_loggers():
+    """Mute the loggers of other libraries created so far. The workspace
+    packages keep logging whichever was imported first."""
+    for log_name, log_obj in logging.Logger.manager.loggerDict.items():
+        # loggerDict also contains PlaceHolder entries for intermediate dotted
+        # names (e.g. "depscan.lib" when only "depscan.lib.a" was ever
+        # created); those cannot be muted and must be skipped.
+        if not isinstance(log_obj, logging.Logger):
+            continue
+        if log_name.split(".", 1)[0] not in OWN_LOGGERS:
+            log_obj.disabled = True
+
+
+silence_external_loggers()
 
 SPINNER = os.getenv(
     "DEPSCAN_SPINNER",
