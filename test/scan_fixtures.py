@@ -115,9 +115,7 @@ def evidence_record(
     caveats: Sequence[Tuple[str, str]] = (),
 ) -> Evidence:
     """One evidence record with the id the record rules give it."""
-    location = (
-        EvidenceLocation(file=file, line=line, method=method) if file is not None else None
-    )
+    location = EvidenceLocation(file=file, line=line, method=method) if file is not None else None
     nodes = (
         [EvidencePathNode(file=f, line=ln, method=sym, symbol=sym) for f, ln, sym in path]
         if path
@@ -200,7 +198,9 @@ class ScanFixture:
         same advisory adds the component to the entry)."""
         for vuln in self.vulns:
             if vuln["id"] == advisory:
-                vuln["affects"].append({"ref": purl, "versions": self._versions(affected_range, fixed)})
+                vuln["affects"].append(
+                    {"ref": purl, "versions": self._versions(affected_range, fixed)}
+                )
                 return vuln
         vuln = {
             "id": advisory,
@@ -208,16 +208,32 @@ class ScanFixture:
             "affects": [{"ref": purl, "versions": self._versions(affected_range, fixed)}],
             "source": {"url": f"https://nvd.nist.gov/vuln/detail/{advisory}", "name": "NVD"},
             "references": [
-                {"id": alias, "source": {"name": "GitHub Advisory", "url": f"https://example.invalid/{alias}"}}
+                {
+                    "id": alias,
+                    "source": {
+                        "name": "GitHub Advisory",
+                        "url": f"https://example.invalid/{alias}",
+                    },
+                }
                 for alias in aliases
             ]
-            + [{"id": advisory, "source": {"name": "NVD", "url": f"https://nvd.nist.gov/vuln/detail/{advisory}"}}],
+            + [
+                {
+                    "id": advisory,
+                    "source": {
+                        "name": "NVD",
+                        "url": f"https://nvd.nist.gov/vuln/detail/{advisory}",
+                    },
+                }
+            ],
             "cwes": list(cwes),
             "ratings": [{"method": "CVSSv31", "severity": severity, "score": score}],
             "published": "2026-10-01T00:00:00Z",
             "updated": "2026-10-02T00:00:00Z",
             "description": description,
-            "advisories": [{"title": advisory, "url": f"https://nvd.nist.gov/vuln/detail/{advisory}"}],
+            "advisories": [
+                {"title": advisory, "url": f"https://nvd.nist.gov/vuln/detail/{advisory}"}
+            ],
         }
         if fixed:
             vuln["fixed_location"] = fixed
@@ -381,9 +397,12 @@ class ScanFixture:
                     "name": project.token,
                     "path": project.root,
                     "assessed": project.assessed,
-                    "boms": [self._bom_rel(project)] if project.assessed and project.write_bom else [],
+                    "boms": [self._bom_rel(project)]
+                    if project.assessed and project.write_bom
+                    else [],
                     "packages": len(project.components) if project.assessed else None,
-                    "notAssessed": list(project.not_assessed) + ([project.reason] if project.reason else []),
+                    "notAssessed": list(project.not_assessed)
+                    + ([project.reason] if project.reason else []),
                 }
                 if project.unit:
                     entry["unit"] = project.unit
@@ -486,14 +505,10 @@ class ScanFixture:
                     "name": "expectations",
                     "status": "completed",
                     "capabilities": [],
-                    "outputs": [
-                        {"file": scan_directory.EXPECTATIONS_FILE, "status": "completed"}
-                    ],
+                    "outputs": [{"file": scan_directory.EXPECTATIONS_FILE, "status": "completed"}],
                 }
             )
-        scan_directory.write_findings(
-            str(reports), [], self.depscan_version, findings=findings
-        )
+        scan_directory.write_findings(str(reports), [], self.depscan_version, findings=findings)
         # The store, from the directory's own documents.
         files = scan_directory.walk_files(str(reports))
         repositories = [
@@ -546,7 +561,10 @@ class ScanFixture:
                 ),
             )
             builder.record_stage(
-                "matching", "completed", project_type=project_type, capabilities=["vulnerabilities"]
+                "matching",
+                "completed",
+                project_type=project_type,
+                capabilities=["vulnerabilities"],
             )
             builder.record_stage(
                 "vdr",
@@ -603,7 +621,9 @@ class ScanFixture:
 
 
 def finding_ids(reports: Path) -> List[str]:
-    document = json.loads((Path(reports) / scan_directory.FINDINGS_FILE).read_text(encoding="utf-8"))
+    document = json.loads(
+        (Path(reports) / scan_directory.FINDINGS_FILE).read_text(encoding="utf-8")
+    )
     return [finding["id"] for finding in document["findings"]]
 
 
@@ -720,12 +740,22 @@ def workspace_scan(path: Path, **kwargs: Any) -> Path:
     reachables = fixture.slices_rel(app, "reachables")
     fixture.record(
         evidence_record(
-            "occurrence", [LODASH], "app/src/index.js", 3, source=usages, discriminator="lodash-index"
+            "occurrence",
+            [LODASH],
+            "app/src/index.js",
+            3,
+            source=usages,
+            discriminator="lodash-index",
         )
     )
     fixture.record(
         evidence_record(
-            "occurrence", [EXPRESS], "app/src/server.js", 10, source=usages, discriminator="express"
+            "occurrence",
+            [EXPRESS],
+            "app/src/server.js",
+            10,
+            source=usages,
+            discriminator="express",
         )
     )
     witness = fixture.record(
@@ -760,13 +790,35 @@ def workspace_scan(path: Path, **kwargs: Any) -> Path:
         )
     )
 
-    fixture.advisory(LODASH_ADVISORY, LODASH, severity="high", score=7.2, fixed="4.17.21",
-                     cwes=(94,), aliases=(LODASH_ALIAS,), affected_range="vers:npm/<4.17.21")
-    fixture.advisory(EXPRESS_ADVISORY, EXPRESS, severity="medium", score=6.1, fixed="4.19.2",
-                     cwes=(601,), affected_range="vers:npm/<4.19.2")
+    fixture.advisory(
+        LODASH_ADVISORY,
+        LODASH,
+        severity="high",
+        score=7.2,
+        fixed="4.17.21",
+        cwes=(94,),
+        aliases=(LODASH_ALIAS,),
+        affected_range="vers:npm/<4.17.21",
+    )
+    fixture.advisory(
+        EXPRESS_ADVISORY,
+        EXPRESS,
+        severity="medium",
+        score=6.1,
+        fixed="4.19.2",
+        cwes=(601,),
+        affected_range="vers:npm/<4.19.2",
+    )
     fixture.advisory(RUSTIX_ADVISORY, RUSTIX, severity="low", score=3.3, fixed="1.1.6")
-    fixture.advisory(SEMVER_ADVISORY, SEMVER, severity="high", score=7.5, fixed="7.5.2",
-                     cwes=(1333,), affected_range="vers:npm/<7.5.2")
+    fixture.advisory(
+        SEMVER_ADVISORY,
+        SEMVER,
+        severity="high",
+        score=7.5,
+        fixed="7.5.2",
+        cwes=(1333,),
+        affected_range="vers:npm/<7.5.2",
+    )
 
     fixture.grade(
         LODASH_ADVISORY,

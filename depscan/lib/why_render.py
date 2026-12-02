@@ -627,6 +627,8 @@ def text_of(head: str, parts: Sequence[Section]) -> str:
             else:
                 out.append("  " + line)
     return "\n".join(out) + "\n"
+
+
 def render_text(document: Dict[str, Any]) -> str:
     """The plain text rendering, with the scan's handle on its first line."""
     return text_of(f"scan {document.get('scan')}", sections(document))
@@ -668,6 +670,8 @@ def markdown_of(head: str, parts: Sequence[Section]) -> str:
                 )
         out.extend(bullets)
     return "\n".join(out).rstrip() + "\n"
+
+
 def render_markdown(document: Dict[str, Any]) -> str:
     """The Markdown rendering, suitable for a pull request comment."""
     return markdown_of(f"Scan `{document.get('scan')}`", sections(document))

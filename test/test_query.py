@@ -49,7 +49,12 @@ def test_without_a_filter_every_finding_comes_highest_grade_first(workspace):
     assert document["total"] == document["scanned"] == len(workspace.findings) == 4
     assert document["scan"] == workspace.handle
     # high, then moderate, then the two lows by severity: medium before low.
-    assert _rules(document) == [LODASH_ADVISORY, SEMVER_ADVISORY, EXPRESS_ADVISORY, RUSTIX_ADVISORY]
+    assert _rules(document) == [
+        LODASH_ADVISORY,
+        SEMVER_ADVISORY,
+        EXPRESS_ADVISORY,
+        RUSTIX_ADVISORY,
+    ]
     assert document["selectors"] == {}
     assert document["notAssessed"] == []
 
@@ -60,7 +65,10 @@ def test_without_a_filter_every_finding_comes_highest_grade_first(workspace):
 @pytest.mark.parametrize(
     "filters,expected",
     [
-        ({"category": "vulnerability"}, {LODASH_ADVISORY, SEMVER_ADVISORY, EXPRESS_ADVISORY, RUSTIX_ADVISORY}),
+        (
+            {"category": "vulnerability"},
+            {LODASH_ADVISORY, SEMVER_ADVISORY, EXPRESS_ADVISORY, RUSTIX_ADVISORY},
+        ),
         ({"category": "malware"}, set()),
         ({"severity": "high"}, {LODASH_ADVISORY, SEMVER_ADVISORY}),
         ({"severity": "medium"}, {LODASH_ADVISORY, SEMVER_ADVISORY, EXPRESS_ADVISORY}),
@@ -116,9 +124,13 @@ def test_the_component_and_scan_handles_filter(workspace):
 def test_the_selectors_combine_by_and(workspace):
     document = api.query(workspace, unit="app", severity="high", grade="moderate")
     assert _rules(document) == [LODASH_ADVISORY, SEMVER_ADVISORY]
-    assert _rules(api.query(workspace, unit="app", severity="high", reach="reached")) == [LODASH_ADVISORY]
+    assert _rules(api.query(workspace, unit="app", severity="high", reach="reached")) == [
+        LODASH_ADVISORY
+    ]
     assert api.query(workspace, unit="tools", severity="high")["total"] == 0
-    assert _rules(api.query(workspace, where="unit=app,severity=high", reach="reached")) == [LODASH_ADVISORY]
+    assert _rules(api.query(workspace, where="unit=app,severity=high", reach="reached")) == [
+        LODASH_ADVISORY
+    ]
 
 
 def test_a_selector_given_twice_is_refused(workspace):
@@ -344,7 +356,9 @@ def test_an_empty_answer_exits_0_and_a_bad_filter_exits_2(tmp_path, monkeypatch,
     assert "0 of 4 findings matched" in capsys.readouterr().out
     assert run_main(monkeypatch, ["query", reports, "--where", "grade=hgih"]) == 2
     assert "valid values" in capsys.readouterr().err
-    assert run_main(monkeypatch, ["query", reports, "--where", "grade=hgih", "--format", "json"]) == 2
+    assert (
+        run_main(monkeypatch, ["query", reports, "--where", "grade=hgih", "--format", "json"]) == 2
+    )
     assert json.loads(capsys.readouterr().out)["error"]["exitCode"] == 2
     assert run_main(monkeypatch, ["query", str(tmp_path / "nowhere")]) == 1
     capsys.readouterr()
@@ -360,7 +374,9 @@ def test_the_documented_columns_are_the_csv_header():
     assert scan_query.COLUMNS[0] == "id" and "units" in scan_query.COLUMNS
 
 
-def test_the_filters_of_the_vulnerability_level_query_are_refused_with_their_replacement(workspace):
+def test_the_filters_of_the_vulnerability_level_query_are_refused_with_their_replacement(
+    workspace,
+):
     with pytest.raises(TypeError, match=r"no longer takes vuln_id.*rule=\[<advisory id>\]"):
         api.query(workspace, vuln_id="CVE-2021-23337")
     with pytest.raises(TypeError, match="no longer takes severities.*severity=<floor>"):

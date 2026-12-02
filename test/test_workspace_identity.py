@@ -82,7 +82,9 @@ def _scan(workspace, reports, decisions=None):
 
 
 def test_two_units_that_declare_one_package_share_one_finding_and_two_declarations(
-    two_unit_workspace, advisory_on_the_shared_package, tmp_path  # noqa: F811
+    two_unit_workspace,
+    advisory_on_the_shared_package,
+    tmp_path,  # noqa: F811
 ):
     reports = tmp_path / "reports"
     result = _scan(two_unit_workspace, reports)
@@ -118,7 +120,9 @@ def _decisions(tmp_path, expect: str) -> Path:
 
 
 def test_a_gate_entry_on_a_unit_matches_the_merged_finding_through_either_unit(
-    two_unit_workspace, advisory_on_the_shared_package, tmp_path  # noqa: F811
+    two_unit_workspace,
+    advisory_on_the_shared_package,
+    tmp_path,  # noqa: F811
 ):
     reports = tmp_path / "reports"
     decisions = _decisions(
@@ -144,7 +148,9 @@ def test_a_gate_entry_on_a_unit_matches_the_merged_finding_through_either_unit(
 
 
 def test_the_saved_scan_places_the_finding_in_both_units(
-    two_unit_workspace, advisory_on_the_shared_package, tmp_path  # noqa: F811
+    two_unit_workspace,
+    advisory_on_the_shared_package,
+    tmp_path,  # noqa: F811
 ):
     """A saved scan answers the same selectors from its store."""
     from depscan.lib import placement as placement_lib
@@ -164,7 +170,10 @@ def test_the_saved_scan_places_the_finding_in_both_units(
 
 
 def test_report_gates_a_saved_workspace_scan_by_unit_through_the_store(
-    two_unit_workspace, advisory_on_the_shared_package, tmp_path, capsys  # noqa: F811
+    two_unit_workspace,
+    advisory_on_the_shared_package,
+    tmp_path,
+    capsys,  # noqa: F811
 ):
     """``depscan report --fail-on unit=...`` re-evaluates the saved findings
     and places them from the store, so the same selector gates a saved scan
@@ -175,24 +184,29 @@ def test_report_gates_a_saved_workspace_scan_by_unit_through_the_store(
     _scan(two_unit_workspace, reports)
     capsys.readouterr()
     out = tmp_path / "gate.json"
-    assert report_lib.run_report_command(
-        [str(reports), "--fail-on", "unit=lib", "--out", str(out)]
-    ) == 3
+    assert (
+        report_lib.run_report_command([str(reports), "--fail-on", "unit=lib", "--out", str(out)])
+        == 3
+    )
     document = json.loads(out.read_text(encoding="utf-8"))
     assert document["results"][0]["status"] == "fail"
     assert len(document["results"][0]["findings"]) == 1
     # A unit the scan does not hold gates nothing: a pass, with the
     # finding counted nowhere.
-    assert report_lib.run_report_command(
-        [str(reports), "--fail-on", "unit=elsewhere", "--out", str(out)]
-    ) == 0
+    assert (
+        report_lib.run_report_command(
+            [str(reports), "--fail-on", "unit=elsewhere", "--out", str(out)]
+        )
+        == 0
+    )
     assert json.loads(out.read_text(encoding="utf-8"))["results"][0]["findings"] == []
     # Without a store the placement is unknown and the entry says so
     # instead of passing.
     (reports / "evidence.db").unlink()
-    assert report_lib.run_report_command(
-        [str(reports), "--fail-on", "unit=lib", "--out", str(out)]
-    ) == 0
+    assert (
+        report_lib.run_report_command([str(reports), "--fail-on", "unit=lib", "--out", str(out)])
+        == 0
+    )
     result = json.loads(out.read_text(encoding="utf-8"))["results"][0]
     assert result["status"] == "not_evaluated"
 

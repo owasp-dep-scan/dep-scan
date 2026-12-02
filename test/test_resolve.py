@@ -264,7 +264,10 @@ def test_a_file_path_relative_to_the_root_and_relative_to_its_unit_name_the_same
     assert from_root["candidates"][0]["matched"] == "path"
     assert from_unit["candidates"][0]["matched"] == "path-in-unit"
     # A witness path passes through a file no record is located at.
-    assert api.resolve(workspace, "app/src/util.js")["candidates"][0]["handle"] == "file:app/src/util.js"
+    assert (
+        api.resolve(workspace, "app/src/util.js")["candidates"][0]["handle"]
+        == "file:app/src/util.js"
+    )
 
 
 def test_a_file_that_nothing_in_the_scan_names_is_not_a_candidate(workspace):

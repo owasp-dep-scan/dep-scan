@@ -7,6 +7,7 @@ runs the real pipeline over two commits of a git repository, with only the
 database and the matching stubbed, and checks the diff lists exactly the
 finding the second commit added and the one it removed.
 """
+
 import json
 import os
 import shutil
@@ -42,9 +43,7 @@ CRYPTO_ADV = "GO-2026-5932"
 REACHED = {"presence": "proven", "reach": "likely"}
 
 
-def simple_scan(
-    path, deps, advisories, *, grades=None, decide=None, extra_stages=None, **kwargs
-):
+def simple_scan(path, deps, advisories, *, grades=None, decide=None, extra_stages=None, **kwargs):
     """A one-project scan: ``deps`` are the purls the project declares,
     ``advisories`` the (advisory, purl, severity) triples the database gave,
     ``grades`` maps (advisory, purl) to the keyword arguments of
@@ -446,7 +445,9 @@ def test_the_gate_result_of_a_finding_is_compared_when_both_scans_ran_a_gate(tmp
         tmp_path / "new", [LODASH], advisories, grades=unreached, decide={"expect": [GATE]}
     )
     document = diff_document(old, new)
-    fields = {c["field"]: (c["old"], c["new"]) for c in document["changed"]["findings"][0]["changes"]}
+    fields = {
+        c["field"]: (c["old"], c["new"]) for c in document["changed"]["findings"][0]["changes"]
+    }
     assert fields["gate"] == ("fail (no-reached-high)", None)
     assert fields["grade"] == ("high", "low")
     assert document["scans"]["old"]["gate"] == {"evaluated": True}
@@ -927,7 +928,10 @@ def test_narrate_gives_the_same_text_on_every_run_and_is_built_from_the_document
 def test_narrate_names_triage_units_and_coverage(workspaces, tmp_path):
     text = diff_document(*workspaces, narrate=True)["narrative"]
     assert "The highest-grade new finding is CVE-2022-25883" in text
-    assert "Of the units, 1 added (extra); 1 removed (tools); 1 moved to another commit (app); 1 became dirty (app)." in text
+    assert (
+        "Of the units, 1 added (extra); 1 removed (tools); 1 moved to another commit (app); 1 became dirty (app)."
+        in text
+    )
     assert "The 1 finding of the removed unit is not counted as fixed." in text
     advisories = [(LODASH_ADV, LODASH, "high")]
     old = simple_scan(tmp_path / "old", [LODASH], advisories)
@@ -941,11 +945,16 @@ def test_narrate_names_triage_units_and_coverage(workspaces, tmp_path):
     )
     text = diff_document(old, new, narrate=True)["narrative"]
     assert "1 of the changed findings was triaged away" in text and "not a fix" in text
-    assert "Coverage changed between the scans: the database flavors differ and the database builds differ." in text
+    assert (
+        "Coverage changed between the scans: the database flavors differ and the database builds differ."
+        in text
+    )
     assert "No finding" not in text
 
 
-def test_narrate_says_coverage_was_not_compared_when_an_input_has_no_manifest(two_commits, tmp_path):
+def test_narrate_says_coverage_was_not_compared_when_an_input_has_no_manifest(
+    two_commits, tmp_path
+):
     first, second = two_commits
     document = api.diff(findings_file(first, tmp_path / "a.json"), str(second)).document(
         narrate=True
@@ -987,8 +996,15 @@ def test_a_changed_finding_shows_each_field_and_marks_triage_in_both_views(tmp_p
         decide={"triage": [triage(LODASH_ADV, "pkg:npm/lodash")]},
     )
     document = diff_document(old, new)
-    for view in (scan_diff_render.render_text(document), scan_diff_render.render_markdown(document)):
-        assert "triage" in view and "none" in view and "not_affected (triaged away, not fixed)" in view
+    for view in (
+        scan_diff_render.render_text(document),
+        scan_diff_render.render_markdown(document),
+    ):
+        assert (
+            "triage" in view
+            and "none" in view
+            and "not_affected (triaged away, not fixed)" in view
+        )
         assert "Fixed findings" not in view
 
 
@@ -1037,16 +1053,29 @@ def test_the_verb_exits_0_for_a_diff_with_new_findings_and_for_an_identical_one(
     capsys.readouterr()
 
 
-def test_the_verb_lists_the_unchanged_with_all_and_caps_with_limit(two_commits, monkeypatch, capsys):
+def test_the_verb_lists_the_unchanged_with_all_and_caps_with_limit(
+    two_commits, monkeypatch, capsys
+):
     first, _ = two_commits
-    assert run_main(monkeypatch, ["diff", str(first), str(first), "--all", "--format", "json"]) == 0
+    assert (
+        run_main(monkeypatch, ["diff", str(first), str(first), "--all", "--format", "json"]) == 0
+    )
     assert json.loads(capsys.readouterr().out)["unchanged"]["returned"] == 2
     assert (
-        run_main(monkeypatch, ["diff", str(first), str(first), "--all", "--limit", "1", "--format", "json"])
+        run_main(
+            monkeypatch,
+            ["diff", str(first), str(first), "--all", "--limit", "1", "--format", "json"],
+        )
         == 0
     )
     assert json.loads(capsys.readouterr().out)["unchanged"]["returned"] == 1
-    assert run_main(monkeypatch, ["diff", str(first), str(first), "--all", "--limit", "0", "--format", "json"]) == 0
+    assert (
+        run_main(
+            monkeypatch,
+            ["diff", str(first), str(first), "--all", "--limit", "0", "--format", "json"],
+        )
+        == 0
+    )
     assert json.loads(capsys.readouterr().out)["unchanged"]["returned"] == 2
 
 
@@ -1063,7 +1092,9 @@ def test_the_verb_refuses_a_negative_limit_and_an_unreadable_input(
         == 1
     )
     error = json.loads(capsys.readouterr().out)["error"]
-    assert error["exitCode"] == 1 and error["verb"] == "diff" and "no such path" in error["message"]
+    assert (
+        error["exitCode"] == 1 and error["verb"] == "diff" and "no such path" in error["message"]
+    )
 
 
 def test_the_verb_narrates_the_same_text_on_two_runs(two_commits, monkeypatch, capsys):
@@ -1085,12 +1116,16 @@ def test_the_verb_says_it_does_not_gate(two_commits, monkeypatch, capsys):
 # --- the constants the schema publishes ------------------------------------------------------------
 
 
-def test_every_reason_code_and_warning_kind_the_diff_produces_is_in_the_schema(workspaces, tmp_path):
+def test_every_reason_code_and_warning_kind_the_diff_produces_is_in_the_schema(
+    workspaces, tmp_path
+):
     from analysis_lib.findings.schemas import load_schema
 
     schema = load_schema("depscan-diff")
     row = schema["properties"]["new"]["properties"]["findings"]["items"]
-    assert row["properties"]["reason"]["properties"]["code"]["enum"] == list(scan_diff.REASON_CODES)
+    assert row["properties"]["reason"]["properties"]["code"]["enum"] == list(
+        scan_diff.REASON_CODES
+    )
     assert schema["properties"]["warnings"]["items"]["properties"]["kind"]["enum"] == list(
         scan_diff.WARNING_KINDS
     )
@@ -1168,7 +1203,9 @@ def real_scans(monkeypatch):
                 {
                     "bomFormat": "CycloneDX",
                     "specVersion": "1.6",
-                    "metadata": {"component": {"name": "app", "type": "application", "bom-ref": "app"}},
+                    "metadata": {
+                        "component": {"name": "app", "type": "application", "bom-ref": "app"}
+                    },
                     "components": [
                         {
                             "type": "library",
@@ -1185,13 +1222,20 @@ def real_scans(monkeypatch):
             ),
             encoding="utf-8",
         )
-        return SimpleNamespace(success=True, bom_files=[str(path)], primary=str(path), not_assessed=[])
+        return SimpleNamespace(
+            success=True, bom_files=[str(path)], primary=str(path), not_assessed=[]
+        )
 
     def get_pkg_list(bom_file):
         document = json.loads(Path(bom_file).read_text(encoding="utf-8"))
         return (
             [
-                {"purl": c["purl"], "name": c["name"], "version": c["version"], "bom-ref": c["bom-ref"]}
+                {
+                    "purl": c["purl"],
+                    "name": c["name"],
+                    "version": c["version"],
+                    "bom-ref": c["bom-ref"],
+                }
                 for c in document["components"]
             ],
             [],
@@ -1245,7 +1289,9 @@ def real_scans(monkeypatch):
         "extendedMetadataPresent": False,
         "cveMetadataRows": 0,
     }
-    monkeypatch.setattr(vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb", False, "app-only"))
+    monkeypatch.setattr(
+        vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb", False, "app-only")
+    )
     monkeypatch.setattr(vdb_setup, "vdb_download_needed", lambda url, directory: (False, ""))
     monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
     monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: None)

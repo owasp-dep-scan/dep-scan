@@ -186,7 +186,9 @@ def test_a_finding_with_a_pending_proposal_lists_it_and_is_not_decided(workspace
     assert [(p["state"], p["proposedBy"]) for p in triage["pendingProposals"]] == [
         ("not_affected", "triage-agent session 1")
     ]
-    assert [(m["id"], m["status"]) for m in document["gate"]["matched"]] == [("warn-semver", "warn")]
+    assert [(m["id"], m["status"]) for m in document["gate"]["matched"]] == [
+        ("warn-semver", "warn")
+    ]
     # Presence has no usage record, so it rests on the BOM and the database.
     assert document["axes"]["presence"]["evidence"]["total"] == 0
     # Reach was not assessed, and the analyzer's own state is not invented.
@@ -214,7 +216,9 @@ def test_a_finding_against_a_baseline_says_new_or_existing(tmp_path):
     fixture_dir = tmp_path / "scan"
     monorepo_scan(fixture_dir)
     other = ScanFixture(tmp_path / "scan2")
-    other.project(Project(None, "js", "web", "services/web", components=[Dep(LODASH)], direct=[LODASH]))
+    other.project(
+        Project(None, "js", "web", "services/web", components=[Dep(LODASH)], direct=[LODASH])
+    )
     other.advisory(LODASH_ADVISORY, LODASH)
     other.grade(LODASH_ADVISORY, LODASH)
     other.decide({"expect": [{"id": "x", "action": "warn", "grade": "low"}]}, baseline=[])
@@ -396,7 +400,9 @@ def test_an_evidence_record_names_its_place_its_subject_and_the_findings_it_back
     document = _why(workspace, flow.id)
     assert document["kind"] == "evidence"
     assert document["record"]["producer"] == "atom" and document["record"]["unit"] == "app"
-    assert [(loc["file"], loc["line"]) for loc in document["locations"]] == [("app/src/routes.js", 12)]
+    assert [(loc["file"], loc["line"]) for loc in document["locations"]] == [
+        ("app/src/routes.js", 12)
+    ]
     assert document["frames"]["total"] == 3
     assert [s["purl"] for s in document["subjects"]["items"]] == [LODASH]
     assert [f["rule"] for f in document["backs"]["items"]] == [LODASH_ADVISORY]
@@ -499,7 +505,9 @@ def test_the_source_tree_is_not_needed_and_the_facts_that_need_it_say_so(tmp_pat
     # The decision itself is in the finding, and so is everything else.
     assert absent["triage"]["state"] == "not_affected"
     assert absent["triage"]["entry"]["found"] is False
-    assert absent["grade"]["value"] == "low" and absent["declaredBy"][0]["declarations"]["total"] == 1
+    assert (
+        absent["grade"]["value"] == "low" and absent["declaredBy"][0]["declarations"]["total"] == 1
+    )
     gap = next(g for g in absent["notAssessed"] if "decisions-file entry" in g["fact"])
     assert gap["needs"] == "source-tree" and "cannot be found" in gap["reason"]
     text, _ = _views_agree(absent)
