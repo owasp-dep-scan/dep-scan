@@ -42,7 +42,7 @@
         },
         "cut": {
           "enum": ["none", "paging", "size-cap"],
-          "description": "none: nothing the question matched is left out. paging: more pages remain, and next carries the cursor. size-cap: a list was capped to keep the response inside the 32 KB budget, or the response was too large and was written to a file; counts says how much was left out."
+          "description": "none: nothing the question matched is left out. paging: more pages remain, and next carries the cursor. size-cap: a list was capped, by the limit argument or to keep the response inside the 32 KB budget, or the response was too large and was written to a file; counts says how much was left out."
         }
       }
     },
