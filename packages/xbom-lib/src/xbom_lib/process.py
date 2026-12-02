@@ -317,3 +317,115 @@ def _build_windows_command(argv: List[str]) -> Union[List[str], str]:
     if node_command:
         return [*node_command, *argv[1:]]
     return batch_command_line(program, argv[1:], _comspec())
+
+
+def _decode_output(chunks: List[bytes], encoding: str) -> str:
+    """The captured bytes as ``subprocess.run`` text mode would return them:
+    decoded strictly, with every line ending turned into a newline."""
+    text = b"".join(chunks).decode(encoding)
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def run_tool(
+    args: Sequence[str],
+    *,
+    tool: str,
+    cwd: Optional[str] = None,
+    env: Optional[dict] = None,
+    stdout: int = subprocess.PIPE,
+    stderr: int = subprocess.STDOUT,
+    timeout: Optional[float] = None,
+    encoding: str = "utf-8",
+) -> "subprocess.CompletedProcess[str]":
+    """Run a tool, announce the run to the observers and capture its output.
+
+    The result, the exceptions and the timeout are those of
+    ``subprocess.run(build_command(args), shell=False, check=False,
+    encoding=encoding, ...)``: the child's output is captured whole, a run
+    that outlives ``timeout`` is killed and raises
+    :class:`subprocess.TimeoutExpired`, and a program that cannot start
+    raises :class:`OSError`. The run is announced through
+    :func:`xbom_lib.events.tool_run`, so the observers see its start, its exit
+    status and whether it timed out.
+
+    When an observer asked for streaming (an interactive run), the output is
+    read line by line while the child runs and every non-empty line reaches
+    the observers; the captured text is identical. Windows keeps the plain
+    capture, because a pipe reader there cannot be stopped at the timeout
+    the way ``subprocess.run`` stops its own, and the tool's line shows no
+    output lines.
+    """
+    from xbom_lib import events
+
+    with events.tool_run(tool) as run:
+        stream = (
+            events.streaming_enabled()
+            and sys.platform != "win32"
+            and stdout == subprocess.PIPE
+            and stderr in (subprocess.STDOUT, subprocess.DEVNULL)
+        )
+        try:
+            if not stream:
+                cp = subprocess.run(
+                    build_command(args),
+                    stdout=stdout,
+                    stderr=stderr,
+                    cwd=cwd,
+                    env=tool_env(env),
+                    shell=False,
+                    encoding=encoding,
+                    check=False,
+                    timeout=timeout,
+                )
+            else:
+                cp = _run_streaming(args, run, cwd, env, stderr, timeout, encoding)
+        except subprocess.TimeoutExpired:
+            run.finish(None, timed_out=True)
+            raise
+        run.finish(cp.returncode)
+        return cp
+
+
+def _run_streaming(args, run, cwd, env, stderr, timeout, encoding):
+    """``subprocess.run`` with the output also read line by line."""
+    import threading
+
+    proc = subprocess.Popen(  # noqa: S603 - the command comes from build_command
+        build_command(args),
+        stdout=subprocess.PIPE,
+        stderr=stderr,
+        cwd=cwd,
+        env=tool_env(env),
+        shell=False,
+    )
+    chunks: List[bytes] = []
+    pipe = proc.stdout
+    assert pipe is not None  # stdout=PIPE above
+
+    def read() -> None:
+        # A pipe closes when the child and every process that inherited it
+        # have exited, which ends the loop.
+        for raw in iter(pipe.readline, b""):
+            chunks.append(raw)
+            run.output(raw.decode(encoding, errors="replace"))
+
+    reader = threading.Thread(target=read, name=f"{run.tool}-output", daemon=True)
+    reader.start()
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        reader.join(2)
+        raise subprocess.TimeoutExpired(
+            list(args), timeout, output=b"".join(chunks).decode(encoding, errors="replace")
+        ) from None
+    except BaseException:
+        proc.kill()
+        proc.wait()
+        raise
+    reader.join()
+    pipe.close()
+    return subprocess.CompletedProcess(
+        list(args), proc.returncode, _decode_output(chunks, encoding), None
+    )

@@ -15,7 +15,7 @@ import httpx
 
 from xbom_lib import BOMResult, XBOMGenerator
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS, apply_cgo_env
-from xbom_lib.process import build_command, find_executable, tool_env
+from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 
 logger = logging.getLogger(__name__)
 
@@ -287,15 +287,12 @@ def exec_tool(
     try:
         if logger and stdout != subprocess.DEVNULL:
             logger.debug("Executing '%s'", " ".join(args))
-        cp = subprocess.run(
-            build_command(args),
+        cp = run_tool(
+            args,
+            tool="cdxgen",
             stdout=stdout,
-            stderr=subprocess.STDOUT,
             cwd=cwd,
-            env=tool_env(env),
-            shell=False,
-            encoding="utf-8",
-            check=False,
+            env=env,
             timeout=_exec_timeout_seconds(),
         )
         result.command_output = cp.stdout

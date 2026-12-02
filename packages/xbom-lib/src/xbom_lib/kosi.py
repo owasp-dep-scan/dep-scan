@@ -36,7 +36,7 @@ from logging import Logger
 from typing import Optional
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
-from xbom_lib.process import build_command, find_executable, tool_env
+from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 
 # env override for the binary path (dep-scan convenience)
 KOSI_BINARY_ENV = "DEPSCAN_KOSI_BINARY"
@@ -179,15 +179,10 @@ def run_kosi(
     if logger:
         logger.debug("Executing '%s'", " ".join(full_cmd))
     try:
-        cp = subprocess.run(
-            build_command(full_cmd),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+        cp = run_tool(
+            full_cmd,
+            tool="kosi",
             cwd=abs_src_dir if os.path.isdir(abs_src_dir) else None,
-            env=tool_env(),
-            shell=False,
-            encoding="utf-8",
-            check=False,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
