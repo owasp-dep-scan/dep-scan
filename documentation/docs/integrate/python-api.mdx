@@ -86,7 +86,7 @@ print(document["kind"], document["notAssessed"])
 [Finding out why](../results/finding-out-why) shows the output for each kind of subject.
 ## Explaining a scan
 
-`explain(result, mode="EndpointsAndReachables", prompts_file=None)` runs the explanation the `--explain` option renders and returns its text, with colour codes stripped:
+`explain(result, mode="EndpointsAndReachables", prompts_file=None)` runs the explanation the `--explain` option renders for the whole scan and returns its text, with colour codes stripped. To explain one finding, component, file, project or unit, use `why`, described above:
 
 ```python
 text = api.explain(result)

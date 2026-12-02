@@ -388,7 +388,7 @@ valid values. Every subcommand takes `--format json`.
 
 ## The why verb
 
-`depscan why` explains one subject of a saved scan from the scan directory alone: it runs no analyzer, reads no vulnerability database and needs no network. The subject is a finding id (`dsf1:...`), an advisory id or an alias of one, a purl, a package name, a handle (`sc-`, `cmp-`, `unit:`, `project:`, `file:`, `ev-`), a unit or project name, or a file path relative to the scanned tree. The scan directory follows the subject and defaults to `DEPSCAN_REPORTS_DIR`, then `./reports`. [Finding out why](../results/finding-out-why) shows what it prints for each kind of subject.
+`depscan why` explains one subject of a saved scan from the scan directory alone: it runs no analyzer, reads no vulnerability database and needs no network. The subject is a finding id (`dsf1:...`), an advisory id or an alias of one, a purl, a package name, a handle (`sc-`, `cmp-`, `unit:`, `project:`, `file:`, `ev-`), a unit or project name, or a file path relative to the scanned tree. The scan directory follows the subject and defaults to `DEPSCAN_REPORTS_DIR`, then `./reports`. [Finding out why](../results/finding-out-why) shows what it prints for each kind of subject. The explainer of `--explain` and `--explanation-mode` stays on `scan` and `report` and explains the whole scan; `why` explains one subject.
 
 ```bash
 depscan why dsf1:e439f019... reports

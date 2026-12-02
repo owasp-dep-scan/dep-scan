@@ -1412,7 +1412,9 @@ def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts
     ``LLMPrompts`` mode, exactly as the ``--explain`` rendering writes them.
 
     The text is captured from the console the explainer renders on, with
-    colour codes stripped, so it is the same content the CLI prints.
+    colour codes stripped, so it is the same content the CLI prints. It
+    explains the whole scan; to explain one finding, component, file,
+    project or unit, use :func:`why`.
 
     :param result: A result from :func:`scan` or :func:`load_scan`.
     :param mode: One of the ``--explanation-mode`` values.
