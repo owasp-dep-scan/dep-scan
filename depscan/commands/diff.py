@@ -35,7 +35,7 @@ from depscan.commands.output import (
     print_error_document,
     print_json_document,
 )
-from depscan.lib import scan_diff_render
+from depscan.lib import rich_views, scan_diff_render
 
 #: How many findings each list carries unless ``--limit`` says otherwise.
 DEFAULT_LIMIT = 50
@@ -115,6 +115,8 @@ def run(args: argparse.Namespace) -> int:
         print_json_document(document)
     elif args.format == "markdown":
         sys.stdout.write(scan_diff_render.render_markdown(document))
+    elif rich_views.enabled():
+        rich_views.print_sections("depscan diff", scan_diff_render.sections(document))
     else:
         sys.stdout.write(scan_diff_render.render_text(document))
     return EXIT_SUCCESS

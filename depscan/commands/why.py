@@ -29,7 +29,7 @@ from depscan.commands.output import (
     print_error_document,
     print_json_document,
 )
-from depscan.lib import why_render
+from depscan.lib import rich_views, why_render
 
 #: The directory a scan writes to when none is named, as ``depscan scan``
 #: chooses it.
@@ -142,7 +142,10 @@ def run(args: argparse.Namespace) -> int:
             return EXIT_USAGE
         print_json_document(document)
         return EXIT_SUCCESS
-    sys.stdout.write(_render(document, args.format))
+    if args.format == "text" and rich_views.enabled():
+        rich_views.print_sections(f"scan {document.get('scan')}", why_render.sections(document))
+    else:
+        sys.stdout.write(_render(document, args.format))
     if unresolved:
         print(f"depscan why: {document['reason']}", file=sys.stderr)
         return EXIT_USAGE
