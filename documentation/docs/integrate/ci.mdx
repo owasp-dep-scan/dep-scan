@@ -92,17 +92,13 @@ action = "fail"
       --baseline /app/reports-base
 ```
 
-Here `reports-base` is the target branch's scan directory, downloaded as an artifact or scanned in the same job. Pass the baseline on the command line rather than committing a `[baseline]` section to the decisions file: a committed `[baseline]` resolves against the decisions file's directory, and every scan on a checkout without that directory stops with exit 1. Without a baseline the `new` expectation is reported as `not_evaluated`, never as a pass. A baseline that cannot be read, or a `[baseline]` whose `digest` does not match, stops the run with exit 1 instead of marking everything new, so a stale baseline fails loudly. Two scans can also be compared without a gate, through the Python API (`api.diff`) or the MCP server's `diff_scans` tool, which key each vulnerability by the pair of its advisory id and the affected component ref; there is no `depscan diff` verb in this version. The API form, usable from a workflow step that already has Python:
-
+Here `reports-base` is the target branch's scan directory, downloaded as an artifact or scanned in the same job. Pass the baseline on the command line rather than committing a `[baseline]` section to the decisions file: a committed `[baseline]` resolves against the decisions file's directory, and every scan on a checkout without that directory stops with exit 1. Without a baseline the `new` expectation is reported as `not_evaluated`, never as a pass. A baseline that cannot be read, or a `[baseline]` whose `digest` does not match, stops the run with exit 1 instead of marking everything new, so a stale baseline fails loudly. Two scans can also be compared without a gate. `depscan diff reports-base reports-pr` lists the findings that are new, fixed and changed between them, says first when the two scans looked at different things (the database, the analyzers, the units), and exits 0 whatever it finds: a diff is for review and the gate above is for failing a build. `--format markdown` writes a report suitable for a pull request comment. The same comparison from a workflow step that already has Python:
 ```python
 from depscan import api
-old = api.load_scan("reports-base")
-new = api.load_scan("reports-pr")
-changes = api.diff(old, new)
+changes = api.diff("reports-base", "reports-pr")
 print(len(changes.new), "new,", len(changes.fixed), "fixed")
 ```
-
-Each list holds entries keyed by the pair of advisory id and affected component, and `changed` carries the pairs whose severity moved. Store the base branch's scan directory as an artifact and check it out for the comparison, or scan the base branch in the same job: check the pull request out into one directory and the base branch into a sibling, so each scan's root holds only its own tree (a source scan reads the whole tree it is given, and a nested checkout would leak baseline findings into the pull request's scan).
+Each list holds entries keyed by the finding's `dsf1` id, and `changed` carries the findings whose grade, severity, reach, exposure, triage state, gate result or components differ. Store the base branch's scan directory as an artifact and check it out for the comparison, or scan the base branch in the same job: check the pull request out into one directory and the base branch into a sibling, so each scan's root holds only its own tree (a source scan reads the whole tree it is given, and a nested checkout would leak baseline findings into the pull request's scan).
 
 ## Artifacts
 

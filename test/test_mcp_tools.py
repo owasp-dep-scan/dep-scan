@@ -1949,14 +1949,41 @@ def test_diff_scans_reports_new_fixed_and_changed(open_session, tmp_path, make_s
         )
 
     document = drive(open_session, scenario, (tmp_path,))
-    assert [entry["id"] for entry in document["new"]] == ["CVE-2024-3333"]
-    assert document["new"][0]["old"] is None
-    assert document["new"][0]["new"]["id"] == "CVE-2024-3333"
-    assert document["fixed"] == []
-    assert [entry["id"] for entry in document["changed"]] == ["CVE-2024-1111"]
-    changed = document["changed"][0]
-    assert changed["old"]["ratings"][0]["severity"] == "high"
-    assert changed["new"]["ratings"][0]["severity"] == "critical"
+    assert [row["rule"] for row in document["new"]["findings"]] == ["CVE-2024-3333"]
+    assert document["new"]["findings"][0]["id"].startswith("dsf1:")
+    assert document["fixed"]["findings"] == []
+    [changed] = document["changed"]["findings"]
+    assert changed["rule"] == "CVE-2024-1111"
+    assert {"field": "severity", "old": "high", "new": "critical"} in changed["changes"]
+    assert document["summary"]["new"] == 1 and document["summary"]["changed"] == 1
+    # The unchanged findings are not listed unless asked for.
+    assert document["unchanged"]["findings"] == []
+    assert document["scans"]["old"]["handle"] != document["scans"]["new"]["handle"]
+
+
+def test_diff_scans_lists_the_unchanged_and_the_summary_on_request(
+    open_session, tmp_path, make_scan_dir
+):
+    old_dir = make_scan_dir("old")
+    new_dir = make_scan_dir("new", vulns=[VULN_CRITICAL, VULN_NEW])
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "diff_scans",
+            {
+                "old_scan_dir": str(old_dir),
+                "new_scan_dir": str(old_dir),
+                "include_unchanged": True,
+                "narrate": True,
+                "limit": 1,
+            },
+            "depscan-mcp-diff_scans-output",
+        )
+
+    document = drive(open_session, scenario, (tmp_path,))
+    assert document["unchanged"]["count"] == 1 and document["unchanged"]["returned"] == 1
+    assert document["narrative"].startswith("Compared with the old scan, 0 findings are new")
 
 
 def test_diff_scans_refuses_a_directory_that_is_not_a_scan(open_session, make_scan_dir):
@@ -1975,22 +2002,47 @@ def test_diff_scans_refuses_a_directory_that_is_not_a_scan(open_session, make_sc
     assert "Cannot load a scan" in message
 
 
+def test_diff_scans_refuses_a_limit_outside_its_range(open_session, tmp_path, make_scan_dir):
+    old_dir = make_scan_dir("old")
+
+    async def scenario(session):
+        results = []
+        for limit in (0, 51):
+            results.append(
+                await call_error(
+                    session,
+                    "diff_scans",
+                    {"old_scan_dir": str(old_dir), "new_scan_dir": str(old_dir), "limit": limit},
+                )
+            )
+        return results
+
+    messages = drive(open_session, scenario, (tmp_path,))
+    assert len(messages) == 2 and all("limit" in message for message in messages)
+
+
 def test_an_oversized_diff_spills_into_the_new_scan_directory(
     open_session, tmp_path, make_scan_dir
 ):
-    """A diff whose entries exceed the response budget spills into the
+    """A diff whose findings exceed the response budget spills into the
     later scan directory, the one a reader of the diff is moving to, and
     returns the spill envelope, validated against the diff_scans output
     schema."""
-    fat_high = dict(VULN_HIGH)
-    fat_high["properties"] = [{"name": "depscan:probe", "value": "a" * (TOOL_BUDGET_BYTES + 1000)}]
-    fat_critical = dict(VULN_CRITICAL)
-    fat_critical["properties"] = [
-        {"name": "depscan:probe", "value": "b" * (TOOL_BUDGET_BYTES + 1000)}
-    ]
-    old_dir = make_scan_dir("fat-old", vulns=[fat_high])
-    new_dir = make_scan_dir("fat-new", vulns=[fat_critical, VULN_NEW])
-    arguments = {"old_scan_dir": str(old_dir), "new_scan_dir": str(new_dir)}
+
+    def many(prefix):
+        return [
+            {
+                "id": f"CVE-2024-{prefix}{n:03d}",
+                "bom-ref": f"CVE-2024-{prefix}{n:03d}/pkg:pypi/requests@2.32.1",
+                "affects": [{"ref": "pkg:pypi/requests@2.32.1"}],
+                "ratings": [{"severity": "high", "score": 8.1, "method": "CVSSv31"}],
+            }
+            for n in range(60)
+        ]
+
+    old_dir = make_scan_dir("fat-old", vulns=many("1"))
+    new_dir = make_scan_dir("fat-new", vulns=many("2"))
+    arguments = {"old_scan_dir": str(old_dir), "new_scan_dir": str(new_dir), "limit": 50}
 
     async def scenario(session):
         result = await session.call_tool("diff_scans", arguments)
@@ -2000,17 +2052,15 @@ def test_an_oversized_diff_spills_into_the_new_scan_directory(
         return envelope
 
     envelope = drive(open_session, scenario, (tmp_path,))
-    # The envelope carries only the spill shape, never the diff groups.
-    assert "new" not in envelope
-    assert "fixed" not in envelope
-    assert "changed" not in envelope
-    # One changed pair and one new pair spilled, into the new scan.
-    assert envelope["count"] == 2
+    # The envelope carries only the spill shape, never the diff lists.
+    assert "new" not in envelope and "fixed" not in envelope and "changed" not in envelope
+    # Fifty new and fifty fixed findings are listed, the rest counted.
+    assert envelope["count"] == 100
     assert envelope["file"].startswith(expected_path(new_dir) + "/mcp/")
     spilled = json.loads(Path(envelope["file"]).read_text(encoding="utf-8"))
-    assert [entry["id"] for entry in spilled["new"]] == ["CVE-2024-3333"]
-    assert spilled["fixed"] == []
-    assert [entry["id"] for entry in spilled["changed"]] == ["CVE-2024-1111"]
+    validate("depscan-diff", spilled)
+    assert spilled["new"]["count"] == 60 and spilled["new"]["returned"] == 50
+    assert spilled["fixed"]["count"] == 60 and spilled["fixed"]["returned"] == 50
 
 
 # --- doctor --------------------------------------------------------------------------

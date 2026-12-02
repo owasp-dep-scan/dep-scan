@@ -122,20 +122,24 @@ for project in document["projects"]:
 ```
 
 ## Comparing two scans
-
-`diff(old, new)` compares two results and returns a `ScanDiff`. Every vulnerability is keyed by the pair of its `id` and the ref of each of its `affects` entries, so the same advisory hitting two components counts once per component. Each list holds `DiffEntry` objects with the `id` and `ref` of the pair and the `old` and `new` vulnerability objects carrying it (`old` is `None` for a new pair, `new` is `None` for a fixed one).
-
+`diff(old, new)` compares two scans by finding fingerprint, the `dsf1` id baselines and decisions use, and returns a `ScanDiff`. Each input is a `ScanResult`, the path of a scan directory, or the path of a `depscan.findings.json` file; a findings file brings its findings and nothing else, so the comparisons that need the manifest or the evidence store are left out and named in `not_assessed`. An input that holds no findings document raises `ScanError`, so a scan written before findings were recorded is never diffed as an empty one.
 | Field | Meaning |
 | --- | --- |
-| `new` | Pairs that exist only in the new result. |
-| `fixed` | Pairs that exist only in the old result. |
-| `changed` | Pairs on both sides whose highest rating differs in severity or score. |
-
+| `new` | Findings only in the new scan, each with a `reason` when the scans show one: a component or unit that was added, a version that changed, or a finding the old scan did not report for a component it had. |
+| `fixed` | Findings only in the old scan, with a `reason`: the component was removed, its version changed, or the finding is no longer reported. The scans do not record that an advisory was withdrawn, so the diff says what it can see. |
+| `changed` | Findings in both scans whose grade, severity, reach, exposure, triage state, gate result or components differ. Each entry lists the changed fields in `changes`, with both values. A finding whose triage state became one that suppresses it has `triage == "triaged"`: it is still in the scan with a decision, which is not a fix. |
+| `unchanged` | Findings in both scans with no difference. |
+| `not_scanned` | Findings of a unit the new scan did not cover. They are neither fixed nor still present. |
+| `warnings` | What the two scans looked at differently: the unit lists, the database flavor or build, the analyzers, a stage that completed in one scan only. A finding can appear or disappear for these reasons alone. |
+| `units` | For two workspace scans, which units were added, removed, moved to another commit or changed their dirty flag, and the findings of each unit; `None` otherwise. |
+| `not_assessed` | What the inputs could not say, with the reason. |
+A `DiffEntry` has the `id` (the fingerprint), `old` and `new` (the finding documents, `None` on the side that lacks the finding), `reason`, `changes`, `triage` and `units`. An id can stand for two versions of one package in a scan, because the fingerprint leaves the version out; the findings of such an id are paired by identical components first and then in the order of their sorted components.
 ```python
-changes = api.diff(old_result, new_result)
-print([(entry.id, entry.ref) for entry in changes.new])
+changes = api.diff("reports-base", "reports-pr")
+print([(entry.id, entry.reason["code"]) for entry in changes.new])
+document = changes.document(limit=10)   # the depscan-diff document; document(narrate=True) adds a summary
 ```
-
+`ScanDiff.document(limit=None, include_unchanged=False, narrate=False)` is the `depscan-diff` document the `depscan diff --format json` command prints and the MCP `diff_scans` tool returns. `limit` caps each list before its rows are built, with the full count beside it. `narrate=True` adds a short plain-language summary built from templates over the document, so the same two scans always give the same text.
 ## Doctoring the machine
 
 `doctor()` collects the report the `depscan doctor` command prints: every tool a scan may call with where it was found and its version, the vulnerability database as a read-only inspection sees it, and for every capability whether it can run on this machine. The call never prompts, never downloads anything and never writes to the database; a missing tool or database is a reported state, so it always returns a report.

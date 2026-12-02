@@ -60,10 +60,6 @@ BOM: Dict[str, Any] = json.loads(
     (_FIXTURE_DIR / "django-app.cdx.json").read_text(encoding="utf-8")
 )
 
-#: The fixture VDR's vulnerability, the shape the diff entries embed.
-VULN: Dict[str, Any] = json.loads(
-    (_FIXTURE_DIR / "django-app.vdr.json").read_text(encoding="utf-8")
-)["vulnerabilities"][0]
 
 _SCAN_DIR = "/tmp/scan/depscan-requests"
 
@@ -377,62 +373,121 @@ def test_list_components_output_rejects():
 # --- the diff_scans example ------------------------------------------------------
 
 
-def _vuln_ref(vuln: Dict[str, Any]) -> Any:
-    affects = vuln.get("affects") or []
-    return affects[0]["ref"] if affects else None
-
-
-def _changed_vuln() -> Dict[str, Any]:
-    rating = dict(VULN["ratings"][0])
-    rating.update(severity="critical", score=9.8)
-    return VULN | {"ratings": [rating]}
-
-
+def _diff_scan(handle: str) -> Dict[str, Any]:
+    return {
+        "source": "/tmp/scan/" + handle,
+        "kind": "scan-directory",
+        "handle": handle,
+        "startUtc": "2026-12-01T10:00:00Z",
+        "depscanVersion": "7.0.0",
+        "findings": 2,
+        "database": {
+            "flavor": "app-only",
+            "shards": [],
+            "builtUtc": "2026-11-01T00:00:00+00:00",
+            "ageHours": 10.0,
+        },
+        "analyzers": None,
+        "gate": {"evaluated": False, "reason": "the scan ran no gate"},
+        "units": None,
+        "components": {"known": True},
+    }
+def _diff_row(**extra: Any) -> Dict[str, Any]:
+    row = {
+        "id": FINDING["id"],
+        "category": FINDING["category"],
+        "rule": FINDING["rule"],
+        "title": FINDING["title"],
+        "severity": FINDING["severity"],
+        "grade": "high",
+        "reach": "likely",
+        "exposure": None,
+        "triage": None,
+        "components": list(FINDING.get("components") or []),
+        "componentHandles": [],
+        "units": [],
+    }
+    row.update(extra)
+    return row
+def _diff_listing(rows: list, count: Any = None) -> Dict[str, Any]:
+    return {
+        "count": len(rows) if count is None else count,
+        "returned": len(rows),
+        "findings": rows,
+    }
 def _diff_document() -> Dict[str, Any]:
     return {
-        "new": [{"id": VULN["id"], "ref": _vuln_ref(VULN), "old": None, "new": VULN}],
-        "fixed": [
+        "schemaVersion": "1",
+        "scans": {"old": _diff_scan("sc-0123456789ab"), "new": _diff_scan("sc-ba9876543210")},
+        "warnings": [
             {
-                "id": "CVE-2020-8203",
-                "ref": "pkg:pypi/lodash@4.6.1",
-                "old": VULN,
-                "new": None,
+                "kind": "database-build",
+                "message": "The scans used different builds of the database.",
+                "old": "2026-11-01T00:00:00+00:00",
+                "new": "2026-12-01T00:00:00+00:00",
             }
         ],
-        "changed": [
-            {
-                "id": VULN["id"],
-                "ref": _vuln_ref(VULN),
-                "old": VULN,
-                "new": _changed_vuln(),
-            }
-        ],
+        "units": None,
+        "summary": {
+            "oldFindings": 3,
+            "newFindings": 3,
+            "new": 1,
+            "fixed": 1,
+            "changed": 1,
+            "unchanged": 1,
+            "notScanned": 0,
+            "triaged": 0,
+            "reopened": 0,
+        },
+        "new": _diff_listing(
+            [_diff_row(reason={"code": "component-added", "detail": "lodash was added"})]
+        ),
+        "fixed": _diff_listing(
+            [_diff_row(reason={"code": "component-removed", "detail": "lodash was removed"})]
+        ),
+        "changed": _diff_listing(
+            [_diff_row(changes=[{"field": "severity", "old": "high", "new": "critical"}])]
+        ),
+        "unchanged": _diff_listing([], count=1),
+        "notScanned": _diff_listing([]),
+        "notAssessed": [],
     }
-
-
 def test_diff_scans_output_validates():
     _valid("depscan-mcp-diff_scans-output", _diff_document())
-
-
-def test_diff_scans_output_validates_when_empty():
-    _valid(
-        "depscan-mcp-diff_scans-output",
-        {"new": [], "fixed": [], "changed": []},
+def test_diff_scans_output_validates_with_a_summary_and_changes_of_every_kind():
+    document = _diff_document()
+    document["narrative"] = "Compared with the old scan, 1 finding is new."
+    document["changed"] = _diff_listing(
+        [
+            _diff_row(
+                triaged="triaged",
+                changes=[
+                    {"field": "triage", "old": None, "new": "not_affected"},
+                    {"field": "components", "old": ["pkg:npm/a@1"], "new": ["pkg:npm/a@2"]},
+                ],
+            )
+        ]
     )
-
-
+    _valid("depscan-mcp-diff_scans-output", document)
+def test_diff_scans_output_validates_the_spill_envelope():
+    _valid("depscan-mcp-diff_scans-output", {"file": "/tmp/scan/mcp/diff_scans-ab.json", "count": 2})
 def test_diff_scans_output_rejects():
     document = _diff_document()
     del document["fixed"]
     _invalid("depscan-mcp-diff_scans-output", document)
     document = _diff_document()
-    del document["new"][0]["ref"]
+    document["new"]["findings"][0]["reason"]["code"] = "withdrawn"
     _invalid("depscan-mcp-diff_scans-output", document)
     document = _diff_document()
-    document["new"][0]["old"] = "the earlier vulnerability as a string"
+    document["changed"]["findings"][0]["changes"][0]["field"] = "title"
     _invalid("depscan-mcp-diff_scans-output", document)
-
-
+    document = _diff_document()
+    document["new"]["count"] = "one"
+    _invalid("depscan-mcp-diff_scans-output", document)
+    # The two shapes are never mixed.
+    document = _diff_document()
+    document["file"] = "/tmp/x.json"
+    _invalid("depscan-mcp-diff_scans-output", document)
 # --- the doctor and vdb_status results -------------------------------------------
 
 #: The smallest document the doctor schema accepts, hand-built from its
@@ -631,6 +686,21 @@ def test_diff_scans_input_validates():
         "depscan-mcp-diff_scans-input",
         {"old_scan_dir": _SCAN_DIR, "new_scan_dir": "/tmp/scan/new"},
     )
+    _valid(
+        "depscan-mcp-diff_scans-input",
+        {
+            "old_scan_dir": _SCAN_DIR,
+            "new_scan_dir": "/tmp/scan/new",
+            "limit": 50,
+            "include_unchanged": True,
+            "narrate": False,
+        },
+    )
+    for bad in ({"limit": 0}, {"limit": 51}, {"include_unchanged": "yes"}):
+        _invalid(
+            "depscan-mcp-diff_scans-input",
+            {"old_scan_dir": _SCAN_DIR, "new_scan_dir": "/tmp/scan/new", **bad},
+        )
     _invalid("depscan-mcp-diff_scans-input", {"old_scan_dir": _SCAN_DIR})
     _invalid(
         "depscan-mcp-diff_scans-input",

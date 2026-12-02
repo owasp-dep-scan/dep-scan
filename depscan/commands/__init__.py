@@ -28,6 +28,7 @@ from depscan.commands.output import (
 
 from depscan.commands import (
     config as config_verb,
+    diff as diff_verb,
     doctor as doctor_verb,
     mcp as mcp_verb,
     query as query_verb,
@@ -50,6 +51,7 @@ VERBS = (
     "report",
     "why",
     "query",
+    "diff",
     "triage",
     "vdb",
     "doctor",
@@ -68,6 +70,7 @@ _VERB_MODULES = {
     "report": report_verb,
     "why": why_verb,
     "query": query_verb,
+    "diff": diff_verb,
     "triage": triage_verb,
     "vdb": vdb_verb,
     "doctor": doctor_verb,

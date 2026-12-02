@@ -5,7 +5,8 @@ same order, and returns a :class:`ScanResult` instead of exiting the process.
 ``load_scan`` rebuilds a result from a reports directory a scan wrote,
 ``query`` filters the findings of a result, ``resolve`` turns text into
 handles, ``why`` explains one subject, ``explain`` returns the text the
-``--explain`` rendering produces and ``diff`` compares two results.
+``--explain`` rendering produces and ``diff`` compares two scans by finding
+fingerprint.
 
 The command line (the verb dispatch in ``depscan.cli``) and the depscan
 server call these functions; they do not drive the pipeline directly. This
@@ -21,7 +22,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
@@ -33,6 +34,7 @@ from depscan.lib import doctor as doctor_lib
 from depscan.lib.config import DEPSCAN_DEFAULT_VDR_FILE
 from depscan.lib.doctor import DoctorReport
 from depscan.lib.logger import LOG, console
+from depscan.lib.scan_diff import DiffEntry, ScanDiff
 
 __all__ = [
     "DiffEntry",
@@ -448,37 +450,6 @@ class ScanResult:
         the manifest on read and never written back. None for a directory
         without a manifest."""
         return handles.recorded_or_computed_scan_handle(self.manifest)
-
-
-@dataclass
-class DiffEntry:
-    """One (vulnerability id, affected ref) pair that differs between results.
-
-    ``old`` and ``new`` are the vulnerability objects carrying the pair on
-    each side; ``old`` is None for a new pair and ``new`` is None for a
-    fixed one. ``ref`` is None for a vulnerability that names no affected
-    ref.
-    """
-
-    id: str
-    ref: Optional[str]
-    old: Optional[Dict[str, Any]] = None
-    new: Optional[Dict[str, Any]] = None
-
-
-@dataclass
-class ScanDiff:
-    """The difference between two scan results, one entry per pair.
-
-    ``new`` holds the pairs only in the new result and ``fixed`` those only
-    in the old one. ``changed`` holds the pairs present on both sides whose
-    highest rating differs in severity or score. See :func:`diff` for the
-    key.
-    """
-
-    new: List[DiffEntry] = field(default_factory=list)
-    fixed: List[DiffEntry] = field(default_factory=list)
-    changed: List[DiffEntry] = field(default_factory=list)
 
 
 def scan_options(**overrides) -> Any:
@@ -1349,39 +1320,6 @@ def _affects_purl(vuln, wanted_purl: str, wanted_purl_obj) -> bool:
     return False
 
 
-# CycloneDX severity names, most severe first.
-_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "none", "unknown")
-
-
-def _severity_rank(name: str) -> int:
-    return _SEVERITY_ORDER.index(name) if name in _SEVERITY_ORDER else len(_SEVERITY_ORDER)
-
-
-def _highest_rating(vuln) -> Optional[Dict[str, Any]]:
-    """Return the most severe rating, the greatest score among equals.
-
-    A rating without a numeric score ranks below a scored one of the same
-    severity.
-    """
-    best = None
-    best_key = None
-    for rating in vuln.get("ratings") or []:
-        if not isinstance(rating, dict):
-            continue
-        score = rating.get("score")
-        numeric = (
-            score if isinstance(score, (int, float)) and not isinstance(score, bool) else None
-        )
-        severity = str(rating.get("severity") or "").strip().lower()
-        key = (
-            -_severity_rank(severity),
-            numeric is not None,
-            numeric if numeric is not None else -1.0,
-        )
-        if best_key is None or key > best_key:
-            best, best_key = rating, key
-    return best
-
 
 def resolve(
     result: ScanResult,
@@ -1886,55 +1824,59 @@ def _explain_missing_message(result: ScanResult, mode: str) -> str:
     )
 
 
-def diff(old: ScanResult, new: ScanResult) -> ScanDiff:
-    """Compare two scan results by (vulnerability id, affected ref).
+def _diff_side(value: Any, label: str) -> Any:
+    """The side of a diff a caller's input is: a result, a scan directory or
+    a findings file."""
+    from depscan.lib import scan_diff
 
-    Every vulnerability is keyed by the pair of its ``id`` and the ``ref`` of
-    each of its ``affects`` entries (``(id, None)`` when it names no affected
-    ref), so an advisory affecting two components gives two pairs. A pair
-    only in ``new`` goes to :attr:`ScanDiff.new`, a pair only in ``old`` to
-    :attr:`ScanDiff.fixed`, and a pair on both sides whose highest rating
-    differs in severity or score to :attr:`ScanDiff.changed`. An advisory
-    that stops affecting one of two components therefore shows one fixed
-    entry for that component and nothing for the other.
+    if isinstance(value, ScanResult):
+        return scan_diff.side_from_result(value, label)
+    path = os.fspath(value)
+    if os.path.isdir(path):
+        try:
+            return scan_diff.side_from_result(load_scan(path), label)
+        except ScanError as exc:
+            raise ScanError(f"the {label} input cannot be read as a scan directory: {exc}") from exc
+    if os.path.isfile(path):
+        return scan_diff.side_from_file(path, label)
+    raise ScanError(
+        f"the {label} input '{path}' is neither a scan directory nor a findings file: "
+        "there is no such path"
+    )
 
-    :param old: The earlier result.
-    :param new: The later result.
-    :returns: The :class:`ScanDiff` between the two results.
+
+def diff(old: Any, new: Any) -> ScanDiff:
+    """Compare two scans by finding fingerprint.
+
+    Each input is a :class:`ScanResult` (from :func:`scan` or
+    :func:`load_scan`), the path of a scan directory, or the path of a
+    ``depscan.findings.json`` file. A findings file brings its findings and
+    nothing else, so the comparisons that need a manifest or the evidence store
+    (the database, the analyzers, the units, which components were removed)
+    are left out of the answer and named in ``not_assessed``.
+
+    The identity of a finding is its ``dsf1`` id, the identity baselines and
+    decisions use. A finding only in ``new`` goes to :attr:`ScanDiff.new` and
+    one only in ``old`` to :attr:`ScanDiff.fixed`, each with a reason when the
+    scans show one. A finding in both whose grade, severity, reach, exposure,
+    triage state, gate result or components differ goes to
+    :attr:`ScanDiff.changed`, with each changed field and both values; one
+    that was triaged away is marked ``triaged`` and is not counted as fixed. A
+    finding of a unit the new scan did not cover is neither fixed nor still
+    present, and goes to :attr:`ScanDiff.not_scanned`. What the two scans
+    looked at differently (the database flavor or build, the analyzers, the
+    units) is in :attr:`ScanDiff.warnings`.
+
+    :param old: The earlier scan.
+    :param new: The later scan.
+    :returns: The :class:`ScanDiff`; :meth:`ScanDiff.document` is the
+        ``depscan-diff`` document the command line and the MCP server return.
+    :raises ScanError: When an input is not a scan directory or a findings
+        file, or carries no findings to compare.
     """
-    old_map = _vulns_by_key(old)
-    new_map = _vulns_by_key(new)
-    result = ScanDiff()
-    for key, vuln in new_map.items():
-        previous = old_map.get(key)
-        if previous is None:
-            result.new.append(DiffEntry(id=key[0], ref=key[1], new=vuln))
-        elif _rating_signature(vuln) != _rating_signature(previous):
-            result.changed.append(DiffEntry(id=key[0], ref=key[1], old=previous, new=vuln))
-    for key, vuln in old_map.items():
-        if key not in new_map:
-            result.fixed.append(DiffEntry(id=key[0], ref=key[1], old=vuln))
-    return result
+    from depscan.lib import scan_diff
 
-
-def _vulns_by_key(result: ScanResult) -> Dict[Tuple[str, Optional[str]], Dict[str, Any]]:
-    """Map every (id, affects ref) key of a result to its vulnerability."""
-    vuln_map: Dict[Tuple[str, Optional[str]], Dict[str, Any]] = {}
-    for vuln in result.vulnerabilities:
-        vuln_id = str(vuln.get("id") or "")
-        refs = [
-            affect.get("ref")
-            for affect in vuln.get("affects") or []
-            if isinstance(affect, dict) and affect.get("ref")
-        ]
-        for ref in refs or [None]:
-            vuln_map.setdefault((vuln_id, ref), vuln)
-    return vuln_map
-
-
-def _rating_signature(vuln) -> Tuple[str, Any]:
-    """The (severity, score) of the highest rating, its change detector."""
-    rating = _highest_rating(vuln) or {}
-    severity = str(rating.get("severity") or "").strip().lower()
-    score = rating.get("score")
-    return (severity, score if isinstance(score, (int, float)) else None)
+    try:
+        return scan_diff.compare(_diff_side(old, "old"), _diff_side(new, "new"))
+    except scan_diff.DiffInputError as exc:
+        raise ScanError(str(exc)) from exc

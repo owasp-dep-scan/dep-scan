@@ -743,27 +743,35 @@ def get_slices_tool(args, roots, allow_scans=False, allow_propose=False):
     return out, page, scan_dir
 
 
+#: How many findings each list of a ``diff_scans`` answer carries unless the
+#: caller asks for another number, so the answer stays inside the response
+#: budget; the full counts are always in the answer.
+DIFF_DEFAULT_LIMIT = 10
+
+
 def diff_scans_tool(args, roots, allow_scans=False, allow_propose=False):
-    """The new, fixed and changed vulnerability pairs between two scans."""
+    """The ``depscan-diff`` document of two scans: the findings that are new,
+    fixed and changed, what the two scans looked at differently, and the
+    units a workspace diff moved."""
     del allow_scans, allow_propose
     old_scan_dir = _confined(args, roots, "old_scan_dir")
     new_scan_dir = _confined(args, roots, "new_scan_dir")
     old_result = _loaded_scan(old_scan_dir, roots)
     new_result = _loaded_scan(new_scan_dir, roots)
-    diff = api.diff(old_result, new_result)
-
-    def entries(group):
-        return [
-            {"id": entry.id, "ref": entry.ref, "old": entry.old, "new": entry.new}
-            for entry in group
-        ]
-
-    document = {
-        "new": entries(diff.new),
-        "fixed": entries(diff.fixed),
-        "changed": entries(diff.changed),
-    }
-    items = [*document["new"], *document["fixed"], *document["changed"]]
+    try:
+        diff = api.diff(old_result, new_result)
+    except api.ScanError as exc:
+        raise ToolError(str(exc)) from exc
+    document = diff.document(
+        limit=int(args.get("limit") or DIFF_DEFAULT_LIMIT),
+        include_unchanged=bool(args.get("include_unchanged")),
+        narrate=bool(args.get("narrate")),
+    )
+    items = [
+        row
+        for key in ("new", "fixed", "changed", "unchanged", "notScanned")
+        for row in document[key]["findings"]
+    ]
     # An oversized diff spills into the later scan directory, the one a
     # reader of the diff is moving to.
     return document, items, new_scan_dir
@@ -1218,8 +1226,15 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     ),
     _spec(
         "diff_scans",
-        "Compare two dep-scan scan directories: the vulnerability pairs the "
-        "later scan added, fixed, or changed in severity or score.",
+        "Compare two dep-scan scan directories by finding fingerprint: the "
+        "findings the later scan added, fixed (with the reason when the scans "
+        "show one) or changed (each field with both values), what the two "
+        "scans looked at differently (database, analyzers, units), and for "
+        "workspace scans the units that were added, removed or moved. A "
+        "finding triaged away is reported as triaged, not fixed, and a "
+        "finding of a unit the later scan did not cover is not fixed either. "
+        "Each list carries ten findings unless limit says otherwise, with its "
+        "full count beside it.",
         diff_scans_tool,
     ),
     _spec(

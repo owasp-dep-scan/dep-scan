@@ -1,0 +1,1655 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:diff:1",
+  "title": "dep-scan diff",
+  "description": "The document `depscan diff`, api.diff and the MCP diff_scans tool produce: what changed between two saved scans, compared by finding fingerprint. Findings are new, fixed (with the reason when the scans show one), changed (each field with both values), unchanged (counted, listed on request) or not scanned (their unit was not in the new scan, so they are neither fixed nor still present). What the two scans looked at differently is in warnings, and what the inputs could not say is in notAssessed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "scans",
+    "warnings",
+    "units",
+    "summary",
+    "new",
+    "fixed",
+    "changed",
+    "unchanged",
+    "notScanned",
+    "notAssessed"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1"
+    },
+    "scans": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "old": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "The path the input was given as, with forward slashes."
+            },
+            "kind": {
+              "enum": [
+                "scan-directory",
+                "findings-file"
+              ]
+            },
+            "handle": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^sc-[0-9a-f]{12,64}$",
+              "description": "The scan's handle; null for a findings file."
+            },
+            "startUtc": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "When the scan started, from its manifest."
+            },
+            "depscanVersion": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "findings": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many findings the input holds."
+            },
+            "database": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "flavor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "shards": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "builtUtc": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "When the vulnerability database the scan used was built."
+                    },
+                    "ageHours": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "How old that build was when the scan ran."
+                    }
+                  },
+                  "required": [
+                    "flavor",
+                    "shards",
+                    "builtUtc",
+                    "ageHours"
+                  ]
+                }
+              ],
+              "description": "The database the scan used; null when the input has no manifest."
+            },
+            "analyzers": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "projectType": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "version": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The version of the tool of that name the scan recorded."
+                      }
+                    },
+                    "required": [
+                      "projectType",
+                      "name",
+                      "status",
+                      "version"
+                    ]
+                  }
+                }
+              ],
+              "description": "The reachability analyzers each project type's enrichment stage recorded; null when none is recorded."
+            },
+            "gate": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "evaluated": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "evaluated"
+              ],
+              "description": "Whether the scan recorded a gate result; the reason it did not."
+            },
+            "units": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "The units of a workspace scan; null for any other input."
+            },
+            "components": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "known": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "known"
+              ],
+              "description": "Whether the input says which components the scan declares, which the reasons for new and fixed findings need."
+            }
+          },
+          "required": [
+            "source",
+            "kind",
+            "handle",
+            "startUtc",
+            "depscanVersion",
+            "findings",
+            "database",
+            "analyzers",
+            "gate",
+            "units",
+            "components"
+          ]
+        },
+        "new": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "The path the input was given as, with forward slashes."
+            },
+            "kind": {
+              "enum": [
+                "scan-directory",
+                "findings-file"
+              ]
+            },
+            "handle": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^sc-[0-9a-f]{12,64}$",
+              "description": "The scan's handle; null for a findings file."
+            },
+            "startUtc": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "When the scan started, from its manifest."
+            },
+            "depscanVersion": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "findings": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many findings the input holds."
+            },
+            "database": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "flavor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "shards": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "builtUtc": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "When the vulnerability database the scan used was built."
+                    },
+                    "ageHours": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "How old that build was when the scan ran."
+                    }
+                  },
+                  "required": [
+                    "flavor",
+                    "shards",
+                    "builtUtc",
+                    "ageHours"
+                  ]
+                }
+              ],
+              "description": "The database the scan used; null when the input has no manifest."
+            },
+            "analyzers": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "projectType": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "version": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The version of the tool of that name the scan recorded."
+                      }
+                    },
+                    "required": [
+                      "projectType",
+                      "name",
+                      "status",
+                      "version"
+                    ]
+                  }
+                }
+              ],
+              "description": "The reachability analyzers each project type's enrichment stage recorded; null when none is recorded."
+            },
+            "gate": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "evaluated": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "evaluated"
+              ],
+              "description": "Whether the scan recorded a gate result; the reason it did not."
+            },
+            "units": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "The units of a workspace scan; null for any other input."
+            },
+            "components": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "known": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "known"
+              ],
+              "description": "Whether the input says which components the scan declares, which the reasons for new and fixed findings need."
+            }
+          },
+          "required": [
+            "source",
+            "kind",
+            "handle",
+            "startUtc",
+            "depscanVersion",
+            "findings",
+            "database",
+            "analyzers",
+            "gate",
+            "units",
+            "components"
+          ]
+        }
+      },
+      "required": [
+        "old",
+        "new"
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "units",
+              "database-flavor",
+              "database-build",
+              "analyzers",
+              "stages"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "old": {
+            "description": "What the old scan recorded."
+          },
+          "new": {
+            "description": "What the new scan recorded."
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "old",
+          "new"
+        ],
+        "description": "Something the two scans looked at differently, which can add or drop a finding without a change in the code."
+      },
+      "description": "What the two scans looked at differently, first because a finding can appear or disappear for these reasons alone."
+    },
+    "units": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "differ": {
+              "type": "boolean",
+              "description": "Whether the two scans cover different units."
+            },
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "moved": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Units at another commit."
+            },
+            "becameDirty": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "becameClean": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unchanged": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Units in both scans at the same commit and with the same dirty flag."
+            },
+            "byUnit": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "unit": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "type": "string",
+                    "pattern": "^unit:"
+                  },
+                  "status": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "added",
+                        "removed",
+                        "moved",
+                        "became-dirty",
+                        "became-clean"
+                      ]
+                    }
+                  },
+                  "old": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "commit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "dirty": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "commit",
+                          "dirty"
+                        ]
+                      }
+                    ]
+                  },
+                  "new": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "commit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "dirty": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "commit",
+                          "dirty"
+                        ]
+                      }
+                    ]
+                  },
+                  "counts": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "new": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "fixed": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "changed": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "unchanged": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "notScanned": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "new",
+                      "fixed",
+                      "changed",
+                      "unchanged",
+                      "notScanned"
+                    ],
+                    "description": "How many findings of each list live in the unit; a finding in several units counts in each."
+                  }
+                },
+                "required": [
+                  "unit",
+                  "handle",
+                  "status",
+                  "old",
+                  "new",
+                  "counts"
+                ]
+              },
+              "description": "The units that were added, removed or changed, or hold a finding that is new, fixed, changed or not scanned."
+            }
+          },
+          "required": [
+            "differ",
+            "added",
+            "removed",
+            "moved",
+            "becameDirty",
+            "becameClean",
+            "unchanged",
+            "byUnit"
+          ]
+        }
+      ],
+      "description": "The workspace comparison; null unless both inputs are workspace scans."
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "oldFindings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "newFindings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "new": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fixed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unchanged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notScanned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "triaged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reopened": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "oldFindings",
+        "newFindings",
+        "new",
+        "fixed",
+        "changed",
+        "unchanged",
+        "notScanned",
+        "triaged",
+        "reopened"
+      ],
+      "description": "The counts of the lists. oldFindings is fixed + notScanned + changed + unchanged, and newFindings is new + changed + unchanged. triaged and reopened count changed findings."
+    },
+    "new": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the list holds."
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many are in this document: the limit applies before the rows are built."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^dsf1:[0-9a-f]{64}$"
+              },
+              "category": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "severity": {
+                "type": "string"
+              },
+              "grade": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reach": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "exposure": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "triage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "componentHandles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^cmp-[0-9a-f]{12,64}$"
+                }
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "unit-added",
+                      "component-added",
+                      "version-changed",
+                      "newly-reported",
+                      "component-removed",
+                      "no-longer-reported",
+                      "unit-removed",
+                      "not-determined"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail"
+                ],
+                "description": "Why a new, fixed or not-scanned finding is so, when the two scans show it."
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "enum": [
+                        "grade",
+                        "severity",
+                        "reach",
+                        "exposure",
+                        "triage",
+                        "gate",
+                        "components"
+                      ]
+                    },
+                    "old": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "new": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "old",
+                    "new"
+                  ]
+                },
+                "description": "Each field of a changed finding that differs, with both values."
+              },
+              "triaged": {
+                "enum": [
+                  "triaged",
+                  "reopened"
+                ],
+                "description": "triaged: the triage state became one that suppresses the finding, which is not a fix. reopened: it stopped being one."
+              }
+            },
+            "required": [
+              "id",
+              "category",
+              "rule",
+              "title",
+              "severity",
+              "grade",
+              "reach",
+              "exposure",
+              "triage",
+              "components",
+              "componentHandles",
+              "units"
+            ],
+            "description": "One finding, as the list it is in carries it: the values are the new scan's when both have it, and the old scan's for a fixed finding."
+          }
+        }
+      },
+      "required": [
+        "count",
+        "returned",
+        "findings"
+      ],
+      "description": "Findings only in the new scan, highest grade first."
+    },
+    "fixed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the list holds."
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many are in this document: the limit applies before the rows are built."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^dsf1:[0-9a-f]{64}$"
+              },
+              "category": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "severity": {
+                "type": "string"
+              },
+              "grade": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reach": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "exposure": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "triage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "componentHandles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^cmp-[0-9a-f]{12,64}$"
+                }
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "unit-added",
+                      "component-added",
+                      "version-changed",
+                      "newly-reported",
+                      "component-removed",
+                      "no-longer-reported",
+                      "unit-removed",
+                      "not-determined"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail"
+                ],
+                "description": "Why a new, fixed or not-scanned finding is so, when the two scans show it."
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "enum": [
+                        "grade",
+                        "severity",
+                        "reach",
+                        "exposure",
+                        "triage",
+                        "gate",
+                        "components"
+                      ]
+                    },
+                    "old": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "new": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "old",
+                    "new"
+                  ]
+                },
+                "description": "Each field of a changed finding that differs, with both values."
+              },
+              "triaged": {
+                "enum": [
+                  "triaged",
+                  "reopened"
+                ],
+                "description": "triaged: the triage state became one that suppresses the finding, which is not a fix. reopened: it stopped being one."
+              }
+            },
+            "required": [
+              "id",
+              "category",
+              "rule",
+              "title",
+              "severity",
+              "grade",
+              "reach",
+              "exposure",
+              "triage",
+              "components",
+              "componentHandles",
+              "units"
+            ],
+            "description": "One finding, as the list it is in carries it: the values are the new scan's when both have it, and the old scan's for a fixed finding."
+          }
+        }
+      },
+      "required": [
+        "count",
+        "returned",
+        "findings"
+      ],
+      "description": "Findings only in the old scan, highest grade first. A finding that was triaged away is in changed, not here."
+    },
+    "changed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the list holds."
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many are in this document: the limit applies before the rows are built."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^dsf1:[0-9a-f]{64}$"
+              },
+              "category": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "severity": {
+                "type": "string"
+              },
+              "grade": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reach": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "exposure": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "triage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "componentHandles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^cmp-[0-9a-f]{12,64}$"
+                }
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "unit-added",
+                      "component-added",
+                      "version-changed",
+                      "newly-reported",
+                      "component-removed",
+                      "no-longer-reported",
+                      "unit-removed",
+                      "not-determined"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail"
+                ],
+                "description": "Why a new, fixed or not-scanned finding is so, when the two scans show it."
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "enum": [
+                        "grade",
+                        "severity",
+                        "reach",
+                        "exposure",
+                        "triage",
+                        "gate",
+                        "components"
+                      ]
+                    },
+                    "old": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "new": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "old",
+                    "new"
+                  ]
+                },
+                "description": "Each field of a changed finding that differs, with both values."
+              },
+              "triaged": {
+                "enum": [
+                  "triaged",
+                  "reopened"
+                ],
+                "description": "triaged: the triage state became one that suppresses the finding, which is not a fix. reopened: it stopped being one."
+              }
+            },
+            "required": [
+              "id",
+              "category",
+              "rule",
+              "title",
+              "severity",
+              "grade",
+              "reach",
+              "exposure",
+              "triage",
+              "components",
+              "componentHandles",
+              "units"
+            ],
+            "description": "One finding, as the list it is in carries it: the values are the new scan's when both have it, and the old scan's for a fixed finding."
+          }
+        }
+      },
+      "required": [
+        "count",
+        "returned",
+        "findings"
+      ],
+      "description": "Findings in both scans with a difference in a listed field."
+    },
+    "unchanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the list holds."
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many are in this document: the limit applies before the rows are built."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^dsf1:[0-9a-f]{64}$"
+              },
+              "category": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "severity": {
+                "type": "string"
+              },
+              "grade": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reach": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "exposure": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "triage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "componentHandles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^cmp-[0-9a-f]{12,64}$"
+                }
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "unit-added",
+                      "component-added",
+                      "version-changed",
+                      "newly-reported",
+                      "component-removed",
+                      "no-longer-reported",
+                      "unit-removed",
+                      "not-determined"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail"
+                ],
+                "description": "Why a new, fixed or not-scanned finding is so, when the two scans show it."
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "enum": [
+                        "grade",
+                        "severity",
+                        "reach",
+                        "exposure",
+                        "triage",
+                        "gate",
+                        "components"
+                      ]
+                    },
+                    "old": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "new": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "old",
+                    "new"
+                  ]
+                },
+                "description": "Each field of a changed finding that differs, with both values."
+              },
+              "triaged": {
+                "enum": [
+                  "triaged",
+                  "reopened"
+                ],
+                "description": "triaged: the triage state became one that suppresses the finding, which is not a fix. reopened: it stopped being one."
+              }
+            },
+            "required": [
+              "id",
+              "category",
+              "rule",
+              "title",
+              "severity",
+              "grade",
+              "reach",
+              "exposure",
+              "triage",
+              "components",
+              "componentHandles",
+              "units"
+            ],
+            "description": "One finding, as the list it is in carries it: the values are the new scan's when both have it, and the old scan's for a fixed finding."
+          }
+        }
+      },
+      "required": [
+        "count",
+        "returned",
+        "findings"
+      ],
+      "description": "Findings in both scans with no difference; listed only on request, counted always."
+    },
+    "notScanned": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the list holds."
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many are in this document: the limit applies before the rows are built."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^dsf1:[0-9a-f]{64}$"
+              },
+              "category": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "severity": {
+                "type": "string"
+              },
+              "grade": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reach": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "exposure": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "triage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "componentHandles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^cmp-[0-9a-f]{12,64}$"
+                }
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "unit-added",
+                      "component-added",
+                      "version-changed",
+                      "newly-reported",
+                      "component-removed",
+                      "no-longer-reported",
+                      "unit-removed",
+                      "not-determined"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail"
+                ],
+                "description": "Why a new, fixed or not-scanned finding is so, when the two scans show it."
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "enum": [
+                        "grade",
+                        "severity",
+                        "reach",
+                        "exposure",
+                        "triage",
+                        "gate",
+                        "components"
+                      ]
+                    },
+                    "old": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "new": {
+                      "type": [
+                        "string",
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "old",
+                    "new"
+                  ]
+                },
+                "description": "Each field of a changed finding that differs, with both values."
+              },
+              "triaged": {
+                "enum": [
+                  "triaged",
+                  "reopened"
+                ],
+                "description": "triaged: the triage state became one that suppresses the finding, which is not a fix. reopened: it stopped being one."
+              }
+            },
+            "required": [
+              "id",
+              "category",
+              "rule",
+              "title",
+              "severity",
+              "grade",
+              "reach",
+              "exposure",
+              "triage",
+              "components",
+              "componentHandles",
+              "units"
+            ],
+            "description": "One finding, as the list it is in carries it: the values are the new scan's when both have it, and the old scan's for a fixed finding."
+          }
+        }
+      },
+      "required": [
+        "count",
+        "returned",
+        "findings"
+      ],
+      "description": "Findings of a unit the new scan did not cover."
+    },
+    "notAssessed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fact": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "reason"
+        ]
+      },
+      "description": "What the inputs could not say, and why."
+    },
+    "narrative": {
+      "type": "string",
+      "description": "The plain-language summary, built from templates over this document; present when asked for."
+    }
+  }
+}

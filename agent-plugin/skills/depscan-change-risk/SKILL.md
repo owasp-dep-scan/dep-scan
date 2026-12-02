@@ -22,19 +22,26 @@ rests on a stage that did not run is reported as not assessed, never as
 ## Scan findings: dep-scan first
 
 When Claude Code offers the plugin's MCP tools, `diff_scans` compares two
-scan directories and returns the added, fixed and changed vulnerability
-pairs:
+scan directories by finding fingerprint and returns the findings that are
+new, fixed and changed, each with its reason or its changed fields, and what
+the two scans looked at differently:
 
 ```
 diff_scans(old_scan_dir=<old>, new_scan_dir=<new>)
 ```
 
-Without the MCP server, produce two scans and compare the documents:
+Without the MCP server, produce two scans and compare them with the verb:
 
 ```bash
 CDXGEN_SECURE_MODE=true depscan scan /absolute/path/to/old-revision --format json -o /tmp/old-reports
 CDXGEN_SECURE_MODE=true depscan scan /absolute/path/to/new-revision --format json -o /tmp/new-reports
+depscan diff /tmp/old-reports /tmp/new-reports --narrate
 ```
+
+A finding triaged away is reported as triaged, not fixed, and a finding of a
+unit the later scan did not cover is not fixed either. Read the warnings
+first: a database, analyzer or unit list that differs can add or drop a
+finding without a change in the code.
 
 Bound both sides the same way before launching. When a tree holds container
 files, fixture corpora or other non-product trees, pass the same
@@ -50,9 +57,10 @@ Then check what each side's inventory covered: compare the two BOMs'
 component counts and purl-type mix and the introspection summary beside
 each BOM (its `overall` names the tier reached). A verdict such as
 "better" or "unchanged" says which components it covers, not only which
-directories were excluded. Then diff the findings by id: added ids are new findings, missing ids are
-fixed ones, and shared ids with a changed severity or coverage changed
-state.
+directories were excluded. The diff compares the findings by id: the ids only the later scan has are
+new findings, the ids only the earlier one has are fixed ones (with the reason
+the scans show), and shared ids whose grade, severity, reach, exposure,
+triage state or gate result differ are listed as changed.
 
 ## .NET data-flow deltas: dosai
 

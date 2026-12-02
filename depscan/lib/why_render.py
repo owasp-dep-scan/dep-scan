@@ -22,8 +22,12 @@ Line = Union[str, Table]
 
 @dataclass
 class Section:
+    """A titled block of lines. ``prose`` lines are paragraphs: Markdown prints
+    them as plain text and not as list items."""
+
     title: str
     lines: List[Any] = field(default_factory=list)
+    prose: bool = False
 
 
 def _cell(value: Any) -> str:
@@ -610,10 +614,11 @@ def _table_text(table: Table) -> List[str]:
     return [fmt(list(table.headers)), *(fmt(row) for row in rows)]
 
 
-def render_text(document: Dict[str, Any]) -> str:
-    """The plain text rendering, with the scan's handle on its first line."""
-    out = [f"scan {document.get('scan')}"]
-    for section in sections(document):
+def text_of(head: str, parts: Sequence[Section]) -> str:
+    """Print sections as plain text under a first line: each section a title
+    and its lines indented, a table as aligned columns."""
+    out = [head]
+    for section in parts:
         out.append("")
         out.append(section.title)
         for line in section.lines:
@@ -622,19 +627,29 @@ def render_text(document: Dict[str, Any]) -> str:
             else:
                 out.append("  " + line)
     return "\n".join(out) + "\n"
+def render_text(document: Dict[str, Any]) -> str:
+    """The plain text rendering, with the scan's handle on its first line."""
+    return text_of(f"scan {document.get('scan')}", sections(document))
 
 
 def _md_cell(value: Any) -> str:
     return _cell(value).replace("|", "\\|").replace("\n", " ")
 
 
-def render_markdown(document: Dict[str, Any]) -> str:
-    """The Markdown rendering, suitable for a pull request comment."""
-    out = [f"Scan `{document.get('scan')}`"]
-    for section in sections(document):
+def markdown_of(head: str, parts: Sequence[Section]) -> str:
+    """Print sections as Markdown under a first line: each section a heading
+    and a bullet list, a table as a Markdown table."""
+    out = [head]
+    for section in parts:
         out.append("")
         out.append(f"## {section.title}")
         out.append("")
+        if section.prose:
+            for index, line in enumerate(section.lines):
+                if index:
+                    out.append("")
+                out.append(line)
+            continue
         bullets: List[str] = []
         for line in section.lines:
             if isinstance(line, Table):
@@ -653,3 +668,6 @@ def render_markdown(document: Dict[str, Any]) -> str:
                 )
         out.extend(bullets)
     return "\n".join(out).rstrip() + "\n"
+def render_markdown(document: Dict[str, Any]) -> str:
+    """The Markdown rendering, suitable for a pull request comment."""
+    return markdown_of(f"Scan `{document.get('scan')}`", sections(document))

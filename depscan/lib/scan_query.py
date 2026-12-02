@@ -67,19 +67,24 @@ class QueryError(ValueError):
     """A filter the query cannot use; the verb exits 2 with the message."""
 
 
-def _grade(finding: Dict[str, Any]) -> Optional[str]:
+def grade_of(finding: Dict[str, Any]) -> Optional[str]:
+    """The exploitability grade of a finding document, None when it has none."""
     exploitability = finding.get("exploitability")
     return exploitability.get("grade") if isinstance(exploitability, dict) else None
 
 
-def _axes(finding: Dict[str, Any]) -> Dict[str, Any]:
+def axes_of(finding: Dict[str, Any]) -> Dict[str, Any]:
+    """The exploitability axes of a finding document, empty when it has none."""
     exploitability = finding.get("exploitability")
     axes = exploitability.get("axes") if isinstance(exploitability, dict) else None
     return axes if isinstance(axes, dict) else {}
 
 
-def _rank(finding: Dict[str, Any]) -> Tuple[int, int, str, str]:
-    grade = _grade(finding)
+def rank_key(finding: Dict[str, Any]) -> Tuple[int, int, str, str]:
+    """The sort key of every list of findings the query and the diff print:
+    highest grade first, then the most severe, then by rule and id so the order
+    is the same on every run."""
+    grade = grade_of(finding)
     order = (*GRADE_ORDER,)
     severity = finding.get("severity")
     return (
@@ -200,7 +205,7 @@ def _check_only(
 
 def _row(finding: Dict[str, Any], where: Any) -> Dict[str, Any]:
     triage = finding.get("triage") if isinstance(finding.get("triage"), dict) else {}
-    axes = _axes(finding)
+    axes = axes_of(finding)
     fix = finding.get("fix") if isinstance(finding.get("fix"), dict) else {}
     components = [c for c in finding.get("components") or [] if isinstance(c, str)]
     return {
@@ -210,7 +215,7 @@ def _row(finding: Dict[str, Any], where: Any) -> Dict[str, Any]:
         "title": finding.get("title"),
         "severity": finding.get("severity"),
         "confidence": finding.get("confidence"),
-        "grade": _grade(finding),
+        "grade": grade_of(finding),
         "reach": axes.get("reach"),
         "exposure": axes.get("exposure"),
         "triage": triage.get("state"),
@@ -244,7 +249,7 @@ def _not_assessed(
         notes.append({"selector": selector, "findings": count, "reason": reason})
 
     if "grade" in selectors or "grades" in only:
-        ungraded = sum(1 for f in findings if _grade(f) is None)
+        ungraded = sum(1 for f in findings if grade_of(f) is None)
         if ungraded:
             note(
                 "grade",
@@ -253,7 +258,7 @@ def _not_assessed(
                 "categories other than vulnerability and malware have none), so a grade filter "
                 "decides nothing about them",
             )
-        unassessed = sum(1 for f in findings if _grade(f) == "unassessed")
+        unassessed = sum(1 for f in findings if grade_of(f) == "unassessed")
         if unassessed:
             note(
                 "grade",
@@ -261,7 +266,7 @@ def _not_assessed(
                 f"{unassessed} findings are graded unassessed: no axis was assessed",
             )
     if "reach" in selectors:
-        missing = sum(1 for f in findings if _axes(f).get("reach") in (None, "not_assessed"))
+        missing = sum(1 for f in findings if axes_of(f).get("reach") in (None, "not_assessed"))
         if missing:
             note(
                 "reach",
@@ -385,7 +390,7 @@ def query(
             placement=placement,
         ):
             return False
-        if "grades" in only and (_grade(finding) or "unassessed") not in only["grades"]:
+        if "grades" in only and (grade_of(finding) or "unassessed") not in only["grades"]:
             return False
         if "cwe" in only and not set(only["cwe"]) & set(finding.get("cwes") or []):
             return False
@@ -405,7 +410,7 @@ def query(
             return False
         return True
 
-    matched = sorted((f for f in findings if keep(f)), key=_rank)
+    matched = sorted((f for f in findings if keep(f)), key=rank_key)
     page = matched[offset : None if limit is None else offset + limit]
     rows = [_row(f, placement.of(f) if placement is not None else None) for f in page]
     effective: Dict[str, Any] = {**selectors, **only}

@@ -46,7 +46,7 @@ The `mcp` verb is not in this table: it has no `--format` option and writes no j
 | `list_projects` | one page of the scan's projects with their repository units and `scanDir`, or the spill envelope | `depscan-mcp-list_projects-output` |
 | `get_evidence` | one page of the evidence records that answer a purl, file, line or symbol question, each with its `ev-` id, its locations, its callstack frames and the raw report path relative to `scanDir`, with `total` and `nextCursor`, or the spill envelope | `depscan-mcp-get_evidence-output` |
 | `get_slices` | one page of the records of one slices kind for one project, with `scanDir`, `total`, `nextCursor` and `slicesFile` when the selection names one file, or the spill envelope | `depscan-mcp-get_slices-output` |
-| `diff_scans` | the new, fixed and changed pairs of two scans, or the spill envelope | `depscan-mcp-diff_scans-output` |
+| `diff_scans` | the new, fixed and changed findings of two scans, or the spill envelope | `depscan-mcp-diff_scans-output` |
 | `doctor` | the doctor report, exactly as the `depscan-doctor` schema defines it | `depscan-mcp-doctor-output` |
 | `vdb_status` | the local database and shard store state, as the vdb info document carries it | `depscan-mcp-vdb_status-output` |
 | `run_scan` | the dry run's argv and effective options, the real run's scan entry, or the spill envelope | `depscan-mcp-run_scan-output` |

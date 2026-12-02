@@ -62,6 +62,7 @@ def test_schema_names():
         "depscan-expectations",
         "depscan-why",
         "depscan-query",
+        "depscan-diff",
         "depscan-scan-output",
         "depscan-report-output",
         "depscan-triage-output",
