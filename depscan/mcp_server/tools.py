@@ -468,10 +468,10 @@ def _matches_purl(finding: Dict[str, Any], wanted_purl: str) -> bool:
     handles of their components, so it needs no store.
     """
     if wanted_purl.lower().startswith(handles.COMPONENT_PREFIX):
-        wanted = wanted_purl.lower()
         return any(
-            mine.startswith(wanted) or wanted.startswith(mine)
-            for mine in handles.finding_component_handles(finding)
+            handles.names_component(wanted_purl, component)
+            for component in finding.get("components") or []
+            if isinstance(component, str)
         )
     wanted_obj = parse_purl(wanted_purl)
     affects = [{"ref": component} for component in finding.get("components") or []]
@@ -553,6 +553,17 @@ def _page_limit(args: Dict[str, Any]) -> int:
 def list_findings_tool(args, roots, allow_scans=False, allow_propose=False):
     """One page of the scan's findings, filtered by the finding fields."""
     del allow_scans, allow_propose
+    purl = args.get("purl")
+    if (
+        purl is not None
+        and str(purl).lower().startswith(handles.COMPONENT_PREFIX)
+        and handles.handle_kind(str(purl)) != "component"
+    ):
+        raise ToolError(
+            f"{purl!r} is not a component handle: a handle is cmp- and at least "
+            f"{handles.HANDLE_DIGEST_LENGTH} hex digits, as the answers of resolve, "
+            "list_components and why carry them"
+        )
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     matched = _filtered_findings(

@@ -123,7 +123,7 @@ def _project_types(conn: sqlite3.Connection, scope: Scope) -> List[Dict[str, Any
     clause, params = scope.where("repository", "project_type", "token")
     rows = conn.execute(
         "SELECT project_type, COUNT(*) AS projects, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) "
-        f"AS assessed FROM project WHERE {clause} GROUP BY project_type ORDER BY project_type",
+        f"AS assessed FROM {lookup.ALL_PROJECTS} AS project WHERE {clause} GROUP BY project_type ORDER BY project_type",
         params,
     ).fetchall()
     return [
@@ -403,7 +403,7 @@ def _executables(ctx: Context, scope: Scope) -> Dict[str, Any]:
     assert conn is not None
     clause, params = scope.where("repository", "project_type", "token")
     projects = conn.execute(
-        f"SELECT repository, project_type, token, root, bom FROM project WHERE {clause} "
+        f"SELECT repository, project_type, token, root, bom FROM {lookup.ALL_PROJECTS} AS project WHERE {clause} "
         "AND success = 1 AND bom IS NOT NULL ORDER BY repository, project_type, token",
         params,
     ).fetchall()

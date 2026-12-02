@@ -109,6 +109,13 @@ def run(args: argparse.Namespace) -> int:
         else:
             print(f"depscan why: {message}", file=sys.stderr)
         return EXIT_USAGE
+    if args.limit is not None and not 1 <= args.limit <= 50:
+        message = "--limit is from 1 to 50; each list keeps its full count beside it"
+        if json_output:
+            print_error_document(EXIT_USAGE, "why", message)
+        else:
+            print(f"depscan why: {message}", file=sys.stderr)
+        return EXIT_USAGE
     scan_dir = args.scan_dir or default_scan_dir()
     try:
         result = api.load_scan(scan_dir)

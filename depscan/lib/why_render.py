@@ -505,7 +505,8 @@ def _project(document: Dict[str, Any]) -> List[Section]:
     head = [
         f"{project['projectType']} project {project['token']}"
         + (f" of unit {project['unit']}" if project.get("unit") else ""),
-        f"directory {project.get('directory')}; BOM {project.get('bom')}",
+        f"directory {project.get('directory') or 'not recorded'}; "
+        f"BOM {project.get('bom') or 'not recorded'}",
         ("assessed" if project.get("assessed") else f"not assessed: {project.get('reason')}")
         + (f"; phase {', '.join(project['phases'])}" if project.get("phases") else ""),
     ]

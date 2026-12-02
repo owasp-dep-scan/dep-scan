@@ -726,7 +726,7 @@ def test_the_descriptions_tell_an_agent_to_pass_handles():
     for tool in ("list_findings", "get_evidence"):
         assert "handle" in descriptions[tool], tool
     assert "Pass a handle" in descriptions["why"] and "handle" in descriptions["resolve"]
-    assert "use_scan" in descriptions["use_scan"] or "Choose the scan" in descriptions["use_scan"]
+    assert descriptions["use_scan"].startswith("Choose the scan every later call reads")
     for tool in ("list_findings", "get_evidence"):
         purl = load_schema(f"depscan-mcp-{tool}-input")["properties"]["purl"]["description"]
         assert "cmp-" in purl and "pass the handle" in purl

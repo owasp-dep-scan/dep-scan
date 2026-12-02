@@ -76,7 +76,9 @@ lives, and a `Not assessed` list with the reason for each fact the scan
 could not establish. Quote that list as unknown, never as clean. To count
 what the gate's selectors match, use
 `depscan query /absolute/path/to/scan-dir --where "grade=high,reach=reached" --format json`
-and state the count it prints.
+and state the count it prints. A query also lists the findings a decision
+suppresses, with their triage state, and the gate leaves those out, so say
+how many of the count are suppressed before calling it the gate's count.
 
 ## The MCP server
 

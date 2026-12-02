@@ -227,7 +227,8 @@ def test_the_tools_refuse_a_shared_id_until_a_component_chooses(shared, result, 
     assert out["why", "refused"]["kind"] == "candidates"
     assert out["why", "old"]["kind"] == "finding"
     assert out["why", "old"]["finding"]["components"] == [DEBUG_OLD]
-    assert "cmp- handle" in out["bad"] or "pattern" in out["bad"] or "component" in out["bad"]
+    # The input schema refuses the value before the tool runs, naming the argument.
+    assert "component" in out["bad"] and "'abc'" in out["bad"]
     assert "no finding with id" in out["other"]
 
 

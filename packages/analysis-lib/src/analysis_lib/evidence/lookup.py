@@ -175,12 +175,34 @@ def repositories_named(conn: sqlite3.Connection, name: str) -> List[Dict[str, An
     ]
 
 
+#: Every project of a scan as rows of the ``project`` table's columns: the
+#: projects the projects file lists, and the projects only the components
+#: name. A run that is not per project (one BOM for the scanned tree, a BOM
+#: file or a purl) writes no projects file, so ``project`` is empty while its
+#: components are still filed under a type and a token. Such a project is
+#: assessed, since its BOM was read, and its BOM is the ``bom`` artifact of the
+#: same type and token when the store records one. Use it as a table:
+#: ``FROM {ALL_PROJECTS} AS project``.
+ALL_PROJECTS = (
+    "(SELECT repository, project_type, token, name, root, bom, success, reason FROM project "
+    "UNION ALL "
+    "SELECT d.repository, d.project_type, d.token, d.token, NULL, "
+    "(SELECT a.path FROM artifact a WHERE a.kind = 'bom' AND a.project_type = d.project_type "
+    "AND a.token = d.token AND COALESCE(a.repository, '') = d.repository "
+    "ORDER BY a.path LIMIT 1), 1, NULL "
+    "FROM (SELECT DISTINCT repository, project_type, token FROM component) d "
+    "WHERE NOT EXISTS (SELECT 1 FROM project p WHERE p.repository = d.repository "
+    "AND p.project_type = d.project_type AND p.token = d.token))"
+)
+
+
 def projects_named(conn: sqlite3.Connection, name: str) -> List[Dict[str, Any]]:
-    """The projects whose token or name is ``name``, exactly."""
+    """The projects whose token or name is ``name``, exactly (see
+    :data:`ALL_PROJECTS` for the projects it covers)."""
     return [
         dict(row)
         for row in conn.execute(
-            "SELECT * FROM project WHERE token = ? OR name = ? "
+            f"SELECT * FROM {ALL_PROJECTS} AS project WHERE token = ? OR name = ? "
             "ORDER BY repository, project_type, token",
             (name, name),
         )
@@ -190,11 +212,12 @@ def projects_named(conn: sqlite3.Connection, name: str) -> List[Dict[str, Any]]:
 def project_rows(
     conn: sqlite3.Connection, unit: Optional[str], project_type: str, token: str
 ) -> List[Dict[str, Any]]:
-    """The project row of one ``(unit, type, token)``."""
+    """The project row of one ``(unit, type, token)`` (see :data:`ALL_PROJECTS`)."""
     return [
         dict(row)
         for row in conn.execute(
-            "SELECT * FROM project WHERE repository = ? AND project_type = ? AND token = ?",
+            f"SELECT * FROM {ALL_PROJECTS} AS project "
+            "WHERE repository = ? AND project_type = ? AND token = ?",
             (unit or "", project_type, token),
         )
     ]

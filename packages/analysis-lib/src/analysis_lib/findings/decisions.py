@@ -842,7 +842,10 @@ def finding_matches_selectors(
             if not _floor_matches(finding.get("severity"), str(value), SEVERITY_ORDER):
                 return False
         elif key == "grade":
-            grade = (finding.get("exploitability") or {}).get("grade") or "unassessed"
+            exploitability = finding.get("exploitability")
+            grade = (
+                exploitability.get("grade") if isinstance(exploitability, dict) else None
+            ) or "unassessed"
             if not _floor_matches(grade, str(value), GRADE_ORDER):
                 return False
         elif key == "reach":
@@ -858,10 +861,11 @@ def finding_matches_selectors(
             if not {alias_map_key(str(rule)) for rule in value} & _aliases_of(finding, alias_map):
                 return False
         elif key == "purl":
-            components = finding.get("components") or []
+            components = finding.get("components")
             if not any(
-                _component_matches_purl(str(component), str(value), selectors.get("version_range"))
-                for component in components
+                _component_matches_purl(component, str(value), selectors.get("version_range"))
+                for component in (components if isinstance(components, list) else [])
+                if isinstance(component, str)
             ):
                 return False
         elif key == "confidence":
