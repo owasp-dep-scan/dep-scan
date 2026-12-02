@@ -1,0 +1,21 @@
+documentation/docs/integrate/python-api.mdx
+  s_8c23bf0f7fe061::t_e5176a433d6312 68-69,71-73,75-86,165
+documentation/docs/reference/cli.mdx
+  s_8c23bf0f7fe061::t_d1a65bff3f5544 18-20,389-425
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f856dbc7f60cc80bea9741e95220a2315d5ec77",
+  "prompts": {},
+  "sessions": {
+    "s_8c23bf0f7fe061": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "297a0a82-8453-499b-b5b7-4d3259202a22",
+        "model": "unknown"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
