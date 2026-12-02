@@ -1,0 +1,16 @@
+depscan/lib/why_render.py
+  h_0926447d100ad2 37-49,199
+test/test_why.py
+  h_0926447d100ad2 10,300-324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "753e5a0cdaa7f2e3dc8bdd5e98130df743d9110d",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
