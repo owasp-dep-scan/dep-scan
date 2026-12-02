@@ -1,0 +1,61 @@
+test/test_mcp_focus.py
+  s_721f296d9a2eb7::t_66dcddfcff0bff 1-23,39-127,129-131,135,139
+  s_721f296d9a2eb7::t_3000bd1623b3df 128,132-134,136-138,140-160
+  s_721f296d9a2eb7::t_c17ec995194018 25-30
+  s_721f296d9a2eb7::t_2d7796febc56e0 24,31-38
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-explain_finding-output.schema.json
+  s_721f296d9a2eb7::t_375ebbaccc1f1a 31-34
+depscan/mcp_server/tools.py
+  s_721f296d9a2eb7::t_74ae10791c7ddc 657-664
+  s_721f296d9a2eb7::t_e2f95894a68e49 1547-1549,1552-1558
+  s_721f296d9a2eb7::t_655d0458b1aef5 409-410,414,422,428-464
+  s_721f296d9a2eb7::t_9ecce1e397202f 465-466
+  s_721f296d9a2eb7::t_fa17dc468e1e35 1559
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_focus-input.schema.json
+  s_721f296d9a2eb7::t_045a1871e72d4f 1-37
+depscan/lib/focus.py
+  s_721f296d9a2eb7::t_0da84db661d33f 726-729,731,733-735
+  s_721f296d9a2eb7::t_c512bd3d23f7d5 58-64,67,69-73
+  s_721f296d9a2eb7::t_f3fa7f27ab9690 494-495,518-531
+test/test_mcp_next.py
+  s_721f296d9a2eb7::t_1c8f19f7705eb1 61
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-scan_summary-output.schema.json
+  s_721f296d9a2eb7::t_b9426140221e26 17
+  s_721f296d9a2eb7::t_2f9680e822e581 84-87
+packages/analysis-lib/tests/test_findings_schema.py
+  s_721f296d9a2eb7::t_b7d387a040c0fc 87-88
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_focus-output.schema.json
+  s_721f296d9a2eb7::t_305309a3de00c3 1-79
+agent-plugin/skills/depscan-triage/SKILL.md
+  s_721f296d9a2eb7::t_5f1c365300e62c 85-92
+  s_721f296d9a2eb7::t_fd9c91e162692b 124-127
+test/test_mcp_tools.py
+  s_721f296d9a2eb7::t_26c4b8bcbcb45b 55,59
+  s_721f296d9a2eb7::t_823ede2584e41c 426
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_721f296d9a2eb7::t_dc9639a8e50084 99-100
+agent-plugin/agents/vuln-triager.md
+  s_721f296d9a2eb7::t_77fc4ce37bf14b 49-51
+depscan/mcp_server/followups.py
+  s_721f296d9a2eb7::t_e2b3f1e1d1466c 583-604
+  s_721f296d9a2eb7::t_50a55ca4e40ab5 416
+  s_721f296d9a2eb7::t_b0b7dcd149a315 273-298
+  s_721f296d9a2eb7::t_0bf3edfc35389f 43
+  s_721f296d9a2eb7::t_0d30240edf1ad7 856
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21f8f1a191e3e083eb5c4bf44ea652bdff75a761",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
