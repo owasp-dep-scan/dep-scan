@@ -199,9 +199,46 @@ def test_a_long_dependency_path_is_cut_and_says_so(tmp_path):
     )
     assert deepest.path_truncated is True
     assert len(deepest.path) == scan_facts.MAX_PATH_HOPS
+    # The cut path keeps its first hops and ends at the component itself.
+    assert deepest.path[:-1] == refs[: scan_facts.MAX_PATH_HOPS - 1]
+    assert deepest.path[-1] == refs[-1]
     assert deepest.direct is False
+    from depscan.lib.why_render import _declaration_line
+
+    line = _declaration_line(
+        {
+            "handle": "project:js/root",
+            "declaredIn": [],
+            "foundIn": [],
+            "direct": False,
+            "dependencyPath": deepest.path,
+            "dependencyPathTruncated": True,
+        }
+    )
+    assert line.endswith("> ... > npm/chain14@1.0.0 (path cut)")
     shallow = scan_facts.declaration_of(
         index, bom="chain.cdx.json", project_root=None, bom_ref=refs[2], purl=refs[2]
     )
     assert shallow.path_truncated is False
     assert shallow.path == refs[:3]
+
+
+def test_a_bom_that_cannot_be_read_leaves_the_declaration_unknown_not_absent():
+    declaration = scan_facts.declaration_of(
+        None, bom="boms/js/app/sbom.json", project_root="app", bom_ref=None, purl="pkg:npm/x@1"
+    )
+    assert declaration.manifest_basis == "unknown"
+    from depscan.lib.why_render import _declaration_line
+
+    line = _declaration_line(
+        {
+            "handle": "project:js/app",
+            "declaredIn": [],
+            "declaredInBasis": "unknown",
+            "foundIn": [],
+            "direct": None,
+            "unknownReason": declaration.unknown_reason,
+        }
+    )
+    assert "records no declaring manifest" not in line
+    assert "not known: the project's BOM boms/js/app/sbom.json" in line

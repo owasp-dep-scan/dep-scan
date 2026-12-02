@@ -23,7 +23,7 @@ decisions file, a custom rule table) says so when the tree is not there.
 import json
 import os
 import sqlite3
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
@@ -68,11 +68,23 @@ class Context:
     list cap, the facts that could not be established, and the placement of
     its findings, built once and only when a view needs it."""
 
-    def __init__(self, result: Any, limit: Optional[int]):
+    @staticmethod
+    def clamp(limit: Optional[int]) -> int:
+        """The cap a ``limit`` gives every list: the default when none is
+        given, and between 1 and :data:`MAX_LIMIT`."""
+        return DEFAULT_LIMIT if limit is None else max(1, min(int(limit), MAX_LIMIT))
+
+    def __init__(
+        self,
+        result: Any,
+        limit: Optional[int],
+        confine: Optional[Callable[[str], Any]] = None,
+    ):
         self.result = result
+        self.confine = confine
         self.reports_dir = str(result.reports_dir)
         self.scan: Optional[str] = result.handle
-        self.limit = DEFAULT_LIMIT if limit is None else max(1, min(int(limit), MAX_LIMIT))
+        self.limit = Context.clamp(limit)
         self.not_assessed: List[Dict[str, Any]] = []
         self.conn: Optional[sqlite3.Connection] = None
         self.store_reason: Optional[str] = None
@@ -83,7 +95,20 @@ class Context:
         self._placement: Optional[Placement] = None
         self._placement_loaded = False
         self._placed: Optional[List[Tuple[Dict[str, Any], Any]]] = None
-        self._source_root: Optional[Tuple[Optional[str], bool]] = None
+        self._source_root: Optional[Tuple[Optional[str], Optional[bool]]] = None
+
+    def refusal(self, path: str) -> Optional[str]:
+        """Why a file outside the scan directory may not be read, or None
+        when it may. A caller that serves other clients (the MCP server)
+        confines every such read to its allowed roots; the command line
+        reads what the scan recorded."""
+        if self.confine is None:
+            return None
+        try:
+            self.confine(path)
+        except ValueError as exc:
+            return str(exc)
+        return None
 
     def close(self) -> None:
         if self.conn is not None:
@@ -149,7 +174,9 @@ class Context:
                     if os.path.isabs(recorded)
                     else os.path.join(self.reports_dir, recorded)
                 )
-                present = os.path.isdir(path)
+                # Whether a directory outside the allowed roots exists is not
+                # this answer's to tell.
+                present = None if self.refusal(path) else os.path.isdir(path)
             self._source_root = (recorded if isinstance(recorded, str) else None, present)
         recorded_path, present = self._source_root
         return {"recorded": recorded_path, "present": present if recorded_path else None}
@@ -169,6 +196,25 @@ def clip(text: Any, limit: int = MAX_TEXT) -> Optional[str]:
         return None
     value = str(text)
     return value if len(value) <= limit else value[: limit - 3] + "..."
+
+
+def as_list(value: Any) -> List[Any]:
+    """A field that is a list, or an empty list for any other value, so a
+    document with a wrong type one level down never breaks a view."""
+    return value if isinstance(value, list) else []
+
+
+def as_dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def capped(ctx: "Context", items: Sequence[Any], cap: int, fact: str) -> List[Any]:
+    """The first ``cap`` of ``items``; a list that is cut says so in the
+    document's notAssessed, so no list is shorter than the data without a
+    word."""
+    if len(items) > cap:
+        ctx.note(fact, f"{len(items) - cap} of {len(items)} are not shown")
+    return list(items[:cap])
 
 
 def grade_of(finding: Dict[str, Any]) -> Optional[str]:
@@ -218,11 +264,17 @@ def top_findings(findings: Sequence[Dict[str, Any]], limit: int, source: str) ->
     return listing([finding_entry(f) for f in ranked[:limit]], len(ranked), source)
 
 
+#: The count key of the findings that carry no exploitability grade: the
+#: findings of categories other than vulnerability and malware. "none" would
+#: read as a grade or a reach value, and neither applies to them.
+UNGRADED = "ungraded"
+
+
 def count_by(findings: Sequence[Dict[str, Any]], key) -> Dict[str, int]:
     counts: Dict[str, int] = {}
     for finding in findings:
         value = key(finding)
-        name = str(value) if value else "none"
+        name = str(value) if value else UNGRADED
         counts[name] = counts.get(name, 0) + 1
     return counts
 
@@ -258,7 +310,7 @@ def rule_document(ctx: Context, rule_id: Optional[str]) -> Optional[Dict[str, An
     if custom is not None:
         path = str(custom.get("path"))
         resolved = path if os.path.isabs(path) else os.path.join(ctx.reports_dir, path)
-        if os.path.isfile(resolved):
+        if not ctx.refusal(resolved) and os.path.isfile(resolved):
             try:
                 rules = load_rules(resolved)
                 source = f"the rule table {path}"
@@ -322,30 +374,41 @@ def axis_evidence(
 ) -> Dict[str, Any]:
     """The records behind one axis of a finding: the ids that set its value,
     capped, with how many there are. Presence rests on the BOM producer's
-    occurrence and call-stack records, reach on the reached-counted records
-    of the covering analyzers, exposure and barrier on dosai's."""
+    occurrence and call-stack records and, when an analyzer reached the
+    package, on that analyzer's reached-counted records too (a reach proves
+    the package is there); reach rests on the reached-counted records of the
+    covering analyzers, exposure and barrier on dosai's."""
     if ctx.conn is None:
         return listing([], 0, "the evidence store, which this scan does not carry")
+    queries: List[Tuple[Sequence[str], Optional[List[str]]]]
     if axis == "presence":
-        kinds, producers = lookup.PRESENCE_KINDS, None
+        queries = [(lookup.PRESENCE_KINDS, None)]
+        analyzers = [name for name in sources if name not in ("vdb", "cdxgen")]
+        if analyzers:
+            queries.append((lookup.REACH_KINDS, analyzers))
     elif axis == "reach":
-        kinds, producers = lookup.REACH_KINDS, list(sources) or None
-        if not producers:
+        if not sources:
             return listing([], 0, "no analyzer covers the package, so no record is read")
+        queries = [(lookup.REACH_KINDS, list(sources))]
     else:
-        kinds, producers = lookup.EXPOSURE_KINDS, ["dosai"]
+        queries = [(lookup.EXPOSURE_KINDS, ["dosai"])]
     total = 0
     items: List[Dict[str, Any]] = []
-    for comparable in comparables:
-        count, rows = lookup.component_records(
-            ctx.conn, comparable, kinds=kinds, producers=producers, limit=ctx.limit
-        )
-        total += count
-        items.extend(_evidence_items(rows))
+    for kinds, producers in queries:
+        for comparable in comparables:
+            count, rows = lookup.component_records(
+                ctx.conn, comparable, kinds=kinds, producers=producers, limit=ctx.limit
+            )
+            total += count
+            items.extend(_evidence_items(rows))
     items = items[: ctx.limit]
-    where = f"evidence.db: records about {', '.join(comparables)} of kind {', '.join(kinds)}"
-    if producers:
-        where += f" from {', '.join(producers)}"
+    parts = []
+    for kinds, producers in queries:
+        part = f"of kind {', '.join(kinds)}"
+        if producers:
+            part += f" from {', '.join(producers)}"
+        parts.append(part)
+    where = f"evidence.db: records about {', '.join(comparables)} " + "; and ".join(parts)
     return listing(items, total, where)
 
 
@@ -482,19 +545,19 @@ def advisory_document(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[st
         }
         for rating in vuln.get("ratings") or []
         if isinstance(rating, dict)
-    ][:4]
+    ]
     source = vuln.get("source") if isinstance(vuln.get("source"), dict) else {}
     return {
         "id": vuln.get("id"),
-        "aliases": aliases[:8],
-        "affected": ranges[:6],
+        "aliases": aliases,
+        "affected": capped(ctx, ranges, 12, "the advisory's affected ranges"),
         "fixedLocation": vuln.get("fixed_location"),
         "published": vuln.get("published"),
         "updated": vuln.get("updated"),
         "source": source.get("name"),
         "url": source.get("url"),
         "ratings": ratings,
-        "cwes": [c for c in vuln.get("cwes") or [] if isinstance(c, int)][:8],
+        "cwes": [c for c in as_list(vuln.get("cwes")) if isinstance(c, int)],
         "description": clip(vuln.get("description")),
     }
 
@@ -529,6 +592,11 @@ def _decision_entry(ctx: Context, finding: Dict[str, Any]) -> Dict[str, Any]:
         )
         needs = "source-tree" if resolution.missing else None
         ctx.note("the decisions-file entry that set the triage state", reason, needs=needs)
+        return {"found": False, "reason": reason}
+    refused = ctx.refusal(str(resolution.path))
+    if refused:
+        reason = f"the decisions file the scan read is not readable here: {refused}"
+        ctx.note("the decisions-file entry that set the triage state", reason)
         return {"found": False, "reason": reason}
     try:
         listing_document = api.triage_entries(file=resolution.path, scan_dir=ctx.reports_dir)
@@ -637,7 +705,8 @@ def declared_by(ctx: Context, finding: Dict[str, Any]) -> List[Dict[str, Any]]:
     if ctx.conn is None:
         ctx.note("the projects that declare the component", ctx.store_reason or "no store")
         return out
-    for purl in [c for c in finding.get("components") or [] if isinstance(c, str)][:3]:
+    components = [c for c in as_list(finding.get("components")) if isinstance(c, str)]
+    for purl in capped(ctx, components, 3, "the declarations of the finding's components"):
         comparable = handles_comparable(purl)
         declared = lookup.declarations(ctx.conn, [comparable])[comparable]
         shown = [
@@ -669,7 +738,7 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     exploitability = (
         finding.get("exploitability") if isinstance(finding.get("exploitability"), dict) else None
     )
-    components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+    components = [c for c in as_list(finding.get("components")) if isinstance(c, str)]
     comparables = [handles_comparable(c) for c in components]
     document: Dict[str, Any] = {
         "finding": {
@@ -681,11 +750,19 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             "confidence": finding.get("confidence"),
             "components": components,
             "componentHandles": handles.finding_component_handles(finding),
-            "cwes": finding.get("cwes") or [],
+            "cwes": [
+                c
+                for c in as_list(finding.get("cwes"))
+                if isinstance(c, int) and not isinstance(c, bool)
+            ],
             "locations": [
                 {k: v for k, v in location.items() if v is not None}
-                for location in (finding.get("locations") or [])[:5]
-                if isinstance(location, dict)
+                for location in capped(
+                    ctx,
+                    [loc for loc in as_list(finding.get("locations")) if isinstance(loc, dict)],
+                    5,
+                    "the finding's locations",
+                )
             ],
             "producer": finding.get("producer"),
         }
@@ -700,8 +777,8 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         }
         document["axes"] = None
     else:
-        axes = exploitability.get("axes") or {}
-        sources = exploitability.get("sources") or {}
+        axes = as_dict(exploitability.get("axes"))
+        sources = as_dict(exploitability.get("sources"))
         document["grade"] = {
             "value": exploitability.get("grade"),
             "rule": rule_document(ctx, exploitability.get("rule")),
@@ -712,8 +789,13 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             reason = _axis_reason(ctx, axis, finding, str(value))
             entry: Dict[str, Any] = {
                 "value": value,
-                "sources": sources.get(axis) or [],
-                "evidence": axis_evidence(ctx, axis, comparables, sources.get(axis) or []),
+                "sources": [x for x in as_list(sources.get(axis)) if isinstance(x, str)],
+                "evidence": axis_evidence(
+                    ctx,
+                    axis,
+                    comparables,
+                    [x for x in as_list(sources.get(axis)) if isinstance(x, str)],
+                ),
             }
             if reason:
                 entry["notAssessed"] = reason
@@ -727,8 +809,12 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         "state": coverage.get("state"),
         "reasons": [
             {k: clip(v, 240) for k, v in reason.items() if v}
-            for reason in (coverage.get("reasons") or [])[:5]
-            if isinstance(reason, dict)
+            for reason in capped(
+                ctx,
+                [r for r in as_list(coverage.get("reasons")) if isinstance(r, dict)],
+                5,
+                "the finding's coverage reasons",
+            )
         ],
     }
     for reason in document["coverage"]["reasons"]:
@@ -746,12 +832,14 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     document["gate"] = gate_document(ctx, finding)
     fix = finding.get("fix") if isinstance(finding.get("fix"), dict) else {}
     document["fix"] = {
-        "fixedVersions": fix.get("fixed_versions") or [],
+        "fixedVersions": [v for v in as_list(fix.get("fixed_versions")) if isinstance(v, str)],
         "recommendation": clip(fix.get("recommendation")),
     }
     document["declaredBy"] = declared_by(ctx, finding)
+    known = ctx.placement() is not None
     placed = next((where for f, where in ctx.placed_findings() if f is finding), None)
     document["lives"] = {
+        "placed": known,
         "units": sorted(placed.units) if placed else [],
         "projects": sorted(
             handles.project_handle(u or None, t, k)
@@ -759,8 +847,18 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         )[: ctx.limit],
         "projectCount": len(placed.projects) if placed else 0,
     }
+    if not known:
+        ctx.note(
+            "the units and projects the finding lives in",
+            ctx.store_reason or "the scan carries no evidence store this version can read",
+        )
     if finding.get("evidence"):
-        document["producerEvidence"] = [clip(item, 300) for item in finding["evidence"][:3]]
+        document["producerEvidence"] = [
+            clip(item, 300)
+            for item in capped(
+                ctx, as_list(finding["evidence"]), 3, "the producer's evidence of the finding"
+            )
+        ]
     return document
 
 
@@ -878,9 +976,9 @@ def why_file(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
                             "kind": s["kind"],
                             "producer": s["producer"],
                         }
-                        for s in row["sites"][: ctx.limit]
+                        for s in row["sites"]
                     ],
-                    "siteCount": len(row["sites"]),
+                    "siteCount": row["siteCount"],
                     "findings": top_findings(
                         findings, 3, f"findings that name {row['comparable']}"
                     ),
@@ -1010,9 +1108,15 @@ def why(
     *,
     limit: Optional[int] = None,
     component: Optional[str] = None,
+    confine: Optional[Callable[[str], Any]] = None,
 ) -> Dict[str, Any]:
     """Explain ``subject``, a handle or text :func:`depscan.api.resolve`
     accepts, in a saved scan.
+
+    ``confine``, when given, is called with every path outside the scan
+    directory the answer would read (the decisions file, a custom rule
+    table, the source tree) and raises :class:`ValueError` for one that may
+    not be read; such a fact is then noted as not assessed.
 
     When the text names exactly one thing, the document explains it. When it
     names several, the document is the list of candidates (``kind`` is
@@ -1084,32 +1188,66 @@ def why(
             "notSearched": resolved["notSearched"],
         }
     candidate = resolved["candidates"][0]
-    ctx = Context(result, limit)
-    try:
-        from depscan.lib import why_scope
+    from depscan.lib import why_scope
 
-        builders = {
-            "finding": why_finding,
-            "component": why_component,
-            "file": why_file,
-            "evidence": why_evidence,
-            "project": why_scope.why_project,
-            "unit": why_scope.why_unit,
-            "scan": why_scope.why_scan,
-        }
-        body = builders[candidate["kind"]](ctx, candidate)
-        document = {
-            **base,
-            "kind": candidate["kind"],
-            "subject": {
-                "handle": candidate["handle"],
-                "label": clip(candidate.get("label"), 200),
-                "matched": candidate.get("matched"),
-            },
-            **body,
-            "sourceTree": ctx.source_tree(),
-            "notAssessed": ctx.not_assessed,
-        }
-    finally:
-        ctx.close()
+    builders = {
+        "finding": why_finding,
+        "component": why_component,
+        "file": why_file,
+        "evidence": why_evidence,
+        "project": why_scope.why_project,
+        "unit": why_scope.why_unit,
+        "scan": why_scope.why_scan,
+    }
+
+    def build(cap: Optional[int]) -> Dict[str, Any]:
+        ctx = Context(result, cap, confine)
+        try:
+            body = builders[candidate["kind"]](ctx, candidate)
+            return {
+                **base,
+                "kind": candidate["kind"],
+                "subject": {
+                    "handle": candidate["handle"],
+                    "label": clip(candidate.get("label"), 200),
+                    "matched": candidate.get("matched"),
+                },
+                **body,
+                "sourceTree": ctx.source_tree(),
+                "notAssessed": ctx.not_assessed,
+            }
+        finally:
+            ctx.close()
+
+    document = build(limit)
+    # Every list is capped before it is built; a document whose lists are
+    # long and wide together can still pass the size an agent reads in one
+    # piece, so it is built again with half the cap until it fits, and says
+    # so.
+    asked = Context.clamp(limit)
+    cap = asked
+    # Room is left for the note that says the lists were cut.
+    while _size(document) > MAX_DOCUMENT_BYTES - 512 and cap > 1:
+        cap = max(1, cap // 2)
+        document = build(cap)
+    if cap < asked:
+        document["notAssessed"].append(
+            {
+                "fact": f"the items past the first {cap} of each list",
+                "reason": (
+                    f"the lists were cut to {cap} items each, not the {asked} asked for, to keep "
+                    f"the answer under {MAX_DOCUMENT_BYTES // 1024} KB; each list's total counts "
+                    "all of them"
+                ),
+            }
+        )
     return document
+
+
+#: The most JSON one ``why`` document carries, compact: what an agent reads
+#: in one piece.
+MAX_DOCUMENT_BYTES = 32 * 1024
+
+
+def _size(document: Dict[str, Any]) -> int:
+    return len(json.dumps(document, separators=(",", ":")).encode("utf-8"))

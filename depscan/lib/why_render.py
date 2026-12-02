@@ -81,6 +81,9 @@ def _short(purl: str) -> str:
 def _declaration_line(item: Dict[str, Any]) -> str:
     parts = [item["handle"]]
     manifests = item.get("declaredIn") or []
+    if item.get("declaredInBasis") == "unknown":
+        parts.append(f"not known: {item.get('unknownReason')}")
+        return "; ".join(parts)
     if manifests:
         parts.append("declared in " + ", ".join(manifests))
     elif item.get("foundIn"):
@@ -92,7 +95,12 @@ def _declaration_line(item: Dict[str, Any]) -> str:
     if item.get("direct") is True:
         parts.append("direct dependency")
     elif item.get("direct") is False:
-        parts.append("transitive via " + _path(item.get("dependencyPath") or []))
+        hops = list(item.get("dependencyPath") or [])
+        if item.get("dependencyPathTruncated") and len(hops) > 1:
+            via = _path(hops[:-1]) + " > ... > " + _short(hops[-1]) + " (path cut)"
+        else:
+            via = _path(hops)
+        parts.append("transitive via " + via)
     else:
         parts.append(f"direct or transitive unknown: {item.get('unknownReason')}")
     if item.get("phases"):
@@ -286,14 +294,19 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
         )
     )
     lives = document["lives"]
-    lines = [
-        ("units " + ", ".join(lives["units"])) if lives["units"] else "no unit",
-        f"{lives['projectCount']} project(s): " + (", ".join(lives["projects"]) or "none"),
-    ]
+    if lives.get("placed") is False:
+        lines: List[Line] = ["not known: the scan carries no evidence store to place it with"]
+    else:
+        lines = [
+            ("units " + ", ".join(lives["units"])) if lives["units"] else "no unit",
+            f"{lives['projectCount']} project(s): " + (", ".join(lives["projects"]) or "none"),
+        ]
     sections.append(Section("Lives in", lines))
     declared: List[Line] = []
     for entry in document["declaredBy"]:
         declared.append(f"{entry['purl']} ({entry['handle']}):")
+        if not entry["declarations"]["items"]:
+            declared.append("  no project's BOM in the scan declares it")
         for item in entry["declarations"]["items"]:
             declared.append("  " + _declaration_line(item))
         more = _more(entry["declarations"])
@@ -440,6 +453,12 @@ def _scope(document: Dict[str, Any], head: Section) -> List[Section]:
             ],
         ),
     ]
+    sample = components.get("sample") or []
+    if sample:
+        lines.append(f"used, with a record of each ({len(sample)} shown):")
+        lines += [
+            f"  {item['handle']}  {_short(item['purl'])}  {item['evidence']}" for item in sample
+        ]
     sections.append(Section("Declared and used", lines))
     entries = document["entryPoints"]
     lines = []
@@ -468,15 +487,19 @@ def _scope(document: Dict[str, Any], head: Section) -> List[Section]:
         lines.append(f"  {item['purl']}  {', '.join(item['recorded'])}  {item['project']}")
     sections.append(Section(f"Entry points ({records['total']} record(s))", lines))
     producers = document["producers"]
-    lines = [
-        Table(
-            ["producer", "type", "capability", "status", "reason"],
-            [
-                [s["name"], s["projectType"], s["capability"], s["status"], s.get("reason")]
-                for s in producers["stages"]
-            ],
-        )
-    ]
+    lines = (
+        [
+            Table(
+                ["producer", "type", "capability", "status", "reason"],
+                [
+                    [s["name"], s["projectType"], s["capability"], s["status"], s.get("reason")]
+                    for s in producers["stages"]
+                ],
+            )
+        ]
+        if producers["stages"]
+        else ["no producer ran for it"]
+    )
     lines.append(
         "records: "
         + (", ".join(f"{r['producer']} {r['records']}" for r in producers["records"]) or "none")

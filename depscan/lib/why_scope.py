@@ -417,14 +417,20 @@ def _executables(ctx: Context, scope: Scope) -> Dict[str, Any]:
                 document = json.load(handle)
         except (OSError, ValueError):
             continue
+        if not isinstance(document, dict):
+            continue
         read += 1
-        root = ((document.get("metadata") or {}).get("component") or {}).get("bom-ref")
-        for component in document.get("components") or []:
+        metadata = document.get("metadata") if isinstance(document.get("metadata"), dict) else {}
+        root_component = metadata.get("component")
+        root = root_component.get("bom-ref") if isinstance(root_component, dict) else None
+        components = document.get("components")
+        for component in components if isinstance(components, list) else []:
             if not isinstance(component, dict) or component.get("bom-ref") == root:
                 continue
+            properties = component.get("properties")
             names = [
                 prop.get("name")
-                for prop in component.get("properties") or []
+                for prop in (properties if isinstance(properties, list) else [])
                 if isinstance(prop, dict) and prop.get("name") in _BINARY_PROPERTIES
             ]
             typed = component.get("type") in _BINARY_TYPES
@@ -470,7 +476,10 @@ def _findings_view(ctx: Context, scope: Scope, limit: int) -> Dict[str, Any]:
         "reached": len(reached),
         "reachedByGrade": count_by(reached, grade_of),
         "top": top_findings(in_scope, limit, "findings of the scan placed in the scope"),
-        "from": "depscan.findings.json, placed by the components the scope's BOMs declare",
+        "from": (
+            "depscan.findings.json, placed by the file a finding names inside a unit, else by "
+            "the components the scope's BOMs declare"
+        ),
     }
 
 
@@ -579,6 +588,19 @@ def why_project(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         }
     }
     document.update(_scope_body(ctx, scope))
+    if document["project"].get("assessed") is False:
+        # The scan listed the project and did not read it (a fixture, a
+        # failed inventory): its zeros are not measurements, and the stages
+        # of its type ran for other projects.
+        reason = document["project"].get("reason") or "the scan did not assess it"
+        if isinstance(document.get("producers"), dict):
+            document["producers"]["stages"] = []
+        for fact in (
+            "the components of the project and their usage",
+            "the entry points of the project",
+            "the findings of the project",
+        ):
+            ctx.note(fact, f"the scan listed the project and did not assess it: {reason}")
     return document
 
 
@@ -652,7 +674,29 @@ def why_scan(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         "items": [],
         "from": "evidence.db: repository rows",
     }
-    if ctx.conn is not None:
+    if ctx.conn is None:
+        # The projects file names the units of a workspace scan too.
+        from depscan.lib import scan_directory
+
+        repositories = [
+            r
+            for r in scan_directory.read_workspace(ctx.reports_dir).get("repositories") or []
+            if isinstance(r, dict) and isinstance(r.get("name"), str)
+        ]
+        repositories.sort(key=lambda r: r["name"])
+        units = listing(
+            [
+                {
+                    "handle": handles.unit_handle(r["name"]),
+                    "commit": r.get("commit") or None,
+                    "dirty": bool(r.get("dirty")),
+                }
+                for r in repositories[: ctx.limit]
+            ],
+            len(repositories),
+            "depscan-projects.json: the workspace repositories (the scan carries no evidence store)",
+        )
+    else:
         rows = ctx.conn.execute(
             'SELECT name, "commit", dirty FROM repository ORDER BY name'
         ).fetchall()

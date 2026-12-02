@@ -397,8 +397,10 @@
         "declaredInBasis": {
           "enum": [
             "declaration",
-            "none"
-          ]
+            "none",
+            "unknown"
+          ],
+          "description": "declaration: the BOM records the declaring manifest; none: the BOM records none; unknown: the BOM could not be read."
         },
         "foundIn": {
           "type": "array",
@@ -419,7 +421,8 @@
           }
         },
         "dependencyPathTruncated": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Whether the path was cut: it then holds the first hops and, last, the component itself, with the hops between them left out."
         },
         "phases": {
           "type": "array",
@@ -1329,14 +1332,14 @@
               "additionalProperties": {
                 "type": "integer"
               },
-              "description": "Findings of the scope by grade."
+              "description": "Findings of the scope by grade; the findings without an exploitability grade (of categories other than vulnerability and malware) count under ungraded."
             },
             "byReach": {
               "type": "object",
               "additionalProperties": {
                 "type": "integer"
               },
-              "description": "By reach axis value."
+              "description": "By reach axis value; the findings without an exploitability grade count under ungraded."
             },
             "reached": {
               "type": "integer"
@@ -1616,6 +1619,10 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "placed": {
+                  "type": "boolean",
+                  "description": "Whether the scan's store could place the finding; false means the units and projects are not known, not that there are none."
+                },
                 "units": {
                   "type": "array",
                   "items": {

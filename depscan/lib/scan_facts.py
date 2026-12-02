@@ -223,7 +223,7 @@ def declaration_of(
             phases=[],
             scope=None,
             manifests=[],
-            manifest_basis="none",
+            manifest_basis="unknown",
             found_in=[],
             direct=None,
             path=[],
@@ -257,7 +257,9 @@ def declaration_of(
         else:
             direct = len(trail) == 1
             if len(trail) > MAX_PATH_HOPS:
-                path, truncated = trail[:MAX_PATH_HOPS], True
+                # The first hops and the component itself: a cut path still
+                # ends at the package it explains.
+                path, truncated = [*trail[: MAX_PATH_HOPS - 1], trail[-1]], True
             else:
                 path = trail
     return Declaration(

@@ -606,7 +606,13 @@ def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):
     except api.ScanError as exc:
         raise ToolError(str(exc)) from exc
     handle = (handles.finding_component_handles(finding) or [None])[0]
-    why = api.why(result, str(finding["id"]), limit=WHY_DEFAULT_LIMIT, component=handle)
+    why = api.why(
+        result,
+        str(finding["id"]),
+        limit=WHY_DEFAULT_LIMIT,
+        component=handle,
+        confine=_root_check(roots),
+    )
     document = {"finding": finding, "explanation": text, "scan": result.handle, "why": why}
     return document, [finding], scan_dir
 
@@ -1077,6 +1083,16 @@ def resolve_tool(args, roots, allow_scans=False, allow_propose=False):
     return document, list(document["candidates"]), scan_dir
 
 
+def _root_check(roots):
+    """The check ``why`` runs on a path outside the scan directory: the
+    path must lie inside the allowed roots, as every path a tool reads."""
+
+    def check(path: str) -> str:
+        return confinement.confine(path, roots)
+
+    return check
+
+
 def why_tool(args, roots, allow_scans=False, allow_propose=False):
     """The why document of one subject of the scan: the answer to why a
     finding has its grade, why a package is in the scan, what a file uses and
@@ -1091,6 +1107,7 @@ def why_tool(args, roots, allow_scans=False, allow_propose=False):
             str(args["subject"]),
             limit=int(args.get("limit") or WHY_DEFAULT_LIMIT),
             component=args.get("component"),
+            confine=_root_check(roots),
         )
     except (api.ScanError, ValueError) as exc:
         raise ToolError(str(exc)) from exc

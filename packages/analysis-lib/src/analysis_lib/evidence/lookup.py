@@ -491,10 +491,13 @@ def findings_of_record(
 
 
 def file_components(
-    conn: sqlite3.Connection, file: str, limit: int = 10
+    conn: sqlite3.Connection, file: str, limit: int = 10, site_limit: Optional[int] = None
 ) -> Tuple[int, List[Dict[str, Any]]]:
     """The packages the records located at ``file`` are about, with the
-    lines and record ids: ``(total packages, first limit)``."""
+    lines and record ids: ``(total packages, first limit)``. Each package
+    carries its first ``site_limit`` sites (``limit`` when not given) and
+    ``siteCount``, how many there are."""
+    site_cap = max(0, int(limit if site_limit is None else site_limit))
     total = conn.execute(
         "SELECT COUNT(DISTINCT es.comparable) FROM evidence_location l "
         "JOIN evidence_subject es ON es.evidence_id = l.evidence_id WHERE l.file = ?",
@@ -508,13 +511,17 @@ def file_components(
         (file, max(0, int(limit))),
     ).fetchall()
     out: List[Dict[str, Any]] = []
+    sites_sql = (
+        "SELECT DISTINCT l.line AS line, e.id AS id, e.kind AS kind, e.producer AS producer "
+        "FROM evidence_location l JOIN evidence e ON e.id = l.evidence_id "
+        "JOIN evidence_subject es ON es.evidence_id = e.id "
+        "WHERE l.file = ? AND es.comparable = ?"
+    )
     for package in packages:
+        params = (file, package["comparable"])
+        count = conn.execute(f"SELECT COUNT(*) FROM ({sites_sql})", params).fetchone()[0]
         sites = conn.execute(
-            "SELECT DISTINCT l.line AS line, e.id AS id, e.kind AS kind, e.producer AS producer "
-            "FROM evidence_location l JOIN evidence e ON e.id = l.evidence_id "
-            "JOIN evidence_subject es ON es.evidence_id = e.id "
-            "WHERE l.file = ? AND es.comparable = ? ORDER BY l.line, e.id",
-            (file, package["comparable"]),
+            f"{sites_sql} ORDER BY l.line, e.id LIMIT ?", (*params, site_cap)
         ).fetchall()
         out.append(
             {
@@ -522,6 +529,7 @@ def file_components(
                 "purl": package["purl"],
                 "records": package["records"],
                 "sites": [dict(site) for site in sites],
+                "siteCount": int(count),
             }
         )
     return int(total), out

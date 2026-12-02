@@ -22,7 +22,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
@@ -1366,6 +1366,7 @@ def why(
     *,
     limit: Optional[int] = None,
     component: Optional[str] = None,
+    confine: Optional[Callable[[str], Any]] = None,
 ) -> Dict[str, Any]:
     """Explain one subject of a saved scan, as one JSON document.
 
@@ -1393,11 +1394,16 @@ def why(
         is two findings with one fingerprint, and the subject alone cannot
         tell them apart. Only the candidates that are that component, or a
         finding on it, are kept.
+    :param confine: Called with each path outside the scan directory the
+        answer would read (the decisions file, a custom rule table, the
+        source tree); it raises :class:`ValueError` for a path that may not
+        be read, and that fact is then noted as not assessed. A server that
+        answers other clients passes its root check here.
     :raises ValueError: When ``component`` is not a component handle.
     """
     from depscan.lib import why as why_lib
 
-    return why_lib.why(result, subject, limit=limit, component=component)
+    return why_lib.why(result, subject, limit=limit, component=component, confine=confine)
 
 
 def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts_file=None) -> str:

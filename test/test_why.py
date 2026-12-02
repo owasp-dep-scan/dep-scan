@@ -107,10 +107,14 @@ def test_a_reached_finding_names_its_rule_its_axes_and_the_witness_path(workspac
         "not_assessed",
     ]
     presence = axes["presence"]["evidence"]
-    assert presence["total"] == 1 and presence["items"][0]["file"] == "app/src/index.js"
-    assert presence["items"][0]["line"] == 3
     reach = axes["reach"]["evidence"]
     assert [i["producer"] for i in reach["items"]] == ["atom"]
+    # Presence rests on the BOM producer's occurrence and, because atom
+    # reached the package, on atom's record as well: a reach proves presence.
+    assert presence["total"] == 2
+    assert (presence["items"][0]["file"], presence["items"][0]["line"]) == ("app/src/index.js", 3)
+    assert presence["items"][1]["id"] == reach["items"][0]["id"]
+    assert axes["presence"]["sources"] == ["vdb", "cdxgen", "atom"]
     witness = axes["reach"]["witness"]
     assert witness["id"] == reach["items"][0]["id"]
     assert [(f["file"], f["line"], f["symbol"]) for f in witness["path"]["items"]] == [
@@ -664,3 +668,107 @@ def test_nothing_is_written_into_the_scan_directory(tmp_path):
         why_render.render_text(api.why(scan, subject))
     assert state() == before
     assert handles.recorded_or_computed_scan_handle(scan.manifest) == scan.handle
+
+
+# --- what a view says when it cannot know, and inputs of the wrong shape --------------------
+
+
+def test_findings_without_a_grade_count_as_ungraded_not_as_none():
+    from depscan.lib.why import UNGRADED, count_by, grade_of, reach_of
+
+    findings = [
+        {"category": "supply-chain"},
+        {"exploitability": {"grade": "low", "axes": {"reach": "unknown"}}},
+    ]
+    assert count_by(findings, grade_of) == {UNGRADED: 1, "low": 1}
+    assert count_by(findings, reach_of) == {UNGRADED: 1, "unknown": 1}
+
+
+def test_without_a_store_where_a_finding_lives_is_unknown_not_nowhere(workspace, tmp_path):
+    copy_dir = tmp_path / "nodb"
+    shutil.copytree(workspace.reports_dir, copy_dir)
+    (copy_dir / "evidence.db").unlink()
+    scan = api.load_scan(str(copy_dir))
+    document = _why(scan, LODASH_ADVISORY)
+    assert document["lives"]["placed"] is False
+    facts = [n["fact"] for n in document["notAssessed"]]
+    assert "the units and projects the finding lives in" in facts
+    text, _markdown = _views_agree(document)
+    assert "no unit" not in text and "not known" in text
+    # The units of a workspace scan come from the projects file.
+    whole = _why(scan, scan.handle)
+    assert whole["scanInfo"]["units"]["total"] == len(
+        _why(workspace, workspace.handle)["scanInfo"]["units"]["items"]
+    )
+
+
+def test_a_project_the_scan_did_not_assess_says_its_zeros_are_not_measured(tmp_path):
+    fixture = ScanFixture(tmp_path / "scan")
+    fixture.project(Project(None, "js", "app", "app", components=[Dep(LODASH)], direct=[LODASH]))
+    fixture.project(
+        Project(
+            None,
+            "js",
+            "app_test_fixture",
+            "app/test/fixture",
+            assessed=False,
+            reason="a fixture project of the repository; not scanned",
+        )
+    )
+    fixture.advisory(LODASH_ADVISORY, LODASH)
+    scan = api.load_scan(str(fixture.write()))
+    document = _why(scan, "project:js/app_test_fixture")
+    assert document["project"]["assessed"] is False
+    assert document["producers"]["stages"] == []
+    facts = {n["fact"] for n in document["notAssessed"]}
+    assert "the findings of the project" in facts
+    assert "no producer ran for it" in why_render.render_text(document)
+    # The assessed project keeps its stages.
+    assert _why(scan, "project:js/app")["producers"]["stages"]
+
+
+def test_a_document_over_the_size_an_agent_reads_is_rebuilt_with_shorter_lists(
+    tmp_path, monkeypatch
+):
+    from depscan.lib import why as why_lib
+
+    scan = api.load_scan(str(_big_unit(tmp_path / "scan")))
+    monkeypatch.setattr(why_lib, "MAX_DOCUMENT_BYTES", 12 * 1024)
+    document = _why(scan, "unit:mega", limit=50)
+    assert len(json.dumps(document, separators=(",", ":")).encode("utf-8")) < 12 * 1024
+    top = document["findings"]["top"]
+    assert top["total"] == 600 and top["shown"] < 50
+    (note,) = [n for n in document["notAssessed"] if "lists were cut" in n["reason"]]
+    assert f"cut to {top['shown']} items each, not the 50 asked for" in note["reason"]
+
+
+def test_the_text_names_the_usage_records_the_json_samples(workspace):
+    document = _why(workspace, "unit:app")
+    sample = document["components"]["sample"]
+    assert sample, "the unit has a used component"
+    text, _markdown = _views_agree(document)
+    for item in sample:
+        assert item["evidence"] in text and item["handle"] in text
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("exploitability", {"grade": "low", "axes": "reach", "sources": "atom"}),
+        ("fix", {"fixed_versions": "33.7.2"}),
+        ("cwes", 79),
+        ("locations", "app/package-lock.json"),
+        ("components", "pkg:npm/lodash@4.17.20"),
+    ],
+)
+def test_a_finding_with_a_wrong_type_one_level_down_never_breaks_why(workspace, field, value):
+    scan = copy.copy(workspace)
+    finding = next(f for f in workspace.findings if f["rule"] == LODASH_ADVISORY)
+    broken = dict(finding, **{field: value})
+    scan.findings = [broken if f is finding else f for f in workspace.findings]
+    document = api.why(scan, broken["id"])
+    assert document["kind"] == "finding"
+    if field == "fix":
+        assert document["fix"]["fixedVersions"] == []
+    if field == "cwes":
+        assert document["finding"]["cwes"] == []

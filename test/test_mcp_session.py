@@ -730,3 +730,65 @@ def test_the_descriptions_tell_an_agent_to_pass_handles():
     for tool in ("list_findings", "get_evidence"):
         purl = load_schema(f"depscan-mcp-{tool}-input")["properties"]["purl"]["description"]
         assert "cmp-" in purl and "pass the handle" in purl
+
+
+# --- files a scan names outside its directory ---------------------------------------------
+
+
+def test_why_reads_no_file_outside_the_roots_that_the_manifest_names(tmp_path):
+    """The manifest names the decisions file, a custom rule table and the
+    source tree by paths outside the scan directory. With a root that holds
+    the scan directory alone, why neither reads those files nor says whether
+    the tree exists; with a root that holds them too, it reads them."""
+    scan = workspace_scan(tmp_path / "scan")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    rules = outside / "exploitability_rules.yaml"
+    shutil.copy(
+        Path(__file__).parent.parent
+        / "packages"
+        / "analysis-lib"
+        / "src"
+        / "analysis_lib"
+        / "data"
+        / "exploitability_rules.yaml",
+        rules,
+    )
+    manifest_path = scan / "depscan.manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["inputs"] = [*manifest.get("inputs", []), {"type": "file", "path": str(rules)}]
+    manifest_path.write_text(json.dumps(manifest))
+    express = next(
+        f["id"] for f in api.load_scan(str(scan)).findings if f["rule"] == EXPRESS_ADVISORY
+    )
+
+    async def scenario(session):
+        return await call(session, "why", {"scan_dir": str(scan), "subject": express})
+
+    narrow = drive(scenario, [scan])
+    assert narrow["triage"]["entry"]["found"] is False
+    assert "not readable here" in narrow["triage"]["entry"]["reason"]
+    assert narrow["sourceTree"]["present"] is None
+    assert "position" not in (narrow["grade"]["rule"] or {})
+    wide = drive(scenario, [tmp_path])
+    assert wide["triage"]["entry"]["found"] is True
+    assert wide["sourceTree"]["present"] is True
+    assert wide["grade"]["rule"]["source"] == f"the rule table {rules}"
+
+
+def test_use_scan_says_when_it_cut_the_units(root, tmp_path):
+    from depscan.mcp_server import tools as tools_mod
+
+    scan = workspace_scan(root / "cut-units")
+
+    async def scenario(session):
+        return await call(session, "use_scan", {"scan_dir": str(scan)})
+
+    original = tools_mod.USE_SCAN_UNITS
+    tools_mod.USE_SCAN_UNITS = 2
+    try:
+        chosen = drive(scenario, [root])
+    finally:
+        tools_mod.USE_SCAN_UNITS = original
+    assert chosen["grounding"]["counts"]["units"] == {"returned": 2, "total": 3}
+    assert chosen["grounding"]["cut"] == "size-cap"

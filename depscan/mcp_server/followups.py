@@ -258,7 +258,9 @@ def _grounding_use_scan(document, items):
         document["scan"],
         counts,
         _ids([document["scan"], *(u["handle"] for u in units)]),
-        "none",
+        # The findings are counted, never listed, by design; the units are
+        # cut at the tool's cap.
+        _cut(document, counts, ignore=["findings"]),
     )
 
 
