@@ -14,6 +14,8 @@ from __future__ import annotations
 import sys
 from typing import Any, Dict, List, Optional, Sequence
 
+from rich.cells import cell_len
+
 from depscan.lib import logger as logger_lib
 from depscan.lib.why_render import Section, Table, _cell
 
@@ -53,8 +55,29 @@ _COLUMN_STYLES = {
     "severity": SEVERITY_STYLES,
 }
 
-#: Columns that may wrap onto several lines; the others keep to one line.
-_WRAPPING = {"title", "component", "components", "projects", "units", "reason", "rule"}
+#: Columns that keep to one line: identifiers, which must stay whole to be
+#: copied, and short enumerations. Every other column may wrap.
+_ONE_LINE = {
+    "id",
+    "finding",
+    "handle",
+    "evidence id",
+    "grade",
+    "severity",
+    "reach",
+    "exposure",
+    "triage",
+    "status",
+    "kind",
+    "category",
+    "confidence",
+    "baseline",
+}
+
+#: What the table takes beyond its cells: the padding and the rule of each
+#: column, the table's edges, and the indent a section's lines carry.
+_CHROME_PER_COLUMN = 3
+_CHROME = 4
 
 
 #: The width a wrapping column keeps at least, in characters.
@@ -72,19 +95,29 @@ def enabled(stream=None) -> bool:
     return bool(logger_lib.interactive()) and is_tty
 
 
+def _wraps(header: str) -> bool:
+    return header.lower() not in _ONE_LINE
+
+
 def _style_for(column: str, value: str) -> Optional[str]:
     return _COLUMN_STYLES.get(column.lower(), {}).get(value.strip().lower())
 
 
-def _rich_table(headers: Sequence[str], rows: Sequence[Sequence[Any]], cell=_cell, console=None):
+def _rich_table(
+    headers: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    cell=_cell,
+    console=None,
+    width: Optional[int] = None,
+):
     """The rich table of one document table, or the stacked layout of it when
     the terminal is too narrow for the columns.
 
     Columns that are empty in every row are left out of the table, since
     they carry no fact. A table that does not fit the width even after its
-    wrapping columns shrink would lose columns at the right edge, so such a
-    table is printed as one block per row instead: the first column on a line
-    of its own and one ``name  value`` line for each other value.
+    wrapping columns shrink would crop cells, so such a table is printed as
+    one block per row instead, one ``name  value`` line for each value.
+    ``width`` is the room the table has, the console's width by default.
     """
     from rich import box
     from rich.table import Table as RichTable
@@ -97,32 +130,32 @@ def _rich_table(headers: Sequence[str], rows: Sequence[Sequence[Any]], cell=_cel
     table = RichTable(box=box.SIMPLE_HEAD, header_style="bold", pad_edge=False, expand=False)
     for i in keep:
         header = str(headers[i])
-        wraps = header.lower() in _WRAPPING
         table.add_column(
             header,
             overflow="fold",
-            no_wrap=not wraps,
-            min_width=min(len(header), _MIN_WRAPPED_WIDTH),
+            no_wrap=not _wraps(header),
+            min_width=min(cell_len(header), _MIN_WRAPPED_WIDTH),
         )
     for row in texts:
         table.add_row(
             *(Text(row[i], style=_style_for(str(headers[i]), row[i]) or "") for i in keep)
         )
-    if _needed_width(texts, headers, keep) <= console.width:
+    room = console.width if width is None else width
+    if _needed_width(texts, headers, keep) <= room:
         return table
     return _stacked([headers[i] for i in keep], [[r[i] for i in keep] for r in texts])
 
 
 def _needed_width(texts, headers, keep) -> int:
-    """The least width the table needs: a column that does not wrap takes its
-    longest cell, a wrapping one takes a few characters, and each column has
-    three characters of padding and rule."""
-    total = 0
+    """The least width the table needs, in terminal cells: a column that does
+    not wrap takes its longest cell, a wrapping one a few characters, and the
+    table its padding, rules and edges. It errs high, so a table that is
+    drawn never crops a cell."""
+    total = _CHROME
     for i in keep:
-        longest = max([len(str(headers[i])), *(len(r[i]) for r in texts)])
-        wraps = str(headers[i]).lower() in _WRAPPING
-        total += min(longest, _MIN_WRAPPED_WIDTH) if wraps else longest
-        total += 3
+        longest = max([cell_len(str(headers[i])), *(cell_len(r[i]) for r in texts if i < len(r))])
+        total += min(longest, _MIN_WRAPPED_WIDTH) if _wraps(str(headers[i])) else longest
+        total += _CHROME_PER_COLUMN
     return total
 
 
@@ -133,7 +166,11 @@ def _stacked(headers: Sequence[str], texts: Sequence[Sequence[str]]):
 
     blocks: List[Any] = []
     for row in texts:
-        lines = [Text(row[0], style="bold")]
+        # The first value leads the block, with its name, since a grade or a
+        # status does not say what it is on its own.
+        first = Text(f"{headers[0]}  ", style="dim")
+        first.append(row[0], style="bold")
+        lines = [first]
         for header, value in zip(headers[1:], row[1:]):
             if not value.strip():
                 continue
@@ -158,9 +195,10 @@ def print_sections(head: str, parts: Sequence[Section], console=None) -> None:
         console.print(Text(section.title, style="bold cyan"))
         for line in section.lines:
             if isinstance(line, Table):
-                console.print(
-                    Padding(_rich_table(line.headers, line.rows, console=console), (0, 0, 0, 2))
+                table = _rich_table(
+                    line.headers, line.rows, console=console, width=console.width - 2
                 )
+                console.print(Padding(table, (0, 0, 0, 2)))
             else:
                 console.print(Padding(Text(str(line)), (0, 0, 0, 2)))
 
