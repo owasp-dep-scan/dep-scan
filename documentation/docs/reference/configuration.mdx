@@ -109,7 +109,7 @@ With none of the variables set, redirected output on either stream carries no AN
 dep-scan decides once per run whether it may draw live output: the progress display, the banner and the coloured log format. A run is interactive only when all of these hold:
 
 - stderr is a terminal and `TERM` is not `dumb`;
-- none of `CI`, `CONTINUOUS_INTEGRATION`, `GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE`, `TF_BUILD` or `JENKINS_URL` is set to a non-empty value;
+- none of `CI`, `CONTINUOUS_INTEGRATION`, `GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE`, `TF_BUILD` or `JENKINS_URL` is set to a non-empty value other than `0`, `false`, `no` or `off`;
 - no coding agent started the run: none of `CLAUDECODE`, `AI_AGENT`, `AGENT`, `OPENCODE` or `GEMINI_CLI` is set to a non-empty value, because an agent's shell often has a pseudo-terminal and a redrawn display would fill its transcript;
 - `--quiet` is not set;
 - the output is not JSON (`--format json`);

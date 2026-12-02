@@ -166,3 +166,55 @@ def test_the_run_counter_counts_warnings_and_errors():
     log.warning("two")
     log.error("three")
     assert (counter.warnings, counter.errors) == (2, 1)
+
+
+def test_a_forced_terminal_is_taken_back_for_json_and_mcp(monkeypatch):
+    """DEPSCAN_INTERACTIVE=1 makes the log console a terminal, but a JSON run
+    and the MCP server stay plain: no colour codes on stderr."""
+    monkeypatch.setattr(logger, "_FORCED_TERMINAL", True)
+    try:
+        logger.set_run_mode(json=False, service="")
+        assert logger.log_console.is_terminal
+        logger.set_run_mode(json=True)
+        assert logger.log_console._force_terminal is None
+        logger.set_run_mode(json=False, service="mcp")
+        assert logger.log_console._force_terminal is None
+    finally:
+        monkeypatch.setattr(logger, "_FORCED_TERMINAL", False)
+        logger.set_run_mode(json=False, service="")
+
+
+def test_the_plain_log_line_keeps_the_stack():
+    formatter = logger._PlainFormatter()
+    record = logging.LogRecord("depscan", logging.WARNING, __file__, 1, "where", None, None)
+    record.stack_info = "Stack (most recent call last):\n  frame"
+    assert formatter.format(record) == "WARNING where\nStack (most recent call last):\n  frame"
+
+
+def test_a_run_counts_the_warnings_of_every_dep_scan_logger(tmp_path):
+    """Warnings from analysis_lib and xbom_lib reach the count and scan.log
+    as well as the logger module's own."""
+    from types import SimpleNamespace
+
+    from depscan.lib import progress
+
+    reporter = progress.RunReporter(SimpleNamespace(scan_dir=None), report=True)
+    reporter.start()
+    reporter.open_log(str(tmp_path))
+    try:
+        for name in ("depscan.lib.logger", "depscan.analysis_lib", "xbom_lib.cdxgen"):
+            logging.getLogger(name).warning("warning from %s", name)
+    finally:
+        counter = reporter.counter
+        reporter.finish()
+    assert counter.warnings == 3
+    log_text = (tmp_path / "scan.log").read_text(encoding="utf-8")
+    assert "warning from xbom_lib.cdxgen" in log_text
+    assert "warning from depscan.analysis_lib" in log_text
+
+
+@pytest.mark.parametrize("value,ci", [("true", True), ("1", True), ("false", False), ("0", False)])
+def test_ci_set_to_false_is_not_ci(monkeypatch, value, ci):
+    monkeypatch.setenv("CI", value)
+    decision = logger.interactive()
+    assert (decision.code == "ci") is ci

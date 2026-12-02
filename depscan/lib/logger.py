@@ -196,15 +196,15 @@ console = _build_console(record=sys.platform == "win32")
 # this console records nothing because no report exports it.
 #
 # DEPSCAN_INTERACTIVE=1 also tells rich the stream is a terminal, so a forced
-# live display animates instead of printing one final frame.
-log_console = _build_console(
-    sys.stderr,
-    **(
-        {"force_terminal": True}
-        if os.getenv("DEPSCAN_INTERACTIVE", "").strip().lower() in ("1", "true", "yes", "on")
-        else {}
-    ),
+# live display animates instead of printing one final frame; set_run_mode
+# takes that back for a JSON run and the MCP server, which stay plain.
+_FORCED_TERMINAL = os.getenv("DEPSCAN_INTERACTIVE", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
 )
+log_console = _build_console(sys.stderr, **({"force_terminal": True} if _FORCED_TERMINAL else {}))
 
 
 #: The environment variables that mark a continuous integration run.
@@ -229,8 +229,8 @@ AGENT_MARKERS = (
     # "claude-code" and names the version.
     ("AI_AGENT", "an agent that sets AI_AGENT"),
     # The generic marker. The installed opencode binary sets AGENT=1 for
-    # every command it runs, and Amp follows the same convention. Any
-    # non-empty value counts.
+    # every command it runs; other agents may follow the same convention.
+    # Any non-empty value counts.
     ("AGENT", "an agent that sets AGENT"),
     # The same opencode binary sets OPENCODE=1 as well.
     ("OPENCODE", "opencode"),
@@ -282,6 +282,8 @@ def set_run_mode(*, json=None, quiet=None, service=None):
             _run_mode["quiet"] = bool(quiet)
         if service is not None:
             _run_mode["service"] = service or ""
+        plain = _run_mode["json"] or _run_mode["service"] == "mcp"
+        log_console._force_terminal = None if plain or not _FORCED_TERMINAL else True  # noqa: SLF001
 
 
 def _env_choice(name):
@@ -334,7 +336,9 @@ def interactive(stream=None) -> Interactive:
     if mode["quiet"]:
         return Interactive(False, "--quiet is set", "quiet")
     for variable in CI_VARIABLES:
-        if os.getenv(variable, ""):
+        # CI=false, which some setups use to turn CI behaviour off, is not CI.
+        value = os.getenv(variable, "").strip()
+        if value and value.lower() not in _FALSE_VALUES:
             return Interactive(False, f"continuous integration ({variable} is set)", "ci")
     agent = agent_marker()
     if agent:
@@ -413,6 +417,8 @@ class _PlainFormatter(logging.Formatter):
         text = f"{record.levelname} {message}"
         if record.exc_info:
             text = f"{text}\n{self.formatException(record.exc_info)}"
+        if record.stack_info:
+            text = f"{text}\n{self.formatStack(record.stack_info)}"
         return text
 
 
