@@ -561,8 +561,11 @@ def _rebuild_from_manifest(
             # its paths from that project's directory, the way the scan ran
             # it; the scan root spells the records' paths. The manifest
             # entries of the earlier layout name no unit, and the BOM entries
-            # answer for it when one unit sits at the type and token.
-            group = _resolve_unit(files, _token_of(relative))
+            # answer for it when one unit sits at the type and token. The
+            # entry's own type and token are read first: a workspace scan of
+            # an earlier alpha filed the report without the unit level, a
+            # path the workspace layout cannot place.
+            group = _resolve_unit(files, _group_of(entry))
             audit_root = None
             if group[1] is not None and source_root:
                 audit_root = _project_root_of(scan_dir, group, source_root)
