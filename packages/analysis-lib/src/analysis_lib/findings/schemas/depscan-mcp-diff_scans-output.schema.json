@@ -2,29 +2,40 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-diff_scans-output:1",
   "title": "dep-scan mcp diff_scans output",
-  "description": "The document the diff_scans tool of `depscan mcp` returns: the depscan-diff document that `depscan diff --format json` writes, or, when the document exceeds the server's response budget, the spill envelope with the file it was written to, inside the later scan directory, and the number of findings it holds. A scan directory that cannot be loaded is a tool error that names the directory, never a silent empty diff. The two shapes are never mixed.",
+  "description": "The document the diff_scans tool of `depscan mcp` returns: the depscan-diff document that `depscan diff --format json` writes, with grounding and next added, or, when the document exceeds the server's response budget, the spill envelope with the file it was written to, inside the later scan directory, and the number of findings it lists. A scan directory that cannot be loaded is a tool error that names the directory, never a silent empty diff. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
-      "$ref": "depscan-diff.schema.json"
+      "title": "the diff of two scans",
+      "allOf": [
+        {
+          "$ref": "depscan-diff.schema.json"
+        },
+        {"required": ["grounding", "next"]}
+      ]
     },
     {
       "title": "the result spilled to a file",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "file",
-        "count"
-      ],
+      "required": ["file", "count", "grounding", "next"],
       "properties": {
         "file": {
           "type": "string",
           "minLength": 1,
-          "description": "The absolute path, with / separators, of the file the result was written to, inside the later scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments."
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments."
         },
         "count": {
           "type": "integer",
           "minimum": 0,
           "description": "The number of findings the spilled file lists: the new, fixed, changed, unchanged and not-scanned lists together."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     }

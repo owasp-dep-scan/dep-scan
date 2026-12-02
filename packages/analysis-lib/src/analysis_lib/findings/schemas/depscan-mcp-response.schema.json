@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-response:1",
+  "title": "dep-scan mcp response",
+  "description": "The two fields every response of every tool of `depscan mcp` carries beside the tool's own answer, the spill envelope included. grounding says what the response holds: the scan it was read from, how many of each thing it lists out of how many the question matched, the ids it lists, and whether the answer is whole or was cut by paging or by the size cap. next lists two or three calls that follow from the response, with their arguments filled in from it, so an agent reads on without guessing an id or an argument. Each call names a record the response showed, and a test runs every one against fixture scans.",
+  "type": "object",
+  "required": ["grounding", "next"],
+  "properties": {
+    "grounding": {"$ref": "#/$defs/grounding"},
+    "next": {"$ref": "#/$defs/next"}
+  },
+  "$defs": {
+    "grounding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scan", "counts", "ids", "cut"],
+      "description": "What a response holds and whether it is whole.",
+      "properties": {
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the response was read from. Null for a response that reads no scan, such as doctor and vdb_status, and for the dry run of run_scan."
+        },
+        "counts": {
+          "type": "object",
+          "description": "How many of each thing the response lists, keyed by the name of the list, with the number the question matched. A response that counts without listing, such as scan_summary, has returned 0 for the thing it counts.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["returned", "total"],
+            "properties": {
+              "returned": {"type": "integer", "minimum": 0, "description": "How many are in this response."},
+              "total": {"type": "integer", "minimum": 0, "description": "How many the question matched, which is at least returned."}
+            }
+          }
+        },
+        "ids": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {"type": "string", "minLength": 1},
+          "description": "The ids and handles of the first things the response lists, at most twenty: dsf1: finding ids, cmp- components, unit: and project: handles, ev- records and sc- scans. Pass any of them to a tool that takes a handle."
+        },
+        "cut": {
+          "enum": ["none", "paging", "size-cap"],
+          "description": "none: nothing the question matched is left out. paging: more pages remain, and next carries the cursor. size-cap: a list was capped to keep the response inside the 32 KB budget, or the response was too large and was written to a file; counts says how much was left out."
+        }
+      }
+    },
+    "followUp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "arguments", "reason"],
+      "description": "One call that follows from the response.",
+      "properties": {
+        "tool": {
+          "enum": [
+            "use_scan",
+            "scan_summary",
+            "list_findings",
+            "get_finding",
+            "resolve",
+            "why",
+            "explain_finding",
+            "coverage",
+            "list_components",
+            "list_projects",
+            "get_evidence",
+            "get_slices",
+            "diff_scans",
+            "doctor",
+            "vdb_status",
+            "run_scan",
+            "get_decisions",
+            "propose_triage"
+          ],
+          "description": "The tool to call."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "The arguments to call it with, valid against the tool's input schema. scan_dir is left out when the call that produced this response used the scan use_scan chose."
+        },
+        "reason": {"type": "string", "minLength": 1, "description": "Why this call, in one short sentence."}
+      }
+    },
+    "next": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {"$ref": "#/$defs/followUp"},
+      "description": "Two or three calls that follow from the response, best first."
+    }
+  }
+}

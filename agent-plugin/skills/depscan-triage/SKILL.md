@@ -54,43 +54,78 @@ that ran without reachability (`--profile quick`, a skipped or failed
 reachability stage) has nothing to explain and no explanation appears;
 report the explanation as not assessed, not as an all-clear.
 
+## Asking about one thing
+
+When the user names one finding, package, file, project or unit, ask for it
+instead of reading the whole document and searching it:
+
+```bash
+depscan why <subject> /absolute/path/to/scan-dir --format json
+```
+
+The subject is a `dsf1:` finding id, an advisory id or an alias of one, a
+purl, a package name, a handle (`cmp-`, `unit:`, `project:`, `file:`, `ev-`,
+`sc-`) or a path. A subject that fits more than one thing prints the
+candidates and exits 2: pass the handle of the one the user meant, never the
+first. For a finding the answer gives the grade and the rule that set it,
+each axis with its sources and the records it rests on, the advisory, the
+triage decision, the baseline and gate result, the fix, where the component
+lives, and a `Not assessed` list with the reason for each fact the scan
+could not establish. Quote that list as unknown, never as clean. To count
+what the gate's selectors match, use
+`depscan query /absolute/path/to/scan-dir --where "grade=high,reach=reached" --format json`
+and state the count it prints.
+
 ## The MCP server
 
 When Claude Code offers the plugin's MCP tools, the same data is available
-over `depscan mcp`: `scan_summary`, `list_findings` (filters: category,
-severity, purl, cwe, rule, reachable), `get_finding`, `explain_finding`,
-`coverage`, `list_components`, `list_projects`, `get_evidence` (the
-evidence records behind a purl, a file or a symbol, each with its `ev-`
-id, its locations and callstack frames, and the raw report it was read
-from; ten records a page by default), `get_slices`, `diff_scans`, `doctor`, `vdb_status`,
-`run_scan` (a dry run by default), `get_decisions` (the triage entries of a
-scan with their handles and status, `shadowed` for an entry another one
-overrides, the last gate result, and warnings when the recorded file is
-missing, changed or overridden) and `propose_triage` (writes
-a proposal; the server must have been started with `--allow-propose`). List results are paged: when a result
+over `depscan mcp`. Call `use_scan` once with the scan directory and leave
+`scan_dir` out of the calls that follow; a call that has neither is refused
+with the arguments the tool takes. Turn what the user typed (a package name,
+an advisory id, a purl, a path) into handles with `resolve`, and ask `why`
+about the one you chose. A text that fits more than one thing comes back as
+candidates, so choose by handle and pass the handle (`dsf1:`, `cmp-`,
+`unit:`, `project:`, `file:`, `ev-`) to the next tool, which takes it where
+it takes a purl or a path.
+
+Every response carries `grounding`, which says what it holds and whether the
+list was cut by paging or the size cap, and `next`, two or three calls with
+their arguments filled in from the response. Read `grounding` before you
+count or rank, and follow `next` before searching files by hand.
+
+The read tools are `scan_summary`, `list_findings` (filters: category,
+severity, purl or `cmp-` handle, cwe, rule, reachable, reach, grade,
+triage), `get_finding`, `why`, `explain_finding` (the `why` document of a
+finding beside the explanation of the analysis), `coverage`,
+`list_components` (filters: scope, phase), `list_projects`, `get_evidence`
+(the evidence records behind a purl or `cmp-` handle, a file or a symbol,
+each with its `ev-` id, its locations and callstack frames, and the raw
+report it was read from; ten records a page by default), `get_slices`,
+`diff_scans`, `doctor`, `vdb_status`, `run_scan` (a dry run by default),
+`get_decisions` (the triage entries of a scan with their handles and
+status, `shadowed` for an entry another one overrides, the last gate
+result, and warnings when the recorded file is missing, changed or
+overridden) and `propose_triage` (writes a proposal; the server must have
+been started with `--allow-propose`). List results are paged: when a result
 carries `nextCursor`, pass it back as `cursor` until it is absent before
 counting or ranking, and a result too large for the reply is written to a
-spill file in the scan directory whose path the result names. The server exits 4 when the `mcp` extra
-is missing; installing `owasp-depscan[mcp]` into the environment the server
-launches from is a state change, so ask the user first, and never pass
-`--allow-scans`.
+spill file in the scan directory whose path the result names. The server
+exits 4 when the `mcp` extra is missing; installing `owasp-depscan[mcp]`
+into the environment the server launches from is a state change, so ask the
+user first, and never pass `--allow-scans`.
 
 The server reads only its working directory and the roots the client
 announces; the plugin's configuration passes no `--allow-dir`. A scan
 directory outside those roots is refused, so fall back to
-`depscan report <scan-dir> --format json` rather than widening the server.
-The `reachable` filter of `list_findings` reads each finding's
-`exploitability.axes.reach`. A scan with reachability records `likely`
-for a package in an analyzer's reached set, `unknown` for one absent from
-a non-empty reached set, and `not_assessed` when no analyzer covered the
-type; `exploitability.sources.reach` names the analyzers. `reachable=true`
-returns the `likely` findings. The `grade` filter takes an array and
-matches a finding whose `exploitability.grade` is one of the listed
+`depscan report <scan-dir> --format json` and `depscan why` rather than
+widening the server. The `reachable` and `reach` filters of `list_findings`
+read each finding's `exploitability.axes.reach`, and `why` names the
+analyzers behind a value. dep-scan writes no `unlikely` or `refuted` reach
+value, so `reachable=false` returns nothing, and an empty page from either
+filter is never "nothing is reachable". The `grade` filter takes an array of
 grades, so `grade=["critical", "high"]` is the fastest page of the
 worst-graded findings (the bundled table grades no higher than `high`, a
-replacement table can); a grade is never inferred from severity. dep-scan writes no `unlikely` or `refuted` value,
-so `reachable=false` returns nothing, and an empty page from either value
-is never "nothing is reachable".
+replacement table can); a grade is never inferred from severity.
 
 ## How to propose a triage decision
 
@@ -126,9 +161,11 @@ When the user asks you to record a decision about a finding:
    `completed`, or a stage missing after one that stopped the run, means
    the categories it would have produced are **not assessed**; report them
    as unknown rather than clean, with the stage's reason.
-2. Group the findings by severity, then by category. For each finding read
-   `coverage.state`: `assessed` means the matcher evaluated it against the
-   database; anything else was not evaluated.
+2. Group the findings by severity, then by category, and for a scan of a
+   workspace by unit (`why unit:<name>` says what a unit holds, and a
+   finding that lives in two units is one finding that names both). For each
+   finding read `coverage.state`: `assessed` means the matcher evaluated it
+   against the database; anything else was not evaluated.
 3. Rank what to fix first by severity, reachability state where the scan
    recorded one, and whether a fixed version exists: each finding's
    `fix.fixed_versions` carries it, and the VDR the scan wrote
@@ -144,13 +181,17 @@ When the user asks you to record a decision about a finding:
    from before calling it the user's own: a universal or container scan
    mixes the project's manifest-born components with image-born ones, and
    the SBOM's `internal:SrcFile` property is a weak guide (a stamp such as
-   `pnpm-lock.yaml` can land on an image RPM). Confirm attribution by
-   finding the exact version in the project's own manifest or lockfile
-   (the purl and version must both match); a version the lockfile does not
-   pin came from an image or fixture, and a lockfile bump will not clear
-   it. Count the noise bucket from the findings themselves, not from a
-   category name, and re-check every count and total you state against a
-   query you can show.
+   `pnpm-lock.yaml` can land on an image RPM). Ask `why` about the component
+   by its `cmp-` handle: it names the units and projects that hold the
+   package, the file that declares it and whether the dependency is direct
+   or transitive, and says what the producer did not record. Where no
+   declaration is recorded, confirm attribution by finding the exact
+   version in the project's own manifest or lockfile (the purl and version
+   must both match); a version the lockfile does not pin came from an image
+   or fixture, and a lockfile bump will not clear it. Count the noise
+   bucket from the findings themselves, not from a category name, and check
+   every count and total you state against the response's
+   `grounding.counts` or a `depscan query` you can show.
 6. Never mark a finding `not_affected` on your own authority: the state
    reaches the user only through a proposal the review step approves. Never
    quote a secret the findings or BOM carry. Name the component instead.
@@ -160,8 +201,12 @@ When the user asks you to record a decision about a finding:
 The report proves what the scan recorded as of its date. It does not prove
 a finding is exploitable in the user's deployment, and a clean category is
 only as good as the stages behind it. When the user wants a scan rerun
-after fixes, compare the old and new directories with the MCP `diff_scans`
-tool or a fresh `depscan scan` into a new reports directory.
+after fixes, compare the old and new directories with `depscan diff <old>
+<new>` or the MCP `diff_scans` tool, after a fresh `depscan scan` into a new
+reports directory. The diff pairs findings by their `dsf1` id, gives a
+reason for each one that disappeared, names first any difference in
+database, analyzers or units that could explain a change alone, and always
+exits 0, so the gate stays with the decisions file.
 
 ## After triage
 

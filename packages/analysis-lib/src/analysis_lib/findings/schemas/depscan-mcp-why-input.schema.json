@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-why-input:1",
+  "title": "dep-scan mcp why input",
+  "description": "The arguments the why tool of `depscan mcp` accepts: the subject to explain and how long its lists may be. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["subject"],
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory to read, as an absolute path, or leave it out to read the scan use_scan chose. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+    },
+    "subject": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What to explain: a finding id (dsf1:), a component handle (cmp-) or purl, an ev- record id, a unit: or project: handle, a file path, an advisory id or alias, a package name, or an sc- scan handle. Pass a handle when you have one. A subject that fits more than one thing returns the candidates and explains none."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 10,
+      "description": "How many items each list of the answer carries; ten when omitted. The full count of every list is in the answer."
+    }
+  }
+}

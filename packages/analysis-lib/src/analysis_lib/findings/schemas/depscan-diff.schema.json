@@ -1650,6 +1650,14 @@
     "narrative": {
       "type": "string",
       "description": "The plain-language summary, built from templates over this document; present when asked for."
+    },
+    "grounding": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+      "description": "Added by the MCP server's diff_scans tool; the command line does not write it."
+    },
+    "next": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+      "description": "Added by the MCP server's diff_scans tool; the command line does not write it."
     }
   }
 }

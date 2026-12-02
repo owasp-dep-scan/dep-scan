@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-propose_triage-output:1",
   "title": "dep-scan mcp propose_triage output",
-  "description": "The document the propose_triage tool returns: the proposal as it now stands in the decisions file, with the computed status a proposal carries.",
+  "description": "The document the propose_triage tool returns: the proposal as it now stands in the decisions file, with the computed status a proposal carries. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["decisionsFile", "result", "entry"],
+  "required": ["decisionsFile", "result", "entry", "scan", "grounding", "next"],
   "properties": {
     "decisionsFile": {
       "type": "string",
@@ -50,6 +50,19 @@
         }
       },
       "description": "The proposal as the decisions file now holds it."
+    },
+    "scan": {
+      "type": ["string", "null"],
+      "pattern": "^sc-[0-9a-f]{12,64}$",
+      "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+    },
+    "grounding": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+      "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+    },
+    "next": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+      "description": "Two or three calls that follow from this response, with their arguments filled in."
     }
   }
 }

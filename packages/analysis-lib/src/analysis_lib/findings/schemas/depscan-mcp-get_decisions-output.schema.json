@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-get_decisions-output:1",
   "title": "dep-scan mcp get_decisions output",
-  "description": "The document the get_decisions tool returns: the decisions record the scan's manifest carries, every triage entry with its computed status and what it matches, and the last gate result the scan directory holds.",
+  "description": "The document the get_decisions tool returns: the decisions record the scan's manifest carries, every triage entry with its computed status and what it matches, and the last gate result the scan directory holds. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["scanDir", "decisions", "entries", "stale", "shadowed", "expired", "proposals", "gate"],
+  "required": ["scanDir", "decisions", "entries", "stale", "shadowed", "expired", "proposals", "gate", "scan", "grounding", "next"],
   "properties": {
     "scanDir": {
       "type": "string",
@@ -155,6 +155,19 @@
       "type": "array",
       "items": {"type": "string"},
       "description": "Why the entries are missing or may differ from what the scan applied: the decisions file the scan recorded cannot be found, its digest changed since the scan, or a file the environment or configuration names is read instead."
+    },
+    "scan": {
+      "type": ["string", "null"],
+      "pattern": "^sc-[0-9a-f]{12,64}$",
+      "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+    },
+    "grounding": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+      "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+    },
+    "next": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+      "description": "Two or three calls that follow from this response, with their arguments filled in."
     }
   }
 }

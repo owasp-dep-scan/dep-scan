@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-resolve-input:1",
+  "title": "dep-scan mcp resolve input",
+  "description": "The arguments the resolve tool of `depscan mcp` accepts: the text to turn into handles, and how many candidates to return. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["text"],
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory to read, as an absolute path, or leave it out to read the scan use_scan chose. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What to look up: a handle of any kind (sc-, cmp-, unit:, project:, file:), a dsf1: finding id, an ev- record id, an advisory id or an alias of one, a purl with or without a version, a bare package name (lodash, @babel/core, group:artifact), a unit or project name, or a file path relative to the scanned tree or to a unit."
+    },
+    "kinds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "component",
+          "finding",
+          "unit",
+          "project",
+          "file",
+          "evidence",
+          "scan"
+        ]
+      },
+      "description": "Return only candidates of these kinds."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 10,
+      "description": "The maximum number of candidates. The default is 10 and the maximum 100; total counts every candidate whatever the limit."
+    }
+  }
+}

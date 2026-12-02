@@ -55,10 +55,13 @@ in your context, load it with the Skill tool before using it). When you run as t
    `coverage.state`. Answer any specific question from the document you
    just read, never from memory of another scan.
 4. When the plugin's MCP server is available, prefer its read tools for
-   big scans: `scan_summary`, `list_findings`, `get_finding`,
-   `explain_finding`, `coverage`. The server reads only its working
+   big scans: call `use_scan` once, then `scan_summary`, `list_findings`,
+   `coverage`, and `resolve` and `why` for the finding, package or unit in
+   question (`get_finding` and `explain_finding` stay available). Pass the
+   handle an answer names to the next call, and read the `grounding` of each
+   response before counting. The server reads only its working
    directory and the client's roots; when it refuses the scan directory,
-   use `depscan report` instead. Its `reachable=true` filter returns the
+   use `depscan report` and `depscan why` instead. Its `reachable=true` filter returns the
    findings an analyzer reached (`likely`); `reachable=false` returns
    nothing, because dep-scan never records a finding as unreachable. Its
    `grade` filter matches the exploitability grades it lists. Do not call

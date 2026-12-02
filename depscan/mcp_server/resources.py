@@ -339,8 +339,8 @@ def _render_triage_findings(scan_dir: Optional[str]) -> str:
         preamble = (
             f"No {SCAN_DIR_ARGUMENT} argument was given. Ask for the "
             "absolute path of the dep-scan scan directory to triage, then "
-            f"use that path as the {SCAN_DIR_ARGUMENT} argument of every "
-            "call below.\n\n"
+            f"use that path as the {SCAN_DIR_ARGUMENT} argument of the "
+            "use_scan call below.\n\n"
         )
     return (
         f"{preamble}"
@@ -349,23 +349,26 @@ def _render_triage_findings(scan_dir: Optional[str]) -> str:
         "\n"
         "Call the dep-scan MCP tools in this order:\n"
         "\n"
-        f'1. Call scan_summary with {SCAN_DIR_ARGUMENT} "{directory}" to '
-        "read the finding counts by category and severity.\n"
-        f'2. Call list_findings with {SCAN_DIR_ARGUMENT} "{directory}", '
-        "using its severity, category, purl, cwe, rule and reachable "
-        "filters where they help, and follow nextCursor until no page "
-        "remains.\n"
-        "3. Call get_finding for each finding you consider serious, to "
-        "read the details a list page leaves out.\n"
-        "4. Call explain_finding when reachability matters; the text it "
-        "returns covers the whole scan, not one finding.\n"
-        f'5. Call coverage with {SCAN_DIR_ARGUMENT} "{directory}" to read '
-        "the checks that were not assessed, so the triage can say where "
-        "the scan is blind.\n"
+        f'1. Call use_scan with {SCAN_DIR_ARGUMENT} "{directory}": every '
+        f"later call then reads that scan and needs no {SCAN_DIR_ARGUMENT}.\n"
+        "2. Call scan_summary to read the finding counts by category and "
+        "severity.\n"
+        "3. Call list_findings, using its severity, category, grade, reach, "
+        "triage, purl, cwe and rule filters where they help, and follow "
+        "nextCursor until no page remains.\n"
+        "4. Call why with the id of each finding you consider serious: it "
+        "says why the finding has its grade, which evidence backs each axis, "
+        "which projects declare the component and what a decision or a "
+        "proposal says about it. Pass handles, not names.\n"
+        "5. Call resolve when you hold a package name, a file path or an "
+        "advisory id and not a handle: it lists every candidate and picks "
+        "none, and you choose by handle.\n"
+        "6. Call coverage to read the checks that were not assessed, so the "
+        "triage can say where the scan is blind.\n"
         "\n"
         "Then write the triage here: for each finding you judge important, "
         "give its id, title, severity, the affected components, and the "
-        "exploitability or reachability facts the finding itself carries. "
+        "exploitability or reachability facts the tools returned for it. "
         "Base every statement on what the tools returned, and say so when "
         "a call failed or spilled to a file. The server records nothing; "
         "this triage is text for this conversation."
@@ -381,7 +384,7 @@ def _render_plan_fixes(scan_dir: Optional[str]) -> str:
             f"No {SCAN_DIR_ARGUMENT} argument was given. Ask for the "
             "absolute path of the dep-scan scan directory to plan fixes "
             f"for, then use that path as the {SCAN_DIR_ARGUMENT} argument "
-            "of every call below.\n\n"
+            "of the use_scan call below.\n\n"
         )
     return (
         f"{preamble}"
@@ -390,16 +393,17 @@ def _render_plan_fixes(scan_dir: Optional[str]) -> str:
         "\n"
         "Call the dep-scan MCP tools in this order:\n"
         "\n"
-        f'1. Call list_findings with {SCAN_DIR_ARGUMENT} "{directory}" '
-        "and follow nextCursor until every page is read.\n"
-        "2. Call get_finding for each finding the plan will cover, to "
-        "read the fix field when the finding carries one, with its "
-        "coverage and exploitability.\n"
-        "3. Call explain_finding when reachability should shape the order; "
-        "the text it returns covers the whole scan, not one finding.\n"
-        f'4. Call coverage with {SCAN_DIR_ARGUMENT} "{directory}" to read '
-        "the checks that were not assessed, and say in the plan where the "
-        "scan is blind.\n"
+        f'1. Call use_scan with {SCAN_DIR_ARGUMENT} "{directory}": every '
+        f"later call then reads that scan and needs no {SCAN_DIR_ARGUMENT}.\n"
+        "2. Call list_findings and follow nextCursor until every page is "
+        "read.\n"
+        "3. Call why with the id of each finding the plan will cover: it "
+        "gives the fix and the fixed versions the finding carries, the "
+        "grade and the evidence behind it, and the projects that declare "
+        "the component with one path to it, so the plan can name the "
+        "manifest to change.\n"
+        "4. Call coverage to read the checks that were not assessed, and "
+        "say in the plan where the scan is blind.\n"
         "\n"
         "Then write an ordered fix plan here, using only what the tools "
         "returned: the fix information each finding carries, its severity, "
@@ -413,16 +417,16 @@ _PROMPTS: Dict[str, Dict[str, Any]] = {
     "triage_findings": {
         "description": (
             "Triage the findings of a dep-scan scan directory, from what "
-            "the scan_summary, list_findings, get_finding, "
-            "explain_finding and coverage tools return."
+            "the use_scan, scan_summary, list_findings, why, resolve and "
+            "coverage tools return."
         ),
         "render": _render_triage_findings,
     },
     "plan_fixes": {
         "description": (
             "Draft a fix plan for the findings of a dep-scan scan "
-            "directory, from what the list_findings, get_finding, "
-            "explain_finding and coverage tools return."
+            "directory, from what the use_scan, list_findings, why and "
+            "coverage tools return."
         ),
         "render": _render_plan_fixes,
     },

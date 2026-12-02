@@ -5,12 +5,11 @@
   "description": "The arguments the list_projects tool of `depscan mcp` accepts: a scan directory and the page controls; the tool takes no filters. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["scan_dir"],
   "properties": {
     "scan_dir": {
       "type": "string",
       "minLength": 1,
-      "description": "The scan directory whose projects are listed, as an absolute path. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+      "description": "The scan directory whose projects are listed, as an absolute path. Leave it out to read the scan use_scan chose. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
     },
     "cursor": {
       "type": "string",

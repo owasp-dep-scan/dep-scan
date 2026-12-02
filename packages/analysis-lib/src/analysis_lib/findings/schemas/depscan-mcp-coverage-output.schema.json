@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-coverage-output:1",
   "title": "dep-scan mcp coverage output",
-  "description": "The document the coverage tool of `depscan mcp` returns: the scan directory's manifest stage entries, the reasons parts of the analysis did not run even though their stage completed, and the checks the scan did not run, or, when the report exceeds the server's response budget, the spill envelope with the file it was written to and the number of stages it holds. A skipped stage, a missing analyzer or a check that was turned off is reported here rather than left out. The two shapes are never mixed.",
+  "description": "The document the coverage tool of `depscan mcp` returns: the scan directory's manifest stage entries, the reasons parts of the analysis did not run even though their stage completed, and the checks the scan did not run, or, when the report exceeds the server's response budget, the spill envelope with the file it was written to and the number of stages it holds. A skipped stage, a missing analyzer or a check that was turned off is reported here rather than left out. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "the coverage report",
       "type": "object",
       "additionalProperties": false,
-      "required": ["scanDir", "stages", "notAssessedReasons", "checksNotRun"],
+      "required": ["scanDir", "stages", "notAssessedReasons", "checksNotRun", "scan", "grounding", "next"],
       "properties": {
         "scanDir": {
           "type": "string",
@@ -37,6 +37,19 @@
             "description": "One check the scan did not run."
           },
           "description": "The checks the scan recorded as not assessed, from the manifest's check-<name> stages. Empty when every requested check ran."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     },
@@ -44,7 +57,7 @@
       "title": "the result spilled to a file",
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "count"],
+      "required": ["file", "count", "grounding", "next"],
       "properties": {
         "file": {
           "type": "string",
@@ -55,6 +68,14 @@
           "type": "integer",
           "minimum": 0,
           "description": "The number of stage entries the spilled coverage report holds."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     }

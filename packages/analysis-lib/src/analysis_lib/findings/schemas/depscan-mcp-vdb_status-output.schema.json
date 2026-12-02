@@ -2,6 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-vdb_status-output:1",
   "title": "dep-scan mcp vdb_status output",
-  "description": "The document the vdb_status tool of `depscan mcp` returns: the vdb info document itself, exactly as the published vdb info output schema defines it. A missing database or a missing shard is a recorded state inside the document, never an error.",
-  "$ref": "depscan-vdb-info-output.schema.json"
+  "description": "The document the vdb_status tool of `depscan mcp` returns: the vulnerability database and shard store state, exactly as the published vdb info document defines it, under database. A database that is not downloaded is a reported state, never an error. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["database", "grounding", "next"],
+  "properties": {
+    "database": {
+      "$ref": "depscan-vdb-info-output.schema.json",
+      "description": "The database state, as the vdb info document defines it."
+    },
+    "grounding": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+      "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+    },
+    "next": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+      "description": "Two or three calls that follow from this response, with their arguments filled in."
+    }
+  }
 }

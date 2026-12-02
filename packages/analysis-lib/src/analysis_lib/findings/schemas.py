@@ -82,14 +82,23 @@ _SCHEMA_FILES = (
     "depscan-validate-output.schema.json",
     "depscan-version-output.schema.json",
     "depscan-help-output.schema.json",
+    # The fields every response of the `depscan mcp` tools carries: the grounding
+    # of what it holds and the calls that follow from it.
+    "depscan-mcp-response.schema.json",
     # The `depscan mcp` tools, each tool's input schema then its output
     # schema, in the order the server registers the tools.
+    "depscan-mcp-use_scan-input.schema.json",
+    "depscan-mcp-use_scan-output.schema.json",
     "depscan-mcp-scan_summary-input.schema.json",
     "depscan-mcp-scan_summary-output.schema.json",
     "depscan-mcp-list_findings-input.schema.json",
     "depscan-mcp-list_findings-output.schema.json",
     "depscan-mcp-get_finding-input.schema.json",
     "depscan-mcp-get_finding-output.schema.json",
+    "depscan-mcp-resolve-input.schema.json",
+    "depscan-mcp-resolve-output.schema.json",
+    "depscan-mcp-why-input.schema.json",
+    "depscan-mcp-why-output.schema.json",
     "depscan-mcp-explain_finding-input.schema.json",
     "depscan-mcp-explain_finding-output.schema.json",
     "depscan-mcp-coverage-input.schema.json",

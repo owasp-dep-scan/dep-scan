@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-use_scan-output:1",
+  "title": "dep-scan mcp use_scan output",
+  "description": "The document the use_scan tool of `depscan mcp` returns: the scan directory that is now the session's scan, its handle and what it holds, so the next call needs no scan_dir. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scanDir",
+    "scan",
+    "findingCount",
+    "workspace",
+    "unitCount",
+    "units",
+    "previous",
+    "grounding",
+    "next"
+  ],
+  "properties": {
+    "scanDir": {
+      "type": "string",
+      "description": "The scan directory, absolute, with / separators."
+    },
+    "scan": {
+      "type": ["string", "null"],
+      "pattern": "^sc-[0-9a-f]{12,64}$",
+      "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+    },
+    "findingCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many findings the scan holds."
+    },
+    "workspace": {
+      "type": "boolean",
+      "description": "Whether the scan is a workspace scan: a scan of several repositories as units."
+    },
+    "unitCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many units a workspace scan holds; 0 for any other scan."
+    },
+    "units": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "The first fifty units of a workspace scan.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["handle", "name"],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "pattern": "^unit:",
+            "description": "The unit: handle to pass to a tool that takes one."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The unit's name."
+          }
+        }
+      }
+    },
+    "previous": {
+      "type": ["string", "null"],
+      "description": "The scan directory the session read before this call replaced it, or null when there was none."
+    },
+    "grounding": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+      "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+    },
+    "next": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+      "description": "Two or three calls that follow from this response, with their arguments filled in."
+    }
+  }
+}

@@ -628,10 +628,11 @@ async def test_triage_findings_renders_the_scan_dir_and_the_tools_in_order(scan_
     # named tool is one the server's published schemas define.
     called = re.findall(r"\d+\. Call ([a-z_]+)", text)
     assert called == [
+        "use_scan",
         "scan_summary",
         "list_findings",
-        "get_finding",
-        "explain_finding",
+        "why",
+        "resolve",
         "coverage",
     ]
     unknown = [name for name in called if name not in mcp_tool_names()]
@@ -651,7 +652,7 @@ async def test_plan_fixes_renders_the_scan_dir_and_the_tools_in_order(scan_env):
     text = result.messages[0].content.text
     assert str(scan_env.scan_dir) in text
     called = re.findall(r"\d+\. Call ([a-z_]+)", text)
-    assert called == ["list_findings", "get_finding", "explain_finding", "coverage"]
+    assert called == ["use_scan", "list_findings", "why", "coverage"]
     unknown = [name for name in called if name not in mcp_tool_names()]
     assert not unknown, f"the prompt names tools the server does not have: {unknown}"
     for absent in ("record_triage", "remediation_plan", "policy_status", "get_evidence"):

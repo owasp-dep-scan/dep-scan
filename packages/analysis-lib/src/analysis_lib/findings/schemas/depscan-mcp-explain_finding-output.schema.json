@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-explain_finding-output:1",
   "title": "dep-scan mcp explain_finding output",
-  "description": "The document the explain_finding tool of `depscan mcp` returns: the finding the id names, exactly as the published finding schema defines it, and the text api.explain renders, or, when the document exceeds the server's response budget, the spill envelope with the file it was written to and its count. In this version the explanation is rendered for the whole scan rather than for the finding alone, and the tool description says so; a caller reads it as the scan's context around the finding. The two shapes are never mixed.",
+  "description": "The document the explain_finding tool of `depscan mcp` returns: the finding the id names, exactly as the published finding schema defines it, and the text api.explain renders, or, when the document exceeds the server's response budget, the spill envelope with the file it was written to and its count. In this version the explanation is rendered for the whole scan rather than for the finding alone, and the tool description says so; a caller reads it as the scan's context around the finding. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "the finding and the explanation",
       "type": "object",
       "additionalProperties": false,
-      "required": ["finding", "explanation"],
+      "required": ["finding", "explanation", "scan", "why", "grounding", "next"],
       "properties": {
         "finding": {
           "$ref": "depscan-finding.schema.json",
@@ -18,6 +18,23 @@
           "type": "string",
           "minLength": 1,
           "description": "The explanation api.explain renders for the scan directory, with the same content the --explain rendering prints, colour codes stripped. The text covers the scan, not only this finding; an explanation that produced no text is a tool error that names what was missing, never an empty string."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "why": {
+          "$ref": "depscan-why.schema.json",
+          "description": "The document the why tool returns for this finding, so the explanation of its grade, its evidence and its declaring projects comes with it. Call why for the same document, or for any other subject."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     },
@@ -25,7 +42,7 @@
       "title": "the result spilled to a file",
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "count"],
+      "required": ["file", "count", "grounding", "next"],
       "properties": {
         "file": {
           "type": "string",
@@ -36,6 +53,14 @@
           "type": "integer",
           "minimum": 0,
           "description": "The number of findings the spilled file holds: one, the finding the id names."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     }

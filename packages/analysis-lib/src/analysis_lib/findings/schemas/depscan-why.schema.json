@@ -763,6 +763,14 @@
         "query": {
           "type": "string",
           "description": "The subject text as it was given."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "Added by the MCP server's why tool; the command line does not write it."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Added by the MCP server's why tool; the command line does not write it."
         }
       },
       "description": "What every why document carries."

@@ -13,10 +13,13 @@ carry each producer's own flows, witness paths and caveats), the raw
 reports (the `slices/<type>/<token>/semantics.slices.json` cdxgen
 persisted for rusi, golem and dosai, or `analysis/<tool>/<type>/<token>/`
 when dep-scan ran the tool itself, which is always the case for kosi), and each finding's
-`exploitability.axes.reach`. Over the MCP server the same records answer
-without opening the store: `get_evidence` by purl, file, line or symbol,
-and `get_slices` for one project's slices kind (`slice_kind` and
-`project_type`), each record naming the
+`exploitability.axes.reach`. `depscan why <finding>
+/absolute/path/to/scan-dir` states the reach axis first, with the analyzers
+behind it, the records it rests on and the reason when no analyzer assessed
+the package. Over the MCP server the same records answer without opening
+the store: `why`, then `get_evidence` by purl or `cmp-` handle, file, line
+or symbol, and `get_slices` for one project (a `project` handle or a
+`project_type`) and its slices kind (`slice_kind`), each record naming the
 `ev-` id, the file and line, the callstack frames and the raw report path
 it was read from. The analyzers below are run directly only for
 what a scan does not record, and each step says what that is.

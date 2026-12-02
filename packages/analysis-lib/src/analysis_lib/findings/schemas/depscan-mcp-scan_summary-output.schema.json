@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-scan_summary-output:2",
   "title": "dep-scan mcp scan_summary output",
-  "description": "The document the scan_summary tool of `depscan mcp` returns: the scan directory's manifest in summary form and the counts of its findings by category and severity, or, when the summary exceeds the server's response budget, the spill envelope with the file it was written to and the number of findings it counts. A directory that cannot be read as a scan is a tool error, never an empty summary; a missing tool or a skipped stage shows up in the stage counts instead of being hidden. The two shapes are never mixed. The grants object names what the server was started with, so an agent knows its own permissions.",
+  "description": "The document the scan_summary tool of `depscan mcp` returns: the scan directory's manifest in summary form and the counts of its findings by category and severity, or, when the summary exceeds the server's response budget, the spill envelope with the file it was written to and the number of findings it counts. A directory that cannot be read as a scan is a tool error, never an empty summary; a missing tool or a skipped stage shows up in the stage counts instead of being hidden. The two shapes are never mixed. The grants object names what the server was started with, so an agent knows its own permissions. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "the summary of the scan",
@@ -14,7 +14,10 @@
         "findingCount",
         "countsByCategory",
         "countsBySeverity",
-        "grants"
+        "grants",
+        "scan",
+        "grounding",
+        "next"
       ],
       "properties": {
         "scanDir": {
@@ -95,6 +98,19 @@
             }
           },
           "description": "The grants the server was started with. The tools' arguments cannot turn a grant on."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     },
@@ -104,7 +120,9 @@
       "additionalProperties": false,
       "required": [
         "file",
-        "count"
+        "count",
+        "grounding",
+        "next"
       ],
       "properties": {
         "file": {
@@ -116,6 +134,14 @@
           "type": "integer",
           "minimum": 0,
           "description": "The number of findings the spilled summary counts."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     }

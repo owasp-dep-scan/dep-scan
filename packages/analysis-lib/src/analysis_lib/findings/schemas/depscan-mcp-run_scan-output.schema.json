@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-run_scan-output:1",
   "title": "dep-scan mcp run_scan output",
-  "description": "The document the run_scan tool of `depscan mcp` returns. The default is a dry run: the depscan scan command the tool would run, as its argument vector, and the effective scan options in the form `depscan config show --format json` writes them, with nothing executed. A real run, which needs the server to have been started with --allow-scans and execute: true, returns the scan entry the scans document carries for the target, scanned or refused exactly as that document's schema defines it, or, when the entry exceeds the server's response budget, the spill envelope with the file it was written to, inside the run's scan directory, and its count. The shapes are never mixed; a dry run has no scan directory to spill into, so an oversized dry run is a tool error naming the budget.",
+  "description": "The document the run_scan tool of `depscan mcp` returns. The default is a dry run: the depscan scan command the tool would run, as its argument vector, and the effective scan options in the form `depscan config show --format json` writes them, with nothing executed. A real run, which needs the server to have been started with --allow-scans and execute: true, returns the scan entry the scans document carries for the target, scanned or refused exactly as that document's schema defines it, or, when the entry exceeds the server's response budget, the spill envelope with the file it was written to, inside the run's scan directory, and its count. The shapes are never mixed; a dry run has no scan directory to spill into, so an oversized dry run is a tool error naming the budget. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "a dry run",
       "type": "object",
       "additionalProperties": false,
-      "required": ["argv", "options"],
+      "required": ["argv", "options", "grounding", "next"],
       "properties": {
         "argv": {
           "type": "array",
@@ -23,17 +23,47 @@
         "options": {
           "$ref": "depscan-config-show-output.schema.json",
           "description": "The effective options the scan would receive, in the form `depscan config show --format json` writes: one entry per option with its value and the source that set it."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     },
     {
-      "$ref": "depscan-scan-output.schema.json#/$defs/entry"
+      "title": "a real run",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry", "scan", "grounding", "next"],
+      "properties": {
+        "entry": {
+          "$ref": "depscan-scan-output.schema.json#/$defs/entry",
+          "description": "The scan entry the scans document carries for the target, scanned or refused, as that document's schema defines it."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the run wrote; null for a run that was refused or wrote no manifest."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
     },
     {
       "title": "the result spilled to a file",
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "count"],
+      "required": ["file", "count", "grounding", "next"],
       "properties": {
         "file": {
           "type": "string",
@@ -44,6 +74,14 @@
           "type": "integer",
           "minimum": 0,
           "description": "The number of scan entries the spilled file holds: one, the entry of the target this call scanned."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     }

@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-get_evidence-output:1",
   "title": "dep-scan mcp get_evidence output",
-  "description": "One page of the evidence records that answer the call's question, or the result spilled to a file when it exceeds the response budget.",
+  "description": "One page of the evidence records that answer the call's question, or the result spilled to a file when it exceeds the response budget. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scanDir", "records", "total"],
+      "required": ["scanDir", "records", "total", "scan", "grounding", "next"],
       "properties": {
         "scanDir": {
           "type": "string",
@@ -27,13 +27,26 @@
         "nextCursor": {
           "type": "string",
           "description": "The cursor to pass as cursor on the next call to read the page that follows."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     },
     {
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "count"],
+      "required": ["file", "count", "grounding", "next"],
       "properties": {
         "file": {
           "type": "string",
@@ -42,6 +55,14 @@
         "count": {
           "type": "integer",
           "description": "How many records the spilled result carries."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     }

@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-list_components-output:1",
   "title": "dep-scan mcp list_components output",
-  "description": "The document the list_components tool of `depscan mcp` returns: one page of the scan's BOM components, each with its identity fields from the CycloneDX component, with nextCursor when more pages remain, or, when even one page would exceed the server's response budget, the spill envelope with the file the page was written to and the number of components in it. The two shapes are never mixed.",
+  "description": "The document the list_components tool of `depscan mcp` returns: one page of the scan's BOM components, each with its identity fields from the CycloneDX component, with nextCursor when more pages remain, or, when even one page would exceed the server's response budget, the spill envelope with the file the page was written to and the number of components in it. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "one page of components",
       "type": "object",
       "additionalProperties": false,
-      "required": ["components"],
+      "required": ["components", "scan", "total", "grounding", "next"],
       "properties": {
         "components": {
           "type": "array",
@@ -22,6 +22,24 @@
           "type": "string",
           "minLength": 1,
           "description": "The cursor to pass as the next call's cursor argument to read the page after this one. Present only when more components remain."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many components the question matched, across every page."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     },
@@ -29,7 +47,7 @@
       "title": "the result spilled to a file",
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "count"],
+      "required": ["file", "count", "grounding", "next"],
       "properties": {
         "file": {
           "type": "string",
@@ -40,6 +58,14 @@
           "type": "integer",
           "minimum": 0,
           "description": "The number of components the spilled file holds."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
         }
       }
     }
@@ -74,6 +100,27 @@
           "type": "string",
           "minLength": 1,
           "description": "The component's bom-ref, which the BOM's vulnerability entries refer to in their affects refs."
+        },
+        "handle": {
+          "type": "string",
+          "pattern": "^cmp-[0-9a-f]{12,64}$",
+          "description": "The component's handle, which names the package at its version in this scan: pass it to get_evidence, list_findings or why in place of the purl. Absent when the BOM records no purl for the component."
+        },
+        "scope": {
+          "enum": ["required", "optional", "excluded"],
+          "description": "The CycloneDX scope the BOM records for the component, when it records one."
+        },
+        "phase": {
+          "enum": [
+            "design",
+            "pre-build",
+            "build",
+            "post-build",
+            "operations",
+            "discovery",
+            "decommission"
+          ],
+          "description": "The lifecycle phase the BOM the component was read from records, when it records one."
         }
       }
     }

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-use_scan-input:1",
+  "title": "dep-scan mcp use_scan input",
+  "description": "The arguments the use_scan tool of `depscan mcp` accepts: the scan directory every later call reads when it leaves scan_dir out. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scan_dir"],
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory to read from now on, as an absolute path. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with, a directory that is not a scan, and a scan that holds a symlink leading out of the roots. The choice lasts for the session and a later use_scan call replaces it."
+    }
+  }
+}
