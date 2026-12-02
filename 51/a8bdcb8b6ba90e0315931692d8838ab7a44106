@@ -1,0 +1,18 @@
+documentation/docs/integrate/agents.mdx
+  h_0926447d100ad2 69
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-response.schema.json
+  h_0926447d100ad2 45
+test/test_evidence_wiring.py
+  h_0926447d100ad2 215-217,692,695
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51a8bdcb8b6ba90e0315931692d8838ab7a44106",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
