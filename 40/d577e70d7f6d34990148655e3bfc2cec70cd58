@@ -1,0 +1,22 @@
+documentation/docs/results/finding-out-why.mdx
+  s_7318da1b9edd46::t_91530dd67c4a28 66,221-222,239-240,248,277-282,307-308,316
+  s_7318da1b9edd46::t_0edf25b4cba20b 251
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_62a7d7f9f69c92 166,174-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40d577e70d7f6d34990148655e3bfc2cec70cd58",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
