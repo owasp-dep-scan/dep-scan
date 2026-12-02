@@ -43,7 +43,8 @@ from depscan.lib.config import (
     UNIVERSAL_SCAN_TYPE,
 )
 from depscan.lib.exclusions import ExclusionSet, kept_targets, project_roots
-from depscan.lib.logger import LOG, SPINNER, console_status
+from depscan.lib.logger import LOG
+from depscan.lib.progress import tool_activity
 from depscan.lib.utils import cleanup_license_string
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -307,6 +308,12 @@ def _cdxgen_status(bom_result) -> str:
 def _cdxgen_failure_hint() -> str:
     """The time budget in effect and where to see cdxgen's own output."""
     return f"{cdxgen_timeout_hint()}. Rerun with --debug to see cdxgen's output."
+
+
+def _project_label(src_dir) -> str:
+    """The short name the live display gives the project a tool runs for."""
+    text = str(src_dir or "")
+    return os.path.basename(os.path.abspath(text)) or text or "."
 
 
 def _cdxgen_exit_verdict(bom_result, bom_file: str, stage: str) -> List[str]:
@@ -752,78 +759,78 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
     if lifecycle_analysis_mode:
         return create_lifecycle_boms(cdxgen_lib, src_dir, generator_options)
     # Invoke the cdxgen library directly
-    with console_status(
-        f"Generating BOM for the source '{src_dir}' with cdxgen.", spinner=SPINNER
-    ):
+    # The cdxgen run is one tool run; the language tools and the blint
+    # review after it announce their own.
+    with tool_activity("cdxgen", _project_label(src_dir)):
         bom_result = cdxgen_lib(
             src_dir, bom_file, logger=LOG, options=generator_options
         ).generate()
-        extractor_failures: List[str] = []
-        not_assessed: List[str] = []
-        if bom_result.success:
-            extractor_failures = _cdxgen_exit_verdict(bom_result, bom_file, "project")
-            not_assessed = _atom_not_assessed(bom_result)
-            for reason in not_assessed:
-                LOG.warning("Not assessed (project BOM): %s", reason)
-        # Exit status 4 still delivers the BOM; any other failure, 5 included,
-        # leaves nothing the user asked to scan.
-        partial_ok = getattr(bom_result, "returncode", None) in (
-            None,
-            0,
-            *CDXGEN_PARTIAL_EXIT_CODES,
-        )
-        if not bom_result.success or not partial_ok:
-            # The inventory stage logs this reason as the scan's one error
-            # line for the failed BOM.
-            reason = _cdxgen_failure_reason(bom_result, "project")
-            LOG.debug(bom_result.command_output)
-            return BomResult(success=False, failure_reason=reason)
-        # cdxgen can report success without writing anything, so the requested
-        # path only counts once it is on disk.
-        if not os.path.exists(bom_file):
-            LOG.debug("cdxgen reported success but `%s` was not written.", bom_file)
-            return BomResult(
-                success=False,
-                failure_reason=(
-                    f"cdxgen reported success but the project BOM was not written "
-                    f"at {os.path.basename(bom_file)}"
-                ),
-            )
-        # Each language tool whose project types select it runs (or reads the
-        # report cdxgen persisted) and hands its raw report to its evidence
-        # adapter. No converted reachables slice is written: the enrichment
-        # stage merges the adapter results into the evidence store. The
-        # adapters join a record's purls to packages through the BOM's
-        # evinse evidence (the occurrence entries with their purls), so the
-        # index of that evidence is built here, from this run's own BOM.
-        adapter_results: Dict[str, AdapterResult] = {}
-        evinse_index = _evinse_index_for_bom(
-            bom_file, source_root=src_dir, scan_root=options.get("scan_root")
-        )
-        for name, runner in _reachability_runners().items():
-            result = runner(bom_file, src_dir, options=options, evinse_index=evinse_index)
-            if result is not None:
-                adapter_results[name] = result
-        # The binary check on a source scan: blint reviews the binaries the
-        # tree holds beside the cdxgen inventory, and the review's findings
-        # reach the evidence store from its reports.
-        review_not_assessed = (
-            _run_blint_review(bom_file, src_dir, options)
-            if blint_reviews_requested(options) and not options.get("skip_blint_review")
-            else []
-        )
+    extractor_failures: List[str] = []
+    not_assessed: List[str] = []
+    if bom_result.success:
+        extractor_failures = _cdxgen_exit_verdict(bom_result, bom_file, "project")
+        not_assessed = _atom_not_assessed(bom_result)
+        for reason in not_assessed:
+            LOG.warning("Not assessed (project BOM): %s", reason)
+    # Exit status 4 still delivers the BOM; any other failure, 5 included,
+    # leaves nothing the user asked to scan.
+    partial_ok = getattr(bom_result, "returncode", None) in (
+        None,
+        0,
+        *CDXGEN_PARTIAL_EXIT_CODES,
+    )
+    if not bom_result.success or not partial_ok:
+        # The inventory stage logs this reason as the scan's one error
+        # line for the failed BOM.
+        reason = _cdxgen_failure_reason(bom_result, "project")
+        LOG.debug(bom_result.command_output)
+        return BomResult(success=False, failure_reason=reason)
+    # cdxgen can report success without writing anything, so the requested
+    # path only counts once it is on disk.
+    if not os.path.exists(bom_file):
+        LOG.debug("cdxgen reported success but `%s` was not written.", bom_file)
         return BomResult(
-            success=True,
-            bom_files=[bom_file],
-            primary=bom_file,
-            extractor_failures=extractor_failures,
-            not_assessed=not_assessed,
-            adapter_results=adapter_results,
-            introspection_gate_missed=(
-                [bom_file] if getattr(bom_result, "returncode", None) == 4 else []
+            success=False,
+            failure_reason=(
+                f"cdxgen reported success but the project BOM was not written "
+                f"at {os.path.basename(bom_file)}"
             ),
-            review_not_assessed=review_not_assessed,
         )
+    # Each language tool whose project types select it runs (or reads the
+    # report cdxgen persisted) and hands its raw report to its evidence
+    # adapter. No converted reachables slice is written: the enrichment
+    # stage merges the adapter results into the evidence store. The
+    # adapters join a record's purls to packages through the BOM's
+    # evinse evidence (the occurrence entries with their purls), so the
+    # index of that evidence is built here, from this run's own BOM.
+    adapter_results: Dict[str, AdapterResult] = {}
+    evinse_index = _evinse_index_for_bom(
+        bom_file, source_root=src_dir, scan_root=options.get("scan_root")
+    )
+    for name, runner in _reachability_runners().items():
+        result = runner(bom_file, src_dir, options=options, evinse_index=evinse_index)
+        if result is not None:
+            adapter_results[name] = result
+    # The binary check on a source scan: blint reviews the binaries the
+    # tree holds beside the cdxgen inventory, and the review's findings
+    # reach the evidence store from its reports.
+    review_not_assessed = (
+        _run_blint_review(bom_file, src_dir, options)
+        if blint_reviews_requested(options) and not options.get("skip_blint_review")
+        else []
+    )
+    return BomResult(
+        success=True,
+        bom_files=[bom_file],
+        primary=bom_file,
+        extractor_failures=extractor_failures,
+        not_assessed=not_assessed,
+        adapter_results=adapter_results,
+        introspection_gate_missed=(
+            [bom_file] if getattr(bom_result, "returncode", None) == 4 else []
+        ),
+        review_not_assessed=review_not_assessed,
+    )
 
 
 def _root_label(root: str, src_dir: str) -> str:
@@ -1074,10 +1081,7 @@ def create_boms_per_root(
         build_state_candidates = (
             [] if options.get("install_deps") else absent_build_state_dirs(root, project_type)
         )
-        with console_status(
-            f"Generating BOM for the project '{label}' with cdxgen.", spinner=SPINNER
-        ):
-            result = create_bom(bom_file, root, options=root_options)
+        result = create_bom(bom_file, root, options=root_options)
         not_assessed = [f"project {label}: {reason}" for reason in result.not_assessed]
         package_count = None
         # A run that reports success but wrote no document is not a success:
@@ -1493,7 +1497,7 @@ def _run_rusi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     backend = options.get("rust_analyzer_backend") or RUSI_DEFAULT_BACKEND
     if options.get("deep_scan") or options.get("deep"):
         backend = "compiler"
-    with console_status(f"Running rusi Rust reachability on '{src_dir}'.", spinner=SPINNER):
+    with tool_activity("rusi", _project_label(src_dir)):
         res = run_rusi(
             src_dir,
             report_path,
@@ -1534,7 +1538,7 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     # cgo off, packages that need cgo are not loaded and their reachability is
     # missing.
     allow_cgo = bool(options.get("go_analyzer_cgo"))
-    with console_status(f"Running golem Go reachability on '{src_dir}'.", spinner=SPINNER):
+    with tool_activity("golem", _project_label(src_dir)):
         res = run_golem(
             src_dir,
             report_path,
@@ -1571,7 +1575,7 @@ def _run_kosi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
         LOG.debug("kosi runner unavailable: %s", e)
         return None
     report_path = os.path.join(_fallback_report_dir(bom_dir, "kosi", options), "kosi.json")
-    with console_status(f"Running kosi Kotlin reachability on '{src_dir}'.", spinner=SPINNER):
+    with tool_activity("kosi", _project_label(src_dir)):
         res = run_kosi(src_dir, report_path, backend=KOSI_DEFAULT_BACKEND, logger=LOG)
     _warn_missing_tool("kosi", res, options)
     if res.skipped or not res.success or not os.path.exists(report_path):
@@ -1607,7 +1611,7 @@ def _run_dosai_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     pattern_packs = options.get("dotnet_pattern_packs") or DOSAI_PATTERN_PACKS_DEFAULT
     # dosai takes the patterns itself (``--exclude``, relative to its path).
     exclusion_args = _accepted_exclude_argument(run_dosai, options)
-    with console_status(f"Running dosai .NET reachability on '{src_dir}'.", spinner=SPINNER):
+    with tool_activity("dosai", _project_label(src_dir)):
         res = run_dosai(
             src_dir,
             _fallback_report_dir(bom_dir, "dosai", options),
@@ -2812,7 +2816,7 @@ def _run_blint_review(bom_file: str, src_dir: str, options: Dict) -> List[str]:
     if not targets:
         LOG.warning("The blint review has no target: every path matches an --exclude pattern.")
         return []
-    with console_status(f"Running blint's binary review on '{src_dir}'.", spinner=SPINNER):
+    with tool_activity("blint", _project_label(src_dir)):
         review = run_blint_reviews(
             targets,
             review_dir,
@@ -2896,7 +2900,7 @@ def create_blint_bom(
     blint_lib = _blint_generator_class()(
         ",".join(targets), bom_file, logger=LOG, options=generator_options
     )
-    with console_status(f"Generating BOM for the source '{src_dir}' with blint.", spinner=SPINNER):
+    with tool_activity("blint", _project_label(src_dir)):
         bom_result = blint_lib.generate()
         if not bom_result.success:
             # The caller records the missing document: the scan's error line
@@ -2990,13 +2994,11 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
             f"{_cdxgen_failure_hint()}",
         )
 
-    with console_status(
-        f"Generating lifecycle-specific BOMs for {src_dir}.", spinner=SPINNER
-    ) as status:
+    with tool_activity("cdxgen", _project_label(src_dir)) as status:
         # Start with build BOM generation.
         # This would help atom compute reachable slices from a build perspective without getting confused
         # about the pre-build state.
-        status.update(f"Generating build BOM for '{src_dir}' with cdxgen.")
+        status.output(f"Generating build BOM for '{src_dir}' with cdxgen.")
         coptions = {**options, "deep": "true", "lifecycles": ["build"]}
         # We must also run it under research profile to help the reachability analyzer
         # This logic could get refactored in the future
@@ -3016,7 +3018,7 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         else:
             written_bom_files.append(build_bom_file)
         # pre-build
-        status.update(f"Now generating pre-build BOM for '{src_dir}' with cdxgen.")
+        status.output(f"Now generating pre-build BOM for '{src_dir}' with cdxgen.")
         coptions = {**options, "deep": "false", "lifecycles": ["pre-build"]}
         bom_result = cdxgen_lib(
             src_dir, prebuild_bom_file, logger=LOG, options=coptions
@@ -3029,7 +3031,7 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         # container bom. For this we need the image name.
         container_image_name = os.getenv("DEPSCAN_SOURCE_IMAGE") or options.get("source_image")
         if container_image_name:
-            status.update(f"Generating container BOM for '{src_dir}' with cdxgen.")
+            status.output(f"Generating container BOM for '{src_dir}' with cdxgen.")
             # Not deep and without slices: a deep oci run makes atom parse
             # every source file of every package installed in the image,
             # which ran for over an hour on dep-scan's own image and timed
@@ -3063,7 +3065,7 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
             LOG.debug(
                 "Set the environment variable DEPSCAN_SOURCE_IMAGE to the name of the container image to include its components."
             )
-        status.update("Preparing blint for post-build BOM generation.")
+        status.output("Preparing blint for post-build BOM generation.")
     for problem, stages in stage_problems.items():
         LOG.warning(
             "Not assessed (%s lifecycle %s): %s",

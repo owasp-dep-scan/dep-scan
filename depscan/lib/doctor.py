@@ -1371,6 +1371,21 @@ def unmet_requirements(report: DoctorReport, required: List[str]) -> List[str]:
     return [name for name in required if status.get(name) != "available"]
 
 
+def output_line() -> str:
+    """The doctor line that says whether this run draws live output, and why."""
+    from depscan.lib.logger import interactive
+
+    decision = interactive()
+    return f"  live output: {'interactive' if decision.live else 'plain'} ({decision.reason})"
+
+
+def _text_with_output_line(report) -> str:
+    """The report text with the live output line under the platform line."""
+    lines = report.to_text().split("\n")
+    lines.insert(2, output_line())
+    return "\n".join(lines)
+
+
 def run_doctor_command(argv: List[str]) -> int:
     """Run the doctor command; returns the process exit code.
 
@@ -1418,11 +1433,11 @@ def run_doctor_command(argv: List[str]) -> int:
                 EXIT_REQUIREMENT_NOT_MET, "doctor", message, {"unmet": list(unmet)}
             )
         else:
-            print(report.to_text())
+            print(_text_with_output_line(report))
             print(message, file=sys.stderr)
         return EXIT_REQUIREMENT_NOT_MET
     if args.format == "json":
         print_json_document(report.to_dict())
     else:
-        print(report.to_text())
+        print(_text_with_output_line(report))
     return 0

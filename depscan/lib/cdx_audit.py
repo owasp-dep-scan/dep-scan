@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from depscan.lib.logger import LOG
+from xbom_lib import events
 from xbom_lib.process import build_command, find_executable, tool_env
 
 #: The cdxgen release this dep-scan needs. The audit passes
@@ -297,15 +298,23 @@ def run_cdx_audit(cmd: str, args: List[str]) -> CdxAuditResult:
     # else.
     argv = build_command([cmd, *args])
     LOG.debug("Running cdx-audit: %s", " ".join(str(part) for part in argv))
-    proc = subprocess.run(
-        argv,
-        capture_output=True,
-        text=True,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        shell=False,
-        env=tool_env(),
-    )
+    # cdx-audit's two streams are captured apart and joined below, so its
+    # run is announced but its output is not streamed line by line.
+    with events.tool_run("cdx-audit") as run:
+        try:
+            proc = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=RUN_TIMEOUT_SECONDS,
+                check=False,
+                shell=False,
+                env=tool_env(),
+            )
+        except subprocess.TimeoutExpired:
+            run.finish(None, timed_out=True)
+            raise
+        run.finish(proc.returncode)
     output = (proc.stdout or "") + (proc.stderr or "")
     if proc.returncode not in COMPLETED_EXIT_CODES:
         raise CdxAuditError(

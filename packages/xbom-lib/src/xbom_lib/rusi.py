@@ -38,7 +38,7 @@ from logging import Logger
 from typing import Optional
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
-from xbom_lib.process import build_command, find_executable, tool_env
+from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 
 
 # ---------------------------------------------------------------------------
@@ -301,15 +301,11 @@ def _run_rusi_once(
 
     env = os.environ.copy()
     try:
-        cp = subprocess.run(
-            build_command(args),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+        cp = run_tool(
+            args,
+            tool="rusi",
             cwd=abs_src_dir if os.path.isdir(abs_src_dir) else None,
-            env=tool_env(env),
-            shell=False,
-            encoding="utf-8",
-            check=False,
+            env=env,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:

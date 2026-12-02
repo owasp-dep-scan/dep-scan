@@ -100,7 +100,8 @@ from depscan.lib.config import (
     write_vdb_image_marker,
 )
 from depscan.lib.license import build_license_data, bulk_lookup, packages_without_license_data
-from depscan.lib.logger import DEBUG, IS_CI, LOG, SPINNER, console, log_console
+from depscan.lib.logger import DEBUG, LOG, console, log_console
+from depscan.lib.progress import tool_activity
 
 LOGO = """
   _|  _  ._   _  _  _. ._
@@ -413,8 +414,12 @@ def build_context(args) -> ScanContext:
 def configure_output(ctx):
     """Apply quiet/debug console settings and print the CI donation panel."""
     args = ctx.args
+    logger_lib.set_run_mode(quiet=bool(args.quiet))
     if (
         os.getenv("CI")
+        # The panel is for a plain continuous integration log; a JSON run,
+        # --quiet and the servers print no decoration.
+        and logger_lib.interactive().code not in ("json", "service", "quiet")
         and not os.getenv("GITHUB_REPOSITORY", "").lower().startswith("owasp")
         and not args.no_banner
         and not os.getenv("INPUT_THANK_YOU", "") == "I have sponsored OWASP-dep-scan."
@@ -648,7 +653,7 @@ def start_server_mode(ctx, started_hook: Optional[Callable[[], None]] = None):
             cdxgen_server=args.cdxgen_server,
             allowed_hosts=args.server_allowed_hosts,
             allowed_paths=args.server_allowed_paths,
-            console=console,
+            console=log_console,
             logger=LOG,
             debug=args.enable_debug or os.environ.get("SCAN_DEBUG_MODE") == "debug",
             create_bom=create_bom,
@@ -789,7 +794,9 @@ def _check_search_order(args):
 def stage_setup(ctx):
     """Validate the inputs and resolve the scan's directories and options."""
     args = ctx.args
-    if not args.no_banner:
+    # The banner is for a person at a terminal; a pipe, a CI log and a coding
+    # agent's transcript get none.
+    if not args.no_banner and logger_lib.interactive():
         with contextlib.suppress(UnicodeEncodeError):
             print(LOGO)
     # Fail fast on unusable scan inputs. Silently ignoring them produces an
@@ -1357,12 +1364,11 @@ def stage_database(ctx):
         # database stops the scan instead of looking like a clean one.
         should_download, dl_reason = vdb_setup.vdb_download_needed(scan_vdb_url, config.DATA_DIR)
         if should_download:
-            with logger_lib.console_status(
-                f"Downloading the latest vulnerability database to {config.DATA_DIR}. Please wait ...",
-                spinner=SPINNER,
-            ) as vdb_download_status:
-                if not IS_CI:
-                    vdb_download_status.stop()
+            LOG.info(
+                "Downloading the latest vulnerability database to %s. Please wait ...",
+                config.DATA_DIR,
+            )
+            with tool_activity("vdb download", "vulnerability database"):
                 # The download raises once every retry has failed. The layer
                 # that fails varies (vdb's own errors, urllib3 IncompleteRead,
                 # requests ChunkedEncodingError), so any exception stops the

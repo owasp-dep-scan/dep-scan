@@ -156,3 +156,44 @@ def fake_cdx_audit(monkeypatch, calls, report=None, version="13.9.0"):
     monkeypatch.setattr(cdx_audit_module, "cdx_audit_version", lambda cmd: version)
     monkeypatch.setattr(cdx_audit_module, "run_cdx_audit", fake_run)
     return calls
+
+
+@pytest.fixture(autouse=True)
+def _same_console_decision_everywhere(monkeypatch):
+    """Make a test's console decision independent of where the suite runs.
+
+    A coding agent, a CI service and a plain terminal each set variables that
+    change whether dep-scan draws live output. A test that needs one sets it
+    itself, after this fixture has cleared them, so the suite gives the same
+    result in all three places. The run mode of an earlier command is reset
+    too, because one process normally runs one command.
+    """
+    from depscan.lib import logger
+
+    for name in (
+        *logger.CI_VARIABLES,
+        *(variable for variable, _tool in logger.AGENT_MARKERS),
+        "DEPSCAN_INTERACTIVE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(logger, "_run_mode", {"json": False, "quiet": False, "service": ""})
+
+
+@pytest.fixture
+def clean_run(monkeypatch):
+    """No CI, agent, colour or override variable, a normal TERM, and a run
+    that is plain text on a terminal until a test says otherwise."""
+    from depscan.lib import logger
+
+    for name in (
+        *logger.CI_VARIABLES,
+        *(variable for variable, _tool in logger.AGENT_MARKERS),
+        "DEPSCAN_INTERACTIVE",
+        "FORCE_COLOR",
+        "NO_COLOR",
+        "CONSOLE_COLOR_SCHEME",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.setattr(logger, "_is_terminal", lambda stream=None: True)
+    return monkeypatch

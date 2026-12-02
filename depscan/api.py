@@ -27,9 +27,10 @@ from typing import Any, Callable, Dict, List, Optional
 from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 from vdb.lib.utils import parse_purl
+from xbom_lib import events
 
 from depscan.cli_options import build_parser
-from depscan.lib import explainer, pipeline, scan_directory
+from depscan.lib import explainer, pipeline, progress, scan_directory
 from depscan.lib import doctor as doctor_lib
 from depscan.lib.config import DEPSCAN_DEFAULT_VDR_FILE
 from depscan.lib.doctor import DoctorReport
@@ -616,16 +617,51 @@ def _run_stages(
         ctx.doctor_report = doctor_report
     ctx.decisions = decisions if decisions is not None and decisions.active else None
     pipeline.configure_output(ctx)
+    reporter = progress.RunReporter(ctx, report=write_scan_dir)
+    reporter.start()
+    try:
+        return _run_stage_sequence(
+            ctx,
+            options,
+            reporter,
+            render=render,
+            database=database,
+            write_scan_dir=write_scan_dir,
+            checks_not_assessed=checks_not_assessed,
+        )
+    finally:
+        reporter.finish()
+
+
+def _run_stage_sequence(
+    ctx,
+    options,
+    reporter,
+    *,
+    render: bool,
+    database: bool,
+    write_scan_dir: bool,
+    checks_not_assessed,
+) -> ScanResult:
+    """The stages of one scan, in order; see :func:`_run_stages`."""
     written = None
     try:
         # We have everything needed to start the composition analysis. There are many approaches to implementing an SCA tool.
         # Our style of analysis is comparable to that of an intelligent Hubble telescope or a rover—examining the same subject through multiple optics, colors, and depths to gain a deeper understanding.
         # We begin by iterating over the project types provided or assumed.
         pipeline.stage_setup(ctx)
+        reporter.open_log(ctx.reports_dir)
         _record_checks_not_assessed(ctx, checks_not_assessed)
         if database:
             _stage(ctx, "database", pipeline.stage_database, ctx, capabilities=["vulnerabilities"])
         pipeline.finalize_setup(ctx)
+        reporter.plan(
+            len(ctx.project_types),
+            ctx.project_types,
+            database=database,
+            render=render,
+            decisions=bool(write_scan_dir and ctx.decisions is not None),
+        )
         for project_type in ctx.project_types:
             tscan = pipeline.TypeScan(project_type=project_type)
             if not _stage(
@@ -643,6 +679,7 @@ def _run_stages(
                     "outputs": _inventory_outputs(ctx, tscan),
                 },
             ):
+                reporter.drop_type_stages()
                 continue
             # A requested blint review that failed ran during the inventory;
             # its failure is a stage of its own beside the inventory that
@@ -807,21 +844,22 @@ def _stage(
     analysed by it.
     """
     scan_dir = ctx.scan_dir
-    if scan_dir is None:
-        return func(*args)
+    events.emit(events.StageEvent("start", name, project_type))
 
     def record(status, reason=None):
         # record_extra may override any field, for a value that is only
         # known once the stage has run.
-        kwargs = {
-            "project_type": project_type,
-            "reason": reason,
-            "capabilities": list(capabilities),
-            "analyzers": analyzers,
-            "outputs": outputs,
-        }
-        kwargs.update(record_extra() if record_extra else {})
-        scan_dir.record_stage(name, status, **kwargs)
+        if scan_dir is not None:
+            kwargs = {
+                "project_type": project_type,
+                "reason": reason,
+                "capabilities": list(capabilities),
+                "analyzers": analyzers,
+                "outputs": outputs,
+            }
+            kwargs.update(record_extra() if record_extra else {})
+            scan_dir.record_stage(name, status, **kwargs)
+        events.emit(events.StageEvent("end", name, project_type, status=status, reason=reason))
 
     try:
         result = func(*args)

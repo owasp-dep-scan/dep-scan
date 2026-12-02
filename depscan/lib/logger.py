@@ -3,6 +3,8 @@ import os
 import random
 import re
 import sys
+import threading
+from typing import NamedTuple
 
 from rich._emoji_codes import EMOJI as _RICH_EMOJI_CODES
 from rich.console import Console
@@ -192,22 +194,173 @@ console = _build_console(record=sys.platform == "win32")
 # only rendered output (tables, summaries, explanations) and its HTML and
 # text exports stay free of log lines. The same theme and colour rules apply;
 # this console records nothing because no report exports it.
-log_console = _build_console(sys.stderr)
+#
+# DEPSCAN_INTERACTIVE=1 also tells rich the stream is a terminal, so a forced
+# live display animates instead of printing one final frame; set_run_mode
+# takes that back for a JSON run and the MCP server, which stay plain.
+_FORCED_TERMINAL = os.getenv("DEPSCAN_INTERACTIVE", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
+log_console = _build_console(sys.stderr, **({"force_terminal": True} if _FORCED_TERMINAL else {}))
+
+
+#: The environment variables that mark a continuous integration run.
+CI_VARIABLES = (
+    "CI",
+    "CONTINUOUS_INTEGRATION",
+    "GITHUB_ACTIONS",
+    "GITLAB_CI",
+    "BUILDKITE",
+    "TF_BUILD",
+    "JENKINS_URL",
+)
+
+#: The environment variables that mark a coding agent, with where each is
+#: set. A marker is listed only when the tool's own code shows that it sets
+#: the variable. An empty value never counts.
+AGENT_MARKERS = (
+    # Claude Code builds its shell environment with CLAUDECODE=1; the string
+    # is in the installed claude binary.
+    ("CLAUDECODE", "Claude Code"),
+    # The same binary also sets AI_AGENT, to a value that starts with
+    # "claude-code" and names the version.
+    ("AI_AGENT", "an agent that sets AI_AGENT"),
+    # The generic marker. The installed opencode binary sets AGENT=1 for
+    # every command it runs; other agents may follow the same convention.
+    # Any non-empty value counts.
+    ("AGENT", "an agent that sets AGENT"),
+    # The same opencode binary sets OPENCODE=1 as well.
+    ("OPENCODE", "opencode"),
+    # The Gemini CLI sets GEMINI_CLI=1 in the shell commands it runs. This
+    # one has not been checked against an installed copy of the tool.
+    ("GEMINI_CLI", "Gemini CLI"),
+)
+
+_TRUE_VALUES = ("1", "true", "yes", "on")
+_FALSE_VALUES = ("0", "false", "no", "off")
+
+
+class Interactive(NamedTuple):
+    """Whether this run may draw live output, and why.
+
+    ``live`` is the decision, ``reason`` a short sentence a debug line and
+    ``depscan doctor`` print, and ``code`` a stable name for the cause:
+    ``terminal``, ``override``, ``json``, ``service``, ``quiet``, ``ci``,
+    ``agent``, ``dumb-terminal`` or ``not-a-terminal``.
+    """
+
+    live: bool
+    reason: str
+    code: str
+
+    def __bool__(self):
+        return self.live
+
+
+#: What the current run is, as the verb that started it knows it. The scan
+#: verb sets ``json`` for ``--format json``, the pipeline sets ``quiet``, and
+#: ``serve`` and ``mcp`` set ``service``.
+_run_mode = {"json": False, "quiet": False, "service": ""}
+_run_mode_lock = threading.Lock()
+
+
+def set_run_mode(*, json=None, quiet=None, service=None):
+    """Tell the interactive decision what kind of run this is.
+
+    ``service`` is ``"mcp"`` or ``"serve"`` for those commands and an empty
+    value otherwise. Each argument left as None keeps its current value. A
+    scan that finishes does not reset the mode: one process runs one
+    command.
+    """
+    with _run_mode_lock:
+        if json is not None:
+            _run_mode["json"] = bool(json)
+        if quiet is not None:
+            _run_mode["quiet"] = bool(quiet)
+        if service is not None:
+            _run_mode["service"] = service or ""
+        plain = _run_mode["json"] or _run_mode["service"] == "mcp"
+        log_console._force_terminal = None if plain or not _FORCED_TERMINAL else True  # noqa: SLF001
+
+
+def _env_choice(name):
+    """True or False when ``name`` is set to a recognised value, else None."""
+    value = os.getenv(name, "").strip().lower()
+    if value in _TRUE_VALUES:
+        return True
+    if value in _FALSE_VALUES:
+        return False
+    return None
+
+
+def agent_marker(environ=None):
+    """The name of the coding agent that started this process, or None."""
+    environ = os.environ if environ is None else environ
+    for variable, name in AGENT_MARKERS:
+        if environ.get(variable, "").strip():
+            return f"{name} ({variable})"
+    return None
+
+
+def interactive(stream=None) -> Interactive:
+    """Decide once whether this run draws live output, and say why.
+
+    Every part of dep-scan that animates, redraws or decorates its output
+    asks this function. A run is interactive only when stderr is a
+    terminal, ``TERM`` is not ``dumb``, the run is not in continuous
+    integration, no coding agent started it, ``--quiet`` is not set, the
+    output is not JSON, and the command is not ``depscan mcp`` or
+    ``depscan serve``.
+
+    ``DEPSCAN_INTERACTIVE=1`` forces live output on and
+    ``DEPSCAN_INTERACTIVE=0`` forces it off, ahead of every other rule except
+    ``--format json`` and the MCP server, which stay plain whatever the
+    override says.
+    """
+    with _run_mode_lock:
+        mode = dict(_run_mode)
+    if mode["json"]:
+        return Interactive(False, "the output is JSON", "json")
+    if mode["service"] == "mcp":
+        return Interactive(False, "depscan mcp talks to a client", "service")
+    override = _env_choice("DEPSCAN_INTERACTIVE")
+    if override is True:
+        return Interactive(True, "DEPSCAN_INTERACTIVE=1", "override")
+    if override is False:
+        return Interactive(False, "DEPSCAN_INTERACTIVE=0", "override")
+    if mode["service"]:
+        return Interactive(False, "depscan serve runs a server", "service")
+    if mode["quiet"]:
+        return Interactive(False, "--quiet is set", "quiet")
+    for variable in CI_VARIABLES:
+        # CI=false, which some setups use to turn CI behaviour off, is not CI.
+        value = os.getenv(variable, "").strip()
+        if value and value.lower() not in _FALSE_VALUES:
+            return Interactive(False, f"continuous integration ({variable} is set)", "ci")
+    agent = agent_marker()
+    if agent:
+        return Interactive(False, f"started by {agent}", "agent")
+    if os.getenv("TERM", "").strip().lower() == "dumb":
+        return Interactive(False, "TERM is dumb", "dumb-terminal")
+    if not _is_terminal(stream):
+        return Interactive(False, "stderr is not a terminal", "not-a-terminal")
+    return Interactive(True, "stderr is a terminal", "terminal")
 
 
 def spinners_enabled(stream=None):
     """Whether progress bars and spinners may draw.
 
-    A spinner or progress bar animates by erasing and redrawing itself, which
-    only a terminal can do, so they stay off whenever stderr is redirected.
-    The check is on the real stream: it does not follow FORCE_COLOR, which
-    only decides colour.
+    A spinner animates by erasing and redrawing itself, which only an
+    interactive terminal run can do; see :func:`interactive`.
     """
-    return _is_terminal(stream)
+    return bool(interactive(stream))
 
 
 class _QuietStatus:
-    """Stand-in for a rich spinner when stderr is not a terminal.
+    """Stand-in for a rich spinner when the run is not interactive.
 
     The context yields itself, and ``update``, ``start`` and ``stop`` accept
     the same arguments as the rich status object without drawing anything,
@@ -231,30 +384,130 @@ class _QuietStatus:
 
 
 def console_status(*args, **kwargs):
-    """Show a status message with a spinner on stderr.
+    """Show a status message with a spinner on stderr, outside a scan.
 
-    On a redirected stderr nothing is drawn: the message would only repeat
-    once per refresh into the file or pipe a caller is capturing.
+    A scan shows its work through the shared live display instead (see
+    :mod:`depscan.lib.progress`); this is the same spinner for a caller that
+    runs outside one. When the run is not interactive nothing is drawn, and
+    when a live display is already running nothing is drawn either, because
+    rich allows one live display at a time.
     """
-    if spinners_enabled():
+    if spinners_enabled() and not _live_display_running():
         return log_console.status(*args, **kwargs)
     return _QuietStatus()
+
+
+def _live_display_running():
+    """Whether a live display owns ``log_console`` right now."""
+    return bool(getattr(log_console, "_live_stack", None))
+
+
+class _PlainFormatter(logging.Formatter):
+    """``LEVEL message``, one line per record, no colour and no box drawing.
+
+    Lines are never wrapped. A message that spans lines is joined onto one,
+    except at debug level, where the full text of a tool's output is the point
+    of the record.
+    """
+
+    def format(self, record):
+        message = record.getMessage()
+        if record.levelno > logging.DEBUG:
+            message = " | ".join(part for part in message.splitlines() if part.strip()) or message
+        text = f"{record.levelname} {message}"
+        if record.exc_info:
+            text = f"{text}\n{self.formatException(record.exc_info)}"
+        if record.stack_info:
+            text = f"{text}\n{self.formatStack(record.stack_info)}"
+        return text
+
+
+class _PlainHandler(logging.Handler):
+    """Writes plain log lines to the current ``sys.stderr``."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFormatter(_PlainFormatter())
+
+    def emit(self, record):
+        try:
+            stream = sys.stderr
+            stream.write(self.format(record) + "\n")
+            stream.flush()
+        except Exception:  # noqa: BLE001
+            self.handleError(record)
+
+
+class _DispatchHandler(logging.Handler):
+    """Logs through rich on an interactive run and as plain lines otherwise.
+
+    The decision is made per record, so the format follows the run: a scan
+    that is forced interactive or plain by an option changes it at once.
+    Rich handles a record that arrives while the live display runs by
+    printing it above the display. Markup is off for every message, so a
+    bracket in a tool's output is never read as a style; a message that is
+    meant to carry markup passes ``extra={"markup": True}``.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._rich = RichHandler(
+            console=log_console,
+            markup=False,
+            show_time=False,
+            show_path=False,
+            enable_link_path=False,
+            rich_tracebacks=os.getenv("SCAN_DEBUG_MODE") == "debug",
+        )
+        self._plain = _PlainHandler()
+
+    def emit(self, record):
+        if getattr(record, "file_only", False):
+            # A record for the run's log file alone: the live display already
+            # shows what it says.
+            if interactive():
+                return
+        # Colour that was asked for by name (FORCE_COLOR, a colour scheme)
+        # keeps the coloured format on a plain run too.
+        if interactive() or _color_arguments().get("force_terminal"):
+            self._rich.emit(record)
+        else:
+            self._plain.emit(record)
+
+
+class _RunCounter(logging.Handler):
+    """Counts the warnings and errors one run logged."""
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.warnings = 0
+        self.errors = 0
+
+    def emit(self, record):
+        if record.levelno >= logging.ERROR:
+            self.errors += 1
+        else:
+            self.warnings += 1
+
+
+class _EventLogHandler(logging.Handler):
+    """Forwards each record to the run observers as a log event."""
+
+    def emit(self, record):
+        from xbom_lib import events
+
+        if events.has_observers():
+            events.emit_log(record.levelname, record.getMessage())
 
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(message)s",
     datefmt="[%X]",
-    handlers=[
-        RichHandler(
-            console=log_console,
-            markup=True,
-            show_path=False,
-            enable_link_path=False,
-        )
-    ],
+    handlers=[_DispatchHandler()],
 )
 LOG = logging.getLogger(__name__)
+LOG.addHandler(_EventLogHandler())
 
 # Set logging level
 if os.getenv("SCAN_DEBUG_MODE") == "debug":

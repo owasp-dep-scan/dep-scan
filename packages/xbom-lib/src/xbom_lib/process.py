@@ -317,3 +317,140 @@ def _build_windows_command(argv: List[str]) -> Union[List[str], str]:
     if node_command:
         return [*node_command, *argv[1:]]
     return batch_command_line(program, argv[1:], _comspec())
+
+
+def _decode_output(chunks: List[bytes], encoding: str) -> str:
+    """The captured bytes as ``subprocess.run`` text mode would return them:
+    decoded strictly, with every line ending turned into a newline."""
+    text = b"".join(chunks).decode(encoding)
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def run_tool(
+    args: Sequence[str],
+    *,
+    tool: str,
+    cwd: Optional[str] = None,
+    env: Optional[dict] = None,
+    stdout: int = subprocess.PIPE,
+    stderr: int = subprocess.STDOUT,
+    timeout: Optional[float] = None,
+    encoding: str = "utf-8",
+) -> "subprocess.CompletedProcess[str]":
+    """Run a tool, announce the run to the observers and capture its output.
+
+    The result, the exceptions and the timeout are those of
+    ``subprocess.run(build_command(args), shell=False, check=False,
+    encoding=encoding, ...)``: the child's output is captured whole, a run
+    that outlives ``timeout`` is killed and raises
+    :class:`subprocess.TimeoutExpired`, and a program that cannot start
+    raises :class:`OSError`. The run is announced through
+    :func:`xbom_lib.events.tool_run`, so the observers see its start, its exit
+    status and whether it timed out.
+
+    When an observer asked for streaming (an interactive run), the output is
+    read line by line while the child runs and every non-empty line reaches
+    the observers; the captured text is identical. Windows keeps the plain
+    capture, because a pipe reader there cannot be stopped at the timeout
+    the way ``subprocess.run`` stops its own, and the tool's line shows no
+    output lines.
+    """
+    from xbom_lib import events
+
+    with events.tool_run(tool) as run:
+        stream = (
+            events.streaming_enabled()
+            and sys.platform != "win32"
+            and stdout == subprocess.PIPE
+            and stderr in (subprocess.STDOUT, subprocess.DEVNULL)
+        )
+        try:
+            if not stream:
+                cp = subprocess.run(
+                    build_command(args),
+                    stdout=stdout,
+                    stderr=stderr,
+                    cwd=cwd,
+                    env=tool_env(env),
+                    shell=False,
+                    encoding=encoding,
+                    check=False,
+                    timeout=timeout,
+                )
+            else:
+                cp = _run_streaming(args, run, cwd, env, stderr, timeout, encoding)
+        except subprocess.TimeoutExpired:
+            run.finish(None, timed_out=True)
+            raise
+        run.finish(cp.returncode)
+        return cp
+
+
+def _run_streaming(args, run, cwd, env, stderr, timeout, encoding):
+    """``subprocess.run`` with the output also read as it arrives.
+
+    The captured bytes, the exit code and the timeout are those of
+    ``subprocess.run``: the timeout runs until the pipe closes, so a process
+    the tool started that keeps the pipe open (a build daemon) times the run
+    out as it would without streaming. A line a tool redraws with a carriage
+    return is shown each time it is redrawn."""
+    import re
+    import threading
+    import time
+
+    deadline = None if timeout is None else time.monotonic() + timeout
+    proc = subprocess.Popen(  # noqa: S603 - the command comes from build_command
+        build_command(args),
+        stdout=subprocess.PIPE,
+        stderr=stderr,
+        cwd=cwd,
+        env=tool_env(env),
+        shell=False,
+    )
+    chunks: List[bytes] = []
+    pipe = proc.stdout
+    assert pipe is not None  # stdout=PIPE above
+
+    def read() -> None:
+        # A pipe closes when the child and every process that inherited it
+        # have exited, which ends the loop.
+        pending = b""
+        while True:
+            data = os.read(pipe.fileno(), 65536)
+            if not data:
+                break
+            chunks.append(data)
+            pending += data
+            *lines, pending = re.split(rb"\r\n|\r|\n", pending)
+            for line in lines:
+                if line.strip():
+                    run.output(line.decode(encoding, errors="replace"))
+        if pending.strip():
+            run.output(pending.decode(encoding, errors="replace"))
+
+    def timed_out() -> subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        reader.join(2)
+        return subprocess.TimeoutExpired(list(args), timeout, output=b"".join(chunks))
+
+    def remaining() -> Optional[float]:
+        return None if deadline is None else max(0.0, deadline - time.monotonic())
+
+    reader = threading.Thread(target=read, name=f"{run.tool}-output", daemon=True)
+    reader.start()
+    try:
+        proc.wait(timeout=remaining())
+    except subprocess.TimeoutExpired:
+        raise timed_out() from None
+    except BaseException:
+        proc.kill()
+        proc.wait()
+        raise
+    reader.join(remaining())
+    if reader.is_alive():
+        raise timed_out()
+    pipe.close()
+    return subprocess.CompletedProcess(
+        list(args), proc.returncode, _decode_output(chunks, encoding), None
+    )

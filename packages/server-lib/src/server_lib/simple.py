@@ -14,7 +14,6 @@ from urllib.parse import urlparse, urlsplit
 from analysis_lib.config import SUPPORTED_BOM_PROFILES
 from custom_json_diff.lib.utils import file_write
 from quart import Quart, request
-from rich.console import Console
 from server_lib import ServerOptions
 from vdb.lib import search
 
@@ -34,25 +33,6 @@ def get_allowed_git_schemes(default_schemes=None):
 
 allowed_git_schemes = get_allowed_git_schemes()
 
-
-def _color_system():
-    """Translate CONSOLE_COLOR_SCHEME into a rich-acceptable value.
-
-    rich only accepts its fixed color-system names (or None); anything else
-    raises KeyError while constructing the Console, so an unrecognized value
-    (e.g. a typo) falls back to None for auto-detection.
-    """
-    scheme = os.getenv("CONSOLE_COLOR_SCHEME", "256")
-    return scheme if scheme in ("auto", "standard", "256", "truecolor", "windows") else None
-
-
-console = Console(
-    log_time=False,
-    log_path=False,
-    color_system=_color_system(),
-    tab_size=2,
-    emoji=os.getenv("DISABLE_CONSOLE_EMOJI", "") not in ("true", "1"),
-)
 
 MAX_PROJECT_TYPES = 32
 MAX_PROJECT_TYPE_LENGTH = 64

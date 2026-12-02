@@ -39,7 +39,7 @@ from depscan.commands.output import (
     print_error_document,
 )
 from depscan.commands.why import default_scan_dir
-from depscan.lib import scan_query
+from depscan.lib import rich_views, scan_query
 
 
 def register(subparsers) -> None:
@@ -191,5 +191,8 @@ def run(args: argparse.Namespace) -> int:
         else:
             print(message, file=sys.stderr)
         return EXIT_USAGE
-    sys.stdout.write(scan_query.render(document, args.format))
+    if args.format == "table" and rich_views.enabled():
+        rich_views.print_query(document, scan_query.COLUMNS)
+    else:
+        sys.stdout.write(scan_query.render(document, args.format))
     return EXIT_SUCCESS

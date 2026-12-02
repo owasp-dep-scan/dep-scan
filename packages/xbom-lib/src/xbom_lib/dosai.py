@@ -63,7 +63,7 @@ from logging import Logger
 from typing import Optional, Sequence
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
-from xbom_lib.process import build_command, find_executable, tool_env
+from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 
 
 # ---------------------------------------------------------------------------
@@ -376,15 +376,10 @@ def _run_dosai_once(
     if logger:
         logger.debug("Executing '%s'", " ".join(args))
     try:
-        cp = subprocess.run(
-            build_command(args),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+        cp = run_tool(
+            args,
+            tool="dosai",
             cwd=os.path.abspath(src_dir) if os.path.isdir(src_dir) else None,
-            env=tool_env(),
-            shell=False,
-            encoding="utf-8",
-            check=False,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
