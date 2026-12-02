@@ -1,0 +1,24 @@
+depscan/lib/report.py
+  s_721f296d9a2eb7::t_7e0b775f523d16 518-537
+  s_721f296d9a2eb7::t_4691cb59de569a 68,70-77
+depscan/lib/markdown_report.py
+  s_721f296d9a2eb7::t_1ea412d81833d7 1-478
+test/test_markdown_report.py
+  s_721f296d9a2eb7::t_1bd546268bf557 1-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dae9a747b83371e2e15e9eee940ce2363966bcd8",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
