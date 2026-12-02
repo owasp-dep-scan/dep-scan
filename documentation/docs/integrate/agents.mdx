@@ -10,7 +10,7 @@ If you use a coding agent rather than writing one, the agent plugin packages the
 
 ## The stdout and stderr rule
 
-In json format a verb writes exactly one JSON document to stdout, followed by a newline, and nothing else on stdout, whatever the exit code: logs, progress, warnings, the result tables and argparse usage text all go to stderr, and the scan verb suppresses its banner. `-h` or `--help` on a command line that asks for json prints the help as the `help` verb's document. An error no verb expected, such as a malformed configuration file, still ends as the error document with exit 1. When a verb fails in json format it also prints its message on stderr as one plain text line, so a human watching stderr sees the failure without reading the document. The default format is text, which prints the verb's human output, the banner and the result tables included, on stdout, and keeps logs, progress, warnings and argparse usage text on stderr.
+In json format a verb writes exactly one JSON document to stdout, followed by a newline, and nothing else on stdout, whatever the exit code: logs, progress, warnings, the result tables and argparse usage text all go to stderr, and the scan verb suppresses its banner. `-h` or `--help` on a command line that asks for json prints the help as the `help` verb's document. An error no verb expected, such as a malformed configuration file, still ends as the error document with exit 1. When a verb fails in json format it also prints its message on stderr as one plain text line, so a human watching stderr sees the failure without reading the document. The default format is text, which prints the verb's human output, the result tables included and the banner on an interactive terminal, on stdout, and keeps logs, progress, warnings and argparse usage text on stderr.
 
 ## The verbs and their documents
 
@@ -143,7 +143,21 @@ Colour follows the stream unless the environment asks otherwise, and each consol
 - `CONSOLE_COLOR_SCHEME`: one of `auto`, `standard`, `256`, `truecolor` or `windows`. Setting it to a named scheme forces colour and selects that scheme, on redirected streams too; an unknown value falls back to dep-scan's own detection with colour forced. `auto` keeps rich's per-stream detection instead of forcing colour, so a redirected stream stays plain unless `FORCE_COLOR` is also set.
 - `DISABLE_CONSOLE_EMOJI`: set to `true` or `1` to turn emoji off. Emoji are also off when the stream is not a terminal, and no shortcode text such as `:left_arrow:` is printed in that case.
 
-Progress bars and spinners draw only when stderr is a terminal; `FORCE_COLOR` does not turn them on, because redrawing output on a redirected stream would only fill the file or pipe a script is capturing. With none of the variables set, redirected output on either stream carries no ANSI escape sequences.
+With none of the variables set, redirected output on either stream carries no ANSI escape sequences. Colour never turns the live display on.
+
+dep-scan draws its live progress display only on an interactive run: stderr is a terminal, `TERM` is not `dumb`, no continuous integration variable is set, no coding agent started the run, `--quiet` is not set, the output is not JSON, and the command is not `depscan mcp` or `depscan serve`. An agent's shell often has a pseudo-terminal, so dep-scan reads the variables the agents set and stays plain under them:
+
+| Variable | Set by |
+| --- | --- |
+| `CLAUDECODE` | Claude Code, in the shell it gives the model. |
+| `AI_AGENT` | Claude Code, which also sets it; other agents that follow the same convention. |
+| `AGENT` | opencode (`AGENT=1`) and agents that follow the generic convention, such as Amp. |
+| `OPENCODE` | opencode. |
+| `GEMINI_CLI` | The Gemini CLI. |
+
+Any non-empty value counts.
+
+Under an agent, in CI and in a pipe, a scan prints no display, no banner and no spinner. It prints one plain INFO line on stderr when each stage ends, for example `INFO stage inventory js completed`, then the stage summary and the path of `scan.log`, the run's log. The lines have no ANSI codes and no box drawing. `DEPSCAN_INTERACTIVE=0` makes any run plain, `DEPSCAN_INTERACTIVE=1` makes one interactive, and `--format json` and `depscan mcp` stay plain whatever it says. `depscan doctor` prints the decision for the current shell and the reason.
 
 ## One worked example per verb
 

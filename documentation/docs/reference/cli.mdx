@@ -302,7 +302,7 @@ A source scan of a tree that holds Dockerfiles or compose files also reads every
 
 ## JSON output
 
-`--format json` selects the output on every verb: the verb writes exactly one JSON document on stdout, followed by a newline, and nothing else on stdout, whatever the exit code. The banner is suppressed, and the tables, progress and logs move to stderr, so `depscan scan . --format json | jq` sees exactly the document. A failing verb also prints its message on stderr as one plain text line.
+`--format json` selects the output on every verb: the verb writes exactly one JSON document on stdout, followed by a newline, and nothing else on stdout, whatever the exit code. The banner is suppressed, the live display never draws, and the tables, the plain stage lines and the logs move to stderr, so `depscan scan . --format json | jq` sees exactly the document. A failing verb also prints its message on stderr as one plain text line.
 
 The scan verb prints `{"scans": [...]}`, one entry per given target, also for a single target and for zero targets. A scanned entry carries `target`, `kind`, `scanDir`, `manifest` and `findings`; a target the detection refused gets `{"target", "kind": null, "error"}` with the reason, so no target is silently dropped. When a verb stops with a failure that ends it as a whole, stdout carries the error document `{"error": {"exitCode", "verb", "message", "details"}}` instead; per-target failures do not, so a scan with a refused target and a validate with an invalid document keep their own documents and exit 1. Every verb's document has a published JSON Schema, and `depscan schema` lists the names. The full contract, the per-verb documents and one runnable example per verb are on [the agents page](../integrate/agents).
 

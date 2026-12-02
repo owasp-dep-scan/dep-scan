@@ -102,7 +102,34 @@ Colour follows the stream unless the environment asks otherwise, and each consol
 | `CONSOLE_COLOR_SCHEME` | `auto` (default), `standard`, `256`, `truecolor` or `windows`. A named scheme forces colour and selects it, on redirected streams too; an unknown value falls back to dep-scan's detection with colour forced. |
 | `DISABLE_CONSOLE_EMOJI` | `true` or `1` turns emoji off. Emoji are also off when the stream is not a terminal. With emoji off, a shortcode prints as a short plain-text form (`<-`, `(ok)`, `(x)`) or is left out. |
 
-Progress bars and spinners draw only when stderr is a terminal; `FORCE_COLOR` does not turn them on, because redrawing on a redirected stream would only fill the file a script is capturing. With none of the variables set, redirected output on either stream carries no ANSI escape sequences, so a parser never strips them.
+With none of the variables set, redirected output on either stream carries no ANSI escape sequences, so a parser never strips them. `FORCE_COLOR` and `CONSOLE_COLOR_SCHEME` choose colour only: they never turn the live display on.
+
+### Live output
+
+dep-scan decides once per run whether it may draw live output: the progress display, the banner and the coloured log format. A run is interactive only when all of these hold:
+
+- stderr is a terminal and `TERM` is not `dumb`;
+- none of `CI`, `CONTINUOUS_INTEGRATION`, `GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE`, `TF_BUILD` or `JENKINS_URL` is set to a non-empty value;
+- no coding agent started the run: none of `CLAUDECODE`, `AI_AGENT`, `AGENT`, `OPENCODE` or `GEMINI_CLI` is set to a non-empty value, because an agent's shell often has a pseudo-terminal and a redrawn display would fill its transcript;
+- `--quiet` is not set;
+- the output is not JSON (`--format json`);
+- the command is not `depscan mcp` or `depscan serve`.
+
+| Variable | Meaning |
+| --- | --- |
+| `DEPSCAN_INTERACTIVE` | `1` (or `true`, `yes`, `on`) forces live output on, and `0` (or `false`, `no`, `off`) forces it off, ahead of every rule above except two: `--format json` and `depscan mcp` stay plain whatever the value says. Any other value is ignored. |
+
+`depscan doctor` prints one line, `live output: interactive (stderr is a terminal)` or `live output: plain (...)`, that names the decision and the reason, and a debug log (`SCAN_DEBUG_MODE=debug`) prints it when a scan starts.
+
+On an interactive scan, one live display on stderr shows an overall bar over the stages the run will take (the project types times the stages of each, known once the targets are detected), one line for every tool that is running with its project, a spinner, its elapsed time and the latest line it printed, and the stage that finished last with its status. Several project roots that run at once share this display, one line each. Tools run as before, with their output captured and their exit status and timeout unchanged; on Windows the output is captured whole, so a tool's line shows no output text there. When the run ends the display disappears and the stage summary stays.
+
+A run that is not interactive draws nothing. It prints one INFO line on stderr when each stage ends, `stage <name> <project type> <status>`, with `-` for the project type of a stage that belongs to no type, and `: <reason>` after a stage that did not complete. `--quiet` prints none of these lines.
+
+Every scan ends, interactive or not, with a short stage summary and where its outputs are: the stages of each project type grouped by status (completed, skipped, not assessed, failed) with the reasons, then the scan directory and its main files, then the number of warnings and errors the run logged and the path of the run's log. The summary is a rendering of the stage records in `depscan.manifest.json`. `scan.log` in the scan directory holds the log lines of the run, including the stage lines of an interactive run; the manifest does not list it.
+
+Log lines print on stderr. An interactive run prints them with level colours and no time or path column, above the live display. Any other run prints `LEVEL message`, one line per record, with no colour and no wrapping, unless `FORCE_COLOR` or a named `CONSOLE_COLOR_SCHEME` asks for colour. Brackets in a message are never read as markup. `SCAN_DEBUG_MODE=debug` adds the debug lines, and rich tracebacks on a terminal.
+
+On an interactive terminal the text view of `depscan why` and `depscan diff` and the table view of `depscan query` are drawn with tables, grade and reach colours and wrapped columns. The same views on a pipe, in a file or under an agent print the plain text they always printed; pipe the command to get it on a terminal.
 
 ## Debugging
 
