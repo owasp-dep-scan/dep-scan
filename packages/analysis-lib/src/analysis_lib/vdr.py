@@ -1,7 +1,9 @@
 from vdb.lib import VulnerabilityOccurrence
 
 from analysis_lib import Counts, VdrAnalysisKV, VDRResult, XBOMAnalyzer
+from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.findings.exploitability import annotate_exploitability
+from analysis_lib.findings.focus_rules import annotate_vdr_prioritized
 from analysis_lib.merge import dedupe_vdrs, remove_extra_metadata
 from analysis_lib.output import generate_console_output, output_priority_suggestions
 from analysis_lib.packages import (
@@ -209,6 +211,25 @@ class VDRAnalyzer(XBOMAnalyzer):
         exploitability = annotate_exploitability(
             pkg_vulnerabilities, options.exploitability_inputs
         )
+        # Set depscan:prioritized from the focus rules in force so the VDR
+        # property and the focus document agree.
+        candidate_refs = annotate_vdr_prioritized(
+            pkg_vulnerabilities,
+            options.focus_rules,
+            exploitability=exploitability,
+            usage_data=bool(reached_purls or direct_purls or endpoint_reached_purls),
+        )
+        include_pkg_group_rows = {
+            ref
+            for ref in candidate_refs
+            if not any(
+                is_endpoint_filterable(str(a.get("ref") or ""))
+                for v in pkg_vulnerabilities
+                if v.get("bom-ref") == ref
+                for a in (v.get("affects") or [])
+                if isinstance(a, dict)
+            )
+        }
         # Should we print the vulnerability table
         if not options.no_vuln_table:
             pkg_group_rows, table = generate_console_output(

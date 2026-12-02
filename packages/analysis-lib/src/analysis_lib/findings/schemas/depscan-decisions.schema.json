@@ -133,9 +133,19 @@
         "anyOf": [
           {"required": ["category"]},
           {"required": ["severity"]},
+          {"required": ["max_severity"]},
           {"required": ["grade"]},
           {"required": ["reach"]},
+          {"required": ["barrier"]},
           {"required": ["malware"]},
+          {"required": ["known_exploits"]},
+          {"required": ["poc"]},
+          {"required": ["kev"]},
+          {"required": ["epss"]},
+          {"required": ["endpoint_reached"]},
+          {"required": ["direct"]},
+          {"required": ["deployed"]},
+          {"required": ["usage_data"]},
           {"required": ["rule"]},
           {"required": ["purl"]},
           {"required": ["confidence"]},
@@ -180,6 +190,11 @@
             "enum": ["critical", "high", "medium", "low", "info", "unknown"],
             "description": "A floor: matches findings at this severity or more severe."
           },
+          "max_severity": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low", "info"],
+            "description": "A ceiling: matches findings at this severity or less severe (unknown never matches)."
+          },
           "grade": {
             "type": "string",
             "enum": ["critical", "high", "moderate", "low", "shielded", "unassessed"],
@@ -190,9 +205,48 @@
             "enum": ["reached", "not_reached", "not_assessed"],
             "description": "Matches findings by the reachability axis: reached means proven or likely, not_reached means unlikely or refuted, not_assessed means the axis was not assessed. A reach assessed as unknown matches none of the three."
           },
+          "barrier": {
+            "type": "string",
+            "enum": ["proven", "likely", "none", "not_assessed"],
+            "description": "Matches findings by the barrier axis: proven matches proven, likely matches proven or likely, none matches unlikely or refuted, not_assessed matches not_assessed or absent."
+          },
           "malware": {
             "type": "boolean",
             "description": "true matches findings of the malware category."
+          },
+          "known_exploits": {
+            "type": "boolean",
+            "description": "true matches findings with known-exploit intelligence (known exploits or CISA KEV)."
+          },
+          "poc": {
+            "type": "boolean",
+            "description": "true matches findings with a published proof of concept or bug-bounty advisory link."
+          },
+          "kev": {
+            "type": "boolean",
+            "description": "true matches findings flagged in the CISA Known Exploited Vulnerabilities catalog."
+          },
+          "epss": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "A floor on the EPSS exploitation probability (0 to 1). Findings without an EPSS score never match."
+          },
+          "endpoint_reached": {
+            "type": "boolean",
+            "description": "true matches findings whose component is reached from an exposed endpoint."
+          },
+          "direct": {
+            "type": "boolean",
+            "description": "true matches findings on a directly used or direct dependency."
+          },
+          "deployed": {
+            "type": "boolean",
+            "description": "true matches findings on a deployed (post-build) dependency."
+          },
+          "usage_data": {
+            "type": "boolean",
+            "description": "Matches whether the scan collected usage or reachability data for any package in the scan."
           },
           "rule": {
             "type": "array",

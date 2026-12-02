@@ -430,6 +430,23 @@ def _add_analyzer_options(parser: argparse.ArgumentParser) -> None:
         "starts; an invalid file is a usage error. Default: the bundled "
         "table, analysis_lib/data/exploitability_rules.yaml.",
     )
+    parser.add_argument(
+        "--focus-rules",
+        default=argparse.SUPPRESS,
+        dest="focus_rules",
+        help="Path to a replacement focus rule table (YAML), validated "
+        "against the depscan-focus-rules schema before the scan starts; "
+        "an invalid file is a usage error. Default: the bundled table, "
+        "analysis_lib/data/focus_rules.yaml.",
+    )
+    parser.add_argument(
+        "--focus-limit",
+        type=int,
+        default=argparse.SUPPRESS,
+        dest="focus_limit",
+        help="Maximum number of findings in the focus set (5 to 12; default "
+        "10 or the limit set by the focus rule table).",
+    )
 
 
 def _add_search_options(parser: argparse.ArgumentParser) -> None:
@@ -1050,6 +1067,17 @@ def run(args: argparse.Namespace) -> int:
         else:
             print(rules_error, file=sys.stderr)
         return EXIT_USAGE
+    try:
+        focus_path, focus_error = _focus_rules_error(args)
+    except Exception as exc:
+        return _unexpected_failure(json_output, exc)
+    if focus_error is not None:
+        if json_output:
+            details = {"path": json_path(focus_path)} if focus_path else None
+            print_error_document(EXIT_USAGE, "scan", focus_error, details)
+        else:
+            print(focus_error, file=sys.stderr)
+        return EXIT_USAGE
     # The decisions options are validated before any target resolves, for
     # the same reason the rule table is; the default file of a directory
     # target loads per target, because each target has its own.
@@ -1130,6 +1158,27 @@ def _exploitability_rules_error(args) -> Tuple[Optional[str], Optional[str]]:
         load_rules(str(path))
     except ValueError as exc:
         return str(path), f"depscan scan: the exploitability rules file is unusable: {exc}"
+    return str(path), None
+
+
+def _focus_rules_error(args) -> Tuple[Optional[str], Optional[str]]:
+    """Validate ``--focus-rules`` and ``--focus-limit`` before scanning."""
+    internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
+    from analysis_lib.findings.focus_rules import load_focus_rules, validate_focus_limit
+
+    limit = getattr(internal, "focus_limit", None)
+    if limit is not None:
+        try:
+            validate_focus_limit(limit)
+        except ValueError as exc:
+            return None, f"depscan scan: {exc}"
+    path = getattr(internal, "focus_rules", None)
+    if not path:
+        return None, None
+    try:
+        load_focus_rules(str(path))
+    except ValueError as exc:
+        return str(path), f"depscan scan: the focus rules file is unusable: {exc}"
     return str(path), None
 
 

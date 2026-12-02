@@ -383,6 +383,11 @@ class ScanContext:
     atom_results: Dict[Tuple[str, ...], "AdapterResult"] = field(default_factory=dict)
     #: The rule table this scan grades with, loaded once before matching.
     grading_rules: Optional[Any] = None
+    #: The focus rule table and optional limit override, loaded once in setup.
+    focus_rules: Optional[Any] = None
+    focus_limit: Optional[int] = None
+    #: The built depscan-focus document, written to depscan.focus.json.
+    focus_document: Optional[Dict[str, Any]] = None
     #: The decisions this scan applies (depscan.lib.decisions.RunDecisions):
     #: the decisions file, the VEX statements, the command-line expectations
     #: and the baseline; None for a scan without decisions work. It travels
@@ -882,9 +887,15 @@ def stage_setup(ctx):
     # verb reports the same failure as a usage error before the scan starts;
     # this path covers the server and the API.
     from analysis_lib.findings.exploitability import load_rules
+    from analysis_lib.findings.focus_rules import load_focus_rules, validate_focus_limit
 
     try:
         ctx.grading_rules = load_rules(ctx.depscan_options.get("exploitability_rules"))
+    except ValueError as e:
+        raise ScanStageError(str(e)) from e
+    try:
+        ctx.focus_limit = validate_focus_limit(ctx.depscan_options.get("focus_limit"))
+        ctx.focus_rules = load_focus_rules(ctx.depscan_options.get("focus_rules"))
     except ValueError as e:
         raise ScanStageError(str(e)) from e
     _start_scan_directory(ctx)
@@ -4164,6 +4175,7 @@ def stage_matching(ctx, scan):
         exploitability_inputs=(
             _exploitability_inputs(ctx, scan) if ctx.grading_rules is not None else None
         ),
+        focus_rules=ctx.focus_rules,
     )
     scan.vdr_result = VDRAnalyzer(vdr_options=options).process()
 

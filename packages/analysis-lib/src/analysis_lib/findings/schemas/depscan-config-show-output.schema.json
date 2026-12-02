@@ -10,6 +10,9 @@
     "exploitabilityRules": {
       "$ref": "#/$defs/exploitability-rules"
     },
+    "focusRules": {
+      "$ref": "#/$defs/focus-rules"
+    },
     "options": {
       "type": "object",
       "minProperties": 1,
@@ -35,6 +38,24 @@
           "type": "string",
           "minLength": 1,
           "description": "The override file's path as the scan will read it, or the bundled table's published location analysis_lib/data/exploitability_rules.yaml."
+        }
+      }
+    },
+    "focus-rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "path"],
+      "description": "Where the focus rule table of the next scan comes from: the override file named through --focus-rules or depscan.toml, or the table dep-scan ships.",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["bundled", "override"],
+          "description": "bundled when the scan selects the focus set with the bundled table; override when a user named a replacement file."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The override file's path as the scan will read it, or the bundled table's published location analysis_lib/data/focus_rules.yaml."
         }
       }
     },

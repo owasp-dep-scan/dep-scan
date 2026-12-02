@@ -93,16 +93,54 @@ REACH_SELECTOR_VALUES = {
     "not_assessed": frozenset({"not_assessed"}),
 }
 
-#: The selector keys of an expect entry and the --fail-on grammar, in the
-#: order the documentation lists them. ``version_range`` narrows ``purl``
-#: and is not a selector on its own. ``unit`` and ``project`` select by where
-#: a finding lives in a workspace (see :mod:`analysis_lib.findings.placement`).
+#: The barrier axis values each barrier selector matches.
+BARRIER_SELECTOR_VALUES = {
+    "proven": frozenset({"proven"}),
+    "likely": frozenset({"proven", "likely"}),
+    "none": frozenset({"unlikely", "refuted"}),
+    "not_assessed": frozenset({"not_assessed"}),
+}
+
+#: Severities that may appear as a ``max_severity`` ceiling (``unknown`` is
+#: never matched by a ceiling because an unrated finding is not low impact).
+MAX_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+
+#: Selector keys whose value is a boolean in TOML, YAML and ``key=true|false``.
+BOOLEAN_SELECTOR_KEYS = frozenset(
+    {
+        "malware",
+        "new",
+        "known_exploits",
+        "poc",
+        "kev",
+        "endpoint_reached",
+        "direct",
+        "deployed",
+        "usage_data",
+    }
+)
+
+#: The selector keys of an expect entry, the --fail-on grammar and focus rules,
+#: in the order the documentation lists them. ``version_range`` narrows
+#: ``purl`` and is not a selector on its own. ``unit`` and ``project`` select
+#: by where a finding lives in a workspace (see
+#: :mod:`analysis_lib.findings.placement`).
 SELECTOR_KEYS = (
     "category",
     "severity",
+    "max_severity",
     "grade",
     "reach",
+    "barrier",
     "malware",
+    "known_exploits",
+    "poc",
+    "kev",
+    "epss",
+    "endpoint_reached",
+    "direct",
+    "deployed",
+    "usage_data",
     "rule",
     "purl",
     "version_range",
@@ -813,6 +851,174 @@ def _reach_of(finding: Dict[str, Any]) -> Optional[str]:
     return axes.get("reach")
 
 
+def _barrier_of(finding: Dict[str, Any]) -> Optional[str]:
+    """The barrier axis value of a finding, None without an exploitability
+    assessment."""
+    exploitability = finding.get("exploitability")
+    if not isinstance(exploitability, dict):
+        return None
+    axes = exploitability.get("axes")
+    if not isinstance(axes, dict):
+        return None
+    return axes.get("barrier")
+
+
+def finding_properties_map(finding: Dict[str, Any]) -> Dict[str, str]:
+    """The finding's extension properties as a name -> value map."""
+    props = finding.get("properties")
+    if not isinstance(props, list):
+        return {}
+    out: Dict[str, str] = {}
+    for prop in props:
+        if isinstance(prop, dict) and isinstance(prop.get("name"), str):
+            out[prop["name"]] = str(prop.get("value") or "")
+    return out
+
+
+def finding_insights(finding: Dict[str, Any]) -> List[str]:
+    """The plain-text insight lines recorded in ``depscan:insights``."""
+    raw = finding_properties_map(finding).get("depscan:insights", "")
+    if not raw:
+        return []
+    return [part.strip() for part in re.split(r"\\n|\n", raw) if part.strip()]
+
+
+def finding_has_known_exploits(finding: Dict[str, Any]) -> bool:
+    """Whether the finding carries known-exploit intelligence."""
+    props = finding_properties_map(finding)
+    if props.get("depscan:intel:exploits", "").strip().lower() == "true":
+        return True
+    for line in finding_insights(finding):
+        if line in (
+            "Reachable and Exploitable",
+            "Endpoint-Reachable and Exploitable",
+            "Known Exploits",
+            "Exploitable",
+        ) or "with known exploits" in line.lower():
+            return True
+    return False
+
+
+def finding_has_poc(finding: Dict[str, Any]) -> bool:
+    """Whether the finding carries proof-of-concept or bug-bounty links."""
+    props = finding_properties_map(finding)
+    if props.get("depscan:intel:poc", "").strip().lower() == "true":
+        return True
+    for line in finding_insights(finding):
+        if line in (
+            "Has PoC",
+            "Bug Bounty target",
+            "Reachable Bounty target",
+            "Endpoint-Reachable Bounty target",
+        ):
+            return True
+    return False
+
+
+def finding_has_kev(finding: Dict[str, Any]) -> bool:
+    """Whether the finding carries a CISA Known Exploited Vulnerabilities flag."""
+    props = finding_properties_map(finding)
+    for key in ("depscan:intel:kev", "depscan:kev"):
+        if props.get(key, "").strip().lower() == "true":
+            return True
+    refs = finding.get("references")
+    if isinstance(refs, list):
+        for ref in refs:
+            url = str(ref.get("url") or "").lower() if isinstance(ref, dict) else ""
+            if "cisa.gov/known-exploited-vulnerabilities" in url:
+                return True
+    return False
+
+
+def finding_epss(finding: Dict[str, Any]) -> Optional[float]:
+    """The finding's EPSS probability (0.0 to 1.0), or None when absent."""
+    props = finding_properties_map(finding)
+    for key in ("depscan:intel:epss", "depscan:epss"):
+        raw = props.get(key, "").strip()
+        if not raw:
+            continue
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if 0.0 <= value <= 1.0:
+            return value
+    return None
+
+
+def finding_is_endpoint_reached(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's component is reached from an exposed endpoint."""
+    props = finding_properties_map(finding)
+    if props.get("depscan:endpoint_reached", "").strip().lower() == "true":
+        return True
+    for line in finding_insights(finding):
+        if line.startswith("Endpoint-Reachable"):
+            return True
+    return False
+
+
+def finding_is_direct(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's component is directly used or a direct dependency."""
+    props = finding_properties_map(finding)
+    if props.get("depscan:direct", "").strip().lower() == "true":
+        return True
+    for line in finding_insights(finding):
+        if (
+            line == "Direct dependency"
+            or line.startswith("Used in ")
+            or line.startswith("Direct dependency with known exploits")
+        ):
+            return True
+    return False
+
+
+def finding_is_deployed(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's component is a deployed (post-build) dependency."""
+    props = finding_properties_map(finding)
+    if props.get("depscan:deployed", "").strip().lower() == "true":
+        return True
+    for line in finding_insights(finding):
+        if line == "Deployed dependency" or line.startswith(
+            "Deployed dependency with known exploits"
+        ):
+            return True
+    return False
+
+
+def scan_has_usage_data(findings: Sequence[Dict[str, Any]]) -> bool:
+    """Whether any finding in the scan carries usage or reachability evidence."""
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        if _reach_of(finding) in ("proven", "likely"):
+            return True
+        if finding_is_direct(finding) or finding_is_endpoint_reached(finding):
+            return True
+    return False
+
+
+def finding_intelligence_signals(finding: Dict[str, Any]) -> List[str]:
+    """External intelligence signals carried by a finding, in stable order."""
+    signals: List[str] = []
+    if finding_has_kev(finding):
+        signals.append("kev")
+    if finding_has_known_exploits(finding):
+        signals.append("known-exploits")
+    epss = finding_epss(finding)
+    if epss is not None:
+        signals.append(f"epss:{epss:.2f}")
+    if finding_has_poc(finding):
+        signals.append("poc")
+    return signals
+
+
+def _ceiling_matches(value: Optional[str], ceiling: str) -> bool:
+    """Whether ``value`` is at ``ceiling`` or less severe; ``unknown`` never matches."""
+    if value not in MAX_SEVERITY_ORDER or ceiling not in MAX_SEVERITY_ORDER:
+        return False
+    return MAX_SEVERITY_ORDER.index(value) >= MAX_SEVERITY_ORDER.index(ceiling)
+
+
 def finding_matches_selectors(
     finding: Dict[str, Any],
     selectors: Dict[str, Any],
@@ -820,6 +1026,7 @@ def finding_matches_selectors(
     alias_map: Optional[Dict[str, Set[str]]] = None,
     has_baseline: bool = False,
     placement: Optional[Placement] = None,
+    usage_data: Optional[bool] = None,
 ) -> bool:
     """Whether one finding document matches every selector.
 
@@ -830,7 +1037,8 @@ def finding_matches_selectors(
     the gate reports the entry as not evaluated, so a selector the caller
     cannot satisfy never passes silently. ``placement`` places the finding
     in a unit and a project for the ``unit`` and ``project`` selectors, which
-    match nothing without it, for the same reason.
+    match nothing without it, for the same reason. ``usage_data`` records
+    whether the scan collected usage or reachability data for any package.
     """
     for key, value in selectors.items():
         if value is None:
@@ -840,6 +1048,9 @@ def finding_matches_selectors(
                 return False
         elif key == "severity":
             if not _floor_matches(finding.get("severity"), str(value), SEVERITY_ORDER):
+                return False
+        elif key == "max_severity":
+            if not _ceiling_matches(finding.get("severity"), str(value)):
                 return False
         elif key == "grade":
             exploitability = finding.get("exploitability")
@@ -854,8 +1065,38 @@ def finding_matches_selectors(
             reach = _reach_of(finding) or "not_assessed"
             if reach not in REACH_SELECTOR_VALUES.get(str(value), frozenset()):
                 return False
+        elif key == "barrier":
+            barrier = _barrier_of(finding) or "not_assessed"
+            if barrier not in BARRIER_SELECTOR_VALUES.get(str(value), frozenset()):
+                return False
         elif key == "malware":
             if (finding.get("category") == "malware") is not bool(value):
+                return False
+        elif key == "known_exploits":
+            if finding_has_known_exploits(finding) is not bool(value):
+                return False
+        elif key == "poc":
+            if finding_has_poc(finding) is not bool(value):
+                return False
+        elif key == "kev":
+            if finding_has_kev(finding) is not bool(value):
+                return False
+        elif key == "epss":
+            epss = finding_epss(finding)
+            if epss is None or epss < float(value):
+                return False
+        elif key == "endpoint_reached":
+            if finding_is_endpoint_reached(finding) is not bool(value):
+                return False
+        elif key == "direct":
+            if finding_is_direct(finding) is not bool(value):
+                return False
+        elif key == "deployed":
+            if finding_is_deployed(finding) is not bool(value):
+                return False
+        elif key == "usage_data":
+            effective = scan_has_usage_data([finding]) if usage_data is None else bool(usage_data)
+            if effective is not bool(value):
                 return False
         elif key == "rule":
             if not {alias_map_key(str(rule)) for rule in value} & _aliases_of(finding, alias_map):
@@ -1379,6 +1620,7 @@ def evaluate_gate(
         new=new,
         existing=existing,
     )
+    has_usage = scan_has_usage_data(findings)
     for entry in [*decisions.expects, *cli_expects]:
         result = ExpectationResult(
             kind="expect",
@@ -1415,6 +1657,7 @@ def evaluate_gate(
                 alias_map=alias_map,
                 has_baseline=has_baseline,
                 placement=placement,
+                usage_data=has_usage,
             )
         ]
         if not result.findings:
@@ -1673,8 +1916,13 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
             )
         if key == "rule":
             entry[key] = [item.strip() for item in value.split("|") if item.strip()]
-        elif key in ("malware", "new") and value.lower() in ("true", "false"):
+        elif key in BOOLEAN_SELECTOR_KEYS and value.lower() in ("true", "false"):
             entry[key] = value.lower() == "true"
+        elif key == "epss":
+            try:
+                entry[key] = float(value)
+            except ValueError:
+                entry[key] = value
         else:
             entry[key] = value
     _checked_entry(entry, "--fail-on")

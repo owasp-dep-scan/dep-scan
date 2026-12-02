@@ -99,6 +99,8 @@ class VdrAnalysisKV:
     #: the dependency tree and the lifecycle data when the scan names
     #: neither one BOM file nor a BOM directory.
     bom_files: Optional[List[str]] = None
+    #: The focus rule table (FocusRules) used to set depscan:prioritized.
+    focus_rules: Optional[Any] = None
 
 
 @dataclass

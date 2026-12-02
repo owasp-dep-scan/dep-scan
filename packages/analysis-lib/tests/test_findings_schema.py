@@ -58,6 +58,7 @@ def test_schema_names():
         "depscan-manifest",
         "depscan-evidence",
         "depscan-exploitability-rules",
+        "depscan-focus-rules",
         "depscan-decisions",
         "depscan-expectations",
         "depscan-why",

@@ -109,6 +109,7 @@ _PATH_OPTIONS = (
     "llm_prompt_file",
     "config",
     "exploitability_rules",
+    "focus_rules",
 )
 
 #: The suffixes of the cdxgen slice files, for role and project type parsing.
@@ -282,6 +283,12 @@ def input_entries(options: Dict[str, Any]) -> List[Dict[str, Any]]:
             add({"type": "file", "path": rules, "sha256": sha256_file(rules)})
         else:
             add({"type": "file", "path": rules})
+    if options.get("focus_rules"):
+        frules = str(options["focus_rules"])
+        if os.path.isfile(frules):
+            add({"type": "file", "path": frules, "sha256": sha256_file(frules)})
+        else:
+            add({"type": "file", "path": frules})
     if options.get("report_template"):
         template = str(options["report_template"])
         if os.path.isfile(template):

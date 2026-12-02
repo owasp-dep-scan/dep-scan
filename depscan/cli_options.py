@@ -162,6 +162,23 @@ def build_parser():
         "table, analysis_lib/data/exploitability_rules.yaml.",
     )
     parser.add_argument(
+        "--focus-rules",
+        default=None,
+        dest="focus_rules",
+        help="Path to a replacement focus rule table (YAML), validated "
+        "against the depscan-focus-rules schema before the scan starts; "
+        "an invalid file is a usage error. Default: the bundled table, "
+        "analysis_lib/data/focus_rules.yaml.",
+    )
+    parser.add_argument(
+        "--focus-limit",
+        type=int,
+        default=None,
+        dest="focus_limit",
+        help="Maximum number of findings in the focus set (5 to 12; default "
+        "10 or the limit set by the focus rule table).",
+    )
+    parser.add_argument(
         "--rust-analyzer-backend",
         choices=("stable", "compiler"),
         default=os.getenv("DEPSCAN_RUSI_BACKEND", "stable"),

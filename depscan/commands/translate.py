@@ -531,6 +531,8 @@ V7_INTERNAL_DESTS: frozenset[str] = frozenset(
         "exclude_types",
         "vdb_offline",
         "exploitability_rules",
+        "focus_rules",
+        "focus_limit",
         "export_evidence_jsonl",
         "install_deps",
         "include_fixtures",
