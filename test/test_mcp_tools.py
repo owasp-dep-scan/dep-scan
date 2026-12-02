@@ -32,6 +32,7 @@ from mcp import ClientSession
 from mcp import types as mcp_types
 from mcp.client._memory import InMemoryTransport
 
+from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import validate
 from depscan import api
 from depscan.commands.output import json_path
@@ -51,11 +52,14 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The fifteen tools, in registration order.
+#: The eighteen tools, in registration order.
 TOOL_NAMES = (
+    "use_scan",
     "scan_summary",
     "list_findings",
     "get_finding",
+    "resolve",
+    "why",
     "explain_finding",
     "coverage",
     "list_components",
@@ -69,7 +73,6 @@ TOOL_NAMES = (
     "get_decisions",
     "propose_triage",
 )
-
 BOM_DOCUMENT = {
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
@@ -347,7 +350,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_fifteen_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_eighteen_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
@@ -943,7 +946,15 @@ def test_get_finding_returns_one_finding(open_session, make_scan_dir):
         )
 
     document = drive(open_session, scenario, (scan_dir.parent,))
-    assert document == published
+    assert document["finding"] == published
+    assert document["scan"] == api.load_scan(str(scan_dir)).handle
+    # The finding carries the handles of its components, and the response
+    # says what it holds.
+    assert document["finding"]["component_handles"] == [
+        handles.component_handle("pkg:pypi/requests@2.32.1")
+    ]
+    assert document["grounding"]["ids"] == [published["id"]]
+    assert document["grounding"]["counts"] == {"findings": {"returned": 1, "total": 1}}
 
 
 def test_get_finding_refuses_an_unknown_id(open_session, make_scan_dir):
@@ -978,12 +989,14 @@ def test_an_oversized_finding_spills_to_a_file(open_session, make_scan_dir):
         return envelope
 
     envelope = drive(open_session, scenario, (scan_dir.parent,))
-    # The envelope carries only the spill shape, never the finding itself.
-    assert "id" not in envelope
+    # The envelope carries only the spill shape, never the finding itself, and
+    # says the answer was cut by the size cap.
+    assert "finding" not in envelope
     assert envelope["count"] == 1
+    assert envelope["grounding"]["cut"] == "size-cap"
     assert envelope["file"].startswith(expected_path(scan_dir) + "/mcp/")
     spilled = json.loads(Path(envelope["file"]).read_text(encoding="utf-8"))
-    assert spilled == published
+    assert spilled["finding"] == published
 
 
 def _plant_reached_evidence(scan_dir):
@@ -1949,14 +1962,41 @@ def test_diff_scans_reports_new_fixed_and_changed(open_session, tmp_path, make_s
         )
 
     document = drive(open_session, scenario, (tmp_path,))
-    assert [entry["id"] for entry in document["new"]] == ["CVE-2024-3333"]
-    assert document["new"][0]["old"] is None
-    assert document["new"][0]["new"]["id"] == "CVE-2024-3333"
-    assert document["fixed"] == []
-    assert [entry["id"] for entry in document["changed"]] == ["CVE-2024-1111"]
-    changed = document["changed"][0]
-    assert changed["old"]["ratings"][0]["severity"] == "high"
-    assert changed["new"]["ratings"][0]["severity"] == "critical"
+    assert [row["rule"] for row in document["new"]["findings"]] == ["CVE-2024-3333"]
+    assert document["new"]["findings"][0]["id"].startswith("dsf1:")
+    assert document["fixed"]["findings"] == []
+    [changed] = document["changed"]["findings"]
+    assert changed["rule"] == "CVE-2024-1111"
+    assert {"field": "severity", "old": "high", "new": "critical"} in changed["changes"]
+    assert document["summary"]["new"] == 1 and document["summary"]["changed"] == 1
+    # The unchanged findings are not listed unless asked for.
+    assert document["unchanged"]["findings"] == []
+    assert document["scans"]["old"]["handle"] != document["scans"]["new"]["handle"]
+
+
+def test_diff_scans_lists_the_unchanged_and_the_summary_on_request(
+    open_session, tmp_path, make_scan_dir
+):
+    old_dir = make_scan_dir("old")
+    new_dir = make_scan_dir("new", vulns=[VULN_CRITICAL, VULN_NEW])
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "diff_scans",
+            {
+                "old_scan_dir": str(old_dir),
+                "new_scan_dir": str(old_dir),
+                "include_unchanged": True,
+                "narrate": True,
+                "limit": 1,
+            },
+            "depscan-mcp-diff_scans-output",
+        )
+
+    document = drive(open_session, scenario, (tmp_path,))
+    assert document["unchanged"]["count"] == 1 and document["unchanged"]["returned"] == 1
+    assert document["narrative"].startswith("Compared with the old scan, 0 findings are new")
 
 
 def test_diff_scans_refuses_a_directory_that_is_not_a_scan(open_session, make_scan_dir):
@@ -1975,22 +2015,47 @@ def test_diff_scans_refuses_a_directory_that_is_not_a_scan(open_session, make_sc
     assert "Cannot load a scan" in message
 
 
+def test_diff_scans_refuses_a_limit_outside_its_range(open_session, tmp_path, make_scan_dir):
+    old_dir = make_scan_dir("old")
+
+    async def scenario(session):
+        results = []
+        for limit in (0, 51):
+            results.append(
+                await call_error(
+                    session,
+                    "diff_scans",
+                    {"old_scan_dir": str(old_dir), "new_scan_dir": str(old_dir), "limit": limit},
+                )
+            )
+        return results
+
+    messages = drive(open_session, scenario, (tmp_path,))
+    assert len(messages) == 2 and all("limit" in message for message in messages)
+
+
 def test_an_oversized_diff_spills_into_the_new_scan_directory(
     open_session, tmp_path, make_scan_dir
 ):
-    """A diff whose entries exceed the response budget spills into the
+    """A diff whose findings exceed the response budget spills into the
     later scan directory, the one a reader of the diff is moving to, and
     returns the spill envelope, validated against the diff_scans output
     schema."""
-    fat_high = dict(VULN_HIGH)
-    fat_high["properties"] = [{"name": "depscan:probe", "value": "a" * (TOOL_BUDGET_BYTES + 1000)}]
-    fat_critical = dict(VULN_CRITICAL)
-    fat_critical["properties"] = [
-        {"name": "depscan:probe", "value": "b" * (TOOL_BUDGET_BYTES + 1000)}
-    ]
-    old_dir = make_scan_dir("fat-old", vulns=[fat_high])
-    new_dir = make_scan_dir("fat-new", vulns=[fat_critical, VULN_NEW])
-    arguments = {"old_scan_dir": str(old_dir), "new_scan_dir": str(new_dir)}
+
+    def many(prefix):
+        return [
+            {
+                "id": f"CVE-2024-{prefix}{n:03d}",
+                "bom-ref": f"CVE-2024-{prefix}{n:03d}/pkg:pypi/requests@2.32.1",
+                "affects": [{"ref": "pkg:pypi/requests@2.32.1"}],
+                "ratings": [{"severity": "high", "score": 8.1, "method": "CVSSv31"}],
+            }
+            for n in range(60)
+        ]
+
+    old_dir = make_scan_dir("fat-old", vulns=many("1"))
+    new_dir = make_scan_dir("fat-new", vulns=many("2"))
+    arguments = {"old_scan_dir": str(old_dir), "new_scan_dir": str(new_dir), "limit": 50}
 
     async def scenario(session):
         result = await session.call_tool("diff_scans", arguments)
@@ -2000,17 +2065,15 @@ def test_an_oversized_diff_spills_into_the_new_scan_directory(
         return envelope
 
     envelope = drive(open_session, scenario, (tmp_path,))
-    # The envelope carries only the spill shape, never the diff groups.
-    assert "new" not in envelope
-    assert "fixed" not in envelope
-    assert "changed" not in envelope
-    # One changed pair and one new pair spilled, into the new scan.
-    assert envelope["count"] == 2
+    # The envelope carries only the spill shape, never the diff lists.
+    assert "new" not in envelope and "fixed" not in envelope and "changed" not in envelope
+    # Fifty new and fifty fixed findings are listed, the rest counted.
+    assert envelope["count"] == 100
     assert envelope["file"].startswith(expected_path(new_dir) + "/mcp/")
     spilled = json.loads(Path(envelope["file"]).read_text(encoding="utf-8"))
-    assert [entry["id"] for entry in spilled["new"]] == ["CVE-2024-3333"]
-    assert spilled["fixed"] == []
-    assert [entry["id"] for entry in spilled["changed"]] == ["CVE-2024-1111"]
+    validate("depscan-diff", spilled)
+    assert spilled["new"]["count"] == 60 and spilled["new"]["returned"] == 50
+    assert spilled["fixed"]["count"] == 60 and spilled["fixed"]["returned"] == 50
 
 
 # --- doctor --------------------------------------------------------------------------
@@ -2045,8 +2108,10 @@ async def _doctor(session):
 
 def test_doctor_returns_the_report_document(open_session, fixed_doctor_report):
     document = drive(open_session, _doctor, ("/",))
-    assert document["schemaVersion"] == "1"
-    assert [tool["name"] for tool in document["tools"]] == [
+    assert document["grounding"]["scan"] is None
+    report = document["report"]
+    assert report["schemaVersion"] == "1"
+    assert [tool["name"] for tool in report["tools"]] == [
         "cdxgen",
         "golem",
         "go",
@@ -2124,10 +2189,11 @@ def test_vdb_status_returns_the_info_document(open_session, vdb_home, monkeypatc
         return await call_document(session, "vdb_status", {}, "depscan-mcp-vdb_status-output")
 
     document = drive(open_session, scenario, (vdb_home,))
-    assert document["vdbHome"] == json_path(str(vdb_home))
-    assert document["mainDb"]["dataRows"] == 100
-    assert document["mainDb"]["indexRows"] == 99
-    assert document["shardStore"]["shards"] == []
+    database = document["database"]
+    assert database["vdbHome"] == json_path(str(vdb_home))
+    assert database["mainDb"]["dataRows"] == 100
+    assert database["mainDb"]["indexRows"] == 99
+    assert database["shardStore"]["shards"] == []
 
 
 def test_vdb_status_over_the_budget_is_an_error_without_a_scan_directory(
@@ -2265,11 +2331,15 @@ def test_run_scan_real_run_with_allow_scans_records_secure_mode(
         return await call_document(session, "run_scan", arguments, "depscan-mcp-run_scan-output")
 
     document = drive(open_session, scenario, (tmp_path,), allow_scans=True)
-    assert document["target"] == json_path(os.path.abspath(str(target)))
-    assert document["kind"] == "source"
-    assert document["scanDir"] == expected_path(reports_dir)
-    assert document["manifest"]["layoutVersion"] == scan_directory.LAYOUT_VERSION
-    assert len(document["findings"]) == 1
+    entry = document["entry"]
+    assert entry["target"] == json_path(os.path.abspath(str(target)))
+    assert entry["kind"] == "source"
+    assert entry["scanDir"] == expected_path(reports_dir)
+    assert entry["manifest"]["layoutVersion"] == scan_directory.LAYOUT_VERSION
+    assert len(entry["findings"]) == 1
+    # The run names the scan it wrote, and the follow-ups read it.
+    assert document["scan"] == api.load_scan(str(reports_dir)).handle
+    assert [call["tool"] for call in document["next"]] == ["use_scan", "scan_summary"]
     # Positive controls: the real run executed the stubbed cdxgen once, and
     # cdxgen received CDXGEN_SECURE_MODE=true for the whole run.
     assert len(scan_stubs["calls"]["cdxgen"]) == 1, "the scan never generated a BOM"
@@ -2389,7 +2459,7 @@ def test_run_scan_real_run_confines_the_reports_directory_whether_named_or_defau
         )
 
     document = drive(open_session, defaulted_inside, (allowed,), allow_scans=True)
-    assert document["scanDir"] == expected_path(allowed / "reports")
+    assert document["entry"]["scanDir"] == expected_path(allowed / "reports")
     assert (allowed / "reports" / "depscan.manifest.json").is_file()
     assert len(scan_stubs["calls"]["cdxgen"]) == 1
 
@@ -2482,8 +2552,8 @@ def test_run_scan_real_run_does_not_leak_the_run_flags(
     assert os.environ.get("CDXGEN_SECURE_MODE") is None
     assert os.environ.get("FETCH_LICENSE") is None
     # The scan itself completed with the license analysis on.
-    assert document["kind"] == "source"
-    stages = {stage["name"]: stage for stage in document["manifest"]["stages"]}
+    assert document["entry"]["kind"] == "source"
+    stages = {stage["name"]: stage for stage in document["entry"]["manifest"]["stages"]}
     assert stages["licenses"]["status"] == "completed"
 
 
@@ -2511,13 +2581,12 @@ def test_an_oversized_scan_entry_spills_inside_its_scan_directory(
 
     envelope = drive(open_session, scenario, (tmp_path,), allow_scans=True)
     # The envelope carries only the spill shape, never the scan entry.
-    assert "manifest" not in envelope
-    assert "findings" not in envelope
+    assert "entry" not in envelope
     assert envelope["count"] == 1
     assert envelope["file"].startswith(expected_path(reports_dir) + "/mcp/")
     spilled = json.loads(Path(envelope["file"]).read_text(encoding="utf-8"))
-    assert spilled["kind"] == "source"
-    assert len(spilled["findings"]) == 1
+    assert spilled["entry"]["kind"] == "source"
+    assert len(spilled["entry"]["findings"]) == 1
     assert (reports_dir / "depscan.manifest.json").is_file()
 
 

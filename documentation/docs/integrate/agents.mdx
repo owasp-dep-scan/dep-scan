@@ -20,6 +20,9 @@ Each row names the document a verb writes in json format and the published schem
 | --- | --- | --- |
 | `scan` | `{"scans": [entry, ...]}`, one entry per given target | `depscan-scan-output` |
 | `report` | `{"scanDir", "manifest", "findings", "expectations"}` for the saved scan directory; `expectations` carries the re-evaluated gate result, with a `warnings` array when the recorded decisions file is missing or changed since the scan, whenever the run applied decisions (schema `report-output:2`) | `depscan-report-output` |
+| `why` | one subject of a saved scan explained, told apart by `kind` (`finding`, `component`, `file`, `project`, `unit`, `scan` or `evidence`); a subject that fits several things or none writes the error document and exits 2, with the candidates or the reason in `details` | `depscan-why` |
+| `query` | the findings of a saved scan that match every filter, highest grade first, with the filters in force, the count that matched and `notAssessed` for a filter the scan could not decide | `depscan-query` |
+| `diff` | the findings that are new, fixed, changed and unchanged between two scans, the warnings about what the two scans looked at differently, and for workspace scans the units that moved; exits 0 whatever it finds | `depscan-diff` |
 | `triage` | the decisions file document the subcommand wrote or listed; every entry carries its `handle` and `status` | `depscan-triage-output` |
 | `vdb download` | `{"image", "marker"}` after a flavor download, `{"shards", "marker"}` after a shard refresh | `depscan-vdb-download-output` |
 | `vdb info` | the local database and shard store state | `depscan-vdb-info-output` |
@@ -33,32 +36,44 @@ Each row names the document a verb writes in json format and the published schem
 | `version` | `{"version", "tools"}`, the dep-scan version and every tool's version | `depscan-version-output` |
 | `help` | `{"help": "..."}`, the top-level help or one verb's help as one string | `depscan-help-output` |
 
-The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data and evidence through its fifteen tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own:
+The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data and evidence through its eighteen tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own, and every document carries `grounding` and `next` (see [handles, `resolve` and `use_scan`](#handles-resolve-and-use_scan)):
 
 | Tool | Document | Schema |
 | --- | --- | --- |
+| `use_scan` | the scan every later call reads, with its handle, its finding count and its units | `depscan-mcp-use_scan-output` |
 | `scan_summary` | the manifest summary and the finding counts by category and severity, or the spill envelope when the summary exceeds the response budget | `depscan-mcp-scan_summary-output` |
 | `list_findings` | one page of findings with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_findings-output` |
-| `get_finding` | the one finding the id names, or the spill envelope when the finding alone exceeds the budget | `depscan-mcp-get_finding-output` |
-| `explain_finding` | the finding and the scan-wide explanation, or the spill envelope | `depscan-mcp-explain_finding-output` |
+| `get_finding` | the one finding the id names, under `finding`, or the spill envelope when the finding alone exceeds the budget | `depscan-mcp-get_finding-output` |
+| `resolve` | every candidate a text can mean in the scan, with its handle and the facts that tell it from the others, or the spill envelope | `depscan-mcp-resolve-output` |
+| `why` | the `depscan-why` document of one subject, or the spill envelope | `depscan-mcp-why-output` |
+| `explain_finding` | the finding, the scan-wide explanation and the `why` document of the finding, or the spill envelope | `depscan-mcp-explain_finding-output` |
 | `coverage` | the stages, the not-assessed reasons and the checks not run, or the spill envelope | `depscan-mcp-coverage-output` |
-| `list_components` | one page of BOM components with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_components-output` |
-| `list_projects` | one page of the scan's projects with their repository units and `scanDir`, or the spill envelope | `depscan-mcp-list_projects-output` |
+| `list_components` | one page of BOM components, each with its handle, with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_components-output` |
+| `list_projects` | one page of the scan's projects and its units, each with its handle, and `scanDir`, or the spill envelope | `depscan-mcp-list_projects-output` |
 | `get_evidence` | one page of the evidence records that answer a purl, file, line or symbol question, each with its `ev-` id, its locations, its callstack frames and the raw report path relative to `scanDir`, with `total` and `nextCursor`, or the spill envelope | `depscan-mcp-get_evidence-output` |
 | `get_slices` | one page of the records of one slices kind for one project, with `scanDir`, `total`, `nextCursor` and `slicesFile` when the selection names one file, or the spill envelope | `depscan-mcp-get_slices-output` |
-| `diff_scans` | the new, fixed and changed pairs of two scans, or the spill envelope | `depscan-mcp-diff_scans-output` |
-| `doctor` | the doctor report, exactly as the `depscan-doctor` schema defines it | `depscan-mcp-doctor-output` |
-| `vdb_status` | the local database and shard store state, as the vdb info document carries it | `depscan-mcp-vdb_status-output` |
-| `run_scan` | the dry run's argv and effective options, the real run's scan entry, or the spill envelope | `depscan-mcp-run_scan-output` |
+| `diff_scans` | the `depscan-diff` document of two scans, or the spill envelope | `depscan-mcp-diff_scans-output` |
+| `doctor` | the doctor report, under `report`, exactly as the `depscan-doctor` schema defines it | `depscan-mcp-doctor-output` |
+| `vdb_status` | the local database and shard store state, under `database`, as the vdb info document carries it | `depscan-mcp-vdb_status-output` |
+| `run_scan` | the dry run's argv and effective options, the real run's scan entry under `entry`, or the spill envelope | `depscan-mcp-run_scan-output` |
 | `get_decisions` | the decisions record, every triage entry with its status and matches, and the last gate result | `depscan-mcp-get_decisions-output` |
 | `propose_triage` | the proposal as the decisions file now holds it | `depscan-mcp-propose_triage-output` |
-
 Every published schema is a draft 2020-12 schema whose `$id` is `urn:owasp:depscan:schema:<name>:<version>`, where `<name>` is the schema name without the `depscan-` prefix and `<version>` is the schema's major version (`urn:owasp:depscan:schema:scan-output:2`, `urn:owasp:depscan:schema:finding:3`). A schema that embeds an existing document refers to it instead of copying: the scan output references the manifest and finding schemas, and the doctor output references the doctor report schema. `depscan schema` prints every published name, `depscan schema --format json` adds each one's `$id` and title, and `depscan schema <name>` prints the schema document, which a caller can validate against directly. The short name `finding` stays accepted as an alias for `depscan-finding`.
 
 The `scan` entry for a scanned target is `{"target", "kind", "scanDir", "manifest", "findings", "expectations"}`; the kind is the detected or forced kind (`purl`, `git`, `container`, `bom`, `bom-dir`, `binary`, `android` or `source`), and `expectations` is the gate result the scan's decisions evaluated to, or null when the run had none. The wrapper is always the `{"scans": [...]}` object, one entry per given target in the order given, also for a single target and for zero targets: zero targets means the source the options name, the current directory by default, and produces the one entry. A target the detection refuses, whose decisions file cannot be used, or whose scan stops with an unexpected error, is never dropped: its entry is `{"target", "kind": null, "error": "<reason>"}` and the remaining targets still run. The exit code carries the gate: 4 when a `[[require]]` entry found the capability it names was not assessed, 3 when an expectation with action fail matched, with 1 and 2 of the scans themselves winning over both, and the highest of the scans otherwise. A kind this version cannot scan (`ios` or `firmware`) stops the whole run with the error document instead.
 
 The `validate` result entry is `{"file", "format", "valid", "errors"}`. An invalid document is a result, not an error of the verb: `validate` writes its results document and exits 1 when any document is invalid, and reserves the error document for a failure that stops the verb as a whole.
 
+## Handles, resolve and use_scan
+An agent that works from a saved scan should pass what the scan gave it and guess nothing. The scan names every thing it holds with a handle: `sc-` for the scan, `dsf1:` for a finding, `cmp-` for a package at a version, `unit:` and `project:` for the parts of a workspace, `file:` for a file and `ev-` for an evidence record. Every answer carries the handles of what it returns, and every tool and verb that takes a package, a unit, a project or a finding takes the handle (the table in [the MCP server](mcp#handles) lists them).
+A name is not a handle. `lodash` can be two packages in two units, and the bare name fits both, so `depscan why lodash` prints the candidates and exits 2 instead of explaining one of them, and the MCP `why` returns them as an answer of kind `candidates`. `resolve` is the step before: it turns a name, a purl, an advisory id or alias, a file path or a unit into every handle it can mean, with the facts that tell them apart (the version, the unit and project that declare it, the declaring manifest, how many findings), and never picks one. The agent chooses by handle and passes it on. A finding handle can name two findings: one advisory on two versions of a package is two findings with one `dsf1:` id, so `why`, `get_finding` and `explain_finding` take `component`, the `cmp-` handle of the one meant, and `get_finding` and `explain_finding` refuse the id without it. The candidates and the `next` calls carry that handle, so an agent that follows them passes it without looking for it.
+The MCP server keeps one more thing so a session does not repeat itself: `use_scan` chooses the scan every later call reads, and the other tools then need no `scan_dir`. A session that starts like this needs no path after its first call:
+```text
+use_scan(scan_dir=/path/to/scan)        -> the scan's handle and its units
+resolve(text="lodash")                  -> one candidate for each version, with the units that declare it
+why(subject="cmp-...")                  -> why that package is in the scan, and its findings
+```
+Each answer ends with two fields so the agent does not have to remember what it has seen or what to ask next. `grounding` counts what the response holds against what the question matched, lists the first ids, and says whether the answer was cut by paging or by a cap. `next` lists two or three calls that follow from the response with their arguments filled in, such as `why` on the highest-grade finding of a page. A call in `next` is built from a record the response showed and is offered only when it will work on this scan, so an agent can follow it without checking it. From the command line, the same questions are `depscan query` (filter findings, `--format json`), `depscan why` (explain one subject) and `depscan diff` (compare two scans); each writes one JSON document with `--format json`.
 ## The error document
 
 When a verb in json format stops with a failure that ends it as a whole, it exits 1, 2 or 4 and stdout carries the error document instead of the verb's own document:

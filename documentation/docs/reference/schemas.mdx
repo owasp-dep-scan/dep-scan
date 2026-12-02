@@ -16,7 +16,7 @@ depscan schema finding              # one schema document, on stdout
 depscan schema depscan-scan-output  # names are the file names without .json
 ```
 
-An unknown name is a usage error with the list of known ones. The short name `finding` is accepted as an alias for `depscan-finding`. Every `$id` follows `urn:owasp:depscan:schema:<name>:<version>`, so a consumer can state exactly which version of a contract it read: a schema that embeds another refers to it rather than copying it, and a version bump changes the `$id`, never the meaning of an old document.
+An unknown name is a usage error with the list of known ones. The short name `finding` is accepted as an alias for `depscan-finding`. Every `$id` follows `urn:owasp:depscan:schema:<name>:<version>`, so a consumer can state exactly which version of a contract it read: a schema that embeds another refers to it rather than copying it, and a version bump changes the `$id`, never the meaning of an old document. A change that only adds an optional field is a minor version instead: the document's own version gains a minor number (the scan manifest's layout went from 3.0 to 3.1 when it gained the scan's handle, and the findings document from 2 to 2.1 when each finding gained the handles of its components), the `$id` stays, and a reader accepts any minor version of a major version it knows.
 
 ## The list
 
@@ -33,6 +33,9 @@ The table below is generated from the schema registry, and a test keeps the page
 | `depscan-exploitability-rules` | dep-scan exploitability rules |
 | `depscan-decisions` | dep-scan decisions file |
 | `depscan-expectations` | dep-scan expectations result |
+| `depscan-why` | dep-scan why |
+| `depscan-query` | dep-scan query |
+| `depscan-diff` | dep-scan diff |
 | `depscan-scan-output` | dep-scan scan output |
 | `depscan-report-output` | dep-scan report output |
 | `depscan-triage-output` | dep-scan triage output |
@@ -47,12 +50,19 @@ The table below is generated from the schema registry, and a test keeps the page
 | `depscan-validate-output` | dep-scan validate output |
 | `depscan-version-output` | dep-scan version output |
 | `depscan-help-output` | dep-scan help output |
+| `depscan-mcp-response` | dep-scan mcp response |
+| `depscan-mcp-use_scan-input` | dep-scan mcp use_scan input |
+| `depscan-mcp-use_scan-output` | dep-scan mcp use_scan output |
 | `depscan-mcp-scan_summary-input` | dep-scan mcp scan_summary input |
 | `depscan-mcp-scan_summary-output` | dep-scan mcp scan_summary output |
 | `depscan-mcp-list_findings-input` | dep-scan mcp list_findings input |
 | `depscan-mcp-list_findings-output` | dep-scan mcp list_findings output |
 | `depscan-mcp-get_finding-input` | dep-scan mcp get_finding input |
 | `depscan-mcp-get_finding-output` | dep-scan mcp get_finding output |
+| `depscan-mcp-resolve-input` | dep-scan mcp resolve input |
+| `depscan-mcp-resolve-output` | dep-scan mcp resolve output |
+| `depscan-mcp-why-input` | dep-scan mcp why input |
+| `depscan-mcp-why-output` | dep-scan mcp why output |
 | `depscan-mcp-explain_finding-input` | dep-scan mcp explain_finding input |
 | `depscan-mcp-explain_finding-output` | dep-scan mcp explain_finding output |
 | `depscan-mcp-coverage-input` | dep-scan mcp coverage input |

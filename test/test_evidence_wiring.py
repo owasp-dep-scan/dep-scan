@@ -212,6 +212,9 @@ RECORDED_BINARY_FINDINGS = [
         # so its record reconciles to that component's purl; the fortified
         # binary has no component in the SBOM.
         "components": ["pkg:generic/plain-libc-demo.elf"],
+        # The first twelve hex digits of the SHA-256 of the purl above, which
+        # is its own comparable form (hashlib, not the code under test).
+        "component_handles": ["cmp-c1c23d6d71f7"],
         "locations": [{"binary": "corpus/plain-libc-demo.elf"}],
         "properties": [
             {"name": "blint:exeType", "value": "genericbinary"},
@@ -686,10 +689,10 @@ def test_a_just_scanned_directory_loads_and_reports(scan_stubs, tmp_path, capsys
     result = _scan_fixture(tmp_path, "dejacode")
     loaded = api.load_scan(result.reports_dir)
     assert loaded.manifest is not None
-    assert loaded.manifest["layoutVersion"] == "3.0"
+    assert loaded.manifest["layoutVersion"] == "3.1"
     assert report_lib.run_report_command([str(result.reports_dir)]) == 0
     output = capsys.readouterr().out
-    assert "layout" in output and "3.0" in output
+    assert "layout 3.1" in output
 
 
 def test_a_scan_directory_of_another_layout_major_still_loads(scan_stubs, tmp_path):

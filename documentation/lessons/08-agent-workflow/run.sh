@@ -75,5 +75,6 @@ python3 -c "
 import json
 doc = json.load(open('$SCANS/finding.json'))
 state = json.loads(doc['content'][0]['text'])
-print('read back:', state['rule'], 'fix', state.get('fix', {}).get('fixed_versions'))
+finding = state['finding']
+print('read back:', finding['rule'], 'fix', finding.get('fix', {}).get('fixed_versions'))
 "

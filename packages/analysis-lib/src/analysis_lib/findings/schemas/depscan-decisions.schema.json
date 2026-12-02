@@ -139,6 +139,8 @@
           {"required": ["rule"]},
           {"required": ["purl"]},
           {"required": ["confidence"]},
+          {"required": ["unit"]},
+          {"required": ["project"]},
           {"required": ["new"]}
         ],
         "dependentRequired": {"version_range": ["purl"]},
@@ -212,6 +214,16 @@
             "type": "string",
             "enum": ["high", "medium", "low"],
             "description": "A floor on the producer confidence. A finding without confidence matches no floor."
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Matches findings that live in this unit, the repository of a workspace scan whose BOMs declare the finding's component. A finding with no component is placed by the unit its first location is in, and a finding that cannot be placed matches no unit."
+          },
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Matches findings that live in this project: the project's token, its type and token joined by a slash, or its unit, type and token joined by slashes. Together with unit, both name one project."
           },
           "new": {
             "type": "boolean",

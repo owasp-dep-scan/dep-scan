@@ -2,10 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-diff_scans-input:1",
   "title": "dep-scan mcp diff_scans input",
-  "description": "The arguments the diff_scans tool of `depscan mcp` accepts: the earlier and the later of two scan directories. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "description": "The arguments the diff_scans tool of `depscan mcp` accepts: the earlier and the later of two scan directories, and how much of the answer to list. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["old_scan_dir", "new_scan_dir"],
+  "required": [
+    "old_scan_dir",
+    "new_scan_dir"
+  ],
   "properties": {
     "old_scan_dir": {
       "type": "string",
@@ -16,6 +19,20 @@
       "type": "string",
       "minLength": 1,
       "description": "The later scan directory, as an absolute path, subject to the same root rule as old_scan_dir."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "description": "How many findings each list of the answer carries; ten when omitted. The full count of each list is always in the answer."
+    },
+    "include_unchanged": {
+      "type": "boolean",
+      "description": "List the unchanged findings too; they are counted either way. False when omitted."
+    },
+    "narrate": {
+      "type": "boolean",
+      "description": "Add the plain-language summary, built from templates over the document, so the same two scans give the same text. False when omitted."
     }
   }
 }

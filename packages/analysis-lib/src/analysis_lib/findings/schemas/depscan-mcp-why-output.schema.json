@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-why-output:1",
+  "title": "dep-scan mcp why output",
+  "description": "The document the why tool of `depscan mcp` returns: the depscan-why document that `depscan why --format json` writes, with grounding and next added, or, when the document exceeds the server's response budget, the spill envelope with the file it was written to and its count. The document's kind says what was explained: a finding, a component, a file, a project, a unit, a scan or an evidence record, or `candidates` when the subject fits several things and `no-match` when it fits none, which are answers and not errors. A subject that fits more than one thing explains none of them, so no answer rests on a guess. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "oneOf": [
+    {
+      "title": "the why document",
+      "allOf": [
+        {
+          "$ref": "depscan-why.schema.json"
+        },
+        {"required": ["grounding", "next"]}
+      ]
+    },
+    {
+      "title": "the result spilled to a file",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count", "grounding", "next"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of items the spilled document lists: findings, components and records together."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    }
+  ]
+}

@@ -3,8 +3,10 @@
 ``scan`` runs the same stage pipeline the ``depscan`` command runs, in the
 same order, and returns a :class:`ScanResult` instead of exiting the process.
 ``load_scan`` rebuilds a result from a reports directory a scan wrote,
-``query`` filters the vulnerabilities of a result, ``explain`` returns the
-text the ``--explain`` rendering produces and ``diff` compares two results.
+``query`` filters the findings of a result, ``resolve`` turns text into
+handles, ``why`` explains one subject, ``explain`` returns the text the
+``--explain`` rendering produces and ``diff`` compares two scans by finding
+fingerprint.
 
 The command line (the verb dispatch in ``depscan.cli``) and the depscan
 server call these functions; they do not drive the pipeline directly. This
@@ -20,8 +22,9 @@ import os
 import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional
 
+from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 from vdb.lib.utils import parse_purl
 
@@ -31,6 +34,7 @@ from depscan.lib import doctor as doctor_lib
 from depscan.lib.config import DEPSCAN_DEFAULT_VDR_FILE
 from depscan.lib.doctor import DoctorReport
 from depscan.lib.logger import LOG, console
+from depscan.lib.scan_diff import DiffEntry, ScanDiff
 
 __all__ = [
     "DiffEntry",
@@ -44,8 +48,10 @@ __all__ = [
     "explain",
     "load_scan",
     "query",
+    "resolve",
     "scan",
     "scan_options",
+    "why",
     "triage_check",
     "triage_entries",
     "triage_remove",
@@ -437,36 +443,13 @@ class ScanResult:
         """Every vulnerability of every type, in type then write order."""
         return [vuln for tscan in self.types for vuln in tscan.vulnerabilities]
 
-
-@dataclass
-class DiffEntry:
-    """One (vulnerability id, affected ref) pair that differs between results.
-
-    ``old`` and ``new`` are the vulnerability objects carrying the pair on
-    each side; ``old`` is None for a new pair and ``new`` is None for a
-    fixed one. ``ref`` is None for a vulnerability that names no affected
-    ref.
-    """
-
-    id: str
-    ref: Optional[str]
-    old: Optional[Dict[str, Any]] = None
-    new: Optional[Dict[str, Any]] = None
-
-
-@dataclass
-class ScanDiff:
-    """The difference between two scan results, one entry per pair.
-
-    ``new`` holds the pairs only in the new result and ``fixed`` those only
-    in the old one. ``changed`` holds the pairs present on both sides whose
-    highest rating differs in severity or score. See :func:`diff` for the
-    key.
-    """
-
-    new: List[DiffEntry] = field(default_factory=list)
-    fixed: List[DiffEntry] = field(default_factory=list)
-    changed: List[DiffEntry] = field(default_factory=list)
+    @property
+    def handle(self) -> Optional[str]:
+        """The scan's handle: the one its manifest records, or, for a scan
+        directory written before manifests carried it, the one computed from
+        the manifest on read and never written back. None for a directory
+        without a manifest."""
+        return handles.recorded_or_computed_scan_handle(self.manifest)
 
 
 def scan_options(**overrides) -> Any:
@@ -1247,56 +1230,54 @@ def _type_from_vdr_name(filename: str, stem: str) -> str:
     return stem
 
 
-def query(
-    result: ScanResult,
-    *,
-    purl: Optional[str] = None,
-    vuln_id: Optional[str] = None,
-    severities=None,
-) -> List[Dict[str, Any]]:
-    """Return the vulnerabilities of a result that match every given filter.
+def query(result: ScanResult, **filters: Any) -> Dict[str, Any]:
+    """Filter the findings of a result and return the ``depscan-query``
+    document: the filters in force, how many findings matched, the page asked
+    for and what the filters could not decide.
 
-    ``purl`` matches a vulnerability whose ``affects`` refers to that package
-    URL; a purl without a version matches every version, and the comparison
-    follows purl semantics (``pkg:npm/@babel/core`` and
-    ``pkg:npm/%40babel/core`` are the same package). ``vuln_id`` matches the
-    vulnerability ``id`` or an id under ``references``, ignoring case.
-    ``severities`` is a CycloneDX severity name or a set of them
-    (``critical``, ``high``, ``medium``, ``low``, ``info``, ``none``,
-    ``unknown``) matched against the vulnerability's highest rating: the most
-    severe rating, and of those the one with the greatest score. A
-    vulnerability without ratings matches no severity filter, and an empty
-    set raises ``ValueError``.
-
-    When ``purl`` carries qualifiers or a subpath, the affected ref must carry
-    the same ones; a ``purl`` without them matches any.
+    This is the function behind ``depscan query``, and it reads, it does not
+    explain. The filters are the selectors of the decisions file's
+    ``[[expect]]`` entries and of ``--fail-on``: ``category``, ``severity`` and
+    ``grade`` (floors), ``reach``, ``malware``, ``rule`` (an advisory id or an
+    alias of one, or an analyzer rule id; a sequence), ``purl`` with
+    ``version_range``, ``confidence`` (a floor), ``unit``, ``project`` and
+    ``new``. ``where`` takes the same selectors as one ``--fail-on``
+    expression, for example ``"grade=high,reach=reached"``. They are matched
+    by the same code as the gate's, so a query and a gate that say the same
+    thing select the same findings, except that the gate leaves out the
+    findings a decision suppresses (``not_affected``, ``false_positive`` and
+    ``resolved``), which a query lists with their triage state. Beside the
+    selectors, a few filters exist only here: ``grades`` (a set of
+    exploitability grades), ``cwe`` (a number or a sequence of them),
+    ``triage`` (a state or ``none``), ``component`` (a ``cmp-`` handle) and
+    ``scan`` (an ``sc-`` handle). Every filter combines with the others by
+    AND. ``limit`` and ``offset`` page the answer; the findings come highest
+    grade first.
+    A filter the scan could not decide for some findings, such as a reach on
+    findings no analyzer covered, is named in the answer's ``notAssessed``
+    with the number of findings it could not decide, so an empty answer is
+    never mistaken for a clean one.
 
     :param result: A result from :func:`scan` or :func:`load_scan`.
-    :param purl: Package URL to match, with or without version.
-    :param vuln_id: Vulnerability id to match, ignoring case.
-    :param severities: A severity name or names to match against the highest
-        rating.
-    :returns: The matching VDR vulnerability objects, in result order.
+    :raises ValueError: When a filter is not one the grammar knows or its value
+        is not valid; the message names the key and the valid values.
     """
-    wanted_purl_obj = parse_purl(purl) if purl else None
-    if isinstance(severities, str):
-        severities = {severities}
-    wanted_severities = None
-    if severities is not None:
-        wanted_severities = {str(name).strip().lower() for name in severities}
-        if not wanted_severities:
-            raise ValueError("severities is empty; pass None to match every severity.")
-    matches = []
-    for tscan in result.types:
-        for vuln in tscan.vulnerabilities:
-            if purl and not _affects_purl(vuln, purl, wanted_purl_obj):
-                continue
-            if vuln_id and not _matches_vuln_id(vuln, vuln_id):
-                continue
-            if wanted_severities is not None and not _matches_severities(vuln, wanted_severities):
-                continue
-            matches.append(vuln)
-    return matches
+    from depscan.lib import scan_query
+
+    removed = {
+        "vuln_id": "rule=[<advisory id>], which also matches an alias of the advisory",
+        "severities": "severity=<floor> for the severity, or grades=[...] for exploitability grades",
+    }
+    for name, instead in removed.items():
+        if name in filters:
+            raise TypeError(
+                f"query() no longer takes {name}: it filters findings, not VDR vulnerabilities, "
+                f"and returns a document. Use {instead}."
+            )
+    try:
+        return scan_query.query(result, **filters)
+    except scan_query.QueryError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def _affects_purl(vuln, wanted_purl: str, wanted_purl_obj) -> bool:
@@ -1341,59 +1322,88 @@ def _affects_purl(vuln, wanted_purl: str, wanted_purl_obj) -> bool:
     return False
 
 
-def _matches_vuln_id(vuln, vuln_id: str) -> bool:
-    """Match the vulnerability id or a reference id, ignoring case."""
-    wanted = str(vuln_id).strip().lower()
-    if str(vuln.get("id") or "").strip().lower() == wanted:
-        return True
-    for reference in vuln.get("references") or []:
-        if (
-            isinstance(reference, dict)
-            and str(reference.get("id") or "").strip().lower() == wanted
-        ):
-            return True
-    return False
+def resolve(
+    result: ScanResult,
+    text: str,
+    *,
+    limit: Optional[int] = None,
+    kinds: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Turn text into handles: every candidate ``text`` can mean in a scan.
 
+    ``text`` is a handle of any kind (``sc-``, ``cmp-``, ``unit:``,
+    ``project:``, ``file:``), a ``dsf1:`` finding id, an ``ev-`` record id,
+    an advisory id or an alias of one, a purl with or without a version or
+    qualifiers, a bare package name (``lodash``, ``@babel/core``,
+    ``%40babel/core``, ``group:artifact``), a unit or project name, or a file
+    path relative to the scanned tree or to a unit.
 
-# CycloneDX severity names, most severe first.
-_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "none", "unknown")
+    The answer lists every candidate with the facts that tell them apart
+    (kind, handle, purl, version, ecosystem, unit, project, declaring
+    manifest, finding count and the scan handle), in the order the answer's
+    ``order`` field states, and never picks one: when two fit, both are
+    returned and the caller chooses by handle. Text that matches nothing
+    returns an empty list with ``reason``; what the scan could not be
+    searched for (no store, an older store) is named in ``notSearched``.
+    Components, units, projects, files and evidence records are looked up in
+    the store with SQL, never by loading its records.
 
-
-def _severity_rank(name: str) -> int:
-    return _SEVERITY_ORDER.index(name) if name in _SEVERITY_ORDER else len(_SEVERITY_ORDER)
-
-
-def _highest_rating(vuln) -> Optional[Dict[str, Any]]:
-    """Return the most severe rating, the greatest score among equals.
-
-    A rating without a numeric score ranks below a scored one of the same
-    severity.
+    :param result: A result from :func:`load_scan`.
+    :param limit: At most this many candidates are returned (default 25,
+        at most 100); ``total`` counts all of them.
+    :param kinds: Only candidates of these kinds are returned: any of
+        ``component``, ``finding``, ``unit``, ``project``, ``file``,
+        ``evidence`` and ``scan``.
     """
-    best = None
-    best_key = None
-    for rating in vuln.get("ratings") or []:
-        if not isinstance(rating, dict):
-            continue
-        score = rating.get("score")
-        numeric = (
-            score if isinstance(score, (int, float)) and not isinstance(score, bool) else None
-        )
-        severity = str(rating.get("severity") or "").strip().lower()
-        key = (
-            -_severity_rank(severity),
-            numeric is not None,
-            numeric if numeric is not None else -1.0,
-        )
-        if best_key is None or key > best_key:
-            best, best_key = rating, key
-    return best
+    from depscan.lib import resolve as resolve_lib
+
+    return resolve_lib.resolve(result, text, limit=limit, kinds=kinds)
 
 
-def _matches_severities(vuln, wanted_severities) -> bool:
-    rating = _highest_rating(vuln)
-    if rating is None:
-        return False
-    return str(rating.get("severity") or "").strip().lower() in wanted_severities
+def why(
+    result: ScanResult,
+    subject: str,
+    *,
+    limit: Optional[int] = None,
+    component: Optional[str] = None,
+    confine: Optional[Callable[[str], Any]] = None,
+) -> Dict[str, Any]:
+    """Explain one subject of a saved scan, as one JSON document.
+
+    ``subject`` is anything :func:`resolve` accepts: a finding id, a
+    component handle or purl or name, a file, a project or a unit (the whole
+    scan is ``sc-`` its handle). The document's ``kind`` says what it
+    explains: ``finding``, ``component``, ``file``, ``project``, ``unit``,
+    ``scan`` or ``evidence``. A subject that fits several things explains
+    none of them: ``kind`` is ``candidates`` and the candidates are listed,
+    so a caller never acts on a guess; one that fits nothing is a
+    ``no-match`` document with the reason.
+
+    Every claim cites a record id, a rule row or a store query, every list is
+    capped with its full count beside it, and every fact the scan could not
+    establish is in ``notAssessed`` with the reason. The text and Markdown
+    renderings of the ``why`` command and the MCP ``why`` tool are views of
+    this document, so the three agree. Only the scan directory is read: the
+    document is the same on a copy of it on another machine, and says which
+    facts need the source tree it was scanned from.
+
+    :param result: A result from :func:`load_scan`.
+    :param limit: How many items each list carries (default 10, at most 50).
+    :param component: The ``cmp-`` handle of one component, to choose among
+        findings that share an id: one advisory on two versions of a package
+        is two findings with one fingerprint, and the subject alone cannot
+        tell them apart. Only the candidates that are that component, or a
+        finding on it, are kept.
+    :param confine: Called with each path outside the scan directory the
+        answer would read (the decisions file, a custom rule table, the
+        source tree); it raises :class:`ValueError` for a path that may not
+        be read, and that fact is then noted as not assessed. A server that
+        answers other clients passes its root check here.
+    :raises ValueError: When ``component`` is not a component handle.
+    """
+    from depscan.lib import why as why_lib
+
+    return why_lib.why(result, subject, limit=limit, component=component, confine=confine)
 
 
 def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts_file=None) -> str:
@@ -1408,7 +1418,9 @@ def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts
     ``LLMPrompts`` mode, exactly as the ``--explain`` rendering writes them.
 
     The text is captured from the console the explainer renders on, with
-    colour codes stripped, so it is the same content the CLI prints.
+    colour codes stripped, so it is the same content the CLI prints. It
+    explains the whole scan; to explain one finding, component, file,
+    project or unit, use :func:`why`.
 
     :param result: A result from :func:`scan` or :func:`load_scan`.
     :param mode: One of the ``--explanation-mode`` values.
@@ -1833,55 +1845,61 @@ def _explain_missing_message(result: ScanResult, mode: str) -> str:
     )
 
 
-def diff(old: ScanResult, new: ScanResult) -> ScanDiff:
-    """Compare two scan results by (vulnerability id, affected ref).
+def _diff_side(value: Any, label: str) -> Any:
+    """The side of a diff a caller's input is: a result, a scan directory or
+    a findings file."""
+    from depscan.lib import scan_diff
 
-    Every vulnerability is keyed by the pair of its ``id`` and the ``ref`` of
-    each of its ``affects`` entries (``(id, None)`` when it names no affected
-    ref), so an advisory affecting two components gives two pairs. A pair
-    only in ``new`` goes to :attr:`ScanDiff.new`, a pair only in ``old`` to
-    :attr:`ScanDiff.fixed`, and a pair on both sides whose highest rating
-    differs in severity or score to :attr:`ScanDiff.changed`. An advisory
-    that stops affecting one of two components therefore shows one fixed
-    entry for that component and nothing for the other.
+    if isinstance(value, ScanResult):
+        return scan_diff.side_from_result(value, label)
+    path = os.fspath(value)
+    if os.path.isdir(path):
+        try:
+            return scan_diff.side_from_result(load_scan(path), label)
+        except ScanError as exc:
+            raise ScanError(
+                f"the {label} input cannot be read as a scan directory: {exc}"
+            ) from exc
+    if os.path.isfile(path):
+        return scan_diff.side_from_file(path, label)
+    raise ScanError(
+        f"the {label} input '{path}' is neither a scan directory nor a findings file: "
+        "there is no such path"
+    )
 
-    :param old: The earlier result.
-    :param new: The later result.
-    :returns: The :class:`ScanDiff` between the two results.
+
+def diff(old: Any, new: Any) -> ScanDiff:
+    """Compare two scans by finding fingerprint.
+
+    Each input is a :class:`ScanResult` (from :func:`scan` or
+    :func:`load_scan`), the path of a scan directory, or the path of a
+    ``depscan.findings.json`` file. A findings file brings its findings and
+    nothing else, so the comparisons that need a manifest or the evidence store
+    (the database, the analyzers, the units, which components were removed)
+    are left out of the answer and named in ``not_assessed``.
+
+    The identity of a finding is its ``dsf1`` id, the identity baselines and
+    decisions use. A finding only in ``new`` goes to :attr:`ScanDiff.new` and
+    one only in ``old`` to :attr:`ScanDiff.fixed`, each with a reason when the
+    scans show one. A finding in both whose grade, severity, reach, exposure,
+    triage state, gate result or components differ goes to
+    :attr:`ScanDiff.changed`, with each changed field and both values; one
+    that was triaged away is marked ``triaged`` and is not counted as fixed. A
+    finding of a unit the new scan did not cover is neither fixed nor still
+    present, and goes to :attr:`ScanDiff.not_scanned`. What the two scans
+    looked at differently (the database flavor or build, the analyzers, the
+    units) is in :attr:`ScanDiff.warnings`.
+
+    :param old: The earlier scan.
+    :param new: The later scan.
+    :returns: The :class:`ScanDiff`; :meth:`ScanDiff.document` is the
+        ``depscan-diff`` document the command line and the MCP server return.
+    :raises ScanError: When an input is not a scan directory or a findings
+        file, or carries no findings to compare.
     """
-    old_map = _vulns_by_key(old)
-    new_map = _vulns_by_key(new)
-    result = ScanDiff()
-    for key, vuln in new_map.items():
-        previous = old_map.get(key)
-        if previous is None:
-            result.new.append(DiffEntry(id=key[0], ref=key[1], new=vuln))
-        elif _rating_signature(vuln) != _rating_signature(previous):
-            result.changed.append(DiffEntry(id=key[0], ref=key[1], old=previous, new=vuln))
-    for key, vuln in old_map.items():
-        if key not in new_map:
-            result.fixed.append(DiffEntry(id=key[0], ref=key[1], old=vuln))
-    return result
+    from depscan.lib import scan_diff
 
-
-def _vulns_by_key(result: ScanResult) -> Dict[Tuple[str, Optional[str]], Dict[str, Any]]:
-    """Map every (id, affects ref) key of a result to its vulnerability."""
-    vuln_map: Dict[Tuple[str, Optional[str]], Dict[str, Any]] = {}
-    for vuln in result.vulnerabilities:
-        vuln_id = str(vuln.get("id") or "")
-        refs = [
-            affect.get("ref")
-            for affect in vuln.get("affects") or []
-            if isinstance(affect, dict) and affect.get("ref")
-        ]
-        for ref in refs or [None]:
-            vuln_map.setdefault((vuln_id, ref), vuln)
-    return vuln_map
-
-
-def _rating_signature(vuln) -> Tuple[str, Any]:
-    """The (severity, score) of the highest rating, its change detector."""
-    rating = _highest_rating(vuln) or {}
-    severity = str(rating.get("severity") or "").strip().lower()
-    score = rating.get("score")
-    return (severity, score if isinstance(score, (int, float)) else None)
+    try:
+        return scan_diff.compare(_diff_side(old, "old"), _diff_side(new, "new"))
+    except scan_diff.DiffInputError as exc:
+        raise ScanError(str(exc)) from exc

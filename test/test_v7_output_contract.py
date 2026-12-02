@@ -1442,17 +1442,23 @@ EXAMPLE_PROFILES = {
 }
 
 
+#: The verbs whose document is published under the document's own name and
+#: not as ``<verb>-output``; the verbs table names them all the same.
+NAMED_VERB_DOCUMENTS = frozenset({"depscan-diff", "depscan-query", "depscan-why"})
+
+
 def test_agents_page_table_covers_the_published_schemas():
     """Every output schema is named in one of the page's document tables,
     and only those.
 
     The verbs table covers the documents the verbs write in json format and
-    the MCP tools' table the documents its ten tools return over the
+    the MCP tools' table the documents its tools return over the
     protocol. The error schema is the one output document outside the
     tables; it has its own section.
     """
     rows = _agents_row_schemas()
-    expected = {name for name in schema_names() if name.endswith("-output")}
+    assert NAMED_VERB_DOCUMENTS <= set(schema_names()), "a verb document is no longer published"
+    expected = {name for name in schema_names() if name.endswith("-output")} | NAMED_VERB_DOCUMENTS
     assert rows == expected, (
         f"the page's document tables and the published output schemas disagree: {sorted(rows)}"
     )

@@ -116,6 +116,30 @@ def test_predictive_findings_of_one_target_stay_apart():
     assert pinned[0].evidence != pinned[1].evidence
 
 
+def test_a_random_bom_ref_does_not_enter_a_predictive_fingerprint():
+    """cdx-audit gives a workflow and a workflow step of the child SBOM a
+    random UUID bom-ref, so two audits of one tree name the same finding
+    with two refs. The id must not change with it; the upstream file still
+    tells two such findings apart."""
+    report = json.loads((DATA_DIR / "predictive-report.json").read_text())
+    finding = report["results"][0]["findings"][0]
+
+    def ids(ref, file=".github/workflows/release.yml"):
+        changed = json.loads(json.dumps(report))
+        changed["results"][0]["findings"][0]["location"] = {"bomRef": ref, "file": file}
+        records = adapter.extract(changed, source="p.json", producer_version="13.9.0").records
+        return {f.id for f in findings_from_cdx_audit_records(records) if f.rule == finding["ruleId"]}
+
+    first = ids("efc6cc3a-b5a7-4d50-bece-73c66878af86")
+    assert first == ids("ea0e8247-0c1d-4e55-9a3b-2b4f2b3c9d10")
+    assert ids("7f9b2d31-b049-4e7d-97c0-f98d144f66be-step-4") == ids(
+        "urn:uuid:11111111-2222-4333-8444-555555555555-step-4"
+    )
+    assert first != ids("efc6cc3a-b5a7-4d50-bece-73c66878af86", ".github/workflows/ci.yml")
+    # A ref that is not random still tells findings apart.
+    assert ids("workflow-a") != ids("workflow-b")
+
+
 def test_predictive_records_carry_the_audited_dependency():
     result = load_records("predictive-report.json", source_root="/src")
     findings = findings_from_cdx_audit_records(result.records)

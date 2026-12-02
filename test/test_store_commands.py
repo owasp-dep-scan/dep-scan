@@ -435,3 +435,85 @@ def test_a_rebuild_refuses_a_source_root_that_does_not_resolve(tmp_path):
     store_command.register(parser.add_subparsers())
     args = parser.parse_args(["store", "rebuild", str(scan), "--source-root", str(tree)])
     assert store_command.run(args) == 0
+
+
+def test_a_rebuild_spells_an_earlier_workspace_audit_report_from_the_tree(tmp_path):
+    """A workspace scan of an earlier alpha filed its cdx-audit reports under
+    analysis/cdx-audit/<type>/<token>/, without the unit level the workspace
+    layout has. The manifest entry names the type and token, and the BOM
+    entries name the unit, so the rebuild spells the lockfile from the
+    scanned tree (``caxa/package-lock.json``), as the scan did, and never
+    from the project's own directory."""
+    from depscan.lib import scan_directory
+    from depscan.lib.store_rebuild import rebuild_store
+
+    tree = tmp_path / "workspace"
+    (tree / "caxa").mkdir(parents=True)
+    (tree / "caxa" / "package-lock.json").write_text("{}")
+    scan = tmp_path / "out"
+    bom_path = "boms/caxa/js/caxa/sbom-js-caxa.cdx.json"
+    _write_bom(scan / bom_path, [{"name": "left-pad", "purl": "pkg:npm/left-pad@1.3.0"}])
+    scan_directory.write_projects(
+        str(scan),
+        "js",
+        [{"name": "caxa", "path": "caxa", "unit": "caxa", "boms": [bom_path], "assessed": True}],
+    )
+    scan_directory.write_workspace(str(scan), {"repositories": [{"name": "caxa"}]})
+    report = {
+        "auditMode": "direct",
+        "results": [
+            {
+                "findings": [
+                    {
+                        "ruleId": "INT-005",
+                        "severity": "low",
+                        "category": "package-integrity",
+                        "location": {
+                            "bomRef": "pkg:npm/left-pad@1.3.0",
+                            "purl": "pkg:npm/left-pad@1.3.0",
+                        },
+                        "_match": {
+                            "purl": "pkg:npm/left-pad@1.3.0",
+                            "properties": [
+                                {"name": "internal:SrcFile", "value": "package-lock.json"}
+                            ],
+                        },
+                    }
+                ]
+            }
+        ],
+    }
+    audit_path = "analysis/cdx-audit/js/caxa/cdx-audit-js.json"
+    (scan / audit_path).parent.mkdir(parents=True)
+    (scan / audit_path).write_text(json.dumps(report))
+    (scan / scan_directory.MANIFEST_FILE).write_text(
+        json.dumps(
+            {
+                "sourceRoot": "../workspace",
+                "files": [
+                    {
+                        "path": bom_path,
+                        "role": "bom",
+                        "projectUnit": "caxa",
+                        "projectType": "js",
+                        "projectToken": "caxa",
+                    },
+                    {
+                        "path": audit_path,
+                        "role": "raw-report",
+                        "producer": "cdx-audit",
+                        "projectType": "js",
+                        "projectToken": "caxa",
+                    },
+                ],
+            }
+        )
+    )
+    rebuild_store(str(scan))
+    files = [
+        location["file"]
+        for record in _store_records(scan)
+        if record["producer"]["name"] == "cdx-audit"
+        for location in record.get("locations") or []
+    ]
+    assert files == ["caxa/package-lock.json"]

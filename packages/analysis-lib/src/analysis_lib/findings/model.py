@@ -219,6 +219,7 @@ class Finding(_SchemaObject):
     confidence: Optional[str] = None
     cwes: Optional[List[int]] = None
     components: Optional[List[str]] = None
+    component_handles: Optional[List[str]] = None
     locations: Optional[List[Location]] = None
     evidence: Optional[List[str]] = None
     exploitability: Optional[Exploitability] = None

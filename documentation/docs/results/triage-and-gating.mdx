@@ -113,8 +113,18 @@ directory.
 `category`, `severity` (a floor, so `"unknown"`, the lowest, matches every
 finding that has a severity), `grade` (a floor on the exploitability grade), `reach`, `malware`, `rule` (an array of advisory and rule ids,
 aliases included), `purl` with an optional `version_range`, `confidence` (a
-floor) and `new` (true selects only findings the baseline does not contain,
-false only those it does). `reach = "reached"` matches the findings whose
+floor), `unit`, `project` and `new` (true selects only findings the baseline
+does not contain, false only those it does). `unit` and `project` select by
+where a finding lives in a workspace scan. A finding has no unit of its own;
+it lives in every unit and project whose BOM declares its component, and a
+finding with no component lives in the unit its first location is in. `unit`
+is a unit's name and `project` a project's token (`cdxgen`), its type and token
+(`js/cdxgen`) or its unit, type and token (`cdxgen/js/cdxgen`); with both, they
+name one project. A package declared by two units is one finding with one id
+that both selectors reach. A finding that cannot be placed matches no unit and no
+project, and a run that cannot place findings at all (a saved scan without its
+evidence store) reports the entry as not evaluated rather than as passed.
+`reach = "reached"` matches the findings whose
 reachability axis is proven or likely, `"not_reached"` the ones it marks
 unlikely or refuted, and `"not_assessed"` the ones no analyzer assessed; a
 reach recorded as `unknown` matches none of the three. `action` is `fail` or
@@ -270,6 +280,80 @@ baseline, the expired, stale, shadowed and pending entries by their handles,
 and every gate result. `depscan scan` prints it at the end of its output,
 where a CI log is read; `depscan report` prints it first, and the HTML report
 places it before the vulnerability table.
+
+## Comparing two scans
+
+`depscan diff <old> <new>` tells a reviewer what changed between two saved scans. It is not a gate: it exits 0 whatever it finds, and the last lines of its output say so. A build that must fail on a finding needs an `[[expect]]` entry or `--fail-on`, which the scan evaluates itself and which exits 3. A diff needs no decisions file and compares scans that were run without one. Use the diff to review a change, in the console or as Markdown for a pull request comment (`--format markdown`), and the gate to stop a build.
+
+The two scans below are of one project at consecutive commits. The first depends on `ms` 2.1.3 alone, and the second adds `lodash` 4.17.20.
+
+```bash
+depscan diff reports-before reports-after --narrate
+```
+
+```text
+depscan diff
+
+Scans
+  old: reports-before (sc-b0d958243149), 0 findings, scanned 2026-12-02T07:38:46.325662Z
+  new: reports-after (sc-6a6d0775f721), 4 findings, scanned 2026-12-02T07:38:58.756038Z
+
+Summary
+  Compared with the old scan, 4 findings are new, 0 are fixed and 0 have changed; 0 are unchanged. The highest-grade new finding is CVE-2021-23337 on npm/lodash@4.17.20 (grade moderate, severity high, reach not assessed). Coverage is the same in both scans: the same database and analyzers.
+  4 new, 0 fixed, 0 changed, 0 unchanged
+
+New findings (4)
+  grade     severity  rule            component           why
+  moderate  high      CVE-2021-23337  npm/lodash@4.17.20  npm/lodash 4.17.20 was added; the old scan has no npm/lodash
+  moderate  high      CVE-2026-4800   npm/lodash@4.17.20  npm/lodash 4.17.20 was added; the old scan has no npm/lodash
+  moderate  medium    CVE-2020-28500  npm/lodash@4.17.20  npm/lodash 4.17.20 was added; the old scan has no npm/lodash
+  moderate  medium    CVE-2025-13465  npm/lodash@4.17.20  npm/lodash 4.17.20 was added; the old scan has no npm/lodash
+
+Gating
+  A diff always exits 0 whatever it finds. To fail a build, use a decisions file or --fail-on, which gate the scan itself.
+```
+
+The diff pairs the findings of the two scans by their `dsf1` id, the identity that baselines and decisions already use. A finding is:
+
+- **new** when only the later scan has it. The `why` column says what the scans show: the component or the unit was added, the version changed, or the later scan reports a finding that the earlier one did not report for a component it already had.
+- **fixed** when only the earlier scan has it, with the reason the scans show: the component was removed, its version changed, or the finding is no longer reported. A scan does not record that an advisory was withdrawn, so a finding that disappears while its component stays is reported as no longer reported, and when the two scans used different database builds the diff adds that the advisory may have been withdrawn or its affected range changed.
+- **changed** when both scans have it and its grade, severity, reach, exposure, triage state, gate result or components differ. Every changed field is listed with both values.
+- **unchanged** otherwise. The unchanged findings are counted, and `--all` lists them.
+
+A finding that a decision suppresses (`not_affected`, `false_positive` or `resolved`) is not a fixed finding. With a decisions file that marks the lodash advisory CVE-2020-28500 `not_affected`, a scan of the same commit compared with the scan without the file gives:
+
+```bash
+depscan diff reports-after reports-triaged --narrate
+```
+
+```text
+depscan diff
+
+Scans
+  old: reports-after (sc-6a6d0775f721), 4 findings, scanned 2026-12-02T07:38:58.756038Z
+  new: reports-triaged (sc-7d6459ff05e5), 4 findings, scanned 2026-12-02T07:47:52.140293Z
+
+Summary
+  Compared with the old scan, 0 findings are new, 0 are fixed and 1 has changed; 3 are unchanged. 1 of the changed findings was triaged away: it is still in the scan with a decision that suppresses it, which is not a fix. Coverage is the same in both scans: the same database and analyzers.
+  0 new, 0 fixed, 1 changed (1 triaged away), 3 unchanged
+
+Changed findings (1)
+  rule            component           field   old   new
+  CVE-2020-28500  npm/lodash@4.17.20  triage  none  not_affected (triaged away, not fixed)
+
+Unchanged findings (3)
+  not listed; --all lists them
+
+Not assessed
+  gate result: the old scan has no gate result (the scan ran no gate: it recorded no depscan.expectations.json), so the gate result of a finding was not compared
+
+Gating
+  A diff always exits 0 whatever it finds. To fail a build, use a decisions file or --fail-on, which gate the scan itself.
+```
+
+The finding is changed and marked as triaged away. It is still in the scan, held back by a decision that a person made and can reverse, which is a different fact from a fix. The `Not assessed` lines name what the diff could not compare, here the gate result, because the earlier scan ran no gate.
+
+Before the lists, the diff names what the two scans looked at differently: the database flavor or build, the analyzers that ran, the stages that completed, the project types whose inventory and matching completed, the projects each scan assessed and, for a workspace, the units. A finding can appear or disappear for these reasons alone, so a scan made with an older database is not read as a project that got better. A finding of the earlier scan that the later one could not have reported (its unit is not in the later scan, its packages are of a project type the later scan did not inventory and match, or the later scan listed its project and did not assess it) is listed apart as not scanned, never as fixed, and a new finding of a type or project the earlier scan did not cover says so as its reason. For two workspace scans the diff also prints a table of the units that were added, removed, moved to another commit or became dirty, and groups each list by unit. [The CLI reference](../reference/cli#the-diff-verb) lists the options.
 
 ## The command line
 

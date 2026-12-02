@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-resolve-output:1",
+  "title": "dep-scan mcp resolve output",
+  "description": "The document the resolve tool of `depscan mcp` returns: every candidate the text can mean in the scan, with the facts that tell them apart, in the order the answer states, or, when the candidates exceed the server's response budget, the spill envelope with the file they were written to and their count. The tool never picks one: when two fit, both come back and the caller chooses by handle. Text that matches nothing returns an empty list with the reason. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "oneOf": [
+    {
+      "title": "the candidates",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "query",
+        "scan",
+        "total",
+        "returned",
+        "candidates",
+        "order",
+        "notSearched",
+        "grounding",
+        "next"
+      ],
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "The text as it was given."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many candidates the text matched."
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many are in this response."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["kind", "handle"],
+            "description": "One thing the text can mean, with the facts that tell it apart from the others: its kind, its handle, a label, how the text matched it, and the facts of its kind (purl, version, ecosystem and the units and projects that declare it for a component; rule, grade and reach for a finding; commit and counts for a unit).",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "component",
+                  "finding",
+                  "unit",
+                  "project",
+                  "file",
+                  "evidence",
+                  "scan"
+                ],
+                "description": "What the candidate is."
+              },
+              "handle": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The candidate's handle: pass it to a tool that takes one."
+              },
+              "label": {
+                "type": ["string", "null"],
+                "description": "A short name to show the candidate by."
+              },
+              "matched": {
+                "type": "string",
+                "description": "How the text matched it: the handle, the id, the purl, the name or the path form."
+              }
+            }
+          },
+          "description": "The things the text can mean, in the order the answer states, at most limit of them."
+        },
+        "order": {
+          "type": "string",
+          "description": "The rule the candidates are ordered by."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why nothing matched; present only when there is no candidate."
+        },
+        "notSearched": {
+          "type": "array",
+          "description": "What the scan could not be searched for, with the reason.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "reason"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "The kind of candidate the scan could not be searched for."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why it could not be searched."
+              }
+            }
+          }
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    },
+    {
+      "title": "the result spilled to a file",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count", "grounding", "next"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of candidates the spilled file holds."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    }
+  ]
+}

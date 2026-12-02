@@ -2,6 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-doctor-output:1",
   "title": "dep-scan mcp doctor output",
-  "description": "The document the doctor tool of `depscan mcp` returns: the doctor report itself, exactly as the published doctor schema defines it. A missing tool or database is a reported state inside the report, never an error.",
-  "$ref": "depscan-doctor.schema.json"
+  "description": "The document the doctor tool of `depscan mcp` returns: the doctor report itself, exactly as the published doctor schema defines it, under report. A missing tool or database is a reported state inside the report, never an error. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["report", "grounding", "next"],
+  "properties": {
+    "report": {
+      "$ref": "depscan-doctor.schema.json",
+      "description": "The doctor report, as the doctor schema defines it."
+    },
+    "grounding": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+      "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+    },
+    "next": {
+      "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+      "description": "Two or three calls that follow from this response, with their arguments filled in."
+    }
+  }
 }

@@ -65,20 +65,28 @@ result = api.load_scan("reports")
 print(len(result.vulnerabilities), result.manifest["layoutVersion"])
 ```
 
-## Querying vulnerabilities
-
-`query(result, *, purl=None, vuln_id=None, severities=None)` returns the VDR vulnerability objects of a result that match every filter given:
-
+## Querying findings
+`query(result, **filters)` filters the findings of a result and returns the `depscan-query` document, the one `depscan query --format json` prints. It reads and does not explain. The filters are the selectors of `--fail-on` and of the decisions file's `[[expect]]` entries, matched by the same code, so a query and a gate that say the same thing select the same findings, except that the gate leaves out the findings a decision suppresses (`not_affected`, `false_positive` and `resolved`), which a query lists with their triage state: `category`, `severity` and `grade` (floors), `reach`, `malware`, `rule` (an advisory id, an alias of one or an analyzer rule id; one or a sequence), `purl` with `version_range`, `confidence` (a floor), `unit`, `project` and `new`. `where` takes them as one `--fail-on` expression. Five more exist only here: `grades` (a set of exploitability grades), `cwe` (a number or a sequence of them), `triage` (a state, or `none`), `component` (a `cmp-` handle) and `scan` (an `sc-` handle). Every filter combines with the others by AND, and `limit` and `offset` page the answer, highest grade first.
 ```python
-advisories = api.query(result, purl="pkg:npm/@babel/core")
-critical = api.query(result, severities={"critical"})
+reached = api.query(result, where="grade=high,reach=reached")
+express = api.query(result, purl="pkg:npm/express", grades=["moderate", "high"], limit=20)
+print(reached["total"], [row["rule"] for row in express["findings"]])
 ```
-
-A `purl` without a version matches every version, and the purl comparison follows purl semantics, so `pkg:npm/@babel/core` and `pkg:npm/%40babel/core` are the same package. `vuln_id` matches the vulnerability `id` or an id under its `references`, ignoring case, so a GHSA id finds the CVE entry that references it. When `purl` carries qualifiers or a subpath, the affected ref must carry the same ones. `severities` takes a CycloneDX severity name or a set of them (`critical`, `high`, `medium`, `low`, `info`, `none`, `unknown`) and matches them against the vulnerability's highest rating: the most severe rating, and of those the one with the greatest score. An empty set raises `ValueError`.
-
+The document carries `total` (every finding that matched), `returned`, `offset`, `scanned` (how many findings the result holds), the `selectors` in force, `findings` (one row for each finding, with its `id`, `rule`, `severity`, `grade`, `reach`, `triage`, `components`, `componentHandles`, `units` and `projects`) and `notAssessed`. A filter the scan could not decide for some findings, such as a reach filter on findings no analyzer covered, is named in `notAssessed` with the number of findings it could not decide, so an empty answer is never read as a clean one. A `where` key the grammar does not know, or a value that is not valid, raises `ValueError` naming the key and the valid values. A keyword that is not a filter is a `TypeError`, as in any Python call, and the `vuln_id` and `severities` of the earlier signature raise a `TypeError` that names their replacements.
+## Resolving a name and finding out why
+`resolve(result, text, *, limit=None, kinds=None)` turns text into the handles the scan knows. `text` is a handle of any kind (`sc-`, `cmp-`, `unit:`, `project:`, `file:`), a `dsf1:` finding id, an `ev-` record id, an advisory id or an alias of one, a purl with or without a version, a bare package name, a unit or project name, or a file path relative to the scanned tree or to a unit. The answer lists every candidate with the facts that tell them apart (its `kind`, `handle`, `purl`, `version`, `ecosystem`, `units`, `projects` and finding count) and never picks one: when two fit, both come back and the caller chooses by handle. Text that matches nothing returns an empty list with a `reason`, and what the scan could not be searched for, such as a scan without an evidence store, is named in `notSearched`. `limit` is 25 by default and at most 100, `total` counts every candidate, and `kinds` keeps only the candidates of the kinds it names.
+`why(result, subject, *, limit=None, component=None)` explains one subject as one JSON document, the `depscan-why` document that `depscan why --format json` prints and the MCP `why` tool returns. The subject is anything `resolve` accepts, and the document's `kind` says what it explains: `finding`, `component`, `file`, `project`, `unit`, `scan` or `evidence`. A subject that fits several things explains none of them: `kind` is `candidates` and they are listed, and one that fits nothing is a `no-match` document with the reason. One advisory on two versions of a package is two findings with one id, so such an id lists both, each with the component handle that chooses it, and `component=` keeps the candidates that are that component or a finding on it; a value that is not a `cmp-` handle raises `ValueError`. Every claim cites a record id or a rule row, every list is capped at `limit` (10 by default, at most 50) with its full count beside it, and every fact the scan could not establish is in `notAssessed` with the reason. Only the scan directory is read, so the document is the same on a copy of it on another machine.
+```python
+answer = api.resolve(result, "lodash")
+for candidate in answer["candidates"]:
+    print(candidate["handle"], candidate["kind"], candidate.get("purl"), candidate.get("units"))
+document = api.why(result, answer["candidates"][0]["handle"])
+print(document["kind"], document["notAssessed"])
+```
+[Finding out why](../results/finding-out-why) shows the output for each kind of subject.
 ## Explaining a scan
 
-`explain(result, mode="EndpointsAndReachables", prompts_file=None)` runs the explanation the `--explain` option renders and returns its text, with colour codes stripped:
+`explain(result, mode="EndpointsAndReachables", prompts_file=None)` runs the explanation the `--explain` option renders for the whole scan and returns its text, with colour codes stripped. To explain one finding, component, file, project or unit, use `why`, described above:
 
 ```python
 text = api.explain(result)
@@ -122,20 +130,24 @@ for project in document["projects"]:
 ```
 
 ## Comparing two scans
-
-`diff(old, new)` compares two results and returns a `ScanDiff`. Every vulnerability is keyed by the pair of its `id` and the ref of each of its `affects` entries, so the same advisory hitting two components counts once per component. Each list holds `DiffEntry` objects with the `id` and `ref` of the pair and the `old` and `new` vulnerability objects carrying it (`old` is `None` for a new pair, `new` is `None` for a fixed one).
-
+`diff(old, new)` compares two scans by finding fingerprint, the `dsf1` id baselines and decisions use, and returns a `ScanDiff`. Each input is a `ScanResult`, the path of a scan directory, or the path of a `depscan.findings.json` file; a findings file brings its findings and nothing else, so the comparisons that need the manifest or the evidence store are left out and named in `not_assessed`. An input that holds no findings document raises `ScanError`, so a scan written before findings were recorded is never diffed as an empty one.
 | Field | Meaning |
 | --- | --- |
-| `new` | Pairs that exist only in the new result. |
-| `fixed` | Pairs that exist only in the old result. |
-| `changed` | Pairs on both sides whose highest rating differs in severity or score. |
-
+| `new` | Findings only in the new scan, each with a `reason` when the scans show one: a component or unit that was added, a version that changed, or a finding the old scan did not report for a component it had. |
+| `fixed` | Findings only in the old scan, with a `reason`: the component was removed, its version changed, or the finding is no longer reported. The scans do not record that an advisory was withdrawn, so the diff says what it can see. |
+| `changed` | Findings in both scans whose grade, severity, reach, exposure, triage state, gate result or components differ. Each entry lists the changed fields in `changes`, with both values. A finding whose triage state became one that suppresses it has `triage == "triaged"`: it is still in the scan with a decision, which is not a fix. |
+| `unchanged` | Findings in both scans with no difference. |
+| `not_scanned` | Findings of a unit the new scan did not cover. They are neither fixed nor still present. |
+| `warnings` | What the two scans looked at differently: the unit lists, the database flavor or build, the analyzers, a stage that completed in one scan only. A finding can appear or disappear for these reasons alone. |
+| `units` | For two workspace scans, which units were added, removed, moved to another commit or changed their dirty flag, and the findings of each unit; `None` otherwise. |
+| `not_assessed` | What the inputs could not say, with the reason. |
+A `DiffEntry` has the `id` (the fingerprint), `old` and `new` (the finding documents, `None` on the side that lacks the finding), `reason`, `changes`, `triage` and `units`. An id can stand for two versions of one package in a scan, because the fingerprint leaves the version out; the findings of such an id are paired by identical components first and then in the order of their sorted components.
 ```python
-changes = api.diff(old_result, new_result)
-print([(entry.id, entry.ref) for entry in changes.new])
+changes = api.diff("reports-base", "reports-pr")
+print([(entry.id, entry.reason["code"]) for entry in changes.new])
+document = changes.document(limit=10)   # the depscan-diff document; document(narrate=True) adds a summary
 ```
-
+`ScanDiff.document(limit=None, include_unchanged=False, narrate=False)` is the `depscan-diff` document the `depscan diff --format json` command prints and the MCP `diff_scans` tool returns. `limit` caps each list before its rows are built, with the full count beside it. `narrate=True` adds a short plain-language summary built from templates over the document, so the same two scans always give the same text.
 ## Doctoring the machine
 
 `doctor()` collects the report the `depscan doctor` command prints: every tool a scan may call with where it was found and its version, the vulnerability database as a read-only inspection sees it, and for every capability whether it can run on this machine. The call never prompts, never downloads anything and never writes to the database; a missing tool or database is a reported state, so it always returns a report.
@@ -150,4 +162,4 @@ The `DoctorReport` carries `platform`, `tools`, `data` and `capabilities`; the [
 
 ## Exceptions
 
-`depscan.api.ScanError` is raised by `scan` when a stage stops the scan, and by `load_scan`, `explain`, `evidence` and `projects` when their input lacks what they need; the message always names the reason. `scan_options` raises `TypeError` for an unknown option name.
+`depscan.api.ScanError` is raised by `scan` when a stage stops the scan, and by `load_scan`, `explain`, `evidence`, `projects` and `diff` when their input lacks what they need; the message always names the reason. `scan_options` raises `TypeError` for an unknown option name.

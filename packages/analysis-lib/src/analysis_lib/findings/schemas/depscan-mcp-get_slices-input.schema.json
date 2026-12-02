@@ -5,12 +5,16 @@
   "description": "The arguments the get_slices tool of `depscan mcp` accepts: a scan directory, one slices kind and the project whose slices it is. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["scan_dir", "slice_kind", "project_type"],
+  "required": ["slice_kind"],
+  "anyOf": [
+    {"required": ["project_type"]},
+    {"required": ["project"]}
+  ],
   "properties": {
     "scan_dir": {
       "type": "string",
       "minLength": 1,
-      "description": "The scan directory whose slices are asked about, as an absolute path. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+      "description": "The scan directory whose slices are asked about, as an absolute path. Leave it out to read the scan use_scan chose. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
     },
     "slice_kind": {
       "type": "string",
@@ -20,7 +24,7 @@
     "project_type": {
       "type": "string",
       "minLength": 1,
-      "description": "The project type whose slices are read. A type the scan does not carry is a tool error naming the types it does carry."
+      "description": "The project type whose slices are read; needed unless project names the project. A type the scan does not carry is a tool error naming the types it does carry."
     },
     "token": {
       "type": "string",
@@ -30,7 +34,12 @@
     "unit": {
       "type": "string",
       "minLength": 1,
-      "description": "The repository unit whose slices are read, in a workspace scan. A unit the scan does not carry is a tool error naming the units it does carry."
+      "description": "The repository unit whose slices are read, in a workspace scan, by its name or by the unit: handle a response named. A unit the scan does not carry is a tool error naming the units it does carry."
+    },
+    "project": {
+      "type": "string",
+      "pattern": "^project:",
+      "description": "The project, as the project: handle a response named (project:<unit>/<type>/<token>, or project:<type>/<token> for a scan of one repository): it sets the unit, the project type and the token in one argument. Pass the handle when you have one."
     },
     "cursor": {
       "type": "string",

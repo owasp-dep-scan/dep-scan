@@ -187,12 +187,17 @@ For a readable explanation of a finished scan use `depscan-triage`.
 
 ## After the scan
 
-Answer "what used this package" and "which projects does this tree hold"
-from the scan directory, through `depscan mcp` (`list_projects`,
-`get_evidence` by purl, file or symbol, `get_slices` with `slice_kind`
-and `project_type`) or from Python
-(`api.evidence`, `api.projects`), before reaching for a grep: the records
-name the file, the line and the raw report they were read from.
+Answer "why is this package here", "what used this package" and "which
+projects does this tree hold" from the scan directory before reaching for a
+grep. `depscan why <package, purl, file, project or unit>
+/absolute/path/to/reports` (the MCP tools `use_scan`, `resolve` and `why`, or
+`api.resolve` and `api.why` from Python) says where the package is declared
+and used and what the scan could not establish; `list_projects`,
+`get_evidence` by purl, `cmp-` handle, file or symbol, and `get_slices` (a
+`project` handle or a `project_type`, with `slice_kind`) give the records
+behind it, which name the file, the line and the raw report they were read
+from (`api.evidence`, `api.projects`). A name that fits more than one package
+comes back as candidates: pick one by its handle, never the first.
 
 Offer the natural next step rather than stopping at the findings file:
 

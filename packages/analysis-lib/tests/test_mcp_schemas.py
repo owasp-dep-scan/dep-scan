@@ -1,7 +1,8 @@
 """Tests for the published `depscan mcp` tool schemas.
 
-The thirty-four files pin the fifteen tools of the `depscan mcp` server:
-each tool's arguments and its result document. The sample documents here are
+The thirty-six files pin the eighteen tools of the `depscan mcp` server:
+each tool's arguments and its result document, and a thirty-seventh holds the
+two fields every result carries. The sample documents here are
 built from the tool table and the committed scan-directory fixture, and
 validate against the output schemas through the published validation entry
 point, which resolves a schema's references to its sibling files.
@@ -16,12 +17,15 @@ from jsonschema import Draft202012Validator
 
 from analysis_lib.findings.schemas import load_schema, schema_names, validate
 
-#: The fifteen tools, in the order the server registers them and the listing
+#: The eighteen tools, in the order the server registers them and the listing
 #: carries their schemas: each tool's input schema, then its output schema.
 MCP_TOOL_NAMES = (
+    "use_scan",
     "scan_summary",
     "list_findings",
     "get_finding",
+    "resolve",
+    "why",
     "explain_finding",
     "coverage",
     "list_components",
@@ -35,7 +39,6 @@ MCP_TOOL_NAMES = (
     "get_decisions",
     "propose_triage",
 )
-
 MCP_SCHEMA_NAMES = tuple(
     f"depscan-mcp-{tool}-{direction}"
     for tool in MCP_TOOL_NAMES
@@ -60,10 +63,6 @@ BOM: Dict[str, Any] = json.loads(
     (_FIXTURE_DIR / "django-app.cdx.json").read_text(encoding="utf-8")
 )
 
-#: The fixture VDR's vulnerability, the shape the diff entries embed.
-VULN: Dict[str, Any] = json.loads(
-    (_FIXTURE_DIR / "django-app.vdr.json").read_text(encoding="utf-8")
-)["vulnerabilities"][0]
 
 _SCAN_DIR = "/tmp/scan/depscan-requests"
 
@@ -72,6 +71,24 @@ _SCAN_DIR = "/tmp/scan/depscan-requests"
 _CURSOR = "eyJvIjogMX0="
 
 
+_SCAN_HANDLE = "sc-0123456789ab"
+#: The two fields every result carries beside its own answer.
+RESPONSE: Dict[str, Any] = {
+    "grounding": {
+        "scan": _SCAN_HANDLE,
+        "counts": {"findings": {"returned": 1, "total": 1}},
+        "ids": [FINDING["id"]],
+        "cut": "none",
+    },
+    "next": [
+        {"tool": "scan_summary", "arguments": {"scan_dir": _SCAN_DIR}, "reason": "Summarise the scan."},
+        {"tool": "coverage", "arguments": {"scan_dir": _SCAN_DIR}, "reason": "See what the scan left unassessed."},
+    ],
+}
+def _out(document: Dict[str, Any], **extras: Any) -> Dict[str, Any]:
+    """A result: the tool's own answer with the scan handle and the two fields
+    every result carries."""
+    return {"scan": _SCAN_HANDLE, **document, **extras, **RESPONSE}
 def _valid(name: str, document: Any) -> None:
     validate(name, document)
 
@@ -87,9 +104,10 @@ def _invalid(name: str, document: Any) -> None:
 def test_the_listing_carries_the_tool_names_in_the_tool_table_order():
     names = schema_names()
     mcp_names = [name for name in names if name.startswith("depscan-mcp-")]
-    assert mcp_names == list(MCP_SCHEMA_NAMES)
+    # The fields every response carries come first, then each tool's schemas.
+    assert mcp_names == ["depscan-mcp-response", *MCP_SCHEMA_NAMES]
     # After the verb outputs, before the error schema.
-    assert names[names.index("depscan-help-output") + 1] == MCP_SCHEMA_NAMES[0]
+    assert names[names.index("depscan-help-output") + 1] == "depscan-mcp-response"
     assert names[names.index(MCP_SCHEMA_NAMES[-1]) + 1] == "depscan-error"
 
 
@@ -168,7 +186,7 @@ def _scan_summary_document() -> Dict[str, Any]:
 
 
 def test_scan_summary_output_validates():
-    _valid("depscan-mcp-scan_summary-output", _scan_summary_document())
+    _valid("depscan-mcp-scan_summary-output", _out(_scan_summary_document()))
 
 
 def test_scan_summary_output_validates_without_a_manifest():
@@ -177,7 +195,7 @@ def test_scan_summary_output_validates_without_a_manifest():
     document["findingCount"] = 3
     document["countsByCategory"] = {}
     document["countsBySeverity"] = {"unknown": 3}
-    _valid("depscan-mcp-scan_summary-output", document)
+    _valid("depscan-mcp-scan_summary-output", _out(document, scan=None))
 
 
 def test_scan_summary_output_counts_agree_with_the_fixture():
@@ -199,66 +217,102 @@ def test_scan_summary_output_rejects():
     # The manifestSummary carries the summary, not the manifest itself.
     document = _scan_summary_document()
     document["manifestSummary"] = MANIFEST
-    _invalid("depscan-mcp-scan_summary-output", document)
-    _invalid("depscan-mcp-scan_summary-output", _scan_summary_document() | {"extra": True})
+    _invalid("depscan-mcp-scan_summary-output", _out(document))
+    _invalid("depscan-mcp-scan_summary-output", _out(_scan_summary_document()) | {"extra": True})
+    # The two fields every result carries are not optional.
+    for missing in ("grounding", "next", "scan"):
+        document = _out(_scan_summary_document())
+        del document[missing]
+        _invalid("depscan-mcp-scan_summary-output", document)
 
 
 # --- the list_findings envelopes -------------------------------------------------
 
 
 def test_list_findings_output_validates_as_a_page():
-    _valid("depscan-mcp-list_findings-output", {"findings": [FINDING]})
-    _valid("depscan-mcp-list_findings-output", {"findings": [], "nextCursor": _CURSOR})
+    _valid("depscan-mcp-list_findings-output", _out({"findings": [FINDING], "total": 1}))
+    _valid(
+        "depscan-mcp-list_findings-output",
+        _out({"findings": [], "nextCursor": _CURSOR, "total": 5}),
+    )
 
 
 def test_list_findings_output_validates_as_a_spill():
     _valid(
         "depscan-mcp-list_findings-output",
-        {"file": f"{_SCAN_DIR}/mcp/list_findings-3f2ac1bf.json", "count": 240},
+        {"file": f"{_SCAN_DIR}/mcp/list_findings-3f2ac1bf.json", "count": 240} | RESPONSE,
     )
 
 
 def test_list_findings_output_rejects_a_mixed_or_incomplete_envelope():
     _invalid(
         "depscan-mcp-list_findings-output",
-        {"findings": [FINDING], "file": f"{_SCAN_DIR}/mcp/x.json", "count": 1},
+        _out({"findings": [FINDING], "total": 1, "file": f"{_SCAN_DIR}/mcp/x.json", "count": 1}),
     )
-    _invalid("depscan-mcp-list_findings-output", {"findings": [FINDING], "nextCursor": ""})
+    _invalid(
+        "depscan-mcp-list_findings-output",
+        _out({"findings": [FINDING], "total": 1, "nextCursor": ""}),
+    )
     _invalid("depscan-mcp-list_findings-output", {"file": f"{_SCAN_DIR}/mcp/x.json"})
     # The page carries findings, not the raw manifest.
-    _invalid("depscan-mcp-list_findings-output", {"findings": [MANIFEST]})
+    _invalid("depscan-mcp-list_findings-output", _out({"findings": [MANIFEST], "total": 1}))
 
 
 # --- the get_finding result ------------------------------------------------------
 
 
 def test_get_finding_output_validates():
-    _valid("depscan-mcp-get_finding-output", FINDING)
+    _valid("depscan-mcp-get_finding-output", _out({"finding": FINDING}))
+    # A finding carries the handles of its components.
+    handles = ["cmp-0123456789ab"]
+    _valid(
+        "depscan-mcp-get_finding-output",
+        _out({"finding": FINDING | {"component_handles": handles}}),
+    )
 
 
 def test_get_finding_output_rejects_anything_that_is_not_a_finding():
-    _invalid("depscan-mcp-get_finding-output", {"findings": [FINDING]})
+    _invalid("depscan-mcp-get_finding-output", _out({"findings": [FINDING]}))
+    # The finding is no longer the whole answer: it travels under finding.
+    _invalid("depscan-mcp-get_finding-output", FINDING | RESPONSE)
     partial = dict(FINDING)
     del partial["severity"]
-    _invalid("depscan-mcp-get_finding-output", partial)
+    _invalid("depscan-mcp-get_finding-output", _out({"finding": partial}))
 
 
 # --- the explain_finding result --------------------------------------------------
-
-
+def _why_finding_document() -> Dict[str, Any]:
+    """The why document of kind finding that the production code builds for
+    the fixture's first finding (see data/why/finding.json)."""
+    document = json.loads(
+        (Path(__file__).parent / "data" / "why" / "finding.json").read_text(encoding="utf-8")
+    )
+    assert document["kind"] == "finding" and document["query"] == FINDING["id"]
+    return document
 def test_explain_finding_output_validates():
     _valid(
         "depscan-mcp-explain_finding-output",
-        {
-            "finding": FINDING,
-            "explanation": "Reachable Flows\n\nThe function handle() is reachable.",
-        },
+        _out(
+            {
+                "finding": FINDING,
+                "explanation": "Reachable Flows\n\nThe function handle() is reachable.",
+                "why": _why_finding_document(),
+            }
+        ),
     )
 
 
 def test_explain_finding_output_rejects_an_empty_or_missing_explanation():
-    _invalid("depscan-mcp-explain_finding-output", {"finding": FINDING})
-    _invalid("depscan-mcp-explain_finding-output", {"finding": FINDING, "explanation": ""})
+    _invalid("depscan-mcp-explain_finding-output", _out({"finding": FINDING}))
+    _invalid(
+        "depscan-mcp-explain_finding-output",
+        _out({"finding": FINDING, "explanation": "", "why": _why_finding_document()}),
+    )
+    # The why document is part of the answer.
+    _invalid(
+        "depscan-mcp-explain_finding-output",
+        _out({"finding": FINDING, "explanation": "text"}),
+    )
 
 
 # --- the coverage example --------------------------------------------------------
@@ -287,7 +341,7 @@ def _coverage_document() -> Dict[str, Any]:
 
 
 def test_coverage_output_validates():
-    _valid("depscan-mcp-coverage-output", _coverage_document())
+    _valid("depscan-mcp-coverage-output", _out(_coverage_document()))
 
 
 def test_coverage_output_validates_with_a_check_not_run():
@@ -295,7 +349,7 @@ def test_coverage_output_validates_with_a_check_not_run():
     document["checksNotRun"] = [
         {"name": "license", "reason": "license analysis was not requested"}
     ]
-    _valid("depscan-mcp-coverage-output", document)
+    _valid("depscan-mcp-coverage-output", _out(document))
 
 
 def test_coverage_output_reasons_come_from_the_fixture_stages():
@@ -311,10 +365,10 @@ def test_coverage_output_rejects():
     _invalid("depscan-mcp-coverage-output", {"scanDir": _SCAN_DIR, "stages": []})
     document = _coverage_document()
     document["checksNotRun"] = [{"reason": "a check entry without a name"}]
-    _invalid("depscan-mcp-coverage-output", document)
+    _invalid("depscan-mcp-coverage-output", _out(document))
     document = _coverage_document()
     document["notAssessedReasons"][0]["severity"] = "unknown field"
-    _invalid("depscan-mcp-coverage-output", document)
+    _invalid("depscan-mcp-coverage-output", _out(document))
 
 
 # --- the list_components envelopes -----------------------------------------------
@@ -329,22 +383,25 @@ def _component_projection(component: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _components_page() -> Dict[str, Any]:
-    return {
-        "components": [_component_projection(c) for c in BOM.get("components") or []],
-    }
+    components = [_component_projection(c) for c in BOM.get("components") or []]
+    return {"components": components, "total": len(components)}
 
 
 def test_list_components_output_validates_as_a_page():
-    _valid("depscan-mcp-list_components-output", _components_page())
+    _valid("depscan-mcp-list_components-output", _out(_components_page()))
     page = _components_page()
     page["nextCursor"] = _CURSOR
-    _valid("depscan-mcp-list_components-output", page)
+    _valid("depscan-mcp-list_components-output", _out(page))
+    # A component carries its handle, scope and phase when the BOM records them.
+    page = _components_page()
+    page["components"][0] |= {"handle": "cmp-0123456789ab", "scope": "required", "phase": "build"}
+    _valid("depscan-mcp-list_components-output", _out(page))
 
 
 def test_list_components_output_validates_as_a_spill():
     _valid(
         "depscan-mcp-list_components-output",
-        {"file": f"{_SCAN_DIR}/mcp/list_components-9b1d0c4e.json", "count": 512},
+        {"file": f"{_SCAN_DIR}/mcp/list_components-9b1d0c4e.json", "count": 512} | RESPONSE,
     )
 
 
@@ -363,76 +420,153 @@ def test_list_components_output_carries_the_identity_fields():
 
 
 def test_list_components_output_rejects():
-    _invalid("depscan-mcp-list_components-output", {"components": [{"name": "requests"}]})
     _invalid(
         "depscan-mcp-list_components-output",
-        {"components": [{"name": "r", "type": "library"}], "file": "x"},
+        _out({"components": [{"name": "requests"}], "total": 1}),
     )
     _invalid(
         "depscan-mcp-list_components-output",
-        {"components": [_component_projection(BOM["components"][0]) | {"hashes": []}]},
+        _out({"components": [{"name": "r", "type": "library"}], "total": 1, "file": "x"}),
     )
+    _invalid(
+        "depscan-mcp-list_components-output",
+        _out(
+            {
+                "components": [_component_projection(BOM["components"][0]) | {"hashes": []}],
+                "total": 1,
+            }
+        ),
+    )
+    page = _components_page()
+    page["components"][0] |= {"scope": "sometimes"}
+    _invalid("depscan-mcp-list_components-output", _out(page))
 
 
 # --- the diff_scans example ------------------------------------------------------
 
 
-def _vuln_ref(vuln: Dict[str, Any]) -> Any:
-    affects = vuln.get("affects") or []
-    return affects[0]["ref"] if affects else None
-
-
-def _changed_vuln() -> Dict[str, Any]:
-    rating = dict(VULN["ratings"][0])
-    rating.update(severity="critical", score=9.8)
-    return VULN | {"ratings": [rating]}
-
-
+def _diff_scan(handle: str) -> Dict[str, Any]:
+    return {
+        "source": "/tmp/scan/" + handle,
+        "kind": "scan-directory",
+        "handle": handle,
+        "startUtc": "2026-12-01T10:00:00Z",
+        "depscanVersion": "7.0.0",
+        "findings": 2,
+        "database": {
+            "flavor": "app-only",
+            "shards": [],
+            "builtUtc": "2026-11-01T00:00:00+00:00",
+            "ageHours": 10.0,
+        },
+        "analyzers": None,
+        "gate": {"evaluated": False, "reason": "the scan ran no gate"},
+        "units": None,
+        "components": {"known": True},
+    }
+def _diff_row(**extra: Any) -> Dict[str, Any]:
+    row = {
+        "id": FINDING["id"],
+        "category": FINDING["category"],
+        "rule": FINDING["rule"],
+        "title": FINDING["title"],
+        "severity": FINDING["severity"],
+        "grade": "high",
+        "reach": "likely",
+        "exposure": None,
+        "triage": None,
+        "components": list(FINDING.get("components") or []),
+        "componentHandles": [],
+        "units": [],
+    }
+    row.update(extra)
+    return row
+def _diff_listing(rows: list, count: Any = None) -> Dict[str, Any]:
+    return {
+        "count": len(rows) if count is None else count,
+        "returned": len(rows),
+        "findings": rows,
+    }
 def _diff_document() -> Dict[str, Any]:
     return {
-        "new": [{"id": VULN["id"], "ref": _vuln_ref(VULN), "old": None, "new": VULN}],
-        "fixed": [
+        "schemaVersion": "1",
+        "scans": {"old": _diff_scan("sc-0123456789ab"), "new": _diff_scan("sc-ba9876543210")},
+        "warnings": [
             {
-                "id": "CVE-2020-8203",
-                "ref": "pkg:pypi/lodash@4.6.1",
-                "old": VULN,
-                "new": None,
+                "kind": "database-build",
+                "message": "The scans used different builds of the database.",
+                "old": "2026-11-01T00:00:00+00:00",
+                "new": "2026-12-01T00:00:00+00:00",
             }
         ],
-        "changed": [
-            {
-                "id": VULN["id"],
-                "ref": _vuln_ref(VULN),
-                "old": VULN,
-                "new": _changed_vuln(),
-            }
-        ],
-    }
-
-
+        "units": None,
+        "summary": {
+            "oldFindings": 3,
+            "newFindings": 3,
+            "new": 1,
+            "fixed": 1,
+            "changed": 1,
+            "unchanged": 1,
+            "notScanned": 0,
+            "triaged": 0,
+            "reopened": 0,
+        },
+        "new": _diff_listing(
+            [_diff_row(reason={"code": "component-added", "detail": "lodash was added"})]
+        ),
+        "fixed": _diff_listing(
+            [_diff_row(reason={"code": "component-removed", "detail": "lodash was removed"})]
+        ),
+        "changed": _diff_listing(
+            [_diff_row(changes=[{"field": "severity", "old": "high", "new": "critical"}])]
+        ),
+        "unchanged": _diff_listing([], count=1),
+        "notScanned": _diff_listing([]),
+        "notAssessed": [],
+    } | RESPONSE
 def test_diff_scans_output_validates():
     _valid("depscan-mcp-diff_scans-output", _diff_document())
-
-
-def test_diff_scans_output_validates_when_empty():
+def test_diff_scans_output_validates_with_a_summary_and_changes_of_every_kind():
+    document = _diff_document()
+    document["narrative"] = "Compared with the old scan, 1 finding is new."
+    document["changed"] = _diff_listing(
+        [
+            _diff_row(
+                triaged="triaged",
+                changes=[
+                    {"field": "triage", "old": None, "new": "not_affected"},
+                    {"field": "components", "old": ["pkg:npm/a@1"], "new": ["pkg:npm/a@2"]},
+                ],
+            )
+        ]
+    )
+    _valid("depscan-mcp-diff_scans-output", document)
+def test_diff_scans_output_validates_the_spill_envelope():
     _valid(
         "depscan-mcp-diff_scans-output",
-        {"new": [], "fixed": [], "changed": []},
+        {"file": "/tmp/scan/mcp/diff_scans-ab.json", "count": 2} | RESPONSE,
     )
-
-
 def test_diff_scans_output_rejects():
     document = _diff_document()
     del document["fixed"]
     _invalid("depscan-mcp-diff_scans-output", document)
+    for missing in ("grounding", "next"):
+        document = _diff_document()
+        del document[missing]
+        _invalid("depscan-mcp-diff_scans-output", document)
     document = _diff_document()
-    del document["new"][0]["ref"]
+    document["new"]["findings"][0]["reason"]["code"] = "withdrawn"
     _invalid("depscan-mcp-diff_scans-output", document)
     document = _diff_document()
-    document["new"][0]["old"] = "the earlier vulnerability as a string"
+    document["changed"]["findings"][0]["changes"][0]["field"] = "title"
     _invalid("depscan-mcp-diff_scans-output", document)
-
-
+    document = _diff_document()
+    document["new"]["count"] = "one"
+    _invalid("depscan-mcp-diff_scans-output", document)
+    # The two shapes are never mixed.
+    document = _diff_document()
+    document["file"] = "/tmp/x.json"
+    _invalid("depscan-mcp-diff_scans-output", document)
 # --- the doctor and vdb_status results -------------------------------------------
 
 #: The smallest document the doctor schema accepts, hand-built from its
@@ -464,9 +598,16 @@ MINIMAL_DOCTOR_REPORT = {
 }
 
 
+#: The grounding of a result that reads no scan.
+_NO_SCAN_GROUNDING: Dict[str, Any] = {"scan": None, "counts": {}, "ids": [], "cut": "none"}
 def test_doctor_output_validates():
-    _valid("depscan-mcp-doctor-output", MINIMAL_DOCTOR_REPORT)
-    _invalid("depscan-mcp-doctor-output", {"schemaVersion": "1"})
+    _valid(
+        "depscan-mcp-doctor-output",
+        {"report": MINIMAL_DOCTOR_REPORT, "grounding": _NO_SCAN_GROUNDING, "next": RESPONSE["next"]},
+    )
+    _invalid("depscan-mcp-doctor-output", {"report": {"schemaVersion": "1"}} | RESPONSE)
+    # The report travels under report.
+    _invalid("depscan-mcp-doctor-output", MINIMAL_DOCTOR_REPORT | RESPONSE)
 
 
 def _vdb_info_document() -> Dict[str, Any]:
@@ -496,8 +637,16 @@ def _vdb_info_document() -> Dict[str, Any]:
 
 
 def test_vdb_status_output_validates():
-    _valid("depscan-mcp-vdb_status-output", _vdb_info_document())
-    _invalid("depscan-mcp-vdb_status-output", {"vdbHome": "/tmp/vdb"})
+    _valid(
+        "depscan-mcp-vdb_status-output",
+        {
+            "database": _vdb_info_document(),
+            "grounding": _NO_SCAN_GROUNDING,
+            "next": RESPONSE["next"],
+        },
+    )
+    _invalid("depscan-mcp-vdb_status-output", {"database": {"vdbHome": "/tmp/vdb"}} | RESPONSE)
+    _invalid("depscan-mcp-vdb_status-output", _vdb_info_document() | RESPONSE)
 
 
 # --- the run_scan results --------------------------------------------------------
@@ -513,7 +662,7 @@ def _dry_run_document() -> Dict[str, Any]:
                 "reports_dir": {"value": None, "source": "default"},
             }
         },
-    }
+    } | {"grounding": _NO_SCAN_GROUNDING, "next": RESPONSE["next"]}
 
 
 def _scan_entry() -> Dict[str, Any]:
@@ -531,24 +680,29 @@ def test_run_scan_output_validates_as_a_dry_run():
 
 
 def test_run_scan_output_validates_as_a_scanned_entry():
-    _valid("depscan-mcp-run_scan-output", _scan_entry())
+    _valid("depscan-mcp-run_scan-output", _out({"entry": _scan_entry()}))
 
 
 def test_run_scan_output_validates_as_a_refused_entry():
     _valid(
         "depscan-mcp-run_scan-output",
-        {
-            "target": "/tmp/project/missing",
-            "kind": None,
-            "error": "The source target does not exist.",
-        },
+        _out(
+            {
+                "entry": {
+                    "target": "/tmp/project/missing",
+                    "kind": None,
+                    "error": "The source target does not exist.",
+                }
+            },
+            scan=None,
+        ),
     )
 
 
 def test_run_scan_output_rejects_a_bare_dry_run_or_a_neither_shape():
     _invalid("depscan-mcp-run_scan-output", {"argv": ["depscan", "scan", "/tmp/project/src"]})
     _invalid("depscan-mcp-run_scan-output", {"options": {"options": {}}})
-    _invalid("depscan-mcp-run_scan-output", {"target": "t", "kind": "bogus-kind"})
+    _invalid("depscan-mcp-run_scan-output", _out({"entry": {"target": "t", "kind": "bogus-kind"}}))
 
 
 # --- the input schemas -----------------------------------------------------------
@@ -556,7 +710,8 @@ def test_run_scan_output_rejects_a_bare_dry_run_or_a_neither_shape():
 
 def test_scan_summary_input_validates():
     _valid("depscan-mcp-scan_summary-input", {"scan_dir": _SCAN_DIR})
-    _invalid("depscan-mcp-scan_summary-input", {})
+    # scan_dir may be left out: the scan use_scan chose is read.
+    _valid("depscan-mcp-scan_summary-input", {})
     _invalid(
         "depscan-mcp-scan_summary-input", {"scan_dir": _SCAN_DIR, "category": "vulnerability"}
     )
@@ -617,7 +772,7 @@ def test_explain_finding_input_validates():
 
 def test_coverage_input_validates():
     _valid("depscan-mcp-coverage-input", {"scan_dir": _SCAN_DIR})
-    _invalid("depscan-mcp-coverage-input", {})
+    _valid("depscan-mcp-coverage-input", {})
 
 
 def test_list_components_input_validates():
@@ -631,6 +786,21 @@ def test_diff_scans_input_validates():
         "depscan-mcp-diff_scans-input",
         {"old_scan_dir": _SCAN_DIR, "new_scan_dir": "/tmp/scan/new"},
     )
+    _valid(
+        "depscan-mcp-diff_scans-input",
+        {
+            "old_scan_dir": _SCAN_DIR,
+            "new_scan_dir": "/tmp/scan/new",
+            "limit": 50,
+            "include_unchanged": True,
+            "narrate": False,
+        },
+    )
+    for bad in ({"limit": 0}, {"limit": 51}, {"include_unchanged": "yes"}):
+        _invalid(
+            "depscan-mcp-diff_scans-input",
+            {"old_scan_dir": _SCAN_DIR, "new_scan_dir": "/tmp/scan/new", **bad},
+        )
     _invalid("depscan-mcp-diff_scans-input", {"old_scan_dir": _SCAN_DIR})
     _invalid(
         "depscan-mcp-diff_scans-input",
@@ -750,17 +920,19 @@ def test_the_evidence_outputs_carry_the_scan_directory_and_a_nullable_source():
     for source in ("slices/js/web/usages.slices.json", None):
         _valid(
             "depscan-mcp-get_evidence-output",
-            {"scanDir": "/s", "records": [_evidence_record_entry(source)], "total": 1},
+            _out({"scanDir": "/s", "records": [_evidence_record_entry(source)], "total": 1}),
         )
         _valid(
             "depscan-mcp-get_slices-output",
-            {
-                "scanDir": "/s",
-                "records": [_evidence_record_entry(source)],
-                "total": 1,
-                "sliceKind": "usages",
-                "slicesFile": "slices/js/web/usages.slices.json",
-            },
+            _out(
+                {
+                    "scanDir": "/s",
+                    "records": [_evidence_record_entry(source)],
+                    "total": 1,
+                    "sliceKind": "usages",
+                    "slicesFile": "slices/js/web/usages.slices.json",
+                }
+            ),
         )
     _invalid("depscan-mcp-get_evidence-output", {"records": [], "total": 0})
     _invalid("depscan-mcp-get_slices-output", {"records": [], "total": 0, "sliceKind": "usages"})

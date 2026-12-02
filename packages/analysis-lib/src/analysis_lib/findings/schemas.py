@@ -60,6 +60,12 @@ _SCHEMA_FILES = (
     # The data-file schema: the shape of the gate result a decisions file
     # evaluates to, written as depscan.expectations.json.
     "depscan-expectations.schema.json",
+    # The documents `depscan why`, `depscan query` and `depscan diff` write,
+    # and the MCP tools of the same names return: one subject explained, a
+    # filtered list of findings, and the difference between two scans.
+    "depscan-why.schema.json",
+    "depscan-query.schema.json",
+    "depscan-diff.schema.json",
     # The output schemas, verb by verb in the verb registry's order, each
     # verb's subcommands in the order the verb registers them.
     "depscan-scan-output.schema.json",
@@ -76,14 +82,23 @@ _SCHEMA_FILES = (
     "depscan-validate-output.schema.json",
     "depscan-version-output.schema.json",
     "depscan-help-output.schema.json",
+    # The fields every response of the `depscan mcp` tools carries: the grounding
+    # of what it holds and the calls that follow from it.
+    "depscan-mcp-response.schema.json",
     # The `depscan mcp` tools, each tool's input schema then its output
     # schema, in the order the server registers the tools.
+    "depscan-mcp-use_scan-input.schema.json",
+    "depscan-mcp-use_scan-output.schema.json",
     "depscan-mcp-scan_summary-input.schema.json",
     "depscan-mcp-scan_summary-output.schema.json",
     "depscan-mcp-list_findings-input.schema.json",
     "depscan-mcp-list_findings-output.schema.json",
     "depscan-mcp-get_finding-input.schema.json",
     "depscan-mcp-get_finding-output.schema.json",
+    "depscan-mcp-resolve-input.schema.json",
+    "depscan-mcp-resolve-output.schema.json",
+    "depscan-mcp-why-input.schema.json",
+    "depscan-mcp-why-output.schema.json",
     "depscan-mcp-explain_finding-input.schema.json",
     "depscan-mcp-explain_finding-output.schema.json",
     "depscan-mcp-coverage-input.schema.json",

@@ -1,0 +1,175 @@
+{
+  "schemaVersion": "1",
+  "scan": "sc-ab06fe9f294c",
+  "scanDir": "/tmp/scan/depscan-requests",
+  "query": "dsf1:9485b7ed3b65fe9899bd83bb2e26d753d5bbcbd39d718ea5be2908b54fe9f9a6",
+  "kind": "finding",
+  "subject": {
+    "handle": "dsf1:9485b7ed3b65fe9899bd83bb2e26d753d5bbcbd39d718ea5be2908b54fe9f9a6",
+    "label": "CVE-2024-1111 affects pkg:pypi/requests@2.32.1",
+    "matched": "id"
+  },
+  "finding": {
+    "handle": "dsf1:9485b7ed3b65fe9899bd83bb2e26d753d5bbcbd39d718ea5be2908b54fe9f9a6",
+    "rule": "CVE-2024-1111",
+    "category": "vulnerability",
+    "title": "CVE-2024-1111 affects pkg:pypi/requests@2.32.1",
+    "severity": "high",
+    "confidence": null,
+    "components": [
+      "pkg:pypi/requests@2.32.1"
+    ],
+    "componentHandles": [
+      "cmp-7bfbe79fabe3"
+    ],
+    "cwes": [
+      400
+    ],
+    "locations": [],
+    "producer": {
+      "name": "dep-scan",
+      "version": "7.0.0a1"
+    }
+  },
+  "grade": {
+    "value": "moderate",
+    "rule": {
+      "id": "reached",
+      "kind": "table",
+      "position": 3,
+      "grade": "moderate",
+      "match": {
+        "presence": [
+          "likely",
+          "proven"
+        ],
+        "reach": [
+          "likely",
+          "proven"
+        ]
+      },
+      "description": "the first row of the table whose axis values accept the finding's",
+      "source": "the rule table bundled with dep-scan"
+    }
+  },
+  "axes": {
+    "presence": {
+      "value": "proven",
+      "sources": [
+        "vdb",
+        "cdxgen",
+        "atom"
+      ],
+      "evidence": {
+        "total": 0,
+        "shown": 0,
+        "items": [],
+        "from": "the evidence store, which this scan does not carry"
+      }
+    },
+    "reach": {
+      "value": "likely",
+      "sources": [
+        "atom"
+      ],
+      "evidence": {
+        "total": 0,
+        "shown": 0,
+        "items": [],
+        "from": "the evidence store, which this scan does not carry"
+      },
+      "witness": null
+    },
+    "exposure": {
+      "value": "not_assessed",
+      "sources": [],
+      "evidence": {
+        "total": 0,
+        "shown": 0,
+        "items": [],
+        "from": "the evidence store, which this scan does not carry"
+      },
+      "notAssessed": "exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is pypi"
+    },
+    "barrier": {
+      "value": "not_assessed",
+      "sources": [],
+      "evidence": {
+        "total": 0,
+        "shown": 0,
+        "items": [],
+        "from": "the evidence store, which this scan does not carry"
+      },
+      "notAssessed": "exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is pypi"
+    }
+  },
+  "coverage": {
+    "state": "assessed",
+    "reasons": []
+  },
+  "advisory": {
+    "id": "CVE-2024-1111",
+    "aliases": [],
+    "affected": [],
+    "fixedLocation": "2.32.2",
+    "published": null,
+    "updated": null,
+    "source": null,
+    "url": null,
+    "ratings": [
+      {
+        "method": "CVSSv31",
+        "severity": "high",
+        "score": 8.1
+      }
+    ],
+    "cwes": [
+      400
+    ],
+    "description": null
+  },
+  "triage": {
+    "state": null,
+    "reason": "the scan applied no decisions file, so no decision was recorded or looked for",
+    "pendingProposals": []
+  },
+  "baseline": {
+    "state": null,
+    "reason": "the scan had no baseline to compare with"
+  },
+  "gate": {
+    "evaluated": false,
+    "reason": "the scan ran no gate: it recorded no depscan.expectations.json",
+    "matched": []
+  },
+  "fix": {
+    "fixedVersions": [
+      "2.32.2"
+    ],
+    "recommendation": null
+  },
+  "declaredBy": [],
+  "lives": {
+    "units": [],
+    "projects": [],
+    "projectCount": 0
+  },
+  "sourceTree": {
+    "recorded": null,
+    "present": null
+  },
+  "notAssessed": [
+    {
+      "fact": "the exposure axis",
+      "reason": "exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is pypi"
+    },
+    {
+      "fact": "the barrier axis",
+      "reason": "exposure and barrier are assessed from dosai's records, which cover NuGet packages only; this package is pypi"
+    },
+    {
+      "fact": "the projects that declare the component",
+      "reason": "the scan carries no evidence store (evidence.db); `depscan store rebuild test/data/scan-directory` builds one from the raw reports the directory holds"
+    }
+  ]
+}

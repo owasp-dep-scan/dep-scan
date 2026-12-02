@@ -1,11 +1,11 @@
 ---
 title: MCP server
-description: The depscan mcp server, fifteen tools over stdio for saved scan directories, their decisions and their evidence, confined to allowed roots, with paging, resources and prompts.
+description: The depscan mcp server, eighteen tools over stdio for saved scan directories, their decisions and their evidence, with handles, grounding and next calls, confined to allowed roots, with paging, resources and prompts.
 ---
 
 # The MCP server
 
-`depscan mcp` runs dep-scan as a Model Context Protocol (MCP) server over stdio. An MCP client starts the process, lists the tools, and reads saved scan directories through them: the manifest summary, the findings with filters, one finding, its explanation, the coverage of the scan, the BOM's components, the difference between two scans, the doctor report, the vulnerability database state, the triage decisions of a scan, and, when the operator allows it, a scan itself or a triage proposal written into its decisions file. The server is built on the official Python MCP SDK (`mcp[cli]>=2.0.0,<3.0.0`).
+`depscan mcp` runs dep-scan as a Model Context Protocol (MCP) server over stdio. An MCP client starts the process, lists the tools, and reads saved scan directories through them: the manifest summary, the findings with filters, why a finding has its grade or a package is in the scan, the names, purls and paths the scan knows as handles, the coverage of the scan, the BOM's components, the difference between two scans, the doctor report, the vulnerability database state, the triage decisions of a scan, and, when the operator allows it, a scan itself or a triage proposal written into its decisions file. The server is built on the official Python MCP SDK (`mcp[cli]>=2.0.0,<3.0.0`).
 
 Every path a tool takes stays inside the allowed roots, scan requests are dry runs until the operator allows them when the server starts, and every oversized result pages or spills into the scan directory it came from. The rest of this page describes each of those rules, and the tools that follow them. The agent plugin ships this server's configuration, so installing the plugin in a client that reads one connects the tools without a manual client setup; see [the agent plugin](agent-plugin).
 
@@ -106,45 +106,90 @@ A real run needs two things at once. The server must have been started with `--a
 
 `propose_triage` takes no file path. It needs `scan_dir` and writes only into the decisions file `depscan report` would read for that scan: one that `DEPSCAN_DECISIONS` or the configuration files name, else the file the scan's manifest records, resolved against the scan directory and never against the server's working directory. A scan that read no file gets `.depscan/decisions.toml` under the source root the manifest records (its `sourceRoot`, also relative to the scan directory). The file must be a `.toml` file inside the allowed roots, and that default is the only file the tool creates. `get_decisions` resolves the file the same way, names in `warnings` a recorded file that cannot be found, changed since the scan or is overridden, and lists a shadowed entry as `shadowed`.
 
-A real run takes local targets (a directory, a BOM file, an archive or an OCI layout) only when they resolve inside the allowed roots; a package URL, a git URL or a container image reference is not a local path and is fetched by cdxgen as on the command line. Either way the scan directory must resolve inside the roots. A real run never runs a project's install or build steps, and always runs cdxgen in secure mode (`CDXGEN_SECURE_MODE=true`), the same constraint an untrusted source target gets on the command line. The result is the scan entry the `depscan scan --format json` document carries for a target: `target`, `kind`, `scanDir`, `manifest`, `findings` and `expectations`. A real run of a directory target applies that directory's decisions file the way `depscan scan` does.
+A real run takes local targets (a directory, a BOM file, an archive or an OCI layout) only when they resolve inside the allowed roots; a package URL, a git URL or a container image reference is not a local path and is fetched by cdxgen as on the command line. Either way the scan directory must resolve inside the roots. A real run never runs a project's install or build steps, and always runs cdxgen in secure mode (`CDXGEN_SECURE_MODE=true`), the same constraint an untrusted source target gets on the command line. The result carries the scan entry the `depscan scan --format json` document holds for a target under `entry`: `target`, `kind`, `scanDir`, `manifest`, `findings` and `expectations`, with the handle of the scan in `scan`. A real run of a directory target applies that directory's decisions file the way `depscan scan` does.
 
+## Choosing a scan once
+`use_scan` takes a scan directory and makes it the scan every later call reads when it leaves `scan_dir` out. The path is confined like any other, and the directory must load as a scan: a path outside the roots, a `..` that climbs out of one, a symlink out of the roots, a directory that is not a scan and a scan that holds a symlink leading out of the roots are each refused, and the earlier choice stays. The answer names the scan's handle, how many findings it holds and, for a workspace scan, its units.
+The choice lives in the server process, which serves one client over stdio. A later `use_scan` replaces it and names the scan it replaced in `previous`. A call that names `scan_dir` reads that scan, whatever was chosen. A call that names none, with none chosen, is refused with the arguments the tool takes:
+```text
+scan_summary needs a scan directory and none was chosen: pass scan_dir, or call use_scan first to choose the scan every later call reads. The arguments of scan_summary are: scan_dir.
+```
+The chosen path is confined again on every call, against the roots as they are then, so a client that narrows its roots mid-session is honoured on the next request. `diff_scans` names two scans and takes no `scan_dir`; `doctor`, `vdb_status` and `run_scan` read no scan.
+## Handles
+A handle names one thing in a scan. Every answer carries the handles of what it returns, and every tool takes them in place of names and paths, so an agent passes what it was given and guesses nothing.
+| Handle | Names |
+| --- | --- |
+| `sc-<12 hex digits>` | A scan: the first digits of the SHA-256 of its manifest's canonical form, without the handle field. |
+| `dsf1:<64 hex digits>` | A finding: its fingerprint id. |
+| `cmp-<12 hex digits>` | A component: one package at one version, from the SHA-256 of its comparable purl. Two spellings of one package share a handle. |
+| `unit:<name>` | A unit of a workspace scan. |
+| `project:<unit>/<type>/<token>` | A project of a workspace scan; `project:<type>/<token>` in a scan of one repository. |
+| `file:<path>` | A file, relative to the scanned tree. |
+| `ev-<id>` | An evidence record. |
+A handle is at least twelve hex digits long and a longer prefix is accepted. A prefix that fits two things is refused with both, never read as the first. A scan written before handles existed carries them too: they are computed when the scan is read and never written back.
+`list_findings`, `get_evidence` and `propose_triage` take a `cmp-` handle where they take a purl, `get_evidence` and `get_slices` take a `unit:` handle for `unit` and a `project:` handle for the project, and `why` and `resolve` take handles of every kind. Pass the handle when you have one: a purl without a version fits every version and a bare name fits every package of that name. `get_evidence`, `propose_triage` and `why` look a `cmp-` handle up in the evidence store with SQL, and a scan without a store is told to pass the purl instead; `list_findings` matches it against the handles of the components its findings name, so it needs no store.
+## Grounding and next
+Every response of every tool carries two fields beside its own answer, the spill envelope included. `grounding` says what the response holds and whether it is whole, so an agent knows what it has seen without counting. `next` lists two or three calls that follow from the response, with their arguments filled in from it.
+```json
+{
+  "scan": "sc-b648f08bcc23",
+  "total": 1,
+  "findings": ["..."],
+  "grounding": {
+    "scan": "sc-b648f08bcc23",
+    "counts": {"findings": {"returned": 1, "total": 1}},
+    "ids": ["dsf1:f23237d0822bfd2d6dcff89d5c80f8c2747df73448d82420b38c7d1871c587bb"],
+    "cut": "none"
+  },
+  "next": [
+    {
+      "tool": "why",
+      "arguments": {"subject": "dsf1:f23237d0822bfd2d6dcff89d5c80f8c2747df73448d82420b38c7d1871c587bb"},
+      "reason": "Explain the highest-grade finding of this page."
+    },
+    {
+      "tool": "get_evidence",
+      "arguments": {"purl": "cmp-a10f46bab360"},
+      "reason": "See where the component of that finding is used."
+    }
+  ]
+}
+```
+`counts` gives, for each list the response holds, how many are in it and how many the question matched. `ids` are the handles of the first things listed, at most twenty. `cut` is `none` when nothing the question matched is left out, `paging` when more pages remain (the next call carries the cursor), and `size-cap` when a list was capped, by its `limit` or to keep the response inside the 32 KB budget, or when the response was too large and was written to a file. A response that counts without listing, such as `scan_summary`, has returned 0 of the thing it counts.
+Each call in `next` is built from a record the response showed, such as the highest-grade finding of a page, the component that finding names or the first candidate of a `resolve`, and it is offered only when it will work on this scan: a call that reads evidence is left out when the scan has no evidence store that can be read. When the response came from the scan `use_scan` chose, the calls leave `scan_dir` out as the call did, and otherwise they carry it. A diff names two scans, so its calls always say which one. A test runs every call of every tool against fixture scans, a workspace of three units among them, and each must succeed.
 ## The tools
-
-Fifteen tools are registered. Each is a thin layer over `depscan.api` or a verb's JSON document, so results match what the command line produces. Argument names are snake_case; field names inside JSON documents keep the camelCase forms the published schemas define.
-
+Eighteen tools are registered. Each is a thin layer over `depscan.api` or a verb's JSON document, so results match what the command line produces. Argument names are snake_case; field names inside JSON documents keep the camelCase forms the published schemas define. Every tool that takes `scan_dir` reads the scan `use_scan` chose when it is left out, and every result carries `grounding` and `next`.
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `scan_summary` | `scan_dir` | The manifest summary and the finding counts by category and severity. |
-| `list_findings` | `scan_dir`, `category?`, `severity?`, `purl?`, `cwe?`, `rule?`, `reachable?`, `grade?`, `cursor?`, `limit?` | One page of findings, plus `nextCursor` when more remain. |
-| `get_finding` | `scan_dir`, `finding_id` | One finding, by its fingerprint id. |
-| `explain_finding` | `scan_dir`, `finding_id`, `mode?` | The finding plus the explanation text `depscan.api.explain` renders. |
-| `coverage` | `scan_dir` | The manifest's stages, the not-assessed reasons and the checks not run. |
-| `list_components` | `scan_dir`, `cursor?`, `limit?` | One page of the scan's BOM components, plus `nextCursor`. |
-| `list_projects` | `scan_dir`, `cursor?`, `limit?` | One page of the scan's projects, each with its repository unit (for a workspace scan), its directory below the scanned tree, its BOM and the reason a fixture or failed project was not assessed, plus `scanDir`, the repositories beside them and `nextCursor`. A BOM the inventory stage recorded whose project has no entry of its own (the one project of a single-BOM run, or a type that ran without a per-project run) is listed with the unit and token its place in the layout names. |
-| `get_evidence` | `scan_dir`, `purl` or `file` with `line?`, or `symbol`; narrowing: `kind?`, `producer?`, `unit?`, `project_type?`, `token?`; `cursor?`, `limit?` | One page of the evidence records that answer the question, each with its `ev-` id, its locations as file and line, its callstack frames and the raw report path it was read from (`source`, relative to `scanDir`), plus `scanDir`, `total` and `nextCursor`. |
-| `get_slices` | `scan_dir`, `slice_kind`, `project_type`, `token?`, `unit?`, `cursor?`, `limit?` | One page of the records of one slices kind for one project, each naming the slices file it was read from, plus `scanDir`, `sliceKind`, `total`, `nextCursor`, and `slicesFile` when the selection names one slices file. |
-| `diff_scans` | `old_scan_dir`, `new_scan_dir` | The new, fixed and changed pairs `depscan.api.diff` reports. |
-| `doctor` | none | The doctor report document. |
-| `vdb_status` | none | The vdb info document. |
-| `run_scan` | `target`, `execute?`, `reports_dir?`, `profile?`, `checks?`, `reachability_analyzer?`, `explain?` | The dry-run command line and effective options, or the scan entry of a real run. |
-| `get_decisions` | `scan_dir` | The decisions record the scan's manifest carries (null when the scan had no decisions work), every triage entry with its `handle`, its status (`live`, `proposal`, `expired`, `stale`, `shadowed`) and what it matches, the handles of each kind, the last gate result, and `warnings` when the recorded file cannot be found, changed since the scan or is overridden by another file. |
-| `propose_triage` | `scan_dir`, `state`, `proposed_by`, `finding` or `advisory` with `purl`, `version_range?`, `justification?`, `detail?`, `expires?` | The decisions file, `proposed` or `updated`, and the entry with its `handle` and `status`. Needs `--allow-propose`; writes proposals only, never an approved decision. |
-
+| `use_scan` | `scan_dir` | The scan every later call reads: its `scan` handle, `findingCount`, `workspace`, up to fifty `units` with their handles, and `previous`. |
+| `scan_summary` | `scan_dir?` | The manifest summary, the finding counts by category and severity, and the scan's handle. |
+| `list_findings` | `scan_dir?`, `category?`, `severity?`, `purl?` (a purl or a `cmp-` handle), `cwe?`, `rule?`, `reachable?`, `reach?`, `grade?`, `triage?`, `cursor?`, `limit?` | One page of findings, each with the `component_handles` of its components, plus `scan`, `total` and `nextCursor` when more remain. |
+| `get_finding` | `scan_dir?`, `finding_id`, `component?` (a `cmp-` handle) | The finding under `finding`, by its fingerprint id, with `scan`. An id that names several findings, which one advisory on two versions of a package does, is refused with the component handles to choose from until `component` chooses one. |
+| `resolve` | `scan_dir?`, `text`, `kinds?`, `limit?` | Every candidate the text can mean in the scan (a handle, a finding id, an advisory id or alias, a purl, a bare package name, a unit or project name, a file path), each with its kind, its handle and the facts that tell it from the others, in the order the answer states. Ten by default, `total` counts them all. It never picks one: when two fit, both come back. Text that matches nothing returns an empty list with the `reason`. |
+| `why` | `scan_dir?`, `subject`, `component?` (a `cmp-` handle), `limit?` | The `depscan-why` document `depscan why --format json` writes: why a finding has its grade, why a package is in the scan, what a file uses, or what a project, a unit or the scan is made of. A subject that fits several things returns kind `candidates` and explains none, and one that fits nothing returns kind `no-match`; both are answers, not errors. `component` keeps the candidates that are that component or a finding on it, which is how the findings that share an id are told apart. Every list is capped (ten by default, at most fifty) with its full count beside it. |
+| `explain_finding` | `scan_dir?`, `finding_id`, `component?`, `mode?` | The finding, the explanation text `depscan.api.explain` renders for the whole scan, and the `why` document of the finding. Call `why` for the document alone, or for any other subject. |
+| `coverage` | `scan_dir?` | The manifest's stages, the not-assessed reasons and the checks not run. |
+| `list_components` | `scan_dir?`, `scope?`, `phase?`, `cursor?`, `limit?` | One page of the scan's BOM components, each with its `handle`, the `scope` its BOM records and the lifecycle `phase` of the BOM it was read from, plus `total` and `nextCursor`. |
+| `list_projects` | `scan_dir?`, `cursor?`, `limit?` | One page of the scan's projects, each with its `handle`, its repository unit (for a workspace scan), its directory below the scanned tree, its BOM and the reason a fixture or failed project was not assessed, plus `scanDir`, the repositories beside them, each with its handle, and `nextCursor`. A BOM the inventory stage recorded whose project has no entry of its own (the one project of a single-BOM run, or a type that ran without a per-project run) is listed with the unit and token its place in the layout names. |
+| `get_evidence` | `scan_dir?`, `purl` (or a `cmp-` handle), `file` with `line?`, or `symbol`; narrowing: `kind?`, `producer?`, `unit?`, `project_type?`, `token?`, `project?`; `cursor?`, `limit?` | One page of the evidence records that answer the question, each with its `ev-` id, its locations as file and line, its callstack frames and the raw report path it was read from (`source`, relative to `scanDir`), plus `scanDir`, `total` and `nextCursor`. |
+| `get_slices` | `scan_dir?`, `slice_kind`, `project_type` or `project`, `token?`, `unit?`, `cursor?`, `limit?` | One page of the records of one slices kind for one project, each naming the slices file it was read from, plus `scanDir`, `sliceKind`, `total`, `nextCursor`, and `slicesFile` when the selection names one slices file. |
+| `diff_scans` | `old_scan_dir`, `new_scan_dir`, `limit?` (ten by default, at most fifty), `include_unchanged?`, `narrate?` | The `depscan-diff` document `depscan diff --format json` writes: the findings the later scan added, fixed and changed, each with its reason or its changed fields, what the two scans looked at differently, and for workspace scans the units that were added, removed or moved. |
+| `doctor` | none | The doctor report document, under `report`. |
+| `vdb_status` | none | The vdb info document, under `database`. |
+| `run_scan` | `target`, `execute?`, `reports_dir?`, `profile?`, `checks?`, `reachability_analyzer?`, `explain?` | The dry-run command line and effective options, or the scan entry of a real run under `entry` with the handle of the scan it wrote. |
+| `get_decisions` | `scan_dir?` | The decisions record the scan's manifest carries (null when the scan had no decisions work), every triage entry with its `handle`, its status (`live`, `proposal`, `expired`, `stale`, `shadowed`) and what it matches, the handles of each kind, the last gate result, and `warnings` when the recorded file cannot be found, changed since the scan or is overridden by another file. |
+| `propose_triage` | `scan_dir?`, `state`, `proposed_by`, `finding` or `advisory` with `purl` (or a `cmp-` handle), `version_range?`, `justification?`, `detail?`, `expires?` | The decisions file, `proposed` or `updated`, and the entry with its `handle` and `status`. Needs `--allow-propose`; writes proposals only, never an approved decision. |
 Optional arguments carry the question mark above. `mode` defaults to `EndpointsAndReachables`, the `--explanation-mode` default; `execute` defaults to false.
-
-The findings filters match the fields the finding schema records today: `category`, `severity`, `purl`, `cwe`, `rule`, `reachable` for the reachability a finding records, and `grade` for the exploitability grade. A finding must match every filter given, and a filter name the finding schema does not define is a tool error, never a silently ignored filter. `reachable` reads the finding's `exploitability.axes.reach`. A scan with reachability records `likely` for a package in an analyzer's reached set, `unknown` for one absent from a non-empty reached set, and `not_assessed` when no analyzer covered the type, and `exploitability.sources.reach` names the analyzers. `reachable=true` matches `proven` and `likely`; `reachable=false` matches `unlikely` and `refuted`, which dep-scan does not record today, so it returns an empty page. `grade` takes an array and matches a finding whose `exploitability.grade` is any of the listed grades; a finding that records no grade matches no value. An empty page from either value is not evidence that nothing is reachable.
-
-`explain_finding` returns the explanation text of the scan directory as a whole: this version's explainer renders scan-wide text and cannot explain one finding in isolation, and the tool's description says so.
-
-`get_evidence` and `get_slices` refuse a question that would answer nothing because it was misspelled: a `line` without a `file`, a `slice_kind` outside `callsites`, `data-flow`, `deps`, `reachables`, `semantics` and `usages`, and a `project_type` or `unit` the scan does not carry are tool errors that name what the scan does carry. A record whose stored report path is absolute or climbs out of the scan directory with `..` is returned with `source` set to null and a `source-outside-scan` caveat. A scan directory whose `evidence.db` an earlier dep-scan wrote lacks the repository and slices columns these tools and `list_projects` read; they refuse it with a tool error naming `depscan store rebuild <scan-dir>`, which builds the store again from the raw reports.
-
-`doctor` and `vdb_status` take no path and never page; they return the same documents `depscan doctor --format json` and `depscan vdb info --format json` print.
-
+Closed sets are enums in the input schemas: `category`, `severity`, `grade`, `reach`, `triage`, `scope`, `phase`, the evidence `kind`, the `slice_kind`, the `kinds` of `resolve`, the triage `state` and its `justification`, and the explanation `mode`. A value outside a set is a tool error that names the argument and lists the values that are valid.
+The findings filters match the fields the finding schema records: `category`, `severity`, `purl`, `cwe`, `rule`, `reachable` for the reachability a finding records, `reach` for its exact reach, `grade` for the exploitability grade and `triage` for the triage state (`none` keeps the findings no decision selects). A finding must match every filter given, and a filter name the finding schema does not define is a tool error, never a silently ignored filter. `reachable` reads the finding's `exploitability.axes.reach`: `reachable=true` matches `proven` and `likely`, and `reachable=false` matches `unlikely` and `refuted`. A scan with reachability records `likely` for a package in an analyzer's reached set, `unknown` for one absent from a non-empty reached set, and `not_assessed` when no analyzer covered the type, and `exploitability.sources.reach` names the analyzers. `reach`, `grade` and `triage` take arrays and match a finding with any of the listed values; a finding that records no value matches none. An empty page is not evidence that nothing is reachable.
+`explain_finding` returns the explanation text of the scan directory as a whole: this version's explainer renders scan-wide text and cannot explain one finding in isolation, and the tool's description says so. Its `why` field is the document `why` returns for the finding, so an agent that wants the explanation of one finding calls `why`.
+`get_evidence` and `get_slices` refuse a question that would answer nothing because it was misspelled: a `line` without a `file`, a `project` given together with `unit`, `project_type` or `token`, and a `project_type` or `unit` the scan does not carry are tool errors that name what the scan does carry. A record whose stored report path is absolute or climbs out of the scan directory with `..` is returned with `source` set to null and a `source-outside-scan` caveat. A scan directory whose `evidence.db` an earlier dep-scan wrote lacks the repository and slices columns these tools and `list_projects` read; they refuse it with a tool error naming `depscan store rebuild <scan-dir>`, which builds the store again from the raw reports.
+`doctor` and `vdb_status` take no path and never page; they return the same documents `depscan doctor --format json` and `depscan vdb info --format json` print, each under one key.
 ## Response size and paging
 
-A tool result is at most 32 KB of JSON, measured on the compact serialization of the whole result document. The list tools page their results: `limit` caps the page, 50 by default and 200 at most, and a larger limit is a tool error. `get_evidence` and `get_slices` default to 10 records a page, because a record carries its locations and witness frames, and read each page in SQL after the last record id of the page before, so a page reads only its own records. `cursor` is opaque: pass back the `nextCursor` a page returned to receive the page that follows, and an invalid cursor is a tool error.
+A tool result is at most 32 KB of JSON, measured on the compact serialization of the whole result document, `grounding` and `next` included. The list tools page their results: `limit` caps the page, 50 by default and 200 at most, and a larger limit is a tool error. `get_evidence` and `get_slices` default to 10 records a page, because a record carries its locations and witness frames, and read each page in SQL after the last record id of the page before, so a page reads only its own records. `cursor` is opaque: pass back the `nextCursor` a page returned to receive the page that follows, and an invalid cursor is a tool error.
 
-A single result that is still over the budget is written to a file inside the scan directory it came from, `<scan-dir>/mcp/<tool>-<sha256 of the arguments>.json`, and the tool returns that file's absolute path in `file` with the number of items in `count`, instead of the oversized document. The file is never written outside the allowed roots. `doctor` and `vdb_status` have no scan directory to spill into, so they never page and never spill; a result of theirs over the budget would be a tool error naming the budget.
+A single result that is still over the budget is written to a file inside the scan directory it came from, `<scan-dir>/mcp/<tool>-<sha256 of the arguments>.json`, and the tool returns that file's absolute path in `file` with the number of items in `count`, instead of the oversized document. The file holds the whole document, and the envelope carries the document's `grounding` with `cut` set to `size-cap` and its `next`. The file is never written outside the allowed roots. `doctor` and `vdb_status` have no scan directory to spill into, so they never page and never spill; a result of theirs over the budget would be a tool error naming the budget.
 
 ## Resources
 
@@ -171,7 +216,7 @@ Two prompts render short instructions an agent can follow:
 
 ## Schemas
 
-Every tool's input and output has a published JSON Schema, under the names `depscan-mcp-<tool>-input` and `depscan-mcp-<tool>-output`, listed by `depscan schema` with the other published schemas. The server advertises each tool's input schema from its file, so a client shows the exact arguments the tool accepts, and the output schemas describe the results, the paging envelope (`findings`, `nextCursor`) and the spill envelope (`file`, `count`) included.
+Every tool's input and output has a published JSON Schema, under the names `depscan-mcp-<tool>-input` and `depscan-mcp-<tool>-output`, listed by `depscan schema` with the other published schemas. The server advertises each tool's input schema from its file, so a client shows the exact arguments the tool accepts, and the output schemas describe the results, the paging envelope (`findings`, `nextCursor`) and the spill envelope (`file`, `count`) included. `depscan-mcp-response` defines `grounding` and `next`, which every output schema refers to, and `depscan-why` and `depscan-diff` carry them as optional fields because these two tools return those documents with the two fields added.
 
 ## Trying it without a client
 

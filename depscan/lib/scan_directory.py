@@ -27,21 +27,28 @@ import tempfile
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 
 from depscan.lib import doctor as doctor_lib
 from depscan.lib.doctor import DoctorReport
 
-#: The version of the ``depscan.findings.json`` document shape. Version 2
-#: drops the Pressure axis from exploitability and adds its sources.
-FINDINGS_SCHEMA_VERSION = "2"
+#: The version of the ``depscan.findings.json`` document shape, as
+#: major.minor. Version 2 dropped the Pressure axis from exploitability and
+#: added its sources; 2.1 added each finding's component handles. A reader
+#: accepts the version 2 a scan wrote before the minor existed and any minor
+#: of major 2, and refuses any other major (:func:`findings_version_supported`).
+FINDINGS_SCHEMA_VERSION = "2.1"
+
+#: The findings major this version reads.
+FINDINGS_SCHEMA_MAJOR = "2"
 
 #: The scan directory layout this version writes. A reader never refuses a
 #: directory because of the version the manifest names: a directory is read
 #: by what it contains, so the scan directories of the earlier alphas load,
 #: and a directory that predates a layout's conventions is rebuilt into the
 #: current one by ``depscan store rebuild`` rather than rejected.
-LAYOUT_VERSION = "3.0"
+LAYOUT_VERSION = "3.1"
 
 MANIFEST_FILE = "depscan.manifest.json"
 FINDINGS_FILE = "depscan.findings.json"
@@ -944,6 +951,9 @@ class ScanDirectory:
         manifest["decisions"] = self.decisions_record
         if self.repositories_record is not None:
             manifest["repositories"] = self.repositories_record
+        # The handle names the document as written, so it is computed last,
+        # over everything else the manifest holds.
+        manifest[handles.MANIFEST_HANDLE_FIELD] = handles.scan_handle(manifest)
         return manifest
 
 
@@ -1010,6 +1020,9 @@ def build_findings(
         findings.extend(findings_from_blint_records(evidence_records))
     if supply_chain:
         findings.extend(findings_from_cdx_audit_records(evidence_records))
+    for finding in findings:
+        if finding.components:
+            finding.component_handles = handles.component_handles(finding.components)
     return [finding.to_dict() for finding in findings]
 
 
@@ -1099,6 +1112,17 @@ def read_manifest(reports_dir: str) -> Optional[Dict[str, Any]]:
     if not isinstance(document, dict):
         raise ValueError(f"The manifest at '{path}' is not a JSON object.")
     return document
+
+
+def findings_version_supported(version: Any) -> bool:
+    """Whether this version reads a findings document of ``version``: the
+    major it knows (``2``) with any minor (``2.1``). Anything else, a number
+    or a text that is no major.minor, is refused, so a document of another
+    major is never read as the shape this version expects."""
+    if not isinstance(version, str):
+        return False
+    major, dot, minor = version.partition(".")
+    return major == FINDINGS_SCHEMA_MAJOR and (not dot or minor.isdigit())
 
 
 def read_findings(reports_dir: str) -> Optional[Dict[str, Any]]:

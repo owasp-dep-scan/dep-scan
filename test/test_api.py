@@ -265,56 +265,17 @@ def test_load_scan_reads_todays_layout(tmp_path):
 # ---------------------------------------------------------------------------
 # query
 # ---------------------------------------------------------------------------
-
-
-def test_query_with_no_filters_returns_every_vulnerability():
+# The findings-level query is tested in test_query.py. What remains here is
+# the contract the vulnerability-level function used to have, which changed.
+def test_query_returns_a_document_not_a_list_of_vulnerabilities():
     result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result) == [VULN_REQUESTS, VULN_BABEL]
-
-
-def test_query_purl_matches_the_exact_version_only():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    # Only the version differs from the affected requests purl.
-    assert api.query(result, purl="pkg:pypi/requests@2.32.0") == []
-    assert api.query(result, purl="pkg:pypi/requests@2.32.1") == [VULN_REQUESTS]
-
-
-def test_query_purl_without_a_version_matches_every_version():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result, purl="pkg:pypi/requests") == [VULN_REQUESTS]
-    # The encoded and decoded spellings of a namespace are the same package.
-    assert api.query(result, purl="pkg:npm/@babel/core") == [VULN_BABEL]
-    assert api.query(result, purl="pkg:npm/%40babel/core") == [VULN_BABEL]
-
-
-def test_query_vuln_id_matches_references_ignoring_case():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result, vuln_id="cve-2024-1111") == [VULN_REQUESTS]
-    # The id appears only under references, not as the vulnerability id.
-    assert api.query(result, vuln_id="ghsa-aaaa-bbbb-cccc") == [VULN_REQUESTS]
-    assert api.query(result, vuln_id="CVE-2024-9999") == []
-
-
-def test_query_severities_match_the_highest_rating():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    # VULN_BABEL carries a low and a high rating; the higher score wins, so
-    # a filter for the low rating must not match it.
-    assert api.query(result, severities={"low"}) == []
-    assert api.query(result, severities={"high"}) == [VULN_REQUESTS, VULN_BABEL]
-    assert api.query(result, severities={"HIGH", "critical"}) == [VULN_REQUESTS, VULN_BABEL]
-    assert api.query(result, severities={"info"}) == []
-
-
-def test_query_severities_ignore_a_vulnerability_without_ratings():
-    unrated = {"id": "CVE-2024-3333", "affects": [{"ref": "pkg:pypi/requests@2.32.1"}]}
-    result = _result_with_vulns("reports", [VULN_REQUESTS, unrated])
-    assert api.query(result, severities={"high", "unknown"}) == [VULN_REQUESTS]
-
-
-def test_query_combines_filters():
-    result = _result_with_vulns("reports", [VULN_REQUESTS, VULN_BABEL])
-    assert api.query(result, purl="pkg:pypi/requests", vuln_id="CVE-2024-1111") == [VULN_REQUESTS]
-    assert api.query(result, purl="pkg:pypi/requests", vuln_id="CVE-2024-2222") == []
+    document = api.query(result)
+    assert isinstance(document, dict)
+    assert document["total"] == 0 and document["scanned"] == 0  # a result with no findings
+    assert document["findings"] == []
+    # The same result still holds its vulnerabilities for the readers that
+    # take VDR entries.
+    assert result.vulnerabilities == [VULN_REQUESTS, VULN_BABEL]
 
 
 # ---------------------------------------------------------------------------
@@ -388,75 +349,32 @@ def test_explain_endpoints_mode_names_the_missing_specification(tmp_path):
 # ---------------------------------------------------------------------------
 # diff
 # ---------------------------------------------------------------------------
-
-
-def _vuln(vid, ref, severity="high", score=7.0):
-    return {
-        "id": vid,
-        "affects": [{"ref": ref}],
-        "ratings": [{"severity": severity, "score": score}],
-    }
-
-
-def test_diff_reports_new_and_fixed():
-    old = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1")])
-    new = _result_with_vulns("reports", [_vuln("CVE-2", "pkg:pypi/b@1")])
-    result = api.diff(old, new)
-    assert [(e.id, e.ref) for e in result.new] == [("CVE-2", "pkg:pypi/b@1")]
-    assert [(e.id, e.ref) for e in result.fixed] == [("CVE-1", "pkg:pypi/a@1")]
-    assert result.new[0].old is None and result.fixed[0].new is None
-    assert result.changed == []
-
-
-def test_diff_changed_pairs_carry_both_sides():
-    old = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", score=5.0)])
-    new = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", score=9.9)])
-    result = api.diff(old, new)
-    assert result.new == [] and result.fixed == []
-    assert len(result.changed) == 1
-    entry = result.changed[0]
-    assert entry.old is not None and entry.new is not None
-    assert entry.old["ratings"][0]["score"] == 5.0
-    assert entry.new["ratings"][0]["score"] == 9.9
-
-
-def test_diff_changed_on_severity_alone():
-    old = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", severity="low")])
-    new = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", severity="critical")])
-    assert len(api.diff(old, new).changed) == 1
-    old = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", severity="high")])
-    new = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", severity="high")])
-    assert api.diff(old, new).changed == []
-
-
-def test_diff_keys_on_the_id_and_ref_pair_not_the_purl_alone():
-    """Two advisories on one package: a key of the purl alone would collapse
-    them and hide the fixed advisory; the (id, ref) key keeps them apart."""
-    old = _result_with_vulns(
-        "reports", [_vuln("CVE-1", "pkg:pypi/a@1"), _vuln("CVE-2", "pkg:pypi/a@1")]
+def test_diff_compares_findings_and_not_vulnerabilities(scan_calls, tmp_path):
+    """The entries of a diff are findings with their ``dsf1`` ids; the
+    detailed behaviour is covered with the verb in test_diff.py."""
+    bom = _write_bom(tmp_path / "given.cdx.json")
+    result = api.scan(
+        api.scan_options(bom=bom, reports_dir=str(tmp_path / "reports"), no_banner=True),
+        render=False,
     )
-    new = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1")])
-    result = api.diff(old, new)
-    assert [e.id for e in result.fixed] == ["CVE-2"]
-    assert result.changed == []
-
-
-def test_diff_keys_on_each_affected_ref():
-    """One advisory affecting two components: only the component it stopped
-    affecting is reported as fixed."""
-    both = [
-        {
-            "id": "CVE-1",
-            "affects": [{"ref": "pkg:pypi/a@1"}, {"ref": "pkg:pypi/b@1"}],
-            "ratings": [{"severity": "high", "score": 7.0}],
-        }
-    ]
-    only_a = [_vuln("CVE-1", "pkg:pypi/a@1")]
-    result = api.diff(_result_with_vulns("reports", both), _result_with_vulns("reports", only_a))
-    assert [(e.id, e.ref) for e in result.fixed] == [("CVE-1", "pkg:pypi/b@1")]
-    assert result.new == [] and result.changed == []
-
-
+    assert result.findings, "positive control: the stubbed scan produced findings"
+    same = api.diff(result, result)
+    assert same.new == [] and same.fixed == [] and same.changed == []
+    assert len(same.unchanged) == len(result.findings)
+    assert all(entry.id.startswith("dsf1:") for entry in same.unchanged)
+    for entry in same.unchanged:
+        assert entry.old is not None and entry.new is not None
+        assert entry.old["id"] == entry.new["id"] == entry.id
+def test_diff_refuses_a_result_that_has_no_findings_document_instead_of_diffing_it_as_empty(tmp_path):
+    """A result rebuilt from vulnerabilities alone carries no findings; a
+    diff of it would call every finding of the other scan new."""
+    old = _result_with_vulns(tmp_path / "reports", [VULN_REQUESTS])
+    with pytest.raises(api.ScanError) as excinfo:
+        api.diff(old, old)
+    assert "has no depscan.findings.json" in str(excinfo.value)
+def test_diff_no_longer_keys_on_the_advisory_and_ref_pair(tmp_path):
+    entry = api.DiffEntry(id="dsf1:" + "0" * 64)
+    assert not hasattr(entry, "ref")
 # ---------------------------------------------------------------------------
 # the server's BOM scanner
 # ---------------------------------------------------------------------------
@@ -540,34 +458,6 @@ def test_server_does_not_start_without_a_database(monkeypatch):
     with pytest.raises(pipeline.ScanStageError):
         pipeline.start_server_mode(ctx)
     assert served == []
-
-
-def test_query_takes_a_single_severity_name_and_refuses_an_empty_set():
-    result = _result_with_vulns("reports", [_vuln("CVE-1", "pkg:pypi/a@1", severity="high")])
-    assert [v["id"] for v in api.query(result, severities="high")] == ["CVE-1"]
-    assert api.query(result, severities="low") == []
-    with pytest.raises(ValueError):
-        api.query(result, severities=set())
-
-
-def test_query_ranks_severity_before_score():
-    vuln = {
-        "id": "CVE-1",
-        "affects": [{"ref": "pkg:pypi/a@1"}],
-        "ratings": [{"severity": "critical"}, {"severity": "low", "score": 2.0}],
-    }
-    result = _result_with_vulns("reports", [vuln])
-    assert api.query(result, severities={"critical"}) == [vuln]
-    assert api.query(result, severities={"low"}) == []
-
-
-def test_query_purl_qualifiers_must_match_when_given():
-    vuln = _vuln("CVE-1", "pkg:maven/org.a/b@1.0?type=jar")
-    result = _result_with_vulns("reports", [vuln])
-    assert api.query(result, purl="pkg:maven/org.a/b@1.0?type=jar") == [vuln]
-    assert api.query(result, purl="pkg:maven/org.a/b@1.0?type=pom") == []
-    # A purl without qualifiers matches any.
-    assert api.query(result, purl="pkg:maven/org.a/b@1.0") == [vuln]
 
 
 def test_unusable_database_raises_scan_error_not_system_exit(scan_calls, monkeypatch, tmp_path):

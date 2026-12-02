@@ -28,6 +28,7 @@ const sidebars: SidebarsConfig = {
         'results/reachability',
         'results/exploitability',
         'results/evidence',
+        'results/finding-out-why',
         'results/coverage',
         'results/prioritization',
         'results/triage-and-gating',

@@ -1,6 +1,6 @@
 # dep-scan commands
 
-dep-scan publishes eleven verbs. Every verb except `mcp` (and the `config`
+dep-scan publishes fourteen verbs. Every verb except `mcp` (and the `config`
 group itself, whose `show` and `init` subcommands take it) accepts
 `--format json` and then writes exactly one JSON document to stdout; logs,
 progress and tables go to stderr. Pick the right entry point before
@@ -12,6 +12,9 @@ reaching for flags.
 | --- | --- | --- |
 | `depscan scan [target]` | Scan a source directory, container image, rootfs, BOM, BOM directory, purl or binary | `{"scans": [entry, ...]}`, one entry per target, each with `manifest` and `findings` |
 | `depscan report <scan-dir>` | Read a saved scan directory back | `{"scanDir", "manifest", "findings"}` |
+| `depscan why <subject> [scan-dir]` | Explain one finding, component, file, project or unit of a saved scan: the grade and the rule that set it, why a package is in the scan, and what could not be assessed, each with the record ids it rests on | the `depscan-why` document |
+| `depscan query [scan-dir]` | Filter the findings of a saved scan with the selectors of `--fail-on` (`--where "grade=high,reach=reached"`, `--unit`, `--project`, `--rule`, `--purl`); an empty answer exits 0 | the `depscan-query` document (`--format json`) |
+| `depscan diff <old> <new>` | Compare two saved scans by finding fingerprint: new, fixed with the reason, changed, and the differences between the scans that could explain a change alone; exits 0 whatever it finds | the `depscan-diff` document |
 | `depscan validate <file>` | Validate a CSAF VEX or CycloneDX VDR/VEX document | `{"results": [{"file", "format", "valid", "errors"}]}` |
 
 A scan entry with any stage in `manifest.stages` that is not `completed`
@@ -42,7 +45,7 @@ see [safety.md](safety.md).
 
 | Command | Use for | Document |
 | --- | --- | --- |
-| `depscan mcp` | The MCP server over stdio: fifteen tools, thirteen that read, a `run_scan` that only plans a scan unless the person starting the server passed `--allow-scans`, and a `propose_triage` that writes proposals on a server started with `--allow-propose` | no document: stdout is the protocol channel; `--format` is refused |
+| `depscan mcp` | The MCP server over stdio: eighteen tools, sixteen that read, a `use_scan` that chooses the scan, `resolve` and `why`, handles on every answer, `grounding` and `next` on every response, a `run_scan` that only plans a scan unless the person starting the server passed `--allow-scans`, and a `propose_triage` that writes proposals on a server started with `--allow-propose` | no document: stdout is the protocol channel; `--format` is refused |
 | `depscan serve` | dep-scan as an HTTP server | `{"serving": {"host", "port", "url"}}` |
 | `depscan config show` | The effective scan options and where each came from | `{"options": {...}}` |
 | `depscan config init` | Write `.config/depscan.toml` (or `$DEPSCAN_CONFIG`) with the effective scan options (a file write: ask first) | `{"written": "..."}` |

@@ -32,8 +32,23 @@ directory is known; ``doctor``, ``vdb_status`` and the run_scan dry run
 have none, so an oversized result there is a tool error naming the budget.
 The item count of a spilled result is the number of entries the document
 carries: the findings or components of a page, the findings a summary
-counts, the stages of a coverage report, the diff entries, or one for a
-single finding or a scan entry.
+counts, the stages of a coverage report, the findings of a diff, the
+candidates of a resolve, the entries of the capped lists of a why document, or
+one for a single finding or a scan entry.
+
+The session scan: ``use_scan`` chooses the scan directory every tool that
+takes ``scan_dir`` reads when the call leaves it out, and a call with none
+named and none chosen is refused with the arguments the tool takes. The
+server runs over stdio for one client, so its own state holds the choice. A
+path is confined again on every call, against the roots as they are then.
+
+Handles: the tools that return a finding, a component, a project, a unit or
+a scan carry its handle, and the tools that take a package accept the
+``cmp-`` handle of a component in place of the purl, a unit by its ``unit:``
+handle and a project by its ``project:`` handle.
+
+Every response carries ``grounding`` and ``next`` (see
+:mod:`depscan.mcp_server.followups`), the spill envelope included.
 """
 
 import argparse
@@ -45,6 +60,8 @@ import os
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
+from analysis_lib.evidence import lookup
+from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import SchemaValidationError, load_schema, validate
 from mcp import types
 from vdb.lib.utils import parse_purl
@@ -63,8 +80,9 @@ from depscan.commands.scan import (
     scan_namespace,
 )
 from depscan.commands.targets import detect_kind
+from depscan.lib import resolve as resolve_lib
 from depscan.lib import scan_directory
-from depscan.mcp_server import confinement
+from depscan.mcp_server import confinement, followups
 from depscan.mcp_server import server as server_mod
 
 __all__ = ["ToolError", "TOOL_BUDGET_BYTES", "handle_call_tool", "handle_list_tools"]
@@ -81,6 +99,16 @@ MAX_LIMIT = 200
 #: fits the response budget for the records a scan typically holds; a page
 #: that still does not is spilled like any other.
 DEFAULT_RECORD_LIMIT = 10
+
+#: How many items each list of a ``why`` answer carries, and how many
+#: candidates a ``resolve`` answer lists, unless the caller asks for another
+#: number. Both keep a typical answer inside the response budget; the full
+#: counts are always in the answer.
+WHY_DEFAULT_LIMIT = 10
+RESOLVE_DEFAULT_LIMIT = 10
+
+#: How many units ``use_scan`` names.
+USE_SCAN_UNITS = 50
 
 #: The run_scan target kinds that always name a filesystem path, and are
 #: therefore confined. A purl, a git URL and a container image reference
@@ -148,6 +176,103 @@ def _confined(args: Dict[str, Any], roots: Tuple[str, ...], key: str) -> str:
     return confinement.confine(str(args[key]), roots)
 
 
+def _component_argument(scan_dir: str, value: str) -> str:
+    """The package a ``purl`` argument names. A ``cmp-`` handle is looked up
+    in the scan's evidence store, with SQL, and answers the comparable purl it
+    stands for; anything else is a purl and passes through. A handle that
+    names nothing, or the prefix of more than one component, is refused with
+    what to do next."""
+    text = str(value)
+    if not text.lower().startswith(handles.COMPONENT_PREFIX):
+        return text
+    digest = text[len(handles.COMPONENT_PREFIX) :].lower()
+    if handles.handle_kind(text) != "component":
+        raise ToolError(
+            f"{text!r} is not a component handle: a handle is cmp- and at least "
+            f"{handles.HANDLE_DIGEST_LENGTH} hex digits, as the answers of resolve, "
+            "list_components and why carry them"
+        )
+    try:
+        conn = resolve_lib.open_store(scan_dir)
+    except resolve_lib.StoreUnavailable as exc:
+        raise ToolError(
+            f"the handle {text} cannot be looked up: {exc}. Pass the purl instead."
+        ) from exc
+    try:
+        found = lookup.comparables_for_handle(conn, digest)
+    finally:
+        conn.close()
+    if not found:
+        raise ToolError(
+            f"no component of the scan at {json_path(scan_dir)} has the handle {text}; "
+            "resolve returns the handles the scan carries"
+        )
+    if len(found) > 1:
+        raise ToolError(
+            f"the handle {text} is the prefix of more than one component ({', '.join(found)}); "
+            "pass a longer handle, or the purl"
+        )
+    return found[0]
+
+
+def _unit_argument(value: Optional[Any]) -> Optional[str]:
+    """A unit name, from a name or from the ``unit:`` handle that names it."""
+    if value is None:
+        return None
+    text = str(value)
+    if text.startswith(handles.UNIT_PREFIX):
+        text = text[len(handles.UNIT_PREFIX) :]
+    return text or None
+
+
+def _project_arguments(args: Dict[str, Any]) -> Dict[str, Optional[str]]:
+    """The ``unit``, ``projectType`` and ``token`` an evidence question names
+    its project by, from a ``project:`` handle or from the three arguments."""
+    handle = args.get("project")
+    if handle is None:
+        return {
+            "unit": _unit_argument(args.get("unit")),
+            "projectType": args.get("project_type"),
+            "token": args.get("token"),
+        }
+    if any(key in args for key in ("unit", "project_type", "token")):
+        raise ToolError(
+            "give the project as the project handle, or as unit, project_type and token, "
+            "not both: the handle already names all three"
+        )
+    parsed = handles.parse_project_handle(str(handle))
+    if parsed is None:
+        raise ToolError(
+            f"{handle!r} is not a project handle: it is project:<unit>/<type>/<token>, "
+            "or project:<type>/<token> for a scan of one repository"
+        )
+    unit, project_type, token = parsed
+    return {"unit": unit or None, "projectType": project_type, "token": token}
+
+
+def _with_handles(finding: Dict[str, Any]) -> Dict[str, Any]:
+    """A finding document with the handles of its components, which a scan
+    written before handles was recorded does not carry; the finding schema
+    has the field, so the document still validates."""
+    if finding.get("component_handles") or not finding.get("components"):
+        return finding
+    return {**finding, "component_handles": handles.finding_component_handles(finding)}
+
+
+def _unit_names(scan_dir: str, result: api.ScanResult) -> List[str]:
+    """The unit names of a workspace scan, in the order the scan recorded
+    them; empty for any other scan."""
+    record = (result.manifest or {}).get("repositories")
+    repositories = record.get("repositories") if isinstance(record, dict) else None
+    if not repositories:
+        repositories = scan_directory.read_workspace(scan_dir).get("repositories")
+    return [
+        str(item["name"])
+        for item in repositories or []
+        if isinstance(item, dict) and item.get("name")
+    ]
+
+
 def _loaded_scan(scan_dir: str, roots: Tuple[str, ...]) -> api.ScanResult:
     """The scan result of a confined scan directory.
 
@@ -183,11 +308,11 @@ def _check_documents(scan_dir: str, result: api.ScanResult) -> None:
                 f"satisfy the depscan-manifest schema: {exc}"
             ) from exc
     version = result.findings_version
-    if version is not None and str(version) != scan_directory.FINDINGS_SCHEMA_VERSION:
+    if version is not None and not scan_directory.findings_version_supported(version):
         raise ToolError(
             f"the findings of the scan at {json_path(scan_dir)} use findings "
             f"schema version {version}, and this dep-scan reads version "
-            f"{scan_directory.FINDINGS_SCHEMA_VERSION}; scan the project again"
+            f"{scan_directory.FINDINGS_SCHEMA_MAJOR} with any minor; scan the project again"
         )
     for index, finding in enumerate(result.findings or []):
         try:
@@ -199,14 +324,55 @@ def _check_documents(scan_dir: str, result: api.ScanResult) -> None:
             ) from exc
 
 
-def _finding_by_id(result: api.ScanResult, finding_id: str) -> Dict[str, Any]:
-    for finding in result.findings:
-        if isinstance(finding, dict) and finding.get("id") == finding_id:
-            return finding
-    raise ToolError(
-        f"no finding with id {finding_id!r} in the scan at "
-        f"{json_path(result.reports_dir)}; list_findings returns the ids the scan carries"
-    )
+def _component_argument_ok(component: Any) -> str:
+    """The component handle argument, or a refusal that says what it takes."""
+    text = str(component)
+    if handles.handle_kind(text) != "component":
+        raise ToolError(
+            f"component must be a cmp- handle with at least {handles.HANDLE_DIGEST_LENGTH} hex "
+            f"digits, not {text!r}; the componentHandles of a finding name its components"
+        )
+    return text
+
+
+def _finding_by_id(
+    result: api.ScanResult, finding_id: str, component: Optional[str] = None
+) -> Dict[str, Any]:
+    """The finding with this id. One advisory on two versions of a package is
+    two findings with one id, so an id that names several findings is refused
+    unless ``component``, the handle of one of their components, chooses one:
+    returning the first would answer for a version nobody asked about."""
+    matches = [f for f in result.findings if isinstance(f, dict) and f.get("id") == finding_id]
+    if component is not None:
+        wanted = _component_argument_ok(component)
+        matches = [
+            f
+            for f in matches
+            if any(
+                handles.names_component(wanted, purl)
+                for purl in f.get("components") or []
+                if isinstance(purl, str)
+            )
+        ]
+    if not matches:
+        raise ToolError(
+            f"no finding with id {finding_id!r}"
+            + (f" on the component {component}" if component is not None else "")
+            + f" in the scan at {json_path(result.reports_dir)}; "
+            "list_findings returns the ids the scan carries"
+        )
+    choices = {tuple(handles.finding_component_handles(f)) for f in matches}
+    if len(choices) > 1:
+        listed = "; ".join(
+            f"{', '.join(choice)} ({', '.join(str(c) for c in f.get('components') or [])})"
+            for choice, f in ((tuple(handles.finding_component_handles(f)), f) for f in matches)
+        )
+        raise ToolError(
+            f"the id {finding_id!r} names {len(matches)} findings in the scan, one for each "
+            f"version of a package the advisory affects, so no answer can rest on one of them "
+            f"without a choice: pass component, the handle of the one you mean: {listed}"
+        )
+    return matches[0]
 
 
 def _counts(findings: List[Dict[str, Any]], field: str) -> Dict[str, int]:
@@ -247,6 +413,7 @@ def scan_summary_tool(args, roots, allow_scans=False, allow_propose=False):
     findings = [finding for finding in result.findings if isinstance(finding, dict)]
     document = {
         "scanDir": json_path(scan_dir),
+        "scan": result.handle,
         "manifestSummary": _manifest_summary(result.manifest),
         "findingCount": len(findings),
         "countsByCategory": _counts(findings, "category"),
@@ -263,6 +430,13 @@ def _reach_of(finding: Dict[str, Any]) -> str:
     if not isinstance(axes, dict):
         return ""
     return str(axes.get("reach") or "").strip().lower()
+
+
+def _triage_of(finding: Dict[str, Any]) -> str:
+    """The finding's triage state, ``none`` when no decision selects it."""
+    triage = finding.get("triage")
+    state = triage.get("state") if isinstance(triage, dict) else None
+    return str(state or "none")
 
 
 def _matches_reachable(finding: Dict[str, Any], wanted: bool) -> bool:
@@ -289,8 +463,16 @@ def _matches_purl(finding: Dict[str, Any], wanted_purl: str) -> bool:
 
     The comparison is api.query's purl matching, applied to the finding's
     ``components``: a purl without a version matches every version, and
-    qualifiers and subpaths must match when the wanted purl carries them.
+    qualifiers and subpaths must match when the wanted purl carries them. A
+    ``cmp-`` handle matches the findings that name that component, by the
+    handles of their components, so it needs no store.
     """
+    if wanted_purl.lower().startswith(handles.COMPONENT_PREFIX):
+        return any(
+            handles.names_component(wanted_purl, component)
+            for component in finding.get("components") or []
+            if isinstance(component, str)
+        )
     wanted_obj = parse_purl(wanted_purl)
     affects = [{"ref": component} for component in finding.get("components") or []]
     return api._affects_purl({"affects": affects}, wanted_purl, wanted_obj)
@@ -320,6 +502,10 @@ def _filtered_findings(args: Dict[str, Any], findings: List[Dict[str, Any]]):
         if "reachable" in args and not _matches_reachable(finding, bool(args["reachable"])):
             continue
         if "grade" in args and not _matches_grade(finding, [str(g) for g in args["grade"]]):
+            continue
+        if "reach" in args and _reach_of(finding) not in args["reach"]:
+            continue
+        if "triage" in args and _triage_of(finding) not in args["triage"]:
             continue
         matched.append(finding)
     return matched
@@ -367,6 +553,17 @@ def _page_limit(args: Dict[str, Any]) -> int:
 def list_findings_tool(args, roots, allow_scans=False, allow_propose=False):
     """One page of the scan's findings, filtered by the finding fields."""
     del allow_scans, allow_propose
+    purl = args.get("purl")
+    if (
+        purl is not None
+        and str(purl).lower().startswith(handles.COMPONENT_PREFIX)
+        and handles.handle_kind(str(purl)) != "component"
+    ):
+        raise ToolError(
+            f"{purl!r} is not a component handle: a handle is cmp- and at least "
+            f"{handles.HANDLE_DIGEST_LENGTH} hex digits, as the answers of resolve, "
+            "list_components and why carry them"
+        )
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     matched = _filtered_findings(
@@ -374,8 +571,8 @@ def list_findings_tool(args, roots, allow_scans=False, allow_propose=False):
     )
     limit = _page_limit(args)
     offset = _page_offset(args)
-    page = matched[offset : offset + limit]
-    document: Dict[str, Any] = {"findings": page}
+    page = [_with_handles(finding) for finding in matched[offset : offset + limit]]
+    document: Dict[str, Any] = {"findings": page, "scan": result.handle, "total": len(matched)}
     if offset + len(page) < len(matched):
         document["nextCursor"] = _encode_cursor(offset + len(page))
     return document, page, scan_dir
@@ -386,27 +583,37 @@ def get_finding_tool(args, roots, allow_scans=False, allow_propose=False):
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
-    finding = _finding_by_id(result, str(args["finding_id"]))
-    return finding, [finding], scan_dir
+    finding = _with_handles(_finding_by_id(result, str(args["finding_id"]), args.get("component")))
+    return {"finding": finding, "scan": result.handle}, [finding], scan_dir
 
 
 def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):
-    """One finding plus the text api.explain renders for the scan.
+    """One finding, the text api.explain renders for the scan, and the why
+    document of the finding.
 
     The explanation covers the whole scan in this version, whatever the
     finding named; the tool description says so, and so does the output
-    schema.
+    schema. The ``why`` field is the document the why tool returns for the
+    finding, which says why it has its grade and where it lives.
     """
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
-    finding = _finding_by_id(result, str(args["finding_id"]))
+    finding = _with_handles(_finding_by_id(result, str(args["finding_id"]), args.get("component")))
     mode = str(args.get("mode") or "EndpointsAndReachables")
     try:
         text = api.explain(result, mode=mode)
     except api.ScanError as exc:
         raise ToolError(str(exc)) from exc
-    document = {"finding": finding, "explanation": text}
+    handle = (handles.finding_component_handles(finding) or [None])[0]
+    why = api.why(
+        result,
+        str(finding["id"]),
+        limit=WHY_DEFAULT_LIMIT,
+        component=handle,
+        confine=_root_check(roots),
+    )
+    document = {"finding": finding, "explanation": text, "scan": result.handle, "why": why}
     return document, [finding], scan_dir
 
 
@@ -441,6 +648,7 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
         checks_not_run.append(entry)
     document = {
         "scanDir": json_path(scan_dir),
+        "scan": result.handle,
         "stages": stages,
         "notAssessedReasons": not_assessed,
         "checksNotRun": checks_not_run,
@@ -448,8 +656,12 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
     return document, stages, scan_dir
 
 
-def _component_entry(component: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The identity fields of one CycloneDX component, in camelCase.
+def _component_entry(
+    component: Dict[str, Any], phase: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
+    """The identity fields of one CycloneDX component, in camelCase, with its
+    handle, the scope the BOM records for it and the lifecycle phase of the
+    BOM it was read from.
 
     A component without a name or a type cannot be represented in the
     published shape and is skipped; a CycloneDX BOM always carries both.
@@ -463,9 +675,22 @@ def _component_entry(component: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         entry["version"] = str(component["version"])
     if component.get("purl"):
         entry["purl"] = str(component["purl"])
+        entry["handle"] = handles.component_handle(str(component["purl"]))
     if component.get("bom-ref"):
         entry["bomRef"] = str(component["bom-ref"])
+    if component.get("scope"):
+        entry["scope"] = str(component["scope"])
+    if phase:
+        entry["phase"] = phase
     return entry
+
+
+def _bom_phases(data: Dict[str, Any]) -> List[str]:
+    """The lifecycle phases a BOM records, in the order it lists them."""
+    lifecycles = (data.get("metadata") or {}).get("lifecycles") or []
+    return [
+        str(item["phase"]) for item in lifecycles if isinstance(item, dict) and item.get("phase")
+    ]
 
 
 def _bom_files(scan_dir: str, result: api.ScanResult) -> List[str]:
@@ -501,8 +726,15 @@ def _bom_files(scan_dir: str, result: api.ScanResult) -> List[str]:
     return paths
 
 
-def _bom_components(scan_dir: str, result: api.ScanResult) -> List[Dict[str, Any]]:
-    """The BOM components of the scan, in BOM order, deduplicated.
+def _bom_components(
+    scan_dir: str,
+    result: api.ScanResult,
+    scope: Optional[str] = None,
+    phase: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """The BOM components of the scan, in BOM order, deduplicated, narrowed
+    to one ``scope`` and to the BOMs recorded for one lifecycle ``phase`` when
+    those are given.
 
     Every BOM file ``_bom_files`` returns is a document the scan recorded
     as the BOM of one of its project types, so each one must read as a
@@ -527,10 +759,15 @@ def _bom_components(scan_dir: str, result: api.ScanResult) -> List[Dict[str, Any
                 "not a CycloneDX document, so it is not a BOM the scan's "
                 "inventory stage settled on"
             )
+        phases = _bom_phases(data)
+        if phase is not None and phase not in phases:
+            continue
         for component in data.get("components") or []:
             if not isinstance(component, dict):
                 continue
-            entry = _component_entry(component)
+            if scope is not None and component.get("scope") != scope:
+                continue
+            entry = _component_entry(component, phases[0] if phases else None)
             if entry is None:
                 continue
             key = entry.get("bomRef") or entry.get("purl") or (entry["name"], entry.get("version"))
@@ -546,11 +783,15 @@ def list_components_tool(args, roots, allow_scans=False, allow_propose=False):
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
-    components = _bom_components(scan_dir, result)
+    components = _bom_components(scan_dir, result, args.get("scope"), args.get("phase"))
     limit = _page_limit(args)
     offset = _page_offset(args)
     page = components[offset : offset + limit]
-    document: Dict[str, Any] = {"components": page}
+    document: Dict[str, Any] = {
+        "components": page,
+        "scan": result.handle,
+        "total": len(components),
+    }
     if offset + len(page) < len(components):
         document["nextCursor"] = _encode_cursor(offset + len(page))
     return document, page, scan_dir
@@ -576,6 +817,9 @@ def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
         raise ToolError(str(exc)) from exc
     entries = [
         {
+            "handle": handles.project_handle(
+                project.get("unit"), str(project.get("project_type")), str(project.get("token"))
+            ),
             "unit": project.get("unit"),
             "projectType": project.get("project_type"),
             "token": project.get("token"),
@@ -589,6 +833,7 @@ def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     ]
     repositories = [
         {
+            "handle": handles.unit_handle(str(repository.get("name"))),
             "name": repository.get("name"),
             "path": repository.get("path"),
             "remote": repository.get("remote"),
@@ -602,6 +847,7 @@ def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     page = entries[offset : offset + limit]
     out: Dict[str, Any] = {
         "scanDir": json_path(scan_dir),
+        "scan": result.handle,
         "projects": page,
         "repositories": repositories,
         "duplicates": document["duplicates"],
@@ -671,16 +917,15 @@ def get_evidence_tool(args, roots, allow_scans=False, allow_propose=False):
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     project = None
-    if any(key in args for key in ("unit", "project_type", "token")):
-        project = {
-            "unit": args.get("unit"),
-            "projectType": args.get("project_type"),
-            "token": args.get("token"),
-        }
+    if any(key in args for key in ("unit", "project_type", "token", "project")):
+        project = _project_arguments(args)
+    purl = args.get("purl")
+    if purl is not None:
+        purl = _component_argument(scan_dir, str(purl))
     answer = _record_page(
         result,
         args,
-        purl=args.get("purl"),
+        purl=purl,
         file=args.get("file"),
         line=args.get("line"),
         symbol=args.get("symbol"),
@@ -691,6 +936,7 @@ def get_evidence_tool(args, roots, allow_scans=False, allow_propose=False):
     page = answer["records"]
     out: Dict[str, Any] = {
         "scanDir": json_path(scan_dir),
+        "scan": result.handle,
         "records": page,
         "total": answer["total"],
     }
@@ -713,25 +959,22 @@ def get_slices_tool(args, roots, allow_scans=False, allow_propose=False):
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     slice_kind = str(args["slice_kind"])
-    project = {
-        "unit": args.get("unit"),
-        "projectType": args.get("project_type"),
-        "token": args.get("token"),
-    }
+    project = _project_arguments(args)
     answer = _record_page(result, args, slice_kind=slice_kind, project=project)
     page = answer["records"]
     try:
         files = api._evidence_artifacts(
             result,
-            unit=args.get("unit"),
-            project_type=args.get("project_type"),
-            token=args.get("token"),
+            unit=project["unit"],
+            project_type=project["projectType"],
+            token=project["token"],
             slice_kind=slice_kind,
         )
     except api.ScanError as exc:
         raise ToolError(str(exc)) from exc
     out: Dict[str, Any] = {
         "scanDir": json_path(scan_dir),
+        "scan": result.handle,
         "records": page,
         "total": answer["total"],
         "sliceKind": slice_kind,
@@ -743,27 +986,35 @@ def get_slices_tool(args, roots, allow_scans=False, allow_propose=False):
     return out, page, scan_dir
 
 
+#: How many findings each list of a ``diff_scans`` answer carries unless the
+#: caller asks for another number, so the answer stays inside the response
+#: budget; the full counts are always in the answer.
+DIFF_DEFAULT_LIMIT = 10
+
+
 def diff_scans_tool(args, roots, allow_scans=False, allow_propose=False):
-    """The new, fixed and changed vulnerability pairs between two scans."""
+    """The ``depscan-diff`` document of two scans: the findings that are new,
+    fixed and changed, what the two scans looked at differently, and the
+    units a workspace diff moved."""
     del allow_scans, allow_propose
     old_scan_dir = _confined(args, roots, "old_scan_dir")
     new_scan_dir = _confined(args, roots, "new_scan_dir")
     old_result = _loaded_scan(old_scan_dir, roots)
     new_result = _loaded_scan(new_scan_dir, roots)
-    diff = api.diff(old_result, new_result)
-
-    def entries(group):
-        return [
-            {"id": entry.id, "ref": entry.ref, "old": entry.old, "new": entry.new}
-            for entry in group
-        ]
-
-    document = {
-        "new": entries(diff.new),
-        "fixed": entries(diff.fixed),
-        "changed": entries(diff.changed),
-    }
-    items = [*document["new"], *document["fixed"], *document["changed"]]
+    try:
+        diff = api.diff(old_result, new_result)
+    except api.ScanError as exc:
+        raise ToolError(str(exc)) from exc
+    document = diff.document(
+        limit=int(args.get("limit") or DIFF_DEFAULT_LIMIT),
+        include_unchanged=bool(args.get("include_unchanged")),
+        narrate=bool(args.get("narrate")),
+    )
+    items = [
+        row
+        for key in ("new", "fixed", "changed", "unchanged", "notScanned")
+        for row in document[key]["findings"]
+    ]
     # An oversized diff spills into the later scan directory, the one a
     # reader of the diff is moving to.
     return document, items, new_scan_dir
@@ -772,8 +1023,8 @@ def diff_scans_tool(args, roots, allow_scans=False, allow_propose=False):
 def doctor_tool(args, roots, allow_scans=False, allow_propose=False):
     """The doctor report document for this machine."""
     del args, roots, allow_scans
-    document = api.doctor().to_dict()
-    return document, [document], None
+    report = api.doctor().to_dict()
+    return {"report": report}, [report], None
 
 
 def vdb_status_tool(args, roots, allow_scans=False, allow_propose=False):
@@ -781,8 +1032,95 @@ def vdb_status_tool(args, roots, allow_scans=False, allow_propose=False):
     del args, roots, allow_scans
     from depscan import vdb_cli
 
-    document = vdb_cli._info_document(vdb_cli._collect_info())
-    return document, [document], None
+    database = vdb_cli._info_document(vdb_cli._collect_info())
+    return {"database": database}, [database], None
+
+
+# --- use_scan, resolve and why ------------------------------------------------------
+
+
+def use_scan_tool(args, roots, allow_scans=False, allow_propose=False):
+    """Choose the scan every later call reads when it leaves ``scan_dir`` out.
+
+    The directory is confined like any other path and read as a scan, so a
+    path outside the roots, a directory that is not a scan and a scan with a
+    symlink out of the roots are refused here, and nothing is remembered. The
+    handler remembers the choice for the session and fills in ``previous``.
+    """
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    names = _unit_names(scan_dir, result)
+    document = {
+        "scanDir": json_path(scan_dir),
+        "scan": result.handle,
+        "findingCount": len([f for f in result.findings if isinstance(f, dict)]),
+        "workspace": bool(names),
+        "unitCount": len(names),
+        "units": [
+            {"handle": handles.unit_handle(name), "name": name} for name in names[:USE_SCAN_UNITS]
+        ],
+        "previous": None,
+    }
+    return document, [], None
+
+
+def resolve_tool(args, roots, allow_scans=False, allow_propose=False):
+    """Every candidate a text can mean in the scan, with the facts that tell
+    them apart. The tool never picks one."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    try:
+        document = api.resolve(
+            result,
+            str(args["text"]),
+            limit=int(args.get("limit") or RESOLVE_DEFAULT_LIMIT),
+            kinds=args.get("kinds"),
+        )
+    except (api.ScanError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
+    return document, list(document["candidates"]), scan_dir
+
+
+def _root_check(roots):
+    """The check ``why`` runs on a path outside the scan directory: the
+    path must lie inside the allowed roots, as every path a tool reads."""
+
+    def check(path: str) -> str:
+        return confinement.confine(path, roots)
+
+    return check
+
+
+def why_tool(args, roots, allow_scans=False, allow_propose=False):
+    """The why document of one subject of the scan: the answer to why a
+    finding has its grade, why a package is in the scan, what a file uses and
+    what a project or a unit is made of. A subject that fits several things
+    returns the candidates and explains none."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    try:
+        document = api.why(
+            result,
+            str(args["subject"]),
+            limit=int(args.get("limit") or WHY_DEFAULT_LIMIT),
+            component=args.get("component"),
+            confine=_root_check(roots),
+        )
+    except (api.ScanError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
+    return document, _why_items(document), scan_dir
+
+
+def _why_items(document: Dict[str, Any]) -> List[Any]:
+    """The entries a why document lists, for the item count of a spilled
+    answer: the candidates, or the entries of its capped lists, or the
+    document itself when it lists nothing."""
+    if document.get("kind") == "candidates":
+        return list(document.get("candidates") or [])
+    return followups.listed_items(document) or [document]
 
 
 # --- run_scan ----------------------------------------------------------------------
@@ -946,15 +1284,12 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
             raise ToolError(f"the target {target} was never resolved to a kind")
         given_target, kind, target_refusal = entries[0]
         if target_refusal is not None or kind is None:
-            return (
-                {
-                    "target": _json_target(given_target),
-                    "kind": None,
-                    "error": target_refusal or "the target was refused",
-                },
-                [],
-                None,
-            )
+            entry = {
+                "target": _json_target(given_target),
+                "kind": None,
+                "error": target_refusal or "the target was refused",
+            }
+            return {"entry": entry, "scan": None}, [], None
         resolution = checks_table.resolve(
             scan_args, skip_requirements=_inventory_skip_requirements([kind])
         )
@@ -978,7 +1313,11 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
                 spill_dir = confinement.confine(spill_dir, roots)
             except confinement.PathOutsideRootsError:
                 spill_dir = None
-        return entry, [entry], spill_dir
+        document = {
+            "entry": entry,
+            "scan": handles.recorded_or_computed_scan_handle(entry.get("manifest")),
+        }
+        return document, [entry], spill_dir
     _confined_target(target, roots)
     if args.get("reports_dir"):
         # The argv the dry run returns is the command the server would run,
@@ -1012,6 +1351,7 @@ def get_decisions_tool(args, roots, allow_scans=False, allow_propose=False):
     resolution = decisions_lib.resolve_for_saved_scan(result.manifest, scan_dir)
     document = {
         "scanDir": json_path(scan_dir),
+        "scan": result.handle,
         "decisions": resolution.record,
         "entries": [],
         "stale": [],
@@ -1114,6 +1454,9 @@ def propose_triage_tool(args, roots, allow_scans=False, allow_propose=False):
     scan_root = confinement.confine(str(args["scan_dir"]), roots)
     confinement.confine_contents(scan_root, roots)
     file, may_create = _proposal_file(scan_root, roots)
+    purl = args.get("purl")
+    if purl is not None:
+        purl = _component_argument(scan_root, str(purl))
     try:
         written = api.triage_set(
             file=file,
@@ -1121,7 +1464,7 @@ def propose_triage_tool(args, roots, allow_scans=False, allow_propose=False):
             proposed_by=str(args["proposed_by"]),
             finding=args.get("finding"),
             advisory=args.get("advisory"),
-            purl=args.get("purl"),
+            purl=purl,
             version_range=args.get("version_range"),
             justification=args.get("justification"),
             detail=args.get("detail"),
@@ -1132,6 +1475,7 @@ def propose_triage_tool(args, roots, allow_scans=False, allow_propose=False):
         raise ToolError(f"the proposal cannot be written: {exc}") from exc
     document = {
         "decisionsFile": json_path(file),
+        "scan": handles.recorded_or_computed_scan_handle(scan_directory.read_manifest(scan_root)),
         "result": "proposed" if written["result"] == "added" else "updated",
         "entry": written["entry"],
     }
@@ -1143,6 +1487,14 @@ def propose_triage_tool(args, roots, allow_scans=False, allow_propose=False):
 
 TOOL_SPECS: Tuple[ToolSpec, ...] = (
     _spec(
+        "use_scan",
+        "Choose the scan every later call reads when it leaves scan_dir out: "
+        "the answer names its handle, its findings and, for a workspace scan, its "
+        "units. The path must resolve inside the allowed roots and hold a scan. "
+        "Call it first, then pass handles to the other tools instead of paths.",
+        use_scan_tool,
+    ),
+    _spec(
         "scan_summary",
         "Summarise a dep-scan scan directory: the manifest summary and the "
         "counts of its findings by category and severity.",
@@ -1151,8 +1503,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     _spec(
         "list_findings",
         "List the findings of a dep-scan scan directory, one page at a time, "
-        "filtered by category, severity, purl, CWE, rule id or recorded "
-        "reachability. Pass nextCursor from the previous page to read on. "
+        "filtered by category, severity, purl or cmp- component handle (pass the "
+        "handle when you have one), CWE, rule id, grade, reach, triage state or "
+        "recorded reachability. Pass nextCursor from the previous page to read on. "
         "A finding whose exploitability carries a witness names the id of "
         "the evidence record whose witness path the reach verdict names.",
         list_findings_tool,
@@ -1160,15 +1513,46 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     _spec(
         "get_finding",
         "Read one finding of a dep-scan scan directory by its fingerprint id "
-        "(dsf1 followed by the SHA-256 hex digest the finding's id carries).",
+        "(dsf1 followed by the SHA-256 hex digest the finding's id carries). One "
+        "advisory on two versions of a package is two findings with one id: pass "
+        "component, the cmp- handle of the one you mean, and the tool refuses an "
+        "id that names several findings without it.",
         get_finding_tool,
+    ),
+    _spec(
+        "resolve",
+        "Turn text into handles: every candidate a text can mean in the scan, "
+        "with the facts that tell them apart (kind, handle, purl and version, "
+        "the units and projects that declare a component, finding count). The "
+        "text is a handle, a finding id, an advisory id or alias, a purl, a bare "
+        "package name, a unit or project name, or a file path. It never picks one: "
+        "when two fit, both come back, and you choose by handle. Pass the handle "
+        "to why, get_evidence and list_findings.",
+        resolve_tool,
+    ),
+    _spec(
+        "why",
+        "Explain one subject of a scan from the scan directory alone: why a "
+        "finding has its grade (the rule row, the four axes and the evidence ids "
+        "behind each), why a package is in the scan (the projects that declare "
+        "it, direct or transitive, one path), what a file uses, and what a "
+        "project, a unit or the scan is made of. Every list is capped with its "
+        "full count beside it; a fact the scan could not establish is stated with "
+        "the reason. A subject that fits several things returns the candidates "
+        "and explains none; findings that share an id, one advisory on two "
+        "versions of a package, are chosen with component, a cmp- handle. Pass a "
+        "handle when you have one.",
+        why_tool,
     ),
     _spec(
         "explain_finding",
         "Read one finding of a dep-scan scan directory together with the "
-        "explanation dep-scan renders for it. The explanation is rendered "
-        "for the whole scan in this version, not for the finding alone; "
-        "read it as the scan's context around the finding.",
+        "explanation dep-scan renders for it and the why document of the finding. "
+        "The explanation is rendered for the whole scan in this version, not for "
+        "the finding alone; read it as the scan's context around the finding. "
+        "Call why for the same document without the scan-wide text, and for any "
+        "other subject. An id shared by findings on two versions of a package "
+        "needs component, as for get_finding.",
         explain_finding_tool,
     ),
     _spec(
@@ -1198,7 +1582,8 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "Answer an evidence question about a dep-scan scan: ask by purl "
         "(where is this package used), by file and optional line (what "
         "does this line use), or by symbol, and narrow with kind, "
-        "producer, unit or project. Each record carries its ev- id, its "
+        "producer, unit or project (pass the cmp-, unit: and project: handles "
+        "when you have them). Each record carries its ev- id, its "
         "locations as file and line, its callstack frames, and the raw "
         "report path it was read from. One page at a time, ten records by "
         "default; pass nextCursor "
@@ -1218,8 +1603,15 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     ),
     _spec(
         "diff_scans",
-        "Compare two dep-scan scan directories: the vulnerability pairs the "
-        "later scan added, fixed, or changed in severity or score.",
+        "Compare two dep-scan scan directories by finding fingerprint: the "
+        "findings the later scan added, fixed (with the reason when the scans "
+        "show one) or changed (each field with both values), what the two "
+        "scans looked at differently (database, analyzers, units), and for "
+        "workspace scans the units that were added, removed or moved. A "
+        "finding triaged away is reported as triaged, not fixed, and a "
+        "finding of a unit the later scan did not cover is not fixed either. "
+        "Each list carries ten findings unless limit says otherwise, with its "
+        "full count beside it.",
         diff_scans_tool,
     ),
     _spec(
@@ -1285,6 +1677,34 @@ async def handle_list_tools(ctx, params) -> types.ListToolsResult:
     return types.ListToolsResult(tools=tools)
 
 
+def _chosen_scan(ctx) -> Optional[str]:
+    """The scan directory ``use_scan`` chose, or None. The server runs over
+    stdio for one client, so the server's own state is the session: the
+    choice lives as long as the process and is lost with it."""
+    chosen = ctx.lifespan_context.get("session_scan")
+    return str(chosen) if chosen else None
+
+
+def _with_session_scan(ctx, spec: ToolSpec, args: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
+    """The arguments with ``scan_dir`` filled in from the session's scan when
+    the call left it out, and whether that happened.
+
+    A call that names no scan, with none chosen, is refused with the
+    arguments the tool does take, so a caller learns what to pass.
+    """
+    properties = load_schema(spec.schema_name).get("properties") or {}
+    if "scan_dir" not in properties or "scan_dir" in args:
+        return args, False
+    chosen = _chosen_scan(ctx)
+    if chosen is None:
+        raise ToolError(
+            f"{spec.name} needs a scan directory and none was chosen: pass scan_dir, or "
+            "call use_scan first to choose the scan every later call reads. The "
+            f"arguments of {spec.name} are: {', '.join(properties)}."
+        )
+    return {**args, "scan_dir": chosen}, True
+
+
 async def handle_call_tool(ctx, params) -> types.CallToolResult:
     """One tool call, validated, confined, paged and budgeted."""
     spec = _SPEC_BY_NAME.get(params.name)
@@ -1305,9 +1725,21 @@ async def handle_call_tool(ctx, params) -> types.CallToolResult:
     allow_scans = bool(state.get("allow_scans"))
     allow_propose = bool(state.get("allow_propose"))
     roots = await server_mod.effective_roots_for(ctx, startup_roots)
+    args, from_session = _with_session_scan(ctx, spec, args)
     document, items, spill_dir = spec.run(
         args, roots, allow_scans=allow_scans, allow_propose=allow_propose
     )
+    if spec.name == "use_scan":
+        previous = _chosen_scan(ctx)
+        document["previous"] = json_path(previous) if previous else None
+    # The calls that follow a use_scan leave scan_dir out: the scan is chosen.
+    call = followups.Call(
+        tool=spec.name,
+        args=args,
+        session=from_session or spec.name == "use_scan",
+        roots=roots,
+    )
+    followups.attach(call, document, items)
     try:
         validate(f"depscan-mcp-{spec.name}-output", document)
     except SchemaValidationError as exc:
@@ -1315,6 +1747,8 @@ async def handle_call_tool(ctx, params) -> types.CallToolResult:
             f"the {spec.name} result does not satisfy its published output "
             f"schema, so it is withheld: {exc}"
         ) from exc
+    if spec.name == "use_scan":
+        ctx.lifespan_context["session_scan"] = str(args["scan_dir"])
     return _document_result(params.name, args, document, items, spill_dir, roots)
 
 
@@ -1356,6 +1790,13 @@ def _document_result(
     spill_file = _spill_path(tool_name, args, spill_dir)
     confinement.confine(spill_file, roots)
     scan_directory.atomic_write_json(spill_file, document)
-    envelope = {"file": json_path(spill_file), "count": len(items)}
+    # The envelope says what the file holds and that the answer was cut by the
+    # size cap; its follow-ups are the document's own.
+    envelope = {
+        "file": json_path(spill_file),
+        "count": len(items),
+        "grounding": {**document["grounding"], "cut": "size-cap"},
+        "next": document["next"],
+    }
     text = json.dumps(envelope, separators=(",", ":"))
     return types.CallToolResult(content=[types.TextContent(type="text", text=text)])

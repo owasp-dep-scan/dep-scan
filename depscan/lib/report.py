@@ -35,6 +35,7 @@ from analysis_lib.output import (
 
 from depscan import api
 from depscan.lib import binary_review, decisions as decisions_lib, supply_chain_review
+from depscan.lib import placement as placement_lib
 from depscan.commands.output import (
     EXIT_FAILURE,
     EXIT_USAGE,
@@ -368,6 +369,7 @@ def _reevaluate(args: argparse.Namespace, result) -> Tuple[Optional[dict], int]:
             vulns=(vuln for tscan in result.types for vuln in tscan.vulnerabilities),
             source="report",
             scan_dir=result.reports_dir,
+            placement=lambda: placement_lib.from_store(result.reports_dir),
         )
     out = getattr(args, "out", None)
     if out and document is not None:

@@ -5,7 +5,7 @@ Importing this module never imports the ``mcp`` SDK: the SDK enters through
 without the ``mcp`` extra imports everything and exits 4 with the install
 message instead of crashing on an import.
 
-The handler functions delegate to :mod:`depscan.mcp_server.tools` (the ten
+The handler functions delegate to :mod:`depscan.mcp_server.tools` (the
 tools, paging and the spill) and :mod:`depscan.mcp_server.resources`
 (resources and prompts). Those modules are imported inside
 :func:`build_server`, the construction path, so this module stays importable
@@ -68,14 +68,29 @@ SERVER_INSTRUCTIONS = """
 This MCP server exposes a dep-scan scan directory as structured security
 data for agents.
 
-Use it to:
-- summarize a scan directory's manifest, findings and coverage
-- list, filter and page findings and BOM components
-- read one finding, explain it, and diff two scan directories
+Start with use_scan: it chooses the scan every later call reads, so the
+other tools need no scan_dir. Then:
+- scan_summary and coverage say what the scan holds and what it could not
+  assess; list_findings and list_components page the findings and the BOM
+  components
+- why explains one subject from the scan alone: why a finding has its
+  grade, why a package is in the scan, what a file uses, what a project or
+  a unit is made of
+- resolve turns a name, a purl, a path or an advisory id into handles and
+  never picks one when two fit; pass the handle you choose to why,
+  get_evidence and list_findings
+- diff_scans compares two scan directories by finding fingerprint
+- get_evidence and get_slices read the evidence behind a finding
 - report the doctor's tools and capabilities and the vulnerability
   database state
-- run a dep-scan scan (a dry run by default; a real run needs the server
+- run_scan scans (a dry run by default; a real run needs the server
   started with --allow-scans)
+
+Every response carries grounding, which counts what it holds and says
+whether it was cut by paging or by a cap, and next, two or three calls that
+follow from it with their arguments filled in. Handles name things: a dsf1:
+finding id, a cmp- component, a unit: or a project: name, an ev- record, an
+sc- scan.
 
 Every path a tool takes must resolve inside the allowed roots: the
 --allow-dir directories the server was started with plus the roots this

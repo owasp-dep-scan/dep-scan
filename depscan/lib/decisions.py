@@ -20,9 +20,10 @@ import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 from analysis_lib.findings import decisions as decision_lib
+from analysis_lib.findings.placement import Placement, selectors_need_placement
 from analysis_lib.findings.decisions import (
     BaselineSpec,
     Decisions,
@@ -777,6 +778,7 @@ def apply_run_decisions(
     vulns: Iterable[Dict[str, Any]],
     source: str,
     scan_dir: str,
+    placement: Union[Placement, Callable[[], Optional[Placement]], None] = None,
 ) -> Dict[str, Any]:
     """Apply the decisions to plain finding documents and evaluate the gate.
 
@@ -786,7 +788,12 @@ def apply_run_decisions(
     advisory aliases come from, which the rule and advisory selectors match
     through. ``stages`` are the manifest stages the requirements read.
     ``scan_dir`` is the scan directory the document describes, which the
-    decisions record's paths are relative to.
+    decisions record's paths are relative to. ``placement`` says which unit
+    and project each finding lives in, for the ``unit`` and ``project``
+    selectors; it may be a function that builds it, called only when an
+    expectation selects on one of them, so a scan whose gate never asks
+    does not read the BOMs for it. An expectation that asks and finds none
+    is reported as not evaluated.
 
     :returns: The ``depscan.expectations.json`` document.
     :raises analysis_lib.findings.decisions.BaselineError: When the baseline
@@ -805,6 +812,12 @@ def apply_run_decisions(
         }
     new, existing = decision_lib.apply_baseline(findings, baseline_ids)
     application = decision_lib.apply_triage(findings, decisions.triage, alias_map=alias_map)
+    resolved_placement = None
+    if any(
+        selectors_need_placement(entry.selectors)
+        for entry in [*decisions.expects, *run.cli_expects]
+    ):
+        resolved_placement = placement() if callable(placement) else placement
     evaluation = decision_lib.evaluate_gate(
         findings,
         stages,
@@ -817,6 +830,7 @@ def apply_run_decisions(
         new=new,
         existing=existing,
         alias_map=alias_map,
+        placement=resolved_placement,
     )
     document = evaluation.to_document(
         evaluated_utc=datetime.now(timezone.utc)
