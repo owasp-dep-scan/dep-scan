@@ -1,0 +1,40 @@
+README.md
+  h_0926447d100ad2 123,128,132
+depscan/api.py
+  h_0926447d100ad2 6-8,1262-1286,1289-1290,1292-1307
+depscan/commands/__init__.py
+  h_0926447d100ad2 33,52,70
+depscan/commands/query.py
+  h_0926447d100ad2 1-194
+depscan/lib/scan_query.py
+  h_0926447d100ad2 1-479
+documentation/docs/reference/cli.mdx
+  h_0926447d100ad2 33,38,42
+documentation/docs/reference/schemas.mdx
+  h_0926447d100ad2 37
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  h_0926447d100ad2 182-183
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  h_0926447d100ad2 67
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  h_0926447d100ad2 1-327
+packages/analysis-lib/tests/test_findings_schema.py
+  h_0926447d100ad2 64
+test/test_api.py
+  h_0926447d100ad2 268-270,272-278
+test/test_query.py
+  h_0926447d100ad2 1-409
+test/test_v7_verbs.py
+  h_0926447d100ad2 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f99f5dbb11bcf03202a6226bb448307ea842ee10",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
