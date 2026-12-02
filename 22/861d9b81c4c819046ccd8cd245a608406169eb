@@ -1,0 +1,37 @@
+depscan/lib/scan_diff.py
+  s_7318da1b9edd46::t_f05347271fc406 138,140-142,144-150,152-160,162,206-207,215-222,229,616,621-644,650,652-653,655,657-665,683-684,694,771-773,831-850,879-906,919-926,928-929,931,980-984,988-995,1120,1127-1129,1136-1140
+  s_7318da1b9edd46::t_2d238d77f768f0 92,617,645-649,651,654,656,685-689,695,851-878
+  s_7318da1b9edd46::t_d54d9394fdaf72 24-29
+  s_7318da1b9edd46::t_a671c548bd51c1 139,161
+  s_7318da1b9edd46::t_c2ecf275737708 79-80,85-91,93
+depscan/lib/scan_diff_render.py
+  s_7318da1b9edd46::t_2d238d77f768f0 33
+  s_7318da1b9edd46::t_d54d9394fdaf72 27,32,82-92,106-110,153-155,250,338
+test/test_diff.py
+  s_7318da1b9edd46::t_1d55833f03ea39 722-727,960-961
+  s_7318da1b9edd46::t_18444cc6ace8f3 1374-1449,1451-1478
+  s_7318da1b9edd46::t_a671c548bd51c1 1450
+  s_7318da1b9edd46::t_c2ecf275737708 715-717,942-946,991
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-diff.schema.json
+  s_7318da1b9edd46::t_f05347271fc406 792-793,981-982,1170-1171,1359-1360,1548-1549
+  s_7318da1b9edd46::t_2d23eb7dc0faeb 431
+  s_7318da1b9edd46::t_2d238d77f768f0 432-433
+documentation/docs/results/triage-and-gating.mdx
+  s_7318da1b9edd46::t_fdc6f2826b400c 356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22861d9b81c4c819046ccd8cd245a608406169eb",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
