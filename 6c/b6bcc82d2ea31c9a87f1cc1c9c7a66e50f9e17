@@ -1,0 +1,18 @@
+test/data/scan-facts/README.md
+  h_0926447d100ad2 1-23
+test/data/scan-facts/sbom-js-caxa.cdx.json
+  h_0926447d100ad2 1-158
+test/test_scan_facts.py
+  h_0926447d100ad2 1-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6cb6bcc82d2ea31c9a87f1cc1c9c7a66e50f9e17",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
