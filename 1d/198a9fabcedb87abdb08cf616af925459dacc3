@@ -1,0 +1,18 @@
+depscan/lib/why_scope.py
+  h_0926447d100ad2 76-97,155-156,158,180,268,311,355,357-359
+documentation/docs/results/finding-out-why.mdx
+  h_0926447d100ad2 234,271,274,296,311,314
+test/test_why_scope.py
+  h_0926447d100ad2 1-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d198a9fabcedb87abdb08cf616af925459dacc3",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
