@@ -1,0 +1,54 @@
+depscan/lib/resolve.py
+  h_0926447d100ad2 276
+packages/analysis-lib/src/analysis_lib/findings/handles.py
+  h_0926447d100ad2 79-92
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_finding-input.schema.json
+  h_0926447d100ad2 5,19-23
+depscan/mcp_server/followups.py
+  h_0926447d100ad2 27,33,106-152,427,455-487,548,556-560,571-575,640-646,660,696,706-709,724-725,735-736
+depscan/lib/why.py
+  h_0926447d100ad2 998-1013,1021-1027,1029-1033,1035-1050,1071-1077
+  h_0926447d100ad2 1034
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-why-input.schema.json
+  h_0926447d100ad2 5,20-24
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  h_0926447d100ad2 189
+documentation/docs/reference/cli.mdx
+  h_0926447d100ad2 399
+depscan/commands/why.py
+  h_0926447d100ad2 23,85-91,102-111,123
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-explain_finding-input.schema.json
+  h_0926447d100ad2 5,20-24
+depscan/mcp_server/tools.py
+  h_0926447d100ad2 327-375,575,591,597-598,1079-1082,1488-1491,1514-1516,1526-1527
+depscan/lib/why_render.py
+  h_0926447d100ad2 543,546-560
+test/test_shared_ids.py
+  h_0926447d100ad2 1-12,14-351
+  h_0926447d100ad2 13
+depscan/api.py
+  h_0926447d100ad2 1362-1368,1390-1395,1399
+documentation/docs/integrate/mcp.mdx
+  h_0926447d100ad2 167,169-170
+documentation/docs/results/finding-out-why.mdx
+  h_0926447d100ad2 334-359
+documentation/docs/results/finding-model.mdx
+  h_0926447d100ad2 63
+agent-plugin/skills/depscan-triage/SKILL.md
+  h_0926447d100ad2 70-72,91-93
+test/scan_fixtures.py
+  h_0926447d100ad2 652,887-918
+documentation/docs/integrate/python-api.mdx
+  h_0926447d100ad2 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03598c91459cf987bd8e39dee1c6e3f6428b1a7b",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
