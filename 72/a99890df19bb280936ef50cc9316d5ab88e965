@@ -1,0 +1,37 @@
+depscan/mcp_server/tools.py
+  s_2fdd2512d1bc82::t_20f08214fb5b18 746-751,753-755,761-774,1229-1237
+documentation/docs/integrate/agents.mdx
+  s_2fdd2512d1bc82::t_faf3e17050f514 49
+documentation/docs/integrate/ci.mdx
+  s_2fdd2512d1bc82::t_0ab3748d1f99f3 95,98,101
+documentation/docs/integrate/mcp.mdx
+  s_2fdd2512d1bc82::t_cbe9791c1ee521 126
+documentation/docs/integrate/python-api.mdx
+  s_2fdd2512d1bc82::t_2e43cd28e6cde5 125,128-136,138-140,142
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-diff.schema.json
+  s_2fdd2512d1bc82::t_6ba8ce7bd23278 1-1655
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-diff_scans-input.schema.json
+  s_2fdd2512d1bc82::t_df8525df4f2d98 5,8-11,22-35
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-diff_scans-output.schema.json
+  s_2fdd2512d1bc82::t_6a77044d7ff8de 5,8,14-17,27,31
+packages/analysis-lib/tests/test_mcp_schemas.py
+  s_2fdd2512d1bc82::t_ebc98e3d25ce31 376-417,420-422,424-427,430-453,457-469,471-473,479,482-489,689-703
+test/test_mcp_tools.py
+  s_2fdd2512d1bc82::t_d848f00aa7226f 1952-1986,2005-2023,2027,2031-2045,2055-2058,2061-2063
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72a99890df19bb280936ef50cc9316d5ab88e965",
+  "prompts": {},
+  "sessions": {
+    "s_2fdd2512d1bc82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b41c0d91-7a86-450a-ac6c-00ec71c4b765",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
