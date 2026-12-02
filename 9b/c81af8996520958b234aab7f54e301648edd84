@@ -1,0 +1,40 @@
+test/test_scan_handles.py
+  s_7318da1b9edd46::t_f3e113d26e8238 123
+  s_7318da1b9edd46::t_19a6284a201ca0 111-122,124-128,178-181
+depscan/lib/why.py
+  s_7318da1b9edd46::t_00ee00b11f277a 1034-1044,1048-1049
+test/test_resolve.py
+  s_7318da1b9edd46::t_7386ae3f6d6f1d 376-458
+  s_7318da1b9edd46::t_19a6284a201ca0 193-194
+packages/analysis-lib/src/analysis_lib/evidence/lookup.py
+  s_7318da1b9edd46::t_e921eb9ee46af0 238-264,293-301,327,404
+  s_7318da1b9edd46::t_b7614f712f9525 265-266
+  s_7318da1b9edd46::t_258c5582bf1058 78,92-95,99-105
+  s_7318da1b9edd46::t_dbfe93ed61d224 21
+  s_7318da1b9edd46::t_09c287a43cad90 106-107
+depscan/lib/resolve.py
+  s_7318da1b9edd46::t_e2409aa6b414f0 419,544,684-685,696,707-709,714-716,722,725-726
+  s_7318da1b9edd46::t_00ee00b11f277a 506,520-521,603-604
+  s_7318da1b9edd46::t_be8bb117c39fcb 22
+packages/analysis-lib/src/analysis_lib/findings/vdr_convert.py
+  s_7318da1b9edd46::t_258c5582bf1058 188-190
+packages/analysis-lib/src/analysis_lib/findings/handles.py
+  s_7318da1b9edd46::t_bef7285f97578d 60-63,121-131
+  s_7318da1b9edd46::t_3ca76c13bd8fd3 132-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bc81af8996520958b234aab7f54e301648edd84",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
