@@ -1,0 +1,22 @@
+test/test_v7_events.py
+  s_7318da1b9edd46::t_8984a0fa414031 101,117-119,124,137-165
+  s_7318da1b9edd46::t_9933789cb8a74f 1-100,102-116,120-123,125-136
+packages/xbom-lib/src/xbom_lib/events.py
+  s_7318da1b9edd46::t_12808a0cfe3545 1-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c404c2ed22ef239da7c7f58e4d5a8d3b056b8311",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
