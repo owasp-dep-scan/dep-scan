@@ -759,76 +759,78 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
     if lifecycle_analysis_mode:
         return create_lifecycle_boms(cdxgen_lib, src_dir, generator_options)
     # Invoke the cdxgen library directly
+    # The cdxgen run is one tool run; the language tools and the blint
+    # review after it announce their own.
     with tool_activity("cdxgen", _project_label(src_dir)):
         bom_result = cdxgen_lib(
             src_dir, bom_file, logger=LOG, options=generator_options
         ).generate()
-        extractor_failures: List[str] = []
-        not_assessed: List[str] = []
-        if bom_result.success:
-            extractor_failures = _cdxgen_exit_verdict(bom_result, bom_file, "project")
-            not_assessed = _atom_not_assessed(bom_result)
-            for reason in not_assessed:
-                LOG.warning("Not assessed (project BOM): %s", reason)
-        # Exit status 4 still delivers the BOM; any other failure, 5 included,
-        # leaves nothing the user asked to scan.
-        partial_ok = getattr(bom_result, "returncode", None) in (
-            None,
-            0,
-            *CDXGEN_PARTIAL_EXIT_CODES,
-        )
-        if not bom_result.success or not partial_ok:
-            # The inventory stage logs this reason as the scan's one error
-            # line for the failed BOM.
-            reason = _cdxgen_failure_reason(bom_result, "project")
-            LOG.debug(bom_result.command_output)
-            return BomResult(success=False, failure_reason=reason)
-        # cdxgen can report success without writing anything, so the requested
-        # path only counts once it is on disk.
-        if not os.path.exists(bom_file):
-            LOG.debug("cdxgen reported success but `%s` was not written.", bom_file)
-            return BomResult(
-                success=False,
-                failure_reason=(
-                    f"cdxgen reported success but the project BOM was not written "
-                    f"at {os.path.basename(bom_file)}"
-                ),
-            )
-        # Each language tool whose project types select it runs (or reads the
-        # report cdxgen persisted) and hands its raw report to its evidence
-        # adapter. No converted reachables slice is written: the enrichment
-        # stage merges the adapter results into the evidence store. The
-        # adapters join a record's purls to packages through the BOM's
-        # evinse evidence (the occurrence entries with their purls), so the
-        # index of that evidence is built here, from this run's own BOM.
-        adapter_results: Dict[str, AdapterResult] = {}
-        evinse_index = _evinse_index_for_bom(
-            bom_file, source_root=src_dir, scan_root=options.get("scan_root")
-        )
-        for name, runner in _reachability_runners().items():
-            result = runner(bom_file, src_dir, options=options, evinse_index=evinse_index)
-            if result is not None:
-                adapter_results[name] = result
-        # The binary check on a source scan: blint reviews the binaries the
-        # tree holds beside the cdxgen inventory, and the review's findings
-        # reach the evidence store from its reports.
-        review_not_assessed = (
-            _run_blint_review(bom_file, src_dir, options)
-            if blint_reviews_requested(options) and not options.get("skip_blint_review")
-            else []
-        )
+    extractor_failures: List[str] = []
+    not_assessed: List[str] = []
+    if bom_result.success:
+        extractor_failures = _cdxgen_exit_verdict(bom_result, bom_file, "project")
+        not_assessed = _atom_not_assessed(bom_result)
+        for reason in not_assessed:
+            LOG.warning("Not assessed (project BOM): %s", reason)
+    # Exit status 4 still delivers the BOM; any other failure, 5 included,
+    # leaves nothing the user asked to scan.
+    partial_ok = getattr(bom_result, "returncode", None) in (
+        None,
+        0,
+        *CDXGEN_PARTIAL_EXIT_CODES,
+    )
+    if not bom_result.success or not partial_ok:
+        # The inventory stage logs this reason as the scan's one error
+        # line for the failed BOM.
+        reason = _cdxgen_failure_reason(bom_result, "project")
+        LOG.debug(bom_result.command_output)
+        return BomResult(success=False, failure_reason=reason)
+    # cdxgen can report success without writing anything, so the requested
+    # path only counts once it is on disk.
+    if not os.path.exists(bom_file):
+        LOG.debug("cdxgen reported success but `%s` was not written.", bom_file)
         return BomResult(
-            success=True,
-            bom_files=[bom_file],
-            primary=bom_file,
-            extractor_failures=extractor_failures,
-            not_assessed=not_assessed,
-            adapter_results=adapter_results,
-            introspection_gate_missed=(
-                [bom_file] if getattr(bom_result, "returncode", None) == 4 else []
+            success=False,
+            failure_reason=(
+                f"cdxgen reported success but the project BOM was not written "
+                f"at {os.path.basename(bom_file)}"
             ),
-            review_not_assessed=review_not_assessed,
         )
+    # Each language tool whose project types select it runs (or reads the
+    # report cdxgen persisted) and hands its raw report to its evidence
+    # adapter. No converted reachables slice is written: the enrichment
+    # stage merges the adapter results into the evidence store. The
+    # adapters join a record's purls to packages through the BOM's
+    # evinse evidence (the occurrence entries with their purls), so the
+    # index of that evidence is built here, from this run's own BOM.
+    adapter_results: Dict[str, AdapterResult] = {}
+    evinse_index = _evinse_index_for_bom(
+        bom_file, source_root=src_dir, scan_root=options.get("scan_root")
+    )
+    for name, runner in _reachability_runners().items():
+        result = runner(bom_file, src_dir, options=options, evinse_index=evinse_index)
+        if result is not None:
+            adapter_results[name] = result
+    # The binary check on a source scan: blint reviews the binaries the
+    # tree holds beside the cdxgen inventory, and the review's findings
+    # reach the evidence store from its reports.
+    review_not_assessed = (
+        _run_blint_review(bom_file, src_dir, options)
+        if blint_reviews_requested(options) and not options.get("skip_blint_review")
+        else []
+    )
+    return BomResult(
+        success=True,
+        bom_files=[bom_file],
+        primary=bom_file,
+        extractor_failures=extractor_failures,
+        not_assessed=not_assessed,
+        adapter_results=adapter_results,
+        introspection_gate_missed=(
+            [bom_file] if getattr(bom_result, "returncode", None) == 4 else []
+        ),
+        review_not_assessed=review_not_assessed,
+    )
 
 
 def _root_label(root: str, src_dir: str) -> str:
@@ -1079,8 +1081,7 @@ def create_boms_per_root(
         build_state_candidates = (
             [] if options.get("install_deps") else absent_build_state_dirs(root, project_type)
         )
-        with tool_activity("cdxgen", label):
-            result = create_bom(bom_file, root, options=root_options)
+        result = create_bom(bom_file, root, options=root_options)
         not_assessed = [f"project {label}: {reason}" for reason in result.not_assessed]
         package_count = None
         # A run that reports success but wrote no document is not a success:

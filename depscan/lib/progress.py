@@ -186,7 +186,12 @@ class LiveDisplay:
         elif event.phase == "end":
             state = self.tools.pop(event.run_id, None)
             if state is not None:
-                suffix = " (timed out)" if event.timed_out else ""
+                if event.timed_out:
+                    suffix = " (timed out)"
+                elif event.exit_status:
+                    suffix = f" (exit {event.exit_status})"
+                else:
+                    suffix = ""
                 failed = event.timed_out or bool(event.exit_status)
                 self.stage_tools[f"{state.tool}{suffix}" if failed else state.tool] += 1
 
@@ -347,7 +352,9 @@ class RunReporter:
             "on" if self.decision.live else "off",
             self.decision.reason,
         )
-        LOG.addHandler(self.counter)
+        # On the root logger, so the warnings of every dep-scan package
+        # logger (analysis_lib, xbom_lib) are counted and written too.
+        logging.getLogger().addHandler(self.counter)
         self._started = True
         if not self.report:
             return
@@ -374,17 +381,25 @@ class RunReporter:
             LOG.debug("Could not open %s: %s", path, e)
             return
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-        LOG.addHandler(handler)
+        logging.getLogger().addHandler(handler)
         self.file_handler = handler
         self.log_path = path
 
     def plan(self, types: int, project_types=(), *, database: bool, render: bool, decisions: bool):
-        events.emit(
-            events.PlanEvent(
-                planned_stages(types, database=database, render=render, decisions=decisions),
-                tuple(project_types),
-            )
+        self._planned = planned_stages(
+            types, database=database, render=render, decisions=decisions
         )
+        self._project_types = tuple(project_types)
+        self._per_type = len(TYPE_STAGES) + (1 if render else 0)
+        events.emit(events.PlanEvent(self._planned, self._project_types))
+
+    def drop_type_stages(self) -> None:
+        """A type whose inventory did not complete runs none of its other
+        stages: take them out of the plan, so the bar still ends full."""
+        if getattr(self, "_planned", None) is None:
+            return
+        self._planned = max(0, self._planned - (self._per_type - 1))
+        events.emit(events.PlanEvent(self._planned, self._project_types))
 
     def finish(self) -> None:
         if not self._started:
@@ -395,9 +410,9 @@ class RunReporter:
                 events.remove_observer(observer)
         if self.display is not None:
             self.display.stop()
-        LOG.removeHandler(self.counter)
+        logging.getLogger().removeHandler(self.counter)
         if self.file_handler is not None:
-            LOG.removeHandler(self.file_handler)
+            logging.getLogger().removeHandler(self.file_handler)
         try:
             if self.report and not log_console.quiet:
                 self._print_summary()

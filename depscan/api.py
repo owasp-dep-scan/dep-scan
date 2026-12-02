@@ -679,6 +679,7 @@ def _run_stage_sequence(
                     "outputs": _inventory_outputs(ctx, tscan),
                 },
             ):
+                reporter.drop_type_stages()
                 continue
             # A requested blint review that failed ran during the inventory;
             # its failure is a stage of its own beside the inventory that

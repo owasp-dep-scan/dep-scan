@@ -13,8 +13,9 @@ The events, all frozen dataclasses with a ``kind`` class attribute:
     ``project_types`` that were detected.
 ``StageEvent`` (``kind == "stage"``)
     A stage started (``phase == "start"``) or ended (``phase == "end"``).
-    ``name`` is the stage name, ``project_type`` and ``unit`` say where it
-    ran (None for a stage of the whole run), and an ``end`` carries the
+    ``name`` is the stage name, ``project_type`` says which type it ran for
+    (None for a stage of the whole run; a stage runs for a type, across
+    every unit of a workspace), and an ``end`` carries the
     manifest's ``status`` (``completed``, ``skipped``, ``failed`` or
     ``not-assessed``) and the ``reason`` when it did not complete.
 ``ToolEvent`` (``kind == "tool"``)
@@ -103,7 +104,6 @@ class StageEvent:
     phase: str
     name: str
     project_type: Optional[str] = None
-    unit: Optional[str] = None
     status: Optional[str] = None
     reason: Optional[str] = None
     time: float = field(default_factory=_monotonic)
@@ -143,6 +143,8 @@ _observers: List[Any] = []
 _run_ids = itertools.count(1)
 #: Whether a consumer wants a tool's output line by line as it runs.
 _streaming = False
+#: The ids of the registered observers that asked for streamed output.
+_streaming_observers: set = set()
 _project: contextvars.ContextVar = contextvars.ContextVar("depscan_event_project", default=None)
 _current_run: contextvars.ContextVar = contextvars.ContextVar("depscan_event_run", default=None)
 
@@ -159,8 +161,10 @@ def add_observer(observer: Any, *, streaming: bool = False) -> None:
         if observer not in _observers:
             _observers.append(observer)
         if streaming:
-            observer._wants_streaming = True  # noqa: SLF001 - marker read below
-        _streaming = any(getattr(o, "_wants_streaming", False) for o in _observers)
+            _streaming_observers.add(id(observer))
+        else:
+            _streaming_observers.discard(id(observer))
+        _streaming = any(id(o) in _streaming_observers for o in _observers)
 
 
 def remove_observer(observer: Any) -> None:
@@ -169,7 +173,8 @@ def remove_observer(observer: Any) -> None:
     with _lock:
         with contextlib.suppress(ValueError):
             _observers.remove(observer)
-        _streaming = any(getattr(o, "_wants_streaming", False) for o in _observers)
+        _streaming_observers.discard(id(observer))
+        _streaming = any(id(o) in _streaming_observers for o in _observers)
 
 
 def has_observers() -> bool:
@@ -246,10 +251,13 @@ def tool_run(tool: str, project: Optional[str] = None) -> Iterator[ToolRun]:
 
     ``project`` defaults to the :func:`project_scope` of the thread. A nested
     call returns the open run's own object, so callers can always report to
-    the object they got.
+    the object they got. Another tool started inside a run is a run of its
+    own, with its own events and exit status.
     """
     parent = _current_run.get()
-    if parent is not None:
+    if parent is not None and parent.tool == tool:
+        # The same tool reporting from inside its own run (a runner that
+        # wraps a call that wraps the process) is one run.
         yield parent
         return
     run = ToolRun(tool, project if project is not None else _project.get())

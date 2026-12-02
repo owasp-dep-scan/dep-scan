@@ -387,9 +387,18 @@ def run_tool(
 
 
 def _run_streaming(args, run, cwd, env, stderr, timeout, encoding):
-    """``subprocess.run`` with the output also read line by line."""
-    import threading
+    """``subprocess.run`` with the output also read as it arrives.
 
+    The captured bytes, the exit code and the timeout are those of
+    ``subprocess.run``: the timeout runs until the pipe closes, so a process
+    the tool started that keeps the pipe open (a build daemon) times the run
+    out as it would without streaming. A line a tool redraws with a carriage
+    return is shown each time it is redrawn."""
+    import re
+    import threading
+    import time
+
+    deadline = None if timeout is None else time.monotonic() + timeout
     proc = subprocess.Popen(  # noqa: S603 - the command comes from build_command
         build_command(args),
         stdout=subprocess.PIPE,
@@ -405,26 +414,42 @@ def _run_streaming(args, run, cwd, env, stderr, timeout, encoding):
     def read() -> None:
         # A pipe closes when the child and every process that inherited it
         # have exited, which ends the loop.
-        for raw in iter(pipe.readline, b""):
-            chunks.append(raw)
-            run.output(raw.decode(encoding, errors="replace"))
+        pending = b""
+        while True:
+            data = os.read(pipe.fileno(), 65536)
+            if not data:
+                break
+            chunks.append(data)
+            pending += data
+            *lines, pending = re.split(rb"\r\n|\r|\n", pending)
+            for line in lines:
+                if line.strip():
+                    run.output(line.decode(encoding, errors="replace"))
+        if pending.strip():
+            run.output(pending.decode(encoding, errors="replace"))
+
+    def timed_out() -> subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        reader.join(2)
+        return subprocess.TimeoutExpired(list(args), timeout, output=b"".join(chunks))
+
+    def remaining() -> Optional[float]:
+        return None if deadline is None else max(0.0, deadline - time.monotonic())
 
     reader = threading.Thread(target=read, name=f"{run.tool}-output", daemon=True)
     reader.start()
     try:
-        proc.wait(timeout=timeout)
+        proc.wait(timeout=remaining())
     except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-        reader.join(2)
-        raise subprocess.TimeoutExpired(
-            list(args), timeout, output=b"".join(chunks).decode(encoding, errors="replace")
-        ) from None
+        raise timed_out() from None
     except BaseException:
         proc.kill()
         proc.wait()
         raise
-    reader.join()
+    reader.join(remaining())
+    if reader.is_alive():
+        raise timed_out()
     pipe.close()
     return subprocess.CompletedProcess(
         list(args), proc.returncode, _decode_output(chunks, encoding), None

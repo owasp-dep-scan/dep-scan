@@ -132,3 +132,64 @@ def test_streamed_output_equals_what_subprocess_run_captures():
     assert streamed.stdout == expected.stdout
     assert streamed.returncode == expected.returncode == 7
     assert streamed.stdout == "one\ntwo\nthree\nlast without newline"
+
+
+def test_another_tool_inside_a_run_is_a_run_of_its_own(collector):
+    """rusi started while the cdxgen line is open reports its own start, end
+    and exit status; cdxgen keeps its own."""
+    with events.tool_run("cdxgen", "web") as cdxgen:
+        with events.tool_run("rusi", "web") as rusi:
+            assert rusi is not cdxgen
+            rusi.output("rusi says hi")
+            rusi.finish(3)
+        cdxgen.finish(0)
+    phases = [(e.phase, e.tool, e.exit_status) for e in collector.events]
+    assert phases == [
+        ("start", "cdxgen", None),
+        ("start", "rusi", None),
+        ("output", "rusi", None),
+        ("end", "rusi", 3),
+        ("end", "cdxgen", 0),
+    ]
+
+
+def test_streaming_is_off_again_when_an_observer_is_re_added_without_it():
+    observer = Collector()
+    events.add_observer(observer, streaming=True)
+    assert events.streaming_enabled()
+    events.remove_observer(observer)
+    events.add_observer(observer)
+    try:
+        assert not events.streaming_enabled()
+    finally:
+        events.remove_observer(observer)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the child shell is POSIX sh")
+def test_streaming_times_out_while_a_grandchild_holds_the_pipe(collector):
+    """A tool that starts a process which keeps its output open (a build
+    daemon) times the run out at the deadline, as subprocess.run does, and
+    does not wait for the grandchild."""
+    import time
+
+    events.remove_observer(collector)
+    events.add_observer(collector, streaming=True)
+    args = ["sh", "-c", "sleep 6 & echo hi"]
+    with pytest.raises(subprocess.TimeoutExpired):
+        subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1.5)
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired) as raised:
+        run_tool(args, tool="cdxgen", timeout=1.5)
+    assert time.monotonic() - started < 4
+    assert raised.value.output == b"hi\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps whole-output capture")
+def test_a_line_redrawn_with_a_carriage_return_is_shown_each_time(collector):
+    events.remove_observer(collector)
+    events.add_observer(collector, streaming=True)
+    code = "import sys; [sys.stdout.write(f'{n}%\\r') or sys.stdout.flush() for n in (10, 50, 100)]; print('done')"
+    result = run_tool([sys.executable, "-c", code], tool="cdxgen", timeout=30)
+    assert result.stdout == "10%\n50%\n100%\ndone\n"
+    lines = [e.line for e in collector.events if getattr(e, "phase", None) == "output"]
+    assert lines == ["10%", "50%", "100%", "done"]

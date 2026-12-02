@@ -374,7 +374,7 @@ def test_parallel_roots_share_one_live_display(clean_run, tmp_path_factory):
     mid_run = {}
 
     class BarrierSpy(_CreateBomSpy):
-        def __call__(self, bom_file, src_dir, options=None):
+        def _run(self, bom_file, src_dir, options=None):
             # All three roots are inside their tool at once here.
             barrier.wait()
             if len(mid_run) == 0:
@@ -383,7 +383,13 @@ def test_parallel_roots_share_one_live_display(clean_run, tmp_path_factory):
                     s.project.rsplit("/", 1)[-1] for s in display.tools.values()
                 )
             barrier.wait()
-            return super().__call__(bom_file, src_dir, options)
+            return _CreateBomSpy.__call__(self, bom_file, src_dir, options)
+
+        def __call__(self, bom_file, src_dir, options=None):  # noqa: F811
+            # The real create_bom announces its own cdxgen run; the stand-in
+            # does the same, around the barrier.
+            with progress.tool_activity("cdxgen", bom_lib._project_label(src_dir)):
+                return self._run(bom_file, src_dir, options)
 
     spy = BarrierSpy()
     clean_run.setattr(bom_lib, "create_bom", spy)
@@ -434,7 +440,8 @@ def test_the_display_draws_the_stage_the_tools_and_the_bar():
     display.on_event(events.StageEvent("end", "inventory", "js", status="completed"))
     frame = _frame(display)
     assert "1/8 stages" in frame
-    assert "ok inventory (js) completed  [cdxgen x1, blint x1]" in frame
+    # A tool that exited non-zero says so in the stage line.
+    assert "ok inventory (js) completed  [cdxgen x1, blint (exit 2) x1]" in frame
     assert "cdxgen web" not in frame, "finished tools collapse into the stage line"
 
 
@@ -490,3 +497,30 @@ def test_the_console_modules_import_rich_live_only_when_a_display_starts(module)
         elif isinstance(node, ast.Import):
             top_level.extend(alias.name for alias in node.names)
     assert not [name for name in top_level if name in ("rich.live", "rich.progress")]
+
+
+def test_a_type_whose_inventory_is_skipped_leaves_the_plan(collector_events):
+    """A type that produced no BOM runs none of its later stages, so the plan
+    drops them and the bar still ends full."""
+    from types import SimpleNamespace
+
+    reporter = progress.RunReporter(SimpleNamespace(scan_dir=None), report=False)
+    reporter.plan(2, ("js", "python"), database=True, render=True, decisions=False)
+    reporter.drop_type_stages()
+    plans = [e.stages for e in collector_events if e.kind == "plan"]
+    per_type = len(progress.TYPE_STAGES) + 1
+    assert plans == [2 * per_type + 2, per_type + 3]
+
+
+@pytest.fixture
+def collector_events():
+    seen = []
+
+    class Observer:
+        def on_event(self, event):
+            seen.append(event)
+
+    observer = Observer()
+    events.add_observer(observer)
+    yield seen
+    events.remove_observer(observer)
