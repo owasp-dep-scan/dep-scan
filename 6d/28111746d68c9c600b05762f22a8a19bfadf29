@@ -1,0 +1,43 @@
+test/test_v7_events.py
+  s_7318da1b9edd46::t_8984a0fa414031 101,117-119,124,137-165
+  s_7318da1b9edd46::t_9933789cb8a74f 1-100,102-116,120-123,125-136
+packages/xbom-lib/src/xbom_lib/events.py
+  s_7318da1b9edd46::t_12808a0cfe3545 1-277
+depscan/commands/__init__.py
+  s_8c23bf0f7fe061::t_3741282a801328 141-148
+test/conftest.py
+  s_7318da1b9edd46::t_9933789cb8a74f 159-199
+depscan/lib/doctor.py
+  s_8c23bf0f7fe061::t_8baaae7118149c 1374-1388,1436,1442
+test/test_v7_interactive.py
+  s_7318da1b9edd46::t_9933789cb8a74f 1-168
+depscan/lib/pipeline.py
+  s_8c23bf0f7fe061::t_94dbecdf0608fc 416,419-421,655,796-797
+  s_8c23bf0f7fe061::t_aa84f56abe7298 798
+depscan/lib/logger.py
+  s_7318da1b9edd46::t_909153afd6226e 6-7,197-346,352-353,355,359,383,385-389,391,396-448,450-451,454,456-501,504
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d28111746d68c9c600b05762f22a8a19bfadf29",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_8c23bf0f7fe061": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "297a0a82-8453-499b-b5b7-4d3259202a22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
