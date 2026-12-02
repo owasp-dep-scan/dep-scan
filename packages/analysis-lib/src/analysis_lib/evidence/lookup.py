@@ -18,7 +18,7 @@ the indexed lookups below.
 
 import hashlib
 import sqlite3
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib.evidence.store import comparable_of
 from analysis_lib.findings.handles import HANDLE_DIGEST_LENGTH
@@ -75,7 +75,7 @@ def comparables_for_purl(conn: sqlite3.Connection, purl: str) -> List[str]:
     one version when the purl has one, every version when it has none.
     Qualifiers and subpath are not part of the comparable form, so they
     narrow nothing here; the caller reads them from the declared purls."""
-    comparable = comparable_of(purl)
+    comparable = _typed_lower(comparable_of(purl))
     head, version = split_purl_version(comparable)
     found = set()
     for table in ("component", "finding_component", "evidence_subject"):
@@ -89,8 +89,20 @@ def comparables_for_purl(conn: sqlite3.Connection, purl: str) -> List[str]:
             )
             params = (comparable, _like_escape(comparable) + "@%")
         for row in conn.execute(sql, params):
-            found.add(row[0])
+            # LIKE folds ASCII case; a Go module path or a Maven group does
+            # not, so the version prefix is compared exactly.
+            if row[0] == comparable or row[0].startswith(comparable + "@"):
+                found.add(row[0])
     return sorted(found)
+
+
+def _typed_lower(comparable: str) -> str:
+    """``comparable`` with its purl type lowercased: the type is the one
+    part of a purl that is case-insensitive in every ecosystem."""
+    if not comparable[:4].lower() == "pkg:" or "/" not in comparable:
+        return comparable
+    head, rest = comparable[4:].split("/", 1)
+    return f"pkg:{head.lower()}/{rest}"
 
 
 def name_spellings(text: str) -> List[str]:
@@ -223,6 +235,35 @@ def project_rows(
     ]
 
 
+def project_units(conn: sqlite3.Connection) -> Dict[Tuple[str, str], str]:
+    """The unit of each ``(project type, token)`` that exactly one unit has
+    a project of.
+
+    An analyzer report filed under ``analysis/`` without the unit level (an
+    earlier workspace scan's rusi and cdx-audit reports) gives its artifact
+    no repository; the project its type and token name tells the unit."""
+    units: Dict[Tuple[str, str], Set[str]] = {}
+    for row in conn.execute(
+        "SELECT DISTINCT project_type, token, repository FROM project WHERE repository <> ''"
+    ):
+        units.setdefault((row[0], row[1]), set()).add(row[2])
+    return {key: next(iter(names)) for key, names in units.items() if len(names) == 1}
+
+
+def _with_units(
+    conn: sqlite3.Connection, rows: List[Dict[str, Any]], key: str = "unit"
+) -> List[Dict[str, Any]]:
+    """``rows`` with ``key`` filled from :func:`project_units` where the
+    artifact named no unit."""
+    if not any(not row.get(key) and row.get("project_type") for row in rows):
+        return rows
+    known = project_units(conn)
+    for row in rows:
+        if not row.get(key) and row.get("project_type"):
+            row[key] = known.get((row["project_type"], row.get("token"))) or row.get(key)
+    return rows
+
+
 def files_matching(conn: sqlite3.Connection, paths: Sequence[str]) -> List[Dict[str, Any]]:
     """The files among ``paths`` that records locate at, with how many
     records locate at each and the units and projects of those records."""
@@ -249,7 +290,15 @@ def files_matching(conn: sqlite3.Connection, paths: Sequence[str]) -> List[Dict[
                     "token": row["token"],
                 }
             )
-    return [found[file] for file in sorted(found)]
+    entries = [found[file] for file in sorted(found)]
+    projects = [
+        {"unit": p["unit"], "project_type": p["projectType"], "token": p["token"], "_p": p}
+        for entry in entries
+        for p in entry["projects"]
+    ]
+    for row in _with_units(conn, projects):
+        row["_p"]["unit"] = row["unit"]
+    return entries
 
 
 def frames_matching(conn: sqlite3.Connection, paths: Sequence[str]) -> List[str]:
@@ -275,7 +324,7 @@ def evidence_row(conn: sqlite3.Connection, record_id: str) -> Optional[Dict[str,
         "LEFT JOIN artifact a ON a.path = e.artifact WHERE e.id = ?",
         (record_id,),
     ).fetchone()
-    return dict(row) if row else None
+    return _with_units(conn, [dict(row)])[0] if row else None
 
 
 def purl_type(comparable: str) -> str:
@@ -352,7 +401,7 @@ def component_records(
         f"{joins}{clause} ORDER BY l.file, l.line, e.id LIMIT ?",
         [*params, max(0, int(limit))],
     ).fetchall()
-    return int(total), [dict(row) for row in rows]
+    return int(total), _with_units(conn, [dict(row) for row in rows])
 
 
 def frames_of(

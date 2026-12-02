@@ -19,7 +19,7 @@ The order of the candidates is fixed and documented in :data:`ORDER`.
 
 import os
 import sqlite3
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 from urllib.parse import parse_qsl
 
 from analysis_lib.evidence import lookup
@@ -416,7 +416,7 @@ def _file_candidates(
                 "kind": "file",
                 "handle": handles.file_handle(path),
                 "label": path,
-                "matched": "handle" if by_handle else how,
+                "matched": "handle" if by_handle and how == "path" else how,
                 "path": path,
                 "records": 0,
                 "units": [],
@@ -503,6 +503,7 @@ def resolve(
     *,
     limit: Optional[int] = None,
     kinds: Optional[Sequence[str]] = None,
+    keep: Optional[Callable[[Dict[str, Any]], bool]] = None,
 ) -> Dict[str, Any]:
     """Resolve ``text`` to candidates in a scan; see the module docstring.
 
@@ -516,6 +517,8 @@ def resolve(
         :data:`DEFAULT_LIMIT`, at most :data:`MAX_LIMIT`); ``total`` counts
         all of them.
     :param kinds: Only candidates of these kinds are returned.
+    :param keep: Only candidates this returns true for are returned and
+        counted, applied to every candidate before the limit cuts the list.
     :returns: The document: the candidates in the documented order, the
         count, what could not be searched, and, when there is no candidate,
         the reason.
@@ -538,7 +541,7 @@ def resolve(
         kind_of_handle = handles.handle_kind(needle)
         searched_free_text = kind_of_handle is None
         if kind_of_handle == "scan":
-            if needle.lower() == scan:
+            if handles.names_scan(needle, result.manifest):
                 candidates.append(
                     {
                         "kind": "scan",
@@ -597,6 +600,8 @@ def resolve(
         )
         unique.setdefault(key, candidate)
     ordered = sorted(unique.values(), key=_sort_key)
+    if keep is not None:
+        ordered = [candidate for candidate in ordered if keep(candidate)]
     reason = None
     if not ordered:
         reason = _no_match_reason(needle, kind_of_handle, not_searched)
@@ -676,7 +681,8 @@ def _free_text(
     wanted, how = _findings_by_text(result, text)
     out += _finding_candidates(result, wanted, how, scan)
     if conn is None:
-        # A finding's components are still named without the store.
+        # Without the store only the findings are searched; the document's
+        # notSearched names the kinds that were not.
         return out
     if text.lower().startswith("pkg:"):
         with_version = lookup.split_purl_version(comparable_of(text))[1] is not None
@@ -687,7 +693,7 @@ def _free_text(
             scan,
             "purl" if with_version else "purl-without-version",
         )
-        out += _with_qualifiers(found, text)
+        out += _with_qualifiers(conn, found, text)
     else:
         out += _components(
             reports_dir, conn, lookup.comparables_for_name(conn, text), scan, "name"
@@ -698,22 +704,26 @@ def _free_text(
     return out
 
 
-def _with_qualifiers(candidates: List[Dict[str, Any]], text: str) -> List[Dict[str, Any]]:
+def _with_qualifiers(
+    conn: sqlite3.Connection, candidates: List[Dict[str, Any]], text: str
+) -> List[Dict[str, Any]]:
     """The component candidates a purl typed with qualifiers can mean.
 
     The comparable form drops qualifiers, so the store matches the package
     whatever its qualifiers; a qualifier the text carries then narrows to the
-    components some project declares with it. A purl without qualifiers
-    narrows nothing."""
+    components some project declares with it, among every declaration, not
+    only the projects a candidate lists. A purl without qualifiers narrows
+    nothing."""
     if "?" not in text:
         return candidates
     wanted = dict(parse_qsl(text.split("?", 1)[1].split("#", 1)[0]))
     if not wanted:
         return candidates
+    declared = lookup.declarations(conn, [str(c.get("comparablePurl")) for c in candidates])
 
     def declared_with(candidate: Dict[str, Any]) -> bool:
-        for project in candidate.get("projects") or []:
-            purl = str(project.get("purl") or "")
+        for row in declared.get(str(candidate.get("comparablePurl"))) or []:
+            purl = str(row.get("purl") or "")
             if "?" not in purl:
                 continue
             have = dict(parse_qsl(purl.split("?", 1)[1].split("#", 1)[0]))

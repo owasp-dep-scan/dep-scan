@@ -1031,23 +1031,24 @@ def why(
             f"component must be a cmp- handle with at least {handles.HANDLE_DIGEST_LENGTH} hex "
             f"digits, not {component!r}"
         )
-    resolved: Dict[str, Any] = resolve_lib.resolve(result, subject, limit=resolve_lib.MAX_LIMIT)
-    if component is not None:
-        kept = [c for c in resolved["candidates"] if _concerns(c, component)]
-        if resolved["total"] and not kept:
+    resolved: Dict[str, Any] = resolve_lib.resolve(
+        result,
+        subject,
+        limit=resolve_lib.MAX_LIMIT,
+        keep=None if component is None else (lambda c: _concerns(c, component)),
+    )
+    if component is not None and resolved["total"] == 0:
+        # Every candidate is kept or left out before the list is cut, so
+        # the count of what the text fits is asked for on its own.
+        fits = resolve_lib.resolve(result, subject, limit=1)["total"]
+        if fits:
             resolved = {
                 **resolved,
-                "total": 0,
-                "returned": 0,
-                "candidates": [],
                 "reason": (
-                    f"{subject!r} fits {resolved['total']} "
-                    f"{'thing' if resolved['total'] == 1 else 'things'} in this scan, and none "
-                    f"of them is the component {component} or a finding on it"
+                    f"{subject!r} fits {fits} {'thing' if fits == 1 else 'things'} in this "
+                    f"scan, and none of them is the component {component} or a finding on it"
                 ),
             }
-        else:
-            resolved = {**resolved, "total": len(kept), "returned": len(kept), "candidates": kept}
     base: Dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
         "scan": result.handle,

@@ -57,7 +57,10 @@ MANIFEST_HANDLE_FIELD = "handle"
 _SCAN = re.compile(r"^sc-[0-9a-f]{%d,64}$" % HANDLE_DIGEST_LENGTH)
 _COMPONENT = re.compile(r"^cmp-[0-9a-f]{%d,64}$" % HANDLE_DIGEST_LENGTH)
 _FINDING = re.compile(r"^dsf1:[0-9a-f]{64}$")
-_EVIDENCE = re.compile(r"^ev-[0-9A-Za-z]+(-[0-9]+)?$")
+#: An evidence id: ``ev-`` and the record digest's sixteen hex digits, with
+#: ``-<n>`` added to the second and later records that share a digest. A
+#: package called ``ev-emitter`` is no evidence id.
+_EVIDENCE = re.compile(r"^ev-[0-9a-f]{16}(-[0-9]+)?$")
 
 
 def _digest(text: str) -> str:
@@ -113,6 +116,19 @@ def recorded_or_computed_scan_handle(manifest: Optional[Mapping[str, Any]]) -> O
     if isinstance(recorded, str) and _SCAN.match(recorded):
         return recorded
     return scan_handle(manifest)
+
+
+def names_scan(handle: str, manifest: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a scan handle names the scan ``manifest`` describes: the
+    handle the manifest records, or a prefix of the digest it computes to
+    that carries at least the twelve digits a document prints."""
+    wanted = handle.strip().lower()
+    if not _SCAN.match(wanted) or not isinstance(manifest, Mapping):
+        return False
+    if wanted == recorded_or_computed_scan_handle(manifest):
+        return True
+    digest = hashlib.sha256(canonical_manifest_json(manifest).encode("utf-8")).hexdigest()
+    return digest.startswith(wanted[len(SCAN_PREFIX) :])
 
 
 def unit_handle(name: str) -> str:

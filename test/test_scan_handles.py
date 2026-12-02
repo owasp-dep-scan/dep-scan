@@ -108,8 +108,24 @@ def test_findings_record_the_handle_of_each_component(tmp_path):
 
 
 def test_a_finding_without_components_records_no_handles(tmp_path):
-    findings = scan_directory.build_findings([], "7.0.0a4")
-    assert findings == []
+    """A container audit finding located by a bom-ref that is no purl names
+    no component, so it records no component handles; its sibling on a
+    purl records one."""
+    from analysis_lib.evidence.adapters import cdx_audit
+
+    data = Path(__file__).parent.parent / "packages" / "analysis-lib" / "tests" / "data"
+    report = json.loads((data / "cdx_audit" / "container-report.json").read_text())
+    records = cdx_audit.extract(report, source="a.json", producer_version="13.9.0").records
+    findings = scan_directory.build_findings(
+        [], "7.0.0a4", supply_chain=True, evidence_records=records
+    )
+    without = [f for f in findings if not f.get("components")]
+    assert len(without) == 3
+    assert all("component_handles" not in f for f in without)
+    with_purl = [f for f in findings if f.get("components")]
+    assert [f["component_handles"] for f in with_purl] == [
+        [handles.component_handle(f["components"][0])] for f in with_purl
+    ]
 
 
 def test_the_manifest_layout_moves_to_its_next_minor():
@@ -159,7 +175,10 @@ def test_an_older_scan_directory_loads_with_the_handles_computed_on_read(tmp_pat
     # The finding's component handles are computed from its components.
     finding = result.findings[0]
     computed = handles.finding_component_handles(finding)
-    assert computed and len(computed) == len(finding["components"])
+    assert computed == [
+        "cmp-" + hashlib.sha256(purl.encode("utf-8")).hexdigest()[:12]
+        for purl in finding["components"]
+    ]
     # Reading never writes back: both files are byte for byte what they were.
     assert (copy / scan_directory.MANIFEST_FILE).read_bytes() == manifest_before
     assert (copy / scan_directory.FINDINGS_FILE).read_bytes() == findings_before

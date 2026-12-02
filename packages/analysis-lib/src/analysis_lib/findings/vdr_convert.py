@@ -185,8 +185,9 @@ def comparable_purl(purl: str) -> str:
     """A purl without percent-encoding, qualifiers or subpath, so a reached
     key and an ``affects`` ref spelled differently still compare equal.
     NuGet package ids and versions are case-insensitive, so a nuget purl is
-    also lowercased."""
-    return decoded_purl(purl).split("?", 1)[0].split("#", 1)[0]
+    also lowercased. Qualifiers and subpath are cut before the decoding, so
+    an encoded ``?`` or ``#`` inside a name or version stays part of it."""
+    return decoded_purl(str(purl).split("?", 1)[0].split("#", 1)[0])
 
 
 #: The purl type each language tool's reachables slice covers. atom's depend

@@ -190,9 +190,8 @@ def test_qualifiers_narrow_a_purl_to_the_components_declared_with_them(tmp_path)
 def test_a_bare_name_in_a_monorepo_returns_both_versions_and_picks_none(monorepo):
     document = api.resolve(monorepo, "lodash")
     components = [c for c in document["candidates"] if c["kind"] == "component"]
-    assert [c["version"] for c in components] == ["4.17.20", "4.17.21"] or [
-        c["version"] for c in components
-    ] == ["4.17.21", "4.17.20"]
+    # The order is the documented one: the version with findings first.
+    assert [c["version"] for c in components] == ["4.17.20", "4.17.21"]
     assert len(components) == 2 and document["total"] == 2
     by_version = {c["version"]: c for c in components}
     # The facts that tell them apart: which project declares each, and the
@@ -374,3 +373,86 @@ def test_the_other_advisories_and_components_of_the_fixture_resolve_too(workspac
     assert [c["version"] for c in api.resolve(workspace, "semver")["candidates"]] == ["7.5.0"]
     assert LODASH_NEW  # the monorepo fixture's second version is not in the workspace
     assert EXPRESS and BABEL and SEMVER and RUSTIX
+
+
+# --- spellings the store holds next to each other -----------------------------------------
+
+
+@pytest.fixture
+def extended(tmp_path):
+    """A copy of the workspace scan whose store also declares packages that
+    test the edges of matching: two Go modules that differ in case, a
+    package named like an evidence id, and a package nine projects declare,
+    one of them with a qualifier."""
+    import sqlite3
+
+    scan = workspace_scan(tmp_path / "scan")
+    conn = sqlite3.connect(str(scan / "evidence.db"))
+    rows = [
+        ("pkg:golang/github.com/Sirupsen/logrus@v1.0.0", "app", "go", "app"),
+        ("pkg:golang/github.com/sirupsen/logrus@v1.9.0", "app", "go", "app"),
+        ("pkg:npm/ev-emitter@2.1.2", "app", "js", "app"),
+    ]
+    rows += [("pkg:npm/zzq@1.0.0", "lib", "js", f"t{n}") for n in range(1, 9)]
+    rows.append(("pkg:npm/zzq@1.0.0?arch=x64", "lib", "js", "t9"))
+    for purl, unit, project_type, token in rows:
+        comparable = purl.split("?", 1)[0]
+        name, version = comparable.rsplit("/", 1)[1].split("@")
+        conn.execute(
+            "INSERT INTO component (purl, comparable, repository, project_type, token, bom_ref, "
+            "name, version, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'required')",
+            (purl, comparable, unit, project_type, token, purl, name, version),
+        )
+    conn.commit()
+    conn.close()
+    return api.load_scan(str(scan))
+
+
+def test_a_purl_without_a_version_keeps_the_case_of_its_path(extended):
+    document = api.resolve(extended, "pkg:golang/github.com/sirupsen/logrus")
+    assert [c["comparablePurl"] for c in document["candidates"]] == [
+        "pkg:golang/github.com/sirupsen/logrus@v1.9.0"
+    ]
+    # The purl type is case-insensitive.
+    typed = api.resolve(extended, "pkg:GOLANG/github.com/Sirupsen/logrus@v1.0.0")
+    assert [c["comparablePurl"] for c in typed["candidates"]] == [
+        "pkg:golang/github.com/Sirupsen/logrus@v1.0.0"
+    ]
+
+
+def test_a_package_named_like_an_evidence_id_is_searched_by_name(extended):
+    document = api.resolve(extended, "ev-emitter")
+    assert [c["purl"] for c in document["candidates"]] == ["pkg:npm/ev-emitter@2.1.2"]
+    assert handles.handle_kind("ev-0123456789abcdef-2") == "evidence"
+    assert handles.handle_kind("ev-emitter") is None
+
+
+def test_a_qualifier_narrows_among_every_project_not_only_those_listed(extended):
+    plain = api.resolve(extended, "pkg:npm/zzq@1.0.0")
+    assert plain["total"] == 1
+    assert plain["candidates"][0]["projectCount"] == 9
+    assert len(plain["candidates"][0]["projects"]) == resolve_lib.MAX_PROJECTS_PER_CANDIDATE
+    narrowed = api.resolve(extended, "pkg:npm/zzq@1.0.0?arch=x64")
+    assert narrowed["total"] == 1
+    assert api.resolve(extended, "pkg:npm/zzq@1.0.0?arch=arm64")["total"] == 0
+
+
+def test_a_longer_scan_handle_names_the_scan(workspace):
+    from depscan.lib import scan_directory
+
+    manifest = scan_directory.read_manifest(str(workspace.reports_dir))
+    digest = hashlib.sha256(handles.canonical_manifest_json(manifest).encode()).hexdigest()
+    longer = "sc-" + digest[:20]
+    assert [c["kind"] for c in api.resolve(workspace, longer)["candidates"]] == ["scan"]
+    assert api.query(workspace, scan=longer)["total"] == len(workspace.findings)
+    assert api.query(workspace, scan=" " + workspace.handle)["total"] == len(workspace.findings)
+    wrong = "sc-" + digest[:12] + ("0" if digest[12] != "0" else "1")
+    assert api.resolve(workspace, wrong)["candidates"] == []
+    assert api.query(workspace, scan=wrong)["total"] == 0
+
+
+def test_a_purl_with_an_encoded_question_mark_keeps_its_name():
+    from analysis_lib.findings.vdr_convert import comparable_purl
+
+    assert comparable_purl("pkg:generic/a%3Fb@1?arch=x") == "pkg:generic/a?b@1"
+    assert comparable_purl("pkg:npm/%40babel/core@7.0.0?x=y#sub") == "pkg:npm/@babel/core@7.0.0"
