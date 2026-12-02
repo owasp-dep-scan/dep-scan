@@ -1,0 +1,40 @@
+documentation/docs/reference/configuration.mdx
+  s_721f296d9a2eb7::t_a1fac276c49f77 24
+documentation/docs/lessons/08-agent-workflow.mdx
+  s_721f296d9a2eb7::t_847676ca399e03 101,104-105
+documentation/docs/reference/schemas.mdx
+  s_721f296d9a2eb7::t_a32f0a12c03668 34-35,60-61
+documentation/docs/integrate/mcp.mdx
+  s_721f296d9a2eb7::t_5ec6a1fd05292a 3
+  s_721f296d9a2eb7::t_140297b37185d9 161,165-166
+documentation/docs/reference/cli.mdx
+  s_721f296d9a2eb7::t_a32f0a12c03668 157,160
+  s_721f296d9a2eb7::t_51323cf0593379 396-413
+  s_721f296d9a2eb7::t_368706757384b3 76-78,158-159,161-163
+  s_721f296d9a2eb7::t_4e4e7b7a3679ff 428
+documentation/docs/results/prioritization.mdx
+  s_721f296d9a2eb7::t_237d6cf41dccd5 3,6,8,10,12,14-18,20,22,24,26,28,30,32-36,38,40-85
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_721f296d9a2eb7::t_f0702c8d7e01e4 150-152
+  s_721f296d9a2eb7::t_464be030c1f2e5 202
+documentation/lessons/08-agent-workflow/expect.txt
+  s_721f296d9a2eb7::t_4ecb67011d1c57 1
+documentation/docs/integrate/ci.mdx
+  s_721f296d9a2eb7::t_308869cd39dfc4 161-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9213dad6f0cdadde8409b7b70665df4675baa4f",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
