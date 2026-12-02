@@ -33,7 +33,7 @@ from analysis_lib.vex.csaf import build_csaf
 from analysis_lib.vex.dates import is_rfc3339
 from analysis_lib.vex.semantic import validate_semantic
 
-LOG = logging.getLogger(__name__)
+LOG = logging.getLogger(f"depscan.{__name__}")
 
 
 def _multiple_of(validator, divisor, instance, schema):

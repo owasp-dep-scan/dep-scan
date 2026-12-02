@@ -17,7 +17,7 @@ from xbom_lib import BOMResult, XBOMGenerator
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS, apply_cgo_env
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(f"depscan.{__name__}")
 
 cdxgen_server_headers = {
     "Content-Type": "application/json",

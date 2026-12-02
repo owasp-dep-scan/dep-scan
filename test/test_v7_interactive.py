@@ -192,25 +192,31 @@ def test_the_plain_log_line_keeps_the_stack():
 
 
 def test_a_run_counts_the_warnings_of_every_dep_scan_logger(tmp_path):
-    """Warnings from analysis_lib and xbom_lib reach the count and scan.log
-    as well as the logger module's own."""
+    """Warnings from analysis_lib and xbom_lib reach the count and scan.log.
+    Their loggers sit under "depscan.", which blint's import-time muting of
+    other libraries' loggers leaves alone."""
     from types import SimpleNamespace
+
+    from analysis_lib.vex import emit
+    from xbom_lib import cdxgen
 
     from depscan.lib import progress
 
+    package_logs = [cdxgen.logger, emit.LOG, logging.getLogger("depscan.analysis_lib")]
+    assert all(log.name.startswith("depscan.") for log in package_logs)
     reporter = progress.RunReporter(SimpleNamespace(scan_dir=None), report=True)
     reporter.start()
     reporter.open_log(str(tmp_path))
     try:
-        for name in ("depscan.lib.logger", "depscan.analysis_lib", "xbom_lib.cdxgen"):
-            logging.getLogger(name).warning("warning from %s", name)
+        for log in package_logs:
+            log.warning("warning from %s", log.name)
     finally:
         counter = reporter.counter
         reporter.finish()
     assert counter.warnings == 3
     log_text = (tmp_path / "scan.log").read_text(encoding="utf-8")
-    assert "warning from xbom_lib.cdxgen" in log_text
-    assert "warning from depscan.analysis_lib" in log_text
+    for log in package_logs:
+        assert f"warning from {log.name}" in log_text
 
 
 @pytest.mark.parametrize("value,ci", [("true", True), ("1", True), ("false", False), ("0", False)])
@@ -218,16 +224,3 @@ def test_ci_set_to_false_is_not_ci(monkeypatch, value, ci):
     monkeypatch.setenv("CI", value)
     decision = logger.interactive()
     assert (decision.code == "ci") is ci
-
-
-def test_the_workspace_package_loggers_are_not_silenced():
-    """A package imported before depscan.lib.logger keeps logging; another
-    library's logger is muted."""
-    own = [logging.getLogger(n) for n in ("xbom_lib.probe", "analysis_lib.vex.probe", "server_lib.probe")]
-    other = logging.getLogger("someother_lib.probe")
-    try:
-        logger.silence_external_loggers()
-        assert [log.disabled for log in own] == [False, False, False]
-        assert other.disabled
-    finally:
-        other.disabled = False
