@@ -1,0 +1,25 @@
+depscan/lib/logger.py
+  s_7318da1b9edd46::t_1f6d0589b0019a 517-522
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_7318da1b9edd46::t_1f6d0589b0019a 20
+test/test_v7_interactive.py
+  s_7318da1b9edd46::t_eaa287a65e0c0d 195-197,200-202,205-206,211-212,218-219
+packages/analysis-lib/src/analysis_lib/vex/emit.py
+  s_7318da1b9edd46::t_1f6d0589b0019a 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8009d5ec56ec0e9dc7139892f791c20a44eeb958",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
