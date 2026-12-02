@@ -7,6 +7,7 @@ the decisions file decided. The JSON of each subject is validated against its
 published schema, and the three views are compared with each other.
 """
 
+import copy
 import json
 import re
 import shutil
@@ -294,6 +295,31 @@ def test_a_file_lists_the_components_it_uses_with_their_lines_and_findings(works
     ]
     assert packages[0]["findings"]["total"] == 1
     _views_agree(document)
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        # The control: a step with both parts prints as it always did.
+        ({"file": "app/src/util.js", "line": 40}, "app/src/util.js:40"),
+        ({"file": "app/src/util.js", "line": None}, "app/src/util.js"),
+        ({"file": None, "line": 1}, "line 1"),
+        ({"file": None, "line": None}, "?"),
+    ],
+)
+def test_a_witness_step_names_the_parts_it_has(step, expected):
+    assert why_render._step_location(step) == expected
+
+
+def test_a_witness_step_without_a_file_prints_no_none(workspace):
+    document = copy.deepcopy(_why(workspace, LODASH_ADVISORY))
+    steps = document["axes"]["reach"]["witness"]["path"]["items"]
+    steps[0]["file"] = None
+    for rendered in (why_render.render_text(document), why_render.render_markdown(document)):
+        assert "None" not in rendered
+        assert f"line {steps[0]['line']}  {steps[0]['symbol']}" in rendered
+        # The steps that still have a file keep it.
+        assert f"{steps[1]['file']}:{steps[1]['line']}" in rendered
 
 
 def test_a_file_a_witness_path_passes_through_is_named_without_inventing_usage(workspace):

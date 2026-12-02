@@ -34,6 +34,19 @@ def _cell(value: Any) -> str:
     return "-" if value is None or value == "" else str(value)
 
 
+def _step_location(step: Dict[str, Any]) -> str:
+    """Name where a step of a witness path is: the file and line when the
+    record has both, the file alone, the line alone, or a question mark."""
+    file, line = step.get("file"), step.get("line")
+    if file and line:
+        return f"{file}:{line}"
+    if file:
+        return str(file)
+    if line:
+        return f"line {line}"
+    return "?"
+
+
 def _more(listing: Dict[str, Any]) -> Optional[str]:
     """The line that says a capped list has more items than it shows."""
     total, shown = listing.get("total", 0), listing.get("shown", 0)
@@ -183,12 +196,7 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                     f"reach witness {witness['id']} ({witness['producer']} {witness['kind']}):"
                 )
                 for step in path["items"]:
-                    where = (
-                        f"{step['file']}:{step['line']}"
-                        if step.get("line")
-                        else (step["file"] or "?")
-                    )
-                    lines.append(f"  {where}  {step['symbol'] or ''}".rstrip())
+                    lines.append(f"  {_step_location(step)}  {step['symbol'] or ''}".rstrip())
                 more = _more(path)
                 if more:
                     lines.append("  " + more)
