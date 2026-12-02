@@ -23,6 +23,7 @@ the symbols too.
 """
 
 import json
+import re
 from typing import Any, Iterable, List, Optional
 
 from packageurl import PackageURL
@@ -54,6 +55,14 @@ CATEGORY_TO_FINDING_CATEGORY = {
 #: check that ran the audit.
 SUPPLY_CHAIN_CAPABILITY = "supply-chain"
 
+
+
+#: A bom-ref that starts with a UUID, bare or as a ``urn:uuid:`` URN; a
+#: workflow step's ref is its workflow's UUID with ``-step-<n>`` added.
+_RANDOM_REF = re.compile(
+    r"^(urn:uuid:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])",
+    re.IGNORECASE,
+)
 
 def _severity(value: Any) -> str:
     """The finding severity of a cdx-audit severity. A finding that states
@@ -176,8 +185,15 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
         if attributes.get("auditMode") == "predictive":
             for key in ("findingPurl", "findingRef", "upstreamFile"):
                 value = attributes.get(key)
-                if value not in (None, ""):
-                    symbols.append(f"{key}={value}")
+                if value in (None, ""):
+                    continue
+                # A bom-ref that is a random UUID (the child SBOM's ref for a
+                # workflow or file component) changes on every run, and an
+                # id built on it would make one finding new and fixed
+                # between two scans of the same tree.
+                if key == "findingRef" and _RANDOM_REF.match(str(value)):
+                    continue
+                symbols.append(f"{key}={value}")
         finding = Finding(
             id=finding_fingerprint(category, rule, purls, file=file or "", symbols=symbols),
             category=category,
