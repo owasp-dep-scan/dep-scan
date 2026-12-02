@@ -215,3 +215,26 @@ def test_a_gate_without_a_placement_does_not_evaluate_a_unit_entry():
     assert result.status == "not_evaluated"
     assert "unit or project" in (result.reason or "")
     assert evaluation.exit_code == 0
+
+
+def test_a_finding_that_names_a_file_in_a_unit_lives_in_that_unit_alone():
+    """A supply-chain finding on lodash in lib/package-lock.json is lib's
+    finding: app's copy of lodash is a finding of its own, with its own
+    file and id."""
+    located = _finding(
+        "INT-005", category="supply-chain", locations=[{"file": "lib/package-lock.json"}]
+    )
+    placement = _placement().of(located)
+    assert placement.units == {"lib"}
+    assert placement.projects == {("lib", "js", "lib")}
+    # A file outside every unit places nothing; the components still do.
+    outside = _finding("INT-005", locations=[{"file": "README.md"}])
+    assert _placement().of(outside).units == {"app", "lib"}
+
+
+@pytest.mark.parametrize("field,value", [("components", 5), ("locations", 5), ("locations", "x")])
+def test_a_finding_field_of_the_wrong_type_places_nothing_and_never_raises(field, value):
+    finding = dict(_finding(), **{field: value})
+    assert _placement().of(finding).units == (
+        frozenset() if field == "components" else {"app", "lib"}
+    )

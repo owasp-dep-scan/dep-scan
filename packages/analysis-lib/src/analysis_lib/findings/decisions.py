@@ -1604,20 +1604,55 @@ def gate_exit_from_document(document: Dict[str, Any]) -> int:
 # --- the command-line expression ----------------------------------------------------
 
 
+def _checked_entry(entry: Dict[str, Any], origin: str) -> ExpectEntry:
+    """``entry`` checked by the schema and checks of an ``[[expect]]``
+    entry, with each problem prefixed by ``origin``."""
+    problems = _document_problems({"expect": [entry]})
+    if problems:
+        raise DecisionsError(
+            f"{origin}: "
+            + "; ".join(
+                f"{path[2]} {message}" if len(path) > 2 else message
+                for path, message, _ in problems
+            )
+        )
+    return decisions_from_document({"expect": [entry]}).expects[0]
+
+
+def check_selectors(values: Dict[str, Any], *, origin: str = "--fail-on") -> Dict[str, Any]:
+    """The selectors ``values`` gives, checked by the schema and checks of
+    an ``[[expect]]`` entry, for a caller that holds the values already
+    (keyword arguments), so no value is spelled into an expression and
+    parsed back: a comma inside a purl's qualifiers stays part of it.
+
+    :raises DecisionsError: With ``origin``, the key and the valid values.
+    """
+    for key in values:
+        if key not in SELECTOR_KEYS:
+            raise DecisionsError(
+                f"{origin}: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"
+            )
+    entry: Dict[str, Any] = {"id": "fail-on", "action": "fail", **values}
+    return dict(_checked_entry(entry, origin).selectors)
+
+
 def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
     """Parse one ``--fail-on`` expression into an expect entry.
 
     The expression is the file's selector grammar as ``key=value`` pairs
     joined by commas, for example ``category=vulnerability,grade=high``. The
     list-valued ``rule`` selector takes ids joined by ``|``, and ``malware``
-    and ``new`` take true or false. The entry is checked by the same schema
-    and checks as an ``[[expect]]`` entry of the file. The action is always
-    ``fail``: ``--fail-on`` exists to stop a build. The entry's id is
-    ``fail-on:<n>``, a form the file's id pattern cannot produce, so it never
-    collides with an id in the file.
+    and ``new`` take true or false. A key given twice is refused: a file's
+    entry cannot hold a key twice either, and keeping one of two values
+    would gate on something the expression did not say. The entry is
+    checked by the same schema and checks as an ``[[expect]]`` entry of the
+    file. The action is always ``fail``: ``--fail-on`` exists to stop a
+    build. The entry's id is ``fail-on:<n>``, a form the file's id pattern
+    cannot produce, so it never collides with an id in the file.
 
     :raises DecisionsError: With the key and the valid values when a pair is
-        not a selector, or a value is not one the selector takes.
+        not a selector, a key is given twice, or a value is not one the
+        selector takes.
     """
     grammar = (
         "the grammar is key=value pairs joined by commas, for example grade=high,reach=reached"
@@ -1631,21 +1666,18 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
             raise DecisionsError(
                 f"--fail-on: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"
             )
+        if key in entry:
+            raise DecisionsError(
+                f"--fail-on: {key} is given twice; give each selector once (rule takes "
+                "several ids joined by |)"
+            )
         if key == "rule":
             entry[key] = [item.strip() for item in value.split("|") if item.strip()]
         elif key in ("malware", "new") and value.lower() in ("true", "false"):
             entry[key] = value.lower() == "true"
         else:
             entry[key] = value
-    problems = _document_problems({"expect": [entry]})
-    if problems:
-        raise DecisionsError(
-            "--fail-on: "
-            + "; ".join(
-                f"{path[2]} {message}" if len(path) > 2 else message
-                for path, message, _ in problems
-            )
-        )
+    _checked_entry(entry, "--fail-on")
     entry["id"] = f"fail-on:{index + 1}"
     entry["description"] = f"the --fail-on expression: {expression}"
     return decisions_from_document({"expect": [entry]}).expects[0]

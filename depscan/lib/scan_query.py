@@ -5,8 +5,9 @@ scripts and agents. The selectors are the ones the decisions file's
 ``[[expect]]`` entries and ``--fail-on`` use, matched by the same function
 (:func:`analysis_lib.findings.decisions.finding_matches_selectors`), so a
 query and a gate that say the same thing select the same findings,
-except that the gate leaves out the findings a decision suppresses (``not_affected``, ``false_positive`` and ``resolved``), which a query lists with their triage state. A few
-filters exist only here: a set of grades, a CWE, a triage state, a component
+except that the gate leaves out the findings a decision suppresses
+(``not_affected``, ``false_positive`` and ``resolved``), which a query lists
+with their triage state. A few filters exist only here: a set of grades, a CWE, a triage state, a component
 handle and a scan handle. Every filter combines with the others by AND.
 
 An answer with no finding says whether it could have had one. A selector that
@@ -30,6 +31,7 @@ from analysis_lib.findings.decisions import (
     DecisionsError,
     alias_map_from_vulns,
     finding_matches_selectors,
+    check_selectors,
     parse_fail_on,
 )
 from analysis_lib.findings.placement import Placement, selectors_need_placement
@@ -139,27 +141,31 @@ def build_selectors(
         "severity": severity,
         "grade": grade,
         "reach": reach,
-        "rule": "|".join(rule) if rule else None,
+        "rule": [rule] if isinstance(rule, str) else (list(rule) if rule else None),
         "purl": purl,
         "version_range": version_range,
         "confidence": confidence,
         "unit": unit,
         "project": project,
-        "new": None if new is None else str(bool(new)).lower(),
-        "malware": None if malware is None else str(bool(malware)).lower(),
+        "new": new,
+        "malware": malware,
     }
-    pairs = [(key, value) for key, value in given.items() if value not in (None, "")]
-    for key, _value in pairs:
+    values = {key: value for key, value in given.items() if value not in (None, "")}
+    for key in values:
         if key in selectors:
             raise QueryError(
                 f"the selector {key} is given twice, in the expression and as an option; "
                 "give it once"
             )
-    if pairs:
-        parsed = parse_where(",".join(f"{key}={value}" for key, value in pairs))
-        selectors.update(parsed)
+    if values:
+        # The values go to the grammar's checks as they are, never spelled
+        # into an expression: a comma in a purl's qualifiers stays in it.
+        try:
+            selectors.update(check_selectors(values, origin="query"))
+        except DecisionsError as exc:
+            raise QueryError(str(exc).replace("query: ", "")) from exc
     for key in selectors:
-        if key not in SELECTOR_KEYS:  # pragma: no cover - parse_where refuses it first
+        if key not in SELECTOR_KEYS:  # pragma: no cover - the checks refuse it first
             raise QueryError(f"{key!r} is not a selector")
     return selectors
 
@@ -196,19 +202,26 @@ def _check_only(
                 f"{component!r} is not a component handle (cmp- and twelve hex digits); "
                 "`depscan why` and `api.resolve` give the handle of a package"
             )
-        only["component"] = component.lower()
+        only["component"] = component.strip().lower()
     if scan:
         if handles.handle_kind(scan) != "scan":
             raise QueryError(f"{scan!r} is not a scan handle (sc- and twelve hex digits)")
-        only["scan"] = scan.lower()
+        only["scan"] = scan.strip().lower()
     return only
+
+
+def _listed(value: Any) -> List[Any]:
+    """A finding field that is a list, or an empty list for any other
+    value: a findings document carrying a wrong type one level down
+    answers as having none, never as its characters or a crash."""
+    return value if isinstance(value, list) else []
 
 
 def _row(finding: Dict[str, Any], where: Any) -> Dict[str, Any]:
     triage = finding.get("triage") if isinstance(finding.get("triage"), dict) else {}
     axes = axes_of(finding)
     fix = finding.get("fix") if isinstance(finding.get("fix"), dict) else {}
-    components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+    components = [c for c in _listed(finding.get("components")) if isinstance(c, str)]
     return {
         "id": finding.get("id"),
         "category": finding.get("category"),
@@ -221,7 +234,11 @@ def _row(finding: Dict[str, Any], where: Any) -> Dict[str, Any]:
         "exposure": axes.get("exposure"),
         "triage": triage.get("state"),
         "baseline": finding.get("baseline"),
-        "cwes": [c for c in finding.get("cwes") or [] if isinstance(c, int)],
+        "cwes": [
+            c
+            for c in _listed(finding.get("cwes"))
+            if isinstance(c, int) and not isinstance(c, bool)
+        ],
         "components": components,
         "componentHandles": handles.finding_component_handles(finding),
         "units": sorted(where.units) if where else [],
@@ -229,7 +246,7 @@ def _row(finding: Dict[str, Any], where: Any) -> Dict[str, Any]:
             handles.project_handle(u or None, t, k)
             for u, t, k in (where.projects if where else ())
         ),
-        "fixedVersions": [v for v in fix.get("fixed_versions") or [] if isinstance(v, str)],
+        "fixedVersions": [v for v in _listed(fix.get("fixed_versions")) if isinstance(v, str)],
     }
 
 
@@ -249,7 +266,13 @@ def _not_assessed(
     def note(selector: str, count: int, reason: str) -> None:
         notes.append({"selector": selector, "findings": count, "reason": reason})
 
-    if "grade" in selectors or "grades" in only:
+    # The grade floor reads a finding without a grade as unassessed, so a
+    # floor of unassessed decides every finding; a set of grades that names
+    # unassessed selects the ungraded findings too.
+    grade_decides_ungraded = selectors.get("grade") == "unassessed" or "unassessed" in (
+        only.get("grades") or []
+    )
+    if ("grade" in selectors or "grades" in only) and not grade_decides_ungraded:
         ungraded = sum(1 for f in findings if grade_of(f) is None)
         if ungraded:
             note(
@@ -266,7 +289,7 @@ def _not_assessed(
                 unassessed,
                 f"{unassessed} findings are graded unassessed: no axis was assessed",
             )
-    if "reach" in selectors:
+    if "reach" in selectors and selectors["reach"] != "not_assessed":
         missing = sum(1 for f in findings if axes_of(f).get("reach") in (None, "not_assessed"))
         if missing:
             note(
@@ -309,7 +332,7 @@ def _not_assessed(
                 total,
                 "the scan applied no decisions file, so no finding carries a decision",
             )
-    if "scan" in only and only["scan"] != result.handle:
+    if "scan" in only and not handles.names_scan(only["scan"], result.manifest):
         note(
             "scan",
             total,
@@ -350,8 +373,18 @@ def query(
     :raises QueryError: When a filter is not one the grammar knows or its
         value is not valid.
     """
+    # A single value given where a sequence is expected is that one value,
+    # never the characters of a string.
+    if isinstance(rule, str):
+        rule = [rule]
+    if isinstance(grades, str):
+        grades = [grades]
+    if isinstance(triage, str):
+        triage = [triage]
+    if isinstance(cwe, (int, str)) and not isinstance(cwe, bool):
+        cwe = [cwe]  # type: ignore[list-item]
     for name, value in (("rule", rule), ("grades", grades), ("cwe", cwe), ("triage", triage)):
-        if value is not None and not isinstance(value, str) and len(value) == 0:
+        if value is not None and len(value) == 0:
             raise QueryError(
                 f"{name} is empty, which would match nothing; pass None to leave the filter out"
             )
@@ -371,8 +404,16 @@ def query(
         malware=malware,
     )
     only = _check_only(grades, cwe, triage, component, scan)
-    if offset < 0 or (limit is not None and limit < 1):
-        raise QueryError("offset is zero or more and limit is one or more")
+    if (
+        not isinstance(offset, int)
+        or isinstance(offset, bool)
+        or offset < 0
+        or (
+            limit is not None
+            and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1)
+        )
+    ):
+        raise QueryError("offset is zero or more and limit is one or more, both whole numbers")
     findings = [f for f in result.findings if isinstance(f, dict)]
     aliases = alias_map_from_vulns(
         vuln for tscan in result.types for vuln in tscan.vulnerabilities
@@ -393,7 +434,9 @@ def query(
             return False
         if "grades" in only and (grade_of(finding) or "unassessed") not in only["grades"]:
             return False
-        if "cwe" in only and not set(only["cwe"]) & set(finding.get("cwes") or []):
+        if "cwe" in only and not set(only["cwe"]) & {
+            c for c in _listed(finding.get("cwes")) if isinstance(c, int)
+        }:
             return False
         if "triage" in only:
             state = (
@@ -403,11 +446,12 @@ def query(
             )
             if (state or "none") not in only["triage"]:
                 return False
-        if "component" in only and only["component"] not in handles.finding_component_handles(
-            finding
+        if "component" in only and not any(
+            isinstance(purl, str) and handles.names_component(only["component"], purl)
+            for purl in _listed(finding.get("components"))
         ):
             return False
-        if "scan" in only and only["scan"] != result.handle:
+        if "scan" in only and not handles.names_scan(only["scan"], result.manifest):
             return False
         return True
 

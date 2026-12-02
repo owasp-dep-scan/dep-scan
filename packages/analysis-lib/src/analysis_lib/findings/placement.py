@@ -143,21 +143,31 @@ class Placement:
         return list(self._by_component.get(comparable_purl(purl), ()))
 
     def of(self, finding: Mapping[str, Any]) -> FindingPlacement:
-        """The placement of one finding document."""
+        """The placement of one finding document.
+
+        A finding that names a file inside a unit (the lockfile of a
+        supply-chain finding, whose fingerprint carries the file) lives in
+        that unit, and in the unit's projects that declare its components,
+        even when another unit declares the same package: that unit's copy
+        is a finding of its own. A finding without such a file lives where
+        its components are declared."""
+        components = finding.get("components")
         projects = set()
-        for component in finding.get("components") or []:
+        for component in components if isinstance(components, list) else []:
             if isinstance(component, str) and component:
                 for declaration in self._by_component.get(comparable_purl(component), ()):
                     projects.add(declaration.project)
-        units = {unit for unit, _type, _token in projects if unit}
-        if not projects:
-            unit = self._unit_of_location(finding)
-            if unit:
-                units.add(unit)
+        located = self._unit_of_location(finding)
+        if located:
+            projects = {key for key in projects if key[0] == located}
+            units = {located}
+        else:
+            units = {unit for unit, _type, _token in projects if unit}
         return FindingPlacement(projects=frozenset(projects), units=frozenset(units))
 
     def _unit_of_location(self, finding: Mapping[str, Any]) -> Optional[str]:
-        for location in finding.get("locations") or []:
+        locations = finding.get("locations")
+        for location in locations if isinstance(locations, list) else []:
             file = location.get("file") if isinstance(location, dict) else None
             if isinstance(file, str) and file:
                 unit = self.unit_of_path(file)

@@ -196,16 +196,16 @@ def test_a_query_selects_what_the_gate_selects_for_the_same_expression(workspace
         placement=placement,
         alias_map=_aliases(workspace),
     )
-    gate_ids = set(gate.results[0].findings)
-    queried = api.query(workspace, where=expression)
-    suppressed = {
-        f["id"]
-        for f in workspace.findings
-        if (f.get("triage") or {}).get("state") in ("not_affected", "false_positive", "resolved")
-    }
-    assert suppressed, "the fixture has a suppressed finding, so the difference is exercised"
-    assert _ids(queried) - suppressed == gate_ids
-    assert _ids(queried) - gate_ids <= suppressed
+    from collections import Counter
+
+    queried = api.query(workspace, where=expression, limit=1000)
+    suppressing = ("not_affected", "false_positive", "resolved")
+    assert any((f.get("triage") or {}).get("state") in suppressing for f in workspace.findings), (
+        "the fixture has a suppressed finding, so the difference is exercised"
+    )
+    # Compared row by row, so two findings that share an id count twice.
+    kept = Counter(row["id"] for row in queried["findings"] if row["triage"] not in suppressing)
+    assert kept == Counter(gate.results[0].findings)
 
 
 def _aliases(scan):
@@ -423,3 +423,76 @@ def test_purl_qualifiers_do_not_narrow_a_query_as_they_do_not_narrow_the_gate(tm
     assert api.query(scan, purl="pkg:maven/org.a/b@1.0?type=pom")["total"] == 1
     assert api.query(scan, purl="pkg:maven/org.a/b@1.0")["total"] == 1
     assert api.query(scan, purl="pkg:maven/org.a/b@2.0")["total"] == 0
+
+
+# --- inputs of the wrong shape, and notes that must not mislead ---------------------------
+
+
+def test_a_single_value_where_a_list_is_taken_is_that_value(workspace):
+    one = api.query(workspace, rule=LODASH_ADVISORY)
+    assert _rules(one) == [LODASH_ADVISORY]
+    assert one["selectors"]["rule"] == [LODASH_ADVISORY]
+    assert (
+        api.query(workspace, grades="moderate")["total"]
+        == api.query(workspace, grades=["moderate"])["total"]
+    )
+    assert (
+        api.query(workspace, triage="none")["total"]
+        == api.query(workspace, triage=["none"])["total"]
+    )
+    assert api.query(workspace, cwe=1321)["selectors"]["cwe"] == [1321]
+
+
+def test_a_selector_given_twice_in_one_expression_is_refused(workspace):
+    with pytest.raises(ValueError, match="grade is given twice"):
+        api.query(workspace, where="grade=moderate,grade=low")
+    with pytest.raises(Exception, match="grade is given twice"):
+        parse_fail_on("grade=moderate,grade=low")
+
+
+def test_a_purl_keyword_keeps_a_comma_in_its_qualifiers(workspace):
+    document = api.query(workspace, purl="pkg:npm/lodash@4.17.20?a=b,c")
+    assert document["selectors"]["purl"] == "pkg:npm/lodash@4.17.20?a=b,c"
+
+
+def test_an_offset_that_is_not_a_number_is_a_usage_error(workspace):
+    with pytest.raises(ValueError, match="whole numbers"):
+        api.query(workspace, offset=None)
+    with pytest.raises(ValueError, match="whole numbers"):
+        api.query(workspace, limit="5")
+
+
+def test_a_reach_of_not_assessed_is_the_answer_not_a_gap(workspace):
+    document = api.query(workspace, reach="not_assessed")
+    assert document["total"] > 0
+    assert [n for n in document["notAssessed"] if n["selector"] == "reach"] == []
+    reached = api.query(workspace, reach="reached")
+    assert [n["selector"] for n in reached["notAssessed"]] == ["reach"]
+
+
+def test_a_floor_of_unassessed_decides_the_ungraded_findings_too(workspace):
+    document = api.query(workspace, grade="unassessed")
+    assert document["total"] == document["scanned"]
+    assert [
+        n for n in document["notAssessed"] if "carry no exploitability grade" in n["reason"]
+    ] == []
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("components", 5), ("components", "pkg:npm/foo@1"), ("locations", 5), ("cwes", 79)],
+)
+def test_a_finding_with_a_wrong_type_one_level_down_never_breaks_a_query(workspace, field, value):
+    import copy
+
+    scan = copy.copy(workspace)
+    broken = dict(workspace.findings[0], **{field: value})
+    scan.findings = [broken, *workspace.findings[1:]]
+    document = api.query(scan, unit="app", cwe=[79])
+    assert document["scanned"] == len(workspace.findings)
+    row = api.query(scan, limit=1000)["findings"]
+    mine = next(r for r in row if r["id"] == broken["id"])
+    if field == "components":
+        assert mine["components"] == []
+    if field == "cwes":
+        assert mine["cwes"] == []
