@@ -73,6 +73,28 @@ class Scope:
             params += list(self.project)
         return (" AND ".join(clauses) if clauses else "1 = 1"), params
 
+    def artifact_where(self, alias: str = "a") -> Tuple[str, List[Any]]:
+        """A clause selecting the artifacts of this scope.
+
+        An artifact an analyzer wrote under ``analysis/`` is not filed under
+        a unit, so it carries no repository. In a unit's scope it belongs to
+        the unit when it is the artifact of one of the unit's projects: the
+        token of a project names its directory below the scanned tree, so two
+        units never share one."""
+        prefix = f"{alias}." if alias else ""
+        if self.unit is None:
+            return self.where(f"{prefix}repository", f"{prefix}project_type", f"{prefix}token")
+        clauses = [
+            f"(COALESCE({prefix}repository, '') = ? OR (COALESCE({prefix}repository, '') = '' "
+            "AND EXISTS (SELECT 1 FROM project p WHERE p.repository = ? "
+            f"AND p.project_type = {prefix}project_type AND p.token = {prefix}token)))"
+        ]
+        params: List[Any] = [self.unit, self.unit]
+        if self.project is not None:
+            clauses.append(f"{prefix}project_type = ? AND {prefix}token = ?")
+            params += list(self.project)
+        return " AND ".join(clauses), params
+
     def holds_finding(self, where: Any) -> bool:
         """Whether a finding's placement puts it in this scope."""
         if self.project is not None:
@@ -130,8 +152,10 @@ def _usage(conn: sqlite3.Connection, scope: Scope, limit: int) -> Dict[str, Any]
     ).fetchone()[0]
     presence = lookup.PRESENCE_KINDS
     sites = lookup.USAGE_SITE_KINDS
+    # An artifact an analyzer wrote carries no repository; its project type
+    # and token, which name the project's directory, say whose it is.
     same_project = (
-        "COALESCE(a.repository, '') = c.repository AND a.project_type = c.project_type "
+        "COALESCE(a.repository, '') IN ('', c.repository) AND a.project_type = c.project_type "
         "AND a.token = c.token"
     )
     used = (
@@ -153,7 +177,7 @@ def _usage(conn: sqlite3.Connection, scope: Scope, limit: int) -> Dict[str, Any]
         f"FROM component c WHERE {clause} GROUP BY c.project_type ORDER BY c.project_type",
         [*presence, *sites, *params],
     ).fetchall()
-    clause_a, params_a = scope.where("a.repository", "a.project_type", "a.token")
+    clause_a, params_a = scope.artifact_where("a")
     records = {
         row["project_type"]: row["n"]
         for row in conn.execute(
@@ -241,7 +265,7 @@ def _analyzers(ctx: Context, types: Sequence[str]) -> List[Dict[str, Any]]:
 
 
 def _producer_records(conn: sqlite3.Connection, scope: Scope) -> List[Dict[str, Any]]:
-    clause, params = scope.where("a.repository", "a.project_type", "a.token")
+    clause, params = scope.artifact_where("a")
     rows = conn.execute(
         "SELECT e.producer AS producer, COUNT(*) AS records FROM evidence e "
         f"JOIN artifact a ON a.path = e.artifact WHERE {clause} "
@@ -284,7 +308,7 @@ def _not_assessed_projects(conn: sqlite3.Connection, scope: Scope, limit: int) -
 def _entry_points(ctx: Context, scope: Scope) -> Dict[str, Any]:
     conn = ctx.conn
     assert conn is not None
-    clause, params = scope.where("a.repository", "a.project_type", "a.token")
+    clause, params = scope.artifact_where("a")
     total = conn.execute(
         "SELECT COUNT(*) FROM evidence e JOIN artifact a ON a.path = e.artifact "
         f"WHERE e.kind = 'entry-point' AND {clause}",
@@ -328,9 +352,11 @@ def _entry_points(ctx: Context, scope: Scope) -> Dict[str, Any]:
 def _openapi(ctx: Context, scope: Scope) -> Dict[str, Any]:
     conn = ctx.conn
     assert conn is not None
-    clause, params = scope.where("repository", "project_type", "token")
+    clause, params = scope.artifact_where("a")
     rows = conn.execute(
-        f"SELECT path FROM artifact WHERE kind = 'openapi' AND {clause} ORDER BY path", params
+        "SELECT a.path AS path FROM artifact a "
+        f"WHERE a.kind = 'openapi' AND {clause} ORDER BY a.path",
+        params,
     ).fetchall()
     routes: List[Dict[str, Any]] = []
     operations = 0

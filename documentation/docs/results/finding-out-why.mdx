@@ -231,7 +231,7 @@ Producers
   cdx-audit  js    supply-chain     completed  -
   atom       js    reachability     completed  -
   vdb        js    vulnerabilities  completed  -
-  records: atom 5, cdxgen 4
+  records: cdx-audit 12, atom 5, cdxgen 4
 
 Findings
   43 finding(s); by grade: moderate 3, low 13, none 27
@@ -268,10 +268,10 @@ Made of
   project types: js 3 of 3 assessed, rust 1 of 1 assessed
 
 Declared and used
-  207 declared, 7 with usage evidence, 7 with a located record
+  207 declared, 7 with usage evidence, 15 with a located record
   project type  declared  with usage evidence  with a located record
   js            166       7                    7
-  rust          41        0                    0
+  rust          41        0                    8
 
 Entry points (0 record(s))
   OpenAPI: 3 of 3 document(s) read, 0 operation(s)
@@ -293,7 +293,7 @@ Producers
   atom       rust  reachability       completed  -
   rusi       rust  reachability:rust  completed  -
   vdb        rust  vulnerabilities    completed  -
-  records: atom 762, cdxgen 43
+  records: rusi 4640, atom 762, cdx-audit 51, cdxgen 43
 
 Findings
   202 finding(s); by grade: moderate 4, low 39, none 159
@@ -308,10 +308,10 @@ Findings
   ... and 197 more (5 of 202 shown)
 
 Not assessed
-  usage of the rust components: none of the 41 declared rust components has a usage record: the BOM producer recorded no occurrence or call-stack record for any rust project, so usage of rust packages was not measured from the BOM
+  usage of the rust components: none of the 41 declared rust components has a usage record: the BOM producer recorded no occurrence or call-stack record for any rust project, so usage of rust packages was not measured from the BOM; 8 have a located record from another producer
 ```
 
-A unit is one repository of a workspace scan. The answer names where it came from and the commit it was scanned at, what its projects are made of and which producers ran for each project type. The last lines are the unit's gaps. Here none of the 41 declared Rust components has a usage record, because the BOM producer recorded no occurrence or call-stack record for any Rust project. The answer states that usage was not measured, and does not state that nothing uses those packages.
+A unit is one repository of a workspace scan. The answer names where it came from and the commit it was scanned at, what its projects are made of and which producers ran for each project type. The last lines are the unit's gaps. Here none of the 41 declared Rust components has a usage record from the BOM producer, because cdxgen recorded no occurrence or call-stack record for any Rust project, and the answer adds that eight of them have a located record from another producer, rusi. It states that usage was not measured from the BOM, and does not state that nothing uses those packages.
 
 ## A name that fits more than one thing
 
