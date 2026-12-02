@@ -447,6 +447,16 @@ def _add_analyzer_options(parser: argparse.ArgumentParser) -> None:
         help="Maximum number of findings in the focus set (5 to 12; default "
         "10 or the limit set by the focus rule table).",
     )
+    parser.add_argument(
+        "--level",
+        type=int,
+        choices=(0, 1, 2, 3),
+        default=argparse.SUPPRESS,
+        dest="report_level",
+        help="Console report detail level: 0 verdict only, 1 adds the focus set, "
+        "remedy clusters and coverage panel (default), 2 restores the full "
+        "per-category tables, 3 adds evidence ids and focus rule rows.",
+    )
 
 
 def _add_search_options(parser: argparse.ArgumentParser) -> None:

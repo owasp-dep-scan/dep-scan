@@ -830,6 +830,9 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         else {"state": None, "reason": "the scan had no baseline to compare with"}
     )
     document["gate"] = gate_document(ctx, finding)
+    from depscan.lib import focus as focus_lib
+
+    document["focus"] = focus_lib.finding_focus_place(ctx.result, finding, confine=ctx.confine)
     fix = finding.get("fix") if isinstance(finding.get("fix"), dict) else {}
     document["fix"] = {
         "fixedVersions": [v for v in as_list(fix.get("fixed_versions")) if isinstance(v, str)],

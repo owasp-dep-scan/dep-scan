@@ -30,12 +30,15 @@ from analysis_lib.findings.decisions import (
     TRIAGE_STATES,
     DecisionsError,
     alias_map_from_vulns,
-    finding_matches_selectors,
     check_selectors,
+    finding_matches_selectors,
     parse_fail_on,
+    scan_has_usage_data,
 )
+from analysis_lib.findings.focus_rules import evaluate_focus
 from analysis_lib.findings.placement import Placement, selectors_need_placement
 
+from depscan.lib import focus as focus_lib
 from depscan.lib import placement as placement_lib
 
 SCHEMA_VERSION = "1"
@@ -43,6 +46,10 @@ SCHEMA_VERSION = "1"
 #: The values the ``triage`` filter takes: a state, or ``none`` for a
 #: finding no decision selects.
 TRIAGE_VALUES = (*TRIAGE_STATES, "none")
+
+#: The values the query-only ``focus`` filter takes. Not part of the gate
+#: grammar because gating on a capped list would pass or fail with the cap.
+FOCUS_VALUES = ("in", "candidate", "excluded")
 
 #: The formats ``depscan query`` writes.
 FORMATS = ("table", "json", "jsonl", "csv")
@@ -100,14 +107,40 @@ def rank_key(finding: Dict[str, Any]) -> Tuple[int, int, str, str]:
 
 def parse_where(expression: str) -> Dict[str, Any]:
     """The selectors of one ``--fail-on`` style expression, validated by the
-    same schema as an ``[[expect]]`` entry.
+    same schema as an ``[[expect]]`` entry, plus the query-only ``focus``
+    selector (``in``, ``candidate``, ``excluded``).
 
     :raises QueryError: With the key and the valid values.
     """
-    try:
-        return dict(parse_fail_on(expression).selectors)
-    except DecisionsError as exc:
-        raise QueryError(str(exc).replace("--fail-on: ", "")) from exc
+    parts = [part.strip() for part in expression.split(",") if part.strip()]
+    focus_val: Optional[str] = None
+    gate_parts: List[str] = []
+    for part in parts:
+        key, sep, val = (piece.strip() for piece in part.partition("="))
+        if sep and key == "focus":
+            if focus_val is not None:
+                raise QueryError("focus is given twice; give it once")
+            if val not in FOCUS_VALUES:
+                raise QueryError(
+                    f"{val!r} is not a focus value; valid values: {', '.join(FOCUS_VALUES)}"
+                )
+            focus_val = val
+        else:
+            gate_parts.append(part)
+    selectors: Dict[str, Any] = {}
+    if gate_parts:
+        try:
+            selectors.update(parse_fail_on(",".join(gate_parts)).selectors)
+        except DecisionsError as exc:
+            raise QueryError(str(exc).replace("--fail-on: ", "")) from exc
+    elif focus_val is None:
+        try:
+            selectors.update(parse_fail_on(expression).selectors)
+        except DecisionsError as exc:
+            raise QueryError(str(exc).replace("--fail-on: ", "")) from exc
+    if focus_val is not None:
+        selectors["focus"] = focus_val
+    return selectors
 
 
 def build_selectors(
@@ -165,7 +198,7 @@ def build_selectors(
         except DecisionsError as exc:
             raise QueryError(str(exc).replace("query: ", "")) from exc
     for key in selectors:
-        if key not in SELECTOR_KEYS:  # pragma: no cover - the checks refuse it first
+        if key != "focus" and key not in SELECTOR_KEYS:  # pragma: no cover - the checks refuse it first
             raise QueryError(f"{key!r} is not a selector")
     return selectors
 
@@ -176,6 +209,7 @@ def _check_only(
     triage: Optional[Sequence[str]],
     component: Optional[str],
     scan: Optional[str],
+    focus: Optional[str] = None,
 ) -> Dict[str, Any]:
     only: Dict[str, Any] = {}
     if grades:
@@ -207,6 +241,12 @@ def _check_only(
         if handles.handle_kind(scan) != "scan":
             raise QueryError(f"{scan!r} is not a scan handle (sc- and twelve hex digits)")
         only["scan"] = scan.strip().lower()
+    if focus is not None:
+        if focus not in FOCUS_VALUES:
+            raise QueryError(
+                f"{focus!r} is not a focus value; valid values: {', '.join(FOCUS_VALUES)}"
+            )
+        only["focus"] = focus
     return only
 
 
@@ -362,6 +402,7 @@ def query(
     triage: Optional[Sequence[str]] = None,
     component: Optional[str] = None,
     scan: Optional[str] = None,
+    focus: Optional[str] = None,
     limit: Optional[int] = None,
     offset: int = 0,
 ) -> Dict[str, Any]:
@@ -403,7 +444,13 @@ def query(
         new=new,
         malware=malware,
     )
-    only = _check_only(grades, cwe, triage, component, scan)
+    where_focus = selectors.pop("focus", None)
+    if where_focus is not None and focus is not None:
+        raise QueryError(
+            "the selector focus is given twice, in the expression and as an option; give it once"
+        )
+    effective_focus = focus if focus is not None else where_focus
+    only = _check_only(grades, cwe, triage, component, scan, focus=effective_focus)
     if (
         not isinstance(offset, int)
         or isinstance(offset, bool)
@@ -419,19 +466,42 @@ def query(
         vuln for tscan in result.types for vuln in tscan.vulnerabilities
     )
     has_baseline = any(f.get("baseline") for f in findings)
+    has_usage = scan_has_usage_data(findings)
     # The units and projects of the rows come from the placement as well as
     # the unit and project selectors, so it is read once for every query.
     placement = placement_lib.from_store(str(result.reports_dir))
 
-    def keep(finding: Dict[str, Any]) -> bool:
+    focus_eval = None
+    if "focus" in only:
+        rules = focus_lib.resolve_manifest_focus_rules(result.manifest, str(result.reports_dir))
+        focus_eval = evaluate_focus(
+            findings,
+            rules,
+            alias_map=aliases,
+            has_baseline=has_baseline,
+            placement=placement,
+            usage_data=has_usage,
+        )
+
+    def keep(index: int, finding: Dict[str, Any]) -> bool:
         if not finding_matches_selectors(
             finding,
             selectors,
             alias_map=aliases,
             has_baseline=has_baseline,
             placement=placement,
+            usage_data=has_usage,
         ):
             return False
+        if focus_eval is not None:
+            decision = focus_eval.by_index.get(index)
+            wanted_focus = only["focus"]
+            if wanted_focus == "in" and (decision is None or decision.status != "in"):
+                return False
+            if wanted_focus == "candidate" and (decision is None or not decision.candidate):
+                return False
+            if wanted_focus == "excluded" and (decision is None or decision.status != "excluded"):
+                return False
         if "grades" in only and (grade_of(finding) or "unassessed") not in only["grades"]:
             return False
         if "cwe" in only and not set(only["cwe"]) & {
@@ -455,7 +525,9 @@ def query(
             return False
         return True
 
-    matched = sorted((f for f in findings if keep(f)), key=rank_key)
+    matched = sorted(
+        (f for idx, f in enumerate(findings) if keep(idx, f)), key=rank_key
+    )
     page = matched[offset : None if limit is None else offset + limit]
     rows = [_row(f, placement.of(f) if placement is not None else None) for f in page]
     effective: Dict[str, Any] = {**selectors, **only}

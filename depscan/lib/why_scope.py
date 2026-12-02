@@ -730,6 +730,11 @@ def why_scan(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         }
     }
     document.update(_scope_body(ctx, scope))
+    from depscan.lib import focus as focus_lib
+
+    document["verdict"] = focus_lib.load_or_compute_focus(
+        ctx.result, confine=ctx.confine
+    )["verdict"]
     return document
 
 

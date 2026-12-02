@@ -533,6 +533,7 @@ V7_INTERNAL_DESTS: frozenset[str] = frozenset(
         "exploitability_rules",
         "focus_rules",
         "focus_limit",
+        "report_level",
         "export_evidence_jsonl",
         "install_deps",
         "include_fixtures",

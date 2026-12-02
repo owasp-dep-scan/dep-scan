@@ -1650,6 +1650,32 @@
               "items": {
                 "type": "string"
               }
+            },
+            "focus": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "inFocus",
+                "status",
+                "candidate",
+                "rule",
+                "reason",
+                "position",
+                "candidatePosition",
+                "limit",
+                "movedByIntelligence"
+              ],
+              "properties": {
+                "inFocus": {"type": "boolean"},
+                "status": {"type": "string", "enum": ["in", "excluded"]},
+                "candidate": {"type": "boolean"},
+                "rule": {"type": "string"},
+                "reason": {"type": ["string", "null"]},
+                "position": {"type": ["integer", "null"]},
+                "candidatePosition": {"type": ["integer", "null"]},
+                "limit": {"type": "integer", "minimum": 5, "maximum": 12},
+                "movedByIntelligence": {"type": ["string", "null"]}
+              }
             }
           }
         }
@@ -2173,6 +2199,9 @@
               "required": [
                 "handle"
               ]
+            },
+            "verdict": {
+              "$ref": "depscan-focus.schema.json#/$defs/verdict"
             }
           }
         }

@@ -320,6 +320,7 @@ def output_names(reports_dir: str, names=None) -> List[str]:
     names = names or (
         "depscan.manifest.json",
         "depscan.findings.json",
+        "depscan.focus.json",
         "depscan.html",
         "depscan.txt",
         SCAN_LOG_FILE,
@@ -432,6 +433,12 @@ class RunReporter:
         if errors:
             counts += f", {errors} error{'s' if errors != 1 else ''}"
         width = max((len(label) for label, _s, _t in rows), default=0)
+        focus_doc = getattr(self.ctx, "focus_document", None)
+        verdict_text = (
+            str((focus_doc.get("verdict") or {}).get("sentence") or "")
+            if isinstance(focus_doc, dict)
+            else ""
+        )
         if self.decision.live:
             from rich.text import Text
 
@@ -443,6 +450,8 @@ class RunReporter:
                 line.append(f"{status:<12}", style=_STATUS_STYLE.get(status, ""))
                 line.append(text)
                 log_console.print(line)
+            if verdict_text:
+                log_console.print(Text(f"Verdict: {verdict_text}"), soft_wrap=True)
             if reports_dir:
                 # Paths are never broken at the terminal width: a person
                 # copies them.
@@ -461,6 +470,8 @@ class RunReporter:
             lines.append("Stages")
         for label, status, text in rows:
             lines.append(f"  {label:<{width}}  {status:<12}{text}")
+        if verdict_text:
+            lines.append(f"Verdict: {verdict_text}")
         if reports_dir:
             lines.append(
                 f"Outputs: {reports_dir} ({', '.join(out)})" if out else f"Outputs: {reports_dir}"

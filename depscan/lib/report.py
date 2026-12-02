@@ -34,7 +34,7 @@ from analysis_lib.output import (
 )
 
 from depscan import api
-from depscan.lib import binary_review, decisions as decisions_lib, supply_chain_review
+from depscan.lib import binary_review, decisions as decisions_lib, focus_render, supply_chain_review
 from depscan.lib import placement as placement_lib
 from depscan.commands.output import (
     EXIT_FAILURE,
@@ -67,8 +67,40 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
         "--format",
         choices=("text", "json"),
         default="text",
-        help="text renders the tables, json prints the scan directory's "
+        help="text renders the report, json prints the scan directory's "
         "documents as one JSON object (default: text)",
+    )
+    parser.add_argument(
+        "--level",
+        type=int,
+        choices=focus_render.REPORT_LEVELS,
+        default=None,
+        help="Report detail level: 0 verdict, 1 adds focus set, remedy clusters "
+        "and coverage panel (default), 2 adds per-category tables and sections, "
+        "3 adds evidence ids and rule rows behind each focus item. Overrides "
+        "the default level of --audience.",
+    )
+    parser.add_argument(
+        "--audience",
+        choices=focus_render.AUDIENCES,
+        default=None,
+        help="Audience preset choosing default level and section order: "
+        "developer (level 1, led by clusters), analyst (level 2, led by "
+        "excluded counts and coverage), release (level 0 with gate and coverage).",
+    )
+    parser.add_argument(
+        "--focus-rules",
+        default=None,
+        dest="focus_rules",
+        help="Path to a replacement focus rule table (YAML), validated against "
+        "the depscan-focus-rules schema before rendering.",
+    )
+    parser.add_argument(
+        "--focus-limit",
+        type=int,
+        default=None,
+        dest="focus_limit",
+        help="Maximum number of findings in the focus set (5 to 12).",
     )
     parser.add_argument(
         "--decisions",
@@ -291,7 +323,11 @@ def _render_supply_chain(result) -> None:
         console.print(supply_chain_review.supply_chain_table(rows))
 
 
-def _run_json_report(result, expectations: Optional[dict] = None) -> int:
+def _run_json_report(
+    result,
+    expectations: Optional[dict] = None,
+    focus_document: Optional[dict] = None,
+) -> int:
     """Print the loaded scan directory as one JSON document on stdout.
 
     ``scanDir`` carries the absolute, slash-separated form of the scan
@@ -299,7 +335,8 @@ def _run_json_report(result, expectations: Optional[dict] = None) -> int:
     and the findings; the manifest and the findings keep the
     scan-directory-relative paths their schemas define, with ``scanDir`` as
     their root. ``expectations`` is the re-evaluated gate result, carried
-    when the run applied decisions.
+    when the run applied decisions. ``focus`` is the ``depscan-focus``
+    document.
     """
     document = {
         "scanDir": json_path(result.reports_dir),
@@ -308,6 +345,8 @@ def _run_json_report(result, expectations: Optional[dict] = None) -> int:
     }
     if expectations is not None:
         document["expectations"] = expectations
+    if focus_document is not None:
+        document["focus"] = focus_document
     print_json_document(document)
     return 0
 
@@ -443,26 +482,53 @@ def run_report_args(args: argparse.Namespace) -> int:
         return EXIT_FAILURE
     except Exception as exc:
         return _unexpected_failure(json_output, exc)
+    effective_level = focus_render.resolve_level(
+        getattr(args, "level", None), getattr(args, "audience", None), default=2
+    )
+    audience = getattr(args, "audience", None)
+    try:
+        focus_document = api.focus(
+            result,
+            focus_rules=getattr(args, "focus_rules", None),
+            limit=getattr(args, "focus_limit", None),
+            expectations=expectations,
+        )
+    except ValueError as exc:
+        message = f"depscan report: {exc}"
+        if json_output:
+            print_error_document(EXIT_USAGE, "report", message)
+        else:
+            print(message, file=sys.stderr)
+        return EXIT_USAGE
+    except Exception as exc:
+        return _unexpected_failure(json_output, exc)
     if json_output:
         # The text rendering prints the warnings in the decisions block; the
         # json document carries them, and stderr names them for a reader.
         for warning in (expectations or {}).get("warnings") or []:
             LOG.warning("depscan report: %s", warning)
-        _run_json_report(result, expectations)
+        _run_json_report(result, expectations, focus_document)
         return gate_exit_code
     manifest = result.manifest or {}
-    console.print(
+    header = (
         f"Scan of {result.reports_dir}: dep-scan "
         f"{manifest.get('depscanVersion', 'unknown')}, layout "
         f"{manifest.get('layoutVersion', 'unknown')}"
     )
-    # The decisions and gate block prints ahead of the full tables, so a
-    # reviewer reads the verdict and the entries that need attention first.
+    # Render levels 0/1 (and level 3 focus details) via the shared focus renderer.
+    focus_render.print_focus(
+        focus_document,
+        level=effective_level,
+        audience=audience,
+        head=header,
+        console=console,
+    )
     decisions_lib.print_block(expectations, len(result.findings))
-    for tscan in result.types:
-        _render_results(tscan, result.findings)
-    _render_binary_review(result)
-    _render_supply_chain(result)
+    if effective_level >= 2:
+        for tscan in result.types:
+            _render_results(tscan, result.findings)
+        _render_binary_review(result)
+        _render_supply_chain(result)
     if args.explain:
         try:
             text = api.explain(result, mode=args.explanation_mode)

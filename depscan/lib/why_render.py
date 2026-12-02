@@ -282,6 +282,24 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
     else:
         lines.extend(_gate_line(m) for m in gate["matched"])
     sections.append(Section("Gate", lines))
+    focus = document.get("focus")
+    if isinstance(focus, dict):
+        flines: List[Line] = []
+        if focus.get("inFocus"):
+            flines.append(
+                f"focus item #{focus.get('position')} (included by rule {focus.get('rule')})"
+            )
+        else:
+            reason = focus.get("reason") or "no-matching-rule"
+            extra = (
+                f"; candidate #{focus.get('candidatePosition')}, cap {focus.get('limit')}"
+                if reason == "below-cap" and focus.get("candidatePosition")
+                else ""
+            )
+            flines.append(f"excluded: {reason} (rule {focus.get('rule')}{extra})")
+        if focus.get("movedByIntelligence"):
+            flines.append(f"moved by intelligence: {focus['movedByIntelligence']}")
+        sections.append(Section("Focus", flines))
     fix = document["fix"]
     sections.append(
         Section(
@@ -567,7 +585,17 @@ def _scan(document: Dict[str, Any]) -> List[Section]:
         f"{info['units']['total']} unit(s): "
         + (", ".join(u["handle"] for u in info["units"]["items"]) or "none"),
     ]
-    return _scope(document, Section(f"Scan {info['handle']}", head))
+    sections = _scope(document, Section(f"Scan {info['handle']}", head))
+    verdict = document.get("verdict")
+    if isinstance(verdict, dict) and verdict.get("sentence"):
+        verdict_lines: List[Line] = [str(verdict["sentence"])]
+        excluded = verdict.get("excludedByReason") or {}
+        if excluded:
+            verdict_lines.append(
+                "excluded: " + ", ".join(f"{k} {v}" for k, v in excluded.items())
+            )
+        sections.insert(0, Section("Verdict", verdict_lines))
+    return sections
 
 
 def _candidates(document: Dict[str, Any]) -> List[Section]:

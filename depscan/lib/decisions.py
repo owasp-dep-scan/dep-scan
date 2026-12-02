@@ -956,7 +956,9 @@ def block_lines(document: Dict[str, Any], findings_count: int) -> List[str]:
     return lines
 
 
-def print_block(document: Optional[Dict[str, Any]], findings_count: int) -> None:
+def print_block(
+    document: Optional[Dict[str, Any]], findings_count: int, *, target: Any = None
+) -> None:
     """Print the decisions and gate block on the console. The lines are
     escaped, because selectors and reasons are file content and never
     console markup."""
@@ -966,7 +968,8 @@ def print_block(document: Optional[Dict[str, Any]], findings_count: int) -> None
 
     from depscan.lib.logger import console
 
-    console.print()
-    console.rule("Decisions and gate")
+    out = target if target is not None else console
+    out.print()
+    out.rule("Decisions and gate")
     for line in block_lines(document, findings_count):
-        console.print(escape(line))
+        out.print(escape(line))
