@@ -1,0 +1,26 @@
+depscan/api.py
+  h_0926447d100ad2 1240-1255,1852-1854
+depscan/commands/query.py
+  h_0926447d100ad2 7-8
+depscan/lib/scan_query.py
+  h_0926447d100ad2 7-8
+depscan/lib/why_render.py
+  h_0926447d100ad2 50-59,275
+documentation/docs/integrate/python-api.mdx
+  h_0926447d100ad2 69
+documentation/docs/reference/cli.mdx
+  h_0926447d100ad2 403
+test/test_why.py
+  h_0926447d100ad2 314-338
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f908c26f87e95d5e8eed5864b92da6c1fdd8dec8",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
