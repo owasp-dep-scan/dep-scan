@@ -129,7 +129,10 @@ _LANGUAGE_REACHABLES_RE = re.compile(
     r"^(?:%s)-reachables\.slices(?:[_-]\d+)?\.json$" % "|".join(_LANGUAGE_REACHABLES)
 )
 
-#: Files the rendering stages write, named for their role.
+#: Files the rendering stages and the vex verb write, named for their role.
+#: The vex documents are CycloneDX with a vulnerabilities array, so naming
+#: them here keeps them out of the branch below that would take any such
+#: file for a user's VDR.
 _REPORT_FILES = {
     "depscan.html",
     "depscan.txt",
@@ -137,6 +140,8 @@ _REPORT_FILES = {
     "depscan.toml.sample",
     "csaf.toml.sample",
     "rendered.report",
+    "depscan.vex.json",
+    "depscan.vex.openvex.json",
 }
 
 _LIFECYCLE_PREFIXES = ("prebuild", "build", "postbuild", "container", "operations")

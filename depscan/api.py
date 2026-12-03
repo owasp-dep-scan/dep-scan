@@ -1231,8 +1231,13 @@ def _load_vdr_scan(reports_dir: str) -> ScanResult:
     """
     types = []
     for entry in sorted(os.listdir(reports_dir)):
-        # Slices files can be large and are never VDRs.
-        if not entry.endswith(".json") or entry.endswith(".slices.json"):
+        # Slices files can be large and are never VDRs, and the vex
+        # documents are outputs the vex verb wrote, never a VDR to load.
+        if (
+            not entry.endswith(".json")
+            or entry.endswith(".slices.json")
+            or entry in ("depscan.vex.json", "depscan.vex.openvex.json")
+        ):
             continue
         path = os.path.join(reports_dir, entry)
         if not os.path.isfile(path):

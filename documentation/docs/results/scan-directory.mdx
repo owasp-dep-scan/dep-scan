@@ -90,8 +90,9 @@ findings and the evidence store after the VDR; a scan whose findings exceed
 the code scanning upload limits continues with `depscan-2.sarif` and so on,
 one file per group of runs. [SARIF and code scanning](../integrate/sarif-code-scanning)
 documents the shapes. `depscan vex --write` leaves `depscan.vex.json` (or
-`depscan.vex.openvex.json`) at the top too, beside the other documents; the
-verb writes nothing into the scan directory without it
+`depscan.vex.openvex.json`) at the top too, beside the other documents,
+with the role `report` in the file list, so nothing reads them back as a
+VDR; the verb writes nothing into the scan directory without it
 ([VEX documents](../integrate/vex)).
 
 ## The supply-chain audit report

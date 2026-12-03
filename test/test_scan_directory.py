@@ -1638,6 +1638,10 @@ def test_classify_file_roles():
         "depscan.toml.sample": {"role": "report"},
         "csaf.toml.sample": {"role": "report"},
         "depscan.html": {"role": "report"},
+        # The vex verb's documents are reports whatever their CycloneDX
+        # content, so a directory holding one is not read as a user's VDR.
+        "depscan.vex.json": {"role": "report", "producer": "dep-scan"},
+        "depscan.vex.openvex.json": {"role": "report", "producer": "dep-scan"},
         "unknown.json": {"role": "other"},
     }
     cyclonedx = {"bomFormat": "CycloneDX"}
