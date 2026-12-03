@@ -260,24 +260,28 @@ def _code_flows(
         text = str(frame.get("name") or "").strip()
         if frame.get("file"):
             location = _physical_location(str(frame["file"]), line=frame.get("line"))
-        elif frame.get("line"):
-            location = {
-                "physicalLocation": {
-                    "region": {"startLine": int(frame["line"])},
-                    "message": {"text": "a module frame without a file"},
-                }
-            }
-        if text:
-            location.setdefault("message", {})["text"] = text
-        elif location:
-            location.setdefault("message", {"text": ""})
+            if text:
+                location.setdefault("message", {})["text"] = text
+        else:
+            # A physicalLocation needs an artifact, and a module frame
+            # without a file names none; the frame is a message on the
+            # location, its line when the record carries one.
+            label = (
+                f"a module frame without a file, line {frame['line']}"
+                if frame.get("line")
+                else None
+            )
+            parts = [part for part in (label, text) if part]
+            location = {"message": {"text": "; ".join(parts)}} if parts else {}
         if location:
-            thread_locations.append(location)
+            # A threadFlowLocation wraps the location, and carries no
+            # numeric id: the schema wants a string or nothing.
+            thread_locations.append({"location": location})
     if not thread_locations:
         return None
     return [
         {
-            "threadFlows": [{"id": 0, "locations": thread_locations}],
+            "threadFlows": [{"locations": thread_locations}],
             "message": {"text": f"The reach witness of this finding ({witness})."},
         }
     ]
