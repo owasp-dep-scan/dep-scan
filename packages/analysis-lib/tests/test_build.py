@@ -1,4 +1,4 @@
-"""Tests for the VDR-to-findings conversion in analysis_lib.findings."""
+"""Tests for the one builder of vulnerability and malware findings."""
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -6,9 +6,9 @@ from jsonschema import Draft202012Validator
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import Finding
 from analysis_lib.findings.schemas import load_schema, validate
-from analysis_lib.findings.vdr_convert import (
-    finding_from_vdr,
-    findings_from_vdr,
+from analysis_lib.findings.build import (
+    finding_from_entry,
+    findings_from_entries,
     highest_severity,
 )
 
@@ -32,7 +32,7 @@ VULN = {
 def test_one_finding_per_advisory_and_component():
     vuln = dict(VULN)
     vuln["affects"] = [{"ref": "pkg:pypi/requests@2.32.1"}, {"ref": "pkg:pypi/urllib3@2.2.0"}]
-    findings = findings_from_vdr([vuln], producer_version="7.0.0.dev0")
+    findings = findings_from_entries([vuln], producer_version="7.0.0.dev0")
     assert len(findings) == 2
     components = [finding.components for finding in findings]
     assert components == [
@@ -47,17 +47,17 @@ def test_one_finding_per_advisory_and_component():
 
 
 def test_entry_without_affects_produces_no_finding():
-    assert findings_from_vdr([{"id": "CVE-1"}], producer_version="1") == []
-    assert findings_from_vdr([], producer_version="1") == []
+    assert findings_from_entries([{"id": "CVE-1"}], producer_version="1") == []
+    assert findings_from_entries([], producer_version="1") == []
 
 
 def test_finding_validates_against_the_schema():
-    finding = finding_from_vdr(VULN, "pkg:pypi/requests@2.32.1", producer_version="7.0.0.dev0")
+    finding = finding_from_entry(VULN, "pkg:pypi/requests@2.32.1", producer_version="7.0.0.dev0")
     validate("finding", finding.to_dict())
 
 
 def test_fields_carry_the_entry_knowledge():
-    finding = finding_from_vdr(VULN, "pkg:pypi/requests@2.32.1", producer_version="7.0.0.dev0")
+    finding = finding_from_entry(VULN, "pkg:pypi/requests@2.32.1", producer_version="7.0.0.dev0")
     assert isinstance(finding, Finding)
     assert finding.category == "vulnerability"
     assert finding.rule == "CVE-2024-1111"
@@ -80,7 +80,7 @@ def test_fields_carry_the_entry_knowledge():
 def test_two_entries_differing_only_in_component_version_share_the_fingerprint():
     other = dict(VULN)
     other["affects"] = [{"ref": "pkg:pypi/requests@2.30.0"}]
-    findings = findings_from_vdr([VULN, other], producer_version="7.0.0.dev0")
+    findings = findings_from_entries([VULN, other], producer_version="7.0.0.dev0")
     assert findings[0].id == findings[1].id, "the fingerprint leaves the version out"
     assert [f.components for f in findings] == [
         ["pkg:pypi/requests@2.32.1"],
@@ -89,7 +89,7 @@ def test_two_entries_differing_only_in_component_version_share_the_fingerprint()
 
 
 def test_a_repeated_advisory_and_component_pair_collapses():
-    findings = findings_from_vdr([VULN, dict(VULN)], producer_version="7.0.0.dev0")
+    findings = findings_from_entries([VULN, dict(VULN)], producer_version="7.0.0.dev0")
     assert len(findings) == 1
 
 
@@ -106,10 +106,10 @@ def test_fixed_versions_come_from_the_unaffected_versions_too():
             }
         ],
     }
-    fixed = finding_from_vdr(vuln, "pkg:npm/lodash@4.17.20", producer_version="1")
+    fixed = finding_from_entry(vuln, "pkg:npm/lodash@4.17.20", producer_version="1")
     assert fixed.fix is not None
     assert fixed.fix.fixed_versions == ["4.17.21"]
-    unresolved = finding_from_vdr(
+    unresolved = finding_from_entry(
         {"id": "CVE-1", "affects": []}, "pkg:npm/lodash@4.17.20", producer_version="1"
     )
     assert unresolved.fix is None
@@ -117,7 +117,7 @@ def test_fixed_versions_come_from_the_unaffected_versions_too():
 
 def test_unresolved_finding_fields_stay_out_of_the_json():
     vuln = {"id": "CVE-1", "affects": [{"ref": "pkg:npm/a@1"}]}
-    document = finding_from_vdr(vuln, "pkg:npm/a@1", producer_version="1").to_dict()
+    document = finding_from_entry(vuln, "pkg:npm/a@1", producer_version="1").to_dict()
     assert set(document) == {
         "id",
         "category",
@@ -134,13 +134,15 @@ def test_unresolved_finding_fields_stay_out_of_the_json():
 
 def test_entries_without_an_advisory_id_are_rejected():
     with pytest.raises(ValueError) as excinfo:
-        findings_from_vdr([{"id": "", "affects": [{"ref": "pkg:npm/a@1"}]}], producer_version="1")
-    assert "advisory id" in str(excinfo.value)
+        findings_from_entries(
+            [{"id": "", "affects": [{"ref": "pkg:npm/a@1"}]}], producer_version="1"
+        )
+    assert "has no id" in str(excinfo.value)
 
 
 def test_invalid_component_refs_are_rejected():
     with pytest.raises(ValueError) as excinfo:
-        findings_from_vdr(
+        findings_from_entries(
             [{"id": "CVE-1", "affects": [{"ref": "not-a-purl"}]}], producer_version="1"
         )
     assert "not-a-purl" in str(excinfo.value)
@@ -175,7 +177,7 @@ def test_every_produced_document_validates_with_the_published_validator():
         ("pkg:npm/a@1", {"id": "CVE-1", "affects": [{"ref": "pkg:npm/a@1"}]}),
     ]
     for ref, vuln in cases:
-        finding = finding_from_vdr(vuln, ref, producer_version="1")
+        finding = finding_from_entry(vuln, ref, producer_version="1")
         errors = list(validator.iter_errors(finding.to_dict()))
         assert not errors
 
@@ -191,7 +193,7 @@ from analysis_lib.findings.exploitability import (  # noqa: E402
     exploitability_for,
     load_rules,
 )
-from analysis_lib.findings.vdr_convert import (  # noqa: E402
+from analysis_lib.findings.reach_scope import (  # noqa: E402
     ReachScope,
     reach_axis,
     reached_by_analyzer,
@@ -222,7 +224,7 @@ def _graded_findings(scope, ref=REF, **kwargs):
     """The findings a scan writes when it graded ``ref`` under ``scope``."""
     inputs = _inputs(scope, ref, **kwargs)
     graded = exploitability_for(inputs.evidence_for(ref), RULES)
-    return findings_from_vdr(
+    return findings_from_entries(
         [_vuln_for(ref)],
         producer_version="1",
         exploitability={("CVE-2024-1111", ref): graded},
@@ -230,7 +232,7 @@ def _graded_findings(scope, ref=REF, **kwargs):
 
 
 def test_findings_without_a_grading_record_no_exploitability():
-    (finding,) = findings_from_vdr([VULN], producer_version="1")
+    (finding,) = findings_from_entries([VULN], producer_version="1")
     assert finding.exploitability is None
 
 
@@ -310,7 +312,7 @@ def test_unread_usage_evidence_is_named_in_the_finding_coverage(
     inputs = _inputs(scope, bom_components=[{"purl": REF, "scope": "required"}])
     graded = exploitability_for(inputs.evidence_for(REF), RULES)
     reason = "cdxgen's usage evidence in sbom.json was not assessed: schema 2.0"
-    (finding,) = findings_from_vdr(
+    (finding,) = findings_from_entries(
         [_vuln_for(REF)],
         producer_version="1",
         exploitability={("CVE-2024-1111", REF): graded},
@@ -606,9 +608,9 @@ MALWARE_VULN = {
 
 
 def test_a_malware_advisory_is_a_malware_finding():
-    from analysis_lib.findings.vdr_convert import finding_category
+    from analysis_lib.findings.build import finding_category
 
-    finding = finding_from_vdr(MALWARE_VULN, "pkg:npm/evil-pkg@1.0.3", producer_version="7")
+    finding = finding_from_entry(MALWARE_VULN, "pkg:npm/evil-pkg@1.0.3", producer_version="7")
     assert finding.category == "malware"
     assert finding.id == finding_fingerprint(
         "malware", "MAL-2025-47328", ["pkg:npm/evil-pkg@1.0.3"]

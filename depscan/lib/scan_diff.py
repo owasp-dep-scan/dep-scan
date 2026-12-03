@@ -51,7 +51,7 @@ from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
 from analysis_lib.findings.decisions import SUPPRESSING_STATES
 from analysis_lib.findings.placement import Placement
-from analysis_lib.findings.vdr_convert import comparable_purl
+from analysis_lib.purls import comparable_purl
 
 from depscan.lib import placement as placement_lib
 from depscan.lib import scan_directory

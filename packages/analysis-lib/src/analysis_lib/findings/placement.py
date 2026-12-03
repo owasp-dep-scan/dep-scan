@@ -22,7 +22,7 @@ query`` over a saved one place a finding the same way.
 from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
 
-from analysis_lib.findings.vdr_convert import comparable_purl
+from analysis_lib.purls import comparable_purl
 
 #: ``(unit, project type, project token)``; the unit is empty for a scan
 #: that ran no units.

@@ -100,9 +100,15 @@ def scan_calls(monkeypatch):
     class StubVDRAnalyzer:
         def __init__(self, vdr_options):
             calls["analyzer"].append(dict(vars(vdr_options)))
+            self.vdr_options = vdr_options
 
         def process(self):
-            return _StubVdrResult([dict(VULN_REQUESTS), dict(VULN_BABEL)])
+            from analysis_lib.vdr import build_vuln_findings
+
+            vulns = [dict(VULN_REQUESTS), dict(VULN_BABEL)]
+            result = _StubVdrResult(vulns)
+            result.findings = build_vuln_findings(vulns, {}, self.vdr_options)
+            return result
 
     monkeypatch.setattr(pipeline, "VDRAnalyzer", StubVDRAnalyzer)
     return calls
@@ -538,7 +544,7 @@ def _write_scan_directory(tmp_path, project_types=("js",)):
             ],
         )
         builder.record_stage("matching", "completed", project_type=project_type)
-    scan_directory.write_findings(str(reports), [], "7.0.0")
+    scan_directory.write_findings(str(reports), findings=[])
     manifest = builder.build(
         options={},
         database_flavor=None,
@@ -919,7 +925,7 @@ def test_projects_lists_a_type_without_project_rows_beside_one_with_them(tmp_pat
             outputs=[{"file": relative, "status": "completed"} for relative in files],
         )
         builder.record_stage("matching", "completed", project_type=project_type)
-    scan_directory.write_findings(str(reports), [], "7.0.0")
+    scan_directory.write_findings(str(reports), findings=[])
     scan_directory.write_manifest(
         builder, builder.build(options={}, database_flavor=None, shards_used=[])
     )

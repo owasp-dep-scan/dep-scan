@@ -1,0 +1,292 @@
+"""The one builder of vulnerability and malware findings.
+
+Every vulnerability or malware finding dep-scan reports is built here, once,
+from a matched advisory and the affected component it hit: the scan's
+findings document, the VDR writer, the focus rules and the triage
+annotation all read the same objects. The category is decided here -
+``malware`` for a malicious advisory, ``vulnerability`` for the rest - so no
+downstream reader re-derives it from a property.
+
+One finding per advisory and component. A VDR entry carries one advisory and
+the ``affects`` refs of every component it hits; each (advisory, component)
+pair becomes a finding of its own, so the fingerprint can key on the
+component and suppressions stay per package. The fingerprint has no source
+location because a vulnerable package is declared by a manifest, not by a
+line of code; the declaring path is not recoverable from a matched advisory
+today, so the id's file component stays empty, which the fingerprint
+documents as the shared-id case for repeated copies of one package.
+"""
+
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+from analysis_lib.findings.fingerprint import finding_fingerprint
+from analysis_lib.findings.model import (
+    Coverage,
+    CoverageReason,
+    Exploitability,
+    Finding,
+    FindingProperty,
+    Fix,
+    Producer,
+    Reference,
+)
+from analysis_lib.helpers import is_malware_vuln
+
+#: The capability a finding's coverage names when the usage evidence its
+#: presence axis reads was not assessed.
+PRESENCE_USAGE_CAPABILITY = "presence:usage"
+
+#: The property that carries an entry's plain insights, joined into one
+#: value by the backslash-n the writers keep.
+INSIGHTS_PROPERTY = "depscan:insights"
+
+# The severity names the finding schema publishes. CycloneDX also has none,
+# which means no impact; the schema's nearest value is info.
+_SEVERITY_ALIASES = {"none": "info", "unspecified": "unknown", "": "unknown"}
+
+# CycloneDX severity names, most severe first, with the score as the tie
+# breaker of last resort.
+_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "none", "unknown")
+
+
+def highest_severity(vuln: Dict[str, Any]) -> str:
+    """The most severe rating of a matched advisory, greatest score among
+    equals.
+
+    Ratings the finding schema does not publish, CycloneDX ``none`` among
+    them, map to their nearest published name; an advisory without ratings
+    is ``unknown``, never dropped.
+    """
+    best = None
+    best_key = None
+    for rating in vuln.get("ratings") or []:
+        if not isinstance(rating, dict):
+            continue
+        name = str(rating.get("severity") or "").strip().lower()
+        name = _SEVERITY_ALIASES.get(name, name)
+        if name not in _SEVERITY_ORDER:
+            name = "unknown"
+        score = rating.get("score")
+        numeric = (
+            score if isinstance(score, (int, float)) and not isinstance(score, bool) else None
+        )
+        key = (
+            -_SEVERITY_ORDER.index(name),
+            numeric is not None,
+            numeric if numeric is not None else -1.0,
+        )
+        if best_key is None or key > best_key:
+            best, best_key = name, key
+    return best or "unknown"
+
+
+def _fixed_versions(vuln: Dict[str, Any]) -> List[str]:
+    """The versions the matched advisory names as resolving itself.
+
+    ``fixed_location`` is the recommendation the scan searched for; the
+    ``unaffected`` versions on the affects entries repeat it, occasionally
+    with more entries when several branches are patched.
+    """
+    versions: List[str] = []
+    if fixed := vuln.get("fixed_location"):
+        if fixed not in ("*", ""):
+            versions.append(str(fixed))
+    for affect in vuln.get("affects") or []:
+        if not isinstance(affect, dict):
+            continue
+        for version in affect.get("versions") or []:
+            if (
+                isinstance(version, dict)
+                and version.get("status") == "unaffected"
+                and version.get("version")
+                and version["version"] not in versions
+                and version["version"] != "*"
+            ):
+                versions.append(str(version["version"]))
+    return versions
+
+
+def _properties(vuln: Dict[str, Any]) -> Optional[List[FindingProperty]]:
+    """The dep-scan extension properties of the matched advisory, carried
+    over as is: the insights, the intelligence facts and the usage facts
+    the selectors and the focus rules read."""
+    props = [
+        FindingProperty(name=str(prop.get("name")), value=str(prop.get("value") or ""))
+        for prop in vuln.get("properties") or []
+        if isinstance(prop, dict) and prop.get("name")
+    ]
+    return props or None
+
+
+def finding_category(vuln: Dict[str, Any]) -> str:
+    """The finding category of a matched advisory: ``malware`` for a
+    malware advisory, ``vulnerability`` otherwise.
+
+    A malware advisory has a ``MAL-`` id, or carries the ``Malicious``
+    insight the analysis writes when the vulnerability database flags the
+    record as malware (the extended database does so for advisories with
+    other ids too).
+    """
+    if is_malware_vuln(vuln):
+        return "malware"
+    for prop in vuln.get("properties") or []:
+        if isinstance(prop, dict) and prop.get("name") == INSIGHTS_PROPERTY:
+            if "Malicious" in re.split(r"\\n|\n", str(prop.get("value") or "")):
+                return "malware"
+    return "vulnerability"
+
+
+def _references(vuln: Dict[str, Any]) -> Optional[List[Reference]]:
+    """The advisory links of the entry, typed as advisories."""
+    refs = []
+    seen = set()
+    for advisory in vuln.get("advisories") or []:
+        if not isinstance(advisory, dict):
+            continue
+        url = str(advisory.get("url") or "").strip()
+        if url and url not in seen:
+            seen.add(url)
+            refs.append(Reference(url=url, type="advisory"))
+    return refs or None
+
+
+def _cwes(vuln: Dict[str, Any]) -> Optional[List[int]]:
+    cwes = []
+    for cwe in vuln.get("cwes") or []:
+        try:
+            number = int(cwe)
+        except (TypeError, ValueError):
+            continue
+        if number not in cwes:
+            cwes.append(number)
+    return cwes or None
+
+
+def finding_from_entry(
+    vuln: Dict[str, Any],
+    component_ref: str,
+    *,
+    producer_name: str = "dep-scan",
+    producer_version: str,
+    exploitability: Optional[Exploitability] = None,
+    evidence: Optional[List[str]] = None,
+    usage_not_assessed: Optional[str] = None,
+) -> Finding:
+    """One finding for one advisory of a matched entry hitting one
+    component.
+
+    ``component_ref`` is the ``affects`` ref, a package URL with a version.
+    The finding's category is :func:`finding_category` of the entry, the
+    one decision of what a vulnerability finding is. It carries the
+    advisory id as its rule, the entry's most severe rating, the versions
+    named as fixes and the dep-scan extension properties; its id is the
+    line-free fingerprint of the pair. ``evidence`` names the ids of the
+    records that set the finding's axes. ``usage_not_assessed`` is why
+    usage evidence of the package in a BOM of the scan was not assessed.
+    Whenever the map has an entry for the finding's purl, the coverage
+    carries it, proven presence included: a finding that graded on another
+    BOM's records still names the BOM that was not read, and a ``likely``
+    or ``unlikely`` presence never reads as usage measured and not found.
+    The finding itself stays assessed: the database match ran.
+
+    :raises ValueError: when ``component_ref`` is not a valid package URL.
+    """
+    rule = str(vuln.get("id") or "").strip()
+    if not rule:
+        raise ValueError("the advisory entry has no id")
+    category = finding_category(vuln)
+    finding_id = finding_fingerprint(category, rule, [component_ref])
+    coverage = Coverage(state="assessed")
+    if usage_not_assessed and exploitability is not None:
+        coverage.reasons = [
+            CoverageReason(
+                capability=PRESENCE_USAGE_CAPABILITY,
+                reason="report-not-assessed",
+                detail=usage_not_assessed,
+            )
+        ]
+    return Finding(
+        id=finding_id,
+        category=category,
+        rule=rule,
+        title=f"{rule} affects {component_ref}",
+        severity=highest_severity(vuln),
+        coverage=coverage,
+        producer=Producer(name=producer_name, version=producer_version),
+        cwes=_cwes(vuln),
+        components=[component_ref],
+        evidence=list(evidence) if evidence else None,
+        exploitability=exploitability,
+        fix=Fix(fixed_versions=_fixed_versions(vuln)) if _fixed_versions(vuln) else None,
+        references=_references(vuln),
+        properties=_properties(vuln),
+    )
+
+
+def findings_from_entries(
+    vulnerabilities: List[Dict[str, Any]],
+    *,
+    producer_name: str = "dep-scan",
+    producer_version: str,
+    exploitability: Optional[Dict[Tuple[str, str], Exploitability]] = None,
+    evidence: Optional[Dict[str, List[str]]] = None,
+    usage_not_assessed: Optional[Dict[str, str]] = None,
+) -> List[Finding]:
+    """One finding per advisory and component of the given matched entries.
+
+    Entries without ``affects`` refs produce no finding; a scan cannot name
+    a component it did not record. A repeated (advisory, component) pair
+    collapses onto one finding. Two versions of one package hit by the same
+    advisory stay two findings: they share the fingerprint, which leaves the
+    version out so suppressions survive upgrades, but each version is a
+    package the project ships.
+
+    ``exploitability`` maps an (advisory id, affects ref) pair to the
+    assessment this scan graded for it (see
+    :func:`analysis_lib.findings.exploitability.annotate_exploitability`);
+    a pair the map does not carry records no exploitability.
+    ``evidence`` maps an affects ref to the ids of the records that set its
+    axes, and ``usage_not_assessed`` maps a comparable purl to the reason
+    usage evidence of it in a BOM of the scan was not assessed (see
+    :func:`finding_from_entry`).
+
+    :raises ValueError: when an entry has no advisory id or a ref that is
+        not a valid package URL; a scan's own entries always carry both.
+    """
+    from analysis_lib.purls import comparable_purl
+
+    findings: List[Finding] = []
+    seen = set()
+    for vuln in vulnerabilities or []:
+        if not isinstance(vuln, dict):
+            continue
+        advisory = str(vuln.get("id") or "")
+        for affect in vuln.get("affects") or []:
+            if not isinstance(affect, dict):
+                continue
+            component_ref = affect.get("ref")
+            if not component_ref:
+                continue
+            finding = finding_from_entry(
+                vuln,
+                str(component_ref),
+                producer_name=producer_name,
+                producer_version=producer_version,
+                exploitability=(
+                    exploitability.get((advisory, str(component_ref)))
+                    if exploitability is not None
+                    else None
+                ),
+                evidence=(evidence or {}).get(str(component_ref)),
+                usage_not_assessed=(
+                    usage_not_assessed.get(comparable_purl(str(component_ref)))
+                    if usage_not_assessed
+                    else None
+                ),
+            )
+            key = (finding.id, str(component_ref))
+            if key not in seen:
+                seen.add(key)
+                findings.append(finding)
+    return findings

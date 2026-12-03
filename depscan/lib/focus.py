@@ -43,7 +43,7 @@ from analysis_lib.findings.focus_rules import (
     validate_focus_limit,
 )
 from analysis_lib.findings.placement import Placement, placement_matches
-from analysis_lib.findings.vdr_convert import comparable_purl
+from analysis_lib.purls import comparable_purl
 
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib

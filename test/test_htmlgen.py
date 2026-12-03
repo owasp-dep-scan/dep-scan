@@ -1,9 +1,6 @@
-import json
-import os
 from collections import defaultdict
 
 from rich.console import Console
-from rich.markdown import Markdown
 
 from depscan.lib import explainer
 from reporting_lib.htmlgen import ReportGenerator

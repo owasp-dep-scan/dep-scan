@@ -883,7 +883,7 @@ def _two_entries(advisory_state: str, finding_state: str, finding_first: bool):
 
 
 def _vdr_pair():
-    from analysis_lib.findings.vdr_convert import findings_from_vdr
+    from analysis_lib.findings.build import findings_from_entries as findings_from_vdr
 
     vuln: Dict[str, Any] = {"id": "CVE-2021-23337", "affects": [{"ref": "pkg:npm/lodash@4.17.20"}]}
     finding = findings_from_vdr([vuln], producer_version="7.0.0")[0].to_dict()
@@ -910,10 +910,10 @@ def test_a_finding_selector_beats_an_advisory_selector(finding_first):
     assert evaluation.summary_document()["suppressed"] == 0
     # The VDR takes the same winner, from the application or the entries.
     assert annotate_vdr_analysis([vuln], application) == 1
-    assert vuln["analysis"] == {"state": "exploitable"}
+    assert vuln["analysis"]["state"] == "exploitable"
     fresh, _ = _vdr_pair()
     annotate_vdr_analysis([fresh], triage, now=NOW)
-    assert fresh["analysis"] == {"state": "exploitable"}
+    assert fresh["analysis"]["state"] == "exploitable"
 
 
 def test_the_first_entry_of_one_kind_wins():
@@ -934,7 +934,10 @@ def test_a_finding_keyed_decision_reaches_the_vdr():
         [{"finding": finding["id"], "state": "false_positive", "author": "alice"}]
     ).triage
     assert annotate_vdr_analysis([vuln], entries, now=NOW) == 1
-    assert vuln["analysis"] == {"state": "false_positive"}
+    # The statement names the implied justification and the person.
+    assert vuln["analysis"]["state"] == "false_positive"
+    assert vuln["analysis"]["justification"] == "code_not_present"
+    assert "Decided by alice" in vuln["analysis"]["detail"]
     assert {"name": "depscan:triage:author", "value": "alice"} in vuln["properties"]
 
 
@@ -1052,7 +1055,7 @@ def test_a_range_naming_no_version_is_refused(version_range):
 
 
 def test_a_malware_finding_matches_the_malware_selector_and_its_advisory():
-    from analysis_lib.findings.vdr_convert import findings_from_vdr
+    from analysis_lib.findings.build import findings_from_entries as findings_from_vdr
 
     vuln = {"id": "MAL-2025-1234", "affects": [{"ref": "pkg:npm/evil-pkg@1.0.0"}]}
     finding = findings_from_vdr([vuln], producer_version="7.0.0")[0].to_dict()

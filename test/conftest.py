@@ -134,7 +134,6 @@ def fake_cdx_audit(monkeypatch, calls, report=None, version="13.9.0"):
     what a real run leaves behind.
     """
     import json
-    import os
     from pathlib import Path
 
     from depscan.lib import cdx_audit as cdx_audit_module

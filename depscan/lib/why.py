@@ -457,7 +457,7 @@ def _axis_reason(ctx: Context, axis: str, finding: Dict[str, Any], value: str) -
 
 
 def handles_comparable(purl: str) -> str:
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     return comparable_purl(purl)
 

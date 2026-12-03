@@ -506,7 +506,7 @@ def _old_and_new(monkeypatch, *, src, purl="pkg:npm/demo@1.0.0", **sets):
 
     from analysis_lib import prioritize
     from analysis_lib.findings.focus_rules import annotate_vdr_prioritized
-    from analysis_lib.findings.vdr_convert import finding_from_vdr
+    from analysis_lib.findings.build import finding_from_entry as finding_from_vdr
 
     def fake_cve_to_vdr(cve_record, vid):
         rating = {"method": "CVSSv31", "score": 5.0, "severity": cve_record.get("sev", "medium")}

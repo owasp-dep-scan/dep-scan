@@ -88,7 +88,7 @@ def test_the_component_handle_chooses_the_finding_it_names(result, component, pu
 def _full_digest(purl):
     import hashlib
 
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     return hashlib.sha256(comparable_purl(purl).encode("utf-8")).hexdigest()
 

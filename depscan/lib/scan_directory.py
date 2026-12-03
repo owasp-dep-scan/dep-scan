@@ -1029,89 +1029,60 @@ def write_manifest(scan_dir: ScanDirectory, manifest: Dict[str, Any]) -> None:
 
 
 def build_findings(
-    vulnerabilities: List[Dict[str, Any]],
-    depscan_version: str,
-    exploitability: Optional[Dict[Any, Any]] = None,
+    vuln_findings: List[Dict[str, Any]],
     blint_reviews: bool = False,
     supply_chain: bool = False,
     evidence_records: Optional[Iterable[Any]] = None,
-    usage_not_assessed: Optional[Dict[str, str]] = None,
 ) -> List[Dict[str, Any]]:
     """Build the findings list of ``depscan.findings.json`` without writing
     it, one document per finding.
 
-    The caller applies the triage decisions and the baseline to the returned
-    documents before they are written, so a decisions file runs on plain
-    finding documents the same way in the scan, in ``depscan report`` and in
-    the server tools.
+    ``vuln_findings`` are the documents the analysis built from the
+    vulnerability and malware matches; they are copied as they stand. The
+    blint and cdx-audit findings are built here from the evidence records,
+    as they always were. The caller applies the triage decisions and the
+    baseline to the returned documents before they are written, so a
+    decisions file runs on plain finding documents the same way in the
+    scan, in ``depscan report`` and in the server tools.
     """
     from analysis_lib.findings.blint_convert import findings_from_blint_records
     from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
-    from analysis_lib.findings.vdr_convert import findings_from_vdr
 
-    findings = findings_from_vdr(
-        vulnerabilities,
-        producer_version=depscan_version,
-        exploitability=exploitability,
-        usage_not_assessed=usage_not_assessed,
-    )
+    def _document(finding):
+        return finding.to_dict() if hasattr(finding, "to_dict") else dict(finding)
+
+    findings: List[Any] = [_document(finding) for finding in vuln_findings or []]
     if blint_reviews:
-        findings.extend(findings_from_blint_records(evidence_records))
+        findings.extend(
+            _document(finding) for finding in findings_from_blint_records(evidence_records)
+        )
     if supply_chain:
-        findings.extend(findings_from_cdx_audit_records(evidence_records))
+        findings.extend(
+            _document(finding) for finding in findings_from_cdx_audit_records(evidence_records)
+        )
     for finding in findings:
-        if finding.components:
-            finding.component_handles = handles.component_handles(finding.components)
-    return [finding.to_dict() for finding in findings]
+        components = finding.get("components")
+        if components:
+            finding["component_handles"] = handles.component_handles(components)
+    return findings
 
 
 def write_findings(
     reports_dir: str,
-    vulnerabilities: List[Dict[str, Any]],
-    depscan_version: str,
-    exploitability: Optional[Dict[Any, Any]] = None,
-    blint_reviews: bool = False,
-    supply_chain: bool = False,
-    evidence_records: Optional[Iterable[Any]] = None,
-    usage_not_assessed: Optional[Dict[str, str]] = None,
     findings: Optional[List[Dict[str, Any]]] = None,
 ):
-    """Write ``depscan.findings.json`` from the scan's VDR entries, the blint
-    binary review and the cdx-audit supply-chain audit.
+    """Write ``depscan.findings.json`` from the findings of the scan.
 
-    A scan with no vulnerabilities writes the file with an empty findings
-    array, so a reader can tell an assessed-empty scan from a directory
-    nobody scanned. ``exploitability`` is the (advisory id, affects ref) ->
-    Exploitability map the scan graded; each vulnerability finding records
-    its assessment from it. ``blint_reviews`` says this scan asked for
-    blint's review; without it the blint records among ``evidence_records``
-    are not this scan's findings and are ignored. ``supply_chain`` says this
-    scan ran the cdx-audit supply-chain check; its findings are built from
-    the annotation records the audit's adapter produced, with the producer
-    version the records carry. The binary-hardening findings are built from
-    the blint records this scan's adapter produced. ``usage_not_assessed``
-    maps a comparable purl to the reason usage evidence of that package in
-    a BOM of the scan was not assessed; every vulnerability finding of
-    that package that carries an exploitability assessment names the
-    reason in its coverage, proven presence included. ``findings`` passes
-    finding documents built by :func:`build_findings` in, for a caller that
-    applied decisions to them before the write; without it they are built
-    here.
+    A scan with no findings writes the file with an empty findings array,
+    so a reader can tell an assessed-empty scan from a directory nobody
+    scanned. ``findings`` passes finding documents built by
+    :func:`build_findings` in, for a caller that applied decisions to them
+    before the write.
     Returns the document written.
     """
-    if findings is None:
-        findings = build_findings(
-            vulnerabilities,
-            depscan_version,
-            exploitability=exploitability,
-            blint_reviews=blint_reviews,
-            supply_chain=supply_chain,
-            evidence_records=evidence_records,
-            usage_not_assessed=usage_not_assessed,
-        )
     document = {
         "schemaVersion": FINDINGS_SCHEMA_VERSION,
-        "findings": findings,
+        "findings": findings or [],
     }
     atomic_write_json(os.path.join(reports_dir, FINDINGS_FILE), document)
     return document

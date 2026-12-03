@@ -14,7 +14,7 @@ from analysis_lib.findings.clusters import (
     upgrade_instruction,
     verify_clusters_offline,
 )
-from analysis_lib.findings.vdr_convert import comparable_purl
+from analysis_lib.purls import comparable_purl
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = (

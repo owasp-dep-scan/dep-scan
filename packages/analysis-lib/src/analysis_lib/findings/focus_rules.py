@@ -45,7 +45,8 @@ from analysis_lib.findings.decisions import (
 )
 from analysis_lib.findings.placement import Placement
 from analysis_lib.findings.schemas import validate
-from analysis_lib.findings.vdr_convert import comparable_purl, finding_from_vdr
+from analysis_lib.purls import comparable_purl
+from analysis_lib.findings.build import finding_from_entry
 
 #: Published schema name for the focus rule table.
 FOCUS_RULES_SCHEMA = "depscan-focus-rules"
@@ -646,7 +647,7 @@ def annotate_vdr_prioritized(
             ref = str(affect["ref"])
             graded = (exploitability or {}).get((advisory, ref))
             try:
-                finding = finding_from_vdr(
+                finding = finding_from_entry(
                     vuln,
                     ref,
                     producer_version="",

@@ -131,13 +131,17 @@ def scan_stubs(monkeypatch):
 
         def process(self):
             # The stub replaces only the vulnerability search, so it runs the
-            # same exploitability grading step the real analyzer runs.
+            # same grading and finding-building steps the real analyzer runs.
             from analysis_lib.findings.exploitability import annotate_exploitability
+            from analysis_lib.vdr import build_vuln_findings
 
             vulns = [dict(VULN_REQUESTS)]
             result = _StubVdrResult(vulns)
             result.exploitability = annotate_exploitability(
                 vulns, self.vdr_options.exploitability_inputs
+            )
+            result.findings = build_vuln_findings(
+                vulns, result.exploitability, self.vdr_options
             )
             return result
 
@@ -2058,7 +2062,10 @@ def test_findings_file_carries_the_blint_check_findings(tmp_path):
     reports = tmp_path / "reports"
     reports.mkdir()
     document = scan_directory.write_findings(
-        str(reports), [], "7.0.0", blint_reviews=True, evidence_records=_blint_review_records()
+        str(reports),
+        findings=scan_directory.build_findings(
+            [], blint_reviews=True, evidence_records=_blint_review_records()
+        ),
     )
     assert len(document["findings"]) == 3, "the three recorded checks become findings"
     finding = next(f for f in document["findings"] if f["rule"] == "CHECK_CANARY")
@@ -2076,7 +2083,10 @@ def test_records_are_ignored_without_a_review_request(tmp_path):
     reports = tmp_path / "reports"
     reports.mkdir()
     document = scan_directory.write_findings(
-        str(reports), [], "7.0.0", blint_reviews=False, evidence_records=_blint_review_records()
+        str(reports),
+        findings=scan_directory.build_findings(
+            [], blint_reviews=False, evidence_records=_blint_review_records()
+        ),
     )
     assert document["findings"] == []
 
@@ -2087,7 +2097,9 @@ def test_a_review_request_without_records_writes_no_binary_findings(tmp_path):
     findings file."""
     reports = tmp_path / "reports"
     reports.mkdir()
-    document = scan_directory.write_findings(str(reports), [], "7.0.0", blint_reviews=True)
+    document = scan_directory.write_findings(
+        str(reports), findings=scan_directory.build_findings([], blint_reviews=True)
+    )
     assert document["findings"] == []
 
 
@@ -2224,7 +2236,6 @@ def test_every_classifiable_role_is_in_the_manifest_schema():
     manifest schema's role enum must accept all of them, or the MCP tools
     refuse a scan directory whose manifest names a role the schema does
     not know."""
-    import json
 
     from analysis_lib.findings.schemas import load_schema
 

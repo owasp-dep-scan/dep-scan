@@ -11,7 +11,7 @@ second identity rule:
   canonical form (sorted keys, compact separators, UTF-8) does not change when
   the file is copied to Windows or re-indented;
 - a **component** is ``cmp-`` and the first digits of the SHA-256 of
-  :func:`~analysis_lib.findings.vdr_convert.comparable_purl`. The handle names
+  :func:`~analysis_lib.purls.comparable_purl`. The handle names
   the package at its version across the whole scan; the units and projects
   that declare it are facts a reader looks up, not part of the handle;
 - a **finding** keeps its ``dsf1:`` fingerprint and an **evidence** record its
@@ -32,7 +32,7 @@ import json
 import re
 from typing import Any, List, Mapping, Optional, Tuple
 
-from analysis_lib.findings.vdr_convert import comparable_purl
+from analysis_lib.purls import comparable_purl
 
 #: How many hex digits of the digest a scan or component handle keeps. The
 #: schema accepts anything from this length up to the full digest, so a later

@@ -37,7 +37,7 @@ order the records were written; the suffixes remain the last resort for
 records whose identity parts and discriminator still agree.
 
 The comparable form of a purl
-is the one ``analysis_lib.findings.vdr_convert.comparable_purl`` computes, so
+is the one ``analysis_lib.purls.comparable_purl`` computes, so
 qualifier-, case- and encoding-spelled variants of one purl share an id. The
 discriminator is the producer's own stable object id when the report names
 one, and otherwise the MD5 content hash of the report object the record was
@@ -136,7 +136,7 @@ def comparable_purl(purl: str) -> str:
     consumers grow; the comparable form is one definition the whole code
     shares.
     """
-    from analysis_lib.findings.vdr_convert import comparable_purl as comparable
+    from analysis_lib.purls import comparable_purl as comparable
 
     return comparable(purl)
 

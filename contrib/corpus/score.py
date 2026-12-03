@@ -54,7 +54,7 @@ for _src in (
         sys.path.insert(0, _src)
 
 from analysis_lib.evidence.store import read as read_store  # noqa: E402
-from analysis_lib.findings.vdr_convert import comparable_purl  # noqa: E402
+from analysis_lib.purls import comparable_purl  # noqa: E402
 from analysis_lib.reachability import get_reachability_impl  # noqa: E402
 from analysis_lib.reachability import ReachabilityAnalysisKV  # noqa: E402
 

@@ -31,7 +31,7 @@ def from_rows(
     directory does not hold (a BOM given from elsewhere) cannot say where
     anything lives, and an empty placement would let every selector on a
     unit or a project pass without having looked at anything."""
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     declarations = [
         Declaration(
