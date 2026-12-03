@@ -1,0 +1,35 @@
+packages/analysis-lib/tests/test_mcp_schemas.py
+  s_721f296d9a2eb7::t_8de0b58c8c59fd 186-206
+  s_721f296d9a2eb7::t_b7c7481268464a 25
+test/test_v7_verbs.py
+  s_721f296d9a2eb7::t_648bb6c36337de 315-317
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_focus-output.schema.json
+  s_721f296d9a2eb7::t_da2714637d68ca 23-27,39-40,43-44,47-48,51-52,55-56,59-60,63-64,67-68,71-72,75-76,86-103
+depscan/lib/pipeline.py
+  s_721f296d9a2eb7::t_5f9a3c122f5957 1215-1216,1218
+  s_721f296d9a2eb7::t_94e1dcedbd4208 4217-4220
+  s_721f296d9a2eb7::t_21fb83879fea19 4534,4536,4538
+  s_721f296d9a2eb7::t_d83324b12971d7 4718,4720-4721
+  s_721f296d9a2eb7::t_eaf892edfb77be 1205-1206,1219-1240,1250-1254,1265-1266
+  s_721f296d9a2eb7::t_598feb530d1456 1259-1262,1269-1270
+documentation/docs/integrate/agents.mdx
+  s_721f296d9a2eb7::t_c739c6b44d9a17 39,44-45
+test/test_v7_version_help_config.py
+  s_721f296d9a2eb7::t_1ba3913205f949 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfb87a26a3d18fb30521abe43056edd30f4e1d45",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
