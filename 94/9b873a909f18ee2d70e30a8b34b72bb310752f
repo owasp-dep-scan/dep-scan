@@ -1,0 +1,50 @@
+test/test_cli.py
+  s_d65a4a0499ee0e::t_653f50a4e32c0a 32,36
+test/test_v7_verbs.py
+  s_d65a4a0499ee0e::t_653f50a4e32c0a 298
+test/test_mcp_tools.py
+  s_d65a4a0499ee0e::t_c1c2de165b6595 423,1141
+  s_d65a4a0499ee0e::t_5234d6f963e51c 424
+  s_d65a4a0499ee0e::t_4d4bdc418c063c 426
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_d65a4a0499ee0e::t_e7b782dbe3027a 316,321-346,348-349,351-353
+  s_d65a4a0499ee0e::t_c40bd134b22102 205,216
+  s_d65a4a0499ee0e::t_1eac740e47ccbe 384
+  s_d65a4a0499ee0e::t_b685fdc53c5d8b 1-204,206-215,217-315,317-320,347,350,354-383,385-480
+.github/workflows/pythonapp.yml
+  s_d65a4a0499ee0e::t_ef15f1919cf75f 152-204
+contrib/schemas/VENDORED.md
+  s_d65a4a0499ee0e::t_13890df9720b17 1-14
+depscan/lib/report.py
+  s_d65a4a0499ee0e::t_06c1e0ee63d079 68,71,433-459,483,530,567-568
+contrib/schemas/sarif-2.1.0.schema.json
+  s_d65a4a0499ee0e::t_1848f65e90ce7f 1-2915
+depscan/lib/scan_directory.py
+  s_d65a4a0499ee0e::t_2aef7c7639d8a0 144-147,636-641
+contrib/schemas/openvex-0.2.0.schema.json
+  s_d65a4a0499ee0e::t_1848f65e90ce7f 1-317
+depscan/lib/sarif.py
+  s_d65a4a0499ee0e::t_8dd50fd6a08b3f 179
+  s_d65a4a0499ee0e::t_4b0191b855b20f 21-22,28,49,86-90,104,106-109,115,126,150
+  s_d65a4a0499ee0e::t_2cbaf16f1a56f6 1-20,23-27,29-48,50-85,91-99,114,116-125,127-149,151-178,180-181
+  s_d65a4a0499ee0e::t_d216e41c8c67e1 100-103,105,110-113
+depscan/lib/pipeline.py
+  s_d65a4a0499ee0e::t_653f50a4e32c0a 1283,1286-1292
+  s_d65a4a0499ee0e::t_2aef7c7639d8a0 1275-1282,1284-1285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "949b873a909f18ee2d70e30a8b34b72bb310752f",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
