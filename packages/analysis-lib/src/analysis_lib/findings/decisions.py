@@ -117,6 +117,7 @@ BOOLEAN_SELECTOR_KEYS = frozenset(
         "direct",
         "deployed",
         "usage_data",
+        "fixable",
     }
 )
 
@@ -141,6 +142,8 @@ SELECTOR_KEYS = (
     "direct",
     "deployed",
     "usage_data",
+    "audit_mode",
+    "fixable",
     "rule",
     "purl",
     "version_range",
@@ -148,6 +151,16 @@ SELECTOR_KEYS = (
     "unit",
     "project",
     "new",
+)
+
+#: Why ``focus`` is refused wherever a gate reads selectors. The focus set
+#: is capped, so whether a finding is in it depends on the cap and on every
+#: other finding; a gate over it would pass or fail when the cap changed.
+FOCUS_SELECTOR_REFUSAL = (
+    "focus is a query-only selector (depscan query --focus, the get_focus tool): the focus "
+    "set is capped, so a gate over it would pass or fail with the cap and with the other "
+    "findings of the scan; select the facts the focus rules select on instead, for example "
+    "grade=high or known_exploits=true"
 )
 
 #: The ``--checks`` names no stage assesses yet. A requirement on one of
@@ -493,8 +506,11 @@ def _schema_problems(document: Dict[str, Any]) -> List[Tuple[Tuple[Any, ...], st
             # An additional-properties violation names the unexpected key in
             # its message instead of its path; the key's own line reports it.
             if error.validator == "additionalProperties":
-                line_path.extend(re.findall(r"'([^']+)'", message)[:1])
+                unexpected = re.findall(r"'([^']+)'", message)[:1]
+                line_path.extend(unexpected)
                 valid = list(error.schema.get("properties") or [])
+                if unexpected == ["focus"] and path[:1] == ("expect",):
+                    message, valid = FOCUS_SELECTOR_REFUSAL, []
         if valid:
             message = f"{message}; valid values: {', '.join(valid)}"
         problems.append((path, message, line_path))
@@ -946,55 +962,166 @@ def finding_epss(finding: Dict[str, Any]) -> Optional[float]:
     return None
 
 
-def finding_is_endpoint_reached(finding: Dict[str, Any]) -> bool:
-    """Whether the finding's component is reached from an exposed endpoint."""
-    props = finding_properties_map(finding)
-    if props.get("depscan:endpoint_reached", "").strip().lower() == "true":
+def _fact_property(finding: Dict[str, Any], name: str) -> Optional[bool]:
+    """A true/false fact the analysis recorded as a ``depscan:`` property,
+    None when the property is absent or holds something else."""
+    raw = finding_properties_map(finding).get(name, "").strip().lower()
+    if raw == "true":
         return True
+    if raw == "false":
+        return False
+    return None
+
+
+#: The selectors whose fact a scan may not have measured. A finding without
+#: the fact matches neither true nor false, and the query and the gate name
+#: the selector as not assessed instead of answering false.
+MEASURED_SELECTOR_KEYS = ("endpoint_reached", "direct", "deployed")
+
+
+def finding_endpoint_reached_fact(finding: Dict[str, Any]) -> Optional[bool]:
+    """Whether the finding carries an Endpoint-Reachable insight, None when
+    the scan collected no reachability data for it.
+
+    The analysis writes ``depscan:endpoint_reached`` when the reachability
+    analysis of the finding's project type produced endpoint-reached
+    packages, with the value of the insight: an
+    Endpoint-Reachable line is written for an advisory that links a vendor,
+    a proof of concept or a known exploit. A finding written before the
+    property existed answers true from its insight and has no answer
+    otherwise."""
+    recorded = _fact_property(finding, "depscan:endpoint_reached")
+    if recorded is not None:
+        return recorded
     for line in finding_insights(finding):
         if line.startswith("Endpoint-Reachable"):
             return True
-    return False
+    return None
 
 
-def finding_is_direct(finding: Dict[str, Any]) -> bool:
-    """Whether the finding's component is directly used or a direct dependency."""
-    props = finding_properties_map(finding)
-    if props.get("depscan:direct", "").strip().lower() == "true":
-        return True
+def finding_direct_fact(finding: Dict[str, Any]) -> Optional[bool]:
+    """Whether the usage slices name the finding's component as used
+    directly in the scanned code, None when the scan collected no usage
+    data for it.
+
+    The analysis writes ``depscan:direct`` when the usage analysis of the
+    finding's project type produced reached or directly used packages. A
+    finding written before the property existed answers true from its
+    "Used in" or "Direct dependency with known exploits" insight and has no
+    answer otherwise. The "Direct dependency" insight alone does not count:
+    the analysis writes it for any package of the required scope, used or
+    not."""
+    recorded = _fact_property(finding, "depscan:direct")
+    if recorded is not None:
+        return recorded
     for line in finding_insights(finding):
-        if (
-            line == "Direct dependency"
-            or line.startswith("Used in ")
-            or line.startswith("Direct dependency with known exploits")
-        ):
+        if line.startswith("Used in ") or line.startswith("Direct dependency with known exploits"):
             return True
-    return False
+    return None
 
 
-def finding_is_deployed(finding: Dict[str, Any]) -> bool:
-    """Whether the finding's component is a deployed (post-build) dependency."""
-    props = finding_properties_map(finding)
-    if props.get("depscan:deployed", "").strip().lower() == "true":
-        return True
+def finding_deployed_fact(finding: Dict[str, Any]) -> Optional[bool]:
+    """Whether the finding's component appears in a post-build BOM, None
+    when the scan read no post-build BOM.
+
+    The analysis writes ``depscan:deployed`` when the scan read a post-build
+    BOM for the finding's project type. A finding written before the
+    property existed answers true from its "Deployed dependency" insight and
+    has no answer otherwise."""
+    recorded = _fact_property(finding, "depscan:deployed")
+    if recorded is not None:
+        return recorded
     for line in finding_insights(finding):
         if line == "Deployed dependency" or line.startswith(
             "Deployed dependency with known exploits"
         ):
             return True
-    return False
+    return None
+
+
+def finding_is_endpoint_reached(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's component is reached from an exposed endpoint."""
+    return finding_endpoint_reached_fact(finding) is True
+
+
+def finding_is_direct(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's component is used directly in the scanned code."""
+    return finding_direct_fact(finding) is True
+
+
+def finding_is_deployed(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's component is a deployed (post-build) dependency."""
+    return finding_deployed_fact(finding) is True
+
+
+_MEASURED_FACTS = {
+    "endpoint_reached": finding_endpoint_reached_fact,
+    "direct": finding_direct_fact,
+    "deployed": finding_deployed_fact,
+}
+
+
+def selector_fact(finding: Dict[str, Any], key: str) -> Optional[bool]:
+    """The finding's answer to one of :data:`MEASURED_SELECTOR_KEYS`, None
+    when its scan did not measure it."""
+    return _MEASURED_FACTS[key](finding)
+
+
+def finding_usage_data(finding: Dict[str, Any]) -> Optional[bool]:
+    """Whether the usage or reachability analysis of the finding's project
+    type produced reached or directly used packages, as the analysis
+    recorded it in ``depscan:usage_data``; None when the finding does not
+    record it (a finding of another producer, or of an older scan)."""
+    return _fact_property(finding, "depscan:usage_data")
+
+
+#: The insights an older scan wrote only when its usage or reachability
+#: analysis named the package: the evidence of usage data on findings that
+#: predate the ``depscan:usage_data`` property.
+_LEGACY_USAGE_INSIGHTS = ("Reachable", "Reachable Bounty target")
+_LEGACY_USAGE_PREFIXES = ("Used in ", "Direct dependency with known exploits")
 
 
 def scan_has_usage_data(findings: Sequence[Dict[str, Any]]) -> bool:
-    """Whether any finding in the scan carries usage or reachability evidence."""
+    """Whether the scan collected usage data: its usage or reachability
+    analysis produced reached or directly used packages.
+
+    This is the one definition every surface uses, the same switch the
+    prioritization before the focus rules read (reached or directly used
+    packages; endpoint-reached packages alone do not count). The analysis
+    records it per project type in ``depscan:usage_data``; the scan has
+    usage data when any finding records true. Findings written before the
+    property existed answer it from the insights only that data produces.
+    """
+    recorded = [
+        value
+        for value in (finding_usage_data(f) for f in findings if isinstance(f, dict))
+        if value is not None
+    ]
+    if recorded:
+        return any(recorded)
     for finding in findings:
         if not isinstance(finding, dict):
             continue
-        if _reach_of(finding) in ("proven", "likely"):
-            return True
-        if finding_is_direct(finding) or finding_is_endpoint_reached(finding):
-            return True
+        for line in finding_insights(finding):
+            if line in _LEGACY_USAGE_INSIGHTS or line.startswith(_LEGACY_USAGE_PREFIXES):
+                return True
     return False
+
+
+def finding_audit_mode(finding: Dict[str, Any]) -> Optional[str]:
+    """The cdx-audit mode of a supply-chain finding: ``direct`` for a
+    finding about the scanned project, ``predictive`` for one about a
+    dependency's upstream repository; None for other producers."""
+    mode = finding_properties_map(finding).get("cdx-audit:auditMode", "").strip().lower()
+    return mode or None
+
+
+def finding_is_fixable(finding: Dict[str, Any]) -> bool:
+    """Whether the finding records at least one fixed version."""
+    fix = finding.get("fix")
+    versions = fix.get("fixed_versions") if isinstance(fix, dict) else None
+    return isinstance(versions, list) and any(isinstance(v, str) and v for v in versions)
 
 
 def finding_intelligence_signals(finding: Dict[str, Any]) -> List[str]:
@@ -1085,18 +1212,24 @@ def finding_matches_selectors(
             epss = finding_epss(finding)
             if epss is None or epss < float(value):
                 return False
-        elif key == "endpoint_reached":
-            if finding_is_endpoint_reached(finding) is not bool(value):
-                return False
-        elif key == "direct":
-            if finding_is_direct(finding) is not bool(value):
-                return False
-        elif key == "deployed":
-            if finding_is_deployed(finding) is not bool(value):
+        elif key in MEASURED_SELECTOR_KEYS:
+            # A fact the scan did not measure matches neither value.
+            fact = selector_fact(finding, key)
+            if fact is None or fact is not bool(value):
                 return False
         elif key == "usage_data":
-            effective = scan_has_usage_data([finding]) if usage_data is None else bool(usage_data)
+            effective = finding_usage_data(finding)
+            if effective is None:
+                effective = (
+                    scan_has_usage_data([finding]) if usage_data is None else bool(usage_data)
+                )
             if effective is not bool(value):
+                return False
+        elif key == "audit_mode":
+            if finding_audit_mode(finding) != str(value):
+                return False
+        elif key == "fixable":
+            if finding_is_fixable(finding) is not bool(value):
                 return False
         elif key == "rule":
             if not {alias_map_key(str(rule)) for rule in value} & _aliases_of(finding, alias_map):
@@ -1578,6 +1711,50 @@ def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> Ex
     return result
 
 
+def unmeasured_selectors(
+    findings: Sequence[Dict[str, Any]], selectors: Dict[str, Any]
+) -> Optional[str]:
+    """Why an entry selecting on a fact the scan never measured cannot be
+    evaluated, or None when it can.
+
+    For each of :data:`MEASURED_SELECTOR_KEYS` the entry names, the
+    findings its other selectors accept are checked: when none of them
+    carries the fact (no post-build BOM for ``deployed``, no usage data for
+    ``direct``, no reachability data for ``endpoint_reached``), a match or
+    a miss would both be guesses, so the entry is not evaluated."""
+    keys = [key for key in MEASURED_SELECTOR_KEYS if key in selectors]
+    if not keys:
+        return None
+    # The placement and baseline selectors are left out: the gate reports
+    # those as not evaluated on their own, and the scope here only needs
+    # the findings the entry is about.
+    rest = {
+        key: value
+        for key, value in selectors.items()
+        if key not in MEASURED_SELECTOR_KEYS and key not in ("unit", "project", "new")
+    }
+    in_scope = [
+        f for f in findings if isinstance(f, dict) and finding_matches_selectors(f, rest)
+    ]
+    missing = [
+        key for key in keys if in_scope and all(selector_fact(f, key) is None for f in in_scope)
+    ]
+    if not missing:
+        return None
+    facts = {
+        "deployed": "the scan read no post-build BOM",
+        "direct": "the scan collected no usage data",
+        "endpoint_reached": "the scan found no endpoint-reached package",
+    }
+    return (
+        "the entry selects on "
+        + ", ".join(missing)
+        + ", which the scan did not assess for any of the "
+        + f"{len(in_scope)} findings its other selectors accept: "
+        + "; ".join(facts[key] for key in missing)
+    )
+
+
 def evaluate_gate(
     findings: List[Dict[str, Any]],
     stages: Sequence[Dict[str, Any]],
@@ -1645,6 +1822,14 @@ def evaluate_gate(
                 "unit or project each finding lives in: the scan's BOMs and evidence "
                 "store were not available to place them"
             )
+            evaluation.results.append(result)
+            continue
+        unmeasured = unmeasured_selectors(
+            [f for f in findings if not _finding_is_suppressed(f)], entry.selectors
+        )
+        if unmeasured:
+            result.status = "not_evaluated"
+            result.reason = unmeasured
             evaluation.results.append(result)
             continue
         result.findings = [
@@ -1871,6 +2056,8 @@ def check_selectors(values: Dict[str, Any], *, origin: str = "--fail-on") -> Dic
     :raises DecisionsError: With ``origin``, the key and the valid values.
     """
     for key in values:
+        if key == "focus":
+            raise DecisionsError(f"{origin}: {FOCUS_SELECTOR_REFUSAL}")
         if key not in SELECTOR_KEYS:
             raise DecisionsError(
                 f"{origin}: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"
@@ -1905,6 +2092,8 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
         key, sep, value = (part.strip() for part in pair.partition("="))
         if not sep or not key or not value:
             raise DecisionsError(f"--fail-on: {pair!r} is not a key=value pair; {grammar}")
+        if key == "focus":
+            raise DecisionsError(f"--fail-on: {FOCUS_SELECTOR_REFUSAL}")
         if key not in SELECTOR_KEYS:
             raise DecisionsError(
                 f"--fail-on: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"

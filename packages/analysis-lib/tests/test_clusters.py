@@ -458,7 +458,7 @@ def test_upgrade_commands_refuse_unsafe_names_and_versions():
     for purl, version in unsafe:
         command, note = upgrade_instruction(purl, version)
         assert command is None, (purl, version, command)
-        assert "naming rules" in note
+        assert note is not None and "naming rules" in note
     assert upgrade_command("pkg:composer/a/b", "1.2.0") == "composer require 'a/b:^1.2.0'"
     assert upgrade_command("pkg:pypi/requests", "2.32.4") == "pip install 'requests>=2.32.4'"
 
@@ -479,7 +479,7 @@ def test_caret_zero_versions_cross_major_for_npm_and_cargo():
 def test_go_major_moves_use_the_module_path_and_keep_the_v_prefix():
     command, note = upgrade_instruction("pkg:golang/github.com/a/b", "2.0.0")
     assert command == "go get github.com/a/b/v2@v2.0.0"
-    assert "+incompatible" in note
+    assert note is not None and "+incompatible" in note
     findings = [
         _vuln_finding("dsf1:" + "1" * 64, "CVE-1", "pkg:golang/github.com/a/b/v2@v2.1.0", fixed=["2.2.0"]),
     ]

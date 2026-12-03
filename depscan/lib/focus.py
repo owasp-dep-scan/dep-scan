@@ -17,6 +17,7 @@ read without writing back.
 import hashlib
 import json
 import os
+import shlex
 from collections import OrderedDict
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
@@ -545,7 +546,7 @@ def _compact_target(
         if key in cluster and cluster.get(key) == value and (single or key == "targetCheckNote"):
             continue
         if key == "otherAdvisoriesAtTarget":
-            value = list(value)[:MAX_CLUSTER_UNRESOLVED]
+            value = list(value or [])[:MAX_CLUSTER_UNRESOLVED]
         entry[key] = value
     return entry
 
@@ -682,16 +683,26 @@ def _build_excluded_buckets(evaluation: FocusEvaluation) -> Tuple[List[Dict[str,
     return ordered_buckets, ordered_by_reason
 
 
+def _scan_dir_argument(reports_dir: Optional[str]) -> Optional[str]:
+    """The scan directory as the ``why`` commands name it: absolute, so the
+    command runs as given from any working directory."""
+    return os.path.abspath(str(reports_dir)) if reports_dir else None
+
+
 def _item_next_steps(
     finding: Mapping[str, Any],
     component_handles: Sequence[str],
     cluster: Optional[Mapping[str, Any]],
     shared_ids: Set[str],
+    reports_dir: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     fid = str(finding.get("id") or "")
     steps: List[Dict[str, Any]] = []
     why_args: Dict[str, Any] = {"subject": fid}
     why_cmd = f"depscan why {fid}"
+    scan_dir_arg = _scan_dir_argument(reports_dir)
+    if scan_dir_arg:
+        why_cmd += f" {shlex.quote(scan_dir_arg)}"
     if fid in shared_ids and component_handles:
         why_args["component"] = component_handles[0]
         why_cmd += f" --component {component_handles[0]}"
@@ -883,7 +894,9 @@ def build_focus(
                     },
                 },
                 "clusterId": cid,
-                "next": _item_next_steps(finding, comp_handles, cluster, shared_ids),
+                "next": _item_next_steps(
+                    finding, comp_handles, cluster, shared_ids, reports_dir=reports_dir
+                ),
             }
         )
 
@@ -915,14 +928,17 @@ def build_focus(
         if active_rules.path and reports_dir
         else active_rules.location
     )
+    rules_doc: Dict[str, Any] = {
+        "source": active_rules.source,
+        "path": recorded_path,
+        "sha256": active_rules.sha256,
+        "limit": effective_limit,
+    }
+    if evaluation.rows_not_assessed:
+        rules_doc["notAssessed"] = list(evaluation.rows_not_assessed[:50])
     return {
         "schemaVersion": SCHEMA_VERSION,
-        "rules": {
-            "source": active_rules.source,
-            "path": recorded_path,
-            "sha256": active_rules.sha256,
-            "limit": effective_limit,
-        },
+        "rules": rules_doc,
         "cache": cache_key(
             scoped_findings,
             rules=active_rules,
@@ -979,6 +995,78 @@ def apply_focus_to_findings(
     apply_cluster_recommendations(findings, clusters)
 
 
+def _prioritized_value(finding: Mapping[str, Any]) -> Optional[bool]:
+    for prop in finding.get("properties") or []:
+        if isinstance(prop, Mapping) and prop.get("name") == "depscan:prioritized":
+            return str(prop.get("value")).lower() == "true"
+    return None
+
+
+def sync_vdr_prioritized(
+    findings: Sequence[Mapping[str, Any]],
+    vulns: Iterable[Dict[str, Any]] = (),
+    vdr_files: Iterable[Optional[str]] = (),
+) -> None:
+    """Make ``depscan:prioritized`` on the VDR entries, in memory and in the
+    VDR files the scan wrote, the value the findings document carries.
+
+    The VDR files are written per project type before the findings document
+    exists, and the findings' evaluation also sees the triage decisions,
+    the baseline and the placement; copying the findings' value afterwards
+    means the two can never disagree. An entry is prioritized when any of
+    its affected components is a candidate."""
+    marks: Dict[Tuple[str, str], bool] = {}
+    for finding in findings:
+        if not isinstance(finding, Mapping):
+            continue
+        value = _prioritized_value(finding)
+        if value is None:
+            continue
+        for component in finding.get("components") or []:
+            if isinstance(component, str):
+                key = (str(finding.get("rule") or ""), comparable_purl(component))
+                marks[key] = marks.get(key, False) or value
+    if not marks:
+        return
+
+    def update(entries: Iterable[Any]) -> bool:
+        changed = False
+        for vuln in entries:
+            if not isinstance(vuln, dict):
+                continue
+            refs = [
+                comparable_purl(str(affect["ref"]))
+                for affect in vuln.get("affects") or []
+                if isinstance(affect, dict) and affect.get("ref")
+            ]
+            advisory = str(vuln.get("id") or "")
+            known = [marks[(advisory, ref)] for ref in refs if (advisory, ref) in marks]
+            if not known:
+                continue
+            wanted = any(known)
+            if _prioritized_value(vuln) is not wanted:
+                set_prioritized_property(vuln, wanted)
+                changed = True
+        return changed
+
+    update(vulns)
+    for path in vdr_files:
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                document = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if isinstance(document, dict) and update(document.get("vulnerabilities") or []):
+            # Written compact, as the VDR export writes it, through a
+            # temporary file and a rename.
+            tmp = f"{path}.focus.tmp"
+            with open(tmp, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(document, separators=(",", ":")))
+            os.replace(tmp, path)
+
+
 def read_cached_focus(reports_dir: Optional[str]) -> Optional[Dict[str, Any]]:
     """Read ``depscan.focus.json`` from ``reports_dir``, or None when absent/invalid."""
     if not reports_dir:
@@ -992,6 +1080,49 @@ def read_cached_focus(reports_dir: Optional[str]) -> Optional[Dict[str, Any]]:
     return document if isinstance(document, dict) else None
 
 
+class FocusRulesUnavailable(ValueError):
+    """The focus rule table a saved scan recorded cannot be used on read:
+    it cannot be found or read, lies outside the roots a server may read,
+    or changed since the scan. The evaluation never falls back to another
+    table, because the focus set would silently differ from the scan's."""
+
+
+#: The manifest key that records the focus rule table a scan used.
+MANIFEST_FOCUS_RULES = "focusRules"
+
+
+def rules_record(rules: FocusRules, reports_dir: str) -> Dict[str, Any]:
+    """The manifest record of the focus rule table a scan used: its source
+    (``bundled`` or ``override``), its SHA-256 digest and, for an override,
+    the file as :func:`scan_directory.recorded_path` records it (relative
+    to the scan directory when a relative path exists). ``rules.path`` is
+    absolute: the scan resolves a relative ``--focus-rules`` against the
+    working directory it started in, before anything else reads it."""
+    record: Dict[str, Any] = {"source": rules.source, "sha256": rules.sha256}
+    if rules.path:
+        record["file"] = scan_directory.recorded_path(str(rules.path), reports_dir)
+    return record
+
+
+def _recorded_rules(
+    manifest: Optional[Mapping[str, Any]], reports_dir: Optional[str]
+) -> Optional[Dict[str, Any]]:
+    """The focus rule table a saved scan recorded: the manifest's
+    ``focusRules`` record, or for a scan written before that key existed,
+    the ``rules`` object of its cached ``depscan.focus.json``."""
+    record = (manifest or {}).get(MANIFEST_FOCUS_RULES) if isinstance(manifest, Mapping) else None
+    if isinstance(record, Mapping):
+        return dict(record)
+    cached = read_cached_focus(reports_dir)
+    rules = cached.get("rules") if isinstance(cached, Mapping) else None
+    if isinstance(rules, Mapping) and rules.get("source") in ("bundled", "override"):
+        legacy: Dict[str, Any] = {"source": rules["source"], "sha256": rules.get("sha256")}
+        if rules["source"] == "override" and isinstance(rules.get("path"), str):
+            legacy["file"] = rules["path"]
+        return legacy
+    return None
+
+
 def resolve_manifest_focus_rules(
     manifest: Optional[Mapping[str, Any]],
     reports_dir: Optional[str],
@@ -999,31 +1130,141 @@ def resolve_manifest_focus_rules(
     override_path: Optional[str] = None,
     confine=None,
 ) -> FocusRules:
-    """Resolve which focus rule table applies to a saved scan."""
+    """The focus rule table that applies to a saved scan.
+
+    A table named on this run (``override_path``) wins. Otherwise the table
+    the scan recorded applies: the bundled table when it recorded the
+    bundled one, or the recorded override file, resolved against the scan
+    directory only and checked against its digest.
+
+    :raises FocusRulesUnavailable: When the recorded override cannot be
+        found or read, lies outside what ``confine`` allows, or its digest
+        differs from the record. Nothing falls back to the bundled table.
+    """
     if override_path:
         return load_focus_rules(str(override_path))
-    inputs = (manifest or {}).get("inputs") or []
-    for item in inputs:
-        if (
-            isinstance(item, Mapping)
-            and item.get("type") == "file"
-            and isinstance(item.get("path"), str)
-            and "focus" in os.path.basename(item["path"]).lower()
-            and item["path"].lower().endswith((".yaml", ".yml"))
-        ):
-            raw = item["path"]
-            resolved = raw if os.path.isabs(raw) else os.path.join(str(reports_dir or "."), raw)
-            if confine is not None:
-                try:
-                    confine(resolved)
-                except ValueError:
-                    break
-            if os.path.isfile(resolved):
-                try:
-                    return load_focus_rules(resolved)
-                except ValueError:
-                    break
-    return load_focus_rules()
+    record = _recorded_rules(manifest, reports_dir)
+    if not record or record.get("source") != "override":
+        return load_focus_rules()
+    from depscan.lib.decisions import resolve_recorded
+
+    file = str(record.get("file") or "")
+    if not file:
+        raise FocusRulesUnavailable(
+            "the scan used a focus rules file, and its manifest does not say which one; "
+            "pass --focus-rules to name the table"
+        )
+    path = resolve_recorded(file, str(reports_dir or "."))
+    if confine is not None:
+        try:
+            confine(path)
+        except ValueError as exc:
+            raise FocusRulesUnavailable(
+                f"the focus rules file the scan used ({file}, relative to the scan directory) "
+                f"lies outside the directories this server may read, so the focus set cannot "
+                f"be built as the scan built it: {exc}"
+            ) from exc
+    if not os.path.isfile(path):
+        raise FocusRulesUnavailable(
+            f"the focus rules file the scan used ({file}, relative to the scan directory) "
+            f"cannot be found at {path}; restore it, or pass --focus-rules to name the table "
+            "to evaluate with"
+        )
+    try:
+        rules = load_focus_rules(path)
+    except ValueError as exc:
+        raise FocusRulesUnavailable(str(exc)) from exc
+    recorded_digest = record.get("sha256")
+    if isinstance(recorded_digest, str) and recorded_digest and rules.sha256 != recorded_digest:
+        raise FocusRulesUnavailable(
+            f"the focus rules file {path} changed since the scan (its SHA-256 digest is "
+            f"{rules.sha256}, the scan recorded {recorded_digest}); restore it, or pass "
+            "--focus-rules to evaluate with the file as it is now"
+        )
+    return rules
+
+
+def effective_focus_limit(
+    manifest: Optional[Mapping[str, Any]],
+    rules: FocusRules,
+    limit: Optional[int] = None,
+) -> int:
+    """The focus cap every surface uses: ``limit`` when this run names one,
+    else the ``--focus-limit`` the scan recorded in the manifest options,
+    else the rule table's own ``limit``."""
+    if limit is not None:
+        checked = validate_focus_limit(limit)
+        assert checked is not None
+        return checked
+    options = manifest.get("options") if isinstance(manifest, Mapping) else None
+    if isinstance(options, Mapping) and options.get("focus_limit") is not None:
+        try:
+            recorded = validate_focus_limit(int(options["focus_limit"]))
+        except (TypeError, ValueError):
+            recorded = None
+        if recorded is not None:
+            return recorded
+    return rules.limit
+
+
+def current_decisions(result: Any, *, confine=None) -> Optional[Dict[str, Any]]:
+    """Apply the decisions file as it is on disk now to ``result.findings``
+    (in place) and return the gate document, the way ``depscan report``
+    re-evaluates a saved scan, so every surface that shows the focus set
+    shows the same triage.
+
+    The decisions file resolves through
+    :func:`depscan.lib.decisions.load_for_saved_scan`. When the file the
+    scan recorded cannot be found, or lies outside what ``confine`` allows,
+    the findings keep the scan's own application and the saved gate
+    document is returned.
+    """
+    from depscan.lib import decisions as decisions_lib
+
+    reports_dir = str(getattr(result, "reports_dir", "") or "")
+    manifest = getattr(result, "manifest", None)
+    saved = _read_saved_expectations(reports_dir)
+    record = decisions_lib.manifest_record(manifest)
+    if not record or not record.get("file"):
+        # The scan read no decisions file; its own application stands.
+        return saved
+    recorded = [record] + [v for v in record.get("vex") or [] if isinstance(v, Mapping)]
+    if all(
+        located.exists and located.digest_matches
+        for located in (decisions_lib.locate_recorded(dict(entry), reports_dir) for entry in recorded)
+    ):
+        # Nothing changed since the scan: the findings already carry this
+        # application, baseline marks included.
+        return saved
+    if confine is not None:
+        resolution = decisions_lib.resolve_for_saved_scan(manifest, reports_dir)
+        for path in [resolution.path] if resolution.path else []:
+            try:
+                confine(path)
+            except ValueError:
+                return saved
+    try:
+        options = decisions_lib.parse_options(verb="report")
+        run = decisions_lib.load_for_saved_scan(options, manifest, reports_dir, saved)
+    except decisions_lib.GateUnavailableError:
+        return saved
+    if run.saved is not None:
+        return dict(run.saved)
+    if not run.active:
+        return saved
+    return decisions_lib.apply_run_decisions(
+        run,
+        getattr(result, "findings", None) or [],
+        stages=(manifest or {}).get("stages") or [],
+        vulns=(
+            vuln
+            for tscan in getattr(result, "types", None) or []
+            for vuln in getattr(tscan, "vulnerabilities", None) or []
+        ),
+        source="report",
+        scan_dir=reports_dir,
+        placement=lambda: placement_lib.from_store(reports_dir),
+    )
 
 
 def _read_saved_expectations(reports_dir: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -1036,6 +1277,24 @@ def _read_saved_expectations(reports_dir: Optional[str]) -> Optional[Dict[str, A
     except (OSError, ValueError):
         return None
     return document if isinstance(document, dict) else None
+
+
+def _cached_for_this_directory(cached: Mapping[str, Any], reports_dir: Optional[str]) -> bool:
+    """Whether the cached document's ``why`` commands name this scan
+    directory; a directory that was moved or copied recomputes them."""
+    expected = _scan_dir_argument(reports_dir)
+    for item in cached.get("items") or []:
+        steps = item.get("next") if isinstance(item, Mapping) else None
+        for step in steps or []:
+            if not isinstance(step, Mapping) or step.get("kind") != "why":
+                continue
+            try:
+                tokens = shlex.split(str(step.get("command") or ""))
+            except ValueError:
+                return False
+            if expected is None or len(tokens) < 4 or tokens[3] != expected:
+                return False
+    return True
 
 
 def load_or_compute_focus(
@@ -1052,21 +1311,36 @@ def load_or_compute_focus(
     use_cache: bool = True,
     confine=None,
     verify_with_db: bool = True,
+    reapply_decisions: bool = True,
 ) -> Dict[str, Any]:
     """Return the cached ``depscan.focus.json`` when its digests still match,
     otherwise recompute without writing back to disk.
 
-    A recomputed document checks its cluster targets against the local
-    vulnerability database; when the database is missing or empty the
-    targets say ``unverified``."""
+    Unless the caller passes the gate document it already re-evaluated
+    (``expectations``, with ``reapply_decisions`` false), the decisions file
+    on disk is applied to the findings first (:func:`current_decisions`),
+    so a triage decision made after the scan changes the document on every
+    surface. The rule table is the one the scan recorded
+    (:func:`resolve_manifest_focus_rules`) and the cap the one
+    :func:`effective_focus_limit` gives. A recomputed document checks its
+    cluster targets against the local vulnerability database; when the
+    database is missing or empty the targets say ``unverified``.
+
+    :raises FocusRulesUnavailable: When the recorded rule table cannot be used.
+    """
     manifest = getattr(result, "manifest", None)
     reports_dir = getattr(result, "reports_dir", None)
+    if expectations is None and reapply_decisions:
+        active_expectations = current_decisions(result, confine=confine)
+    else:
+        active_expectations = (
+            expectations
+            if expectations is not None
+            else (
+                getattr(result, "expectations", None) or _read_saved_expectations(reports_dir)
+            )
+        )
     findings = [f for f in (getattr(result, "findings", None) or []) if isinstance(f, dict)]
-    active_expectations = (
-        expectations
-        if expectations is not None
-        else (getattr(result, "expectations", None) or _read_saved_expectations(reports_dir))
-    )
     active_rules = (
         rules
         if rules is not None
@@ -1074,20 +1348,7 @@ def load_or_compute_focus(
             manifest, reports_dir, override_path=focus_rules_path, confine=confine
         )
     )
-    manifest_limit = None
-    if isinstance(manifest, Mapping):
-        opts = manifest.get("options")
-        if isinstance(opts, Mapping) and opts.get("focus_limit") is not None:
-            try:
-                manifest_limit = validate_focus_limit(int(opts["focus_limit"]))
-            except (TypeError, ValueError):
-                manifest_limit = None
-    effective_limit = (
-        validate_focus_limit(limit)
-        if limit is not None
-        else (manifest_limit if manifest_limit is not None else active_rules.limit)
-    )
-    assert effective_limit is not None
+    effective_limit = effective_focus_limit(manifest, active_rules, limit)
 
     if use_cache and not unit and not project:
         cached = read_cached_focus(reports_dir)
@@ -1101,7 +1362,9 @@ def load_or_compute_focus(
                 decisions_digest=decisions_digest,
                 baseline_digest=baseline_digest,
             )
-            if cached.get("cache") == expected:
+            if cached.get("cache") == expected and _cached_for_this_directory(
+                cached, reports_dir
+            ):
                 return cached
 
     vulns = getattr(result, "vulnerabilities", None) or []
@@ -1121,6 +1384,40 @@ def load_or_compute_focus(
     )
 
 
+def evaluate_saved_scan(
+    result: Any,
+    *,
+    rules: Optional[FocusRules] = None,
+    limit: Optional[int] = None,
+    confine=None,
+    reapply_decisions: bool = True,
+) -> FocusEvaluation:
+    """The focus evaluation of a saved scan with the inputs
+    :func:`load_or_compute_focus` uses: the decisions file as it is now,
+    the recorded rule table, the effective cap, the advisory aliases, the
+    baseline marks and the placement. ``why`` and ``query --focus`` read
+    this, so they place a finding where the focus document does."""
+    if reapply_decisions:
+        current_decisions(result, confine=confine)
+    findings = [f for f in (getattr(result, "findings", None) or []) if isinstance(f, dict)]
+    manifest = getattr(result, "manifest", None)
+    reports_dir = getattr(result, "reports_dir", None)
+    active_rules = (
+        rules
+        if rules is not None
+        else resolve_manifest_focus_rules(manifest, reports_dir, confine=confine)
+    )
+    vulns = getattr(result, "vulnerabilities", None) or []
+    return evaluate_focus(
+        findings,
+        active_rules,
+        limit=effective_focus_limit(manifest, active_rules, limit),
+        alias_map=alias_map_from_vulns(vulns) if vulns else None,
+        has_baseline=any(f.get("baseline") in ("new", "existing") for f in findings),
+        placement=placement_lib.from_store(reports_dir) if reports_dir else None,
+    )
+
+
 def finding_focus_place(
     result: Any,
     finding: Mapping[str, Any],
@@ -1132,26 +1429,7 @@ def finding_focus_place(
     """Return one finding's exact place in the focus evaluation: focus position
     and rule, or exclusion reason and rule."""
     findings = [f for f in (getattr(result, "findings", None) or []) if isinstance(f, dict)]
-    manifest = getattr(result, "manifest", None)
-    reports_dir = getattr(result, "reports_dir", None)
-    active_rules = (
-        rules
-        if rules is not None
-        else resolve_manifest_focus_rules(manifest, reports_dir, confine=confine)
-    )
-    effective_limit = validate_focus_limit(limit) if limit is not None else active_rules.limit
-    vulns = getattr(result, "vulnerabilities", None) or []
-    alias_map = alias_map_from_vulns(vulns) if vulns else None
-    has_baseline = any(f.get("baseline") in ("new", "existing") for f in findings)
-    placement = placement_lib.from_store(reports_dir) if reports_dir else None
-    evaluation = evaluate_focus(
-        findings,
-        active_rules,
-        limit=effective_limit,
-        alias_map=alias_map,
-        has_baseline=has_baseline,
-        placement=placement,
-    )
+    evaluation = evaluate_saved_scan(result, rules=rules, limit=limit, confine=confine)
     target_id = str(finding.get("id") or "")
     target_comps = tuple(
         comparable_purl(c) for c in (finding.get("components") or []) if isinstance(c, str)

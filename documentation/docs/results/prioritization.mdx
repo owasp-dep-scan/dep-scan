@@ -21,9 +21,17 @@ A zero is always stated explicitly ("0 findings need action") alongside the not-
 
 ## The focus rules
 
-The focus set is selected by an ordered YAML rule table validated against the `depscan-focus-rules` schema (`depscan schema depscan-focus-rules`). dep-scan ships a bundled table at `analysis_lib/data/focus_rules.yaml`, and you can replace it with `--focus-rules <file>` on `depscan scan` and `depscan report`, or with `focus_rules` in `depscan.toml`. Relative paths in `depscan.toml` resolve against the configuration file's directory.
+The focus set is selected by an ordered YAML rule table validated against the `depscan-focus-rules` schema (`depscan schema depscan-focus-rules`). dep-scan ships a bundled table at `analysis_lib/data/focus_rules.yaml`, and you can replace it with `--focus-rules <file>` on `depscan scan` and `depscan report`, or with `focus_rules` in `depscan.toml`. Relative paths in `depscan.toml` resolve against the configuration file's directory, and a relative `--focus-rules` path resolves against the working directory of the scan.
 
-Each row has a unique `id`, an optional `match` written in the shared selector grammar used by `depscan query` and the decisions file's `[[expect]]` entries (`category`, `severity`, `max_severity`, `grade`, `reach`, `barrier`, `malware`, `known_exploits`, `poc`, `kev`, `epss`, `endpoint_reached`, `direct`, `deployed`, `usage_data`, `rule`, `purl`, `version_range`, `confidence`, `unit`, `project`, `new`), and an `action`: `include` or `exclude` with an exclusion `reason`. Rows are checked in order and the first matching row decides.
+The scan records the table it used in `depscan.manifest.json` under `focusRules`: `source` is `bundled` or `override`, `sha256` is the digest of the table, and `file` is the absolute path of an override. `depscan report`, `depscan why`, `depscan query` and `depscan mcp` read that record and load exactly that table. When an override table has moved, changed since the scan, or sits outside the roots an MCP server was started with, the reading command fails with a message that names the file and the reason; it never falls back to the bundled table. Pass `--focus-rules` to `depscan report` to evaluate the scan against another table.
+
+Each row has a unique `id`, an optional `match` written in the shared selector grammar used by `depscan query` and the decisions file's `[[expect]]` entries (`category`, `severity`, `max_severity`, `grade`, `reach`, `barrier`, `malware`, `known_exploits`, `poc`, `kev`, `epss`, `endpoint_reached`, `direct`, `deployed`, `usage_data`, `audit_mode`, `fixable`, `rule`, `purl`, `version_range`, `confidence`, `unit`, `project`, `new`), and an `action`: `include` or `exclude` with an exclusion `reason`. Rows are checked in order and the first matching row decides. The loader checks each row's `match` with the same validation the decisions file gets, so a misspelt key or an impossible value stops the scan before it starts. The query-only `focus` selector is refused in a row, because a rule cannot select on the result the rules produce. The id `no-matching-rule` is reserved for a final exclusion row with no `match` and the reason `no-matching-rule`, since it is also the id recorded for a finding that no row matched.
+
+### Facts a scan did not measure
+
+The `endpoint_reached`, `direct` and `deployed` selectors read facts the scan records on each finding only when it measured them. `direct` is measured when the project type's usage or reachability analysis produced data, and is true when the usage slices name the package. `endpoint_reached` is measured when the reachability analysis produced endpoint-reached packages, and is true when the finding carries an Endpoint-Reachable insight. That insight is written only for a language package whose advisory links a vendor, so `endpoint-reached-high` keeps that requirement from earlier releases. `deployed` is measured when the scan read a post-build BOM. `usage_data` is true when the finding's project type produced reached or directly used packages; the VDR and the findings use this one definition.
+
+A fact the scan did not measure matches neither `true` nor `false`. A row that selects on it is skipped for those findings, and the focus document lists the row under `rules.notAssessed` with the selector and the number of findings it could not decide. A row that selects on `new` is recorded the same way when the scan has no baseline. `depscan query` names such a selector in its `notAssessed` list with a count, and a gate entry on one is reported `not_evaluated` instead of passing or failing.
 
 ### Fixed exclusion rules
 
@@ -46,23 +54,40 @@ Every other exclusion reason comes from a table row:
 
 ### Selection order and the cap
 
-Findings matched by an `include` row are **candidates**. Candidates are ordered by row position first, then external intelligence, exploitability grade, severity, rule id, finding fingerprint and component, so identical inputs always produce the same order across runs and platforms.
+Findings matched by an `include` row are **candidates**. Candidates are ordered by row position, then exploitability grade, then severity. External intelligence only breaks the ties that remain: a CISA KEV flag, known exploits or an EPSS score of 0.7 or more. Rule id, finding fingerprint and component come last, so identical inputs always produce the same order across runs and platforms. A finding is never placed above one with a higher grade or severity in the same row because of intelligence.
 
-In the bundled table, rows 1 through 9 encode the classic prioritization conditions (malicious packages, known exploits on reached, direct, deployed or usage-less scans, proof of concept or bug bounty on reached or critical findings, endpoint-reached critical or high vulnerabilities, and critical deployed dependencies). Reach alone does not prioritize a finding. Rows 10 and 11 exclude findings with a proven barrier or refuted reach. Rows 12 through 14 cover CISA KEV, high EPSS on reached findings and high or critical exploitability grades. Rows 15 and 16 cover high-confidence critical and high supply-chain findings, placed after every vulnerability row so supply-chain rules never crowd out prioritized vulnerabilities.
+The bundled table has 19 rows:
 
-The focus set takes the first `N` candidates. `N` defaults to 10, may be configured in the rule table's `limit` field between 5 and 12, and may be overridden within that range via `--focus-limit` on `scan` and `report`. Every finding in a scan lands in exactly one place: in the focus set with the id of the row that included it, or excluded with one reason and rule id.
+| # | Row | Selects |
+| --- | --- | --- |
+| 1 | `malicious-package` | Malicious package advisories. |
+| 2-6 | `known-exploits-reached`, `known-exploits-endpoint-reached`, `known-exploits-direct`, `known-exploits-deployed`, `known-exploits-no-usage-data` | Vulnerabilities with known exploits on a reached, endpoint-reached, directly used or deployed package, or in a project type that produced no usage data. |
+| 7-9 | `poc-reached`, `poc-endpoint-reached`, `poc-critical` | Vulnerabilities with a proof of concept or bug bounty on a reached or endpoint-reached package, or of critical severity. |
+| 10 | `endpoint-reached-high` | Critical or high vulnerabilities with an Endpoint-Reachable insight (written only when the advisory links a vendor). |
+| 11 | `deployed-critical` | Critical vulnerabilities on a deployed dependency. |
+| 12-13 | `shielded-by-barrier`, `unreachable-finding` | Exclusions for a proven barrier and for refuted or unlikely reach. |
+| 14 | `high-grade-vulnerability` | Vulnerabilities graded high or critical. |
+| 15 | `critical-fixable` | Critical vulnerabilities with a fixed version to upgrade to. |
+| 16-17 | `supply-chain-critical`, `supply-chain-high` | High-confidence critical and high supply-chain findings from cdx-audit's direct mode (`audit_mode: direct`). |
+| 18-19 | `informational`, `no-matching-rule` | Exclusions for informational findings and for everything else. |
+
+Rows 1 through 11 encode the classic prioritization conditions, and reach alone does not prioritize a finding. `known-exploits-direct` reads only the usage slices: a package counts as direct when the code is seen to use it, not because the BOM lists it as a direct dependency. `critical-fixable` does not require `direct`, because the fix for a transitive package is an upgrade of its direct parent or an override, which the remedy clusters name. The supply-chain rows come after every vulnerability row so they never crowd out prioritized vulnerabilities, and they take only direct-mode findings, which are about the scanned project's own repository; a predictive finding describes a dependency's repository and stays a `no-matching-rule` exclusion that `depscan query --category supply-chain` still lists.
+
+The table has no row on `kev` or `epss`. The vulnerability database dep-scan reads carries neither a CISA KEV flag nor an EPSS score, so no finding records one. The `kev` and `epss` selectors stay in the grammar and match a finding that carries the `depscan:intel:kev` or `depscan:intel:epss` property, so a custom table can use them when another tool writes those properties.
+
+The focus set takes the first `N` candidates. `N` comes from `--focus-limit` when it is given, otherwise from the `focus_limit` the scan recorded in its manifest options, otherwise from the rule table's `limit` (10 in the bundled table); every value lies between 5 and 12. `depscan report`, `depscan why`, `depscan query` and `depscan mcp` use the same limit, so a finding sits in the same place on every surface. Every finding in a scan lands in exactly one place: in the focus set with the id of the row that included it, or excluded with one reason and rule id. `depscan query --focus in` lists the focus set in focus order, and `--focus candidate` lists every candidate in that order.
 
 ### External intelligence stays outside the grade
 
-External intelligence signals (known exploits, CISA KEV flags, EPSS probabilities and published proofs of concept) may include a finding in the focus set or elevate its rank within a row. They never modify any exploitability axis or the exploitability grade ([exploitability](exploitability)). `depscan why <finding-id>` reports the finding's focus position, the rule that matched it and which intelligence signal elevated it.
+External intelligence signals (known exploits, CISA KEV flags, EPSS probabilities and published proofs of concept) may include a finding in the focus set or break a tie between findings of the same row, grade and severity. They never modify any exploitability axis or the exploitability grade ([exploitability](exploitability)). `depscan why <finding-id>` reports the finding's focus position, the rule that matched it and which intelligence signal elevated it.
 
 ### How `depscan:prioritized` relates to the focus set
 
-The CycloneDX VDR property `depscan:prioritized` keeps its name and `"true"`/`"false"` values for downstream consumers. It now means "this finding is a candidate under the focus rules in force" (before the focus cap is applied).
+The CycloneDX VDR property `depscan:prioritized` keeps its name and `"true"`/`"false"` values for downstream consumers. It now means "this finding is a candidate under the focus rules in force" (before the focus cap is applied). The scan writes it from the same evaluation as the findings, so the VDR and `depscan.findings.json` always agree.
 
 ### Caching and recomputation
 
-A scan writes `depscan.focus.json` and records it in `depscan.manifest.json` under the `focus` role (layout version 3.2). When `depscan report`, `depscan why`, `depscan query` or `depscan mcp` reads a scan directory, it checks the digests recorded in `depscan.focus.json` (findings, decisions file, expectations, focus rules, baseline and cap). When nothing has changed it reads the cached file; when a triage decision, baseline, rule table or cap differs, or when reading a scan directory written before `depscan.focus.json` existed, it recomputes the document in memory without writing back to disk.
+A scan writes `depscan.focus.json` and records it in `depscan.manifest.json` under the `focus` role (layout version 3.2). When `depscan report`, `depscan why`, `depscan query` or `depscan mcp` reads a scan directory, it checks the digests recorded in `depscan.focus.json` (findings, decisions file, expectations, focus rules, baseline and cap). When nothing has changed it reads the cached file; when a triage decision, baseline, rule table or cap differs, or when reading a scan directory written before `depscan.focus.json` existed, it recomputes the document in memory without writing back to disk. A decisions file or VEX file edited after the scan is read again by every one of these commands, and by the MCP tools `get_focus` and `scan_summary`, so a new decision changes the focus set everywhere at once.
 
 ## Remedy clusters
 
@@ -80,6 +105,8 @@ Each cluster records:
 - whether the dependency is `direct`, `transitive`, `both` or `unknown` from the BOM dependency graph.
 
 For a transitive dependency, the cluster lists the direct parents from the BOM dependency graph (capped, with `directParentsTotal` giving the full count, and the projects each parent is a parent in) and states that a direct parent needs an upgrade or the package manager needs an override. The recommendation for a version in use names only the parents of that version. For a transitive npm package, dep-scan prints the override (npm `overrides`, yarn `resolutions` or pnpm `pnpm.overrides` in `package.json`) instead of an `npm install` command, which would add a new direct dependency; a version that is both direct and transitive gets both.
+
+The focus document carries at most 7 clusters, those of the focus items first and the rest in rank order, with `clustersTotal` giving the full count and `clustersOmitted` the number left out. The cluster of every focus item is always kept, even past 7, so a focus set of 12 items can carry up to 12 clusters; the cap never hides the fix for a finding in focus. Each cluster lists at most 3 of the findings it resolves (`resolvesCount` gives the full count) and at most 2 direct parents.
 
 ### What dep-scan does not do
 

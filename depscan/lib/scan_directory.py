@@ -887,6 +887,8 @@ class ScanDirectory:
         #: The decisions record the manifest carries: which decisions file
         #: was read, with its digest, or None when none was.
         self.decisions_record: Optional[Dict[str, Any]] = None
+        #: The focus rule table the scan used (see depscan.lib.focus.rules_record).
+        self.focus_rules_record: Optional[Dict[str, Any]] = None
         #: The workspace record the manifest carries for a scan of a tree
         #: that holds several git repositories: the units, the duplicates
         #: with the unit each repeats, and the excluded directories with
@@ -964,6 +966,8 @@ class ScanDirectory:
         # Written whether or not a file was read, so a scan that read none
         # says so and is told apart from a manifest older than the key.
         manifest["decisions"] = self.decisions_record
+        if self.focus_rules_record is not None:
+            manifest["focusRules"] = self.focus_rules_record
         if self.repositories_record is not None:
             manifest["repositories"] = self.repositories_record
         # The handle names the document as written, so it is computed last,

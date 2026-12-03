@@ -643,7 +643,7 @@ def _dependency_summary(
             saw_transitive = True
             project = str(decl["handle"]) if decl.get("handle") else None
             for parent_purl, path in _declared_parents(decl):
-                entry = parents_by_purl.get(parent_purl)
+                entry: Optional[Dict[str, Any]] = parents_by_purl.get(parent_purl)
                 if entry is None:
                     entry = {
                         "purl": parent_purl,

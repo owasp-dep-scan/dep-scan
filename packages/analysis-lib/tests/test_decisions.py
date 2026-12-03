@@ -966,6 +966,8 @@ FAIL_ON_SAMPLES = {
     "direct": ("true", True),
     "deployed": ("true", True),
     "usage_data": ("false", False),
+    "audit_mode": ("direct", "direct"),
+    "fixable": ("true", True),
     "rule": ("CVE-2021-23337|CVE-1", ["CVE-2021-23337", "CVE-1"]),
     "purl": ("pkg:npm/lodash", "pkg:npm/lodash"),
     "confidence": ("high", "high"),
@@ -1252,3 +1254,74 @@ def test_the_floors_compare_most_severe_first():
     expect = load_schema("depscan-decisions")["properties"]["expect"]["items"]["properties"]
     assert tuple(expect["reach"]["enum"]) == tuple(REACH_SELECTOR_VALUES)
     assert tuple(expect["category"]["enum"]) == CATEGORIES
+
+
+# --- selectors on facts a scan may not have measured ---------------------------------
+
+
+def test_gate_entry_on_an_unmeasured_fact_is_not_evaluated():
+    # A scan without a post-build BOM never measured deployment: deployed=false
+    # neither matches every finding nor passes, it is not evaluated.
+    findings = [_finding(), _finding(id="dsf1:" + "b" * 64)]
+    evaluation = evaluate_gate(
+        findings,
+        [],
+        decisions_from_document({}),
+        cli_expects=[parse_fail_on("deployed=false,category=vulnerability")],
+    )
+    result = evaluation.results[0]
+    assert result.status == "not_evaluated"
+    assert result.reason is not None
+    assert "deployed" in result.reason and "post-build BOM" in result.reason
+    assert evaluation.exit_code == 0
+    measured = [
+        _finding(properties=[{"name": "depscan:deployed", "value": "false"}]),
+        _finding(id="dsf1:" + "b" * 64),
+    ]
+    evaluation = evaluate_gate(
+        measured,
+        [],
+        decisions_from_document({}),
+        cli_expects=[parse_fail_on("deployed=false,category=vulnerability")],
+    )
+    assert evaluation.results[0].status == "fail"
+    assert evaluation.results[0].findings == ["dsf1:" + "a" * 64]
+
+
+def test_audit_mode_and_fixable_selectors():
+    from analysis_lib.findings.decisions import finding_matches_selectors
+
+    direct = _finding(
+        category="supply-chain", properties=[{"name": "cdx-audit:auditMode", "value": "direct"}]
+    )
+    predictive = _finding(
+        category="supply-chain",
+        properties=[{"name": "cdx-audit:auditMode", "value": "predictive"}],
+    )
+    assert finding_matches_selectors(direct, {"audit_mode": "direct"})
+    assert not finding_matches_selectors(predictive, {"audit_mode": "direct"})
+    assert not finding_matches_selectors(_finding(), {"audit_mode": "predictive"})
+    fixed = _finding(fix={"fixed_versions": ["4.17.21"]})
+    assert finding_matches_selectors(fixed, {"fixable": True})
+    assert finding_matches_selectors(_finding(), {"fixable": False})
+    with pytest.raises(DecisionsError, match="valid values"):
+        parse_fail_on("audit_mode=upstream")
+
+
+@pytest.mark.parametrize("expression", ["focus=in", "category=vulnerability,focus=candidate"])
+def test_focus_is_refused_in_fail_on_with_the_reason(expression):
+    with pytest.raises(DecisionsError, match="query-only selector") as caught:
+        parse_fail_on(expression)
+    assert "capped" in str(caught.value)
+
+
+def test_focus_is_refused_in_the_decisions_file_with_the_reason():
+    with pytest.raises(DecisionsError, match="query-only selector") as caught:
+        parse_decisions_document(
+            '[[expect]]\nid = "x"\naction = "fail"\ncategory = "vulnerability"\nfocus = "in"\n'
+        )
+    assert "capped" in str(caught.value)
+    from analysis_lib.findings.decisions import check_selectors
+
+    with pytest.raises(DecisionsError, match="query-only selector"):
+        check_selectors({"focus": "in"}, origin="query")

@@ -4,7 +4,9 @@
 # Ordered rows; the first row whose match accepts the finding wins. Every
 # match uses the same selector grammar as the decisions file's [[expect]]
 # entries and `depscan query`. Candidates are ordered by row position first,
-# then by exploitability grade, severity and rank_key, and cut at `limit`
+# then by exploitability grade and severity; external intelligence (KEV,
+# known exploits, an EPSS score of 0.7 or more) breaks the ties that remain,
+# then rank_key (rule and id). The list is cut at `limit`
 # (5 to 12; default 10, overridden by --focus-limit).
 #
 # Three fixed rules apply outside this table and their ids cannot be reused:
@@ -32,8 +34,16 @@ rules:
       reach: reached
     action: include
 
+  - id: known-exploits-endpoint-reached
+    description: Vulnerability with known exploits on an endpoint-reached package.
+    match:
+      category: vulnerability
+      known_exploits: true
+      endpoint_reached: true
+    action: include
+
   - id: known-exploits-direct
-    description: Vulnerability with known exploits on a directly used dependency.
+    description: Vulnerability with known exploits on a package the usage slices name as used in the code.
     match:
       category: vulnerability
       known_exploits: true
@@ -64,6 +74,14 @@ rules:
       reach: reached
     action: include
 
+  - id: poc-endpoint-reached
+    description: Vulnerability with a proof of concept or bug bounty on an endpoint-reached package.
+    match:
+      category: vulnerability
+      poc: true
+      endpoint_reached: true
+    action: include
+
   - id: poc-critical
     description: Critical vulnerability with a proof of concept or bug bounty.
     match:
@@ -73,7 +91,7 @@ rules:
     action: include
 
   - id: endpoint-reached-high
-    description: Critical or high vulnerability on an endpoint-reached package.
+    description: Critical or high vulnerability with an Endpoint-Reachable insight (written when the advisory links a vendor).
     match:
       category: vulnerability
       endpoint_reached: true
@@ -103,22 +121,9 @@ rules:
     action: exclude
     reason: unreachable
 
-  # External intelligence and grade-based improvements (vulnerabilities before supply-chain).
-  - id: kev-listed
-    description: Vulnerability listed in the CISA Known Exploited Vulnerabilities catalog.
-    match:
-      category: vulnerability
-      kev: true
-    action: include
-
-  - id: high-epss-reached
-    description: Reached vulnerability with an EPSS probability of 0.7 or higher.
-    match:
-      category: vulnerability
-      epss: 0.7
-      reach: reached
-    action: include
-
+  # Grade-based improvements (vulnerabilities before supply-chain). No row
+  # selects on kev or epss: the vulnerability database dep-scan reads carries
+  # neither a CISA KEV flag nor an EPSS score, so no finding records one.
   - id: high-grade-vulnerability
     description: Vulnerability graded high or critical by the exploitability rules.
     match:
@@ -126,25 +131,38 @@ rules:
       grade: high
     action: include
 
+  - id: critical-fixable
+    description: Critical vulnerability with a fixed version to upgrade to.
+    match:
+      category: vulnerability
+      severity: critical
+      fixable: true
+    action: include
+
   # Supply-chain findings come after every vulnerability row so they never
-  # crowd out prioritized vulnerabilities.
+  # crowd out prioritized vulnerabilities, and only findings about the
+  # scanned project itself (cdx-audit's direct mode) are included: a
+  # predictive finding is about a dependency's own repository.
   - id: supply-chain-critical
-    description: High-confidence critical supply-chain finding.
+    description: High-confidence critical supply-chain finding about the scanned project.
     match:
       category: supply-chain
+      audit_mode: direct
       severity: critical
       confidence: high
     action: include
 
   - id: supply-chain-high
-    description: High-confidence high supply-chain finding.
+    description: High-confidence high supply-chain finding about the scanned project.
     match:
       category: supply-chain
+      audit_mode: direct
       severity: high
       confidence: high
     action: include
 
-  # Remaining exclusions.
+  # Remaining exclusions. The id no-matching-rule is reserved for this
+  # catch-all row: it is also the id recorded for a finding no row matched.
   - id: informational
     description: Informational finding excluded from the focus set.
     match:

@@ -169,6 +169,28 @@
       ],
       "description": "The decisions the scan applied: the decisions file with its digest, the VEX documents and the --fail-on expressions, or null when it had none of them. A file the scan read is data about findings, reviewed in pull requests; the manifest records which one it was, so a report evaluates the same decisions."
     },
+    "focusRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "sha256"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["bundled", "override"],
+          "description": "bundled for the table dep-scan ships, override for a table named by --focus-rules or the depscan.toml key focus_rules."
+        },
+        "file": {
+          "type": "string",
+          "description": "The override table the scan read, recorded the way the decisions file is: relative to the scan directory with / separators when a relative path exists, otherwise absolute. A relative --focus-rules is resolved against the working directory of the scan before it is recorded. depscan report, why, query and the server resolve this value against the scan directory only."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 hex digest of the table. A reader that finds the override file changed, missing or unreadable stops with an error instead of evaluating another table."
+        }
+      },
+      "description": "The focus rule table the scan used. Absent from manifests written before dep-scan recorded it; a reader then takes the table from the rules object of depscan.focus.json."
+    },
     "repositories": {
       "type": "object",
       "additionalProperties": false,

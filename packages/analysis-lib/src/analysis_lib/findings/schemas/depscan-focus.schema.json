@@ -42,6 +42,22 @@
           "type": "integer",
           "minimum": 5,
           "maximum": 12
+        },
+        "notAssessed": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "The rows that could not decide some findings because the scan did not assess a fact they select on (new without a baseline, deployed without a post-build BOM, direct without usage data, endpoint_reached without an endpoint-reached package). Each entry names the row, the selector and how many findings the row's other selectors accepted. Absent when every row could decide every finding it was asked about.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule", "selector", "findings", "reason"],
+            "properties": {
+              "rule": {"type": "string"},
+              "selector": {"type": "string", "enum": ["new", "deployed", "direct", "endpoint_reached"]},
+              "findings": {"type": "integer", "minimum": 1},
+              "reason": {"type": "string"}
+            }
+          }
         }
       }
     },

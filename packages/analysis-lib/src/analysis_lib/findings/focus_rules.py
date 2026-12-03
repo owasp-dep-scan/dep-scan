@@ -29,14 +29,19 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, 
 
 from analysis_lib.findings.decisions import (
     GRADE_ORDER,
+    MEASURED_SELECTOR_KEYS,
     SEVERITY_ORDER,
     SUPPRESSING_STATES,
+    FOCUS_SELECTOR_REFUSAL,
+    DecisionsError,
+    alias_map_from_vulns,
+    check_selectors,
     finding_epss,
     finding_has_kev,
     finding_has_known_exploits,
-    finding_has_poc,
     finding_matches_selectors,
     scan_has_usage_data,
+    selector_fact,
 )
 from analysis_lib.findings.placement import Placement
 from analysis_lib.findings.schemas import validate
@@ -74,6 +79,12 @@ EXCLUSION_REASONS = (
 
 #: Selector keys that represent external intelligence signals.
 INTELLIGENCE_SELECTOR_KEYS = frozenset({"known_exploits", "kev", "epss", "poc"})
+
+#: The EPSS probability at or above which a score moves a finding up among
+#: candidates of the same row, grade and severity. A lower score moves
+#: nothing: most published scores are close to zero, and any score at all
+#: would otherwise outrank a finding that simply has none.
+EPSS_ORDER_THRESHOLD = 0.7
 
 
 def validate_focus_limit(limit: Optional[int]) -> Optional[int]:
@@ -141,6 +152,12 @@ class FocusRules:
     def location(self) -> str:
         return str(self.path) if self.path else BUNDLED_FOCUS_RULES_LOCATION
 
+    def position_of(self, row_id: str) -> int:
+        for row in self.rows:
+            if row.id == row_id:
+                return row.position
+        return len(self.rows) + 1
+
     def first_match(
         self,
         finding: Dict[str, Any],
@@ -198,6 +215,12 @@ def load_focus_rules(path: Optional[str] = None) -> FocusRules:
         raise ValueError(
             f"the focus rules file {path or _BUNDLED_RULES[1]} is not valid YAML: {exc}"
         ) from exc
+    for row in (document.get("rules") or []) if isinstance(document, dict) else []:
+        if isinstance(row, dict) and isinstance(row.get("match"), dict) and "focus" in row["match"]:
+            raise ValueError(
+                f"the focus rules file {path or _BUNDLED_RULES[1]} selects on focus in row "
+                f"{row.get('id')!r}: {FOCUS_SELECTOR_REFUSAL}"
+            )
     validate(FOCUS_RULES_SCHEMA, document)
     limit = int(document.get("limit", DEFAULT_FOCUS_LIMIT))
     validate_focus_limit(limit)
@@ -217,6 +240,25 @@ def load_focus_rules(path: Optional[str] = None) -> FocusRules:
                 f"(positions {seen[row_id]} and {index})"
             )
         seen[row_id] = index
+        if row_id == NO_MATCHING_FOCUS_RULE and (
+            row.get("action") != "exclude"
+            or row.get("reason") != NO_MATCHING_FOCUS_RULE
+            or row.get("match")
+        ):
+            raise ValueError(
+                f"the focus rules file uses the row id {row_id!r} at position {index} for a row "
+                "that is not the catch-all exclusion; the id is reserved for a row with action "
+                "exclude, reason no-matching-rule and no match, because it is also the id "
+                "recorded for a finding that matched no row"
+            )
+        if row.get("match"):
+            try:
+                check_selectors(dict(row["match"]), origin=f"focus rule {row_id!r}")
+            except DecisionsError as exc:
+                raise ValueError(
+                    f"the focus rules file {path or _BUNDLED_RULES[1]} has a row whose match "
+                    f"is unusable: {exc}"
+                ) from exc
         rows.append(
             FocusRuleRow(
                 id=row_id,
@@ -257,6 +299,10 @@ class FocusEvaluation:
     candidates: List[FocusDecision]
     excluded: List[FocusDecision]
     by_index: Dict[int, FocusDecision]
+    #: The rows that could not decide some findings because the scan did
+    #: not assess a fact they select on: one entry per row and selector with
+    #: the number of findings that reached the row undecided.
+    rows_not_assessed: List[Dict[str, Any]] = field(default_factory=list)
 
 
 def _grade_index(finding: Dict[str, Any]) -> int:
@@ -279,22 +325,45 @@ def _first_component(finding: Dict[str, Any]) -> str:
     return ""
 
 
-def _intelligence_sort_key(finding: Dict[str, Any]) -> Tuple[int, int, float, int]:
+def _epss_signal(finding: Dict[str, Any]) -> Optional[float]:
+    """The finding's EPSS score when it is at or above the order threshold."""
+    epss = finding_epss(finding)
+    return epss if epss is not None and epss >= EPSS_ORDER_THRESHOLD else None
+
+
+def _intelligence_sort_key(finding: Dict[str, Any]) -> Tuple[int, int, float]:
     """External intelligence ordering tie-breaker (lower sorts earlier).
 
-    Moves KEV, known-exploit, high-EPSS and PoC findings up within the same
-    rule row without altering any exploitability axis or grade.
+    Applied after the row, the grade and the severity, so it moves a KEV,
+    known-exploit or high-EPSS finding up only among candidates that tie on
+    all three, and never changes an exploitability axis or grade.
     """
     kev = 0 if finding_has_kev(finding) else 1
     exploits = 0 if finding_has_known_exploits(finding) else 1
-    epss = finding_epss(finding)
-    epss_key = -epss if epss is not None else 1.0
-    poc = 0 if finding_has_poc(finding) else 1
-    return (kev, exploits, epss_key, poc)
+    epss = _epss_signal(finding)
+    return (kev, exploits, -epss if epss is not None else 0.0)
+
+
+def _intelligence_signals_for_order(finding: Dict[str, Any]) -> List[str]:
+    signals: List[str] = []
+    if finding_has_kev(finding):
+        signals.append("kev")
+    if finding_has_known_exploits(finding):
+        signals.append("known-exploits")
+    epss = _epss_signal(finding)
+    if epss is not None:
+        signals.append(f"epss:{epss:.2f}")
+    return signals
 
 
 def _moved_by_intelligence(finding: Dict[str, Any], row: FocusRuleRow) -> Optional[str]:
-    """Which intelligence signal included or elevated this finding, if any."""
+    """Which intelligence signal included or moved this finding, if any.
+
+    A row that selects on an intelligence key included the finding through
+    it. Otherwise the signals that take part in the tie-break are named:
+    KEV, known exploits, and an EPSS score at or above
+    :data:`EPSS_ORDER_THRESHOLD`.
+    """
     matched_intel = [key for key in ("kev", "known_exploits", "epss", "poc") if key in row.match]
     if matched_intel:
         names = []
@@ -307,28 +376,20 @@ def _moved_by_intelligence(finding: Dict[str, Any], row: FocusRuleRow) -> Option
             else:
                 names.append(key)
         return ", ".join(names)
-    # Even when matched by a non-intelligence row (e.g. endpoint-reached-high),
-    # record any intelligence signal that elevates its rank within the row.
-    elevators: List[str] = []
-    if finding_has_kev(finding):
-        elevators.append("kev")
-    if finding_has_known_exploits(finding):
-        elevators.append("known-exploits")
-    epss = finding_epss(finding)
-    if epss is not None:
-        elevators.append(f"epss:{epss:.2f}")
-    if finding_has_poc(finding):
-        elevators.append("poc")
+    elevators = _intelligence_signals_for_order(finding)
     return ", ".join(elevators) if elevators else None
 
 
 def _candidate_sort_key(item: Tuple[int, Dict[str, Any], FocusRuleRow]) -> Tuple[Any, ...]:
+    """Row position, grade, severity, then the intelligence tie-break, then
+    the query's ``rank_key`` fields (rule and id) and the component, so equal
+    inputs give the same order on every platform."""
     _index, finding, row = item
     return (
         row.position,
-        _intelligence_sort_key(finding),
         _grade_index(finding),
         _severity_index(finding),
+        _intelligence_sort_key(finding),
         str(finding.get("rule") or ""),
         str(finding.get("id") or ""),
         _first_component(finding),
@@ -343,6 +404,32 @@ def _is_suppressed_triage(finding: Dict[str, Any]) -> bool:
 def _is_coverage_not_assessed(finding: Dict[str, Any]) -> bool:
     coverage = finding.get("coverage")
     return isinstance(coverage, dict) and coverage.get("state") == "not_assessed"
+
+
+_NOT_ASSESSED_REASONS = {
+    "new": "the scan ran without a baseline, so no finding is new or existing",
+    "deployed": "the scan read no post-build BOM for these findings",
+    "direct": "the scan collected no usage data for these findings",
+    "endpoint_reached": "the scan found no endpoint-reached package for these findings",
+}
+
+
+def _row_unassessed(row: FocusRuleRow, finding: Dict[str, Any], has_baseline: bool) -> List[str]:
+    """The selectors of ``row`` the scan did not assess for ``finding``.
+
+    Such a row cannot decide the finding: a match and a miss would both be
+    guesses. The evaluation moves on to the next row and counts the finding
+    under the row as not assessed, so a row selecting on ``new`` without a
+    baseline, or on ``deployed`` without a post-build BOM, is reported
+    instead of silently matching nothing."""
+    keys: List[str] = []
+    if "new" in row.match and row.match.get("new") is not None and not has_baseline:
+        keys.append("new")
+    for key in MEASURED_SELECTOR_KEYS:
+        if key in row.match and row.match.get(key) is not None:
+            if selector_fact(finding, key) is None:
+                keys.append(key)
+    return keys
 
 
 def evaluate_focus(
@@ -372,6 +459,7 @@ def evaluate_focus(
     )
 
     raw_candidates: List[Tuple[int, Dict[str, Any], FocusRuleRow]] = []
+    not_assessed_counts: Dict[Tuple[str, str], int] = {}
     excluded: List[FocusDecision] = []
     by_index: Dict[int, FocusDecision] = {}
 
@@ -402,13 +490,35 @@ def evaluate_focus(
             excluded.append(decision)
             by_index[index] = decision
             continue
-        row = active_rules.first_match(
-            finding,
-            alias_map=alias_map,
-            has_baseline=has_baseline,
-            placement=placement,
-            usage_data=effective_usage,
-        )
+        row = None
+        for candidate_row in active_rules.rows:
+            unassessed = _row_unassessed(candidate_row, finding, has_baseline)
+            if unassessed:
+                # Counted only when the row's other selectors accept the
+                # finding: then the unassessed fact alone kept it undecided.
+                rest = {k: v for k, v in candidate_row.match.items() if k not in unassessed}
+                if finding_matches_selectors(
+                    finding,
+                    rest,
+                    alias_map=alias_map,
+                    has_baseline=has_baseline,
+                    placement=placement,
+                    usage_data=effective_usage,
+                ):
+                    for key in unassessed:
+                        not_assessed_counts[(candidate_row.id, key)] = (
+                            not_assessed_counts.get((candidate_row.id, key), 0) + 1
+                        )
+                continue
+            if candidate_row.matches(
+                finding,
+                alias_map=alias_map,
+                has_baseline=has_baseline,
+                placement=placement,
+                usage_data=effective_usage,
+            ):
+                row = candidate_row
+                break
         if row is not None and row.action == "include":
             raw_candidates.append((index, finding, row))
         elif row is not None and row.action == "exclude":
@@ -480,6 +590,18 @@ def evaluate_focus(
         candidates=candidates,
         excluded=excluded,
         by_index=by_index,
+        rows_not_assessed=[
+            {
+                "rule": rule_id,
+                "selector": key,
+                "findings": count,
+                "reason": _NOT_ASSESSED_REASONS[key],
+            }
+            for (rule_id, key), count in sorted(
+                not_assessed_counts.items(),
+                key=lambda item: (active_rules.position_of(item[0][0]), item[0][1]),
+            )
+        ],
     )
 
 
@@ -537,9 +659,13 @@ def annotate_vdr_prioritized(
             converted.append((vuln, finding))
     if not converted:
         return set()
+    # The same inputs the findings document's evaluation reads: the usage
+    # facts the analysis recorded on each entry (``depscan:usage_data`` and
+    # the rest), and the advisory aliases for the rule selector.
     evaluation = evaluate_focus(
         [finding for _, finding in converted],
         active_rules,
+        alias_map=alias_map_from_vulns(vulns),
         usage_data=usage_data,
     )
     prioritized_vulns: Set[int] = set()

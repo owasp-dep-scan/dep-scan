@@ -29,8 +29,11 @@ def _fixture_with_focus_item(tmp_path: Path) -> Path:
     # Give the first finding an intelligence signal and a long component name
     # to test both focus inclusion and 100-column truncation without cutting id.
     first = doc["findings"][0]
-    props = list(first.get("properties") or [])
-    props.append({"name": "depscan:intel:kev", "value": "true"})
+    props = [
+        p for p in first.get("properties") or [] if p.get("name") != "depscan:usage_data"
+    ]
+    props.append({"name": "depscan:insights", "value": "Known Exploits"})
+    props.append({"name": "depscan:usage_data", "value": "false"})
     first["properties"] = props
     findings_path.write_text(json.dumps(doc), encoding="utf-8")
     return target
@@ -124,11 +127,11 @@ def test_why_states_focus_place_and_scan_leads_with_verdict(tmp_path):
     validate("depscan-why", finding_why)
     assert finding_why["focus"]["inFocus"] is True
     assert finding_why["focus"]["position"] == 1
-    assert finding_why["focus"]["rule"] == "kev-listed"
-    assert finding_why["focus"]["movedByIntelligence"] == "kev"
+    assert finding_why["focus"]["rule"] == "known-exploits-no-usage-data"
+    assert finding_why["focus"]["movedByIntelligence"] == "known-exploits"
     rendered_finding = why_render.render_text(finding_why)
-    assert "focus item #1 (included by rule kev-listed)" in rendered_finding
-    assert "moved by intelligence: kev" in rendered_finding
+    assert "focus item #1 (included by rule known-exploits-no-usage-data)" in rendered_finding
+    assert "moved by intelligence: known-exploits" in rendered_finding
 
     assert result.handle is not None
     scan_why = api.why(result, result.handle)
@@ -155,8 +158,9 @@ def test_query_focus_selector_works_and_gate_refuses_it(tmp_path):
     validate("depscan-query", excluded)
     assert in_focus["total"] + excluded["total"] == len(result.findings)
 
-    # Gate grammar strictly refuses focus (gating on a capped list depends on cap).
-    with pytest.raises(DecisionsError, match="not a selector"):
+    # The gate refuses focus and says why: a gate over a capped list would
+    # pass or fail with the cap.
+    with pytest.raises(DecisionsError, match="query-only selector.*capped"):
         parse_fail_on("focus=in")
 
 
@@ -314,6 +318,7 @@ def test_report_level_help_names_the_real_defaults():
     parser = argparse.ArgumentParser(prog="depscan report")
     report_lib.register_arguments(parser)
     level = next(a for a in parser._actions if a.dest == "level")
+    assert level.help is not None
     assert "Default: 2 for text, 1 for markdown" in level.help
     assert "coverage panel (default)" not in level.help
     # The default the help names is the one the command uses.

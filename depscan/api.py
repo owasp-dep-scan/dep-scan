@@ -1459,6 +1459,7 @@ def focus(
     project: Optional[str] = None,
     use_cache: bool = True,
     confine: Optional[Callable[[str], Any]] = None,
+    reapply_decisions: bool = True,
 ) -> Dict[str, Any]:
     """Build or load the ``depscan-focus`` document for ``result``.
 
@@ -1474,7 +1475,13 @@ def focus(
     :param project: Optional project token or ``project:`` handle filter.
     :param use_cache: Set False to force recomputation.
     :param confine: Optional path confinement callable for server callers.
-    :raises ValueError: When ``focus_rules`` or ``limit`` is invalid.
+    :param reapply_decisions: Apply the decisions file as it is on disk now to
+        ``result.findings`` before building (the default). A caller that
+        already re-evaluated the decisions passes its gate document as
+        ``expectations`` and False here.
+    :raises ValueError: When ``focus_rules`` or ``limit`` is invalid, or when
+        the focus rule table the scan recorded cannot be used
+        (:class:`depscan.lib.focus.FocusRulesUnavailable`).
     """
     from depscan.lib import focus as focus_lib
 
@@ -1489,6 +1496,7 @@ def focus(
         project=project,
         use_cache=use_cache,
         confine=confine,
+        reapply_decisions=reapply_decisions,
     )
 
 
