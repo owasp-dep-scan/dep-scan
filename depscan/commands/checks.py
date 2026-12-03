@@ -83,9 +83,12 @@ PROFILES: Dict[str, ProfileSpec] = {
         checks=("vulnerabilities", "reachability", "license", "supply-chain"),
         options=(("reachability_analyzer", "SemanticReachability"),),
     ),
-    # Deep plus cdxgen's research BOM profile.
+    # Semantic reachability and license with cdxgen's research BOM profile.
+    # The supply-chain check is left out: its predictive audit can take up
+    # to half an hour per type and is not needed for reachability work.
+    # Name it in --checks to add it back.
     "research": ProfileSpec(
-        checks=("vulnerabilities", "reachability", "license", "supply-chain"),
+        checks=("vulnerabilities", "reachability", "license"),
         options=(("reachability_analyzer", "SemanticReachability"), ("profile", "research")),
     ),
     # No database download, no remote cdxgen, no image pulls.

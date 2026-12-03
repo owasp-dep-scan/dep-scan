@@ -180,8 +180,9 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
         default=argparse.SUPPRESS,
         help="Scan profile: quick (vulnerabilities only), ci (vulnerabilities "
         "and reachability, no explanations), deep (adds license and "
-        "supply-chain with semantic reachability), research (deep plus "
-        "cdxgen's research BOM profile), offline (no database download, no "
+        "supply-chain with semantic reachability), research (license and "
+        "semantic reachability with cdxgen's research BOM profile, no "
+        "supply-chain), offline (no database download, no "
         "remote cdxgen). Explicit options win over the profile.",
     )
     parser.add_argument(

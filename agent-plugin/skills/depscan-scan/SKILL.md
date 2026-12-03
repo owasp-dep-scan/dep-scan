@@ -172,8 +172,8 @@ looks for known malicious packages only, and several targets can be passed
 in one run.
 
 Profiles: `quick` (vulnerabilities only), `ci`, `deep` (adds license and
-supply-chain with semantic reachability), `research` (deep plus cdxgen's
-research BOM profile), `offline` (no database download, no remote cdxgen).
+supply-chain with semantic reachability), `research` (license and semantic
+reachability with cdxgen's research BOM profile, no supply-chain), `offline` (no database download, no remote cdxgen).
 An explicit `--checks` list defines the whole optional set.
 
 ## What this proves and what it does not
