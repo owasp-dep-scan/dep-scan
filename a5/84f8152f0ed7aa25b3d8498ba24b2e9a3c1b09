@@ -1,0 +1,83 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_finding-output.schema.json
+  s_d65a4a0499ee0e::t_c65159daa55b4b 3,5,11,17-21
+  s_d65a4a0499ee0e::t_4b8daa2478109f 22
+packages/analysis-lib/src/analysis_lib/vex/openvex.py
+  s_d65a4a0499ee0e::t_c198d158f42416 28
+  s_d65a4a0499ee0e::t_8605001d32fcde 108,110
+  s_d65a4a0499ee0e::t_110461bb262a28 84
+  s_d65a4a0499ee0e::t_8e3d5150237da1 57-58
+  s_d65a4a0499ee0e::t_2465da7bcfb241 1-27,29-56,59-83,85-107,109,111-114
+test/test_api.py
+  s_d65a4a0499ee0e::t_4193fa64dfce87 172-175,203-206,386-390,397-398,402-403
+  s_d65a4a0499ee0e::t_a59f42d2262015 73
+packages/analysis-lib/src/analysis_lib/vex/cyclonedx.py
+  s_d65a4a0499ee0e::t_7f3061a7e31df9 50
+  s_d65a4a0499ee0e::t_0858dec61112c6 49
+  s_d65a4a0499ee0e::t_450ff684762f9f 1-22,24-48,51-66,69-80,84-99,101-130,132-150
+  s_d65a4a0499ee0e::t_43e63bcfd8a374 23
+  s_d65a4a0499ee0e::t_1d673f88c59338 67-68,81-83
+  s_d65a4a0499ee0e::t_1a8e33487d6fa6 131
+  s_d65a4a0499ee0e::t_6cfbc3a4a83375 100
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_d65a4a0499ee0e::t_4ed9b2c3713578 243,290,460
+  s_d65a4a0499ee0e::t_9cb11f4e974c03 26
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_d65a4a0499ee0e::t_2ef863bf650929 257-287
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_d65a4a0499ee0e::t_d1891f74349a76 323-354
+  s_d65a4a0499ee0e::t_cd02d6e7b1edef 167-169,174-175
+depscan/lib/vex_write.py
+  s_d65a4a0499ee0e::t_2a8713b351c961 1-23,25-66,68-87,89-106,108-188,190-198,200-231,241-259,269-274,276-284,287-322,324-343,358-395
+  s_d65a4a0499ee0e::t_6b65cd1cd4a077 344-357
+  s_d65a4a0499ee0e::t_b71505ef235061 189
+  s_d65a4a0499ee0e::t_87d0d40d6291e3 199
+  s_d65a4a0499ee0e::t_4ba1316fea1bde 260-262,264-265,267-268,285-286
+  s_d65a4a0499ee0e::t_0858dec61112c6 67,88,107,238-240,323
+  s_d65a4a0499ee0e::t_0a230c1060e7d7 232-234,236-237,275
+  s_d65a4a0499ee0e::t_0a0f00b05948db 235
+  s_d65a4a0499ee0e::t_f142f3b62a249e 263,266
+  s_d65a4a0499ee0e::t_c70fb12876c9db 24
+depscan/lib/sarif.py
+  s_d65a4a0499ee0e::t_9cb11f4e974c03 10,133,163
+packages/analysis-lib/src/analysis_lib/vex/data/openvex_0.2.0_json_schema.json
+  s_d65a4a0499ee0e::t_5be2ff5a633226 1-317
+test/test_scan_directory.py
+  s_d65a4a0499ee0e::t_a59f42d2262015 97
+  s_d65a4a0499ee0e::t_4193fa64dfce87 144,938,1190,1203,1209,2142-2144,2261
+depscan/commands/__init__.py
+  s_d65a4a0499ee0e::t_71d3d638a7df0f 43,57,77
+depscan/commands/vex.py
+  s_d65a4a0499ee0e::t_1cb3bcb4621b2d 1-27
+depscan/lib/why.py
+  s_d65a4a0499ee0e::t_f68f7005447d9c 827-829
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_d65a4a0499ee0e::t_00997cb63b9bcd 1391
+  s_d65a4a0499ee0e::t_b4d2f7cb6651d1 1559-1566
+  s_d65a4a0499ee0e::t_27e2f2c0467dc1 3
+  s_d65a4a0499ee0e::t_483989a9e8c23e 1567
+depscan/mcp_server/tools.py
+  s_d65a4a0499ee0e::t_0744a435a0095b 631-634
+depscan/lib/decisions.py
+  s_d65a4a0499ee0e::t_1cde28491792e2 742,747-750
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_d65a4a0499ee0e::t_95e3d6d49fd079 175
+  s_d65a4a0499ee0e::t_e269a8a5d1b95f 18
+  s_d65a4a0499ee0e::t_7ac68dae91fd5c 174,176
+  s_d65a4a0499ee0e::t_6daccb2bd3cd76 195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a584f8152f0ed7aa25b3d8498ba24b2e9a3c1b09",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
