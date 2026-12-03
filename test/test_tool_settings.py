@@ -13,6 +13,7 @@ import sys
 from argparse import Namespace
 from subprocess import CompletedProcess
 from types import SimpleNamespace
+from typing import Any, Dict, List
 
 import pytest
 
@@ -265,7 +266,7 @@ def golem_run(monkeypatch, tmp_path):
     monkeypatch.setattr(golem_mod, "_check_truncation", lambda out_path, logger=None: None)
     for var in ("CGO_ENABLED", "GOFLAGS", "GOPROXY", *golem_mod.CGO_ALLOW_ENV_VARS):
         monkeypatch.delenv(var, raising=False)
-    seen = {}
+    seen: Dict[str, Any] = {}
 
     def fake_run_tool(args, **kwargs):
         seen["args"] = list(args)
@@ -317,7 +318,7 @@ def test_the_table_cannot_turn_cgo_on_without_the_opt_in(golem_run, monkeypatch)
 
 
 def test_the_fallback_hands_the_golem_table_to_the_runner(monkeypatch, tmp_path):
-    captured = {}
+    captured: Dict[str, Any] = {}
 
     def fake_run_golem(src_dir, report_path, **kwargs):
         captured.update(kwargs)
@@ -337,7 +338,7 @@ def test_the_fallback_hands_the_golem_table_to_the_runner(monkeypatch, tmp_path)
 
 
 def test_the_golem_cgo_opt_in_is_the_table_environment(monkeypatch, tmp_path):
-    captured = {}
+    captured: Dict[str, Any] = {}
 
     def fake_run_golem(src_dir, report_path, **kwargs):
         captured.update(kwargs)
@@ -353,9 +354,9 @@ def test_the_offline_profile_still_makes_golem_offline(monkeypatch, tmp_path):
     args = Namespace(profile="offline", checks=None)
     resolution = checks_table.resolve(args, expand=False)
     assert resolution.options["go_analyzer_network"] == "offline"
-    cli_args = SimpleNamespace(config=str(tmp_path / "none.toml"), profile="offline", checks=None)
+    cli_args = Namespace(config=str(tmp_path / "none.toml"), profile="offline", checks=None)
     internal, _sources = resolved_namespace(cli_args, resolution)
-    captured = {}
+    captured: Dict[str, Any] = {}
 
     def fake_run_golem(src_dir, report_path, **kwargs):
         captured.update(kwargs)
@@ -376,7 +377,7 @@ def rusi_run(monkeypatch, tmp_path):
     monkeypatch.setattr(rusi_mod, "find_rusi_binary", lambda logger=None: "/x/rusi")
     monkeypatch.setattr(rusi_mod, "get_rusi_version", lambda binary, logger=None: "2.5.2")
     monkeypatch.setattr(rusi_mod, "_peek_report", lambda out_path: (True, "ok"))
-    calls = []
+    calls: List[Dict[str, Any]] = []
     state = {"compiler_fails": False}
 
     def fake_run_tool(args, **kwargs):
@@ -425,7 +426,7 @@ def test_rusi_compiler_failure_retries_on_stable_without_the_table_backend(rusi_
 
 
 def test_the_rusi_fallback_keeps_stable_unless_the_table_asks(monkeypatch, tmp_path):
-    captured = {}
+    captured: Dict[str, Any] = {}
 
     def fake_run_rusi(src_dir, report_path, **kwargs):
         captured.clear()
@@ -448,7 +449,7 @@ def test_kosi_gets_the_table_arguments_and_environment(monkeypatch, tmp_path):
     monkeypatch.setattr(kosi_mod, "find_kosi_binary", lambda logger=None: "/x/kosi")
     monkeypatch.setattr(kosi_mod, "get_kosi_version", lambda binary, logger=None: "4.3.1")
     monkeypatch.setattr(kosi_mod, "_peek_report", lambda out_path: (True, "ok"))
-    seen = {}
+    seen: Dict[str, Any] = {}
 
     def fake_run_tool(args, **kwargs):
         seen["args"] = list(args)
@@ -474,7 +475,7 @@ def test_dosai_gets_the_table_arguments_for_both_commands(monkeypatch, tmp_path)
     monkeypatch.setattr(dosai_mod, "find_dosai_binary", lambda logger=None: "/x/dosai")
     monkeypatch.setattr(dosai_mod, "dotnet_runtime_available", lambda **kw: True)
     monkeypatch.setattr(dosai_mod, "get_dosai_version", lambda binary, logger=None: "1.0.0")
-    runs = []
+    runs: List[Dict[str, Any]] = []
 
     def fake_run_tool(args, **kwargs):
         runs.append({"args": list(args), "env": kwargs.get("env")})
@@ -503,7 +504,7 @@ def test_dosai_gets_the_table_arguments_for_both_commands(monkeypatch, tmp_path)
 def _generate(monkeypatch, tmp_path, options):
     """Run CdxgenGenerator.generate with a stubbed command; the arguments and
     environment exec_tool received."""
-    captured = {}
+    captured: Dict[str, Any] = {}
 
     def fake_exec_tool(args, cwd=None, env=None, stdout=None, logger=None):
         captured["args"] = list(args)
@@ -598,7 +599,7 @@ def test_the_container_command_names_table_variables_without_their_values(monkey
 
 
 def test_the_cdxgen_server_request_never_carries_the_tables(monkeypatch, tmp_path):
-    posted = {}
+    posted: Dict[str, Any] = {}
 
     class FakeClient:
         def __init__(self, *args, **kwargs):
@@ -611,7 +612,7 @@ def test_the_cdxgen_server_request_never_carries_the_tables(monkeypatch, tmp_pat
             return False
 
         def post(self, url, json=None, headers=None):
-            posted.update(json)
+            posted.update(json or {})
             return SimpleNamespace(status_code=500)
 
     monkeypatch.setattr(cdxgen_mod.httpx, "Client", FakeClient)
@@ -632,7 +633,7 @@ def test_the_cdxgen_server_request_never_carries_the_tables(monkeypatch, tmp_pat
 
 def test_run_cdx_audit_merges_the_environment(monkeypatch, tmp_path):
     report = tmp_path / "audit.json"
-    seen = {}
+    seen: Dict[str, Any] = {}
 
     def fake_run(argv, **kwargs):
         seen["argv"] = argv
@@ -652,7 +653,7 @@ def test_run_cdx_audit_merges_the_environment(monkeypatch, tmp_path):
 
 
 def test_the_audit_stage_appends_the_table_arguments(monkeypatch, tmp_path):
-    seen = {}
+    seen: Dict[str, Any] = {}
 
     def fake_run_cdx_audit(cmd, args, env=None):
         seen["args"] = args
