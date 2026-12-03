@@ -65,9 +65,10 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json", "markdown"),
+        choices=("text", "json", "markdown", "sarif"),
         default="text",
         help="text renders the report, markdown writes a pull-request summary, "
+        "sarif writes a SARIF 2.1.0 log of the findings for code scanning, "
         "json prints the scan directory's documents as one JSON object (default: text)",
     )
     parser.add_argument(
@@ -429,6 +430,33 @@ def _reevaluate(args: argparse.Namespace, result) -> Tuple[Optional[dict], int]:
     return document, decisions_lib.gate_exit(document)
 
 
+def _run_sarif_report(result, expectations: Optional[dict], gate_exit_code: int) -> int:
+    """Print the SARIF log of a saved scan on stdout.
+
+    The findings are the saved ones with the decisions this run applied, so
+    a result whose triage suppresses it carries a suppression. One log is
+    printed; a scan whose findings need more runs than one file may carry
+    prints the first and says on stderr how many files an upload needs,
+    because stdout carries exactly one document."""
+    from depscan import get_version
+    from depscan.lib import sarif as sarif_lib
+
+    documents, files_needed = sarif_lib.saved_scan_documents(
+        result, result.findings, driver_version=get_version()
+    )
+    if files_needed > 1:
+        LOG.warning(
+            "The findings need %d SARIF files of at most %d run(s) each; stdout "
+            "carries the first. Write the rest with a script over "
+            "analysis_lib.findings.sarif_write.log_from_findings, or split the "
+            "scan.",
+            files_needed,
+            sarif_lib.MAX_RUNS_PER_FILE,
+        )
+    print_json_document(documents[0])
+    return gate_exit_code
+
+
 def _saved_expectations(reports_dir: str) -> Optional[dict]:
     """The gate result the scan saved, or None when it saved none."""
     import json
@@ -452,7 +480,7 @@ def _usage_problem(args: argparse.Namespace) -> Optional[str]:
     ``--report-url`` that is not an http or https URL with a host is refused
     rather than dropped.
     """
-    if args.format == "json":
+    if args.format in ("json", "sarif"):
         given = [
             flag
             for flag, value in (
@@ -499,7 +527,7 @@ def run_report_args(args: argparse.Namespace) -> int:
     gate result it saved are all gone). A decisions option that cannot be
     used is a usage error and exits 2.
     """
-    json_output = args.format == "json"
+    json_output = args.format in ("json", "sarif")
     usage = _usage_problem(args)
     if usage:
         if json_output:
@@ -536,6 +564,8 @@ def run_report_args(args: argparse.Namespace) -> int:
         return EXIT_FAILURE
     except Exception as exc:
         return _unexpected_failure(json_output, exc)
+    if args.format == "sarif":
+        return _run_sarif_report(result, expectations, gate_exit_code)
     effective_level = focus_render.resolve_level(
         getattr(args, "level", None), getattr(args, "audience", None), default=2
     )

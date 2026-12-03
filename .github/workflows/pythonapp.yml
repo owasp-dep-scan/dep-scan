@@ -149,3 +149,56 @@ jobs:
       with:
         name: doctor-report-${{ matrix.os }}-${{ matrix.python-version }}
         path: doctor-report.json
+  code-scanning-upload:
+    # Uploads the SARIF file a fixture scan wrote to code scanning, the
+    # done condition of the SARIF output. This job is the only one that
+    # asks for security-events: write, it runs no CodeQL analysis of this
+    # repository, and it needs no secrets.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install uv
+      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      with:
+        python-version: '3.12'
+    - name: Install dependencies
+      run: |
+        uv sync --all-extras --all-packages --dev
+        npm install -g @cdxgen/cdxgen@13.9.0
+    - name: Check out the fixture project
+      # A two-commit repository whose second commit adds a known vulnerable
+      # package, so the upload shows real alerts; the fixture lives outside
+      # this repository and carries no secrets.
+      run: |
+        mkdir -p fixture/services/web
+        cd fixture
+        git init -q
+        git config user.email fixture@example.com
+        git config user.name fixture
+        printf '{"name":"fixture","private":true}\n' > services/web/package.json
+        printf 'node_modules\n' > .gitignore
+        git add -A && git commit -qm "First commit, no dependencies"
+        cat > services/web/package-lock.json <<'EOF'
+        {
+          "name": "web", "version": "1.0.0", "lockfileVersion": 3,
+          "packages": {
+            "": {"name": "web", "version": "1.0.0", "dependencies": {"lodash": "4.17.20"}},
+            "node_modules/lodash": {"version": "4.17.20"}
+          }
+        }
+        EOF
+        git add -A && git commit -qm "Add lodash 4.17.20"
+    - name: Scan the fixture
+      run: |
+        uv run depscan scan fixture -t js --reports-dir scan-out --no-banner
+    - name: Upload the SARIF file
+      # Pinned to the full commit SHA the v3 tag names; the action reads
+      # no secrets and only writes the results the scan produced.
+      uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6  # v3
+      with:
+        sarif_file: scan-out/depscan.sarif

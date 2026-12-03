@@ -141,6 +141,10 @@ _REPORT_FILES = {
 
 _LIFECYCLE_PREFIXES = ("prebuild", "build", "postbuild", "container", "operations")
 
+#: The SARIF files the scan writes: depscan.sarif, and depscan-2.sarif
+#: onwards when one run would exceed the upload caps.
+_SARIF_FILE_RE = re.compile(r"^depscan(?:-\d+)?\.sarif$")
+
 
 def _utcnow() -> str:
     return datetime.now(tz=timezone.utc).isoformat().replace("+00:00", "Z")
@@ -629,7 +633,12 @@ def _classify_file(
         else:
             entry.update(role="bom", producer="user")
         return entry
-    if name in _REPORT_FILES or name.startswith("cdx-audit-") or name.startswith("license-"):
+    if (
+        name in _REPORT_FILES
+        or _SARIF_FILE_RE.match(name)
+        or name.startswith("cdx-audit-")
+        or name.startswith("license-")
+    ):
         entry.update(role="report", producer="dep-scan")
         return entry
     if name.endswith(".json") and is_cyclonedx is not None:

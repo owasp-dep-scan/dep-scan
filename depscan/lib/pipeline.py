@@ -1272,6 +1272,24 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         focus_lib.sync_vdr_prioritized(
             findings, ctx.all_pkg_vulnerabilities, [scan.vdr_file for scan in ctx.scans]
         )
+    # The SARIF files render from the final findings, decisions included;
+    # the manifest lists them among the reports.
+    if ctx.scans or ctx.blint_review_ran or findings:
+        from depscan.lib import sarif as sarif_lib
+
+        sarif_files = sarif_lib.write_scan_sarif(
+            str(ctx.reports_dir),
+            findings,
+            getattr(ctx, "all_pkg_vulnerabilities", []),
+            driver_version=get_version(),
+        )
+        if hasattr(scan_dir, "record_stage"):
+            scan_dir.record_stage(
+                "sarif",
+                "completed",
+                capabilities=[],
+                outputs=[{"file": name, "status": "completed"} for name in sarif_files],
+            )
     evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(evidence_db) or ctx.evidence_records:
         _build_final_store(ctx, evidence_db, findings)
