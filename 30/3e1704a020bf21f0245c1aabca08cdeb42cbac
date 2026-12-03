@@ -1,0 +1,46 @@
+packages/analysis-lib/tests/test_vex_documents.py
+  s_d65a4a0499ee0e::t_2d1e9fc92fac52 1-181
+packages/analysis-lib/tests/test_vex_status.py
+  s_d65a4a0499ee0e::t_47ab7591eada98 280-282
+  s_d65a4a0499ee0e::t_ade03cf88fff5a 60-62,238-240
+  s_d65a4a0499ee0e::t_4c09505670f6da 169,258,287,297
+  s_d65a4a0499ee0e::t_0c21721520ce83 1-59,63-168,170-237,241-257,259-279,283-286,288-296,298-310
+test/test_vex_command.py
+  s_d65a4a0499ee0e::t_d8b567cfa8f383 188-189,193-195
+  s_d65a4a0499ee0e::t_31335621f71e70 190-192
+  s_d65a4a0499ee0e::t_cb706def81a9c1 135-137
+  s_d65a4a0499ee0e::t_ade03cf88fff5a 25,70,146,152,187
+  s_d65a4a0499ee0e::t_759ddb101de0ff 1-24,26-69,71-134,138-145,147-151,153-186
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_d65a4a0499ee0e::t_cf879985326ff1 159,263,265
+  s_d65a4a0499ee0e::t_7fa61957d5b678 194-196,205
+  s_d65a4a0499ee0e::t_7692fb6c7cd98e 33-36,38
+test/test_vdr_fixtures.py
+  s_d65a4a0499ee0e::t_ade03cf88fff5a 87
+  s_d65a4a0499ee0e::t_b009c562aaa9f1 1-2,15-23,25,31-35,39-42,45-53,55-57,61-73,76-78,80-86,88-90,92-104
+  s_d65a4a0499ee0e::t_62ccdf56d7d52a 3-14,24,26-30,36-38,43-44,54,58-60,74-75,79,91
+packages/analysis-lib/tests/test_vdr_write.py
+  s_d65a4a0499ee0e::t_4c09505670f6da 115-117
+  s_d65a4a0499ee0e::t_70f4401ca783ff 43-45,47
+  s_d65a4a0499ee0e::t_73482eaa100401 138,140,143-144
+  s_d65a4a0499ee0e::t_460a5af381fbd8 42,63,65,88,90-92,95-111,114,118-120,124-125,127,129-137,139,147-161,163,168,182
+  s_d65a4a0499ee0e::t_aea9a2366c4618 8
+  s_d65a4a0499ee0e::t_64f45ca8c85daf 1-7,9-41,48-62,64,66-87,89,93-94,112-113,121-123,126,128,141-142,145-146,162,164-167,169-181,183-186
+  s_d65a4a0499ee0e::t_ade03cf88fff5a 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "303e1704a020bf21f0245c1aabca08cdeb42cbac",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
