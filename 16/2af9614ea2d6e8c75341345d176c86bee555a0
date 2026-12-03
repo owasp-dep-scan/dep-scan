@@ -1,0 +1,41 @@
+depscan/lib/focus_render.py
+  s_7318da1b9edd46::t_fbe003881a64ca 15,85-94,96-158,322-326,330,333,340-341,421-457,466,469,493-498,504-505,507-524,527,537-545,556,561-566,571
+depscan/lib/markdown_report.py
+  s_7318da1b9edd46::t_0806a12928982b 10-18,21,24-25,37-43,47-71,73-74,78-83,87,93,95,98-102,105,108-109,117-139,141-158,160,237-270,283,288-290,292,303-304,307-309,311,317-318,322-326,336,347,351-353,373-376,378-380,409,412,417-418,420,425-430,434-436,444-445,447-449,478,481-483,485,489-492,499-502,504-506,516,518-519,527-530,534-535,541,544-545,549,551-554,558-560,569-574,581,589-641,651,653-660,662,664,666-669,672,676,678,683,685-687,690-691,697-699,702-705
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_88684848d6acf1 4737-4743,4775
+depscan/lib/progress.py
+  s_7318da1b9edd46::t_a8dc7335441500 437-438,441
+depscan/lib/report.py
+  s_7318da1b9edd46::t_1b613c2f86b4eb 77-79,87-91,99-100,446-481,503-509,543-544,581,602
+documentation/docs/integrate/ci.mdx
+  s_7318da1b9edd46::t_a998ebd4e029a0 174
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_e05b19f7ad4b30 408-410,412
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_d20ab9e141da4a 150-151
+test/test_markdown_report.py
+  s_7318da1b9edd46::t_e736c09aec3c6a 4,7-8,188-388
+test/test_mcp_focus.py
+  s_7318da1b9edd46::t_e2ee116c16c232 114
+test/test_report_levels.py
+  s_7318da1b9edd46::t_2ba4fb1b59b6ac 55-58,286-377
+test/test_v7_rich_views.py
+  s_7318da1b9edd46::t_48e7b8147e8741 241-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "162af9614ea2d6e8c75341345d176c86bee555a0",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
