@@ -1,0 +1,26 @@
+depscan/lib/scan_directory.py
+  s_d65a4a0499ee0e::t_25fad653cbb68f 132,143-144
+  s_d65a4a0499ee0e::t_42c521eac4df9b 133-135
+depscan/api.py
+  s_d65a4a0499ee0e::t_2ab19e85f22c63 1234-1240
+test/test_scan_directory.py
+  s_d65a4a0499ee0e::t_db92bb26d01a50 1641-1644
+documentation/docs/results/scan-directory.mdx
+  s_d65a4a0499ee0e::t_8810a965fffa71 93-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a5cbc555f3474ec549b2bfa2fd6c476a6d99159",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
