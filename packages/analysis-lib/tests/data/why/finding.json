@@ -133,6 +133,16 @@
     "reason": "the scan applied no decisions file, so no decision was recorded or looked for",
     "pendingProposals": []
   },
+  "vex": {
+    "cyclonedx": {
+      "state": "in_triage",
+      "detail": ""
+    },
+    "openvex": {
+      "status": "under_investigation",
+      "fromDecision": false
+    }
+  },
   "baseline": {
     "state": null,
     "reason": "the scan had no baseline to compare with"
