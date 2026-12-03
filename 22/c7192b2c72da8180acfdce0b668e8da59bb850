@@ -1,0 +1,23 @@
+depscan/lib/report.py
+  s_d65a4a0499ee0e::t_d39f3849307769 37-42
+  s_d65a4a0499ee0e::t_664886920290f0 483-485,500-504,507-508
+test/test_report_levels.py
+  s_d65a4a0499ee0e::t_cfb2792162dbb7 32,45,83-85,96
+  s_d65a4a0499ee0e::t_4dc8b04867f82f 40-44,46-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22c7192b2c72da8180acfdce0b668e8da59bb850",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
