@@ -1,0 +1,28 @@
+documentation/docs/results/triage-and-gating.mdx
+  s_7318da1b9edd46::t_d0ee1c1760f10c 130-138
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_4f2be9baa2e089 411,428
+documentation/docs/integrate/vdr.mdx
+  s_7318da1b9edd46::t_d0ee1c1760f10c 50-51
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_e33b0d8acb67f0 152
+documentation/docs/results/prioritization.mdx
+  s_7318da1b9edd46::t_e33b0d8acb67f0 76
+  s_7318da1b9edd46::t_ef097a5b07ccda 24,26-34,57-74,78,82,86,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf694c84b57dbb106a48fcb39ed07737d87a2921",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
