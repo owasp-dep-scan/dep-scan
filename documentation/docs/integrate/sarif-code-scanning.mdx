@@ -18,7 +18,7 @@ ls reports/depscan.sarif
 
 ## Runs, rules and results
 
-The log has one run per finding category a scan produced, with `dep-scan` as the driver in each, and at most 20 runs per file. Every finding category dep-scan reports appears: `vulnerability`, `malware`, `supply-chain` and `binary-hardening` findings are results beside each other, which code scanning shows as one alert set.
+The log has one run, with `dep-scan` as the driver, that holds every finding category a scan produced; a file carries at most 20 runs, and the writer adds runs, then files, only to stay under the result and rule caps below, never to separate categories. `vulnerability`, `malware`, `supply-chain` and `binary-hardening` findings are results beside each other in that run, which code scanning shows as one alert set.
 
 Each rule appears once per run, whatever it hit. A rule's id is the advisory id of a vulnerability (`CVE-…`, `GHSA-…`), the cdx-audit rule of a supply-chain finding (`INT-…`) or the blint check of a binary-hardening one. The short and full descriptions, the help URI and the CWE tags come from the matched advisory record, or from the rule's documentation page when dep-scan's own analysis produced the rule, and `defaultConfiguration.level` is the most severe level any of the run's results carries.
 
@@ -45,7 +45,7 @@ The numbers the writer shapes itself around are the documented upload limits of 
 - at most 1,000 thread flow locations kept per result (10,000 maximum), and at most 1,000 locations per result;
 - at most 20 tags per rule.
 
-The writer caps thread flows and tags below the numbers and splits into several runs and files when a scan exceeds them, so an upload of the files a scan wrote is never refused for size or count. `depscan report --format sarif` prints one document on stdout; when the saved scan needs more than one file it prints the first and says on stderr how many files an upload needs.
+The writer caps thread flows and tags below the numbers and splits into several runs and files when a scan exceeds them: by result and rule counts, and by size, packing runs into files whose summed gzipped sizes stay under the 10 MB cap (an overestimate of the file's own gzipped size, so a packed file never crosses it) and halving a run that alone would cross. An upload of the files a scan wrote is never refused for size or count. `depscan report --format sarif` prints one document on stdout; when the saved scan needs more than one file it prints the first and says on stderr how many files an upload needs.
 
 ## Uploading from CI
 
