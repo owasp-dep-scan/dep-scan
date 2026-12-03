@@ -1,0 +1,24 @@
+depscan/cli_options.py
+  s_d65a4a0499ee0e::t_18a46034fff9b0 10-11,13,242-245
+depscan/lib/pipeline.py
+  s_d65a4a0499ee0e::t_2c8ffb8615ae85 4635-4638,4644,4646,4649
+  s_d65a4a0499ee0e::t_a0984799a1c32f 95
+test/test_bom.py
+  s_d65a4a0499ee0e::t_648b7a33ff1049 23-24,85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "436d6e3a13894b26d5ee2df222cb601d528debdd",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
