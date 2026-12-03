@@ -155,7 +155,10 @@ def test_a_written_document_applied_again_states_the_same_decisions(fmt, tmp_pat
     winners = {}
     application = decision_lib.apply_triage(result.findings, entries, alias_map=alias_map)
     for f, entry in application.winners:
-        winners[str(f.get("id"))] = entry
+        for component in f.get("components") or []:
+            from analysis_lib.purls import comparable_purl
+
+            winners[(str(f.get("rule") or ""), comparable_purl(str(component)))] = entry
     args = vex_write.parse_args([str(fixture)])
     if fmt == "cyclonedx":
         from analysis_lib.vex.cyclonedx import build_cyclonedx_vex

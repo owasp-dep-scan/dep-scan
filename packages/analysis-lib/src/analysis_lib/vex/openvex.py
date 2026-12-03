@@ -25,7 +25,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 from jsonschema import Draft202012Validator, FormatChecker
 
 from analysis_lib.findings.decisions import TriageEntry
-from analysis_lib.vex.status import decision_of, vex_status
+from analysis_lib.purls import comparable_purl
+from analysis_lib.vex.status import DecisionLookup, decision_of, vex_status
 
 #: The OpenVEX context the 0.2.0 documents name.
 CONTEXT = "https://openvex.dev/ns/v0.2.0"
@@ -52,7 +53,7 @@ def validate(document: Dict[str, Any]) -> List[str]:
 def build_openvex_vex(
     findings: Iterable[Mapping[str, Any]],
     *,
-    decisions: Optional[Mapping[str, Any]] = None,
+    decisions: Optional[DecisionLookup] = None,
     author: str = "OWASP dep-scan",
     timestamp: str,
     document_id: str,
@@ -60,18 +61,27 @@ def build_openvex_vex(
     """The OpenVEX document of the findings, and the statement counts.
 
     ``findings`` are finding documents, the shape the findings document and
-    the saved scan publish. ``decisions`` maps a finding id to the triage
-    decision that selects it, the winner the decisions application chose; a
-    finding the map does not name that carries a saved ``triage`` object is
-    stated through that decision, and the rest follow the evidence table.
+    the saved scan publish. ``decisions`` maps an (advisory, comparable
+    purl) pair to the triage decision that selects it, the winner the
+    decisions application chose; one id names every version of one package
+    an advisory hits, so the pair is what names the finding a decision
+    decided. A finding the map does not name that carries a saved
+    ``triage`` object is stated through that decision, and the rest follow
+    the evidence table.
     ``author`` names the document's author, ``timestamp`` is the generation
     time and ``document_id`` the IRI that names the document, which the
     caller derives from the scan so two documents of one scan share it.
 
+    Findings that state the same thing - one advisory on one package that
+    two units of a workspace both declare, whose ids and evidence agree -
+    share one statement with their products merged, which the schema's
+    unique statements want and the reader takes back as one decision per
+    product.
+
     The statement counts are keyed by the OpenVEX status names, plus
     ``without_purl``.
     """
-    statements: List[Dict[str, Any]] = []
+    statements: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
     counts: Counter = Counter()
     for finding in findings:
         if not isinstance(finding, Mapping):
@@ -81,8 +91,15 @@ def build_openvex_vex(
             counts["without_purl"] += 1
             continue
         finding_id = str(finding.get("id") or "")
-        decision = (decisions or {}).get(finding_id) or decision_of(dict(finding))
-        status = vex_status(dict(finding), decision)
+        rule = str(finding.get("rule") or "")
+        lookup = decisions or {}
+        decision = None
+        for purl in finding.get("components") or []:
+            key = (rule, comparable_purl(str(purl)))
+            if key in lookup:
+                decision = lookup[key]
+                break
+        status = vex_status(dict(finding), decision or decision_of(dict(finding)))
         counts[status.openvex_status] += 1
         statement: Dict[str, Any] = {
             "vulnerability": {"name": str(finding.get("rule") or finding_id)},
@@ -102,13 +119,27 @@ def build_openvex_vex(
             statement["timestamp"] = decision.created
         elif timestamp:
             statement["timestamp"] = timestamp
-        statements.append(statement)
+        key = tuple(
+            sorted(
+                (key, json.dumps(value, sort_keys=True))
+                for key, value in statement.items()
+                if key != "products"
+            )
+        )
+        merged = statements.get(key)
+        if merged is None:
+            statements[key] = statement
+        else:
+            seen = {product["@id"] for product in merged["products"]}
+            merged["products"].extend(
+                product for product in statement["products"] if product["@id"] not in seen
+            )
     document: Dict[str, Any] = {
         "@context": CONTEXT,
         "@id": document_id,
         "author": author,
         "timestamp": timestamp,
         "version": 1,
-        "statements": statements,
+        "statements": list(statements.values()),
     }
     return document, dict(counts)

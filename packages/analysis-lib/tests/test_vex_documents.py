@@ -148,7 +148,7 @@ def test_a_decision_names_its_date_in_the_statement_timestamp():
     )
     document, _ = build_openvex_vex(
         [finding()],
-        decisions={"dsf1:CVE-2026-1-pkg:npm/lodash@4.17.20": decision},
+        decisions={("CVE-2026-1", "pkg:npm/lodash@4.17.20"): decision},
         timestamp="2026-12-03T00:00:00Z",
         document_id=DOCUMENT_ID,
     )
@@ -179,3 +179,79 @@ def test_an_empty_selection_prints_an_empty_document():
     # The schema wants at least one statement; the empty document is the
     # one shape that may not validate, and the caller says so.
     assert validate_openvex(document)
+
+
+def test_findings_that_state_the_same_thing_share_one_statement():
+    # One advisory on one package that two units both declare: two
+    # findings, one id, one statement with the product named once, which
+    # the schema's unique statements want.
+    first = finding()
+    second = finding()
+    second["id"] = first["id"]
+    document, counts = build_openvex_vex(
+        [first, second],
+        timestamp="2026-12-03T00:00:00Z",
+        document_id=DOCUMENT_ID,
+    )
+    assert counts == {"affected": 2}
+    assert len(document["statements"]) == 1
+    assert document["statements"][0]["products"] == [{"@id": "pkg:npm/lodash@4.17.20"}]
+    assert validate_openvex(document) == []
+
+
+def test_statements_of_different_statuses_stay_apart():
+    from analysis_lib.findings.decisions import TriageEntry
+
+    decision = TriageEntry(index=1, state="not_affected", author="alice")
+    other = finding(purl="pkg:npm/tar@6.0.0")
+    other["rule"] = "CVE-2026-1"
+    other["id"] = "dsf1:CVE-2026-1-pkg:npm/tar@6.0.0"
+    document, counts = build_openvex_vex(
+        [finding(), other],
+        decisions={("CVE-2026-1", "pkg:npm/tar@6.0.0"): decision},
+        timestamp="2026-12-03T00:00:00Z",
+        document_id=DOCUMENT_ID,
+    )
+    assert len(document["statements"]) == 2
+    assert counts == {"affected": 1, "not_affected": 1}
+
+
+def test_a_decision_names_the_version_it_decided_not_the_shared_id():
+    # One advisory on two versions of one package: the findings share one
+    # id, so a decision that selected the 9.0.9 copy only must not reach
+    # the 10.2.6 one, whatever id the map is keyed by.
+    from analysis_lib.findings.decisions import TriageEntry
+
+    first = finding(purl="pkg:npm/minimatch@9.0.9")
+    second = finding(
+        purl="pkg:npm/minimatch@10.2.6",
+        exploitability={
+            "axes": {
+                "presence": "likely",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "grade": "low",
+            "witness": None,
+            "sources": {},
+        },
+    )
+    first["id"] = second["id"] = "dsf1:shared"
+    decision = TriageEntry(index=1, state="not_affected", justification="code_not_reachable")
+    document, counts = build_openvex_vex(
+        [first, second],
+        decisions={("CVE-2026-1", "pkg:npm/minimatch@9.0.9"): decision},
+        timestamp="2026-12-03T00:00:00Z",
+        document_id=DOCUMENT_ID,
+    )
+    assert counts == {"not_affected": 1, "under_investigation": 1}
+    statuses = {
+        statement["products"][0]["@id"]: statement["status"]
+        for statement in document["statements"]
+    }
+    assert statuses == {
+        "pkg:npm/minimatch@9.0.9": "not_affected",
+        "pkg:npm/minimatch@10.2.6": "under_investigation",
+    }
+    assert validate_openvex(document) == []

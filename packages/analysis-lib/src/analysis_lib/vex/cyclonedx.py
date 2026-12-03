@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from analysis_lib.evidence.lookup import split_purl_version
 from analysis_lib.purls import comparable_purl, decoded_purl, purl_type
-from analysis_lib.vex.status import decision_of, vex_status
+from analysis_lib.vex.status import DecisionLookup, decision_of, vex_status
 
 #: The CycloneDX specification the document is written at. The scan writes
 #: its VDR at this version too, unless ``--spec-version 1.6`` asked for the
@@ -64,7 +64,7 @@ def _component(purl: str) -> Dict[str, Any]:
 def build_cyclonedx_vex(
     findings: Iterable[Mapping[str, Any]],
     *,
-    decisions: Optional[Mapping[str, Any]] = None,
+    decisions: Optional[DecisionLookup] = None,
     spec_version: str = SPEC_VERSION,
     serial_number: str,
     timestamp: str,
@@ -74,10 +74,13 @@ def build_cyclonedx_vex(
     """The CycloneDX VEX document of the findings, and the statement counts.
 
     ``findings`` are finding documents, the shape the findings document and
-    the saved scan publish. ``decisions`` maps a finding id to the triage
-    decision that selects it, the winner the decisions application chose; a
-    finding the map does not name that carries a saved ``triage`` object is
-    stated through that decision, and the rest follow the evidence table.
+    the saved scan publish. ``decisions`` maps an (advisory, comparable
+    purl) pair to the triage decision that selects it, the winner the
+    decisions application chose; one id names every version of one package
+    an advisory hits, so the pair is what names the finding a decision
+    decided. A finding the map does not name that carries a saved
+    ``triage`` object is stated through that decision, and the rest follow
+    the evidence table.
     A finding that names no package is left out and counted, because a VEX
     statement names the products it speaks about and there is nothing here
     to name. ``serial_number`` is the ``urn:uuid:`` name of the document,
@@ -99,8 +102,15 @@ def build_cyclonedx_vex(
             counts["without_purl"] += 1
             continue
         finding_id = str(finding.get("id") or "")
-        decision = (decisions or {}).get(finding_id) or decision_of(dict(finding))
-        status = vex_status(dict(finding), decision)
+        rule = str(finding.get("rule") or "")
+        lookup = decisions or {}
+        decision = None
+        for purl in finding.get("components") or []:
+            key = (rule, comparable_purl(str(purl)))
+            if key in lookup:
+                decision = lookup[key]
+                break
+        status = vex_status(dict(finding), decision or decision_of(dict(finding)))
         counts[status.openvex_status] += 1
         ref = finding_id
         taken = 1

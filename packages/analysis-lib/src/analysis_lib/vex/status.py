@@ -20,10 +20,16 @@ set its axes, so the statement can be checked against the evidence file.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, TYPE_CHECKING
+from typing import Any, Dict, Mapping, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from analysis_lib.findings.decisions import TriageEntry
+
+#: The map the document builders take their explicit decisions from: an
+#: (advisory id, comparable purl) pair, the pair that names the one
+#: finding a decision decided, because the fingerprint id names every
+#: version of one package the advisory hits.
+DecisionLookup = Mapping[Tuple[str, str], "TriageEntry"]
 
 #: The finding categories a presence, reach or exposure refutation may
 #: speak about. A malware finding is by definition present and executed

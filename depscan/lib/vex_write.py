@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from analysis_lib.findings import decisions as decision_lib
+from analysis_lib.purls import comparable_purl
 from analysis_lib.vex.cyclonedx import SPEC_VERSION, build_cyclonedx_vex
 from analysis_lib.vex.openvex import build_openvex_vex, validate as validate_openvex
 from analysis_lib.vex.status import decision_of, vex_status
@@ -186,7 +187,9 @@ def _findings_digest(result) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def _apply_decisions(args: argparse.Namespace, result) -> Tuple[Dict[str, Any], List[str]]:
+def _apply_decisions(
+    args: argparse.Namespace, result
+) -> Tuple[Dict[Tuple[str, str], Any], List[str]]:
     """The decisions this run applies to the saved findings, as a map from
     finding id to its winning decision, and the warnings to show.
 
@@ -196,7 +199,7 @@ def _apply_decisions(args: argparse.Namespace, result) -> Tuple[Dict[str, Any], 
     can state that. The winners come from
     :func:`analysis_lib.findings.decisions.apply_triage`, the function the
     scan's decisions stage calls."""
-    winners: Dict[str, Any] = {}
+    winners: Dict[Tuple[str, str], Any] = {}
     warnings: List[str] = []
     try:
         options = decisions_lib.parse_options(
@@ -225,14 +228,24 @@ def _apply_decisions(args: argparse.Namespace, result) -> Tuple[Dict[str, Any], 
     decision_lib.apply_baseline(result.findings, baseline_ids)
     application = decision_lib.apply_triage(result.findings, run.triage, alias_map=alias_map)
     for finding, entry in application.winners:
-        winners[str(finding.get("id"))] = entry
+        # One id names every version of one package the same advisory
+        # hits, so the decision is keyed by the advisory and the versioned
+        # package it decided, the pair the selectors match.
+        for component in finding.get("components") or []:
+            key = (str(finding.get("rule") or ""), comparable_purl(str(component)))
+            winners[key] = entry
     return winners, warnings
 
 
-def _decision_of(finding: Dict[str, Any], winners: Dict[str, Any]) -> Optional[Any]:
+def _decision_of(finding: Dict[str, Any], winners: Dict[Tuple[str, str], Any]) -> Optional[Any]:
     """The decision a finding is stated through: the winner the decisions
-    application chose, or the saved triage object the scan recorded."""
-    return winners.get(str(finding.get("id") or "")) or decision_of(dict(finding))
+    application chose for its advisory and package, or the saved triage
+    object the scan recorded."""
+    for component in finding.get("components") or []:
+        key = (str(finding.get("rule") or ""), comparable_purl(str(component)))
+        if key in winners:
+            return winners[key]
+    return decision_of(dict(finding))
 
 
 def _selected_findings(
@@ -358,8 +371,13 @@ def run_vex_args(args: argparse.Namespace) -> int:
     for warning in warnings:
         print(f"depscan vex: {warning}", file=sys.stderr)
     stated = sum(count for key, count in counts.items() if key != "without_purl")
+    # Findings that state the same thing share one statement in the
+    # OpenVEX document, so the document may hold fewer than the findings
+    # stated.
+    written = len(document.get("statements") or document.get("vulnerabilities") or [])
     print(
-        f"depscan vex: {stated} statement(s) of {len(result.findings)} finding(s): "
+        f"depscan vex: {written} statement(s) of {stated} finding(s), "
+        f"{len(result.findings)} in the scan: "
         + ", ".join(f"{key} {count}" for key, count in sorted(counts.items()) if count)
         + f"; format {fmt}",
         file=sys.stderr,
