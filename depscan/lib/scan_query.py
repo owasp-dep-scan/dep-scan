@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from analysis_lib.findings import handles
 from analysis_lib.findings.decisions import (
     GRADE_ORDER,
+    MEASURED_SELECTOR_KEYS,
     SELECTOR_KEYS,
     TRIAGE_STATES,
     DecisionsError,
@@ -34,8 +35,8 @@ from analysis_lib.findings.decisions import (
     finding_matches_selectors,
     parse_fail_on,
     scan_has_usage_data,
+    selector_fact,
 )
-from analysis_lib.findings.focus_rules import evaluate_focus
 from analysis_lib.findings.placement import Placement, selectors_need_placement
 
 from depscan.lib import focus as focus_lib
@@ -338,6 +339,22 @@ def _not_assessed(
                 f"{missing} of {total} findings have no assessed reach: no reachability analyzer "
                 "covered them or none completed, so the reach filter could not select them",
             )
+    for key in MEASURED_SELECTOR_KEYS:
+        if key not in selectors:
+            continue
+        missing = sum(1 for f in findings if selector_fact(f, key) is None)
+        if missing:
+            note(
+                key,
+                missing,
+                f"{missing} of {total} findings have no answer for {key}: "
+                + {
+                    "deployed": "the scan read no post-build BOM for them",
+                    "direct": "the scan collected no usage data for them",
+                    "endpoint_reached": "the scan found no endpoint-reached package for them",
+                }[key]
+                + f", so {key}={str(selectors[key]).lower()} could not select them",
+            )
     if selectors_need_placement(selectors) and placement is None:
         note(
             "unit/project",
@@ -461,6 +478,10 @@ def query(
         )
     ):
         raise QueryError("offset is zero or more and limit is one or more, both whole numbers")
+    # The decisions file as it is now applies to the findings first, as it
+    # does for report, why and the focus document, so a triage decision
+    # made after the scan is seen by every surface alike.
+    focus_lib.current_decisions(result)
     findings = [f for f in result.findings if isinstance(f, dict)]
     aliases = alias_map_from_vulns(
         vuln for tscan in result.types for vuln in tscan.vulnerabilities
@@ -473,15 +494,13 @@ def query(
 
     focus_eval = None
     if "focus" in only:
-        rules = focus_lib.resolve_manifest_focus_rules(result.manifest, str(result.reports_dir))
-        focus_eval = evaluate_focus(
-            findings,
-            rules,
-            alias_map=aliases,
-            has_baseline=has_baseline,
-            placement=placement,
-            usage_data=has_usage,
-        )
+        # The one evaluation the focus document and why use: the recorded
+        # rule table and the effective cap (a --focus-limit the scan
+        # recorded included).
+        try:
+            focus_eval = focus_lib.evaluate_saved_scan(result, reapply_decisions=False)
+        except ValueError as exc:
+            raise QueryError(str(exc)) from exc
 
     def keep(index: int, finding: Dict[str, Any]) -> bool:
         if not finding_matches_selectors(
@@ -525,9 +544,18 @@ def query(
             return False
         return True
 
-    matched = sorted(
-        (f for idx, f in enumerate(findings) if keep(idx, f)), key=rank_key
-    )
+    kept = [(idx, f) for idx, f in enumerate(findings) if keep(idx, f)]
+    if focus_eval is not None and only["focus"] in ("in", "candidate"):
+        # The focus set and the candidates are listed in focus order, the
+        # order the focus document and the report show them in.
+        order = {
+            index: decision.candidate_position or 0
+            for index, decision in focus_eval.by_index.items()
+        }
+        kept.sort(key=lambda pair: order.get(pair[0], 0))
+        matched = [f for _, f in kept]
+    else:
+        matched = sorted((f for _, f in kept), key=rank_key)
     page = matched[offset : None if limit is None else offset + limit]
     rows = [_row(f, placement.of(f) if placement is not None else None) for f in page]
     effective: Dict[str, Any] = {**selectors, **only}

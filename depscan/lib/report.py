@@ -498,6 +498,7 @@ def run_report_args(args: argparse.Namespace) -> int:
             focus_rules=getattr(args, "focus_rules", None),
             limit=getattr(args, "focus_limit", None),
             expectations=expectations,
+            reapply_decisions=False,
         )
     except ValueError as exc:
         message = f"depscan report: {exc}"

@@ -896,12 +896,23 @@ def stage_setup(ctx):
         ctx.grading_rules = load_rules(ctx.depscan_options.get("exploitability_rules"))
     except ValueError as e:
         raise ScanStageError(str(e)) from e
+    # A relative --focus-rules resolves against the working directory the
+    # scan started in, once, so the manifest records the file that was read.
+    focus_rules_path = ctx.depscan_options.get("focus_rules")
+    if focus_rules_path:
+        focus_rules_path = os.path.abspath(os.path.expanduser(str(focus_rules_path)))
     try:
         ctx.focus_limit = validate_focus_limit(ctx.depscan_options.get("focus_limit"))
-        ctx.focus_rules = load_focus_rules(ctx.depscan_options.get("focus_rules"))
+        ctx.focus_rules = load_focus_rules(focus_rules_path)
     except ValueError as e:
         raise ScanStageError(str(e)) from e
     _start_scan_directory(ctx)
+    if ctx.scan_dir is not None:
+        from depscan.lib import focus as focus_lib
+
+        ctx.scan_dir.focus_rules_record = focus_lib.rules_record(
+            ctx.focus_rules, str(ctx.reports_dir)
+        )
 
 
 def _reads_stored_analysis(args) -> bool:
@@ -1239,6 +1250,12 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
                     findings=findings,
                 )
         ctx.findings_list = findings
+    if findings:
+        from depscan.lib import focus as focus_lib
+
+        focus_lib.sync_vdr_prioritized(
+            findings, ctx.all_pkg_vulnerabilities, [scan.vdr_file for scan in ctx.scans]
+        )
     evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(evidence_db) or ctx.evidence_records:
         _build_final_store(ctx, evidence_db, findings)

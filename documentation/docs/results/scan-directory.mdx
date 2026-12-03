@@ -109,6 +109,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `options` | The parsed scan options. Options whose name can hold a secret are recorded as the string "&lt;redacted&gt;" when they were set, and path-valued options are recorded in inputs instead, so no absolute path appears here. |
 | `files` | Every file at the top of the scan directory and under analysis/, except the manifest itself. Other subdirectories are not listed. Paths are relative to the directory, always with forward slashes. |
 | `decisions` | The decisions the scan applied: the decisions file with its digest, the VEX documents and the --fail-on expressions, or null when it had none of them. A file the scan read is data about findings, reviewed in pull requests; the manifest records which one it was, so a report evaluates the same decisions. |
+| `focusRules` | The focus rule table the scan used. Absent from manifests written before dep-scan recorded it; a reader then takes the table from the rules object of depscan.focus.json. |
 | `repositories` | The workspace the scan ran over: the git repositories it ran as its own units, the duplicates it recorded and skipped, and the directories it did not walk, each with the reason. Present when the scanned tree held git repositories of its own; absent for a scan of one repository or a plain tree. |
 
 ### input fields

@@ -411,7 +411,10 @@ def scan_summary_tool(args, roots, allow_scans=False, allow_propose=False):
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     findings = [finding for finding in result.findings if isinstance(finding, dict)]
-    focus_doc = api.focus(result, confine=_root_check(roots))
+    try:
+        focus_doc = api.focus(result, confine=_root_check(roots))
+    except (api.ScanError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
     document = {
         "scanDir": json_path(scan_dir),
         "scan": result.handle,
