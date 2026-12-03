@@ -127,7 +127,15 @@ evidence store) reports the entry as not evaluated rather than as passed.
 `reach = "reached"` matches the findings whose
 reachability axis is proven or likely, `"not_reached"` the ones it marks
 unlikely or refuted, and `"not_assessed"` the ones no analyzer assessed; a
-reach recorded as `unknown` matches none of the three. `action` is `fail` or
+reach recorded as `unknown` matches none of the three. The other selectors of
+the shared grammar, listed in [the query verb](../reference/cli#the-query-verb),
+work in an expectation too. `endpoint_reached`, `direct` and `deployed` read
+facts a scan records only when it measured them, so an entry that selects on
+one is reported as not evaluated, with the reason, when the scan did not
+measure it for some findings; the same holds for `new` without a baseline.
+The query-only `focus` selector is refused, because the focus set is a
+capped presentation and a gate must not pass or fail on where the cap falls.
+`action` is `fail` or
 `warn`. An `id` uses letters, digits, `.`, `_` and `-`, starts with a letter
 or digit, and is unique across the expect and require entries.
 
