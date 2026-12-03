@@ -20,7 +20,7 @@ set its axes, so the statement can be checked against the evidence file.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, Mapping, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Dict, List, Mapping, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from analysis_lib.findings.decisions import TriageEntry
@@ -87,6 +87,12 @@ FALSE_POSITIVE_JUSTIFICATION = "code_not_present"
 #: statement stands instead, with the decision named in it.
 STATES_WITHOUT_OPENVEX = ("resolved_with_pedigree",)
 
+#: What a ``not_affected`` decision without a justification names in its
+#: detail. The decisions loader refuses such a decision, but a saved triage
+#: document or a hand-authored VEX document can still carry one, and the
+#: gap is named rather than papered over with an invented justification.
+NO_JUSTIFICATION_NOTE = "the decision recorded no justification"
+
 
 @dataclass(frozen=True)
 class VexStatus:
@@ -148,10 +154,9 @@ def _producers(finding: Dict[str, Any]):
     return names
 
 
-def _generated_detail(finding: Dict[str, Any], axes: Dict[str, str]) -> str:
+def _generated_detail(finding: Dict[str, Any]) -> str:
     """The detail of a generated statement: the evidence ids and producers
-    behind the axes, so the claim can be checked against the evidence, and
-    the facts that kept the statement in triage."""
+    behind the axes, so the claim can be checked against the evidence."""
     evidence = _evidence_ids(finding)
     producers = _producers(finding)
     parts = []
@@ -159,27 +164,41 @@ def _generated_detail(finding: Dict[str, Any], axes: Dict[str, str]) -> str:
         parts.append("graded from evidence of: " + ", ".join(producers))
     if evidence:
         parts.append("evidence " + ", ".join(evidence))
+    return "; ".join(parts)
+
+
+def _triage_facts(axes: Dict[str, str], refutable: bool) -> List[str]:
+    """The facts that kept a statement in triage: a barrier that stands on
+    the path but proves nothing, and a refuted exposure the evidence does
+    not pin to one of the two justifications that could state it. Both are
+    context a row that decided makes noise, so they are named only when no
+    row decided, and the exposure note only for a category the table
+    refutes."""
+    parts = []
     barrier = axes.get("barrier")
     if barrier in ("proven", "likely"):
         parts.append(f"a {barrier} barrier stands on the path, which is context, not a refutation")
-    if axes.get("exposure") in EXPOSURE_REFUTED:
+    if refutable and axes.get("exposure") in EXPOSURE_REFUTED:
         parts.append(
             "the exposure axis is refuted and the evidence does not say which of "
             "requires_environment or requires_configuration applies"
         )
-    return "; ".join(parts)
+    return parts
 
 
 def _decision_detail(entry: "TriageEntry") -> str:
     """The detail of a decided statement: the decision's own detail with
     the person and the date named. A detail read back from a VEX document
-    or a saved scan already ends with the sentence it carried before, so
-    the sentence is not appended twice."""
+    or a saved scan already carries the sentence it had before, wherever
+    in it, so the sentence is not appended twice. Only the date the
+    decision was made is named; the expiry says when the decision stops
+    applying, not when it was made, and a decision without a recorded date
+    names no date."""
     parts = [part for part in (entry.detail,) if part]
     who = entry.author or entry.approver or entry.proposed_by or entry.source
-    when = entry.created or entry.expires
+    when = entry.created
     named = f"Decided by {who}" + (f" on {when}" if when else "")
-    if not parts or not parts[0].rstrip().endswith(named):
+    if not parts or named not in parts[0]:
         parts.append(named)
     return "; ".join(parts)
 
@@ -195,6 +214,12 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
     if entry.responses:
         analysis["response"] = list(entry.responses)
     analysis["detail"] = _decision_detail(entry)
+    if (
+        entry.state == "not_affected"
+        and not justification
+        and NO_JUSTIFICATION_NOTE not in analysis["detail"]
+    ):
+        analysis["detail"] += "; " + NO_JUSTIFICATION_NOTE
     if entry.state in STATES_WITHOUT_OPENVEX:
         # The generated statement stands; the decision is recorded on the
         # finding and the CycloneDX document, and named, with the decision's
@@ -255,10 +280,8 @@ def _from_table(
     axes = _axes(finding)
     grade = _grade(finding)
     category = str(finding.get("category") or "")
-    detail = _generated_detail(finding, axes)
     cdx_state = "in_triage"
     cdx_justification = None
-    cdx_detail = detail
     openvex_status = "under_investigation"
     openvex_justification = None
     impact = None
@@ -294,10 +317,19 @@ def _from_table(
         openvex_status = "affected"
         action = _action_statement(finding)
 
+    detail = _generated_detail(finding)
+    if cdx_state == "in_triage":
+        # The barrier and the unpinned exposure are the facts that kept the
+        # statement in triage; once a row decided, naming them would
+        # contradict the row that fired.
+        facts = _triage_facts(axes, refutable)
+        if facts:
+            detail = "; ".join([part for part in (detail,) if part] + facts)
+
     analysis: Dict[str, Any] = {"state": cdx_state}
     if cdx_justification:
         analysis["justification"] = cdx_justification
-    analysis["detail"] = cdx_detail
+    analysis["detail"] = detail
 
     if openvex_status == "not_affected":
         impact = detail if detail else None

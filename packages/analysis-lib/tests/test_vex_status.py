@@ -54,12 +54,12 @@ def finding(
 
 
 def decision(state: str = "not_affected", **fields: Any):
-    """A triage decision with the given state, attributed to alice."""
+    """A triage decision with the given state, attributed to alice and made
+    on 2026-06-01, unless the test names its own ``created``."""
     from analysis_lib.findings.decisions import TriageEntry
 
-    return TriageEntry(
-        index=1, state=state, author="alice", created="2026-06-01T10:00:00Z", **fields
-    )
+    created = fields.pop("created", "2026-06-01T10:00:00Z")
+    return TriageEntry(index=1, state=state, author="alice", created=created, **fields)
 
 
 # --- the evidence table, row by row -------------------------------------------
@@ -308,3 +308,78 @@ def test_decision_detail_is_not_named_twice():
     )
     status = vex_status(finding(), entry)
     assert status.cyclonedx["detail"].count("Decided by alice") == 1
+
+
+# --- what a statement does not claim -------------------------------------------
+
+
+def test_a_decision_without_a_date_names_no_date():
+    # The expiry says when a decision stops applying, not when it was made;
+    # a decision read back from a saved scan carries only the expiry.
+    entry = decision("resolved", created=None, expires="2027-01-01T00:00:00Z")
+    status = vex_status(finding(), entry)
+    assert status.cyclonedx["detail"].endswith("Decided by alice")
+    assert "2027-01-01" not in status.cyclonedx["detail"]
+
+
+def test_a_row_that_decided_names_no_triage_facts():
+    # The barrier and the unpinned exposure are the facts that kept a
+    # statement in triage; once a refutation fired, naming them would
+    # contradict the row that decided.
+    doc = finding(
+        axes={
+            "presence": "refuted",
+            "reach": "likely",
+            "exposure": "refuted",
+            "barrier": "proven",
+        }
+    )
+    detail = vex_status(doc).cyclonedx["detail"]
+    assert vex_status(doc).cyclonedx["state"] == "not_affected"
+    assert "barrier" not in detail
+    assert "exposure axis is refuted" not in detail
+
+
+def test_an_in_triage_statement_names_its_barrier_and_exposure():
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "likely",
+            "exposure": "refuted",
+            "barrier": "proven",
+        }
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert "a proven barrier stands on the path" in status.cyclonedx["detail"]
+    assert "the exposure axis is refuted" in status.cyclonedx["detail"]
+
+
+def test_malware_names_no_exposure_note():
+    # The table refutes nothing about malware, so a refuted exposure is
+    # not a fact about one and is left out of the detail.
+    doc = finding(
+        category="malware",
+        axes={
+            "presence": "refuted",
+            "reach": "refuted",
+            "exposure": "refuted",
+            "barrier": "refuted",
+        },
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert "exposure" not in status.cyclonedx["detail"]
+    assert "barrier" not in status.cyclonedx["detail"]
+
+
+def test_a_not_affected_decision_without_a_justification_names_the_gap():
+    entry = decision("not_affected", detail="patched in our fork")
+    status = vex_status(finding(), entry)
+    assert "the decision recorded no justification" in status.cyclonedx["detail"]
+    # Reading the statement back must not stack the sentence or the named
+    # decision again.
+    again = decision("not_affected", detail=status.cyclonedx["detail"])
+    repeat = vex_status(finding(), again)
+    assert repeat.cyclonedx["detail"].count("the decision recorded no justification") == 1
+    assert repeat.cyclonedx["detail"].count("Decided by alice") == 1
