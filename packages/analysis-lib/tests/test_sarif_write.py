@@ -7,6 +7,7 @@ validated offline against the vendored schema.
 
 import gzip
 import json
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -261,3 +262,51 @@ def test_a_file_stays_under_the_gzip_upload_cap_for_a_fixture():
     findings = [finding(f"CVE-2026-{n}") for n in range(200)]
     document = one_log(findings)
     assert len(gzip.compress(serialise(document).encode())) < 10 * 1024 * 1024
+
+
+def test_files_pack_by_gzipped_size_not_only_by_count(monkeypatch):
+    # A tiny cap stands in for the documented one: three runs that each
+    # fit twice but not three times pack two and one.
+    from analysis_lib.findings import sarif_write
+
+    run = build_runs([finding()])[0]
+    one = len(gzip.compress(serialise(build_log([run])).encode()))
+    monkeypatch.setattr(sarif_write, "MAX_UPLOAD_BYTES", one * 2)
+    files = split_files([dict(run), dict(run), dict(run)])
+    assert [len(group) for group in files] == [2, 1]
+
+
+def test_a_run_over_the_gzip_cap_is_halved_into_runs_that_fit(monkeypatch):
+    # The count caps cannot see bytes: a run of few results with long text
+    # can still cross the size cap. The writer halves it until each file
+    # fits; one result alone over the cap is kept whole, because SARIF has
+    # no smaller unit to split. Digests stand in for prose, because they do
+    # not compress the way repeated padding does.
+    from analysis_lib.findings import sarif_write
+
+    cap = 2_000
+    monkeypatch.setattr(sarif_write, "MAX_UPLOAD_BYTES", cap)
+    titles = [
+        "see " + "".join(sha256(f"{n}-{i}".encode()).hexdigest() for i in range(24))
+        for n in range(8)
+    ]
+    findings = [finding(f"CVE-2026-{n}", title=title) for n, title in enumerate(titles)]
+    documents = log_from_findings(findings)
+    assert len(documents) > 1
+    for document in documents:
+        size = len(gzip.compress(serialise(document).encode()))
+        results = sum(len(run["results"]) for run in document["runs"])
+        assert size <= cap or results == 1
+        assert validate_log(document) == []
+    assert sum(len(run["results"]) for d in documents for run in d["runs"]) == 8
+
+
+def test_a_non_numeric_line_does_not_take_the_write_down():
+    # A hand-saved finding can carry a line the schema would refuse; the
+    # location keeps its artifact and drops the region instead of failing
+    # the whole write.
+    findings = [finding(locations=[{"file": "app.js", "line": "12-or-so"}])]
+    document = one_log(findings)
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert "region" not in location["physicalLocation"]
+    assert validate_log(document) == []

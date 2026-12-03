@@ -14,7 +14,10 @@ at most 20 runs per file and 25,000 results or rules per run; a file over
 only the most important 1,000, and more than 10,000 is rejected; at most 20
 tags per rule are used. The writer caps thread flow locations, tags and
 results per run below those numbers and splits into several runs and files
-when a scan exceeds them, so an upload is never refused for size.
+when a scan exceeds them, so an upload is never refused for size. A file's
+size is judged by the sum of its runs' gzipped sizes, which overestimates
+the gzipped size of the file they make together, so a packed file never
+crosses the cap.
 
 Locations are relative to ``%SRCROOT%``, declared through
 ``originalUriBaseIds``. A finding with no source location points at the
@@ -22,6 +25,7 @@ manifest or binary that declares it, or at the scan root's manifest with
 the reason in the location message.
 """
 
+import gzip
 import json
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 from urllib.parse import quote
@@ -158,10 +162,24 @@ def _artifact(path: str) -> Dict[str, Any]:
     return {"uri": _uri(path), "uriBaseId": SRCROOT}
 
 
-def _physical_location(path: str, line: Optional[int] = None, binary: Optional[str] = None):
+def _line_number(value: Any) -> Optional[int]:
+    """A location's line as SARIF wants it: a positive integer, or None for
+    anything else a hand-saved finding might carry, so one malformed line
+    cannot take the whole write down."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _physical_location(path: str, line: Any = None, binary: Optional[str] = None):
     location: Dict[str, Any] = {"artifactLocation": _artifact(binary or path)}
-    if binary is None and line:
-        location["region"] = {"startLine": int(line)}
+    number = _line_number(line)
+    if binary is None and number:
+        location["region"] = {"startLine": number}
     return {"physicalLocation": location}
 
 
@@ -445,11 +463,76 @@ def _run(
     }
 
 
-def split_files(runs: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
-    """The runs grouped into files of at most ``MAX_RUNS_PER_FILE`` runs."""
-    return [
-        runs[index : index + MAX_RUNS_PER_FILE] for index in range(0, len(runs), MAX_RUNS_PER_FILE)
+def _gzip_bytes(runs: List[Dict[str, Any]]) -> int:
+    """The gzipped size of the log ``runs`` would make, the size an upload
+    of it is judged by. ``mtime=0`` keeps the measurement deterministic;
+    only the size is measured, nothing is written."""
+    document = json.dumps(
+        build_log(runs), indent=None, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return len(gzip.compress(document, mtime=0))
+
+
+def _run_with_results(run: Mapping[str, Any], results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The run's own shape around a subset of its results, carrying the
+    rules that subset uses."""
+    used = {str(result.get("ruleId")) for result in results}
+    driver = {key: value for key, value in run["tool"]["driver"].items() if key != "rules"}
+    driver["rules"] = [
+        rule for rule in run["tool"]["driver"]["rules"] if str(rule.get("id")) in used
     ]
+    return {
+        "tool": {"driver": driver},
+        "originalUriBaseIds": run.get("originalUriBaseIds"),
+        "results": results,
+    }
+
+
+def _split_run(run: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """A run whose log would exceed the upload cap, as runs under it. The
+    results are halved until each half's log fits; one result alone over
+    the cap is kept whole, because SARIF has no smaller unit to split."""
+    if len(run.get("results") or []) <= 1:
+        return [dict(run)]
+    results = list(run["results"])
+    middle = len(results) // 2
+    split: List[Dict[str, Any]] = []
+    for half in (
+        _run_with_results(run, results[:middle]),
+        _run_with_results(run, results[middle:]),
+    ):
+        if _gzip_bytes([half]) <= MAX_UPLOAD_BYTES:
+            split.append(half)
+        else:
+            split.extend(_split_run(half))
+    return split
+
+
+def split_files(runs: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
+    """The runs grouped into files of at most ``MAX_RUNS_PER_FILE`` runs
+    whose gzipped text stays under the upload cap.
+
+    A file's size is judged by the sum of its runs' gzipped sizes, which
+    overestimates the gzipped size of the file they make together - a
+    single stream over all of them compresses at least as well - so a
+    packed file never crosses the cap, at the cost of packing slightly
+    fewer runs per file than it could hold."""
+    files: List[List[Dict[str, Any]]] = []
+    current: List[Dict[str, Any]] = []
+    current_bytes = 0
+    for run in runs:
+        size = _gzip_bytes([run])
+        if current and (
+            len(current) >= MAX_RUNS_PER_FILE or current_bytes + size > MAX_UPLOAD_BYTES
+        ):
+            files.append(current)
+            current = []
+            current_bytes = 0
+        current.append(run)
+        current_bytes += size
+    if current:
+        files.append(current)
+    return files
 
 
 def build_log(runs: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -466,8 +549,9 @@ def log_from_findings(
     driver_version: str = "",
 ) -> List[Dict[str, Any]]:
     """The SARIF log documents the findings produce, at most one per
-    ``MAX_RUNS_PER_FILE`` runs. A scan whose findings fit the caps
-    produces exactly one document."""
+    ``MAX_RUNS_PER_FILE`` runs and per ``MAX_UPLOAD_BYTES`` of gzipped
+    text. A scan whose findings fit the caps produces exactly one
+    document."""
     runs = build_runs(
         findings,
         advisory_entries=advisory_entries,
@@ -475,7 +559,15 @@ def log_from_findings(
         declaring=declaring,
         driver_version=driver_version,
     )
-    return [build_log(group) for group in split_files(runs)]
+    capped: List[Dict[str, Any]] = []
+    for run in runs:
+        if _gzip_bytes([run]) <= MAX_UPLOAD_BYTES:
+            capped.append(run)
+        else:
+            # A run alone over the size cap is halved into runs under it;
+            # the count caps above bound how many results it starts with.
+            capped.extend(_split_run(run))
+    return [build_log(group) for group in split_files(capped)]
 
 
 def serialise(document: Mapping[str, Any]) -> str:
