@@ -1,0 +1,499 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:focus:1",
+  "title": "dep-scan focus document",
+  "description": "The verdict, capped focus set, grouped exclusions and remedy clusters computed from a scan directory and the decisions in force. Written to depscan.focus.json at scan time and recomputed on read whenever the findings, decisions, focus rules, baseline or cap differ from the digests recorded in cache.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "rules",
+    "cache",
+    "verdict",
+    "items",
+    "excluded",
+    "clusters",
+    "clustersTotal",
+    "clustersOmitted"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1"
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "path", "sha256", "limit"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["bundled", "override"]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 12
+        },
+        "notAssessed": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "The rows that could not decide some findings because the scan did not assess a fact they select on (new without a baseline, deployed without a post-build BOM, direct without usage data, endpoint_reached without an endpoint-reached package). Each entry names the row, the selector and how many findings the row's other selectors accepted. Absent when every row could decide every finding it was asked about.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule", "selector", "findings", "reason"],
+            "properties": {
+              "rule": {"type": "string"},
+              "selector": {"type": "string", "enum": ["new", "deployed", "direct", "endpoint_reached"]},
+              "findings": {"type": "integer", "minimum": 1},
+              "reason": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findingsSha256",
+        "decisionsSha256",
+        "expectationsSha256",
+        "focusRulesSha256",
+        "baselineSha256",
+        "limit"
+      ],
+      "properties": {
+        "findingsSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "decisionsSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectationsSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "focusRulesSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "baselineSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 12
+        }
+      }
+    },
+    "verdict": {
+      "$ref": "#/$defs/verdict"
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/focusItem"
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/excludedBucket"
+      }
+    },
+    "clusters": {
+      "type": "array",
+      "description": "At most 7 clusters, except that the cluster of every focus item is always kept, so up to one per focus item (12).",
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/remedyCluster"
+      }
+    },
+    "clustersTotal": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clustersOmitted": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "candidates",
+        "focusCount",
+        "excludedTotal",
+        "excludedByReason",
+        "notAssessedFindings",
+        "notAssessedByReason",
+        "notAssessedStages",
+        "notAssessedStagesTotal",
+        "gate",
+        "baseline",
+        "sentence"
+      ],
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "candidates": {"type": "integer", "minimum": 0},
+        "focusCount": {"type": "integer", "minimum": 0},
+        "excludedTotal": {"type": "integer", "minimum": 0},
+        "excludedByReason": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "triaged",
+              "not-assessed",
+              "below-cap",
+              "unreachable",
+              "shielded",
+              "informational",
+              "no-matching-rule"
+            ]
+          },
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        },
+        "notAssessedFindings": {"type": "integer", "minimum": 0},
+        "notAssessedByReason": {
+          "type": "object",
+          "description": "Not-assessed findings counted by the first coverage reason each carries. The finding schema leaves coverage reasons open, so the keys are machine-readable tokens rather than a fixed list.",
+          "propertyNames": {"pattern": "^[a-z0-9][a-z0-9._:-]{0,63}$"},
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        },
+        "notAssessedStages": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["stage", "reason"],
+            "properties": {
+              "stage": {"type": "string"},
+              "projectType": {"type": ["string", "null"]},
+              "capability": {"type": ["string", "null"]},
+              "analyzer": {"type": ["string", "null"]},
+              "reason": {"type": "string"}
+            }
+          }
+        },
+        "notAssessedStagesTotal": {"type": "integer", "minimum": 0},
+        "gate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ran", "status", "exitCode", "failed", "warned", "requireFailed"],
+          "properties": {
+            "ran": {"type": "boolean"},
+            "status": {
+              "type": ["string", "null"],
+              "enum": ["pass", "warn", "fail", "not-assessed", null]
+            },
+            "exitCode": {"type": ["integer", "null"]},
+            "failed": {"type": "integer", "minimum": 0},
+            "warned": {"type": "integer", "minimum": 0},
+            "requireFailed": {"type": "integer", "minimum": 0}
+          }
+        },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["used", "new", "existing"],
+          "properties": {
+            "used": {"type": "boolean"},
+            "new": {"type": "integer", "minimum": 0},
+            "existing": {"type": "integer", "minimum": 0}
+          }
+        },
+        "sentence": {"type": "string", "minLength": 1}
+      }
+    },
+    "focusItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "id",
+        "rule",
+        "category",
+        "title",
+        "severity",
+        "components",
+        "componentHandles",
+        "units",
+        "projects",
+        "reasons",
+        "clusterId",
+        "next"
+      ],
+      "properties": {
+        "position": {"type": "integer", "minimum": 1},
+        "id": {"type": "string", "pattern": "^dsf1:[0-9a-f]{64}$"},
+        "rule": {"type": "string", "minLength": 1},
+        "category": {
+          "type": "string",
+          "enum": [
+            "vulnerability",
+            "malware",
+            "memory-safety",
+            "supply-chain",
+            "binary-hardening",
+            "mobile",
+            "code",
+            "license",
+            "crypto",
+            "health"
+          ]
+        },
+        "title": {"type": "string"},
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "high", "medium", "low", "info", "unknown"]
+        },
+        "components": {"type": "array", "items": {"type": "string"}},
+        "componentHandles": {"type": "array", "items": {"type": "string"}},
+        "units": {"type": "array", "items": {"type": "string"}},
+        "projects": {"type": "array", "items": {"type": "string"}},
+        "reasons": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "focusRule",
+            "focusRulePosition",
+            "grade",
+            "gradeRule",
+            "reach",
+            "witnessIds",
+            "exposure",
+            "barrier",
+            "intelligence",
+            "movedByIntelligence",
+            "fix"
+          ],
+          "properties": {
+            "focusRule": {"type": "string", "minLength": 1},
+            "focusRulePosition": {"type": "integer", "minimum": 1},
+            "focusRuleDescription": {"type": ["string", "null"]},
+            "grade": {"type": ["string", "null"]},
+            "gradeRule": {"type": ["string", "null"]},
+            "reach": {"type": ["string", "null"]},
+            "witnessIds": {"type": "array", "items": {"type": "string"}},
+            "exposure": {"type": ["string", "null"]},
+            "barrier": {"type": ["string", "null"]},
+            "intelligence": {"type": "array", "items": {"type": "string"}},
+            "movedByIntelligence": {"type": ["string", "null"]},
+            "fix": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fixedVersions", "targetVersion", "recommendation"],
+              "properties": {
+                "fixedVersions": {"type": "array", "items": {"type": "string"}},
+                "targetVersion": {"type": ["string", "null"]},
+                "recommendation": {"type": ["string", "null"]}
+              }
+            }
+          }
+        },
+        "clusterId": {"type": ["string", "null"]},
+        "next": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "label"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["why", "evidence", "upgrade"]},
+              "label": {"type": "string"},
+              "command": {"type": "string"},
+              "tool": {"type": "string"},
+              "arguments": {"type": "object"}
+            }
+          }
+        }
+      }
+    },
+    "excludedBucket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason", "rule", "count", "sample", "omitted"],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "triaged",
+            "not-assessed",
+            "below-cap",
+            "unreachable",
+            "shielded",
+            "informational",
+            "no-matching-rule"
+          ]
+        },
+        "rule": {"type": "string", "minLength": 1},
+        "count": {"type": "integer", "minimum": 1},
+        "sample": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {"type": "string"}
+        },
+        "omitted": {"type": "integer", "minimum": 0}
+      }
+    },
+    "remedyCluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "package",
+        "ecosystem",
+        "componentHandle",
+        "componentHandles",
+        "versionsInUse",
+        "targetVersion",
+        "targets",
+        "crossesMajor",
+        "dependencyType",
+        "directParents",
+        "directParentsTotal",
+        "resolves",
+        "resolvedRules",
+        "resolvesCount",
+        "unresolved",
+        "unresolvedCount",
+        "highestGrade",
+        "inFocus",
+        "bestFocusPosition",
+        "upgradeCommand",
+        "recommendation",
+        "targetCheck"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^cl-[0-9a-f]{12}$"},
+        "package": {"type": "string", "minLength": 1},
+        "ecosystem": {"type": "string"},
+        "componentHandle": {"type": "string"},
+        "componentHandles": {"type": "array", "items": {"type": "string"}},
+        "versionsInUse": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["version", "purl", "componentHandle", "units", "projects"],
+            "properties": {
+              "version": {"type": "string"},
+              "purl": {"type": "string"},
+              "componentHandle": {"type": "string"},
+              "units": {"type": "array", "items": {"type": "string"}},
+              "projects": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "targetVersion": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "The single target when every version in use moves to the same version; null when the versions in use have different targets (see targets) or none."
+        },
+        "targets": {
+          "type": "array",
+          "description": "One entry per distinct target version, computed for the versions in use it lists.",
+          "items": {"$ref": "#/$defs/remedyTarget"}
+        },
+        "crossesMajor": {"type": "string", "enum": ["yes", "no", "unknown"]},
+        "dependencyType": {"type": "string", "enum": ["direct", "transitive", "both", "unknown"]},
+        "directParents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["purl", "handle", "path", "projects"],
+            "properties": {
+              "purl": {"type": "string"},
+              "handle": {"type": "string"},
+              "path": {"type": "string"},
+              "projects": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "directParentsTotal": {"type": "integer", "minimum": 0},
+        "transitiveNote": {"type": "string"},
+        "resolves": {"type": "array", "items": {"type": "string"}},
+        "resolvedRules": {"type": "array", "items": {"type": "string"}},
+        "resolvesCount": {"type": "integer", "minimum": 0},
+        "unresolved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "rule", "component", "reason"],
+            "properties": {
+              "id": {"type": "string"},
+              "rule": {"type": "string"},
+              "component": {"type": "string"},
+              "reason": {"type": "string"}
+            }
+          }
+        },
+        "unresolvedCount": {"type": "integer", "minimum": 0},
+        "highestGrade": {"type": ["string", "null"]},
+        "inFocus": {"type": "boolean"},
+        "bestFocusPosition": {"type": ["integer", "null"]},
+        "upgradeCommand": {"type": ["string", "null"]},
+        "recommendation": {"type": "string"},
+        "targetCheck": {"$ref": "#/$defs/targetCheck"},
+        "targetCheckNote": {
+          "type": "string",
+          "description": "Why the targets are unverified or still affected, when every target shares the reason."
+        }
+      }
+    },
+    "targetCheck": {
+      "type": "string",
+      "enum": ["verified", "moved", "still-affected", "unverified", "not-checked"],
+      "description": "verified: the database has none of the target's advisories at the target. moved: the first target was still affected and the database's fix version replaced it. still-affected: the database still matches the target and names no newer fix. unverified: the database is missing or empty, or the lookup failed. not-checked: no database check was requested."
+    },
+    "remedyTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A target as the focus document stores it: empty values are left out, and a cluster's only target leaves out the fields that equal the cluster's (crossesMajor, dependencyType, targetCheck, upgradeCommand, recommendation).",
+      "required": ["fromVersions", "targetVersion", "resolvesCount"],
+      "properties": {
+        "fromVersions": {"type": "array", "items": {"type": "string"}},
+        "targetVersion": {"type": "string", "minLength": 1},
+        "crossesMajor": {"type": "string", "enum": ["yes", "no", "unknown"]},
+        "dependencyType": {"type": "string", "enum": ["direct", "transitive", "both", "unknown"]},
+        "directParents": {"type": "array", "items": {"type": "string"}},
+        "resolves": {"type": "array", "items": {"type": "string"}},
+        "resolvedRules": {"type": "array", "items": {"type": "string"}},
+        "resolvesCount": {"type": "integer", "minimum": 0},
+        "targetCheck": {"$ref": "#/$defs/targetCheck"},
+        "targetCheckNote": {"type": ["string", "null"]},
+        "otherAdvisoriesAtTarget": {"type": "array", "items": {"type": "string"}},
+        "upgradeCommand": {
+          "type": ["string", "null"],
+          "description": "A shell command with quoted arguments, or null when no command applies (see upgradeNote)."
+        },
+        "upgradeNote": {"type": ["string", "null"]},
+        "recommendation": {
+          "type": "string",
+          "description": "Left out when the cluster has this one target, whose recommendation is the cluster's."
+        }
+      }
+    }
+  }
+}

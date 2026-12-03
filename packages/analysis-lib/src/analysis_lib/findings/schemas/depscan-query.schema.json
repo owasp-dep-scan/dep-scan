@@ -62,6 +62,16 @@
           ],
           "description": "A floor: this severity or more severe."
         },
+        "max_severity": {
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info"
+          ],
+          "description": "A ceiling: this severity or less severe."
+        },
         "grade": {
           "enum": [
             "critical",
@@ -80,7 +90,41 @@
             "not_assessed"
           ]
         },
+        "barrier": {
+          "enum": [
+            "proven",
+            "likely",
+            "none",
+            "not_assessed"
+          ]
+        },
         "malware": {
+          "type": "boolean"
+        },
+        "known_exploits": {
+          "type": "boolean"
+        },
+        "poc": {
+          "type": "boolean"
+        },
+        "kev": {
+          "type": "boolean"
+        },
+        "epss": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "endpoint_reached": {
+          "type": "boolean"
+        },
+        "direct": {
+          "type": "boolean"
+        },
+        "deployed": {
+          "type": "boolean"
+        },
+        "usage_data": {
           "type": "boolean"
         },
         "rule": {
@@ -159,6 +203,14 @@
         "scan": {
           "type": "string",
           "pattern": "^sc-[0-9a-f]{12,64}$"
+        },
+        "focus": {
+          "enum": [
+            "in",
+            "candidate",
+            "excluded"
+          ],
+          "description": "Focus set membership (query-only; not valid in a gate)."
         }
       }
     },

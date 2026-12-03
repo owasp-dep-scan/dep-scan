@@ -238,3 +238,47 @@ def why_command_args(scan, subject):
     return argparse.Namespace(
         subject=subject, scan_dir=str(scan), format="text", limit=None, component=None
     )
+
+
+def test_the_focus_summary_on_a_terminal_fits_100_columns_like_the_plain_text(monkeypatch):
+    """The terminal view of the focus set and clusters shows what the plain
+    text shows (the parent line included) in about as many lines, within
+    100 columns, instead of one stacked block per row."""
+    from depscan.lib import focus as focus_lib
+    from depscan.lib import focus_render
+
+    findings = [
+        {
+            "id": f"dsf1:{i:064x}",
+            "category": "vulnerability",
+            "rule": f"CVE-2026-{i:04d}",
+            "title": f"t{i}",
+            "severity": "critical",
+            "coverage": {"state": "assessed"},
+            "producer": {"name": "dep-scan", "version": "7.0.0"},
+            "components": [f"pkg:npm/@scope/package-number-{i}@1.0.0"],
+            "fix": {"fixed_versions": ["2.0.0"]},
+            "properties": [{"name": "depscan:intel:kev", "value": "true"}],
+        }
+        for i in range(10)
+    ]
+    doc = focus_lib.build_focus(findings)
+    doc["clusters"][0]["directParents"] = [
+        {"purl": "pkg:npm/parent-app@3.1.0", "handle": "cmp-0123456789ab", "path": "", "projects": []}
+    ]
+    doc["clusters"][0]["directParentsTotal"] = 1
+    plain = focus_render.render_focus_text(doc, level=1)
+    stream = io.StringIO()
+    console = Console(file=stream, width=100, force_terminal=True, color_system="truecolor")
+    monkeypatch.setattr(rich_views, "enabled", lambda stream=None: True)
+    focus_render.print_focus(doc, level=1, head="dep-scan summary", console=console)
+    drawn = ANSI.sub("", stream.getvalue())
+    lines = drawn.splitlines()
+    assert all(len(line) <= 100 for line in lines)
+    assert len(lines) <= len(plain.splitlines()) + 10
+    assert "via parent npm/parent-app@3.1.0" in drawn
+    for item in doc["items"]:
+        assert item["id"] in drawn
+    for cluster in doc["clusters"][: focus_render.MAX_TEXT_CLUSTERS]:
+        assert cluster["id"] in drawn
+        assert cluster["id"] in plain

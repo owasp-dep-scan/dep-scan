@@ -54,6 +54,11 @@ _SCHEMA_FILES = (
     # The data-file schema: the shape of the exploitability rule table a
     # scan grades with and an organisation may replace.
     "depscan-exploitability-rules.schema.json",
+    # The data-file schema: the shape of the focus rule table that selects
+    # the focus set and records why every other finding was left out.
+    "depscan-focus-rules.schema.json",
+    # The focus document written to depscan.focus.json and computed on read.
+    "depscan-focus.schema.json",
     # The data-file schema: the shape of a decisions file, the triage,
     # baseline and expectations statements people make about findings.
     "depscan-decisions.schema.json",
@@ -91,6 +96,8 @@ _SCHEMA_FILES = (
     "depscan-mcp-use_scan-output.schema.json",
     "depscan-mcp-scan_summary-input.schema.json",
     "depscan-mcp-scan_summary-output.schema.json",
+    "depscan-mcp-get_focus-input.schema.json",
+    "depscan-mcp-get_focus-output.schema.json",
     "depscan-mcp-list_findings-input.schema.json",
     "depscan-mcp-list_findings-output.schema.json",
     "depscan-mcp-get_finding-input.schema.json",

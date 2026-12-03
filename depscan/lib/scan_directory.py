@@ -48,7 +48,7 @@ FINDINGS_SCHEMA_MAJOR = "2"
 #: by what it contains, so the scan directories of the earlier alphas load,
 #: and a directory that predates a layout's conventions is rebuilt into the
 #: current one by ``depscan store rebuild`` rather than rejected.
-LAYOUT_VERSION = "3.1"
+LAYOUT_VERSION = "3.2"
 
 MANIFEST_FILE = "depscan.manifest.json"
 #: The run's log, written beside the manifest while the scan runs. The
@@ -57,6 +57,7 @@ MANIFEST_FILE = "depscan.manifest.json"
 SCAN_LOG_FILE = "scan.log"
 FINDINGS_FILE = "depscan.findings.json"
 EXPECTATIONS_FILE = "depscan.expectations.json"
+FOCUS_FILE = "depscan.focus.json"
 
 #: Named in the layout and in the enrichment stage's outputs. ``evidence.db``
 #: is the store; ``evidence.jsonl`` is its export, written only when the scan
@@ -109,6 +110,7 @@ _PATH_OPTIONS = (
     "llm_prompt_file",
     "config",
     "exploitability_rules",
+    "focus_rules",
 )
 
 #: The suffixes of the cdxgen slice files, for role and project type parsing.
@@ -282,6 +284,12 @@ def input_entries(options: Dict[str, Any]) -> List[Dict[str, Any]]:
             add({"type": "file", "path": rules, "sha256": sha256_file(rules)})
         else:
             add({"type": "file", "path": rules})
+    if options.get("focus_rules"):
+        frules = str(options["focus_rules"])
+        if os.path.isfile(frules):
+            add({"type": "file", "path": frules, "sha256": sha256_file(frules)})
+        else:
+            add({"type": "file", "path": frules})
     if options.get("report_template"):
         template = str(options["report_template"])
         if os.path.isfile(template):
@@ -553,6 +561,9 @@ def _classify_file(
         return entry
     if name == EXPECTATIONS_FILE:
         entry.update(role="expectations", producer="dep-scan")
+        return entry
+    if name == FOCUS_FILE:
+        entry.update(role="focus", producer="dep-scan")
         return entry
     if name == EVIDENCE_DB_FILE or name == EVIDENCE_FILE:
         entry.update(role="evidence", producer="dep-scan")
@@ -876,6 +887,8 @@ class ScanDirectory:
         #: The decisions record the manifest carries: which decisions file
         #: was read, with its digest, or None when none was.
         self.decisions_record: Optional[Dict[str, Any]] = None
+        #: The focus rule table the scan used (see depscan.lib.focus.rules_record).
+        self.focus_rules_record: Optional[Dict[str, Any]] = None
         #: The workspace record the manifest carries for a scan of a tree
         #: that holds several git repositories: the units, the duplicates
         #: with the unit each repeats, and the excluded directories with
@@ -953,6 +966,8 @@ class ScanDirectory:
         # Written whether or not a file was read, so a scan that read none
         # says so and is told apart from a manifest older than the key.
         manifest["decisions"] = self.decisions_record
+        if self.focus_rules_record is not None:
+            manifest["focusRules"] = self.focus_rules_record
         if self.repositories_record is not None:
             manifest["repositories"] = self.repositories_record
         # The handle names the document as written, so it is computed last,

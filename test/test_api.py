@@ -61,6 +61,11 @@ VULN_BABEL = {
 }
 
 
+def _with_prioritized(vuln: dict, value: str = "false") -> dict:
+    """Return the stub entry as the scan writes it, with depscan:prioritized synced from the focus rules."""
+    return {**vuln, "properties": [{"name": "depscan:prioritized", "value": value}]}
+
+
 class _StubVdrResult:
     success = True
     prioritized_pkg_vuln_trees = {}
@@ -157,7 +162,7 @@ def test_scan_returns_a_result_per_type(scan_calls, tmp_path):
     assert tscan.project_type == "bom"
     assert tscan.bom_file == bom
     assert tscan.vdr_file == str(reports / "given.vdr.json")
-    assert tscan.vulnerabilities == [VULN_REQUESTS, VULN_BABEL]
+    assert tscan.vulnerabilities == [_with_prioritized(VULN_REQUESTS), _with_prioritized(VULN_BABEL)]
     assert result.vulnerabilities == tscan.vulnerabilities
 
 
@@ -185,7 +190,7 @@ def test_scan_render_false_skips_the_rendering_but_writes_the_vdr(scan_calls, tm
     assert not os.path.exists(reports / "depscan.txt")
     # The console tables are rendering too, so the option is forced on.
     assert options.no_vuln_table is True
-    assert result.vulnerabilities == [VULN_REQUESTS, VULN_BABEL]
+    assert result.vulnerabilities == [_with_prioritized(VULN_REQUESTS), _with_prioritized(VULN_BABEL)]
 
 
 def test_scan_raises_scan_error_when_a_stage_stops(tmp_path):

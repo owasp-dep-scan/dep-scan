@@ -22,7 +22,7 @@ _NamespaceT = TypeVar("_NamespaceT", bound=argparse.Namespace)
 #: directory of that file, so a rule table kept next to the config is found
 #: whatever directory the scan runs from. Keys older than v7 keep resolving
 #: against the working directory, as they always have.
-CONFIG_RELATIVE_PATHS = ("exploitability_rules",)
+CONFIG_RELATIVE_PATHS = ("exploitability_rules", "focus_rules")
 
 
 class ArgumentParser(argparse.ArgumentParser):

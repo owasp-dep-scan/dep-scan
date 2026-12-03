@@ -28,6 +28,10 @@
           "$ref": "depscan-why.schema.json",
           "description": "The document the why tool returns for this finding, so the explanation of its grade, its evidence and its declaring projects comes with it. Call why for the same document, or for any other subject."
         },
+        "focus": {
+          "type": "object",
+          "description": "The finding's place in the focus set (item position and rule, or exclusion reason and rule)."
+        },
         "grounding": {
           "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
           "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."

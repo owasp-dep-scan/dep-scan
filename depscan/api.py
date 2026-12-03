@@ -47,6 +47,7 @@ __all__ = [
     "diff",
     "doctor",
     "explain",
+    "focus",
     "load_scan",
     "query",
     "resolve",
@@ -438,6 +439,7 @@ class ScanResult:
     findings: List[Dict[str, Any]] = field(default_factory=list)
     findings_version: Optional[str] = None
     expectations: Optional[Dict[str, Any]] = None
+    focus: Optional[Dict[str, Any]] = None
 
     @property
     def vulnerabilities(self) -> List[Dict[str, Any]]:
@@ -808,6 +810,7 @@ def _run_stage_sequence(
         result.manifest = written.get("manifest")
         result.findings = written.get("findings") or []
         result.expectations = written.get("expectations")
+        result.focus = written.get("focus")
     return result
 
 
@@ -1442,6 +1445,59 @@ def why(
     from depscan.lib import why as why_lib
 
     return why_lib.why(result, subject, limit=limit, component=component, confine=confine)
+
+
+def focus(
+    result: ScanResult,
+    *,
+    focus_rules: Optional[str] = None,
+    limit: Optional[int] = None,
+    expectations: Optional[Dict[str, Any]] = None,
+    decisions_digest: Optional[str] = None,
+    baseline_digest: Optional[str] = None,
+    unit: Optional[str] = None,
+    project: Optional[str] = None,
+    use_cache: bool = True,
+    confine: Optional[Callable[[str], Any]] = None,
+    reapply_decisions: bool = True,
+) -> Dict[str, Any]:
+    """Build or load the ``depscan-focus`` document for ``result``.
+
+    Returns the cached ``depscan.focus.json`` when its recorded digests still
+    match the current findings, decisions, focus rules, baseline and cap, and
+    otherwise recomputes on read without writing back to disk.
+
+    :param result: A result from :func:`scan` or :func:`load_scan`.
+    :param focus_rules: Optional path to a replacement focus rule table (YAML).
+    :param limit: Optional cap on focus items (5 to 12).
+    :param expectations: Optional re-evaluated gate document.
+    :param unit: Optional workspace unit name or ``unit:`` handle filter.
+    :param project: Optional project token or ``project:`` handle filter.
+    :param use_cache: Set False to force recomputation.
+    :param confine: Optional path confinement callable for server callers.
+    :param reapply_decisions: Apply the decisions file as it is on disk now to
+        ``result.findings`` before building (the default). A caller that
+        already re-evaluated the decisions passes its gate document as
+        ``expectations`` and False here.
+    :raises ValueError: When ``focus_rules`` or ``limit`` is invalid, or when
+        the focus rule table the scan recorded cannot be used
+        (:class:`depscan.lib.focus.FocusRulesUnavailable`).
+    """
+    from depscan.lib import focus as focus_lib
+
+    return focus_lib.load_or_compute_focus(
+        result,
+        focus_rules_path=focus_rules,
+        limit=limit,
+        expectations=expectations,
+        decisions_digest=decisions_digest,
+        baseline_digest=baseline_digest,
+        unit=unit,
+        project=project,
+        use_cache=use_cache,
+        confine=confine,
+        reapply_decisions=reapply_decisions,
+    )
 
 
 def explain(result: ScanResult, *, mode: str = "EndpointsAndReachables", prompts_file=None) -> str:

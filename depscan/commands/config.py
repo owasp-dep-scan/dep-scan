@@ -171,6 +171,7 @@ def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
 
 #: The bundled rule table's published location, as config show names it.
 BUNDLED_RULES_LOCATION = "analysis_lib/data/exploitability_rules.yaml"
+BUNDLED_FOCUS_RULES_LOCATION = "analysis_lib/data/focus_rules.yaml"
 
 
 def _rules_origin(internal) -> dict:
@@ -179,6 +180,14 @@ def _rules_origin(internal) -> dict:
     if path:
         return {"source": "override", "path": str(path)}
     return {"source": "bundled", "path": BUNDLED_RULES_LOCATION}
+
+
+def _focus_rules_origin(internal) -> dict:
+    """Where the focus rule table of the next scan comes from."""
+    path = getattr(internal, "focus_rules", None)
+    if path:
+        return {"source": "override", "path": str(path)}
+    return {"source": "bundled", "path": BUNDLED_FOCUS_RULES_LOCATION}
 
 
 def _run_show(args: argparse.Namespace) -> int:
@@ -197,8 +206,15 @@ def _run_show(args: argparse.Namespace) -> int:
     internal, set_by = resolved_namespace(args, checks_table.resolve(args))
     entries = _option_sources(args, internal, set_by)
     origin = _rules_origin(internal)
+    focus_origin = _focus_rules_origin(internal)
     if args.format == "json":
-        print_json_document({"options": entries, "exploitabilityRules": origin})
+        print_json_document(
+            {
+                "options": entries,
+                "exploitabilityRules": origin,
+                "focusRules": focus_origin,
+            }
+        )
         return 0
     name_width = max(len(dest) for dest in entries)
     source_width = max(len(entry["source"]) for entry in entries.values())
@@ -208,6 +224,7 @@ def _run_show(args: argparse.Namespace) -> int:
         source = entry["source"]
         print(f"{dest:<{name_width}}  {source:<{source_width}}  {value}")
     print(f"Exploitability rules: {origin['path']} ({origin['source']})")
+    print(f"Focus rules: {focus_origin['path']} ({focus_origin['source']})")
     return 0
 
 

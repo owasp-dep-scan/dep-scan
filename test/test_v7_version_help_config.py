@@ -120,7 +120,7 @@ def test_config_show_json_prints_values_verbatim(monkeypatch, capsys, clean_opti
         == 0
     )
     document, captured = read_one_document(capsys)
-    assert set(document) == {"options", "exploitabilityRules"}
+    assert set(document) == {"options", "exploitabilityRules", "focusRules"}
     # Without an override the scan grades with the table dep-scan ships.
     assert document["exploitabilityRules"] == {
         "source": "bundled",

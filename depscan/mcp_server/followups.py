@@ -40,6 +40,7 @@ MAX_IDS = 20
 SCAN_TOOLS = frozenset(
     {
         "scan_summary",
+        "get_focus",
         "list_findings",
         "get_finding",
         "resolve",
@@ -269,6 +270,32 @@ def _grounding_scan_summary(document, items):
     return document["scan"], counts, _ids([document["scan"]]), "none"
 
 
+def _grounding_get_focus(document, items):
+    verdict = document["verdict"]
+    returned_items = document.get("items") or []
+    clusters = document.get("clusters") or []
+    level = int(document.get("level", 1))
+    counts: Dict[str, Dict[str, int]] = {
+        "items": _count(len(returned_items), verdict["candidates"]),
+        "findings": _count(len(returned_items), verdict["total"]),
+    }
+    if level >= 1:
+        counts["clusters"] = _count(len(clusters), document.get("clustersTotal", len(clusters)))
+    ids = _ids(
+        [
+            *(item.get("id") for item in returned_items),
+            *(cluster.get("componentHandle") for cluster in clusters),
+        ]
+    )
+    if level >= 1 and (
+        verdict["candidates"] > len(returned_items) or document.get("clustersOmitted", 0) > 0
+    ):
+        cut = "size-cap"
+    else:
+        cut = "none"
+    return document.get("scan"), counts, ids, cut
+
+
 def _grounding_list_findings(document, items):
     counts = {"findings": _count(len(document["findings"]), document["total"])}
     return (
@@ -386,6 +413,7 @@ def _grounding_run_scan(document, items):
 _GROUNDING: Dict[str, Callable[..., Tuple[Optional[str], Dict[str, Any], List[str], str]]] = {
     "use_scan": _grounding_use_scan,
     "scan_summary": _grounding_scan_summary,
+    "get_focus": _grounding_get_focus,
     "list_findings": _grounding_list_findings,
     "get_finding": _grounding_get_finding,
     "resolve": _grounding_resolve,
@@ -550,6 +578,28 @@ def _next_scan_summary(plan: _Plan) -> None:
         plan.why(top["id"], "Explain the highest-grade finding.", component=_row_component(top))
     plan.add("coverage", {}, "See which stages and analyzers ran.")
     plan.add("get_decisions", {}, "Read the triage decisions and the gate result.")
+
+
+def _next_get_focus(plan: _Plan) -> None:
+    items = plan.document.get("items") or []
+    clusters = plan.document.get("clusters") or []
+    if items:
+        first = items[0]
+        plan.why(
+            first["id"],
+            "Explain the top focus item: its grade, evidence and fix.",
+            component=_row_component(first),
+        )
+    if clusters:
+        first_cluster = clusters[0]
+        handle = first_cluster.get("componentHandle")
+        if handle:
+            plan.add(
+                "list_findings",
+                {"purl": handle},
+                "List all findings in the top remedy cluster.",
+            )
+    plan.add("coverage", {}, "See which stages and analyzers ran.")
 
 
 def _next_list_findings(plan: _Plan) -> None:
@@ -803,6 +853,7 @@ def _next_run_scan(plan: _Plan) -> None:
 _NEXT: Dict[str, Callable[[_Plan], None]] = {
     "use_scan": _next_use_scan,
     "scan_summary": _next_scan_summary,
+    "get_focus": _next_get_focus,
     "list_findings": _next_list_findings,
     "get_finding": _next_get_finding,
     "resolve": _next_resolve,

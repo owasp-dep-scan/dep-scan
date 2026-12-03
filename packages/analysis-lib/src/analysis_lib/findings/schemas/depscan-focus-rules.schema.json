@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:focus-rules:1",
+  "title": "dep-scan focus rules",
+  "description": "The rule table that selects the focus set and records why every other finding was left out. dep-scan ships a table and reads a replacement named by --focus-rules or the depscan.toml key focus_rules, validating it against this schema before the scan or report starts. Rows are evaluated in order and the first matching row decides. Three fixed rules sit outside every table and cannot be reused: triaged, not-assessed and below-cap. The id no-matching-rule is reserved for the catch-all exclusion row (action exclude, reason no-matching-rule, no match), because it is also the id recorded for a finding that matched no row.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rules"],
+  "properties": {
+    "limit": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 12,
+      "description": "Default cap on the number of items in the focus set (between 5 and 12; defaults to 10 when omitted). --focus-limit overrides it within the same range."
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/rule"
+      },
+      "description": "Ordered rows; the first row whose match accepts the finding decides whether it is a candidate (include) or excluded with a reason."
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "action"],
+      "description": "One row of the focus rule table. A row without a match accepts every finding and is typically the final catch-all exclusion row.",
+      "if": {
+        "properties": {"action": {"const": "exclude"}},
+        "required": ["action"]
+      },
+      "then": {
+        "required": ["reason"]
+      },
+      "else": {
+        "not": {"required": ["reason"]}
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Unique row id recorded on every focus item or exclusion bucket this row decided. The reserved ids triaged, not-assessed and below-cap cannot be reused, and no-matching-rule names only the catch-all exclusion row."
+        },
+        "description": {
+          "type": "string",
+          "description": "One sentence saying what this row selects or excludes."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["include", "exclude"],
+          "description": "include marks matching findings as focus candidates; exclude leaves them out with reason."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["unreachable", "shielded", "informational", "no-matching-rule"],
+          "description": "The exclusion reason recorded when action is exclude."
+        },
+        "match": {
+          "type": "object",
+          "additionalProperties": false,
+          "dependentRequired": {"version_range": ["purl"]},
+          "description": "Selectors combined with AND, using the same selector grammar as the decisions file's [[expect]] entries and depscan query.",
+          "properties": {
+            "category": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/category"
+            },
+            "severity": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/severity"
+            },
+            "max_severity": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/max_severity"
+            },
+            "grade": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/grade"
+            },
+            "reach": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/reach"
+            },
+            "barrier": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/barrier"
+            },
+            "malware": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/malware"
+            },
+            "known_exploits": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/known_exploits"
+            },
+            "poc": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/poc"
+            },
+            "kev": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/kev"
+            },
+            "epss": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/epss"
+            },
+            "endpoint_reached": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/endpoint_reached"
+            },
+            "direct": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/direct"
+            },
+            "deployed": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/deployed"
+            },
+            "usage_data": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/usage_data"
+            },
+            "audit_mode": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/audit_mode"
+            },
+            "fixable": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/fixable"
+            },
+            "rule": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/rule"
+            },
+            "purl": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/purl"
+            },
+            "version_range": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/version_range"
+            },
+            "confidence": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/confidence"
+            },
+            "unit": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/unit"
+            },
+            "project": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/project"
+            },
+            "new": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/new"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -16,11 +16,11 @@ The published image carries the toolchain, so the runner installs nothing. The i
   run: |
     mkdir -p reports
     docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" \
-      ghcr.io/owasp-dep-scan/dep-scan:v7.0.0a4 \
+      ghcr.io/owasp-dep-scan/dep-scan:v7.0.0b1 \
       depscan scan /app --reports-dir /app/reports --profile ci
 ```
 
-Pin the image to a dep-scan 7 tag such as `v7.0.0a4`. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
+Pin the image to a dep-scan 7 tag such as `v7.0.0b1`. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
 
 Mount or cache a directory as `VDB_HOME` and the database survives between jobs; without it, every job downloads the flavor again. Pin the database flavor for the job (`depscan vdb download --flavor app-only` as a step, or `vdb_flavor` in the config file), because a job that resolves a different flavor than the cache holds re-downloads.
 
@@ -139,7 +139,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e VDB_HOME=/db -v "$PWD/vdb-home:/db" \
             -v "$PWD:/app" \
-            ghcr.io/owasp-dep-scan/dep-scan:v7.0.0a4 \
+            ghcr.io/owasp-dep-scan/dep-scan:v7.0.0b1 \
             depscan scan /app -t js --profile research \
               --vdb-flavor app-only --reports-dir /app/reports --fail-on-error \
               --fail-on "category=vulnerability,reach=reached"
@@ -157,5 +157,20 @@ jobs:
 ```
 
 The cache key carries the ISO year and week, so the job starts from a fresh database at least once a week instead of reusing the first download forever, and the scan passes `--vdb-flavor app-only` so it reads the same flavor the key names (the default flavor is `full`). The `mkdir` line and the `--user` option matter because the image runs as the user `owasp`: without them the container cannot write into the directories Docker creates for the bind mounts, and `HOME=/tmp` gives the runner's user a writable home inside the container.
+
+## Pull request summaries
+
+`depscan report --format markdown` writes a pull-request summary from a saved scan directory sized for GitHub comments and job step summaries (capped at 65,000 characters, below GitHub's 65,536-character limit):
+
+```yaml
+- name: Write job summary
+  if: always()
+  run: |
+    depscan report reports/ --format markdown \
+      --report-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+      >> "$GITHUB_STEP_SUMMARY"
+```
+
+The summary includes the verdict, the gate status and exit code, the focus set table in the same order as text, JSON and MCP, the remedy clusters with text-only upgrade commands, new and fixed findings against the baseline (reusing `depscan diff` when the decisions file or `--baseline` names one), the not-assessed lines and the optional link from `--report-url`. Every value coming from the scanned project or an advisory is escaped for Markdown tables so pipes, backticks, HTML tags, tildes and newlines stay literal text. Package names, rule ids and commands are printed as code spans, and in the remaining text a zero-width joiner after `@` and `#` and inside `://` and `www.` keeps GitHub from turning an advisory title such as "in @babel/traverse" into a mention, `#123` into an issue reference or a bare address into a link, so the `--report-url` link is the only link in the summary. Long lists are cut with a count of omitted rows, and long titles and reasons are shortened. When a summary would still pass 65,000 characters, whole rows of clusters, gate entries, baseline findings, coverage gaps and exclusions are left out, then the focus details, and a line names what was left out with counts; the verdict, every focus item and the report link are always kept, and upgrade commands are never shortened. `--level` bounds the sections as it does for text (level 2 adds the excluded findings), and the summary defaults to level 1.
 
 The server mode is the other shape of CI integration, a long-running service that many pipelines post scans to; it keeps every check of the command line and adds API key authentication, host and path allowlists, and request size limits ([the server page](server)).

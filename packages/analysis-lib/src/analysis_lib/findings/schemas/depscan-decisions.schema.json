@@ -133,9 +133,21 @@
         "anyOf": [
           {"required": ["category"]},
           {"required": ["severity"]},
+          {"required": ["max_severity"]},
           {"required": ["grade"]},
           {"required": ["reach"]},
+          {"required": ["barrier"]},
           {"required": ["malware"]},
+          {"required": ["known_exploits"]},
+          {"required": ["poc"]},
+          {"required": ["kev"]},
+          {"required": ["epss"]},
+          {"required": ["endpoint_reached"]},
+          {"required": ["direct"]},
+          {"required": ["deployed"]},
+          {"required": ["usage_data"]},
+          {"required": ["audit_mode"]},
+          {"required": ["fixable"]},
           {"required": ["rule"]},
           {"required": ["purl"]},
           {"required": ["confidence"]},
@@ -180,6 +192,11 @@
             "enum": ["critical", "high", "medium", "low", "info", "unknown"],
             "description": "A floor: matches findings at this severity or more severe."
           },
+          "max_severity": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low", "info"],
+            "description": "A ceiling: matches findings at this severity or less severe (unknown never matches)."
+          },
           "grade": {
             "type": "string",
             "enum": ["critical", "high", "moderate", "low", "shielded", "unassessed"],
@@ -190,9 +207,57 @@
             "enum": ["reached", "not_reached", "not_assessed"],
             "description": "Matches findings by the reachability axis: reached means proven or likely, not_reached means unlikely or refuted, not_assessed means the axis was not assessed. A reach assessed as unknown matches none of the three."
           },
+          "barrier": {
+            "type": "string",
+            "enum": ["proven", "likely", "none", "not_assessed"],
+            "description": "Matches findings by the barrier axis: proven matches proven, likely matches proven or likely, none matches unlikely or refuted, not_assessed matches not_assessed or absent."
+          },
           "malware": {
             "type": "boolean",
             "description": "true matches findings of the malware category."
+          },
+          "known_exploits": {
+            "type": "boolean",
+            "description": "true matches findings with known-exploit intelligence (known exploits or CISA KEV)."
+          },
+          "poc": {
+            "type": "boolean",
+            "description": "true matches findings with a published proof of concept or bug-bounty advisory link."
+          },
+          "kev": {
+            "type": "boolean",
+            "description": "true matches findings flagged in the CISA Known Exploited Vulnerabilities catalog."
+          },
+          "epss": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "A floor on the EPSS exploitation probability (0 to 1). Findings without an EPSS score never match."
+          },
+          "endpoint_reached": {
+            "type": "boolean",
+            "description": "Matches by whether the finding's component is reached from an exposed endpoint, as the Endpoint-Reachable insights record it. An Endpoint-Reachable insight is written for an advisory that links a vendor, a proof of concept or a known exploit. A finding whose scan found no endpoint-reached package has no answer and matches neither true nor false; the query and the gate report it as not assessed."
+          },
+          "direct": {
+            "type": "boolean",
+            "description": "Matches by whether the finding's component is used directly in the scanned code (the usage slices name it). A finding whose scan collected no usage data has no answer and matches neither true nor false; the query and the gate report it as not assessed."
+          },
+          "deployed": {
+            "type": "boolean",
+            "description": "Matches by whether the finding's component appears in a post-build BOM. A finding whose scan had no post-build BOM has no answer and matches neither true nor false; the query and the gate report it as not assessed."
+          },
+          "usage_data": {
+            "type": "boolean",
+            "description": "Matches by whether the scan's usage or reachability analysis produced reached or directly used packages for the finding's project type (for a finding of no project type, for any type of the scan)."
+          },
+          "audit_mode": {
+            "type": "string",
+            "enum": ["direct", "predictive"],
+            "description": "Matches supply-chain findings by the cdx-audit mode that produced them: direct for findings about the scanned project itself, predictive for findings about a dependency's own upstream repository. Findings of other producers never match."
+          },
+          "fixable": {
+            "type": "boolean",
+            "description": "Matches by whether the finding records at least one fixed version."
           },
           "rule": {
             "type": "array",

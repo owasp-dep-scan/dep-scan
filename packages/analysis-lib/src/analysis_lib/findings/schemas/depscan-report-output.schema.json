@@ -32,6 +32,10 @@
     "expectations": {
       "$ref": "depscan-expectations.schema.json",
       "description": "The gate result the report evaluated: the decisions file, --fail-on, --baseline and --vex applied to the saved findings. Absent when the report had no decisions to evaluate."
+    },
+    "focus": {
+      "$ref": "depscan-focus.schema.json",
+      "description": "The verdict, focus set, exclusions and remedy clusters computed for the scan."
     }
   }
 }

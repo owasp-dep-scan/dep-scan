@@ -52,10 +52,11 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The eighteen tools, in registration order.
+#: The nineteen tools, in registration order.
 TOOL_NAMES = (
     "use_scan",
     "scan_summary",
+    "get_focus",
     "list_findings",
     "get_finding",
     "resolve",
@@ -422,7 +423,7 @@ def test_scan_summary_reports_the_manifest_summary(open_session, make_scan_dir):
     assert summary["stagesByStatus"] == {"completed": 7, "skipped": 3}
     assert summary["stageCount"] == 10
     assert summary["inputCount"] == 1
-    assert summary["fileCount"] == 5, "one file fewer: the removed index is no longer written"
+    assert summary["fileCount"] == 6, "includes depscan.focus.json; removed index is not written"
     assert summary["startUtc"]
     assert summary["endUtc"]
 

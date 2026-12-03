@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-get_focus-input:1",
+  "title": "dep-scan mcp get_focus input",
+  "description": "The arguments the get_focus tool of `depscan mcp` accepts: an optional scan directory (defaults to the scan use_scan chose), an optional focus cap (5 to 12), an optional detail level (0 for verdict and exclusion counts only, 1 for the focus items and remedy clusters as well; default 1), and optional unit or project filters.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory to read, as an absolute path, or leave it out to read the scan use_scan chose."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 12,
+      "description": "Maximum number of findings in the focus set (5 to 12; defaults to the focus rules table limit, 10)."
+    },
+    "level": {
+      "type": "integer",
+      "enum": [0, 1],
+      "default": 1,
+      "description": "0 returns the verdict and exclusion counts; 1 (default) also returns the focus items and remedy clusters."
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Filter findings to one workspace unit, by name or unit: handle."
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Filter findings to one project, by token, type/token or project: handle."
+    }
+  }
+}

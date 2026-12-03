@@ -46,27 +46,9 @@ in your context, load it with the Skill tool before using it). When you run as t
    (its `depscan.manifest.json` is there). If you were given none, look for
    a `reports` directory with a manifest in the working directory and say
    which one you picked.
-2. Run `depscan report <scan-dir> --format json` and read the manifest's
-   `stages` entries first. Any stage whose status is not `completed`, or a
-   stage missing after one that stopped the run, means the categories it
-   would have produced are **not assessed**; carry that into the report as
-   unknown, with the stage's reason, rather than calling anything clean.
-3. Group the findings by severity and category, and read each finding's
-   `coverage.state`. Answer any specific question from the document you
-   just read, never from memory of another scan.
-4. When the plugin's MCP server is available, prefer its read tools for
-   big scans: call `use_scan` once, then `scan_summary`, `list_findings`,
-   `coverage`, and `resolve` and `why` for the finding, package or unit in
-   question (`get_finding` and `explain_finding` stay available). Pass the
-   handle an answer names to the next call, and read the `grounding` of each
-   response before counting. The server reads only its working
-   directory and the client's roots; when it refuses the scan directory,
-   use `depscan report` and `depscan why` instead. Its `reachable=true` filter returns the
-   findings an analyzer reached (`likely`); `reachable=false` returns
-   nothing, because dep-scan never records a finding as unreachable. Its
-   `grade` filter matches the exploitability grades it lists. Do not call
-   `run_scan`; it is a dry run by default and a real run is the parent's
-   decision.
+2. When the plugin's MCP server is available, call `use_scan` once, then `get_focus` as your starting point for what to fix first, its remedy clusters, exclusion counts and not-assessed gaps. Follow `next` into `why`, `list_findings`, `resolve` and `coverage` as needed instead of paging through `list_findings` to rank findings yourself. Read `grounding` before counting, and do not call `run_scan`.
+3. When the MCP server is unavailable or refuses the scan directory, run `depscan report <scan-dir> --level 1 --format json` and read its `focus` and `manifest.stages` blocks, then `depscan why` for specific findings or components.
+4. Report the verdict, focus items, remedy clusters and what remains not assessed directly from the tool output without restating facts the tools already returned.
 
 ## Report
 

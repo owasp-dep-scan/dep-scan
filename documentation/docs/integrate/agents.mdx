@@ -36,12 +36,13 @@ Each row names the document a verb writes in json format and the published schem
 | `version` | `{"version", "tools"}`, the dep-scan version and every tool's version | `depscan-version-output` |
 | `help` | `{"help": "..."}`, the top-level help or one verb's help as one string | `depscan-help-output` |
 
-The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data and evidence through its eighteen tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own, and every document carries `grounding` and `next` (see [handles, `resolve` and `use_scan`](#handles-resolve-and-use_scan)):
+The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data and evidence through its nineteen tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own, and every document carries `grounding` and `next` (see [handles, `resolve` and `use_scan`](#handles-resolve-and-use_scan)):
 
 | Tool | Document | Schema |
 | --- | --- | --- |
 | `use_scan` | the scan every later call reads, with its handle, its finding count and its units | `depscan-mcp-use_scan-output` |
-| `scan_summary` | the manifest summary and the finding counts by category and severity, or the spill envelope when the summary exceeds the response budget | `depscan-mcp-scan_summary-output` |
+| `scan_summary` | the manifest summary, the verdict counts and sentence, and the finding counts by category and severity, or the spill envelope when the summary exceeds the response budget | `depscan-mcp-scan_summary-output` |
+| `get_focus` | the verdict, capped focus set, grouped exclusion counts and remedy clusters of a scan (optionally scoped to a unit or project), or the spill envelope | `depscan-mcp-get_focus-output` |
 | `list_findings` | one page of findings with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_findings-output` |
 | `get_finding` | the one finding the id names, under `finding`, or the spill envelope when the finding alone exceeds the budget | `depscan-mcp-get_finding-output` |
 | `resolve` | every candidate a text can mean in the scan, with its handle and the facts that tell it from the others, or the spill envelope | `depscan-mcp-resolve-output` |

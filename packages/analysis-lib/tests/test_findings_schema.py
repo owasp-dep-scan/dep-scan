@@ -58,6 +58,8 @@ def test_schema_names():
         "depscan-manifest",
         "depscan-evidence",
         "depscan-exploitability-rules",
+        "depscan-focus-rules",
+        "depscan-focus",
         "depscan-decisions",
         "depscan-expectations",
         "depscan-why",
@@ -82,6 +84,8 @@ def test_schema_names():
         "depscan-mcp-use_scan-output",
         "depscan-mcp-scan_summary-input",
         "depscan-mcp-scan_summary-output",
+        "depscan-mcp-get_focus-input",
+        "depscan-mcp-get_focus-output",
         "depscan-mcp-list_findings-input",
         "depscan-mcp-list_findings-output",
         "depscan-mcp-get_finding-input",
@@ -315,3 +319,168 @@ def test_error_lists_every_violation():
     message = str(excinfo.value)
     assert "category" in message and "title" in message
     assert message.count("\n") >= 2
+
+
+def _base_focus() -> Dict[str, Any]:
+    """A minimal valid depscan-focus document that each mutation test changes."""
+    digest = "0" * 64
+    fid = "dsf1:" + "1" * 64
+    cluster = {
+        "id": "cl-0123456789ab",
+        "package": "pkg:npm/lodash",
+        "ecosystem": "npm",
+        "componentHandle": "cmp-0123456789",
+        "componentHandles": ["cmp-0123456789"],
+        "versionsInUse": [],
+        "targetVersion": "4.17.21",
+        "targets": [{"fromVersions": ["4.17.15"], "targetVersion": "4.17.21", "resolvesCount": 1}],
+        "crossesMajor": "no",
+        "dependencyType": "direct",
+        "directParents": [],
+        "directParentsTotal": 0,
+        "resolves": [fid],
+        "resolvedRules": ["CVE-2021-23337"],
+        "resolvesCount": 1,
+        "unresolved": [],
+        "unresolvedCount": 0,
+        "highestGrade": "high",
+        "inFocus": True,
+        "bestFocusPosition": 1,
+        "upgradeCommand": "npm install lodash@4.17.21",
+        "recommendation": "Upgrade lodash to 4.17.21.",
+        "targetCheck": "verified",
+    }
+    return {
+        "schemaVersion": "1",
+        "rules": {"source": "bundled", "path": "focus_rules.yaml", "sha256": digest, "limit": 10},
+        "cache": {
+            "findingsSha256": None,
+            "decisionsSha256": None,
+            "expectationsSha256": None,
+            "focusRulesSha256": digest,
+            "baselineSha256": None,
+            "limit": 10,
+        },
+        "verdict": {
+            "total": 2,
+            "candidates": 1,
+            "focusCount": 1,
+            "excludedTotal": 1,
+            "excludedByReason": {"below-cap": 1},
+            "notAssessedFindings": 0,
+            "notAssessedByReason": {},
+            "notAssessedStages": [],
+            "notAssessedStagesTotal": 0,
+            "gate": {
+                "ran": False,
+                "status": None,
+                "exitCode": None,
+                "failed": 0,
+                "warned": 0,
+                "requireFailed": 0,
+            },
+            "baseline": {"used": False, "new": 0, "existing": 0},
+            "sentence": "1 finding needs action out of 2 total (1 excluded).",
+        },
+        "items": [
+            {
+                "position": 1,
+                "id": fid,
+                "rule": "CVE-2021-23337",
+                "category": "vulnerability",
+                "title": "Command injection in lodash",
+                "severity": "high",
+                "components": ["pkg:npm/lodash@4.17.15"],
+                "componentHandles": ["cmp-0123456789"],
+                "units": [],
+                "projects": [],
+                "reasons": {
+                    "focusRule": "kev-listed",
+                    "focusRulePosition": 1,
+                    "grade": "high",
+                    "gradeRule": None,
+                    "reach": None,
+                    "witnessIds": [],
+                    "exposure": None,
+                    "barrier": None,
+                    "intelligence": [],
+                    "movedByIntelligence": None,
+                    "fix": {"fixedVersions": ["4.17.21"], "targetVersion": "4.17.21", "recommendation": None},
+                },
+                "clusterId": cluster["id"],
+                "next": [{"kind": "why", "label": "Explain", "command": f"depscan why {fid}"}],
+            }
+        ],
+        "excluded": [],
+        "clusters": [cluster],
+        "clustersTotal": 1,
+        "clustersOmitted": 0,
+    }
+
+
+def test_focus_base_document_validates():
+    validate("depscan-focus", _base_focus())
+
+
+def _mutate_excluded_reason(doc):
+    doc["verdict"]["excludedByReason"] = {"made-up-reason": 1}
+
+
+def _mutate_not_assessed_reason(doc):
+    doc["verdict"]["notAssessedByReason"] = {"Not A Token <b>": 1}
+
+
+def _mutate_too_many_clusters(doc):
+    doc["clusters"] = [dict(doc["clusters"][0]) for _ in range(13)]
+
+
+def _mutate_too_many_stages(doc):
+    doc["verdict"]["notAssessedStages"] = [{"stage": "s", "reason": "r"} for _ in range(11)]
+
+
+def _mutate_next_kind(doc):
+    doc["items"][0]["next"][0]["kind"] = "run-anything"
+
+
+def _mutate_severity(doc):
+    doc["items"][0]["severity"] = "urgent"
+
+
+def _mutate_category(doc):
+    doc["items"][0]["category"] = "typo"
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        _mutate_excluded_reason,
+        _mutate_not_assessed_reason,
+        _mutate_too_many_clusters,
+        _mutate_too_many_stages,
+        _mutate_next_kind,
+        _mutate_severity,
+        _mutate_category,
+    ],
+    ids=lambda fn: fn.__name__[len("_mutate_") :],
+)
+def test_focus_schema_rejects_mutated_documents(mutate):
+    document = _base_focus()
+    mutate(document)
+    with pytest.raises(ValueError):
+        validate("depscan-focus", document)
+
+
+def test_focus_schema_caps_match_the_builder():
+    """The schema's caps are the builder's caps, so a change to one needs the other."""
+    focus_mod = pytest.importorskip("depscan.lib.focus")
+    from analysis_lib.findings.focus_rules import EXCLUSION_REASONS, MAX_FOCUS_LIMIT
+
+    schema = load_schema("depscan-focus")
+    verdict = schema["$defs"]["verdict"]["properties"]
+    # The builder keeps the cluster of every focus item beyond MAX_CLUSTERS.
+    assert schema["properties"]["clusters"]["maxItems"] == max(
+        focus_mod.MAX_CLUSTERS, MAX_FOCUS_LIMIT
+    )
+    assert schema["properties"]["items"]["maxItems"] == MAX_FOCUS_LIMIT
+    assert verdict["notAssessedStages"]["maxItems"] == focus_mod.MAX_NOT_ASSESSED_STAGES
+    assert verdict["excludedByReason"]["propertyNames"]["enum"] == list(EXCLUSION_REASONS)

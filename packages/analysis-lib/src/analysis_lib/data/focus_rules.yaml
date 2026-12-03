@@ -1,0 +1,176 @@
+# The focus rule table: how findings are selected into the focus set or
+# excluded with a reason.
+#
+# Ordered rows; the first row whose match accepts the finding wins. Every
+# match uses the same selector grammar as the decisions file's [[expect]]
+# entries and `depscan query`. Candidates are ordered by row position first,
+# then by exploitability grade and severity; external intelligence (KEV,
+# known exploits, an EPSS score of 0.7 or more) breaks the ties that remain,
+# then rank_key (rule and id). The list is cut at `limit`
+# (5 to 12; default 10, overridden by --focus-limit).
+#
+# Three fixed rules apply outside this table and their ids cannot be reused:
+#   - triaged: a suppressing triage decision (not_affected, false_positive, resolved)
+#   - not-assessed: a finding whose coverage.state is not_assessed
+#   - below-cap: a candidate that did not fit within the focus limit
+#
+# Replace this table with --focus-rules or the depscan.toml key focus_rules;
+# the replacement is validated against the depscan-focus-rules schema before
+# the scan or report starts.
+limit: 10
+rules:
+  # Today's prioritization conditions, one row each in documented order.
+  - id: malicious-package
+    description: Malicious package advisory.
+    match:
+      malware: true
+    action: include
+
+  - id: known-exploits-reached
+    description: Vulnerability with known exploits on a reached package.
+    match:
+      category: vulnerability
+      known_exploits: true
+      reach: reached
+    action: include
+
+  - id: known-exploits-endpoint-reached
+    description: Vulnerability with known exploits on an endpoint-reached package.
+    match:
+      category: vulnerability
+      known_exploits: true
+      endpoint_reached: true
+    action: include
+
+  - id: known-exploits-direct
+    description: Vulnerability with known exploits on a package the usage slices name as used in the code.
+    match:
+      category: vulnerability
+      known_exploits: true
+      direct: true
+    action: include
+
+  - id: known-exploits-deployed
+    description: Vulnerability with known exploits on a deployed dependency.
+    match:
+      category: vulnerability
+      known_exploits: true
+      deployed: true
+    action: include
+
+  - id: known-exploits-no-usage-data
+    description: Vulnerability with known exploits when the scan collected no usage data.
+    match:
+      category: vulnerability
+      known_exploits: true
+      usage_data: false
+    action: include
+
+  - id: poc-reached
+    description: Vulnerability with a proof of concept or bug bounty on a reached package.
+    match:
+      category: vulnerability
+      poc: true
+      reach: reached
+    action: include
+
+  - id: poc-endpoint-reached
+    description: Vulnerability with a proof of concept or bug bounty on an endpoint-reached package.
+    match:
+      category: vulnerability
+      poc: true
+      endpoint_reached: true
+    action: include
+
+  - id: poc-critical
+    description: Critical vulnerability with a proof of concept or bug bounty.
+    match:
+      category: vulnerability
+      poc: true
+      severity: critical
+    action: include
+
+  - id: endpoint-reached-high
+    description: Critical or high vulnerability with an Endpoint-Reachable insight (written when the advisory links a vendor).
+    match:
+      category: vulnerability
+      endpoint_reached: true
+      severity: high
+    action: include
+
+  - id: deployed-critical
+    description: Critical vulnerability on a deployed dependency.
+    match:
+      category: vulnerability
+      deployed: true
+      severity: critical
+    action: include
+
+  # Proven exclusions before later improvement rows.
+  - id: shielded-by-barrier
+    description: Finding protected by a proven barrier.
+    match:
+      barrier: proven
+    action: exclude
+    reason: shielded
+
+  - id: unreachable-finding
+    description: Finding whose reachability was refuted or assessed unlikely.
+    match:
+      reach: not_reached
+    action: exclude
+    reason: unreachable
+
+  # Grade-based improvements (vulnerabilities before supply-chain). No row
+  # selects on kev or epss: the vulnerability database dep-scan reads carries
+  # neither a CISA KEV flag nor an EPSS score, so no finding records one.
+  - id: high-grade-vulnerability
+    description: Vulnerability graded high or critical by the exploitability rules.
+    match:
+      category: vulnerability
+      grade: high
+    action: include
+
+  - id: critical-fixable
+    description: Critical vulnerability with a fixed version to upgrade to.
+    match:
+      category: vulnerability
+      severity: critical
+      fixable: true
+    action: include
+
+  # Supply-chain findings come after every vulnerability row so they never
+  # crowd out prioritized vulnerabilities, and only findings about the
+  # scanned project itself (cdx-audit's direct mode) are included: a
+  # predictive finding is about a dependency's own repository.
+  - id: supply-chain-critical
+    description: High-confidence critical supply-chain finding about the scanned project.
+    match:
+      category: supply-chain
+      audit_mode: direct
+      severity: critical
+      confidence: high
+    action: include
+
+  - id: supply-chain-high
+    description: High-confidence high supply-chain finding about the scanned project.
+    match:
+      category: supply-chain
+      audit_mode: direct
+      severity: high
+      confidence: high
+    action: include
+
+  # Remaining exclusions. The id no-matching-rule is reserved for this
+  # catch-all row: it is also the id recorded for a finding no row matched.
+  - id: informational
+    description: Informational finding excluded from the focus set.
+    match:
+      max_severity: info
+    action: exclude
+    reason: informational
+
+  - id: no-matching-rule
+    description: Finding that matched no focus inclusion rule.
+    action: exclude
+    reason: no-matching-rule

@@ -406,11 +406,15 @@ def _manifest_summary(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
 
 
 def scan_summary_tool(args, roots, allow_scans=False, allow_propose=False):
-    """The manifest summary, the finding counts and the server's grants of
-    one scan directory."""
+    """The manifest summary, the finding counts, the verdict and the server's
+    grants of one scan directory."""
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     findings = [finding for finding in result.findings if isinstance(finding, dict)]
+    try:
+        focus_doc = api.focus(result, confine=_root_check(roots))
+    except (api.ScanError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
     document = {
         "scanDir": json_path(scan_dir),
         "scan": result.handle,
@@ -418,9 +422,49 @@ def scan_summary_tool(args, roots, allow_scans=False, allow_propose=False):
         "findingCount": len(findings),
         "countsByCategory": _counts(findings, "category"),
         "countsBySeverity": _counts(findings, "severity"),
+        "verdict": focus_doc["verdict"],
         "grants": {"allowScans": bool(allow_scans), "allowPropose": bool(allow_propose)},
     }
     return document, findings, scan_dir
+
+
+def get_focus_tool(args, roots, allow_scans=False, allow_propose=False):
+    """The verdict, capped focus set, exclusion buckets and remedy clusters of
+    a scan directory, optionally scoped to a unit or project."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    level = int(args.get("level", 1))
+    limit = args.get("limit")
+    unit = _unit_argument(args.get("unit"))
+    project = args.get("project")
+    try:
+        focus_doc = api.focus(
+            result,
+            limit=limit,
+            unit=unit,
+            project=str(project) if project is not None else None,
+            confine=_root_check(roots),
+        )
+    except (api.ScanError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
+    document: Dict[str, Any] = {
+        "schemaVersion": focus_doc["schemaVersion"],
+        "scan": result.handle,
+        "level": level,
+        "rules": focus_doc["rules"],
+        "cache": focus_doc["cache"],
+        "verdict": focus_doc["verdict"],
+        "excluded": focus_doc["excluded"],
+    }
+    items: List[Any] = []
+    if level >= 1:
+        items = list(focus_doc["items"])
+        document["items"] = items
+        document["clusters"] = focus_doc["clusters"]
+        document["clustersTotal"] = focus_doc["clustersTotal"]
+        document["clustersOmitted"] = focus_doc["clustersOmitted"]
+    return document, items, scan_dir
 
 
 def _reach_of(finding: Dict[str, Any]) -> str:
@@ -613,7 +657,14 @@ def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):
         component=handle,
         confine=_root_check(roots),
     )
-    document = {"finding": finding, "explanation": text, "scan": result.handle, "why": why}
+    document = {
+        "finding": finding,
+        "explanation": text,
+        "scan": result.handle,
+        "why": why,
+    }
+    if isinstance(why.get("focus"), dict):
+        document["focus"] = why["focus"]
     return document, [finding], scan_dir
 
 
@@ -1496,9 +1547,18 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     ),
     _spec(
         "scan_summary",
-        "Summarise a dep-scan scan directory: the manifest summary and the "
-        "counts of its findings by category and severity.",
+        "Summarise a dep-scan scan directory: the manifest summary, the "
+        "verdict counts and sentence, and the counts of its findings by "
+        "category and severity.",
         scan_summary_tool,
+    ),
+    _spec(
+        "get_focus",
+        "Return the verdict, capped focus set (5 to 12 items), grouped "
+        "exclusion counts and remedy clusters of a scan directory, optionally "
+        "filtered to a unit or project. Start here for 'what should I fix "
+        "first' instead of paging through list_findings.",
+        get_focus_tool,
     ),
     _spec(
         "list_findings",

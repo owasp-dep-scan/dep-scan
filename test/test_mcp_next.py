@@ -58,6 +58,7 @@ def representative_calls(scan_dir, other_dir):
     first = findings[0]
     calls = [
         ("scan_summary", {}),
+        ("get_focus", {}),
         ("list_findings", {}),
         ("list_findings", {"limit": 1}),
         ("get_finding", {"finding_id": first["id"]}),

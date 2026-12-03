@@ -129,6 +129,11 @@ def register(subparsers) -> None:
     )
     parser.add_argument("--component", help="A component handle (cmp-...).")
     parser.add_argument("--scan", help="A scan handle (sc-...); it must be this scan's.")
+    parser.add_argument(
+        "--focus",
+        choices=scan_query.FOCUS_VALUES,
+        help="Focus set membership (in, candidate or excluded). Query-only; not valid in a gate.",
+    )
     parser.add_argument("--limit", type=int, help="At most this many findings.")
     parser.add_argument("--offset", type=int, default=0, help="Skip this many matching findings.")
     parser.add_argument(
@@ -181,6 +186,7 @@ def run(args: argparse.Namespace) -> int:
             triage=args.triage,
             component=args.component,
             scan=args.scan,
+            focus=args.focus,
             limit=args.limit,
             offset=args.offset,
         )

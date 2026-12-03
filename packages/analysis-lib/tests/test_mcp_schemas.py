@@ -22,6 +22,7 @@ from analysis_lib.findings.schemas import load_schema, schema_names, validate
 MCP_TOOL_NAMES = (
     "use_scan",
     "scan_summary",
+    "get_focus",
     "list_findings",
     "get_finding",
     "resolve",
@@ -182,6 +183,27 @@ def _scan_summary_document() -> Dict[str, Any]:
         "findingCount": 1,
         "countsByCategory": {"vulnerability": 1},
         "countsBySeverity": {"high": 1},
+        "verdict": {
+            "total": 1,
+            "candidates": 0,
+            "focusCount": 0,
+            "excludedTotal": 1,
+            "excludedByReason": {"no-matching-rule": 1},
+            "notAssessedFindings": 0,
+            "notAssessedByReason": {},
+            "notAssessedStages": [],
+            "notAssessedStagesTotal": 0,
+            "gate": {
+                "ran": False,
+                "status": None,
+                "exitCode": None,
+                "failed": 0,
+                "warned": 0,
+                "requireFailed": 0,
+            },
+            "baseline": {"used": False, "new": 0, "existing": 0},
+            "sentence": "0 findings need action out of 1 total (1 excluded). Not assessed: 0 findings, 0 stage/analyzer gaps.",
+        },
     }
 
 

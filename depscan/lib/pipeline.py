@@ -383,6 +383,17 @@ class ScanContext:
     atom_results: Dict[Tuple[str, ...], "AdapterResult"] = field(default_factory=dict)
     #: The rule table this scan grades with, loaded once before matching.
     grading_rules: Optional[Any] = None
+    #: The focus rule table and optional limit override, loaded once in setup.
+    focus_rules: Optional[Any] = None
+    focus_limit: Optional[int] = None
+    #: The built depscan-focus document, written to depscan.focus.json.
+    focus_document: Optional[Dict[str, Any]] = None
+    #: BOM declaration facts the remedy clusters use, loaded once so the
+    #: recommendations written on findings and the focus document agree.
+    focus_declarations: Optional[Dict[str, Any]] = None
+    #: Recording-only console used to keep full level-2 tables in depscan.txt
+    #: and depscan.html when the terminal prints level 0 or 1.
+    record_console: Optional[Any] = None
     #: The decisions this scan applies (depscan.lib.decisions.RunDecisions):
     #: the decisions file, the VEX statements, the command-line expectations
     #: and the baseline; None for a scan without decisions work. It travels
@@ -882,12 +893,29 @@ def stage_setup(ctx):
     # verb reports the same failure as a usage error before the scan starts;
     # this path covers the server and the API.
     from analysis_lib.findings.exploitability import load_rules
+    from analysis_lib.findings.focus_rules import load_focus_rules, validate_focus_limit
 
     try:
         ctx.grading_rules = load_rules(ctx.depscan_options.get("exploitability_rules"))
     except ValueError as e:
         raise ScanStageError(str(e)) from e
+    # A relative --focus-rules resolves against the working directory the
+    # scan started in, once, so the manifest records the file that was read.
+    focus_rules_path = ctx.depscan_options.get("focus_rules")
+    if focus_rules_path:
+        focus_rules_path = os.path.abspath(os.path.expanduser(str(focus_rules_path)))
+    try:
+        ctx.focus_limit = validate_focus_limit(ctx.depscan_options.get("focus_limit"))
+        ctx.focus_rules = load_focus_rules(focus_rules_path)
+    except ValueError as e:
+        raise ScanStageError(str(e)) from e
     _start_scan_directory(ctx)
+    if ctx.scan_dir is not None:
+        from depscan.lib import focus as focus_lib
+
+        ctx.scan_dir.focus_rules_record = focus_lib.rules_record(
+            ctx.focus_rules, str(ctx.reports_dir)
+        )
 
 
 def _reads_stored_analysis(args) -> bool:
@@ -1198,7 +1226,41 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             evidence_records=ctx.evidence_records,
             usage_not_assessed=ctx.usage_not_assessed,
         )
-        findings = findings_document["findings"]
+        raw_findings = (
+            findings_document.get("findings") if isinstance(findings_document, dict) else None
+        )
+        findings = raw_findings if isinstance(raw_findings, list) else []
+        if findings and all(isinstance(f, dict) for f in findings):
+            from depscan.lib import focus as focus_lib
+
+            focus_lib.apply_focus_to_findings(
+                findings,
+                rules=getattr(ctx, "focus_rules", None),
+                vulns=ctx.all_pkg_vulnerabilities,
+                placement=(
+                    _scan_placement(ctx)
+                    if ctx.reports_dir and os.path.isdir(str(ctx.reports_dir))
+                    else None
+                ),
+                declarations=_focus_declarations(ctx, findings),
+                verify_with_db=True,
+            )
+            if ctx.reports_dir and os.path.isfile(
+                os.path.join(str(ctx.reports_dir), scan_directory.FINDINGS_FILE)
+            ):
+                scan_directory.write_findings(
+                    ctx.reports_dir,
+                    ctx.all_pkg_vulnerabilities,
+                    get_version(),
+                    findings=findings,
+                )
+        ctx.findings_list = findings
+    if findings:
+        from depscan.lib import focus as focus_lib
+
+        focus_lib.sync_vdr_prioritized(
+            findings, ctx.all_pkg_vulnerabilities, [scan.vdr_file for scan in ctx.scans]
+        )
     evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(evidence_db) or ctx.evidence_records:
         _build_final_store(ctx, evidence_db, findings)
@@ -1206,6 +1268,37 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             evidence_store.export(
                 evidence_db, os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_FILE)
             )
+    focus_doc = None
+    if (
+        (ctx.scans or ctx.blint_review_ran or findings)
+        and ctx.reports_dir
+        and os.path.isdir(str(ctx.reports_dir))
+    ):
+        from depscan.lib import focus as focus_lib
+
+        focus_doc = focus_lib.build_focus(
+            findings,
+            manifest={
+                "stages": list(getattr(scan_dir, "stages", None) or []),
+                "decisions": getattr(scan_dir, "decisions_record", None),
+            },
+            expectations=getattr(ctx, "expectations", None),
+            vulns=ctx.all_pkg_vulnerabilities,
+            rules=getattr(ctx, "focus_rules", None),
+            limit=getattr(ctx, "focus_limit", None),
+            reports_dir=str(ctx.reports_dir),
+            decisions_digest=(
+                (getattr(scan_dir, "decisions_record", None) or {}).get("sha256")
+                if isinstance(getattr(scan_dir, "decisions_record", None), dict)
+                else None
+            ),
+            declarations=_focus_declarations(ctx, findings),
+            verify_with_db=True,
+        )
+        scan_directory.atomic_write_json(
+            os.path.join(str(ctx.reports_dir), scan_directory.FOCUS_FILE), focus_doc
+        )
+        ctx.focus_document = focus_doc
     manifest = scan_dir.build(
         options=ctx.depscan_options,
         database_flavor=ctx.vdb_flavor,
@@ -1216,7 +1309,31 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         "manifest": manifest,
         "findings": findings,
         "expectations": getattr(ctx, "expectations", None),
+        "focus": focus_doc,
     }
+
+
+def _focus_declarations(ctx, findings) -> Dict[str, Any]:
+    """BOM declaration facts for the remedy clusters, loaded once per scan.
+
+    Every scan-time cluster build (the recommendations written on findings,
+    the cached focus document and the console) uses the same facts, so their
+    recommendation texts agree."""
+    cached = getattr(ctx, "focus_declarations", None)
+    if cached is not None:
+        return cached
+    reports_dir = str(ctx.reports_dir) if ctx.reports_dir else None
+    if not findings or not reports_dir or not os.path.isdir(reports_dir):
+        return {}
+    from depscan.lib import focus as focus_lib
+
+    declarations = focus_lib.declarations_for_scan(
+        reports_dir,
+        findings,
+        manifest={"files": scan_directory.walk_files(reports_dir)},
+    )
+    ctx.focus_declarations = declarations
+    return declarations
 
 
 def annotate_type_decisions(ctx, tscan) -> None:
@@ -1289,6 +1406,16 @@ def stage_decisions(ctx) -> bool:
         ctx.decisions_outcome = "failed"
         raise ScanStageError(str(exc)) from exc
     if wrote_findings:
+        from depscan.lib import focus as focus_lib
+
+        focus_lib.apply_focus_to_findings(
+            findings,
+            rules=ctx.focus_rules,
+            vulns=ctx.all_pkg_vulnerabilities,
+            placement=_scan_placement(ctx),
+            declarations=_focus_declarations(ctx, findings),
+            verify_with_db=True,
+        )
         scan_directory.write_findings(
             ctx.reports_dir, ctx.all_pkg_vulnerabilities, get_version(), findings=findings
         )
@@ -4135,6 +4262,38 @@ def _build_final_store(ctx, evidence_db: str, findings: List) -> None:
     )
 
 
+def _report_level(ctx) -> int:
+    args = getattr(ctx, "args", None)
+    if args is None or not hasattr(args, "report_level"):
+        return 2
+    value = getattr(args, "report_level", 1)
+    return 1 if value is None else int(value)
+
+
+def _level2_console(ctx):
+    """Console that receives level-2 tables and sections.
+
+    At level 2 or 3 this is the stdout console (recorded for depscan.txt and
+    depscan.html). At levels 0 and 1 a hidden recording console collects the
+    level-2 rendering so depscan.txt and depscan.html keep the sections
+    htmlgen.py expects while stdout prints only levels 0 and 1.
+    """
+    if _report_level(ctx) >= 2:
+        return console
+    if ctx.record_console is None:
+        import io
+        from rich.console import Console as RichConsole
+
+        ctx.record_console = RichConsole(
+            record=True,
+            file=io.StringIO(),
+            width=150,
+            theme=logger_lib.custom_theme,
+            force_terminal=False,
+        )
+    return ctx.record_console
+
+
 def stage_matching(ctx, scan):
     """Search the vulnerability database for this type's packages."""
     args = ctx.args
@@ -4154,7 +4313,7 @@ def stage_matching(ctx, scan):
         reached_purls=scan.reached_purls,
         reached_services=scan.reached_services,
         endpoint_reached_purls=scan.endpoint_reached_purls,
-        console=console,
+        console=_level2_console(ctx),
         logger=LOG,
         fuzzy_search=ctx.depscan_options.get("fuzzy_search", False),
         search_order=ctx.depscan_options.get("search_order"),
@@ -4164,6 +4323,7 @@ def stage_matching(ctx, scan):
         exploitability_inputs=(
             _exploitability_inputs(ctx, scan) if ctx.grading_rules is not None else None
         ),
+        focus_rules=ctx.focus_rules,
     )
     scan.vdr_result = VDRAnalyzer(vdr_options=options).process()
 
@@ -4420,8 +4580,7 @@ def stage_analysis_vdr(ctx, scan):
             LOG.debug(f"VDR file '{vdr_file}' was not created for the type {scan.project_type}.")
         summary = summary_stats(pkg_vulnerabilities)
     elif scan.bom_dir or scan.bom_file or scan.pkg_list:
-        # A result line, so it goes where the results go: the stdout console,
-        # as ``depscan report`` prints it.
+        # A result line, so it goes where the results go: the stdout console.
         if scan.project_type != "bom":
             console.print(f"No vulnerabilities found for project type '{scan.project_type}'.")
         else:
@@ -4432,7 +4591,7 @@ def stage_analysis_vdr(ctx, scan):
         _collect_exploitability(ctx, vdr_result)
         grade_stats = exploitability_grade_stats(vdr_result.exploitability)
         if grade_stats:
-            console.print(
+            _level2_console(ctx).print(
                 "Exploitability grades for project type '{}': {}".format(
                     scan.project_type,
                     ", ".join(f"{name}: {count}" for name, count in grade_stats.items()),
@@ -4449,7 +4608,7 @@ def stage_analysis_vdr(ctx, scan):
     if root_results:
         assessed = [r for r in root_results if r.success]
         failed = [r for r in root_results if not r.success]
-        console.print(
+        _level2_console(ctx).print(
             f"Project coverage for '{scan.project_type}': "
             f"{len(assessed)} of {len(root_results)} projects produced a BOM"
             + (
@@ -4542,7 +4701,7 @@ def _scan_requested_blint_reviews(ctx) -> bool:
     )
 
 
-def _render_binary_review(ctx) -> None:
+def _render_binary_review(ctx, *, target=None) -> None:
     """Print the blint review's binary-hardening findings on the console.
 
     The rows are the findings :func:`finish_scan_directory` writes to
@@ -4559,19 +4718,20 @@ def _render_binary_review(ctx) -> None:
         return
     from analysis_lib.findings.blint_convert import findings_from_blint_records
 
+    out = target if target is not None else console
     rows = [finding.to_dict() for finding in findings_from_blint_records(ctx.evidence_records)]
     if rows and not ctx.args.no_vuln_table:
-        console.print(binary_review.binary_hardening_table(rows))
+        out.print(binary_review.binary_hardening_table(rows))
     if ctx.blint_review_ran:
         units = binary_review.sum_coverage_units(
             binary_review.read_coverage_units(path) for path in ctx.blint_coverage_files
         )
-        console.print(
+        out.print(
             binary_review.coverage_summary(len(rows), units, binary_review.COVERAGE_RELATIVE_PATH)
         )
 
 
-def _render_supply_chain(ctx) -> None:
+def _render_supply_chain(ctx, *, target=None) -> None:
     """Print the supply-chain audit's findings on the console.
 
     The rows are the findings :func:`finish_scan_directory` writes to
@@ -4583,23 +4743,38 @@ def _render_supply_chain(ctx) -> None:
         return
     from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
 
+    out = target if target is not None else console
     rows = supply_chain_review.supply_chain_rows(
         finding.to_dict() for finding in findings_from_cdx_audit_records(ctx.evidence_records)
     )
     if rows:
-        console.print(supply_chain_review.supply_chain_table(rows))
+        out.print(supply_chain_review.supply_chain_table(rows))
+
+
+def prints_focus_summary() -> bool:
+    """Whether the end of a scan prints the verdict and focus set: not under
+    ``--quiet``, and not with JSON output, whose stdout is one document and
+    which carries the verdict in it."""
+    return not console.quiet and logger_lib.interactive().code != "json"
 
 
 def stage_render_reports(ctx):
     """Export the console output and render every report file."""
     args = ctx.args
+    level = _report_level(ctx)
+    rec = _level2_console(ctx)
+    rec.record = True
+    _render_binary_review(ctx, target=rec)
+    _render_supply_chain(ctx, target=rec)
+    # The decisions and gate block prints last into the recorded level-2 report.
+    decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
+    # Export the recorded level-2 console output into depscan.html and depscan.txt
+    # whatever the terminal level is, so htmlgen.py keeps its sections.
     console.record = True
-    _render_binary_review(ctx)
-    _render_supply_chain(ctx)
-    # The decisions and gate block prints last, where a CI log is read, and
-    # goes into the saved console reports beside the tables.
-    decisions_mod.print_block(ctx.expectations, len(ctx.findings_list))
-    # Export the console output
+    if rec is not console and rec._record_buffer:
+        with console._lock:
+            console._record_buffer.extend(rec._record_buffer)
+        rec._record_buffer.clear()
     console.save_html(
         ctx.html_report_file,
         clear=False,
@@ -4613,6 +4788,48 @@ def stage_render_reports(ctx):
         raw_content=False,
     )
     html_report_generator.parse_and_generate_report()
+    # Print the verdict and focus set (levels 0 and 1 by default) to stdout.
+    if prints_focus_summary():
+        from depscan.lib import focus as focus_lib
+        from depscan.lib import focus_render
+
+        findings = ctx.findings_list
+        if not findings and (ctx.scans or ctx.blint_review_ran):
+            findings = scan_directory.build_findings(
+                ctx.all_pkg_vulnerabilities,
+                get_version(),
+                exploitability=ctx.exploitability,
+                blint_reviews=_scan_requested_blint_reviews(ctx),
+                supply_chain=ctx.perform_risk_audit,
+                evidence_records=ctx.evidence_records,
+                usage_not_assessed=ctx.usage_not_assessed,
+            )
+        stages = list(ctx.scan_dir.stages) if ctx.scan_dir is not None else []
+        manifest_files = (
+            scan_directory.walk_files(str(ctx.reports_dir))
+            if ctx.reports_dir and os.path.isdir(str(ctx.reports_dir))
+            else []
+        )
+        focus_doc = focus_lib.build_focus(
+            findings,
+            manifest={
+                "stages": stages,
+                "files": manifest_files,
+                "decisions": ctx.scan_dir.decisions_record if ctx.scan_dir is not None else None,
+            },
+            expectations=getattr(ctx, "expectations", None),
+            vulns=ctx.all_pkg_vulnerabilities,
+            rules=ctx.focus_rules,
+            limit=ctx.focus_limit,
+            reports_dir=str(ctx.reports_dir) if ctx.reports_dir else None,
+            placement=_scan_placement(ctx) if ctx.reports_dir else None,
+            declarations=_focus_declarations(ctx, findings),
+            verify_with_db=True,
+        )
+        ctx.focus_document = focus_doc
+        focus_render.print_focus(focus_doc, level=level, console=console)
+        if level < 2 and ctx.expectations:
+            decisions_mod.print_block(ctx.expectations, len(findings), target=console)
     # This logic needs refactoring
     # render report into template if wished
     if args.report_template and os.path.isfile(args.report_template):
