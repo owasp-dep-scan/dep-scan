@@ -30,10 +30,12 @@ if TYPE_CHECKING:
 #: somewhere; only a person's decision may call one not affected.
 TABLE_CATEGORIES = ("vulnerability",)
 
-#: The axis values that refute a property of the finding.
-PRESENCE_REFUTED = "unlikely"
+#: The axis values that refute a property of the finding. ``unlikely`` is
+#: what the analyzers conclude from absence; ``refuted`` is the stronger
+#: form the rule tables match, and both refute.
+PRESENCE_REFUTED = frozenset({"unlikely", "refuted"})
 REACH_REFUTED = frozenset({"unlikely", "refuted"})
-EXPOSURE_REFUTED = "unlikely"
+EXPOSURE_REFUTED = frozenset({"unlikely", "refuted"})
 #: A barrier proven on every path. A likely barrier is context, not proof,
 #: and names itself in the detail of an in_triage statement.
 BARRIER_PROVEN = "proven"
@@ -154,7 +156,7 @@ def _generated_detail(finding: Dict[str, Any], axes: Dict[str, str]) -> str:
     barrier = axes.get("barrier")
     if barrier in ("proven", "likely"):
         parts.append(f"a {barrier} barrier stands on the path, which is context, not a refutation")
-    if axes.get("exposure") == EXPOSURE_REFUTED:
+    if axes.get("exposure") in EXPOSURE_REFUTED:
         parts.append(
             "the exposure axis is refuted and the evidence does not say which of "
             "requires_environment or requires_configuration applies"
@@ -189,7 +191,9 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
     analysis["detail"] = _decision_detail(entry)
     if entry.state in STATES_WITHOUT_OPENVEX:
         # The generated statement stands; the decision is recorded on the
-        # finding and the CycloneDX document, not repeated as OpenVEX fact.
+        # finding and the CycloneDX document, and named, with the decision's
+        # own detail, in the impact statement, because an OpenVEX fixed
+        # statement would repeat the unverified pedigree as fact.
         generated = _from_table(finding)
         return VexStatus(
             cyclonedx=analysis,
@@ -198,7 +202,7 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
             openvex_justification=generated.openvex_justification,
             openvex_impact_statement=(
                 generated.openvex_impact_statement
-                or f"{entry.describe()} ({entry.state}); a verified statement "
+                or f"{analysis['detail']} ({entry.state}); a verified statement "
                 "follows when the pedigree is verified"
             ),
             openvex_action_statement=generated.openvex_action_statement,
@@ -256,9 +260,9 @@ def _from_table(
 
     refutable = category in TABLE_CATEGORIES
     deciding_unassessed = any(value == "not_assessed" for value in axes.values())
-    presence_refuted = refutable and axes.get("presence") == PRESENCE_REFUTED
+    presence_refuted = refutable and axes.get("presence") in PRESENCE_REFUTED
     reach_refuted = refutable and axes.get("reach") in REACH_REFUTED
-    exposure_refuted = refutable and axes.get("exposure") == EXPOSURE_REFUTED
+    exposure_refuted = refutable and axes.get("exposure") in EXPOSURE_REFUTED
     # A deciding axis that was not assessed never produces not_affected:
     # the refutation rows require the axes they speak about to be assessed
     # and none of the four left unanswered.

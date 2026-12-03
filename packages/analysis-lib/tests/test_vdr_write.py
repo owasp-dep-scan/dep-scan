@@ -1,0 +1,186 @@
+"""The VDR entries rendered from the advisory records and the findings.
+
+The written VDR and the findings must agree on ids, components and
+counts, the 6.x fields must survive, and a generated statement may only
+appear where the evidence table produced it.
+"""
+
+import json
+from typing import Any, Dict, List
+
+import pytest
+
+from analysis_lib.findings.build import findings_from_entries
+from analysis_lib.findings.vdr_write import (
+    EVIDENCE_PROPERTY,
+    UNASSESSED_PROPERTY,
+    render_entries,
+)
+
+
+def advisory(
+    vuln_id: str = "CVE-2026-1",
+    ref: str = "pkg:npm/lodash@4.17.20",
+    **fields: Any,
+) -> Dict[str, Any]:
+    """One matched advisory record, the shape the matching stage hands the
+    VDR writer."""
+    record: Dict[str, Any] = {
+        "id": vuln_id,
+        "source": "NVD",
+        "ratings": [{"severity": "high", "score": 7.5, "method": "CVSSv31"}],
+        "description": "Prototype pollution in lodash.",
+        "advisories": [{"url": "https://nvd.example/CVE-2026-1"}],
+        "recommendation": "Update to 4.17.21",
+        "affects": [{"ref": ref}],
+        "properties": [{"name": "depscan:insights", "value": "Direct dependency"}],
+    }
+    record.update(fields)
+    return record
+
+
+def build(records: List[Dict[str, Any]]):
+    """The finding documents the builder makes for these records, one per
+    advisory and component."""
+    return [
+        finding.to_dict() for finding in findings_from_entries(records, producer_version="7.0.0")
+    ]
+
+
+def _property(entry: Dict[str, Any], name: str):
+    for prop in entry.get("properties") or []:
+        if isinstance(prop, dict) and prop.get("name") == name:
+            return prop["value"]
+    return None
+
+
+def test_records_pass_through_without_findings():
+    records = [advisory()]
+    assert render_entries(records, []) is not records
+    assert render_entries(records, [])[0] == records[0]
+
+
+def test_affects_come_from_the_findings_and_the_rest_survives():
+    records = [advisory()]
+    findings = build(records)
+    rendered = render_entries(records, findings)
+    assert len(rendered) == 1
+    entry = rendered[0]
+    assert [affect["ref"] for affect in entry["affects"]] == ["pkg:npm/lodash@4.17.20"]
+    # The 6.x fields survive.
+    assert entry["ratings"] == records[0]["ratings"]
+    assert entry["recommendation"] == records[0]["recommendation"]
+    assert entry["description"] == records[0]["description"]
+    assert _property(entry, "depscan:insights") == "Direct dependency"
+
+
+def test_version_ranges_of_a_ref_survive():
+    records = [
+        advisory(
+            affects=[
+                {
+                    "ref": "pkg:npm/lodash@4.17.20",
+                    "versions": [{"version": "< 4.17.21", "status": "affected"}],
+                }
+            ]
+        )
+    ]
+    findings = build(records)
+    rendered = render_entries(records, findings)
+    assert rendered[0]["affects"][0]["versions"] == [
+        {"version": "< 4.17.21", "status": "affected"}
+    ]
+
+
+def test_unassessed_and_evidence_properties_come_from_the_worst_finding():
+    records = [advisory(), advisory("CVE-2026-2", "pkg:npm/tar@6.0.0")]
+    findings = build(records)
+    for finding in findings:
+        finding["exploitability"] = {
+            "axes": {
+                "presence": "likely",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "grade": "low",
+            "unassessed": ["reach", "exposure", "barrier"],
+            "sources": {"presence": ["vdb"]},
+        }
+        finding["evidence"] = ["ev-1", "ev-2"]
+    findings[0]["exploitability"]["grade"] = "high"
+    rendered = render_entries(records, findings)
+    entry = rendered[0]
+    assert _property(entry, UNASSESSED_PROPERTY) == "reach,exposure,barrier"
+    evidence = _property(entry, EVIDENCE_PROPERTY)
+    assert evidence is not None
+    assert json.loads(evidence) == ["ev-1", "ev-2"]
+    # The property carries record ids, never the paths of the records:
+    # those live in the evidence file.
+    assert "slices" not in (_property(entry, EVIDENCE_PROPERTY) or "")
+
+
+def test_analysis_agrees_with_the_findings_without_a_decision():
+    # A finding graded critical with a witness path renders the exploitable
+    # statement on the entry that carries it.
+    records = [advisory()]
+    findings = build(records)
+    for finding in findings:
+        finding["exploitability"] = {
+            "axes": {
+                "presence": "proven",
+                "reach": "proven",
+                "exposure": "likely",
+                "barrier": "refuted",
+            },
+            "grade": "critical",
+            "witness": "ev-flow",
+            "sources": {"reach": ["atom"]},
+        }
+        finding["evidence"] = ["ev-flow"]
+    rendered = render_entries(records, findings)
+    assert rendered[0]["analysis"]["state"] == "exploitable"
+    assert "atom" in rendered[0]["analysis"]["detail"]
+    assert "ev-flow" in rendered[0]["analysis"]["detail"]
+
+
+def test_in_triage_entries_gain_no_analysis_of_their_own():
+    # in_triage is what the matching stage already wrote, so the writer
+    # adds nothing.
+    records = [advisory()]
+    findings = build(records)
+    records[0]["analysis"] = {"state": "in_triage"}
+    rendered = render_entries(records, findings)
+    assert rendered[0]["analysis"] == {"state": "in_triage"}
+
+
+def test_a_triaged_finding_leaves_the_entry_analysis_to_the_annotation():
+    records = [advisory()]
+    findings = build(records)
+    findings[0]["triage"] = {"state": "false_positive", "author": "alice"}
+    records[0]["analysis"] = {"state": "false_positive", "detail": "Decided by alice"}
+    rendered = render_entries(records, findings)
+    assert rendered[0]["analysis"]["state"] == "false_positive"
+
+
+def test_a_finding_without_a_record_is_an_error():
+    records = [advisory()]
+    findings = build(records)
+    findings.append(
+        {
+            "id": "dsf1:x",
+            "rule": "CVE-2222-9",
+            "components": ["pkg:npm/lodash@4.17.20"],
+        }
+    )
+    with pytest.raises(ValueError, match="agree on ids"):
+        render_entries(records, findings)
+
+
+def test_an_entry_without_findings_for_its_affects_is_an_error():
+    records = [advisory()]
+    findings = build(records)
+    for finding in findings:
+        finding["components"] = []
+    with pytest.raises(ValueError, match="affects no finding covers"):
+        render_entries(records, findings)
