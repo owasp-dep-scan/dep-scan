@@ -1,0 +1,50 @@
+documentation/docs/integrate/ci.mdx
+  s_d65a4a0499ee0e::t_dd624d37bcae1b 116
+documentation/docs/results/triage-and-gating.mdx
+  s_d65a4a0499ee0e::t_bf31bb36524d06 110-150
+README.md
+  s_d65a4a0499ee0e::t_e89e35cf74fb17 123,128,135
+documentation/sidebars.ts
+  s_d65a4a0499ee0e::t_465e36f00ebc3b 69,71
+documentation/docs/integrate/vdr.mdx
+  s_d65a4a0499ee0e::t_ac98b54153a350 44-48
+documentation/docs/results/finding-out-why.mdx
+  s_d65a4a0499ee0e::t_dc5dedd9d5f254 89-93,118
+documentation/docs/integrate/sarif-code-scanning.mdx
+  s_d65a4a0499ee0e::t_4ad7b3377d7512 1-73
+documentation/docs/results/scan-directory.mdx
+  s_d65a4a0499ee0e::t_cd4f900b54364c 30-32,67,86-95
+  s_d65a4a0499ee0e::t_468468544f9d72 96
+packages/analysis-lib/src/analysis_lib/vex/cyclonedx.py
+  s_d65a4a0499ee0e::t_cfa1669d2ca928 44-45,51-52
+documentation/docs/reference/cli.mdx
+  s_d65a4a0499ee0e::t_fabb0155eaa8b9 399,429-443
+  s_d65a4a0499ee0e::t_a4837c7d846ac8 444
+  s_d65a4a0499ee0e::t_a986400f913599 37,42,49
+  s_d65a4a0499ee0e::t_e89e35cf74fb17 22
+depscan/lib/why_render.py
+  s_d65a4a0499ee0e::t_84794ceee8778b 280,615
+  s_d65a4a0499ee0e::t_3296ae441ff6a5 277-279,281
+  s_d65a4a0499ee0e::t_41b19c600ee051 272-276,282-292
+documentation/docs/integrate/mcp.mdx
+  s_d65a4a0499ee0e::t_6a0169d5e3d990 168
+documentation/docs/integrate/vex.mdx
+  s_d65a4a0499ee0e::t_805f6b7f255dcc 1-17,24-41
+  s_d65a4a0499ee0e::t_ed5c9832b04e22 18-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9cdafdccda2fed8df285880afd263e371086c2c1",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
