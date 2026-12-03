@@ -1,0 +1,149 @@
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_d65a4a0499ee0e::t_f306752a7bf073 1-20,22-292
+  s_d65a4a0499ee0e::t_47378b3d607dfa 21
+packages/analysis-lib/src/analysis_lib/evidence/__init__.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 40,139
+packages/analysis-lib/tests/test_focus_rules.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 509
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_d65a4a0499ee0e::t_0ce769089ff0b9 23,25-26
+  s_d65a4a0499ee0e::t_e28149bc99f612 176,302
+  s_d65a4a0499ee0e::t_04b388704220aa 245
+  s_d65a4a0499ee0e::t_bdf2232431856a 92,238-240
+  s_d65a4a0499ee0e::t_c05ef3147ae1bf 143,145-146,154-161
+  s_d65a4a0499ee0e::t_e4d9ea0cb78642 1-22,24,27-91,93-142,144,147-153,162-175,177-237,241-244,246-301,303-319
+test/scan_fixtures.py
+  s_d65a4a0499ee0e::t_c540fff33a3114 456-457,460-467,469,519
+test/test_scan_handles.py
+  s_d65a4a0499ee0e::t_2feff9afca1513 120
+test/test_api.py
+  s_d65a4a0499ee0e::t_30aaf7228d9cf1 547,928
+  s_d65a4a0499ee0e::t_c95f1ce91de3d0 103
+  s_d65a4a0499ee0e::t_ba398e1b95e4c6 106-111
+test/test_corpus_product_gaps.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 12
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_d65a4a0499ee0e::t_2fe8344ea897f9 1900-1907
+  s_d65a4a0499ee0e::t_bdf2232431856a 44,910-919,1742
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 42
+  s_d65a4a0499ee0e::t_c9fa24911bed5a 43,1887
+packages/analysis-lib/tests/test_build.py
+  s_d65a4a0499ee0e::t_af2d2dec30d2d6 1-136,141-626
+  s_d65a4a0499ee0e::t_bdf2232431856a 137-139
+  s_d65a4a0499ee0e::t_e6d1a30d31c61e 140
+packages/analysis-lib/src/analysis_lib/findings/placement.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 25
+test/test_pipeline.py
+  s_d65a4a0499ee0e::t_3d948b7521c8d1 1377
+  s_d65a4a0499ee0e::t_45f26a1784bac1 1109,1447,1654,1816
+  s_d65a4a0499ee0e::t_94d07cd5dad6fc 1365-1366,1397-1398
+  s_d65a4a0499ee0e::t_b53c54942bdefe 1389
+depscan/lib/why.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 460
+packages/analysis-lib/tests/test_vex.py
+  s_d65a4a0499ee0e::t_f12b8150c42321 1333-1334
+test/test_decisions_cli.py
+  s_d65a4a0499ee0e::t_7de49e965ee1ae 541-543
+packages/analysis-lib/src/analysis_lib/findings/handles.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 14,35
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_d65a4a0499ee0e::t_e77fb1ba96c859 1-90,95-125,127-145,147-157,159-198
+  s_d65a4a0499ee0e::t_bdf2232431856a 126,146,158
+  s_d65a4a0499ee0e::t_6db00e76bd380c 91-94
+depscan/lib/focus.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 46
+test/test_scan_directory.py
+  s_d65a4a0499ee0e::t_3e87ab64870356 2101-2102
+  s_d65a4a0499ee0e::t_ba27cd760ffa68 134,136,143-144
+  s_d65a4a0499ee0e::t_c540fff33a3114 2065-2068,2086-2089
+  s_d65a4a0499ee0e::t_0bb61629828262 2100
+  s_d65a4a0499ee0e::t_00e7efb8dee18e 145
+packages/analysis-lib/src/analysis_lib/vdr.py
+  s_d65a4a0499ee0e::t_bdf2232431856a 290
+  s_d65a4a0499ee0e::t_fdd37c3473e912 266,275-276
+  s_d65a4a0499ee0e::t_6af97d8e77d419 214-218
+  s_d65a4a0499ee0e::t_e50272b641151c 219,277-289,291-311
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 57
+test/test_review_fixes.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 156
+depscan/lib/scan_diff.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 54
+depscan/lib/pipeline.py
+  s_d65a4a0499ee0e::t_a05d510cd5bfee 4353-4367
+  s_d65a4a0499ee0e::t_987ce311c56547 4653-4656,4658-4659
+  s_d65a4a0499ee0e::t_cc5163e7783e03 329-332
+  s_d65a4a0499ee0e::t_4dd2fad8f7d86d 4546-4576,4578-4582
+  s_d65a4a0499ee0e::t_9eb93a51ca30e0 1180-1184,1186-1191
+  s_d65a4a0499ee0e::t_be30a3abd46f7b 1351-1352,1356-1358,1365-1371
+  s_d65a4a0499ee0e::t_1e6bc890c5d836 4349-4350
+  s_d65a4a0499ee0e::t_7de49e965ee1ae 1185
+  s_d65a4a0499ee0e::t_24521eca799f5b 61,1239-1243,1267,1403,1432,4884
+  s_d65a4a0499ee0e::t_bdf2232431856a 4577
+  s_d65a4a0499ee0e::t_f6931a63a6ecb4 4657,4674-4676
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 2169,2419,4402,4462,4510
+depscan/lib/scan_directory.py
+  s_d65a4a0499ee0e::t_202bb8bbf831f4 1064-1067
+  s_d65a4a0499ee0e::t_201ff2174d88f2 1051-1054
+  s_d65a4a0499ee0e::t_e8726a8ce7693a 1032,1040-1046,1074-1080,1085
+  s_d65a4a0499ee0e::t_bdf2232431856a 1056-1058,1060-1062
+packages/analysis-lib/src/analysis_lib/purls.py
+  s_d65a4a0499ee0e::t_88af39a2353621 1-38
+packages/analysis-lib/src/analysis_lib/vex/__init__.py
+  s_d65a4a0499ee0e::t_0421b94b4266d2 1,3-9
+packages/analysis-lib/tests/test_decisions.py
+  s_d65a4a0499ee0e::t_f788517028e451 913,916,937-940
+  s_d65a4a0499ee0e::t_45f26a1784bac1 886,1058
+packages/analysis-lib/src/analysis_lib/findings/reach_scope.py
+  s_d65a4a0499ee0e::t_3636d283951fe5 1-161
+test/test_why.py
+  s_d65a4a0499ee0e::t_47378b3d607dfa 534
+packages/analysis-lib/src/analysis_lib/evidence/store.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 345
+packages/analysis-lib/tests/test_clusters.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 17
+contrib/corpus/score.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 57
+packages/analysis-lib/src/analysis_lib/findings/focus_rules.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 48
+  s_d65a4a0499ee0e::t_c9fa24911bed5a 49,650
+packages/analysis-lib/tests/test_exploitability.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 41-42
+packages/analysis-lib/tests/test_reachability.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 175,994,1159
+test/test_bom_per_root.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 333
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_d65a4a0499ee0e::t_4a44e1369be395 273-277,283-284,308-309
+  s_d65a4a0499ee0e::t_47378b3d607dfa 28
+  s_d65a4a0499ee0e::t_3b4e380f8551ae 31
+  s_d65a4a0499ee0e::t_aa83bfbab764b0 424-426
+  s_d65a4a0499ee0e::t_bdf2232431856a 392-396
+  s_d65a4a0499ee0e::t_b70fb3248fba5a 554-558,561-566,575-577
+  s_d65a4a0499ee0e::t_c9effd7e45cf59 391,398,407-408
+  s_d65a4a0499ee0e::t_de95a085cb02ea 553,559-560,567-574
+test/test_resolve.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 456
+depscan/lib/placement.py
+  s_d65a4a0499ee0e::t_5ac5f773f0cf35 34
+test/test_shared_ids.py
+  s_d65a4a0499ee0e::t_45f26a1784bac1 91
+packages/analysis-lib/src/analysis_lib/__init__.py
+  s_d65a4a0499ee0e::t_0440168fc86357 104-109,133-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "83d8e937127e046e8ce6cbaf24563c97e025477d",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
