@@ -20,8 +20,8 @@ def _write_bom(path, spec_version):
     return str(path)
 
 
-def test_determine_spec_version_defaults_to_1_6():
-    assert determine_spec_version([], fallback=None) == "1.6"
+def test_determine_spec_version_defaults_to_1_7():
+    assert determine_spec_version([], fallback=None) == "1.7"
 
 
 def test_determine_spec_version_uses_fallback_when_no_boms():
@@ -82,7 +82,7 @@ def test_update_tools_metadata_uses_spec_version():
 
 def test_update_tools_metadata_defaults_spec_version():
     bom = update_tools_metadata(None, None, "6.0.0")
-    assert bom["specVersion"] == "1.6"
+    assert bom["specVersion"] == "1.7"
 
 
 def test_create_empty_vdr_threads_spec_version():

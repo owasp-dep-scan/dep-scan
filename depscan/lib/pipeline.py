@@ -88,11 +88,11 @@ from depscan.lib.bom import (
     create_bom,
     create_boms_per_root,
     create_empty_vdr,
-    determine_spec_version,
     discover_reachability_reports,
     export_bom,
     reachability_slice_files,
 )
+from depscan.cli_options import DEFAULT_SPEC_VERSION
 from depscan.lib.config import (
     DEPSCAN_DEFAULT_VDR_FILE,
     UNIVERSAL_SCAN_TYPE,
@@ -4632,22 +4632,21 @@ def stage_analysis_vdr(ctx, scan):
     if vdr_result.success:
         pkg_vulnerabilities = vdr_result.pkg_vulnerabilities
         cdx_vdr_data = None
+        # The VDR is written at the user's --spec-version, 1.7 by default,
+        # whatever the source BOM's own version is; a consumer that does not
+        # read 1.7 yet asks for 1.6.
+        vdr_spec_version = ctx.depscan_options.get("spec_version") or DEFAULT_SPEC_VERSION
         # Always create VDR files even when empty
         if pkg_vulnerabilities is not None:
             # Case 1: Single BOM file resulting in a single VDR file
             if scan.bom_file:
                 cdx_vdr_data = json_load(scan.bom_file, log=LOG)
+                cdx_vdr_data["specVersion"] = vdr_spec_version
             # Case 2: Multiple BOM files in a bom directory (e.g. lifecycle
-            # analysis), or the per-project BOMs of a multi-root type. Use
-            # the max specVersion across those SBOMs, falling back to the
-            # user's --spec-version and then the default.
+            # analysis), or the per-project BOMs of a multi-root type.
             elif scan.bom_dir or getattr(scan, "project_roots", None):
-                lifecycle_spec_version = determine_spec_version(
-                    get_all_bom_files(scan.bom_dir) if scan.bom_dir else scan.bom_files,
-                    fallback=ctx.depscan_options.get("spec_version"),
-                )
                 cdx_vdr_data = create_empty_vdr(
-                    scan.pkg_list, ds_version, spec_version=lifecycle_spec_version
+                    scan.pkg_list, ds_version, spec_version=vdr_spec_version
                 )
         if cdx_vdr_data:
             # The VDR is rendered from the findings the analysis built, so
