@@ -1,0 +1,35 @@
+test/test_sarif_files.py
+  s_d65a4a0499ee0e::t_02e251cbd28787 1-21,23-32,34-160,164-165,167-170,174-204
+  s_d65a4a0499ee0e::t_0eba08c92adc68 214-216,220-226,228-229
+  s_d65a4a0499ee0e::t_e872bfb3821428 266-267
+  s_d65a4a0499ee0e::t_ade03cf88fff5a 22,161-163,171-173,227,268
+  s_d65a4a0499ee0e::t_987de3c2600e35 166
+  s_d65a4a0499ee0e::t_16e104d408de79 33
+  s_d65a4a0499ee0e::t_e0d34503d8749a 205-213,217-219,230-250,253-265,269-278
+  s_d65a4a0499ee0e::t_1eb9fdd4170bf1 251-252
+packages/analysis-lib/tests/test_sarif_write.py
+  s_d65a4a0499ee0e::t_9a77bf869f764a 248-252
+  s_d65a4a0499ee0e::t_1bc150378e3fee 29-32,34-35,39
+  s_d65a4a0499ee0e::t_154fe1e7fedea0 1-28,40-247,253-263
+  s_d65a4a0499ee0e::t_4c09505670f6da 33,36-38
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_d65a4a0499ee0e::t_21a1b93849812a 277-279,284
+  s_d65a4a0499ee0e::t_84794ceee8778b 269-273
+  s_d65a4a0499ee0e::t_984e3c42101987 263-268,274-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36213f88cd78cf0c4899b79e400e11a99e33d2e9",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
