@@ -315,8 +315,9 @@ def _select_finding_fix(
     fixed_versions: Sequence[str],
     sample_purl: str,
     affected_ranges: Sequence[str],
+    current_version: Optional[str] = None,
 ) -> str:
-    """Pick the smallest fixed version for one finding."""
+    """Pick the smallest fixed version for one finding, avoiding downgrades."""
     if len(fixed_versions) == 1:
         return fixed_versions[0]
     safe = [
@@ -325,6 +326,14 @@ def _select_finding_fix(
         if not _target_affected_by_ranges(ver, affected_ranges, purl=sample_purl)
     ]
     pool = safe or list(fixed_versions)
+    if current_version:
+        upgrades = [
+            ver
+            for ver in pool
+            if not version_in_range(ver, "0", current_version, purl=sample_purl)
+        ]
+        if upgrades:
+            pool = upgrades
     return _min_version(pool, purl=sample_purl)
 
 
@@ -470,12 +479,40 @@ def build_remedy_clusters(
         per_finding_targets: List[str] = []
         for _idx, finding, comp, fixed in fixable:
             rkey = (alias_map_key(str(finding.get("rule") or "")), comparable_purl(comp))
+            _, cur_ver = _base_and_version(comp)
             per_finding_targets.append(
-                _select_finding_fix(finding, fixed, sample_purl, affected_ranges.get(rkey, ()))
+                _select_finding_fix(
+                    finding,
+                    fixed,
+                    sample_purl,
+                    affected_ranges.get(rkey, ()),
+                    current_version=cur_ver,
+                )
             )
         target = max_version(per_finding_targets, purl=sample_purl)
         if not target:
             continue
+
+        # Advance target if any finding's affected range still contains target
+        # and its own fixed_versions includes a higher unaffected version.
+        for _ in range(3):
+            higher: List[str] = []
+            for _idx, finding, comp, fixed in fixable:
+                rkey = (alias_map_key(str(finding.get("rule") or "")), comparable_purl(comp))
+                ranges = affected_ranges.get(rkey, ())
+                if _target_affected_by_ranges(target, ranges, purl=sample_purl) is not None:
+                    for ver in fixed:
+                        if (
+                            not version_in_range(ver, "0", target, purl=sample_purl)
+                            and _target_affected_by_ranges(ver, ranges, purl=sample_purl) is None
+                        ):
+                            higher.append(ver)
+            if not higher:
+                break
+            next_target = max_version([target, *higher], purl=sample_purl)
+            if not next_target or next_target == target:
+                break
+            target = next_target
 
         # Optional offline DB check (mirrors suggestions.py's re-check loop, bounded).
         target_checked = "not-checked"

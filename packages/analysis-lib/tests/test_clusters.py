@@ -224,3 +224,35 @@ def test_offline_target_check_on_every_cluster_of_every_fixture():
                 checked_total += 1
     if vdb_usable:
         assert checked_total >= 4
+
+
+def test_multi_branch_component_never_picks_downgrade_or_still_affected_target():
+    """Two major lines of one package (ws 7.4.6 and 8.18.0) with merged fixed
+    versions ['7.5.11', '8.21.0'] and another advisory fixed at 8.20.1 must
+    choose 8.21.0, never 8.20.1."""
+    findings = [
+        _vuln_finding("dsf1:" + "1" * 64, "CVE-2026-48779", "pkg:npm/ws@7.4.6", fixed=["7.5.11", "8.21.0"]),
+        _vuln_finding("dsf1:" + "1" * 64, "CVE-2026-48779", "pkg:npm/ws@8.18.0", fixed=["7.5.11", "8.21.0"]),
+        _vuln_finding("dsf1:" + "2" * 64, "CVE-2024-37890", "pkg:npm/ws@7.4.6", fixed=["7.5.10"]),
+        _vuln_finding("dsf1:" + "3" * 64, "CVE-2026-45736", "pkg:npm/ws@8.18.0", fixed=["8.20.1"]),
+    ]
+    vulns = [
+        {
+            "id": "CVE-2026-48779",
+            "affects": [
+                {
+                    "ref": "pkg:npm/ws@7.4.6",
+                    "versions": [{"range": "vers:npm/>=7.0.0|<7.5.11|!=7.5.11", "status": "affected"}],
+                },
+                {
+                    "ref": "pkg:npm/ws@8.18.0",
+                    "versions": [{"range": "vers:npm/>=8.0.0|<8.21.0|!=8.21.0", "status": "affected"}],
+                },
+            ],
+        }
+    ]
+    clusters = build_remedy_clusters(findings, vulns=vulns, verify_with_db=False)
+    assert len(clusters) == 1
+    assert clusters[0]["targetVersion"] == "8.21.0"
+    assert clusters[0]["unresolved"] == []
+    assert clusters[0]["resolvesCount"] == 4

@@ -4749,10 +4749,16 @@ def stage_render_reports(ctx):
                 usage_not_assessed=ctx.usage_not_assessed,
             )
         stages = list(ctx.scan_dir.stages) if ctx.scan_dir is not None else []
+        manifest_files = (
+            scan_directory.walk_files(str(ctx.reports_dir))
+            if ctx.reports_dir and os.path.isdir(str(ctx.reports_dir))
+            else []
+        )
         focus_doc = focus_lib.build_focus(
             findings,
             manifest={
                 "stages": stages,
+                "files": manifest_files,
                 "decisions": ctx.scan_dir.decisions_record if ctx.scan_dir is not None else None,
             },
             expectations=getattr(ctx, "expectations", None),
