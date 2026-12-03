@@ -1,0 +1,19 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_d65a4a0499ee0e::t_d0e3f5c2aed927 15,17-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05135813ad6e8f9aece5218c33e880779148432f",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
