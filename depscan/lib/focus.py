@@ -412,7 +412,8 @@ def declarations_for_scan(
                 facts = [resolve_lib.declaration_facts(reports_dir, conn, row) for row in rows[:10]]
                 if facts:
                     out[cmp_key] = facts
-            return out
+            if out:
+                return out
         finally:
             conn.close()
 
