@@ -254,6 +254,37 @@ class TriageEntry:
             )
         )
 
+    @classmethod
+    def from_triage_document(
+        cls, document: Dict[str, Any], *, index: int = 0, source: str = "saved decision"
+    ) -> "TriageEntry":
+        """The decision a finding's saved ``triage`` object speaks for.
+
+        A saved scan carries the decisions its scan applied as triage
+        objects, which hold the state, the analysis values and the people
+        but not the date the decision was made; the date is unknown and
+        stays out. Readers that turn a saved finding into a VEX statement
+        use this so a statement written from the saved scan is the decision
+        the scan recorded, not the evidence table's guess."""
+        return cls(
+            index=index,
+            state=str(document.get("state") or "in_triage"),
+            justification=(
+                str(document["justification"])
+                if document.get("justification")
+                else None
+            ),
+            responses=[str(value) for value in document.get("responses") or []],
+            detail=str(document["detail"]) if document.get("detail") else None,
+            author=str(document["author"]) if document.get("author") else None,
+            approver=str(document["approver"]) if document.get("approver") else None,
+            proposed_by=(
+                str(document["proposed_by"]) if document.get("proposed_by") else None
+            ),
+            expires=str(document["expires"]) if document.get("expires") else None,
+            source=source,
+        )
+
     def describe(self) -> str:
         """A one-line description of the selector, for messages."""
         if self.finding:

@@ -94,6 +94,7 @@ class _StubVdrResult:
     success = True
     prioritized_pkg_vuln_trees = {}
     exploitability = None
+    findings = []
 
     def __init__(self, pkg_vulnerabilities, success=True):
         self.pkg_vulnerabilities = pkg_vulnerabilities
@@ -140,9 +141,7 @@ def scan_stubs(monkeypatch):
             result.exploitability = annotate_exploitability(
                 vulns, self.vdr_options.exploitability_inputs
             )
-            result.findings = build_vuln_findings(
-                vulns, result.exploitability, self.vdr_options
-            )
+            result.findings = build_vuln_findings(vulns, result.exploitability, self.vdr_options)
             return result
 
     monkeypatch.setattr(pipeline, "VDRAnalyzer", StubVDRAnalyzer)
@@ -936,9 +935,7 @@ def test_interrupted_scan_writes_a_manifest_naming_the_failed_stage(
     assert "matching stage did not complete" in str(excinfo.value)
 
 
-def test_a_requested_risk_audit_records_what_it_could_audit(
-    scan_stubs, monkeypatch, tmp_path
-):
+def test_a_requested_risk_audit_records_what_it_could_audit(scan_stubs, monkeypatch, tmp_path):
     """A BOM the audit reads and one holding only packages cdx-audit skips
     both complete: the skip is the audit's own coverage reporting, not
     dep-scan's. A machine without cdx-audit records the requested audit as
@@ -1190,9 +1187,7 @@ def test_the_audit_coverage_gaps_reach_the_manifest_with_or_without_findings(
     reports = tmp_path / "reports-with-gap"
     fake_cdx_audit(monkeypatch, {}, report=gap_report)
     result = api.scan(
-        api.scan_options(
-            bom=bom, reports_dir=str(reports), no_banner=True, risk_audit=True
-        ),
+        api.scan_options(bom=bom, reports_dir=str(reports), no_banner=True, risk_audit=True),
         render=False,
     )
     assert result.manifest is not None
@@ -1205,19 +1200,13 @@ def test_the_audit_coverage_gaps_reach_the_manifest_with_or_without_findings(
         "cdx-audit did not look up registry metadata because the audit ran offline"
     )
     assert risk["notAssessed"][0].endswith("did not assess 4 npm, PyPI or Cargo component(s)")
-    supply = [
-        finding
-        for finding in result.findings
-        if finding["category"] == "supply-chain"
-    ]
+    supply = [finding for finding in result.findings if finding["category"] == "supply-chain"]
     assert supply == [], "the report had no finding, and none was invented"
 
     reports_clean = tmp_path / "reports-clean"
     fake_cdx_audit(monkeypatch, {})
     result = api.scan(
-        api.scan_options(
-            bom=bom, reports_dir=str(reports_clean), no_banner=True, risk_audit=True
-        ),
+        api.scan_options(bom=bom, reports_dir=str(reports_clean), no_banner=True, risk_audit=True),
         render=False,
     )
     assert result.manifest is not None
@@ -2150,7 +2139,9 @@ def test_layout_place_reads_the_project_from_the_scan_directory_down(tmp_path):
     )
     assert layout_place(str(scan / "sbom-js.cdx.json"), str(scan)) is None
     assert layout_place(str(scan / "slices" / "js" / "app" / "x.json")) is None
-    assert layout_place(str(tmp_path / "elsewhere" / "slices" / "js" / "a" / "x"), str(scan)) is None
+    assert (
+        layout_place(str(tmp_path / "elsewhere" / "slices" / "js" / "a" / "x"), str(scan)) is None
+    )
 
 
 def test_a_reports_directory_of_the_users_own_keeps_its_folders(tmp_path):
@@ -2267,8 +2258,5 @@ def test_every_classifiable_role_is_in_the_manifest_schema():
         "license-js.json",
         "notes.md",
     ]
-    seen = {
-        scan_directory.classify_file(shape)["role"]
-        for shape in shapes
-    }
+    seen = {scan_directory.classify_file(shape)["role"] for shape in shapes}
     assert seen <= schema_roles, sorted(seen - schema_roles)

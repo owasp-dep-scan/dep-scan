@@ -7,7 +7,7 @@ store, and the manifests that declare each affected package.
 """
 
 import os
-from typing import Any, Dict, Iterable, List, Mapping, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 
 from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.lookup import frames_of
@@ -130,7 +130,7 @@ def declaring_map_for(
 
 def write_scan_sarif(
     reports_dir: str,
-    findings: List[Mapping[str, Any]],
+    findings: Sequence[Mapping[str, Any]],
     vulns: Iterable[Mapping[str, Any]],
     *,
     driver_version: str = "",
@@ -160,7 +160,7 @@ def write_scan_sarif(
 
 def saved_scan_documents(
     result,
-    findings: List[Mapping[str, Any]],
+    findings: Sequence[Mapping[str, Any]],
     driver_version: str = "",
 ) -> Tuple[List[Dict[str, Any]], int]:
     """The SARIF log documents of a saved scan, for the report verb.

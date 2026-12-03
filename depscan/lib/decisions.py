@@ -739,12 +739,15 @@ def _openvex_statements(document: Dict[str, Any]) -> List[Dict[str, Any]]:
         if isinstance(vulnerability, dict):
             vulnerability = vulnerability.get("name")
         advisory = str(vulnerability or "").strip() or None
-        detail = statement.get("detail")
+        detail = statement.get("detail") or statement.get("status_notes")
         timestamp, expires = statement.get("timestamp"), statement.get("expires")
         products = statement.get("products") or []
         for product in [products] if isinstance(products, str) else products:
             if isinstance(product, dict):
-                product = product.get("id")
+                # OpenVEX names a product with its @id; the plain id key is
+                # read too, so a document written to the reader's own shape
+                # still loads.
+                product = product.get("@id") or product.get("id")
             statements.append(
                 {
                     "state": state,

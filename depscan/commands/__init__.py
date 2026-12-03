@@ -40,6 +40,7 @@ from depscan.commands import (
     triage as triage_verb,
     validate as validate_verb,
     vdb as vdb_verb,
+    vex as vex_verb,
     version as version_verb,
     why as why_verb,
 )
@@ -53,6 +54,7 @@ VERBS = (
     "query",
     "diff",
     "triage",
+    "vex",
     "vdb",
     "doctor",
     "schema",
@@ -72,6 +74,7 @@ _VERB_MODULES = {
     "query": query_verb,
     "diff": diff_verb,
     "triage": triage_verb,
+    "vex": vex_verb,
     "vdb": vdb_verb,
     "doctor": doctor_verb,
     "schema": schema_verb,

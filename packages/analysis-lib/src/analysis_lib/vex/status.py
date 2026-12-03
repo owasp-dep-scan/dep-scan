@@ -164,12 +164,15 @@ def _generated_detail(finding: Dict[str, Any], axes: Dict[str, str]) -> str:
 
 def _decision_detail(entry: TriageEntry) -> str:
     """The detail of a decided statement: the decision's own detail with
-    the person and the date named."""
+    the person and the date named. A detail read back from a VEX document
+    or a saved scan already ends with the sentence it carried before, so
+    the sentence is not appended twice."""
     parts = [part for part in (entry.detail,) if part]
     who = entry.author or entry.approver or entry.proposed_by or entry.source
     when = entry.created or entry.expires
     named = f"Decided by {who}" + (f" on {when}" if when else "")
-    parts.append(named)
+    if not parts or not parts[0].rstrip().endswith(named):
+        parts.append(named)
     return "; ".join(parts)
 
 
@@ -317,3 +320,35 @@ def vex_status(
     if decision is not None:
         return _from_decision(decision, finding)
     return _from_table(finding, exposure_justification=exposure_justification)
+
+
+def decision_of(finding: Dict[str, Any]) -> Optional["TriageEntry"]:
+    """The decision a finding is stated through when no explicit one is
+    given: the saved ``triage`` object its scan recorded, read back as a
+    decision. The saved object holds the state, the analysis values and the
+    people, but not the date the decision was made, so the detail names the
+    person without one. None when no decision selects the finding."""
+    triage = finding.get("triage")
+    if isinstance(triage, dict) and triage.get("state"):
+        from analysis_lib.findings.decisions import TriageEntry
+
+        return TriageEntry.from_triage_document(triage)
+    return None
+
+
+def vex_statement(finding: Dict[str, Any]) -> Dict[str, Any]:
+    """Both vocabularies of one finding's statement, the shape the MCP
+    tools return beside a finding and the vex documents build from.
+
+    The finding is stated through its saved decision when it carries one,
+    and through the evidence table otherwise."""
+    status = vex_status(finding, decision_of(finding))
+    openvex: Dict[str, Any] = {"status": status.openvex_status}
+    if status.openvex_justification:
+        openvex["justification"] = status.openvex_justification
+    if status.openvex_impact_statement:
+        openvex["impactStatement"] = status.openvex_impact_statement
+    if status.openvex_action_statement:
+        openvex["actionStatement"] = status.openvex_action_statement
+    openvex["fromDecision"] = status.from_decision
+    return {"cyclonedx": status.cyclonedx, "openvex": openvex}

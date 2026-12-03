@@ -23,7 +23,7 @@ the reason in the location message.
 """
 
 import json
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 from urllib.parse import quote
 
 from analysis_lib.findings.decisions import SUPPRESSING_STATES
@@ -240,7 +240,7 @@ def _suppressions(finding: Mapping[str, Any]) -> Optional[List[Dict[str, Any]]]:
 
 def _code_flows(
     finding: Mapping[str, Any],
-    witness_paths: Mapping[str, List[Mapping[str, Any]]],
+    witness_paths: Mapping[str, Sequence[Mapping[str, Any]]],
 ) -> Optional[List[Dict[str, Any]]]:
     """The code flow of the witness record behind the finding's reach,
     capped at GitHub's per-result thread flow limit.
@@ -287,7 +287,7 @@ def build_runs(
     findings: Iterable[Mapping[str, Any]],
     *,
     advisory_entries: Optional[Mapping[str, Mapping[str, Any]]] = None,
-    witness_paths: Optional[Mapping[str, List[Mapping[str, Any]]]] = None,
+    witness_paths: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     declaring: Optional[Mapping[str, List[str]]] = None,
     driver_version: str = "",
 ) -> List[Dict[str, Any]]:
@@ -457,7 +457,7 @@ def log_from_findings(
     findings: Iterable[Mapping[str, Any]],
     *,
     advisory_entries: Optional[Mapping[str, Mapping[str, Any]]] = None,
-    witness_paths: Optional[Mapping[str, List[Mapping[str, Any]]]] = None,
+    witness_paths: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     declaring: Optional[Mapping[str, List[str]]] = None,
     driver_version: str = "",
 ) -> List[Dict[str, Any]]:

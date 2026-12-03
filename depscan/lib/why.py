@@ -824,6 +824,9 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         )
     document["advisory"] = advisory_document(ctx, finding)
     document["triage"] = triage_document(ctx, finding)
+    from analysis_lib.vex.status import vex_statement
+
+    document["vex"] = vex_statement(dict(finding))
     document["baseline"] = (
         {"state": finding.get("baseline")}
         if finding.get("baseline")
