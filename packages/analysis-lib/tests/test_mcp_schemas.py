@@ -82,14 +82,26 @@ RESPONSE: Dict[str, Any] = {
         "cut": "none",
     },
     "next": [
-        {"tool": "scan_summary", "arguments": {"scan_dir": _SCAN_DIR}, "reason": "Summarise the scan."},
-        {"tool": "coverage", "arguments": {"scan_dir": _SCAN_DIR}, "reason": "See what the scan left unassessed."},
+        {
+            "tool": "scan_summary",
+            "arguments": {"scan_dir": _SCAN_DIR},
+            "reason": "Summarise the scan.",
+        },
+        {
+            "tool": "coverage",
+            "arguments": {"scan_dir": _SCAN_DIR},
+            "reason": "See what the scan left unassessed.",
+        },
     ],
 }
+
+
 def _out(document: Dict[str, Any], **extras: Any) -> Dict[str, Any]:
     """A result: the tool's own answer with the scan handle and the two fields
     every result carries."""
     return {"scan": _SCAN_HANDLE, **document, **extras, **RESPONSE}
+
+
 def _valid(name: str, document: Any) -> None:
     validate(name, document)
 
@@ -122,7 +134,12 @@ def test_every_mcp_schema_carries_the_urn_id(name):
     schema = load_schema(name)
     # scan_summary moved to version 2 when its output gained the grants
     # object; every other MCP schema is at 1.
-    versions = {"depscan-mcp-scan_summary-output": 2}
+    # The get_finding response moved to version 2 when it gained the vex
+    # block beside the finding; every other MCP schema is at 1.
+    versions = {
+        "depscan-mcp-scan_summary-output": 2,
+        "depscan-mcp-get_finding-output": 2,
+    }
     version = versions.get(name, 1)
     assert schema["$id"] == f"urn:owasp:depscan:schema:{name[len('depscan-') :]}:{version}"
 
@@ -283,23 +300,31 @@ def test_list_findings_output_rejects_a_mixed_or_incomplete_envelope():
 # --- the get_finding result ------------------------------------------------------
 
 
+VEX = {
+    "cyclonedx": {"state": "in_triage", "detail": ""},
+    "openvex": {"status": "under_investigation", "fromDecision": False},
+}
+
+
 def test_get_finding_output_validates():
-    _valid("depscan-mcp-get_finding-output", _out({"finding": FINDING}))
+    _valid("depscan-mcp-get_finding-output", _out({"finding": FINDING, "vex": VEX}))
     # A finding carries the handles of its components.
     handles = ["cmp-0123456789ab"]
     _valid(
         "depscan-mcp-get_finding-output",
-        _out({"finding": FINDING | {"component_handles": handles}}),
+        _out({"finding": FINDING | {"component_handles": handles}, "vex": VEX}),
     )
 
 
 def test_get_finding_output_rejects_anything_that_is_not_a_finding():
     _invalid("depscan-mcp-get_finding-output", _out({"findings": [FINDING]}))
-    # The finding is no longer the whole answer: it travels under finding.
+    # The finding is no longer the whole answer: it travels under finding,
+    # with the generated vex statement beside it.
     _invalid("depscan-mcp-get_finding-output", FINDING | RESPONSE)
+    _invalid("depscan-mcp-get_finding-output", _out({"finding": FINDING}))
     partial = dict(FINDING)
     del partial["severity"]
-    _invalid("depscan-mcp-get_finding-output", _out({"finding": partial}))
+    _invalid("depscan-mcp-get_finding-output", _out({"finding": partial, "vex": VEX}))
 
 
 # --- the explain_finding result --------------------------------------------------
@@ -311,6 +336,8 @@ def _why_finding_document() -> Dict[str, Any]:
     )
     assert document["kind"] == "finding" and document["query"] == FINDING["id"]
     return document
+
+
 def test_explain_finding_output_validates():
     _valid(
         "depscan-mcp-explain_finding-output",
@@ -486,6 +513,8 @@ def _diff_scan(handle: str) -> Dict[str, Any]:
         "units": None,
         "components": {"known": True},
     }
+
+
 def _diff_row(**extra: Any) -> Dict[str, Any]:
     row = {
         "id": FINDING["id"],
@@ -503,12 +532,16 @@ def _diff_row(**extra: Any) -> Dict[str, Any]:
     }
     row.update(extra)
     return row
+
+
 def _diff_listing(rows: list, count: Any = None) -> Dict[str, Any]:
     return {
         "count": len(rows) if count is None else count,
         "returned": len(rows),
         "findings": rows,
     }
+
+
 def _diff_document() -> Dict[str, Any]:
     return {
         "schemaVersion": "1",
@@ -546,8 +579,12 @@ def _diff_document() -> Dict[str, Any]:
         "notScanned": _diff_listing([]),
         "notAssessed": [],
     } | RESPONSE
+
+
 def test_diff_scans_output_validates():
     _valid("depscan-mcp-diff_scans-output", _diff_document())
+
+
 def test_diff_scans_output_validates_with_a_summary_and_changes_of_every_kind():
     document = _diff_document()
     document["narrative"] = "Compared with the old scan, 1 finding is new."
@@ -563,11 +600,15 @@ def test_diff_scans_output_validates_with_a_summary_and_changes_of_every_kind():
         ]
     )
     _valid("depscan-mcp-diff_scans-output", document)
+
+
 def test_diff_scans_output_validates_the_spill_envelope():
     _valid(
         "depscan-mcp-diff_scans-output",
         {"file": "/tmp/scan/mcp/diff_scans-ab.json", "count": 2} | RESPONSE,
     )
+
+
 def test_diff_scans_output_rejects():
     document = _diff_document()
     del document["fixed"]
@@ -589,6 +630,8 @@ def test_diff_scans_output_rejects():
     document = _diff_document()
     document["file"] = "/tmp/x.json"
     _invalid("depscan-mcp-diff_scans-output", document)
+
+
 # --- the doctor and vdb_status results -------------------------------------------
 
 #: The smallest document the doctor schema accepts, hand-built from its
@@ -622,10 +665,16 @@ MINIMAL_DOCTOR_REPORT = {
 
 #: The grounding of a result that reads no scan.
 _NO_SCAN_GROUNDING: Dict[str, Any] = {"scan": None, "counts": {}, "ids": [], "cut": "none"}
+
+
 def test_doctor_output_validates():
     _valid(
         "depscan-mcp-doctor-output",
-        {"report": MINIMAL_DOCTOR_REPORT, "grounding": _NO_SCAN_GROUNDING, "next": RESPONSE["next"]},
+        {
+            "report": MINIMAL_DOCTOR_REPORT,
+            "grounding": _NO_SCAN_GROUNDING,
+            "next": RESPONSE["next"],
+        },
     )
     _invalid("depscan-mcp-doctor-output", {"report": {"schemaVersion": "1"}} | RESPONSE)
     # The report travels under report.

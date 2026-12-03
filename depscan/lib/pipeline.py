@@ -4647,6 +4647,7 @@ def stage_analysis_vdr(ctx, scan):
     ds_version = get_version()
     vdr_file = _vdr_file_path(ctx, scan)
     scan.vdr_file = vdr_file
+    rendered = None
     if vdr_result.success:
         pkg_vulnerabilities = vdr_result.pkg_vulnerabilities
         cdx_vdr_data = None
@@ -4669,11 +4670,14 @@ def stage_analysis_vdr(ctx, scan):
         if cdx_vdr_data:
             # The VDR is rendered from the findings the analysis built, so
             # the file and the findings document agree on ids, components
-            # and counts by construction.
-            entries = render_entries(
+            # and counts by construction. The rendered entries are what
+            # the rest of the scan reads too, so every consumer of the
+            # list sees the file's analysis statements.
+            rendered = render_entries(
                 pkg_vulnerabilities, getattr(vdr_result, "findings", None) or []
             )
-            export_bom(cdx_vdr_data, ds_version, entries, vdr_file)
+            export_bom(cdx_vdr_data, ds_version, rendered, vdr_file)
+            vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")
         else:
             LOG.debug(f"VDR file '{vdr_file}' was not created for the type {scan.project_type}.")
@@ -4686,7 +4690,7 @@ def stage_analysis_vdr(ctx, scan):
             console.print("No vulnerabilities found.")
     scan.summary = summary
     if vdr_result.pkg_vulnerabilities:
-        ctx.all_pkg_vulnerabilities += vdr_result.pkg_vulnerabilities
+        ctx.all_pkg_vulnerabilities += rendered or vdr_result.pkg_vulnerabilities
         _collect_exploitability(ctx, vdr_result)
         type_findings = getattr(vdr_result, "findings", None) or []
         if type_findings:

@@ -30,11 +30,6 @@ from analysis_lib.vex.status import vex_status
 UNASSESSED_PROPERTY = "depscan:exploitability:unassessed"
 EVIDENCE_PROPERTY = "depscan:evidence"
 
-#: The states a generated statement can agree on for a whole entry. A
-#: mixed entry (one component exploitable, another in triage) keeps the
-#: analysis the matching stage wrote, and a reader grades per component.
-AGREEING_STATES = ("not_affected", "exploitable")
-
 
 def _severity_key(exploitability: Optional[Dict[str, Any]]) -> int:
     grade = str((exploitability or {}).get("grade") or "")
@@ -171,25 +166,34 @@ def _render_properties(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> No
 
 def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None:
     """Write the analysis of an entry whose findings agree on a table
-    state without a decision.
+    state, so every entry a scan writes states something.
 
     A decision wins where it exists and is already rendered on the entry
-    by the triage annotation. Without one, the statement is the evidence
-    table's: ``exploitable`` when every finding of the entry is graded
-    critical or high with a witness path, ``not_affected`` when every
-    finding's refutation fires, and otherwise the analysis the matching
-    stage wrote, which already says ``in_triage``."""
+    by the triage annotation; an entry whose components disagree keeps
+    that per-component statement. Without a decision, the statement is the
+    evidence table's: ``exploitable`` when every finding of the entry is
+    graded critical or high with a witness path, ``not_affected`` when
+    every finding's refutation fires, ``in_triage`` otherwise, which is
+    also what an entry whose findings disagree with each other states,
+    graded from the worst finding the way its properties are."""
     if not group:
         return
+    if entry.get("analysis"):
+        return
     if any(finding.get("triage") for finding in group):
+        # The annotation rendered the decisions it could; what it left off
+        # is a mixed or partial entry, whose honest entry-level state is
+        # in triage.
+        worst = vex_status(_worst_finding(group))
+        entry["analysis"] = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
         return
     statuses = [vex_status(finding) for finding in group]
     states = {status.cyclonedx.get("state") for status in statuses}
     if len(states) != 1:
+        worst = vex_status(_worst_finding(group))
+        entry["analysis"] = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
         return
     state = next(iter(states))
-    if state not in AGREEING_STATES:
-        return
     first = statuses[0].cyclonedx
     analysis: Dict[str, Any] = {"state": state}
     if first.get("justification"):

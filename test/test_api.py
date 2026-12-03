@@ -62,8 +62,14 @@ VULN_BABEL = {
 
 
 def _with_prioritized(vuln: dict, value: str = "false") -> dict:
-    """Return the stub entry as the scan writes it, with depscan:prioritized synced from the focus rules."""
-    return {**vuln, "properties": [{"name": "depscan:prioritized", "value": value}]}
+    """Return the stub entry as the scan writes it: the rendered entry
+    carries the in-triage analysis the evidence table states and
+    depscan:prioritized synced from the focus rules."""
+    return {
+        **vuln,
+        "analysis": {"state": "in_triage", "detail": ""},
+        "properties": [{"name": "depscan:prioritized", "value": value}],
+    }
 
 
 class _StubVdrResult:

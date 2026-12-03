@@ -86,6 +86,11 @@ def test_every_schema_carries_the_published_id_and_a_title(name):
         "depscan-manifest": 3,
         "depscan-report-output": 2,
         "depscan-scan-output": 2,
+        # The why document moved to version 2 when its finding view gained
+        # the vex block; the get_finding response moved to version 2 when
+        # it gained the same block beside the finding.
+        "depscan-why": 2,
+        "depscan-mcp-get_finding-output": 2,
         "depscan-mcp-scan_summary-output": 2,
     }
     version = versions.get(name, 1)
