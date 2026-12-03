@@ -388,6 +388,9 @@ class ScanContext:
     focus_limit: Optional[int] = None
     #: The built depscan-focus document, written to depscan.focus.json.
     focus_document: Optional[Dict[str, Any]] = None
+    #: BOM declaration facts the remedy clusters use, loaded once so the
+    #: recommendations written on findings and the focus document agree.
+    focus_declarations: Optional[Dict[str, Any]] = None
     #: Recording-only console used to keep full level-2 tables in depscan.txt
     #: and depscan.html when the terminal prints level 0 or 1.
     record_console: Optional[Any] = None
@@ -1228,6 +1231,8 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
                     if ctx.reports_dir and os.path.isdir(str(ctx.reports_dir))
                     else None
                 ),
+                declarations=_focus_declarations(ctx, findings),
+                verify_with_db=True,
             )
             if ctx.reports_dir and os.path.isfile(
                 os.path.join(str(ctx.reports_dir), scan_directory.FINDINGS_FILE)
@@ -1270,6 +1275,8 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
                 if isinstance(getattr(scan_dir, "decisions_record", None), dict)
                 else None
             ),
+            declarations=_focus_declarations(ctx, findings),
+            verify_with_db=True,
         )
         scan_directory.atomic_write_json(
             os.path.join(str(ctx.reports_dir), scan_directory.FOCUS_FILE), focus_doc
@@ -1287,6 +1294,29 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         "expectations": getattr(ctx, "expectations", None),
         "focus": focus_doc,
     }
+
+
+def _focus_declarations(ctx, findings) -> Dict[str, Any]:
+    """BOM declaration facts for the remedy clusters, loaded once per scan.
+
+    Every scan-time cluster build (the recommendations written on findings,
+    the cached focus document and the console) uses the same facts, so their
+    recommendation texts agree."""
+    cached = getattr(ctx, "focus_declarations", None)
+    if cached is not None:
+        return cached
+    reports_dir = str(ctx.reports_dir) if ctx.reports_dir else None
+    if not findings or not reports_dir or not os.path.isdir(reports_dir):
+        return {}
+    from depscan.lib import focus as focus_lib
+
+    declarations = focus_lib.declarations_for_scan(
+        reports_dir,
+        findings,
+        manifest={"files": scan_directory.walk_files(reports_dir)},
+    )
+    ctx.focus_declarations = declarations
+    return declarations
 
 
 def annotate_type_decisions(ctx, tscan) -> None:
@@ -1366,6 +1396,8 @@ def stage_decisions(ctx) -> bool:
             rules=ctx.focus_rules,
             vulns=ctx.all_pkg_vulnerabilities,
             placement=_scan_placement(ctx),
+            declarations=_focus_declarations(ctx, findings),
+            verify_with_db=True,
         )
         scan_directory.write_findings(
             ctx.reports_dir, ctx.all_pkg_vulnerabilities, get_version(), findings=findings
@@ -4767,6 +4799,8 @@ def stage_render_reports(ctx):
             limit=ctx.focus_limit,
             reports_dir=str(ctx.reports_dir) if ctx.reports_dir else None,
             placement=_scan_placement(ctx) if ctx.reports_dir else None,
+            declarations=_focus_declarations(ctx, findings),
+            verify_with_db=True,
         )
         ctx.focus_document = focus_doc
         focus_render.print_focus(focus_doc, level=level, console=console)

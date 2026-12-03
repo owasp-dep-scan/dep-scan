@@ -203,6 +203,73 @@ def _find_path(index: BomIndex, target_refs: List[str]) -> Optional[List[str]]:
     return None
 
 
+def direct_parents(
+    index: Optional[BomIndex], purl: str, *, limit: int = 10
+) -> Tuple[List[Dict[str, Any]], int]:
+    """Every direct dependency of the project's root through which the
+    component ``purl`` is reached, as ``{"purl", "path"}`` documents (the
+    first ``limit``, ordered by reference) and the full count.
+
+    A component that is itself a direct dependency is not its own parent.
+    Each path is the shortest from that parent to the component, cut to
+    :data:`MAX_PATH_HOPS` like the path ``why`` prints."""
+    if index is None or not index.root_ref:
+        return [], 0
+    targets = set(index.by_purl.get(purl, []))
+    if not targets:
+        return [], 0
+    reverse: Optional[Dict[str, List[str]]] = index.__dict__.get("_reverse_edges")
+    if reverse is None:
+        reverse = {}
+        for ref, children in index.depends_on.items():
+            for child in children:
+                reverse.setdefault(child, []).append(ref)
+        index.__dict__["_reverse_edges"] = reverse
+    ancestors: set = set()
+    queue: Deque[str] = deque(targets)
+    while queue:
+        ref = queue.popleft()
+        for parent in reverse.get(ref, ()):
+            if parent not in ancestors:
+                ancestors.add(parent)
+                queue.append(parent)
+    parents = sorted(
+        ref
+        for ref in dict.fromkeys(index.depends_on.get(index.root_ref, ()))
+        if ref in ancestors and ref not in targets
+    )
+    out: List[Dict[str, Any]] = []
+    for parent in parents[:limit]:
+        trail = _path_between(index, parent, targets) or [parent]
+        if len(trail) > MAX_PATH_HOPS:
+            trail = [*trail[: MAX_PATH_HOPS - 1], trail[-1]]
+        component = index.components.get(parent)
+        out.append(
+            {
+                "purl": (component.purl if component and component.purl else parent),
+                "path": trail,
+            }
+        )
+    return out, len(parents)
+
+
+def _path_between(index: BomIndex, start: str, targets: set) -> Optional[List[str]]:
+    """Shortest path of refs from ``start`` to one of ``targets``, both ends included."""
+    queue: Deque[Tuple[str, List[str]]] = deque([(start, [start])])
+    seen = {start}
+    while queue:
+        ref, trail = queue.popleft()
+        for child in index.depends_on.get(ref, ()):
+            if child in seen:
+                continue
+            seen.add(child)
+            step = [*trail, child]
+            if child in targets:
+                return step
+            queue.append((child, step))
+    return None
+
+
 def declaration_of(
     index: Optional[BomIndex],
     *,

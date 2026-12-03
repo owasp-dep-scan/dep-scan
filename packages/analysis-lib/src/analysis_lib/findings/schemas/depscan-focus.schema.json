@@ -317,18 +317,22 @@
         "componentHandles",
         "versionsInUse",
         "targetVersion",
+        "targets",
         "crossesMajor",
         "dependencyType",
         "directParents",
+        "directParentsTotal",
         "resolves",
         "resolvedRules",
         "resolvesCount",
         "unresolved",
+        "unresolvedCount",
         "highestGrade",
         "inFocus",
         "bestFocusPosition",
         "upgradeCommand",
-        "recommendation"
+        "recommendation",
+        "targetCheck"
       ],
       "properties": {
         "id": {"type": "string", "pattern": "^cl-[0-9a-f]{12}$"},
@@ -351,7 +355,16 @@
             }
           }
         },
-        "targetVersion": {"type": "string", "minLength": 1},
+        "targetVersion": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "The single target when every version in use moves to the same version; null when the versions in use have different targets (see targets) or none."
+        },
+        "targets": {
+          "type": "array",
+          "description": "One entry per distinct target version, computed for the versions in use it lists.",
+          "items": {"$ref": "#/$defs/remedyTarget"}
+        },
         "crossesMajor": {"type": "string", "enum": ["yes", "no", "unknown"]},
         "dependencyType": {"type": "string", "enum": ["direct", "transitive", "both", "unknown"]},
         "directParents": {
@@ -359,14 +372,16 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["purl", "handle", "path"],
+            "required": ["purl", "handle", "path", "projects"],
             "properties": {
               "purl": {"type": "string"},
               "handle": {"type": "string"},
-              "path": {"type": "string"}
+              "path": {"type": "string"},
+              "projects": {"type": "array", "items": {"type": "string"}}
             }
           }
         },
+        "directParentsTotal": {"type": "integer", "minimum": 0},
         "transitiveNote": {"type": "string"},
         "resolves": {"type": "array", "items": {"type": "string"}},
         "resolvedRules": {"type": "array", "items": {"type": "string"}},
@@ -385,11 +400,50 @@
             }
           }
         },
+        "unresolvedCount": {"type": "integer", "minimum": 0},
         "highestGrade": {"type": ["string", "null"]},
         "inFocus": {"type": "boolean"},
         "bestFocusPosition": {"type": ["integer", "null"]},
-        "upgradeCommand": {"type": "string"},
-        "recommendation": {"type": "string"}
+        "upgradeCommand": {"type": ["string", "null"]},
+        "recommendation": {"type": "string"},
+        "targetCheck": {"$ref": "#/$defs/targetCheck"},
+        "targetCheckNote": {
+          "type": "string",
+          "description": "Why the targets are unverified or still affected, when every target shares the reason."
+        }
+      }
+    },
+    "targetCheck": {
+      "type": "string",
+      "enum": ["verified", "moved", "still-affected", "unverified", "not-checked"],
+      "description": "verified: the database has none of the target's advisories at the target. moved: the first target was still affected and the database's fix version replaced it. still-affected: the database still matches the target and names no newer fix. unverified: the database is missing or empty, or the lookup failed. not-checked: no database check was requested."
+    },
+    "remedyTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A target as the focus document stores it: empty values are left out, and a cluster's only target leaves out the fields that equal the cluster's (crossesMajor, dependencyType, targetCheck, upgradeCommand, recommendation).",
+      "required": ["fromVersions", "targetVersion", "resolvesCount"],
+      "properties": {
+        "fromVersions": {"type": "array", "items": {"type": "string"}},
+        "targetVersion": {"type": "string", "minLength": 1},
+        "crossesMajor": {"type": "string", "enum": ["yes", "no", "unknown"]},
+        "dependencyType": {"type": "string", "enum": ["direct", "transitive", "both", "unknown"]},
+        "directParents": {"type": "array", "items": {"type": "string"}},
+        "resolves": {"type": "array", "items": {"type": "string"}},
+        "resolvedRules": {"type": "array", "items": {"type": "string"}},
+        "resolvesCount": {"type": "integer", "minimum": 0},
+        "targetCheck": {"$ref": "#/$defs/targetCheck"},
+        "targetCheckNote": {"type": ["string", "null"]},
+        "otherAdvisoriesAtTarget": {"type": "array", "items": {"type": "string"}},
+        "upgradeCommand": {
+          "type": ["string", "null"],
+          "description": "A shell command with quoted arguments, or null when no command applies (see upgradeNote)."
+        },
+        "upgradeNote": {"type": ["string", "null"]},
+        "recommendation": {
+          "type": "string",
+          "description": "Left out when the cluster has this one target, whose recommendation is the cluster's."
+        }
       }
     }
   }

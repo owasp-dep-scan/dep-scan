@@ -137,3 +137,164 @@ def test_focus_document_stays_under_32kb_on_large_scan():
     assert sum(doc["verdict"]["excludedByReason"].values()) == doc["verdict"]["excludedTotal"]
     assert doc["clustersTotal"] > len(doc["clusters"])
     assert doc["clustersOmitted"] == doc["clustersTotal"] - len(doc["clusters"])
+
+
+def _semver_finding(fid="dsf1:" + "1" * 64, recommendation=None):
+    finding = {
+        "id": fid,
+        "category": "vulnerability",
+        "rule": "CVE-2022-25883",
+        "title": "CVE-2022-25883 affects pkg:npm/semver@7.3.8",
+        "severity": "high",
+        "coverage": {"state": "assessed"},
+        "producer": {"name": "dep-scan", "version": "7.0.0"},
+        "components": ["pkg:npm/semver@7.3.8"],
+        "properties": [{"name": "depscan:intel:kev", "value": "true"}],
+        "fix": {"fixed_versions": ["7.5.2"]},
+    }
+    if recommendation:
+        finding["fix"]["recommendation"] = recommendation
+    return finding
+
+
+def _semver_database(monkeypatch):
+    from analysis_lib.findings import clusters as clusters_mod
+
+    def lookup(eco, purl):
+        if purl.endswith("@7.5.2"):
+            return [{"cve_id": "CVE-2022-25883", "fix_version": "7.5.3"}]
+        return []
+
+    monkeypatch.setattr(clusters_mod, "database_status", lambda: "ready")
+    monkeypatch.setattr(clusters_mod, "_default_db_lookup", lookup)
+
+
+def test_focus_document_records_the_database_target_check(monkeypatch):
+    """The focus document keeps targetCheck, and a read-time recomputation
+    checks targets against the database: semver 7.5.2 is still affected by
+    CVE-2022-25883, so the target moves to 7.5.3."""
+    from types import SimpleNamespace
+
+    _semver_database(monkeypatch)
+    doc = focus_lib.build_focus([_semver_finding()], verify_with_db=True)
+    validate("depscan-focus", doc)
+    cluster = doc["clusters"][0]
+    assert cluster["targetVersion"] == "7.5.3"
+    assert cluster["targetCheck"] == "moved"
+    assert doc["items"][0]["reasons"]["fix"]["targetVersion"] == "7.5.3"
+
+    result = SimpleNamespace(
+        findings=[_semver_finding()], manifest=None, reports_dir=None, vulnerabilities=[]
+    )
+    recomputed = focus_lib.load_or_compute_focus(result, use_cache=False)
+    assert recomputed["clusters"][0]["targetCheck"] == "moved"
+    assert recomputed["clusters"][0]["targetVersion"] == "7.5.3"
+
+    monkeypatch.setattr(
+        "analysis_lib.findings.clusters.database_status", lambda: "missing"
+    )
+    unverified = focus_lib.load_or_compute_focus(result, use_cache=False)
+    validate("depscan-focus", unverified)
+    assert unverified["clusters"][0]["targetCheck"] == "unverified"
+    assert unverified["clusters"][0]["targetVersion"] == "7.5.2"
+
+
+def test_focus_items_use_the_cluster_recommendation():
+    """A recommendation already on the finding does not override the
+    cluster's text in the focus item, so the item and the cluster agree."""
+    findings = [_semver_finding(recommendation="Update to version 7.5.2.")]
+    doc = focus_lib.build_focus(findings)
+    item = doc["items"][0]
+    assert item["reasons"]["fix"]["recommendation"] == doc["clusters"][0]["recommendation"]
+    assert "7.5.2" in item["reasons"]["fix"]["recommendation"]
+    assert item["reasons"]["fix"]["recommendation"] != "Update to version 7.5.2."
+
+
+def test_scan_time_focus_uses_one_set_of_declarations_and_the_database(tmp_path, monkeypatch):
+    """finish_scan_directory checks targets against the database and passes
+    the same declarations to the recommendations written on findings and to
+    the focus document, so their texts agree."""
+    from types import SimpleNamespace
+
+    from depscan.lib import pipeline
+
+    finding = _semver_finding()
+    calls = []
+    declarations = {"marker": []}
+    monkeypatch.setattr(pipeline.scan_directory, "write_findings", lambda *a, **k: {"findings": [finding]})
+    monkeypatch.setattr(pipeline.scan_directory, "write_manifest", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline.scan_directory, "atomic_write_json", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline.scan_directory, "walk_files", lambda *a, **k: [])
+    monkeypatch.setattr(pipeline, "_scan_placement", lambda ctx: None)
+    monkeypatch.setattr(pipeline, "_scan_requested_blint_reviews", lambda ctx: False)
+    monkeypatch.setattr(focus_lib, "declarations_for_scan", lambda *a, **k: declarations)
+    monkeypatch.setattr(
+        focus_lib, "apply_focus_to_findings", lambda findings, **kw: calls.append(("apply", kw))
+    )
+    monkeypatch.setattr(
+        focus_lib, "build_focus", lambda findings, **kw: calls.append(("build", kw)) or {}
+    )
+    ctx = SimpleNamespace(
+        tree_restored=True,
+        scan_dir=SimpleNamespace(decisions_record=None, stages=[], build=lambda **k: {}),
+        findings_list=[],
+        decisions=None,
+        decisions_outcome="pending",
+        scans=["js"],
+        blint_review_ran=False,
+        reports_dir=str(tmp_path),
+        all_pkg_vulnerabilities=[],
+        exploitability=None,
+        perform_risk_audit=False,
+        evidence_records=[],
+        usage_not_assessed=None,
+        depscan_options={},
+        focus_rules=None,
+        focus_limit=None,
+        expectations=None,
+        vdb_flavor=None,
+        shards_connected=None,
+        focus_declarations=None,
+    )
+    pipeline.finish_scan_directory(ctx)
+    assert [name for name, _ in calls] == ["apply", "build"]
+    for _name, kwargs in calls:
+        assert kwargs["verify_with_db"] is True
+        assert kwargs["declarations"] is declarations
+
+
+def test_direct_parents_lists_every_direct_dependency_reaching_a_component(tmp_path):
+    from depscan.lib import scan_facts
+
+    bom = {
+        "bomFormat": "CycloneDX",
+        "metadata": {"component": {"bom-ref": "root", "purl": "pkg:npm/app@1.0.0"}},
+        "components": [
+            {"bom-ref": ref, "purl": ref}
+            for ref in (
+                "pkg:npm/zeta@1.0.0",
+                "pkg:npm/alpha@1.0.0",
+                "pkg:npm/mid@1.0.0",
+                "pkg:npm/leaf@1.0.0",
+                "pkg:npm/other@1.0.0",
+            )
+        ],
+        "dependencies": [
+            {"ref": "root", "dependsOn": ["pkg:npm/zeta@1.0.0", "pkg:npm/alpha@1.0.0", "pkg:npm/other@1.0.0"]},
+            {"ref": "pkg:npm/zeta@1.0.0", "dependsOn": ["pkg:npm/leaf@1.0.0"]},
+            {"ref": "pkg:npm/alpha@1.0.0", "dependsOn": ["pkg:npm/mid@1.0.0"]},
+            {"ref": "pkg:npm/mid@1.0.0", "dependsOn": ["pkg:npm/leaf@1.0.0"]},
+        ],
+    }
+    path = tmp_path / "bom.cdx.json"
+    path.write_text(json.dumps(bom), encoding="utf-8")
+    index = scan_facts.bom_index(str(path))
+    parents, total = scan_facts.direct_parents(index, "pkg:npm/leaf@1.0.0")
+    assert total == 2
+    assert parents == [
+        {"purl": "pkg:npm/alpha@1.0.0", "path": ["pkg:npm/alpha@1.0.0", "pkg:npm/mid@1.0.0", "pkg:npm/leaf@1.0.0"]},
+        {"purl": "pkg:npm/zeta@1.0.0", "path": ["pkg:npm/zeta@1.0.0", "pkg:npm/leaf@1.0.0"]},
+    ]
+    capped, total = scan_facts.direct_parents(index, "pkg:npm/leaf@1.0.0", limit=1)
+    assert len(capped) == 1 and total == 2
+    assert scan_facts.direct_parents(index, "pkg:npm/zeta@1.0.0") == ([], 0)

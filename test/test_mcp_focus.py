@@ -3,6 +3,7 @@ four-way id-order parity, and 32 KB response cap."""
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 from analysis_lib.findings.schemas import validate
@@ -129,32 +130,45 @@ def test_get_focus_stays_under_32kb_on_workspace_copy(tmp_path):
     ws_out = Path.home() / "sandbox" / "p24c" / "out"
     if not ws_out.is_dir():
         return
-    # Verify via api.focus and a temporary read-only copy of the JSON files
-    # so the original directory is never written to.
     from depscan import api
 
-    result = api.load_scan(str(ws_out))
-    doc = api.focus(result, use_cache=False)
-    validate("depscan-focus", doc)
-    encoded = json.dumps(doc, separators=(",", ":")).encode("utf-8")
-    assert len(encoded) <= mcp_tools.TOOL_BUDGET_BYTES - 2048
-
-    # Also verify through the MCP get_focus tool on a lightweight copy of the
-    # manifest + findings + VDRs so MCP grounding/next fit inside 32 KB too.
+    # A copy of the scan directory with its evidence store and BOMs, so focus
+    # items carry their units and projects and clusters their parents, as on
+    # the real scan. The large store is linked, not copied (it is only read);
+    # the original directory is never written to.
     copy_dir = tmp_path / "ws-copy"
     copy_dir.mkdir()
-    for name in ("depscan.manifest.json", "depscan.findings.json"):
+    for name in ("depscan.manifest.json", "depscan.findings.json", "depscan-projects.json"):
         src = ws_out / name
         if src.is_file():
             (copy_dir / name).write_bytes(src.read_bytes())
     for vdr in ws_out.glob("*.vdr.json"):
         (copy_dir / vdr.name).write_bytes(vdr.read_bytes())
+    if (ws_out / "boms").is_dir():
+        shutil.copytree(ws_out / "boms", copy_dir / "boms")
+    if (ws_out / "evidence.db").is_file():
+        (copy_dir / "evidence.db").symlink_to(ws_out / "evidence.db")
+
+    result = api.load_scan(str(copy_dir))
+    doc = api.focus(result, use_cache=False)
+    validate("depscan-focus", doc)
+    assert any(item["units"] for item in doc["items"]), "expected units from evidence.db"
+    encoded = json.dumps(doc, separators=(",", ":")).encode("utf-8")
+    assert len(encoded) <= mcp_tools.TOOL_BUDGET_BYTES - 2048
+
+    units = sorted({unit for item in doc["items"] for unit in item["units"]})
+    calls = [{"limit": 12}] + [{"limit": 12, "unit": f"unit:{unit}"} for unit in units]
 
     async def scenario(session):
-        return await call(session, "get_focus", {"scan_dir": str(copy_dir)})
+        return [
+            await call(session, "get_focus", {"scan_dir": str(copy_dir), **args})
+            for args in calls
+        ]
 
-    mcp_doc = drive(scenario, [tmp_path.resolve()])
-    validate("depscan-mcp-get_focus-output", mcp_doc)
-    assert "file" not in mcp_doc, "get_focus on the workspace copy spilled past 32 KB"
-    mcp_encoded = json.dumps(mcp_doc, separators=(",", ":")).encode("utf-8")
-    assert len(mcp_encoded) <= mcp_tools.TOOL_BUDGET_BYTES
+    # The linked store must be readable, so its directory is a root too.
+    roots = [tmp_path.resolve(), ws_out.resolve()]
+    for args, mcp_doc in zip(calls, drive(scenario, roots)):
+        validate("depscan-mcp-get_focus-output", mcp_doc)
+        assert "file" not in mcp_doc, f"get_focus {args} on the workspace copy spilled past 32 KB"
+        mcp_encoded = json.dumps(mcp_doc, separators=(",", ":")).encode("utf-8")
+        assert len(mcp_encoded) <= mcp_tools.TOOL_BUDGET_BYTES - 2048, (args, len(mcp_encoded))

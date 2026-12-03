@@ -148,3 +148,37 @@ def test_javascript_url_is_dropped_from_report_url():
     md = markdown_report.render_markdown_report(doc, report_url="javascript:alert(1)")
     assert "javascript:" not in md
     assert "View full report" not in md
+
+
+def test_cluster_rows_show_each_target_and_no_placeholder_command():
+    from analysis_lib.findings.clusters import build_remedy_clusters
+    from depscan.lib import focus as focus_lib
+    from depscan.lib.markdown_report import _section_clusters
+
+    def finding(fid, comp, fixed):
+        return {
+            "id": "dsf1:" + fid * 64,
+            "category": "vulnerability",
+            "rule": "CVE-" + fid,
+            "title": "t",
+            "severity": "high",
+            "coverage": {"state": "assessed"},
+            "producer": {"name": "dep-scan", "version": "7.0.0"},
+            "components": [comp],
+            "fix": {"fixed_versions": fixed},
+        }
+
+    findings = [
+        finding("1", "pkg:npm/ws@7.4.6", ["7.5.10"]),
+        finding("2", "pkg:npm/ws@8.18.0", ["8.20.1"]),
+        finding("3", "pkg:maven/org.a/b@1.0", ["1.2"]),
+    ]
+    doc = {
+        "clusters": [focus_lib._serialize_cluster(c) for c in build_remedy_clusters(findings)],
+        "clustersTotal": 2,
+    }
+    text = _section_clusters(doc)
+    assert "7.4.6 -&gt; 7.5.10; 8.18.0 -&gt; 8.20.1" in text
+    assert "`npm install ws@7.5.10`<br>`npm install ws@8.20.1`" in text
+    assert "None" not in text
+    assert "Update org.a:b to 1.2 in pom.xml" in text

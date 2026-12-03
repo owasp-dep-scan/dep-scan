@@ -175,6 +175,40 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
     return lines
 
 
+def _target_value(cluster: Mapping[str, Any], target: Mapping[str, Any], key: str) -> Any:
+    """A target's field; a cluster's only target leaves out the fields that
+    repeat the cluster's, so those come from the cluster."""
+    if key in target:
+        return target[key]
+    if len(cluster.get("targets") or []) == 1:
+        return cluster.get(key)
+    return None
+
+
+def _targets_cell(cluster: Mapping[str, Any]) -> str:
+    """The versions in use and their targets, as one table cell."""
+    targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
+    if not targets:
+        return "none"
+    parts = []
+    for target in targets:
+        origin = ", ".join(str(v) for v in target.get("fromVersions") or []) or "?"
+        parts.append(f"{origin} -> {target['targetVersion']}")
+    return "; ".join(parts)
+
+
+def _commands_cell(cluster: Mapping[str, Any]) -> str:
+    """The upgrade commands (or the notes where no command applies), as one cell."""
+    parts = []
+    for target in cluster.get("targets") or []:
+        if not isinstance(target, Mapping):
+            continue
+        text = _target_value(cluster, target, "upgradeCommand") or target.get("upgradeNote")
+        if text and text not in parts:
+            parts.append(str(text))
+    return "; ".join(parts) or "-"
+
+
 def _cluster_lines(
     doc: Mapping[str, Any],
     *,
@@ -188,23 +222,49 @@ def _cluster_lines(
     lines: List[str] = []
     for cluster in shown:
         pkg = _short_purl(str(cluster["package"]))
-        target = str(cluster["targetVersion"])
-        major = str(cluster["crossesMajor"])
+        targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
         dep_type = str(cluster["dependencyType"])
         count = int(cluster["resolvesCount"])
         prefix = f"  {cluster['id']} "
-        suffix = f" -> {target} (major:{major}, {dep_type}, resolves {count})"
+        if len(targets) == 1:
+            suffix = (
+                f" -> {targets[0]['targetVersion']} (major:{cluster['crossesMajor']}, "
+                f"{dep_type}, resolves {count})"
+            )
+        elif targets:
+            suffix = f" -> {len(targets)} targets ({dep_type}, resolves {count})"
+        else:
+            suffix = f" no fixing upgrade ({int(cluster.get('unresolvedCount') or 0)} unresolved)"
         room = width - len(prefix) - len(suffix)
         if room >= 8:
             head = f"{prefix}{_trim(pkg, room)}{suffix}"
         else:
             head = _trim(f"{prefix}{pkg}{suffix}", width)
         lines.append(head)
-        cmd_line = f"     {cluster['upgradeCommand']}"
-        lines.append(_trim(cmd_line, width))
+        for target in targets:
+            check = _target_value(cluster, target, "targetCheck")
+            if len(targets) > 1:
+                origin = ", ".join(str(v) for v in target.get("fromVersions") or []) or "?"
+                major = _target_value(cluster, target, "crossesMajor")
+                lines.append(
+                    _trim(
+                        f"     {origin} -> {target['targetVersion']} "
+                        f"(major:{major}, check:{check})",
+                        width,
+                    )
+                )
+            elif check not in (None, "verified", "not-checked"):
+                lines.append(_trim(f"     target check: {check}", width))
+            command = _target_value(cluster, target, "upgradeCommand")
+            if command:
+                lines.append(_trim(f"     {command}", width))
+            if target.get("upgradeNote"):
+                lines.extend(_wrap_indent(str(target["upgradeNote"]), indent="     ", width=width))
         if cluster.get("directParents"):
             parent = _short_purl(str(cluster["directParents"][0]["purl"]))
-            p_line = f"     via parent {parent} (upgrade parent or add override)"
+            more = int(cluster.get("directParentsTotal") or 0) - 1
+            extra = f" and {more} more" if more > 0 else ""
+            p_line = f"     via parent {parent}{extra} (upgrade parent or add override)"
             lines.append(_trim(p_line, width))
     total = int(doc.get("clustersTotal") or len(clusters))
     if total > len(shown):
@@ -406,11 +466,11 @@ def _rich_sections(
                         [
                             c["id"],
                             _short_purl(c["package"]),
-                            c["targetVersion"],
+                            _targets_cell(c),
                             c["crossesMajor"],
                             c["dependencyType"],
                             c["resolvesCount"],
-                            c["upgradeCommand"],
+                            _commands_cell(c),
                         ]
                         for c in clusters[:MAX_TEXT_CLUSTERS]
                     ],

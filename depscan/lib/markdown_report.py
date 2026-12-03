@@ -259,22 +259,39 @@ def _section_clusters(
     shown = clusters[:max_rows]
     rows: List[List[str]] = []
     for cluster in shown:
-        versions = ", ".join(
-            str(v.get("version") or "?") for v in (cluster.get("versionsInUse") or [])[:3]
-        )
+        targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
+        upgrades = "; ".join(
+            f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} -> "
+            f"{t['targetVersion']}"
+            for t in targets
+        ) or f"none ({int(cluster.get('unresolvedCount') or 0)} unresolved)"
         dep_cell = str(cluster.get("dependencyType") or "unknown")
         if cluster.get("directParents"):
             parent = _short_purl(str(cluster["directParents"][0]["purl"]))
-            dep_cell += f" (via {parent})"
+            more = int(cluster.get("directParentsTotal") or 0) - 1
+            dep_cell += f" (via {parent}" + (f" and {more} more" if more > 0 else "") + ")"
+        commands = [
+            str(command)
+            for t in targets
+            if (
+                command := t.get("upgradeCommand")
+                or (cluster.get("upgradeCommand") if len(targets) == 1 else None)
+            )
+        ]
+        notes = [str(t["upgradeNote"]) for t in targets if t.get("upgradeNote")]
+        command_cell = "<br>".join(
+            [escape_code(c) for c in dict.fromkeys(commands)]
+            + [escape_md(n) for n in dict.fromkeys(notes)]
+        ) or "-"
         rows.append(
             [
                 escape_code(cluster["id"]),
                 escape_md(_short_purl(cluster["package"])),
-                escape_md(f"{versions or '?'} -> {cluster['targetVersion']}"),
+                escape_md(upgrades),
                 escape_md(cluster["crossesMajor"]),
                 escape_md(dep_cell),
                 str(cluster["resolvesCount"]),
-                escape_code(cluster["upgradeCommand"]),
+                command_cell,
             ]
         )
     lines.append(

@@ -256,3 +256,36 @@ def test_end_of_run_summary_prints_verdict_sentence(tmp_path, capsys):
     reporter._print_summary()
     err = capsys.readouterr().err
     assert "Verdict: 0 findings need action (0 findings in total)." in err
+
+
+def test_text_clusters_list_one_line_per_target_and_unresolved_clusters():
+    from analysis_lib.findings.clusters import build_remedy_clusters
+
+    def finding(fid, comp, fixed):
+        return {
+            "id": "dsf1:" + fid * 64,
+            "category": "vulnerability",
+            "rule": "CVE-" + fid,
+            "title": "t",
+            "severity": "high",
+            "coverage": {"state": "assessed"},
+            "producer": {"name": "dep-scan", "version": "7.0.0"},
+            "components": [comp],
+            "fix": {"fixed_versions": fixed},
+        }
+
+    findings = [
+        finding("1", "pkg:npm/ws@7.4.6", ["7.5.10"]),
+        finding("2", "pkg:npm/ws@8.18.0", ["8.20.1"]),
+        finding("3", "pkg:npm/x@3.0.0", ["2.0.0"]),
+    ]
+    doc = {
+        "clusters": [focus_lib._serialize_cluster(c) for c in build_remedy_clusters(findings)],
+        "clustersTotal": 2,
+    }
+    lines = focus_render._cluster_lines(doc)
+    assert any("npm/ws -> 2 targets" in line for line in lines)
+    assert "     7.4.6 -> 7.5.10 (major:no, check:not-checked)" in lines
+    assert "     npm install ws@8.20.1" in lines
+    assert any("npm/x no fixing upgrade (1 unresolved)" in line for line in lines)
+    assert all(len(line) <= focus_render.MAX_LINE_WIDTH for line in lines)

@@ -25,6 +25,7 @@ from analysis_lib.findings import handles
 from analysis_lib.findings.clusters import (
     apply_cluster_recommendations,
     build_remedy_clusters,
+    finding_target,
 )
 from analysis_lib.findings.decisions import (
     alias_map_from_vulns,
@@ -55,11 +56,12 @@ MAX_EXCLUDED_SAMPLE = 5
 #: Cap on remedy clusters carried in the focus document so large scans stay
 #: well within the 32 KB MCP budget. Clusters referenced by focus items are
 #: always kept first.
-MAX_CLUSTERS = 10
+MAX_CLUSTERS = 7
 
 #: Cap on per-cluster sub-lists (full counts stay in resolvesCount).
-MAX_CLUSTER_RESOLVES = 10
-MAX_CLUSTER_PARENTS = 3
+MAX_CLUSTER_RESOLVES = 3
+MAX_CLUSTER_PARENTS = 2
+MAX_PARENT_PROJECTS = 2
 MAX_CLUSTER_VERSIONS = 5
 MAX_CLUSTER_UNRESOLVED = 5
 
@@ -409,7 +411,11 @@ def declarations_for_scan(
             raw = lookup.declarations(conn, comparables)
             out: Dict[str, List[Dict[str, Any]]] = {}
             for cmp_key, rows in raw.items():
-                facts = [resolve_lib.declaration_facts(reports_dir, conn, row) for row in rows[:10]]
+                facts = []
+                for row in rows[:10]:
+                    fact = resolve_lib.declaration_facts(reports_dir, conn, row)
+                    _attach_direct_parents(reports_dir, fact, str(fact.get("bom") or ""))
+                    facts.append(fact)
                 if facts:
                     out[cmp_key] = facts
             if out:
@@ -446,6 +452,9 @@ def declarations_for_scan(
             )
             if decl.direct is None and not decl.path:
                 continue
+            parents, parents_total = (
+                scan_facts.direct_parents(index, purl) if decl.direct is False else ([], 0)
+            )
             out_fallback.setdefault(cmp_key, []).append(
                 {
                     "unit": unit,
@@ -453,9 +462,26 @@ def declarations_for_scan(
                     "direct": decl.direct,
                     "dependencyPath": decl.path,
                     "dependencyPathTruncated": decl.path_truncated,
+                    "directParents": parents,
+                    "directParentsTotal": parents_total,
                 }
             )
     return out_fallback
+
+
+def _attach_direct_parents(reports_dir: str, fact: Dict[str, Any], bom_rel: str) -> None:
+    """Add every direct parent the project's BOM records for a transitive
+    component (capped, with the full count) to one declaration fact."""
+    if fact.get("direct") is not False or not bom_rel or not isinstance(fact.get("purl"), str):
+        return
+    try:
+        bom_path = scan_directory.output_path(reports_dir, bom_rel)
+    except ValueError:
+        return
+    parents, total = scan_facts.direct_parents(scan_facts.bom_index(bom_path), fact["purl"])
+    if parents:
+        fact["directParents"] = parents
+        fact["directParentsTotal"] = total
 
 
 def _filter_findings_by_scope(
@@ -491,6 +517,39 @@ def _filter_findings_by_scope(
     ]
 
 
+def _compact_target(
+    target: Mapping[str, Any], cluster: Mapping[str, Any], *, single: bool
+) -> Dict[str, Any]:
+    """One target as the document stores it: without the per-target copies of
+    the resolved ids, rules and parents (the cluster lists them, and each item
+    names its own target), without empty values, and, for a cluster's only
+    target, without the fields that repeat the cluster's."""
+    entry: Dict[str, Any] = {
+        "fromVersions": list(target.get("fromVersions") or [])[:MAX_CLUSTER_VERSIONS],
+        "targetVersion": target.get("targetVersion"),
+        "resolvesCount": target.get("resolvesCount", 0),
+    }
+    for key in (
+        "crossesMajor",
+        "dependencyType",
+        "targetCheck",
+        "targetCheckNote",
+        "otherAdvisoriesAtTarget",
+        "upgradeCommand",
+        "upgradeNote",
+        "recommendation",
+    ):
+        value = target.get(key)
+        if value in (None, "", []):
+            continue
+        if key in cluster and cluster.get(key) == value and (single or key == "targetCheckNote"):
+            continue
+        if key == "otherAdvisoriesAtTarget":
+            value = list(value)[:MAX_CLUSTER_UNRESOLVED]
+        entry[key] = value
+    return entry
+
+
 def _serialize_cluster(cluster: Mapping[str, Any]) -> Dict[str, Any]:
     """Strip internal/transient keys and apply list caps so cached and
     recomputed clusters match and stay within the 32 KB budget."""
@@ -502,29 +561,54 @@ def _serialize_cluster(cluster: Mapping[str, Any]) -> Dict[str, Any]:
         "componentHandles",
         "versionsInUse",
         "targetVersion",
+        "targets",
         "crossesMajor",
         "dependencyType",
         "directParents",
+        "directParentsTotal",
         "transitiveNote",
         "resolves",
         "resolvedRules",
         "resolvesCount",
         "unresolved",
+        "unresolvedCount",
         "highestGrade",
         "inFocus",
         "bestFocusPosition",
         "upgradeCommand",
         "recommendation",
+        "targetCheck",
+        "targetCheckNote",
     )
     out = {key: cluster[key] for key in allowed if key in cluster}
+    if isinstance(out.get("targets"), list):
+        out["targets"] = [
+            _compact_target(target, out, single=len(out["targets"]) == 1)
+            for target in out["targets"][:MAX_CLUSTER_VERSIONS]
+            if isinstance(target, Mapping)
+        ]
     if isinstance(out.get("resolves"), list):
         out["resolves"] = out["resolves"][:MAX_CLUSTER_RESOLVES]
     if isinstance(out.get("resolvedRules"), list):
         out["resolvedRules"] = out["resolvedRules"][:MAX_CLUSTER_RESOLVES]
     if isinstance(out.get("directParents"), list):
-        out["directParents"] = out["directParents"][:MAX_CLUSTER_PARENTS]
+        out["directParents"] = [
+            {**parent, "projects": list(parent.get("projects") or [])[:MAX_PARENT_PROJECTS]}
+            if isinstance(parent, Mapping)
+            else parent
+            for parent in out["directParents"][:MAX_CLUSTER_PARENTS]
+        ]
     if isinstance(out.get("versionsInUse"), list):
-        out["versionsInUse"] = out["versionsInUse"][:MAX_CLUSTER_VERSIONS]
+        out["versionsInUse"] = [
+            {
+                **entry,
+                "units": list(entry.get("units") or [])[:MAX_PARENT_PROJECTS],
+                "projects": list(entry.get("projects") or [])[:MAX_PARENT_PROJECTS],
+            }
+            if isinstance(entry, Mapping)
+            else entry
+            for entry in out["versionsInUse"][:MAX_CLUSTER_VERSIONS]
+        ]
     if isinstance(out.get("componentHandles"), list):
         out["componentHandles"] = out["componentHandles"][:MAX_CLUSTER_VERSIONS]
     if isinstance(out.get("unresolved"), list):
@@ -630,13 +714,16 @@ def _item_next_steps(
             }
         )
     if cluster is not None:
-        steps.append(
-            {
-                "kind": "upgrade",
-                "label": str(cluster["recommendation"]),
-                "command": str(cluster["upgradeCommand"]),
-            }
-        )
+        # The recommendation itself is in reasons.fix; the step names the cluster.
+        target = finding_target(cluster, fid)
+        source = target if target is not None else cluster
+        step: Dict[str, Any] = {
+            "kind": "upgrade",
+            "label": f"Apply remedy cluster {cluster['id']}",
+        }
+        if source.get("upgradeCommand"):
+            step["command"] = str(source["upgradeCommand"])
+        steps.append(step)
     return steps
 
 
@@ -752,11 +839,18 @@ def build_focus(
         cluster = cluster_by_id.get(cid) if cid else None
         if cid:
             focus_cluster_ids.add(cid)
-        target_ver = cluster["targetVersion"] if cluster else None
-        rec = (
-            str(fix_obj.get("recommendation"))
-            if isinstance(fix_obj.get("recommendation"), str) and fix_obj.get("recommendation")
-            else (cluster["recommendation"] if cluster else None)
+        line = finding_target(cluster, fid) if cluster else None
+        target_ver = str(line["targetVersion"]) if line else None
+        # The cluster's text, so the item, the cluster and the finding written
+        # at scan time (from the same clusters) say the same thing.
+        rec: Optional[str] = (
+            str(line["recommendation"])
+            if line
+            else (
+                str(fix_obj.get("recommendation"))
+                if isinstance(fix_obj.get("recommendation"), str) and fix_obj.get("recommendation")
+                else None
+            )
         )
         items.append(
             {
@@ -957,9 +1051,14 @@ def load_or_compute_focus(
     project: Optional[str] = None,
     use_cache: bool = True,
     confine=None,
+    verify_with_db: bool = True,
 ) -> Dict[str, Any]:
     """Return the cached ``depscan.focus.json`` when its digests still match,
-    otherwise recompute without writing back to disk."""
+    otherwise recompute without writing back to disk.
+
+    A recomputed document checks its cluster targets against the local
+    vulnerability database; when the database is missing or empty the
+    targets say ``unverified``."""
     manifest = getattr(result, "manifest", None)
     reports_dir = getattr(result, "reports_dir", None)
     findings = [f for f in (getattr(result, "findings", None) or []) if isinstance(f, dict)]
@@ -1018,6 +1117,7 @@ def load_or_compute_focus(
         baseline_digest=baseline_digest,
         unit=unit,
         project=project,
+        verify_with_db=verify_with_db,
     )
 
 
