@@ -34,7 +34,12 @@ from analysis_lib.output import (
 )
 
 from depscan import api
-from depscan.lib import binary_review, decisions as decisions_lib, focus_render, supply_chain_review
+from depscan.lib import (
+    binary_review,
+    decisions as decisions_lib,
+    focus_render,
+    supply_chain_review,
+)
 from depscan.lib import placement as placement_lib
 from depscan.commands.output import (
     EXIT_FAILURE,
@@ -475,8 +480,9 @@ def _usage_problem(args: argparse.Namespace) -> Optional[str]:
     """The reason the options cannot be used together, or None.
 
     ``--level`` and ``--audience`` shape the text and Markdown renderings;
-    the JSON document always carries the whole scan and focus document, so
-    they are refused with ``--format json`` rather than ignored. A
+    the JSON document always carries the whole scan and focus document and
+    the SARIF log always carries the whole scan, so they are refused with
+    ``--format json`` and ``--format sarif`` rather than ignored. A
     ``--report-url`` that is not an http or https URL with a host is refused
     rather than dropped.
     """
@@ -491,10 +497,15 @@ def _usage_problem(args: argparse.Namespace) -> Optional[str]:
         ]
         if given:
             verb = "shape" if len(given) > 1 else "shapes"
+            whole = (
+                "the whole scan and focus document"
+                if args.format == "json"
+                else "the whole scan's SARIF log"
+            )
             return (
                 f"{' and '.join(given)} {verb} the text and markdown renderings and "
-                "cannot be used with --format json, which always prints the whole "
-                "scan and focus document"
+                f"cannot be used with --format {args.format}, which always prints "
+                f"{whole}"
             )
     report_url = getattr(args, "report_url", None)
     if report_url is not None:

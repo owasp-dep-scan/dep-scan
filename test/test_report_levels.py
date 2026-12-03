@@ -29,14 +29,21 @@ def _fixture_with_focus_item(tmp_path: Path) -> Path:
     # Give the first finding an intelligence signal and a long component name
     # to test both focus inclusion and 100-column truncation without cutting id.
     first = doc["findings"][0]
-    props = [
-        p for p in first.get("properties") or [] if p.get("name") != "depscan:usage_data"
-    ]
+    props = [p for p in first.get("properties") or [] if p.get("name") != "depscan:usage_data"]
     props.append({"name": "depscan:insights", "value": "Known Exploits"})
     props.append({"name": "depscan:usage_data", "value": "false"})
     first["properties"] = props
     findings_path.write_text(json.dumps(doc), encoding="utf-8")
     return target
+
+
+def test_level_is_refused_with_the_format_it_cannot_shape(tmp_path, capsys):
+    # json and sarif print the whole scan, so --level cannot shape them;
+    # the message names the format that was asked for, not always json.
+    scan_dir = _fixture_with_focus_item(tmp_path)
+    for fmt in ("json", "sarif"):
+        assert report_lib.run_report_command([str(scan_dir), "--format", fmt, "--level", "1"]) == 2
+        assert f"cannot be used with --format {fmt}" in capsys.readouterr().err
 
 
 def test_report_levels_text_and_json_validate_against_schema(tmp_path, capsys):
@@ -73,7 +80,9 @@ def test_audience_presets_and_explicit_level_override(tmp_path, capsys):
     # analyst: level 2, led by excluded counts and coverage before focus.
     assert report_lib.run_report_command([str(scan_dir), "--audience", "analyst"]) == 0
     analyst_out = capsys.readouterr().out
-    assert analyst_out.index("Excluded") < analyst_out.index("Coverage") < analyst_out.index("Focus")
+    assert (
+        analyst_out.index("Excluded") < analyst_out.index("Coverage") < analyst_out.index("Focus")
+    )
 
     # release: level 0 with verdict and coverage, no focus set.
     assert report_lib.run_report_command([str(scan_dir), "--audience", "release"]) == 0
@@ -84,9 +93,7 @@ def test_audience_presets_and_explicit_level_override(tmp_path, capsys):
 
     # Explicit --level wins over audience default.
     assert (
-        report_lib.run_report_command(
-            [str(scan_dir), "--audience", "release", "--level", "1"]
-        )
+        report_lib.run_report_command([str(scan_dir), "--audience", "release", "--level", "1"])
         == 0
     )
     override_out = capsys.readouterr().out
