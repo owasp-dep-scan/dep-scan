@@ -1,0 +1,25 @@
+packages/analysis-lib/tests/test_vex_documents.py
+  s_d65a4a0499ee0e::t_5cb6d3a5cc6fe3 219-258
+packages/analysis-lib/src/analysis_lib/vex/cyclonedx.py
+  s_d65a4a0499ee0e::t_03a874910708cb 104,108-118,123-124,141
+  s_d65a4a0499ee0e::t_1ae582b9225b39 46-48,50-51
+  s_d65a4a0499ee0e::t_3294e600833407 13-16
+packages/analysis-lib/src/analysis_lib/vex/openvex.py
+  s_d65a4a0499ee0e::t_d0e658b59a19cd 89,97-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bbc8f79b37c394efc9181fa02c303a9a9b61e4c",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
