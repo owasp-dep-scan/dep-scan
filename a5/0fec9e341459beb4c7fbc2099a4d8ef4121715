@@ -1,0 +1,19 @@
+depscan/lib/focus.py
+  s_721f296d9a2eb7::t_21f31f6bbbfe43 415-416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a50fec9e341459beb4c7fbc2099a4d8ef4121715",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
