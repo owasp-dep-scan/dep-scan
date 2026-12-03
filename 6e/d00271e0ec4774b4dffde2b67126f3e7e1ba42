@@ -1,0 +1,21 @@
+test/test_v7_verbs.py
+  s_d65a4a0499ee0e::t_c31551b1149645 73
+packages/analysis-lib/tests/data/why/finding.json
+  s_d65a4a0499ee0e::t_c31551b1149645 136-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6ed00271e0ec4774b4dffde2b67126f3e7e1ba42",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
