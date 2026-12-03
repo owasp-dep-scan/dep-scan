@@ -144,6 +144,62 @@ def test_analysis_agrees_with_the_findings_without_a_decision():
     assert "ev-flow" in rendered[0]["analysis"]["detail"]
 
 
+def test_agreeing_states_keep_the_row_they_agree_on():
+    records = [advisory(affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/tar@6.0.0"}])]
+    findings = build(records)
+    for finding in findings:
+        finding["exploitability"] = {
+            "axes": {
+                "presence": "refuted",
+                "reach": "likely",
+                "exposure": "likely",
+                "barrier": "refuted",
+            },
+            "grade": "low",
+            "sources": {"presence": ["vdb"]},
+        }
+    rendered = render_entries(records, findings)
+    analysis = rendered[0]["analysis"]
+    assert analysis["state"] == "not_affected"
+    assert analysis["justification"] == "code_not_present"
+
+
+def test_agreeing_states_that_refuted_through_different_rows_name_no_row():
+    # Two components of one advisory both refute, one because the code is
+    # not present and one because it is not reachable: the entry states
+    # not_affected without naming one row, which would be true of only one
+    # of its components, and the detail comes from the worst finding.
+    records = [advisory(affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/tar@6.0.0"}])]
+    findings = build(records)
+    findings[0]["exploitability"] = {
+        "axes": {
+            "presence": "refuted",
+            "reach": "likely",
+            "exposure": "likely",
+            "barrier": "refuted",
+        },
+        "grade": "low",
+        "sources": {"presence": ["vdb"]},
+    }
+    findings[1]["exploitability"] = {
+        "axes": {
+            "presence": "likely",
+            "reach": "refuted",
+            "exposure": "likely",
+            "barrier": "refuted",
+        },
+        "grade": "high",
+        "sources": {"reach": ["atom"]},
+    }
+    findings[0]["evidence"] = ["ev-1"]
+    findings[1]["evidence"] = ["ev-2"]
+    rendered = render_entries(records, findings)
+    analysis = rendered[0]["analysis"]
+    assert analysis["state"] == "not_affected"
+    assert "justification" not in analysis
+    assert "atom" in analysis["detail"] and "ev-2" in analysis["detail"]
+
+
 def test_in_triage_entries_gain_no_analysis_of_their_own():
     # in_triage is what the matching stage already wrote, so the writer
     # adds nothing.

@@ -194,9 +194,15 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
         entry["analysis"] = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
         return
     state = next(iter(states))
-    first = statuses[0].cyclonedx
+    justifications = {status.cyclonedx.get("justification") for status in statuses}
     analysis: Dict[str, Any] = {"state": state}
-    if first.get("justification"):
-        analysis["justification"] = first["justification"]
-    analysis["detail"] = first.get("detail")
+    # The justification is kept only when every finding states the same
+    # one: findings that refuted through different rows agree on the state
+    # but not on the row, and naming one row would be true of only some of
+    # the entry's components. The detail comes from the worst finding, the
+    # way the entry's properties do.
+    if len(justifications) == 1 and next(iter(justifications)):
+        analysis["justification"] = next(iter(justifications))
+    worst = vex_status(_worst_finding(group))
+    analysis["detail"] = worst.cyclonedx.get("detail")
     entry["analysis"] = analysis
