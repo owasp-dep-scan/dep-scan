@@ -170,7 +170,7 @@ def _generated_detail(finding: Dict[str, Any], axes: Dict[str, str]) -> str:
     return "; ".join(parts)
 
 
-def _decision_detail(entry: TriageEntry) -> str:
+def _decision_detail(entry: "TriageEntry") -> str:
     """The detail of a decided statement: the decision's own detail with
     the person and the date named. A detail read back from a VEX document
     or a saved scan already ends with the sentence it carried before, so
