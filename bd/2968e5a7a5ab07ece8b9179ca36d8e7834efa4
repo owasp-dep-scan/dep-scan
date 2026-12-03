@@ -1,0 +1,24 @@
+depscan/lib/vex_write.py
+  s_d65a4a0499ee0e::t_e7c14a5030acf1 401-406
+  s_d65a4a0499ee0e::t_cdef5dd62fa0f0 340-343
+  s_d65a4a0499ee0e::t_0ecf832b06d2c7 354-363
+  s_d65a4a0499ee0e::t_465aebcde5e374 23
+test/test_vex_command.py
+  s_d65a4a0499ee0e::t_6dd160b9eab99c 100-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd2968e5a7a5ab07ece8b9179ca36d8e7834efa4",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
