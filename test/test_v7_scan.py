@@ -1770,6 +1770,50 @@ def test_profile_deep_enables_risk_license_and_semantic_reachability(
     assert "checks_requested" not in manifest["options"]
 
 
+def _research_scan(monkeypatch, tmp_path, *extra):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "app.js").write_text("const leftPad = require('left-pad');\n")
+    reports = tmp_path / "reports"
+    argv = ["scan", str(src), "-t", "js", "--bom-engine", "CdxgenGenerator"]
+    argv += ["--profile", "research", *extra, "--reports-dir", str(reports), "--no-banner"]
+    return run_main(monkeypatch, argv), reports
+
+
+def test_profile_research_leaves_the_supply_chain_audit_out(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    """The research profile runs license and semantic reachability with
+    cdxgen's research BOM profile, and never starts cdx-audit."""
+    code, reports = _research_scan(monkeypatch, tmp_path)
+    assert code == 0
+    manifest = _manifest_of(reports)
+    assert manifest["options"]["risk_audit"] is False
+    assert manifest["options"]["reachability_analyzer"] == "SemanticReachability"
+    assert manifest["options"]["profile"] == "research"
+    stages = {stage["name"]: stage for stage in manifest["stages"]}
+    assert stages["licenses"]["status"] == "completed"
+    assert stages["risk"]["status"] == "skipped"
+    assert not scan_stubs["risk"], "the research profile started cdx-audit"
+    # Positive control: the scan itself ran.
+    assert scan_stubs["cdxgen"], "the cdxgen process never ran"
+
+
+def test_profile_research_runs_the_audit_when_checks_name_it(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    """Naming supply-chain in --checks adds the audit back under research,
+    with the predictive mode the profile allows."""
+    code, reports = _research_scan(
+        monkeypatch, tmp_path, "--checks", "vulnerabilities,reachability,license,supply-chain"
+    )
+    assert code == 0
+    manifest = _manifest_of(reports)
+    assert manifest["options"]["risk_audit"] is True
+    assert scan_stubs["risk"], "the supply-chain audit never ran"
+    assert any("--direct-bom-audit" not in run for run in scan_stubs["risk"])
+
+
 def test_a_profile_records_supply_chain_as_not_assessed_without_cdx_audit(
     scan_stubs, fake_tools, monkeypatch, tmp_path, caplog, no_license_env
 ):

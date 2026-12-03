@@ -93,7 +93,8 @@ options:
                         whole optional set; vulnerabilities always runs.
   --profile {quick,ci,deep,research,offline}
                         Scan profile: quick (vulnerabilities only), ci (vulnerabilities and reachability, no explanations), deep (adds license and supply-chain with semantic reachability), research
-                        (deep plus cdxgen's research BOM profile), offline (no database download, no remote cdxgen). Explicit options win over the profile.
+                        (license and semantic reachability with cdxgen's research BOM profile, no supply-chain), offline (no database download, no remote cdxgen). Explicit options win over the
+                        profile.
   --bom-profile {appsec,research,operational,threat-modeling,license-compliance,generic,machine-learning,ml,deep-learning,ml-deep,ml-tiny}
                         Profile to use while generating the BOM. For granular control, use the arguments --bom-engine, --vulnerability-analyzer, or --reachability-analyzer.
   --exclude-type TYPE   Project type dropped from the detected list before any stage runs, so no inventory or scan runs for it (an excluded os or docker type stops the OS and container scans), and
@@ -280,7 +281,7 @@ The binary check on a source scan never replaces the scan's own inventory: the c
 | `quick` | `vulnerabilities` | reachability off |
 | `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written |
 | `deep` | `vulnerabilities,reachability,license,supply-chain` | semantic reachability (`SemanticReachability`) |
-| `research` | `deep` plus cdxgen's research BOM profile | `--bom-profile research` implied |
+| `research` | `vulnerabilities,reachability,license` | semantic reachability, `--bom-profile research` implied, no supply-chain audit (name it in `--checks` to add it) |
 | `offline` | `vulnerabilities,reachability` | no database download, local cdxgen only, golem offline, no supply-chain audit |
 
 ## BOM profiles and excluded types
@@ -600,9 +601,9 @@ Suggest mode is on by default and retrieves the optimal fix version for each vul
 
 Before the rules run, the audit looks the BOM's npm, PyPI and Cargo components up in their registries, one request per package, because for dependencies only the registry states whether a version is deprecated or yanked, whether it exists at all, and how old the package is. Whatever the audit could not assess is stated, never folded into a clean result: a target its predictive mode skipped or failed, a target cap or time budget that cut its queue, a registry lookup that did not run, and each component no registry answered for. Each of these is a coverage reason on every finding of that audit and a not-assessed reason on the manifest's `risk` stage, and the last two are stated even when the audit found nothing.
 
-The `deep` and `research` profiles add cdx-audit's predictive mode, which resolves the required dependencies to their upstream repositories, generates child SBOMs and audits those under a target cap of 25 and a 30-minute budget. It runs once per project type, over all of the type's BOMs that hold npm, PyPI or Cargo packages (the ecosystems it selects targets from) through `--bom-dir`, so a dependency that several lifecycle or directory BOMs name is cloned and audited once, both bounds hold for the type in total, and the type gets one `cdx-audit-predictive-<type>.json` report. A predictive run that fails leaves the direct audit's findings in place and becomes a coverage gap with one warning; a failed direct run marks the `risk` stage failed. The `offline` profile passes `--offline`, so the audit makes no registry, git or OCI request at all; the registry rules then assess none of the scan's packages, and the manifest says so.
+The `deep` profile adds cdx-audit's predictive mode (as does `research` when `--checks` names `supply-chain`), which resolves the required dependencies to their upstream repositories, generates child SBOMs and audits those under a target cap of 25 and a 30-minute budget. It runs once per project type, over all of the type's BOMs that hold npm, PyPI or Cargo packages (the ecosystems it selects targets from) through `--bom-dir`, so a dependency that several lifecycle or directory BOMs name is cloned and audited once, both bounds hold for the type in total, and the type gets one `cdx-audit-predictive-<type>.json` report. A predictive run that fails leaves the direct audit's findings in place and becomes a coverage gap with one warning; a failed direct run marks the `risk` stage failed. The `offline` profile passes `--offline`, so the audit makes no registry, git or OCI request at all; the registry rules then assess none of the scan's packages, and the manifest says so.
 
-The two profiles imply the supply-chain check without naming it. On a machine whose `cdx-audit` is missing or older than the minimum they record the check as a not-assessed `check-supply-chain` entry in the manifest, the way `--checks all` records the checks it cannot run, print one warning and run the rest of the profile; `--checks supply-chain` on the same machine exits 4. A purl scan with neither `--checks` nor `--profile` runs the audit too; a purl scan that names its checks runs exactly those.
+The `deep` profile implies the supply-chain check without naming it; `research` leaves it out. On a machine whose `cdx-audit` is missing or older than the minimum it records the check as a not-assessed `check-supply-chain` entry in the manifest, the way `--checks all` records the checks it cannot run, prints one warning and runs the rest of the profile; `--checks supply-chain` on the same machine exits 4. A purl scan with neither `--checks` nor `--profile` runs the audit too; a purl scan that names its checks runs exactly those.
 
 Malicious-package matching (`MAL-` advisories) stays in the matching stage, from the vulnerability database.
 
