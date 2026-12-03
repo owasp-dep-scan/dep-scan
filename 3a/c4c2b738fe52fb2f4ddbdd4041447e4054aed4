@@ -1,0 +1,22 @@
+documentation/docs/reference/cli.mdx
+  s_d65a4a0499ee0e::t_b609f70c0c926d 641-642
+  s_d65a4a0499ee0e::t_7cb6096eb12d2f 614
+documentation/docs/integrate/vdr.mdx
+  s_d65a4a0499ee0e::t_dbe4d0377c3702 64-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ac4c2b738fe52fb2f4ddbdd4041447e4054aed4",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
