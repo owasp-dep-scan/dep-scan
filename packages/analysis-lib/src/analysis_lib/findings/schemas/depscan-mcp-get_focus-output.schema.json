@@ -20,7 +20,11 @@
         "next"
       ],
       "properties": {
-        "schemaVersion": {"type": "string", "const": "1"},
+        "schemaVersion": {
+          "type": "string",
+          "const": "1",
+          "description": "The version of the depscan-focus document shape."
+        },
         "scan": {
           "type": ["string", "null"],
           "pattern": "^sc-[0-9a-f]{12,64}$",
@@ -32,34 +36,44 @@
           "description": "The detail level returned: 0 verdict only, 1 verdict plus focus items and remedy clusters."
         },
         "rules": {
-          "$ref": "depscan-focus.schema.json#/properties/rules"
+          "$ref": "depscan-focus.schema.json#/properties/rules",
+          "description": "The focus rule table provenance: bundled or override, path, SHA-256 digest and cap."
         },
         "cache": {
-          "$ref": "depscan-focus.schema.json#/properties/cache"
+          "$ref": "depscan-focus.schema.json#/properties/cache",
+          "description": "The SHA-256 digests and cap this focus document was computed from."
         },
         "verdict": {
-          "$ref": "depscan-focus.schema.json#/$defs/verdict"
+          "$ref": "depscan-focus.schema.json#/$defs/verdict",
+          "description": "The verdict counts, coverage gaps, gate and baseline summaries and deterministic verdict sentence."
         },
         "items": {
-          "$ref": "depscan-focus.schema.json#/properties/items"
+          "$ref": "depscan-focus.schema.json#/properties/items",
+          "description": "The ordered, capped focus set of findings needing action first (present at level 1)."
         },
         "excluded": {
-          "$ref": "depscan-focus.schema.json#/properties/excluded"
+          "$ref": "depscan-focus.schema.json#/properties/excluded",
+          "description": "Excluded findings grouped by exclusion reason and rule id with capped sample ids."
         },
         "clusters": {
-          "$ref": "depscan-focus.schema.json#/properties/clusters"
+          "$ref": "depscan-focus.schema.json#/properties/clusters",
+          "description": "Ordered remedy clusters grouping fixable vulnerability findings per component (present at level 1)."
         },
         "clustersTotal": {
-          "$ref": "depscan-focus.schema.json#/properties/clustersTotal"
+          "$ref": "depscan-focus.schema.json#/properties/clustersTotal",
+          "description": "Total number of remedy clusters across the scan before capping (present at level 1)."
         },
         "clustersOmitted": {
-          "$ref": "depscan-focus.schema.json#/properties/clustersOmitted"
+          "$ref": "depscan-focus.schema.json#/properties/clustersOmitted",
+          "description": "Number of remedy clusters omitted from clusters to stay within the response budget (present at level 1)."
         },
         "grounding": {
-          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding"
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, counts, returned ids and whether a cap cut candidates."
         },
         "next": {
-          "$ref": "depscan-mcp-response.schema.json#/$defs/next"
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three valid follow-up calls with arguments filled in from this focus response."
         }
       }
     },
@@ -69,10 +83,24 @@
       "additionalProperties": false,
       "required": ["file", "count", "grounding", "next"],
       "properties": {
-        "file": {"type": "string", "minLength": 1},
-        "count": {"type": "integer", "minimum": 0},
-        "grounding": {"$ref": "depscan-mcp-response.schema.json#/$defs/grounding"},
-        "next": {"$ref": "depscan-mcp-response.schema.json#/$defs/next"}
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute slash-separated path of the spill file inside the scan directory's mcp/ folder."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of focus items in the spilled document."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three valid follow-up calls with arguments filled in."
+        }
       }
     }
   ]
