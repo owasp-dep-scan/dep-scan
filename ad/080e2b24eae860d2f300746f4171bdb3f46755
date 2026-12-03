@@ -1,0 +1,25 @@
+depscan/lib/pipeline.py
+  s_721f296d9a2eb7::t_19247e752c17c4 4752-4756,4761
+packages/analysis-lib/tests/test_clusters.py
+  s_721f296d9a2eb7::t_cfad45961a72d4 227-258
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_721f296d9a2eb7::t_3f361fd2a5d0aa 318,320,329-336
+  s_721f296d9a2eb7::t_f5f733f81bb18f 482,484-490,496-515
+  s_721f296d9a2eb7::t_fed4ad230e81b6 516
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad080e2b24eae860d2f300746f4171bdb3f46755",
+  "prompts": {},
+  "sessions": {
+    "s_721f296d9a2eb7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_27dea6e1-3dd7-4c62-8588-2ee9a6fc14ee",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
