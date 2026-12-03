@@ -1,0 +1,38 @@
+agent-plugin/skills/depscan-supply-chain/SKILL.md
+  s_7318da1b9edd46::t_df89344edb1b51 11,15-16,43-44,71
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_7bbf882da68471 96-97
+  s_7318da1b9edd46::t_1a840e4c1fe767 284
+  s_7318da1b9edd46::t_df89344edb1b51 604
+  s_7318da1b9edd46::t_c5d0263f35142e 606
+documentation/docs/targets/supply-chain.mdx
+  s_7318da1b9edd46::t_df89344edb1b51 29
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_df89344edb1b51 43
+test/test_v7_scan.py
+  s_7318da1b9edd46::t_473f782cb0f616 1773-1816
+depscan/commands/checks.py
+  s_7318da1b9edd46::t_df89344edb1b51 86-89,91
+documentation/docs/targets/source-repositories.mdx
+  s_7318da1b9edd46::t_1a840e4c1fe767 60
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_7318da1b9edd46::t_df89344edb1b51 175-176
+depscan/commands/scan.py
+  s_7318da1b9edd46::t_df89344edb1b51 183-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80ffa794db028adfa2a24478008672bd74a0e33c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
