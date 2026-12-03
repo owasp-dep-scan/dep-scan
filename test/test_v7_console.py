@@ -177,11 +177,13 @@ def test_the_plain_stage_lines_have_no_ansi_and_one_line_each(clean_run, caplog)
             reason="the supply-chain\naudit was not requested",
         )
     )
+    lines.on_event(events.StageEvent("end", "vdr", "js", status="failed", reason="no\nBOM"))
     messages = [r.getMessage() for r in caplog.records]
+    # A skipped stage asks nothing of the reader, so it prints no line.
     assert messages == [
         "stage inventory js completed",
         "stage database - completed",
-        "stage risk js skipped: the supply-chain audit was not requested",
+        "stage vdr js failed: no BOM",
     ]
     assert all(r.levelno == logging.INFO for r in caplog.records)
     assert not any(ANSI.search(m) for m in messages)
@@ -201,7 +203,6 @@ def test_the_summary_rows_group_stages_by_type_and_reason():
     assert progress.summary_rows(stages) == [
         ("run", "completed", "setup, database, render"),
         ("js", "completed", "inventory"),
-        ("js", "skipped", "licenses, risk (off)"),
         ("js", "failed", "vdr (no BOM)"),
         ("go", "not-assessed", "inventory (no go)"),
     ]

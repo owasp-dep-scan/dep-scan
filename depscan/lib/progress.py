@@ -85,6 +85,16 @@ def one_line(text: Optional[str]) -> str:
     return " ".join(str(text or "").split())
 
 
+def shown(status: Optional[str]) -> bool:
+    """Whether a stage with this status is printed on the console.
+
+    A skipped stage was not requested or had nothing to do, so it says
+    nothing a person has to act on. The manifest still records it, with the
+    option that turns it on, for ``why`` and for scripts.
+    """
+    return status != "skipped"
+
+
 def stage_line(event: "events.StageEvent") -> str:
     """The plain line for an ended stage."""
     line = f"stage {event.name} {event.project_type or '-'} {event.status}"
@@ -105,7 +115,7 @@ class StageLines:
         self.file_only = file_only
 
     def on_event(self, event) -> None:
-        if event.kind != "stage" or event.phase != "end":
+        if event.kind != "stage" or event.phase != "end" or not shown(event.status):
             return
         LOG.info(stage_line(event), extra={"file_only": True} if self.file_only else None)
 
@@ -165,6 +175,8 @@ class LiveDisplay:
             return
         self.done += 1
         self.stage = None
+        if not shown(event.status):
+            return
         label = event.name + (f" ({event.project_type})" if event.project_type else "")
         mark = _STATUS_MARK.get(event.status or "", "?")
         line = f"{mark} {label} {event.status}"
@@ -292,14 +304,15 @@ def summary_rows(stages: List[Dict[str, Any]]) -> List[Tuple[str, str, str]]:
     ``stages`` are the manifest's stage records. Rows are grouped by project
     type in order of appearance (stages that belong to no type are the
     ``run`` group), then by status, and stages of one status that share a
-    reason share a row. A row that carries a reason names it once.
+    reason share a row. A row that carries a reason names it once. Skipped
+    stages are left out (see :func:`shown`).
     """
     groups: Dict[str, List[Dict[str, Any]]] = {}
     for record in stages:
         groups.setdefault(str(record.get("projectType") or "run"), []).append(record)
     rows: List[Tuple[str, str, str]] = []
     for label, records in groups.items():
-        for status in ("completed", "skipped", "not-assessed", "failed"):
+        for status in ("completed", "not-assessed", "failed"):
             same = [r for r in records if r.get("status") == status]
             if not same:
                 continue
