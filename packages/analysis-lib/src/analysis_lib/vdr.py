@@ -217,7 +217,6 @@ class VDRAnalyzer(XBOMAnalyzer):
             pkg_vulnerabilities,
             options.focus_rules,
             exploitability=exploitability,
-            usage_data=bool(reached_purls or direct_purls or endpoint_reached_purls),
         )
         include_pkg_group_rows = {
             ref

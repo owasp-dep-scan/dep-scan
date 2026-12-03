@@ -835,11 +835,60 @@ def analyze_cve_vuln(
             },
             pkg_tree_list,
         )
+    properties = get_vuln_properties(fixed_location, cve_requires_attn, plain_insights, purl)
+    properties.extend(
+        usage_fact_properties(
+            purl,
+            plain_insights,
+            reached_purls=reached_purls,
+            direct_purls=direct_purls,
+            endpoint_reached_purls=endpoint_reached_purls,
+            postbuild_purls=postbuild_purls,
+        )
+    )
     vdict |= {
         "insights": insights,
-        "properties": get_vuln_properties(fixed_location, cve_requires_attn, plain_insights, purl),
+        "properties": properties,
     }
     return counts, vdict, add_to_pkg_group_rows, likely_false_positive
+
+
+def usage_fact_properties(
+    purl,
+    plain_insights,
+    *,
+    reached_purls,
+    direct_purls,
+    endpoint_reached_purls,
+    postbuild_purls,
+):
+    """The usage facts of one entry as ``depscan:`` properties, so a saved
+    scan answers the focus rules and selectors the way this run did.
+
+    ``depscan:usage_data`` records whether this project type's usage or
+    reachability analysis produced reached or directly used packages (the
+    switch the prioritization reads). A fact is written only when the scan
+    measured it: ``depscan:direct`` (the usage slices name the package) when
+    there is usage data, ``depscan:endpoint_reached`` (an Endpoint-Reachable
+    insight was written) when the reachability analysis produced
+    endpoint-reached packages, and ``depscan:deployed`` (a post-build BOM
+    lists the package) when the scan read a post-build BOM. An absent fact
+    reads as not assessed, never as false.
+    """
+    usage_data = bool(reached_purls or direct_purls)
+    facts = [("depscan:usage_data", usage_data)]
+    if usage_data:
+        facts.append(("depscan:direct", bool(direct_purls.get(purl))))
+    if endpoint_reached_purls:
+        facts.append(
+            (
+                "depscan:endpoint_reached",
+                any(line.startswith("Endpoint-Reachable") for line in plain_insights),
+            )
+        )
+    if postbuild_purls:
+        facts.append(("depscan:deployed", bool(is_purl_in_postbuild(purl, postbuild_purls))))
+    return [{"name": name, "value": "true" if value else "false"} for name, value in facts]
 
 
 def get_vuln_properties(fixed_location, pkg_requires_attn, plain_insights, purl):

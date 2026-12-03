@@ -38,7 +38,8 @@ def _seeded_scan(path: Path, *, workspace: bool = False) -> Path:
     for idx, finding in enumerate(vulns[:2]):
         props = list(finding.get("properties") or [])
         if idx == 0:
-            props.append({"name": "depscan:intel:kev", "value": "true"})
+            props.append({"name": "depscan:intel:exploits", "value": "true"})
+            props.append({"name": "depscan:usage_data", "value": "false"})
         else:
             props.append({"name": "depscan:intel:exploits", "value": "true"})
             props.append({"name": "depscan:direct", "value": "true"})
