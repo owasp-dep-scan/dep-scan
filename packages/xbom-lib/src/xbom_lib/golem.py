@@ -36,11 +36,16 @@ Plan:
   - Force cgo off: ``CGO_ENABLED=0`` and no ``CGO_*_ALLOW`` variables, even
     when the caller's environment sets them (see :func:`apply_cgo_env`, which
     the cdxgen generators share). Packages that need cgo are not loaded and
-    their reachability is missing. ``--go-analyzer-cgo`` opts in, keeps the
-    caller's cgo environment, and warns about the C compiler and about
-    toolchains older than go1.26.11 / go1.27.4.
-  - ``--go-analyzer-network offline`` sets ``GOPROXY=off`` to forbid
-    downloads entirely (requires a warm module cache). Default ``auto``.
+    their reachability is missing. ``CGO_ENABLED = "1"`` in the ``env`` of
+    ``[tools.golem]`` opts in, keeps the caller's cgo environment, and warns
+    about the C compiler and about toolchains older than go1.26.11 /
+    go1.27.4.
+  - The offline scan profile sets ``GOPROXY=off`` to forbid downloads
+    entirely (requires a warm module cache). Default ``auto``.
+  - The ``args`` and ``env`` of ``[tools.golem]`` are appended to the
+    command line and merged over the environment (see
+    :mod:`xbom_lib.tool_settings`). golem keeps the last value of a repeated
+    flag, so ``--dataflow-max-slices`` in ``args`` replaces dep-scan's.
   - ``--include-all-flows`` is ALWAYS passed: without it, golem drops
     call-graph edges and dataflow slices rooted entirely in the module cache
     (``/go/pkg/mod/...``) -- exactly the dependency-CVE reachability flows
@@ -55,7 +60,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from logging import Logger
-from typing import Optional
+from typing import Optional, Sequence
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
@@ -362,7 +367,9 @@ def apply_cgo_env(env: dict, allow_cgo: bool) -> dict:
     return env
 
 
-def _build_hardened_go_env(network_mode: str, allow_cgo: bool = False) -> dict:
+def _build_hardened_go_env(
+    network_mode: str, allow_cgo: bool = False, extra_env: Optional[dict] = None
+) -> dict:
     """Build a hardened Go environment for golem's subprocess.
 
     - Default: ``GOFLAGS=-mod=readonly`` (prevents go from rewriting go.mod
@@ -381,13 +388,17 @@ def _build_hardened_go_env(network_mode: str, allow_cgo: bool = False) -> dict:
       them, because many CI images export ``CGO_ENABLED=1`` for their own
       builds and that choice must not silently turn cgo on for a scan of
       untrusted code. Pass ``allow_cgo=True`` only for an explicit operator
-      opt-in (``--go-analyzer-cgo``).
+      opt-in (``CGO_ENABLED = "1"`` in ``[tools.golem] env``).
+    - ``extra_env`` (the ``env`` of ``[tools.golem]``) is merged over the
+      defaults above. The offline setting and the cgo rule are applied after
+      it, so a table cannot turn either of them back on.
     """
     env = os.environ.copy()
     # Harden module resolution: never let go rewrite go.mod on untrusted input
     # unless the user explicitly set GOFLAGS.
     if "GOFLAGS" not in env:
         env["GOFLAGS"] = "-mod=readonly"
+    env.update(extra_env or {})
     if network_mode == "offline":
         # GOPROXY=off forbids all module downloads. golem will fail rather
         # than silently fetch code from the network.
@@ -417,6 +428,7 @@ def _build_golem_args(
     roots: Optional[tuple] = None,
     reachable_symbols_file: Optional[str] = None,
     max_paths_per_symbol: int = DEFAULT_MAX_PATHS_PER_SYMBOL,
+    extra_args: Sequence[str] = (),
 ) -> list:
     """Build the ``golem analyze`` argument list.
 
@@ -431,8 +443,8 @@ def _build_golem_args(
     older golem build never pass flags it rejects; :func:`run_golem` decides.
     """
     workers = _dataflow_worker_count()
-    # ``--deep`` trades breadth for per-slice depth (fewer, deeper slices),
-    # mirroring cdxgen. ``DEPSCAN_GOLEM_MAX_SLICES`` overrides either default.
+    # A deep run (the internal ``deep`` option) trades breadth for per-slice
+    # depth (fewer, deeper slices), mirroring cdxgen. ``DEPSCAN_GOLEM_MAX_SLICES`` overrides either default.
     max_slices = 250 if deep else 1000
     env_max_slices = os.environ.get("DEPSCAN_GOLEM_MAX_SLICES", "").strip()
     if env_max_slices.isdigit() and int(env_max_slices) > 0:
@@ -482,6 +494,9 @@ def _build_golem_args(
             "--max-paths-per-symbol",
             str(max_paths_per_symbol),
         ]
+    # The user's arguments come last, so a repeated tuning flag takes their
+    # value.
+    args += list(extra_args)
     return args
 
 
@@ -496,6 +511,8 @@ def run_golem(
     allow_cgo: bool = False,
     roots: Optional[tuple] = None,
     reachable_symbols: Optional[list] = None,
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[dict] = None,
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
 ) -> GolemResult:
@@ -512,7 +529,7 @@ def run_golem(
 
     ``allow_cgo``: cgo stays off by default, so packages that need cgo are
     not loaded and their reachability is missing. With ``allow_cgo=True``
-    (the ``--go-analyzer-cgo`` opt-in) the package loader compiles cgo
+    (the ``CGO_ENABLED = "1"`` opt-in) the package loader compiles cgo
     packages with the caller's ``CGO_ENABLED`` and ``CGO_*_ALLOW`` values,
     which means the C compiler runs with flags taken from the scanned code
     and its dependencies; the toolchain release is checked and warned about
@@ -524,6 +541,11 @@ def run_golem(
     node id or label) to emit witness paths for, such as the vulnerable
     functions of matched advisories. Both are skipped, with a debug message,
     when the golem binary does not know the flags.
+
+    ``extra_args`` and ``extra_env`` are the ``args`` and ``env`` of
+    ``[tools.golem]``: the arguments follow dep-scan's own, and the
+    environment is merged over the hardened one (the offline setting and the
+    cgo rule still apply afterwards).
     """
     binary = find_golem_binary(logger=logger)
     if not binary:
@@ -547,7 +569,7 @@ def run_golem(
 
     if allow_cgo and logger:
         logger.warning(
-            "cgo is enabled for this golem run (--go-analyzer-cgo): the C "
+            "cgo is enabled for this golem run ([tools.golem] env CGO_ENABLED): the C "
             "compiler will run with flags taken from the scanned code and its "
             "dependencies. Use this only for input you trust."
         )
@@ -590,13 +612,14 @@ def run_golem(
         deep=deep,
         roots=used_roots,
         reachable_symbols_file=symbols_file,
+        extra_args=extra_args,
     )
     full_cmd = [binary] + args
 
     if logger:
         logger.debug("Executing '%s'", " ".join(full_cmd))
 
-    env = _build_hardened_go_env(network_mode, allow_cgo=allow_cgo)
+    env = _build_hardened_go_env(network_mode, allow_cgo=allow_cgo, extra_env=extra_env)
     try:
         cp = run_tool(
             full_cmd,

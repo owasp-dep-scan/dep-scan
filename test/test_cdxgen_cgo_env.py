@@ -3,7 +3,7 @@
 cdxgen may run golem for a Go project, and a cdxgen release before the
 matching golem fix passes its whole environment to golem, so every cdxgen
 environment dep-scan builds must carry cgo off unless the operator opted in
-with --go-analyzer-cgo. The rule itself lives in xbom_lib.golem.apply_cgo_env;
+with CGO_ENABLED in [tools.golem] env. The rule itself lives in xbom_lib.golem.apply_cgo_env;
 these tests cover the wiring at each invocation site.
 """
 
@@ -11,6 +11,10 @@ from subprocess import CompletedProcess
 
 from xbom_lib import cdxgen as cdxgen_mod
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS
+
+
+#: The [tools] configuration that opts into cgo.
+CGO_OPT_IN = {"golem": {"env": {"CGO_ENABLED": "1"}}}
 
 
 def _clear_cgo_env(monkeypatch):
@@ -65,13 +69,13 @@ def test_cdxgen_env_forces_cgo_off_over_host_env(monkeypatch, tmp_path):
 
 
 def test_cdxgen_env_cgo_opt_in_keeps_host_values(monkeypatch, tmp_path):
-    """With --go-analyzer-cgo the run keeps the host's CGO_ENABLED and
+    """With the [tools.golem] cgo opt-in the run keeps the host's CGO_ENABLED and
     CGO_*_ALLOW values."""
     _clear_cgo_env(monkeypatch)
     monkeypatch.setenv("CGO_ENABLED", "1")
     monkeypatch.setenv("CGO_LDFLAGS_ALLOW", "-Wl,.*")
     env = _generate_with_captured_env(
-        monkeypatch, tmp_path, {"project_type": ["go"], "go_analyzer_cgo": True}
+        monkeypatch, tmp_path, {"project_type": ["go"], "tools": CGO_OPT_IN}
     )
     assert env["CGO_ENABLED"] == "1"
     assert env["CGO_LDFLAGS_ALLOW"] == "-Wl,.*"
@@ -127,18 +131,18 @@ def test_container_gets_cgo_disabled_by_default(monkeypatch, tmp_path):
 
 
 def test_container_cgo_opt_in_forwards_host_values(monkeypatch, tmp_path):
-    """With --go-analyzer-cgo the container receives the host's CGO_ENABLED
-    and its CGO_*_ALLOW variables, forwarded by name."""
+    """With the [tools.golem] cgo opt-in the container receives the host's CGO_ENABLED
+    set to 1 and the host's CGO_*_ALLOW variables, forwarded by name."""
     _clear_cgo_env(monkeypatch)
     monkeypatch.setenv("CGO_ENABLED", "1")
     monkeypatch.setenv("CGO_CFLAGS_ALLOW", ".*")
     args = _container_args(
-        monkeypatch, tmp_path, {"project_type": ["go"], "go_analyzer_cgo": True}
+        monkeypatch, tmp_path, {"project_type": ["go"], "tools": CGO_OPT_IN}
     )
     values = _container_env_values(args)
-    # Forwarded by name, so docker reads the value from the environment and
-    # the value never appears on the command line.
-    assert "CGO_ENABLED" in values
+    # The allow variables are forwarded by name, so docker reads the value
+    # from the environment and the value never appears on the command line.
+    assert "CGO_ENABLED=1" in values
     assert "CGO_CFLAGS_ALLOW" in values
     assert not any(".*" in v for v in values), values
 
@@ -147,7 +151,7 @@ def test_container_cgo_opt_in_defaults_cgo_enabled(monkeypatch, tmp_path):
     """Without a host value the opt-in enables cgo inside the container."""
     _clear_cgo_env(monkeypatch)
     args = _container_args(
-        monkeypatch, tmp_path, {"project_type": ["go"], "go_analyzer_cgo": True}
+        monkeypatch, tmp_path, {"project_type": ["go"], "tools": CGO_OPT_IN}
     )
     assert "CGO_ENABLED=1" in _container_env_values(args)
 

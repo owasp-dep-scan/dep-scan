@@ -20,6 +20,19 @@
         "$ref": "#/$defs/option"
       },
       "description": "One entry per internal option, named by its dest in the parsed namespace."
+    },
+    "tools": {
+      "type": "object",
+      "description": "The [tools.<name>] tables of depscan.toml as the scan reads them, keyed by tool name; empty when none are set.",
+      "propertyNames": {"enum": ["cdxgen", "cdx-audit", "dosai", "golem", "kosi", "rusi"]},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "args": {"type": "array", "items": {"type": "string"}},
+          "env": {"type": "object", "additionalProperties": {"type": "string"}}
+        }
+      }
     }
   },
   "$defs": {

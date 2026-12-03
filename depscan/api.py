@@ -613,6 +613,12 @@ def _run_stages(
     """
     if not render:
         options.no_vuln_table = True
+    from xbom_lib import tool_settings
+
+    try:
+        tool_settings.validate(getattr(options, "tools", None))
+    except tool_settings.ToolSettingsError as exc:
+        raise ScanError(f"the tools configuration is unusable: {exc}") from exc
     ctx = pipeline.build_context(options)
     ctx.write_scan_dir = write_scan_dir
     if doctor_report is not None:
@@ -696,7 +702,8 @@ def _run_stage_sequence(
                 tscan,
                 project_type=project_type,
                 capabilities=["license"],
-                skipped_reason="license analysis was not requested",
+                skipped_reason="license analysis was not requested; add license to --checks, "
+                "or use --profile research",
                 record_extra=lambda: {
                     "notAssessed": [tscan.license_not_assessed]
                     if tscan.license_not_assessed
@@ -711,7 +718,8 @@ def _run_stage_sequence(
                 tscan,
                 project_type=project_type,
                 capabilities=["supply-chain"],
-                skipped_reason="the supply-chain audit was not requested",
+                skipped_reason="the supply-chain audit was not requested; add supply-chain to "
+                "--checks",
                 failed_reason=lambda: tscan.risk_error,
                 not_assessed_reason=lambda: tscan.risk_not_assessed,
                 record_extra=lambda: {
@@ -771,7 +779,7 @@ def _run_stage_sequence(
                     tscan,
                     project_type=project_type,
                     skipped=bool(not options.explain),
-                    skipped_reason="the explanation was not requested",
+                    skipped_reason="the explanation was not requested; pass --explain",
                     record_extra=lambda: {
                         "notAssessed": [tscan.explain_not_assessed]
                         if tscan.explain_not_assessed

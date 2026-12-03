@@ -47,14 +47,14 @@ Two things decide whether a container scan delivers:
 
 ```bash
 # An image reference, from a local daemon or a registry
-depscan scan --target-kind container alpine:3.19 --deep --format json -o /absolute/path/to/reports
+depscan scan --target-kind container alpine:3.19 --cdxgen-args=--deep --format json -o /absolute/path/to/reports
 
 # An exported rootfs directory (docker export)
 depscan scan --target-kind container /absolute/path/to/rootfs --format json -o /absolute/path/to/reports
 ```
 
-`--deep` asks cdxgen for the deeper image and OS package inventory the help
-recommends for images. Both exit 0 when the inventory stage completed and
+`--cdxgen-args=--deep` passes cdxgen's own `--deep`, which asks cdxgen for
+the deeper image and OS package inventory. Both exit 0 when the inventory stage completed and
 write `sbom-docker.cdx.json`, `depscan.findings.json`,
 `depscan.manifest.json` and the VDR `sbom-docker.vdr.json` into the reports
 directory. The findings list
@@ -83,7 +83,7 @@ over an exported rootfs.
 
 | Situation | Command |
 | --- | --- |
-| An image reference the user named | `depscan scan --target-kind container <image> --deep --format json -o <reports>` |
+| An image reference the user named | `depscan scan --target-kind container <image> --cdxgen-args=--deep --format json -o <reports>` |
 | The daemon lacks the named image | Say so and ask before scanning; the scan would pull the reference from its registry by itself |
 | A rootfs directory | `depscan scan --target-kind container <dir> --format json -o <reports>` |
 | An image tarball on disk | `depscan scan --target-kind container <file.tar> --format json -o <reports>` |

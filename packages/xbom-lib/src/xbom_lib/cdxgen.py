@@ -16,6 +16,7 @@ import httpx
 from xbom_lib import BOMResult, XBOMGenerator
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS, apply_cgo_env
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
+from xbom_lib import tool_settings
 
 logger = logging.getLogger(f"depscan.{__name__}")
 
@@ -142,6 +143,20 @@ def deep_enabled(options: Dict) -> bool:
     if isinstance(deep, bool):
         return deep
     return str(deep).strip().lower() in ("true", "1")
+
+
+def cdxgen_user_args(options: Dict) -> List[str]:
+    """The arguments the user adds to a cdxgen run.
+
+    The ``args`` of ``[tools.cdxgen]`` come first and the one-off
+    ``--cdxgen-args`` (also ``CDXGEN_ARGS``) string follows, so both apply
+    and, where they repeat a flag cdxgen reads the last value of, the
+    one-off value wins.
+    """
+    args = tool_settings.extra_args(options, "cdxgen")
+    if options.get("cdxgen_args"):
+        args += shlex.split(options.get("cdxgen_args", ""))
+    return args
 
 
 def get_image_for_type(options: Dict, project_type: str | list | None) -> str:
@@ -584,10 +599,11 @@ class CdxgenGenerator(XBOMGenerator):
         env = os.environ.copy()
         # cdxgen may run golem for a Go project, and golem's package loader
         # compiles cgo packages, so this run gets cgo off unless the operator
-        # opted in with --go-analyzer-cgo. A cdxgen release before the
-        # matching golem fix passes its whole environment to golem, so the
-        # caller's CGO_ENABLED and CGO_*_ALLOW values must not reach it.
-        apply_cgo_env(env, bool(options.get("go_analyzer_cgo")))
+        # opted in with CGO_ENABLED in [tools.golem] env. A cdxgen release
+        # before the matching golem fix passes its whole environment to golem,
+        # so the caller's CGO_ENABLED and CGO_*_ALLOW values must not reach it.
+        allow_cgo = tool_settings.cgo_opt_in(options)
+        apply_cgo_env(env, allow_cgo)
         # Remote repositories and server-initiated scans hand cdxgen code it
         # must clone or read from a caller-chosen path, so those runs use
         # cdxgen's secure mode.
@@ -647,8 +663,7 @@ class CdxgenGenerator(XBOMGenerator):
         # paths, nested repositories), relative to the scanned directory.
         for pattern in options.get("cdxgen_excludes") or []:
             args += ["--exclude", str(pattern)]
-        if options.get("cdxgen_args"):
-            args += shlex.split(options.get("cdxgen_args", ""))
+        args += cdxgen_user_args(options)
         # Build introspection: the JSON report is named after the BOM so it
         # lands next to it, and every lifecycle stage keeps its own report.
         args += ["--introspect", "--introspect-json", f"{self.bom_file}.introspection.json"]
@@ -679,6 +694,14 @@ class CdxgenGenerator(XBOMGenerator):
             _plug_val = os.environ.get(_plug_env)
             if _plug_val:
                 env[_plug_env] = _plug_val
+        # The environment of [tools.cdxgen] merges over everything above. The
+        # rules that protect the scan are applied again afterwards: cgo stays
+        # off unless [tools.golem] opted in, and a remote or server scan keeps
+        # cdxgen's secure mode.
+        env.update(tool_settings.extra_env(options, "cdxgen"))
+        apply_cgo_env(env, allow_cgo)
+        if is_remote_source(self.source_dir, options) or is_server_scan(options):
+            env["CDXGEN_SECURE_MODE"] = "true"
         try:
             if cdxgen_cmd:
                 bom_result = exec_tool(
@@ -730,7 +753,11 @@ class CdxgenServerGenerator(CdxgenGenerator):
             # installs nothing unless the caller asked, so installDeps is
             # always sent, false by default, and the snake-case option the
             # server would ignore is left out.
-            payload = {key: value for key, value in options.items() if key != "install_deps"}
+            # The [tools] settings are for the tools dep-scan itself runs; the
+            # server request never carries them.
+            payload = {
+                key: value for key, value in options.items() if key not in ("install_deps", "tools")
+            }
             payload["installDeps"] = bool(options.get("install_deps"))
             try:
                 r = client.post(
@@ -871,11 +898,9 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         # the host's CGO_*_ALLOW values do not travel with it; the opt-in
         # forwards them by name, as that loop does, so their values stay off
         # the command line.
-        if self.options.get("go_analyzer_cgo"):
-            if os.environ.get("CGO_ENABLED"):
-                run_command_args += ["-e", "CGO_ENABLED"]
-            else:
-                run_command_args += ["-e", "CGO_ENABLED=1"]
+        if tool_settings.cgo_opt_in(self.options):
+            # The opt-in value is 1; it is no secret, so it is spelled out.
+            run_command_args += ["-e", "CGO_ENABLED=1"]
             for var in CGO_ALLOW_ENV_VARS:
                 if os.environ.get(var) is not None:
                     run_command_args += ["-e", var]
@@ -893,6 +918,16 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args += ["-e", f"ATOM_TOOLS_WORK_DIR={image_slices_dir}"]
             run_command_args += ["-e", "ATOM_TOOLS_OPENAPI_FILENAME=openapi.json"]
         run_command_args += ["-e", "CDXGEN_IN_CONTAINER=true"]
+        # The environment of [tools.cdxgen]: the names go on the command line
+        # and the values stay in the environment of the container command
+        # (see _container_env), so no value shows in a process listing. The
+        # variables the cgo rule and the secure mode own are not forwarded.
+        for name in tool_settings.extra_env(self.options, "cdxgen"):
+            if name == "CGO_ENABLED" or (name.startswith("CGO_") and name.endswith("_ALLOW")):
+                continue
+            if force_secure and name == "CDXGEN_SECURE_MODE":
+                continue
+            run_command_args += ["-e", name]
         # Do not repeat the sponsorship banner. Please note that cdxgen and depscan are separate projects, so they ideally require separate sponsorships.
         run_command_args += ["-e", "CDXGEN_NO_BANNER=true"]
         # Do not repeat the CDXGEN_DEBUG_MODE environment variable
@@ -969,9 +1004,14 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         )
         for pattern in self.options.get("cdxgen_excludes") or []:
             run_command_args += ["--exclude", str(pattern)]
-        if self.options.get("cdxgen_args"):
-            run_command_args += shlex.split(self.options.get("cdxgen_args", ""))
+        run_command_args += cdxgen_user_args(self.options)
         return image_name, run_command_args
+
+    def _container_env(self) -> Dict[str, str]:
+        """The environment of the container command: this process's
+        environment with the ``env`` of ``[tools.cdxgen]`` merged over it, so
+        the ``-e NAME`` forwards pick the values up."""
+        return {**os.environ, **tool_settings.extra_env(self.options, "cdxgen")}
 
     def generate(self) -> BOMResult:
         """
@@ -993,7 +1033,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             if self.logger:
                 self.logger.debug(f"Executing {' '.join(run_command_args)}")
             bom_result = exec_tool(
-                run_command_args, cwd=None, env=os.environ.copy(), logger=self.logger
+                run_command_args, cwd=None, env=self._container_env(), logger=self.logger
             )
         finally:
             collect_side_files(self.bom_file, self.options.get("side_files_dir"))

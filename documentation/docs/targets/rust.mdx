@@ -18,7 +18,7 @@ You need the standard Rust toolchain plus dep-scan and cdxgen. For the default b
 
 ## How dep-scan runs rusi
 
-Under cdxgen's research BOM profile (`--bom-profile research`), cdxgen runs rusi via its evinse layer for Rust projects and persists the full raw rusi report to `slices/rust/<token>/semantics.slices.json` in the scan directory (`slices/rust/root/` for a scan with one Rust project). dep-scan then consumes that persisted report; it does not spawn rusi itself when cdxgen and the plugins are available. rusi is invoked directly only as a fallback. A universal-typed scan, the default for every source tree, selects rusi the same way when the BOM's components carry a `pkg:cargo` purl and the reachability analyzer is SemanticReachability (the `deep` and `research` profiles, or an explicit `--reachability-analyzer SemanticReachability`). A default, `quick`, `ci` or offline scan starts no language tool this way, because running one over a large tree can take far longer than the rest of the scan; that scan leaves reach not assessed for these packages. When dep-scan runs rusi itself, dep-scan's own run skips the trees that the `--exclude` patterns of `--cdxgen-args` name, as described in [excluding trees from a scan](source-repositories#excluding-trees-from-a-scan).
+Under cdxgen's research BOM profile (`--bom-profile research`), cdxgen runs rusi via its evinse layer for Rust projects and persists the full raw rusi report to `slices/rust/<token>/semantics.slices.json` in the scan directory (`slices/rust/root/` for a scan with one Rust project). dep-scan then consumes that persisted report; it does not spawn rusi itself when cdxgen and the plugins are available. rusi is invoked directly only as a fallback. A universal-typed scan, the default for every source tree, selects rusi the same way when the BOM's components carry a `pkg:cargo` purl and the reachability analyzer is SemanticReachability (the `research` profile, or an explicit `--reachability-analyzer SemanticReachability`). A default, `quick`, `ci` or offline scan starts no language tool this way, because running one over a large tree can take far longer than the rest of the scan; that scan leaves reach not assessed for these packages. When dep-scan runs rusi itself, dep-scan's own run skips the trees that the `--exclude` patterns of `--cdxgen-args` name, as described in [excluding trees from a scan](source-repositories#excluding-trees-from-a-scan).
 
 The normal data path routes through cdxgen, which is the same pattern .NET uses but different from Go, where dep-scan invokes the slicer itself.
 
@@ -97,9 +97,17 @@ Three things in the reports directory tell the story. The `evidence.db` at the t
 
 ## Backend selection and safety
 
-The backend you select changes what rusi is allowed to do, and the safety posture follows from that. The default `stable` backend is syn-based parsing only: it reads and analyzes source without compiling or executing anything, so it is safe to run on untrusted repositories. Select it explicitly with `--rust-analyzer-backend stable`.
+The backend you select changes what rusi is allowed to do, and the safety posture follows from that. The default `stable` backend is syn-based parsing only: it reads and analyzes source without compiling or executing anything, so it is safe to run on untrusted repositories. It needs no setting; `--backend stable` in the `args` of `[tools.rusi]` selects it explicitly.
 
-The `compiler` backend embeds a nightly rustc and builds the target, which means it runs `cargo` and `rustc` and can therefore execute build scripts. It is enabled only via explicit opt-in such as `--deep` or `--rust-analyzer-backend compiler`, and you should consult the rusi threat model before pointing it at untrusted code. The reachability quality is higher with the compiler backend because it has full type information, but the trust assumption is different, so the default remains the safe, parsing-only path.
+The `compiler` backend embeds a nightly rustc and builds the target, which means it runs `cargo` and `rustc` and can therefore execute build scripts. It is enabled only by the explicit opt-in `--backend compiler` in the `args` of the `[tools.rusi]` table of `depscan.toml`, and you should consult the rusi threat model before pointing it at untrusted code. The reachability quality is higher with the compiler backend because it has full type information, but the trust assumption is different, so the default remains the safe, parsing-only path.
+
+```toml
+# .config/depscan.toml
+[tools.rusi]
+args = ["--backend", "compiler"]
+```
+
+Other arguments in `args` are appended to the rusi command line and `env` is merged over its environment; dep-scan keeps `--dir`, `--out` and `--tests`, and a `--backend` value other than `stable` or `compiler` is a usage error. When a compiler run produces no report, dep-scan retries once on the `stable` backend. The full rules are on the [configuration page](../reference/configuration#settings-for-the-tools-dep-scan-runs).
 
 ## Troubleshooting
 

@@ -21,8 +21,8 @@ fallback finds the SAME binary cdxgen uses):
 Safety gate (per rusi THREAT_MODEL): the default backend is ``stable``
 (syn-based, parsing only, safe on untrusted repos). The ``compiler`` backend
 embeds nightly rustc and runs ``cargo``/``rustc`` on the target, so it is
-only enabled when the user opts in (``--deep`` or an explicit
-``--rust-analyzer-backend compiler``). On the ``stable`` backend, rusi does
+only enabled when the user opts in with an explicit
+``--backend compiler`` in the ``args`` of ``[tools.rusi]``. On the ``stable`` backend, rusi does
 NOT execute cargo/rustc -- verified by direct measurement on the
 vulnerable-web-app fixture (``security-deps`` completes in ~0.1s with no
 build artifacts).
@@ -35,10 +35,11 @@ import os
 import subprocess
 from dataclasses import dataclass
 from logging import Logger
-from typing import Optional
+from typing import Optional, Sequence
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
+from xbom_lib.tool_settings import split_option
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +176,8 @@ def run_rusi(
     callgraph_mode: str = DEFAULT_CALLGRAPH_MODE,
     dataflow_mode: str = DEFAULT_DATAFLOW_MODE,
     include_tests: bool = False,
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[dict] = None,
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
 ) -> RusiResult:
@@ -190,7 +193,16 @@ def run_rusi(
     fails to produce a report (the target does not build), this function
     automatically retries ONCE on the ``stable`` backend and logs a warning,
     so reachability degrades instead of being lost entirely.
+
+    ``extra_args`` and ``extra_env`` are the ``args`` and ``env`` of
+    ``[tools.rusi]``. A ``--backend`` among the arguments selects the backend
+    (the value of the last one wins over ``backend``) and is not passed twice,
+    so the retry on ``stable`` is not undone by it; the other arguments follow
+    dep-scan's own on every invocation.
     """
+    table_backend, extra_args = split_option(tuple(extra_args), "backend")
+    if table_backend:
+        backend = table_backend
     binary = find_rusi_binary(logger=logger)
     if not binary:
         if logger:
@@ -216,12 +228,14 @@ def run_rusi(
         callgraph_mode=callgraph_mode,
         dataflow_mode=dataflow_mode,
         include_tests=include_tests,
+        extra_args=extra_args,
+        extra_env=extra_env,
         logger=logger,
         timeout=timeout,
         version=version,
     )
 
-    # Compiler-backend fallback: if the deep/compiler run failed to emit a
+    # Compiler-backend fallback: if the compiler run failed to emit a
     # report (the target does not build under the embedded rustc), retry once
     # on the parsing-only ``stable`` backend so reachability degrades instead
     # of being lost. We do NOT retry a stable run (it would just repeat), and
@@ -232,7 +246,7 @@ def run_rusi(
             logger.warning(
                 "rusi '%s' backend did not produce a report; retrying once on "
                 "the '%s' backend so Rust reachability degrades gracefully. "
-                "Set --rust-analyzer-backend stable to silence this.",
+                "Remove the backend from [tools.rusi] args to silence this.",
                 backend,
                 DEFAULT_BACKEND,
             )
@@ -244,6 +258,8 @@ def run_rusi(
             callgraph_mode=callgraph_mode,
             dataflow_mode=dataflow_mode,
             include_tests=include_tests,
+            extra_args=extra_args,
+            extra_env=extra_env,
             logger=logger,
             timeout=timeout,
             version=version,
@@ -274,6 +290,8 @@ def _run_rusi_once(
     callgraph_mode: str,
     dataflow_mode: str,
     include_tests: bool,
+    extra_args: Sequence[str],
+    extra_env: Optional[dict],
     logger: Optional[Logger],
     timeout: Optional[int],
     version: Optional[str],
@@ -295,11 +313,13 @@ def _run_rusi_once(
     ]
     if include_tests:
         args.append("--tests")
+    args += list(extra_args)
 
     if logger:
         logger.debug("Executing '%s'", " ".join(args))
 
     env = os.environ.copy()
+    env.update(extra_env or {})
     try:
         cp = run_tool(
             args,

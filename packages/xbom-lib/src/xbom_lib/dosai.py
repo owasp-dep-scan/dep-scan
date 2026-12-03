@@ -327,6 +327,7 @@ def _build_dosai_args(
     *,
     pattern_packs: str = DEFAULT_PATTERN_PACKS,
     exclude: Sequence[str] = (),
+    extra_args: Sequence[str] = (),
 ) -> list:
     """Build the dosai argument list for one command.
 
@@ -335,13 +336,15 @@ def _build_dosai_args(
     command (the ``methods`` command does not accept it -- see module
     docstring). Run with ``shell=False``, ``cwd=<src>``. Each ``exclude``
     glob becomes one ``--exclude <glob>`` (dosai matches it relative to
-    ``--path``, both commands accept it).
+    ``--path``, both commands accept it). ``extra_args`` (the ``args`` of
+    ``[tools.dosai]``) follow the rest and go to both commands.
     """
     args = [command, "--path", os.path.abspath(src_dir), "--o", os.path.abspath(out_path)]
     for pattern in exclude:
         args.extend(["--exclude", pattern])
     if command == DOSAI_DATAFLOWS_COMMAND and pattern_packs:
         args.extend(["--pattern-packs", pattern_packs])
+    args.extend(extra_args)
     return args
 
 
@@ -363,6 +366,8 @@ def _run_dosai_once(
     timeout: Optional[int],
     version: Optional[str],
     exclude: Sequence[str] = (),
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[dict] = None,
 ) -> tuple[bool, str, bool]:
     """Execute a single dosai command. Returns ``(ok, output, sdk_missing)``.
 
@@ -371,7 +376,12 @@ def _run_dosai_once(
     fail) with a diagnostic.
     """
     args = [binary] + _build_dosai_args(
-        src_dir, out_path, command, pattern_packs=pattern_packs, exclude=exclude
+        src_dir,
+        out_path,
+        command,
+        pattern_packs=pattern_packs,
+        exclude=exclude,
+        extra_args=extra_args,
     )
     if logger:
         logger.debug("Executing '%s'", " ".join(args))
@@ -380,6 +390,7 @@ def _run_dosai_once(
             args,
             tool="dosai",
             cwd=os.path.abspath(src_dir) if os.path.isdir(src_dir) else None,
+            env={**os.environ, **extra_env} if extra_env else None,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
@@ -406,6 +417,8 @@ def run_dosai(
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
     exclude: Sequence[str] = (),
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[dict] = None,
 ) -> DosaiResult:
     """Run dosai ``dataflows`` + ``methods`` on ``src_dir`` and persist raw JSON.
 
@@ -420,6 +433,8 @@ def run_dosai(
     result is still useful: dataflows carries its own ``PackageReachability``).
 
     ``exclude`` lists globs (relative to ``src_dir``) that dosai skips.
+    ``extra_args`` and ``extra_env`` are the ``args`` and ``env`` of
+    ``[tools.dosai]``; both commands receive them.
     """
     binary = find_dosai_binary(logger=logger)
     if not binary:
@@ -474,6 +489,8 @@ def run_dosai(
             timeout=timeout,
             version=version,
             exclude=exclude,
+            extra_args=extra_args,
+            extra_env=extra_env,
         )
         outputs.append(out)
         if missing:

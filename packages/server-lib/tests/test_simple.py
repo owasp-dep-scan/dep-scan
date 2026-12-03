@@ -1381,7 +1381,7 @@ async def test_go_scan_request_reaches_golem_without_a_cgo_opt_in(
     create_bom, with no cgo opt-in in the options the server builds.
 
     The server assembles its options from the request alone, so nothing in
-    them can carry go_analyzer_cgo; run_golem must be called with the hardened
+    them can carry a [tools.golem] cgo opt-in; run_golem must be called with the hardened
     default. The stubbed runner fails the run (it writes no report), which the
     fallback degrades from without failing the request."""
     from xbom_lib import golem as golem_mod

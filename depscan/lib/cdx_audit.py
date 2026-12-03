@@ -275,7 +275,9 @@ def _summary_count(summary: Dict[str, Any], key: str, optional: bool = False) ->
     return int(value)
 
 
-def run_cdx_audit(cmd: str, args: List[str]) -> CdxAuditResult:
+def run_cdx_audit(
+    cmd: str, args: List[str], env: Optional[Dict[str, str]] = None
+) -> CdxAuditResult:
     """Run cdx-audit once and read its JSON report back.
 
     The report file is removed before the run, so a report left by an
@@ -284,7 +286,8 @@ def run_cdx_audit(cmd: str, args: List[str]) -> CdxAuditResult:
     report, a report that is not JSON and a summary count that is not a
     number are failures, raised as :class:`CdxAuditError` with the end of
     the run's output. The report's own markers name what the run cut
-    short, so the caller can turn them into caveats.
+    short, so the caller can turn them into caveats. ``env`` is merged over
+    the process environment for this run.
     """
     report_file = args[args.index("--report-file") + 1]
     try:
@@ -309,7 +312,7 @@ def run_cdx_audit(cmd: str, args: List[str]) -> CdxAuditResult:
                 timeout=RUN_TIMEOUT_SECONDS,
                 check=False,
                 shell=False,
-                env=tool_env(),
+                env=tool_env({**os.environ, **env}) if env else tool_env(),
             )
         except subprocess.TimeoutExpired:
             run.finish(None, timed_out=True)

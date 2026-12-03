@@ -47,7 +47,7 @@ see [safety.md](safety.md).
 | --- | --- | --- |
 | `depscan mcp` | The MCP server over stdio: eighteen tools, sixteen that read, a `use_scan` that chooses the scan, `resolve` and `why`, handles on every answer, `grounding` and `next` on every response, a `run_scan` that only plans a scan unless the person starting the server passed `--allow-scans`, and a `propose_triage` that writes proposals on a server started with `--allow-propose` | no document: stdout is the protocol channel; `--format` is refused |
 | `depscan serve` | dep-scan as an HTTP server | `{"serving": {"host", "port", "url"}}` |
-| `depscan config show` | The effective scan options and where each came from | `{"options": {...}}` |
+| `depscan config show` | The effective scan options and where each came from, and the `[tools.<name>]` tables of `depscan.toml` (arguments and environment for cdxgen, cdx-audit, dosai, golem, kosi and rusi) | `{"options": {...}, "tools": {...}}` |
 | `depscan config init` | Write `.config/depscan.toml` (or `$DEPSCAN_CONFIG`) with the effective scan options (a file write: ask first) | `{"written": "..."}` |
 | `depscan help [verb]` | The help text as a document | `{"help": "..."}` |
 
@@ -61,7 +61,7 @@ with the user's consent, and never pass `--allow-scans`.
 | Option | Effect |
 | --- | --- |
 | `--checks <list>` | `all`, or a comma-separated subset of `vulnerabilities, reachability, license, supply-chain, binary, memory-safety, mobile, code, crypto`. An explicit list defines the whole optional set; vulnerabilities always runs. A named check this machine cannot run stops the scan with exit 4 before any work; `all` never stops it and records each unavailable check as not assessed instead. |
-| `--profile <p>` | `quick`, `ci`, `deep`, `research` or `offline`; explicit options win over the profile. A profile's checks are gated like named checks, so `--profile ci` exits 4 on a machine without cdxgen 13.8.0 or newer. |
+| `--profile <p>` | `quick`, `ci`, `research` or `offline`; explicit options win over the profile. A profile's checks are gated like named checks, so `--profile ci` exits 4 on a machine without cdxgen 13.8.0 or newer. |
 | `--target-kind <kind>` | Force the kind: `purl, git, container, bom, bom-dir, binary, android, ios, source, firmware` (ios and firmware are refused). |
 | `-o, --reports-dir <dir>` | Where the scan writes its manifest, findings, BOM and reports. |
 | `--explain` | Add the explanation of the analysis to the report and stderr. |

@@ -24,7 +24,7 @@ Select the target schema with `--csaf-version`; the default is `2.1`, and `2.0` 
 depscan scan reports/sbom-build.cdx.json --reports-dir reports --csaf --csaf-version 2.0
 ```
 
-Reachability is what makes the VEX meaningful, so combine `--csaf` with the reachability workflow appropriate to your project. For a Java or other JVM, JavaScript or TypeScript, Python, PHP or Ruby project, that is `--bom-profile research` (or `--profile research`); a Go, Rust, Kotlin or .NET project needs a typed scan such as `-t go` instead, or `--profile deep` for Go, Rust and .NET; for lifecycle and semantic coverage, use the BOM directory workflow described in [the semantic analyzer](../targets/source-repositories#the-semantic-analyzer).
+Reachability is what makes the VEX meaningful, so combine `--csaf` with the reachability workflow appropriate to your project. For a Java or other JVM, JavaScript or TypeScript, Python, PHP or Ruby project, that is `--bom-profile research` (or `--profile research`); a Go, Rust, Kotlin or .NET project needs a typed scan such as `-t go` instead, or `--profile research` for Go, Rust and .NET; for lifecycle and semantic coverage, use the BOM directory workflow described in [the semantic analyzer](../targets/source-repositories#the-semantic-analyzer).
 
 ## Output naming and the VDR safety guarantee
 

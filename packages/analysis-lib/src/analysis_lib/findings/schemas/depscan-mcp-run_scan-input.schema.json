@@ -24,7 +24,7 @@
     },
     "profile": {
       "type": "string",
-      "enum": ["quick", "ci", "deep", "research", "offline"],
+      "enum": ["quick", "ci", "research", "offline"],
       "description": "The scan profile, one of the values the --profile option of the depscan scan command accepts."
     },
     "checks": {

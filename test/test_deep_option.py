@@ -7,6 +7,8 @@ of lifecycle analysis used to hand cdxgen a spurious ``--deep``. Every
 generator must normalize the value instead.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 from depscan.lib import bom as bom_mod
@@ -192,3 +194,45 @@ def test_lifecycle_container_stage_is_neither_deep_nor_sliced(tmp_path, monkeypa
     assert not any(arg.endswith("-slices-file") for arg in container[0])
     # The source stages keep their slices.
     assert any("--reachables-slices-file" in a for a in build)
+
+
+# ---------------------------------------------------------------------------
+# golem and rusi fallbacks
+# ---------------------------------------------------------------------------
+
+
+def _skipped_run(captured):
+    def fake_run(src_dir, report_path, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(skipped=True, success=False, command_output="")
+
+    return fake_run
+
+
+@pytest.mark.parametrize("value, expected", [("false", False), ("true", True), (True, True)])
+def test_golem_fallback_reads_deep_through_deep_enabled(monkeypatch, tmp_path, value, expected):
+    """The string "false" the lifecycle stages pass is not a deep run."""
+    import xbom_lib.golem as golem_mod
+
+    captured = {}
+    monkeypatch.setattr(golem_mod, "run_golem", _skipped_run(captured))
+    options = {"deep": value}
+    assert bom_mod._run_golem_fallback(str(tmp_path), str(tmp_path), options, None, None) is None
+    assert captured["deep"] is expected
+
+
+@pytest.mark.parametrize("deep", [True, "true"])
+def test_rusi_fallback_keeps_the_stable_backend_on_a_deep_run(monkeypatch, tmp_path, deep):
+    """Only ``--backend compiler`` in the [tools.rusi] arguments selects the
+    backend that builds the target; the internal deep option does not."""
+    import xbom_lib.rusi as rusi_mod
+
+    captured = {}
+    monkeypatch.setattr(rusi_mod, "run_rusi", _skipped_run(captured))
+    options = {"deep": deep}
+    assert bom_mod._run_rusi_fallback(str(tmp_path), str(tmp_path), options, None, None) is None
+    assert captured["backend"] == "stable"
+    captured.clear()
+    options = {"deep": deep, "tools": {"rusi": {"args": ["--backend", "compiler"]}}}
+    assert bom_mod._run_rusi_fallback(str(tmp_path), str(tmp_path), options, None, None) is None
+    assert captured["extra_args"] == ["--backend", "compiler"]

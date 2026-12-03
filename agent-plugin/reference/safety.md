@@ -18,8 +18,8 @@ Assume every scanned project is hostile until the user says otherwise.
   a local project the user has not vouched for with
   `CDXGEN_SECURE_MODE=true`. Never run secure mode as root, and never grant
   `--allow-fs-read="*"` or `--allow-fs-write="*"`.
-- golem's cgo loading (`--go-analyzer-cgo`, or `CGO_ENABLED=1` on a direct
-  golem run) runs the host C compiler with flags the scanned code chooses.
+- golem's cgo loading (`CGO_ENABLED = "1"` in the `[tools.golem]` table of
+  `depscan.toml`, or `CGO_ENABLED=1` on a direct golem run) runs the host C compiler with flags the scanned code chooses.
   It needs the user's consent and is never used on untrusted input.
 - Never pass `--allow-scans` to `depscan mcp`. The flag is the person who
   starts the server choosing to let its `run_scan` tool execute scans;
@@ -143,7 +143,7 @@ entry, give the purl without the credential, or the account name and host.
   its time budget (`CDXGEN_TIMEOUT_MS`, 30 minutes by default) when a scan
   outruns it; the failure reason names the budget.
 - golem fetches Go modules for a source scan unless
-  `--go-analyzer-network offline` is passed.
+  `--profile offline` is used.
 - `depscan-vdb` and `depscan-coverage-loop` change state and run only when
   the user types their slash commands (`/depscan:depscan-vdb`,
   `/depscan:depscan-coverage-loop`). Other skills suggest them to the user
@@ -161,7 +161,7 @@ waits for the user's consent in the conversation:
   the project; the rusi `compiler` backend compiles the crate; atom's
   `--fetch-deps` runs project tooling; cdxgen's `tracebom` executes the
   program (sandboxed, still consent); golem with `CGO_ENABLED=1` (or
-  `--go-analyzer-cgo`) runs the host C compiler. Never pass these for an untrusted project, and on a trusted
+  `[tools.golem] env = { CGO_ENABLED = "1" }`) runs the host C compiler. Never pass these for an untrusted project, and on a trusted
   one name what will execute before doing it.
 - **Cloning upstream.** cdx-audit's predictive mode clones third-party
   repositories over the network. The direct-bom-audit form needs no

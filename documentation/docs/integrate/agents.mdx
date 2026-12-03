@@ -158,7 +158,7 @@ dep-scan draws its live progress display only on an interactive run: stderr is a
 
 Any non-empty value counts.
 
-Under an agent, in CI and in a pipe, a scan prints no display, no banner and no spinner. It prints one plain INFO line on stderr when each stage ends, for example `INFO stage inventory js completed`, then the stage summary and the path of `scan.log`, the run's log. The lines have no ANSI codes and no box drawing. `DEPSCAN_INTERACTIVE=0` makes any run plain, `DEPSCAN_INTERACTIVE=1` makes one interactive, and `--format json` and `depscan mcp` stay plain whatever it says. `depscan doctor` prints the decision for the current shell and the reason.
+Under an agent, in CI and in a pipe, a scan prints no display, no banner and no spinner. It prints one plain INFO line on stderr when each stage that ran ends, for example `INFO stage inventory js completed`, then the stage summary and the path of `scan.log`, the run's log. The lines have no ANSI codes and no box drawing. `DEPSCAN_INTERACTIVE=0` makes any run plain, `DEPSCAN_INTERACTIVE=1` makes one interactive, and `--format json` and `depscan mcp` stay plain whatever it says. `depscan doctor` prints the decision for the current shell and the reason.
 
 ## One worked example per verb
 

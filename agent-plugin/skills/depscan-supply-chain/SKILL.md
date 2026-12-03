@@ -1,6 +1,6 @@
 ---
 name: depscan-supply-chain
-description: 'Audits how software is built and delivered rather than which CVEs it carries: dep-scan''s supply-chain check runs cdxgen''s cdx-audit (the package-integrity and dependency-source rule packs, cargo-security for Cargo crates, container-risk, rootfs-hardening and cbom-security added for container images, the dependency-confusion check through --private-ns, and the predictive upstream audit under the deep and research profiles), malicious-package matching from the vulnerability database, and cdx-audit run directly for the ci-permission, mcp-server and ai-* packs and AI and MCP inventory through cdxgen''s ai-bom skill. Use when asked about install scripts, CI workflow risk, dependency confusion, AI or MCP supply chain, or whether a package is known malicious.'
+description: 'Audits how software is built and delivered rather than which CVEs it carries: dep-scan''s supply-chain check runs cdxgen''s cdx-audit (the package-integrity and dependency-source rule packs, cargo-security for Cargo crates, container-risk, rootfs-hardening and cbom-security added for container images, the dependency-confusion check through --private-ns, and the predictive upstream audit under the research profile when --checks names supply-chain), malicious-package matching from the vulnerability database, and cdx-audit run directly for the ci-permission, mcp-server and ai-* packs and AI and MCP inventory through cdxgen''s ai-bom skill. Use when asked about install scripts, CI workflow risk, dependency confusion, AI or MCP supply chain, or whether a package is known malicious.'
 ---
 
 # Audit the supply chain
@@ -8,11 +8,13 @@ description: 'Audits how software is built and delivered rather than which CVEs 
 Use this skill when the question is about how the software is built and
 delivered rather than which advisories match. dep-scan's supply-chain check
 runs cdxgen's `cdx-audit` over the scan's BOM: the direct audit always, and
-the predictive upstream audit under the `deep` and `research` profiles. The
-findings carry cdxgen's rule ids, severities and the components they name;
-the rules in [reference/safety.md](../../reference/safety.md) apply, and the
-predictive mode's upstream clones need the user's consent in the
-conversation before `--profile deep` or `--profile research` is used.
+the predictive upstream audit under the `research` profile when `--checks`
+names `supply-chain`. The findings carry cdxgen's rule ids, severities and
+the components they name; the rules in
+[reference/safety.md](../../reference/safety.md) apply, and the predictive
+mode's upstream clones need the user's consent in the conversation before
+`--profile research --checks vulnerabilities,reachability,license,supply-chain`
+is used. No profile runs the supply-chain check unless `--checks` names it.
 
 ## Plugin settings
 
@@ -39,8 +41,8 @@ The check needs cdxgen 13.9.0 or newer (`depscan doctor` reports it as the
 Cargo components up in their registries, one request per package, because
 its rules for deprecated or yanked packages, missing versions and package
 age read what only a registry states; say so before running it on a network
-the user regards as restricted. The predictive audit under `deep` or
-`research` resolves and clones the upstream repositories of the required
+the user regards as restricted. The predictive audit under `research`
+resolves and clones the upstream repositories of the required
 dependencies under a target cap of 25 and a 30-minute budget, which is the
 consent step above. Under the `offline` profile the audit runs with
 `--offline` and makes no network request at all.
@@ -67,8 +69,7 @@ of them. The scan prints them as the Supply-Chain Audit Results table. The
 raw report stays in the scan directory as `cdx-audit-<type>.json` under
 `analysis/cdx-audit/<type>/<token>/`, one per BOM in a BOM directory scan. When the scan carries no BOM to audit, the
 manifest's risk stage says so as not-assessed, which is not clean; a
-`skipped` stage means the check was not requested. Under `--profile deep`
-or `--profile research` on a machine whose cdx-audit is missing or too old,
+`skipped` stage means the check was not requested. Under `--checks all` on a machine whose cdx-audit is missing or too old,
 the manifest carries a not-assessed `check-supply-chain` entry instead of
 a risk stage that ran: report it as not assessed, not as clean. Malicious packages
 (`MAL-` advisories) match through the vulnerability database in the matching

@@ -24,6 +24,12 @@ _NamespaceT = TypeVar("_NamespaceT", bound=argparse.Namespace)
 #: against the working directory, as they always have.
 CONFIG_RELATIVE_PATHS = ("exploitability_rules", "focus_rules")
 
+#: The one table that is a setting of its own and not a group of option
+#: values: ``[tools.<name>]`` holds the arguments and environment of the
+#: external tools. It lands unflattened on the ``tools`` dest, unchecked;
+#: :mod:`xbom_lib.tool_settings` validates it before a scan starts.
+TOOLS_TABLE = "tools"
+
 
 class ArgumentParser(argparse.ArgumentParser):
     """A wrapper of the argparse.ArgumentParser class that adds the ability to
@@ -157,5 +163,7 @@ class ArgumentParser(argparse.ArgumentParser):
                 if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:
                     value = os.path.join(os.path.dirname(os.path.abspath(config)), value)
                 setattr(sys_args, dest, value)
+        if TOOLS_TABLE in toml_data:
+            setattr(sys_args, TOOLS_TABLE, toml_data[TOOLS_TABLE])
 
         return sys_args
