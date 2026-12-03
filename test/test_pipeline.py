@@ -543,7 +543,7 @@ def test_stage_analysis_risk_runs_cdx_audit_on_the_type_bom(tmp_path, monkeypatc
 
 def test_stage_analysis_risk_is_offline_and_predictive_by_profile(tmp_path, monkeypatch):
     """The offline profile runs the direct audit with --offline and never a
-    predictive one; the deep profile runs both, with the predictive audit
+    predictive one; the research profile runs both, with the predictive audit
     bounded to the required scope, a target cap and a time budget."""
     runs = []
     real_report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
@@ -580,7 +580,7 @@ def test_stage_analysis_risk_is_offline_and_predictive_by_profile(tmp_path, monk
     runs.clear()
     ctx = _ctx(tmp_path, ["-t", "npm"])
     ctx.perform_risk_audit = True
-    ctx.depscan_options["scan_profile"] = "deep"
+    ctx.depscan_options["scan_profile"] = "research"
     scan = pipeline.TypeScan(project_type="npm")
     scan.nominated_bom_file = str(bom)
     assert pipeline.stage_analysis_risk(ctx, scan) is True
@@ -732,7 +732,7 @@ def test_a_failed_predictive_run_keeps_the_direct_audit(tmp_path, monkeypatch, c
     )
     ctx = _ctx(tmp_path, ["-t", "npm"])
     ctx.perform_risk_audit = True
-    ctx.depscan_options["scan_profile"] = "deep"
+    ctx.depscan_options["scan_profile"] = "research"
     scan = pipeline.TypeScan(project_type="npm")
     scan.nominated_bom_file = _write_bom(
         Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS
@@ -759,7 +759,7 @@ def test_the_predictive_audit_skips_a_bom_without_npm_pypi_or_cargo(tmp_path, mo
     runs = _audit_stub(monkeypatch)
     ctx = _ctx(tmp_path, ["-t", "java"])
     ctx.perform_risk_audit = True
-    ctx.depscan_options["scan_profile"] = "deep"
+    ctx.depscan_options["scan_profile"] = "research"
     scan = pipeline.TypeScan(project_type="java")
     maven = [
         {"name": "guava", "version": "1.0", "purl": "pkg:maven/g/guava@1.0", "type": "library"}
@@ -2074,7 +2074,7 @@ def test_the_sample_config_leaves_the_resolved_profile_and_checks_out(tmp_path):
     settings, so they are never written."""
     path = tmp_path / "depscan.toml.sample"
     options = {
-        "scan_profile": "deep",
+        "scan_profile": "research",
         "checks_requested": True,
         "no_banner": True,
         "risk_audit": True,
@@ -2166,7 +2166,7 @@ def test_the_predictive_audit_runs_once_per_type_over_all_its_boms(tmp_path, mon
     monkeypatch.setattr(cdx_audit, "run_cdx_audit", fake_run)
     ctx = _ctx(tmp_path, ["-t", "npm"])
     ctx.perform_risk_audit = True
-    ctx.depscan_options["scan_profile"] = "deep"
+    ctx.depscan_options["scan_profile"] = "research"
     reports = Path(ctx.reports_dir)
     scan = pipeline.TypeScan(project_type="npm")
     scan.lifecycle_mode = True
@@ -2238,7 +2238,7 @@ def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_pa
         return blint_mod.BlintReviewResult(success=True, files=[])
 
     monkeypatch.setattr(blint_mod, "run_blint_reviews", fake_run)
-    ctx = _ctx(tmp_path, ["-t", "binary", "--deep"])
+    ctx = _ctx(tmp_path, ["-t", "binary"])
     reports = ctx.reports_dir
     bom_file = os.path.join(reports, "sbom-binary.cdx.json")
     options = {"deep": True, "reports_dir": reports, "project_type": ["binary"]}

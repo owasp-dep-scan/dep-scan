@@ -81,9 +81,9 @@ def test_store_true_default_true_cli_wins(tmp_path):
     detection recognizes it as supplied and keeps the CLI value.
     """
     parser = ArgumentParser()
-    parser.add_argument("--deep", action="store_true", default=True)
-    args = _parse_with_config(parser, "deep = false\n", ["--deep"], tmp_path)
-    assert args.deep is True
+    parser.add_argument("--fuzzy-search", action="store_true", default=True)
+    args = _parse_with_config(parser, "fuzzy_search = false\n", ["--fuzzy-search"], tmp_path)
+    assert args.fuzzy_search is True
 
 
 def test_no_hyphenated_attribute_is_set(tmp_path):

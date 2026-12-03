@@ -85,7 +85,7 @@ Standalone binaries for Linux, musl, macOS and Windows are attached to each [rel
 
 ## The first three commands
 
-Scan a project. For Java and the other JVM languages, JavaScript and TypeScript, Python, PHP and Ruby, call-level reachability needs cdxgen's research BOM profile for the source slicing (`--bom-profile` defaults to `generic`), so pass it when you want call-level answers, or use `--profile research`, which also adds the license and supply-chain checks. For Go, Rust, Kotlin and .NET, dep-scan runs its own analyzers on a typed scan such as `-t go`, or on a universal scan with `--profile deep`:
+Scan a project. For Java and the other JVM languages, JavaScript and TypeScript, Python, PHP and Ruby, call-level reachability needs cdxgen's research BOM profile for the source slicing (`--bom-profile` defaults to `generic`), so pass it when you want call-level answers, or use `--profile research`, which also adds the license check and semantic reachability. For Go, Rust, Kotlin and .NET, dep-scan runs its own analyzers on a typed scan such as `-t go`, or on a universal scan with `--profile research`:
 
 ```bash
 depscan scan ./my-project --reports-dir ./reports --bom-profile research

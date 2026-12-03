@@ -844,7 +844,7 @@ def test_run_scan_input_validates():
             "target": "pkg:pypi/requests@2.31.0",
             "execute": True,
             "reports_dir": "/tmp/scan/out",
-            "profile": "deep",
+            "profile": "research",
             "checks": ["reachability", "license"],
             "reachability_analyzer": "SemanticReachability",
             "explain": True,
@@ -870,6 +870,10 @@ def test_run_scan_input_rejects_unknown_or_wrong_typed_arguments():
     _invalid(
         "depscan-mcp-run_scan-input",
         {"target": "/tmp/project/src", "profile": "thorough"},
+    )
+    _invalid(
+        "depscan-mcp-run_scan-input",
+        {"target": "/tmp/project/src", "profile": "deep"},
     )
 
 

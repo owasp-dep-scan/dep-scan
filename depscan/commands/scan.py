@@ -179,8 +179,7 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
         choices=PROFILE_NAMES,
         default=argparse.SUPPRESS,
         help="Scan profile: quick (vulnerabilities only), ci (vulnerabilities "
-        "and reachability, no explanations), deep (adds license and "
-        "supply-chain with semantic reachability), research (license and "
+        "and reachability, no explanations), research (license and "
         "semantic reachability with cdxgen's research BOM profile, no "
         "supply-chain), offline (no database download, no "
         "remote cdxgen). Explicit options win over the profile.",
@@ -393,8 +392,8 @@ def _add_analyzer_options(parser: argparse.ArgumentParser) -> None:
         "``stable`` (default) is syn-based parsing with no cargo/rustc build "
         "and is safe on untrusted repos. ``compiler`` embeds nightly rustc "
         "and builds the target for higher fidelity -- only use on trusted "
-        "input (see rusi THREAT_MODEL). Implied by --deep for Rust projects. "
-        "Set DEPSCAN_RUSI_BINARY to point at a non-PATH rusi binary.",
+        "input (see rusi THREAT_MODEL). Set DEPSCAN_RUSI_BINARY to point at a "
+        "non-PATH rusi binary.",
     )
     parser.add_argument(
         "--go-analyzer-network",
@@ -516,14 +515,6 @@ def _add_search_options(parser: argparse.ArgumentParser) -> None:
         help="Private package namespaces or name prefixes, comma separated. The "
         "supply-chain audit reports a package whose name starts with one of them "
         "and that a public registry holds (dependency confusion).",
-    )
-    parser.add_argument(
-        "--deep",
-        action="store_true",
-        default=argparse.SUPPRESS,
-        dest="deep_scan",
-        help="Perform deep scan by passing this --deep argument to cdxgen. "
-        "Useful while scanning docker images and OS packages.",
     )
     parser.add_argument(
         "--fuzzy-search",
@@ -960,14 +951,7 @@ def _capability_gate(args: argparse.Namespace, names, skip_requirements: Tuple[s
     if named:
         requested = named
     elif profile_name is not None:
-        # A check the profile implies but the machine cannot run is recorded
-        # as not assessed by the resolution; only an explicitly named check
-        # stops the verb.
-        requested = [
-            name
-            for name in checks_table.PROFILES[profile_name].checks
-            if name not in checks_table.PROFILE_SOFT_CHECKS
-        ]
+        requested = list(checks_table.PROFILES[profile_name].checks)
     else:
         # Only the all expansion was requested.
         return report, None
@@ -1124,14 +1108,6 @@ def run(args: argparse.Namespace) -> int:
         resolution = checks_table.resolve(
             args, doctor_report=report, skip_requirements=skip_requirements
         )
-        for entry in resolution.not_assessed:
-            if entry.get("name") in resolution.profile_not_assessed:
-                LOG.warning(
-                    "The %s check the %s profile implies is not assessed: %s",
-                    entry["name"],
-                    getattr(args, "profile", None),
-                    entry.get("reason"),
-                )
         internal = scan_namespace(args, resolution=resolution)
         if json_output:
             internal.no_banner = True

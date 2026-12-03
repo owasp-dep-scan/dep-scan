@@ -24,7 +24,7 @@ depscan scan redmine@sha256:c3c9da0407e99b2a47af9e0af7b06bce1a3cfec16def1c14cd1f
   --reports-dir reports
 ```
 
-The scan detects a `container` kind from the reference shape and scans as the `docker` project type; an existing path that looks like an image reference is scanned as the path. `--target-kind container` forces the reading when a name is ambiguous. Use `--deep` when the image hides its packages in layers the quick pass does not open; it is slower and is what persuades cdxgen to inventory the real dependency set.
+The scan detects a `container` kind from the reference shape and scans as the `docker` project type; an existing path that looks like an image reference is scanned as the path. `--target-kind container` forces the reading when a name is ambiguous. When the image hides its packages in layers the quick pass does not open, pass cdxgen's own `--deep` through with `--cdxgen-args=--deep`; it is slower and is what persuades cdxgen to inventory the real dependency set.
 
 ## Which database flavor
 

@@ -2653,11 +2653,12 @@ CONTAINER_PROJECT_TYPES = frozenset(
 #: of them gives the predictive audit nothing to do, so it is not run.
 PREDICTIVE_PURL_TYPES = ("npm", "pypi", "cargo")
 
-#: The predictive audit runs under the deep and research profiles only,
-#: over the required dependencies, bounded by a target cap and a time
-#: budget so a scan stays finite. It runs once per type, over all of the
-#: type's BOMs together, so both bounds hold for the type in total.
-PREDICTIVE_PROFILES = ("deep", "research")
+#: The predictive audit runs under the research profile only, and only when
+#: ``--checks`` names supply-chain, since the profile's own checks leave the
+#: audit out. It covers the required dependencies, bounded by a target cap
+#: and a time budget so a scan stays finite. It runs once per type, over all
+#: of the type's BOMs together, so both bounds hold for the type in total.
+PREDICTIVE_PROFILES = ("research",)
 PREDICTIVE_MAX_TARGETS = 25
 PREDICTIVE_TIME_BUDGET_MINUTES = 30
 
@@ -3016,10 +3017,11 @@ def stage_analysis_risk(ctx, scan) -> bool:
     BOM's npm, PyPI and Cargo components up in their registries first, so
     its registry rules (deprecation, yanked releases, missing versions,
     package age, native binaries) can evaluate a BOM generated without that
-    metadata. The predictive audit runs only under the deep and research
-    profiles, once per type over all of its BOMs that hold npm, PyPI or
-    Cargo packages, so each upstream target is audited once, inside a
-    target cap and a time budget. An offline
+    metadata. The predictive audit runs only under the research profile,
+    which reaches this stage only when ``--checks`` names supply-chain. It
+    runs once per type over all of its BOMs that hold npm, PyPI or Cargo
+    packages, so each upstream target is audited once, inside a target cap
+    and a time budget. An offline
     scan passes ``--offline`` to the direct audit and asks for no registry
     lookup, so it makes no registry, git or OCI request at all; the
     report's coverage block then says the registry rules did not assess

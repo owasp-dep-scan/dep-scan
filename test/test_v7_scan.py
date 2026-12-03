@@ -996,17 +996,17 @@ def test_the_license_check_runs_the_license_analysis_for_a_bom_target(
     assert os.environ.get("FETCH_LICENSE") == "true"
 
 
-def test_profile_deep_runs_the_license_analysis_for_a_bom_target(
+def test_profile_research_runs_the_license_analysis_for_a_bom_target(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """The deep profile names the license check, so a BOM target gets the
+    """The research profile names the license check, so a BOM target gets the
     license analysis the same way."""
     _licensed_packages(monkeypatch)
     bom = _write_bom(tmp_path / "given.cdx.json")
     reports = tmp_path / "reports"
     code = run_main(
         monkeypatch,
-        ["scan", bom, "--profile", "deep", "--reports-dir", str(reports), "--no-banner"],
+        ["scan", bom, "--profile", "research", "--reports-dir", str(reports), "--no-banner"],
     )
     assert code == 0
     manifest = _manifest_of(reports)
@@ -1718,58 +1718,6 @@ def test_profile_ci_keeps_explain_on_when_passed_explicitly(
     assert _manifest_of(alone)["options"]["explain"] is False
 
 
-def test_profile_deep_enables_risk_license_and_semantic_reachability(
-    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
-):
-    """The deep profile turns the supply-chain audit and the license analysis on and
-    selects the semantic reachability analyzer, on the recorded namespace."""
-    src = tmp_path / "src"
-    src.mkdir()
-    (src / "app.js").write_text("const leftPad = require('left-pad');\n")
-    reports = tmp_path / "reports"
-    code = run_main(
-        monkeypatch,
-        [
-            "scan",
-            str(src),
-            "-t",
-            "js",
-            "--bom-engine",
-            "CdxgenGenerator",
-            "--profile",
-            "deep",
-            "--reports-dir",
-            str(reports),
-            "--no-banner",
-        ],
-    )
-    assert code == 0
-    manifest = _manifest_of(reports)
-    assert manifest["options"]["risk_audit"] is True
-    assert manifest["options"]["reachability_analyzer"] == "SemanticReachability"
-    # The semantic analyzer switches the vulnerability analyzer over.
-    assert manifest["options"]["vuln_analyzer"] == "LifecycleAnalyzer"
-    stages = {stage["name"]: stage for stage in manifest["stages"]}
-    assert stages["licenses"]["status"] == "completed"
-    assert stages["risk"]["status"] == "completed"
-    # Positive controls: the license analysis and the supply-chain audit both ran,
-    # and the cdxgen process produced the BOM.
-    assert os.environ.get("FETCH_LICENSE") == "true"
-    assert scan_stubs["risk"], "the supply-chain audit never ran"
-    assert scan_stubs["cdxgen"], "the cdxgen process never ran"
-    assert scan_stubs["matching"], "the matching stage never ran"
-    # The profile's name reaches the stage, which runs the predictive audit
-    # under deep only: the BOM holds a PyPI package, so it ran.
-    assert any("--direct-bom-audit" not in run for run in scan_stubs["risk"]), (
-        "the deep profile ran no predictive audit"
-    )
-    assert "scan_profile" not in (reports / "depscan.toml.sample").read_text()
-    # The resolution's markers are not options the user set: the manifest
-    # records the checks as stages and leaves them out.
-    assert "scan_profile" not in manifest["options"]
-    assert "checks_requested" not in manifest["options"]
-
-
 def _research_scan(monkeypatch, tmp_path, *extra):
     src = tmp_path / "src"
     src.mkdir()
@@ -1802,51 +1750,102 @@ def test_profile_research_leaves_the_supply_chain_audit_out(
 def test_profile_research_runs_the_audit_when_checks_name_it(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """Naming supply-chain in --checks adds the audit back under research,
-    with the predictive mode the profile allows."""
+    """Naming supply-chain in --checks adds the audit under research, with
+    the predictive mode the profile allows, next to the license analysis
+    and semantic reachability."""
     code, reports = _research_scan(
         monkeypatch, tmp_path, "--checks", "vulnerabilities,reachability,license,supply-chain"
     )
     assert code == 0
     manifest = _manifest_of(reports)
     assert manifest["options"]["risk_audit"] is True
+    assert manifest["options"]["reachability_analyzer"] == "SemanticReachability"
+    # The semantic analyzer switches the vulnerability analyzer over.
+    assert manifest["options"]["vuln_analyzer"] == "LifecycleAnalyzer"
+    stages = {stage["name"]: stage for stage in manifest["stages"]}
+    assert stages["licenses"]["status"] == "completed"
+    assert stages["risk"]["status"] == "completed"
+    assert os.environ.get("FETCH_LICENSE") == "true"
     assert scan_stubs["risk"], "the supply-chain audit never ran"
-    assert any("--direct-bom-audit" not in run for run in scan_stubs["risk"])
+    assert scan_stubs["cdxgen"], "the cdxgen process never ran"
+    # The profile's name reaches the stage, which runs the predictive audit
+    # under research only: the BOM holds a PyPI package, so it ran.
+    assert any("--direct-bom-audit" not in run for run in scan_stubs["risk"]), (
+        "the research profile ran no predictive audit"
+    )
+    assert "scan_profile" not in (reports / "depscan.toml.sample").read_text()
+    # The resolution's markers are not options the user set: the manifest
+    # records the checks as stages and leaves them out.
+    assert "scan_profile" not in manifest["options"]
+    assert "checks_requested" not in manifest["options"]
 
 
-def test_a_profile_records_supply_chain_as_not_assessed_without_cdx_audit(
-    scan_stubs, fake_tools, monkeypatch, tmp_path, caplog, no_license_env
+def test_supply_chain_without_research_runs_no_predictive_audit(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """--profile deep implies the supply-chain check. A machine without a
-    usable cdx-audit records the check as not assessed, the way the all
-    expansion does, with one warning, and the scan goes on; only a check
-    named in --checks stops the verb with exit 4."""
+    """Outside the research profile the supply-chain check runs the direct
+    audit only."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "app.js").write_text("const leftPad = require('left-pad');\n")
+    reports = tmp_path / "reports"
+    argv = ["scan", str(src), "-t", "js", "--bom-engine", "CdxgenGenerator", "--no-banner"]
+    code = run_main(
+        monkeypatch, [*argv, "--checks", "supply-chain", "--reports-dir", str(reports)]
+    )
+    assert code == 0
+    assert scan_stubs["risk"], "the supply-chain audit never ran"
+    assert all("--direct-bom-audit" in run for run in scan_stubs["risk"]), scan_stubs["risk"]
+
+
+def test_research_profile_needs_no_cdx_audit(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    """No profile implies the supply-chain check, so a machine without a
+    usable cdx-audit runs the research profile with no supply-chain entry
+    at all, while naming the check in --checks stops the verb with exit 4."""
     fake_tools["remove"]("cdx-audit")
     src = tmp_path / "src"
     src.mkdir()
     (src / "app.js").write_text("const leftPad = require('left-pad');\n")
     reports = tmp_path / "reports"
     argv = ["scan", str(src), "-t", "js", "--bom-engine", "CdxgenGenerator", "--no-banner"]
-    with caplog.at_level(logging.WARNING, logger=LOG.name):
-        code = run_main(monkeypatch, [*argv, "--profile", "deep", "--reports-dir", str(reports)])
+    code = run_main(monkeypatch, [*argv, "--profile", "research", "--reports-dir", str(reports)])
     assert code == 0
     manifest = _manifest_of(reports)
     stages = {stage["name"]: stage for stage in manifest["stages"]}
-    assert stages["check-supply-chain"]["status"] == "not-assessed"
-    assert "cdx-audit" in stages["check-supply-chain"]["reason"]
+    assert "check-supply-chain" not in stages
     assert stages["risk"]["status"] == "skipped"
-    assert manifest["options"]["risk_audit"] is not True
     assert scan_stubs["risk"] == [], "the audit did not run"
-    warnings = [r.getMessage() for r in caplog.records if "supply-chain" in r.getMessage()]
-    assert len(warnings) == 1, warnings
-    assert stages["licenses"]["status"] == "completed", "the profile's other checks ran"
+    assert stages["licenses"]["status"] == "completed", "the profile's checks ran"
 
-    caplog.clear()
     code = run_main(
         monkeypatch,
-        [*argv, "--checks", "supply-chain", "--reports-dir", str(tmp_path / "explicit")],
+        [
+            *argv,
+            "--profile",
+            "research",
+            "--checks",
+            "vulnerabilities,reachability,license,supply-chain",
+            "--reports-dir",
+            str(tmp_path / "explicit"),
+        ],
     )
-    assert code == 4, "a check named in --checks is still gated"
+    assert code == 4, "a check named in --checks is gated"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--deep"], ["--profile", "deep"]],
+    ids=["deep-flag", "deep-profile"],
+)
+def test_the_removed_deep_options_are_usage_errors(monkeypatch, tmp_path, capsys, extra):
+    """--deep and the deep profile are gone: the parser refuses both before
+    any scan work."""
+    code = run_main(monkeypatch, ["scan", str(tmp_path), *extra])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert "--deep" in err or "invalid choice: 'deep'" in err, err
 
 
 # ---------------------------------------------------------------------------

@@ -197,8 +197,8 @@ def build_parser():
         "``stable`` (default) is syn-based parsing with no cargo/rustc build "
         "and is safe on untrusted repos. ``compiler`` embeds nightly rustc "
         "and builds the target for higher fidelity -- only use on trusted "
-        "input (see rusi THREAT_MODEL). Implied by --deep for Rust projects. "
-        "Set DEPSCAN_RUSI_BINARY to point at a non-PATH rusi binary.",
+        "input (see rusi THREAT_MODEL). Set DEPSCAN_RUSI_BINARY to point at a "
+        "non-PATH rusi binary.",
     )
     parser.add_argument(
         "--go-analyzer-network",
@@ -343,14 +343,6 @@ def build_parser():
         default="rendered.report",
         dest="report_name",
         help="Filename of the custom report written to the --reports-dir",
-    )
-    parser.add_argument(
-        "--deep",
-        action="store_true",
-        default=False,
-        dest="deep_scan",
-        help="Perform deep scan by passing this --deep argument to cdxgen. "
-        "Useful while scanning docker images and OS packages.",
     )
     parser.add_argument(
         "--fuzzy-search",

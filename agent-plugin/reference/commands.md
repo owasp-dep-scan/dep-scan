@@ -61,7 +61,7 @@ with the user's consent, and never pass `--allow-scans`.
 | Option | Effect |
 | --- | --- |
 | `--checks <list>` | `all`, or a comma-separated subset of `vulnerabilities, reachability, license, supply-chain, binary, memory-safety, mobile, code, crypto`. An explicit list defines the whole optional set; vulnerabilities always runs. A named check this machine cannot run stops the scan with exit 4 before any work; `all` never stops it and records each unavailable check as not assessed instead. |
-| `--profile <p>` | `quick`, `ci`, `deep`, `research` or `offline`; explicit options win over the profile. A profile's checks are gated like named checks, so `--profile ci` exits 4 on a machine without cdxgen 13.8.0 or newer. |
+| `--profile <p>` | `quick`, `ci`, `research` or `offline`; explicit options win over the profile. A profile's checks are gated like named checks, so `--profile ci` exits 4 on a machine without cdxgen 13.8.0 or newer. |
 | `--target-kind <kind>` | Force the kind: `purl, git, container, bom, bom-dir, binary, android, ios, source, firmware` (ios and firmware are refused). |
 | `-o, --reports-dir <dir>` | Where the scan writes its manifest, findings, BOM and reports. |
 | `--explain` | Add the explanation of the analysis to the report and stderr. |

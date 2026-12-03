@@ -431,8 +431,8 @@ def _build_golem_args(
     older golem build never pass flags it rejects; :func:`run_golem` decides.
     """
     workers = _dataflow_worker_count()
-    # ``--deep`` trades breadth for per-slice depth (fewer, deeper slices),
-    # mirroring cdxgen. ``DEPSCAN_GOLEM_MAX_SLICES`` overrides either default.
+    # A deep run (the internal ``deep`` option) trades breadth for per-slice
+    # depth (fewer, deeper slices), mirroring cdxgen. ``DEPSCAN_GOLEM_MAX_SLICES`` overrides either default.
     max_slices = 250 if deep else 1000
     env_max_slices = os.environ.get("DEPSCAN_GOLEM_MAX_SLICES", "").strip()
     if env_max_slices.isdigit() and int(env_max_slices) > 0:

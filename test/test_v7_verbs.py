@@ -334,7 +334,6 @@ def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
         "custom_data",
         "report_template",
         "report_name",
-        "deep_scan",
         "fuzzy_search",
         "search_order",
         "severity",
@@ -847,7 +846,9 @@ def test_config_show_reports_what_a_profile_and_checks_set(monkeypatch, capsys, 
             "config",
             "show",
             "--profile",
-            "deep",
+            "research",
+            "--checks",
+            "vulnerabilities,reachability,license,supply-chain",
             "--reachability-analyzer",
             "off",
             "--format",
@@ -862,22 +863,34 @@ def test_config_show_reports_what_a_profile_and_checks_set(monkeypatch, capsys, 
     assert options["reachability_analyzer"] == {"value": "off", "source": "command line"}
 
 
-@pytest.mark.parametrize("profile", ["deep", "research"])
-def test_config_show_probes_no_tool_for_a_profile(monkeypatch, capsys, clean_option_env, profile):
-    """A profile that implies the supply-chain check shows what it asks for:
-    config show collects no doctor report, so whether cdx-audit is installed
-    never changes the options it prints. Only the scan verb, which hands the
-    resolution its own report, records the check as not assessed."""
+@pytest.mark.parametrize(
+    "extra, risk_audit",
+    [
+        ([], False),
+        (["--checks", "vulnerabilities,reachability,license,supply-chain"], True),
+    ],
+    ids=["research", "research-with-supply-chain"],
+)
+def test_config_show_probes_no_tool_for_a_profile(
+    monkeypatch, capsys, clean_option_env, extra, risk_audit
+):
+    """config show collects no doctor report, so whether cdx-audit is
+    installed never changes the options it prints. The research profile
+    leaves the supply-chain audit out unless --checks names it."""
     from depscan.lib import doctor as doctor_lib
 
     def no_probe(*args, **kwargs):
         raise AssertionError("config show probed the tools")
 
     monkeypatch.setattr(doctor_lib, "doctor", no_probe)
-    code = run_main(monkeypatch, ["config", "show", "--profile", profile, "--format", "json"])
+    code = run_main(
+        monkeypatch, ["config", "show", "--profile", "research", *extra, "--format", "json"]
+    )
     assert code == 0
     options = json.loads(capsys.readouterr().out)["options"]
-    assert options["risk_audit"] == {"value": True, "source": "checks or profile"}
+    assert options["risk_audit"]["value"] is risk_audit
+    # Positive control: the profile's own settings reached the options.
+    assert options["reachability_analyzer"]["value"] == "SemanticReachability"
 
 
 def test_config_show_refuses_an_unknown_check(monkeypatch, capsys, clean_option_env):

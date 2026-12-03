@@ -38,7 +38,7 @@ The prerequisite depends on the language. For the languages atom analyzes (Java 
 depscan scan ./my-project --reports-dir reports --bom-profile research
 ```
 
-Without it the scan of these languages still matches vulnerabilities and reads the BOM's own occurrence evidence, and their reach axis reads `not_assessed` with the reason. Go, Rust, Kotlin and .NET do not need the research profile: a typed scan (`-t go`, `-t rust`, `-t kotlin` or `-t dotnet`) runs golem, rusi, kosi or dosai directly when cdxgen persisted no report, and a universal scan runs golem, rusi and dosai under `--profile deep` (or `--profile research`) when the BOM carries their package type. kosi has no package type of its own to look for, because Kotlin and Java share Maven coordinates, so Kotlin reachability needs the typed scan. Reachability is the default analyzer (framework reachability); `--reachability-analyzer off` turns it off, and [the semantic analyzer](#the-semantic-analyzer) goes further. `--explain` adds the human-readable breakdown of the flows to the report.
+Without it the scan of these languages still matches vulnerabilities and reads the BOM's own occurrence evidence, and their reach axis reads `not_assessed` with the reason. Go, Rust, Kotlin and .NET do not need the research profile: a typed scan (`-t go`, `-t rust`, `-t kotlin` or `-t dotnet`) runs golem, rusi, kosi or dosai directly when cdxgen persisted no report, and a universal scan runs golem, rusi and dosai under `--profile research` when the BOM carries their package type. kosi has no package type of its own to look for, because Kotlin and Java share Maven coordinates, so Kotlin reachability needs the typed scan. Reachability is the default analyzer (framework reachability); `--reachability-analyzer off` turns it off, and [the semantic analyzer](#the-semantic-analyzer) goes further. `--explain` adds the human-readable breakdown of the flows to the report.
 
 A project whose detected type does not match reality (a JavaScript project cdxgen reads as something else) is scanned typed:
 
@@ -56,8 +56,7 @@ A typed scan starts the language's analyzer directly when needed; a universal sc
 | --- | --- | --- |
 | `quick` | `vulnerabilities` | reachability off |
 | `ci` | `vulnerabilities,reachability` | explanations off |
-| `deep` | adds `license` and `supply-chain` | semantic reachability |
-| `research` | `vulnerabilities,reachability,license` | semantic reachability, cdxgen's research BOM profile, no supply-chain audit |
+| `research` | `vulnerabilities,reachability,license` | semantic reachability, cdxgen's research BOM profile, no supply-chain audit (name it in `--checks` to add it) |
 | `offline` | `vulnerabilities,reachability` | no database download, local cdxgen, golem offline, no supply-chain audit |
 
 `--profile` and `--bom-profile` answer different questions and are easy to confuse: `--bom-profile` is cdxgen's own flag for how the BOM is generated (`appsec`, `research`, `operational`, `threat-modeling`, `license-compliance`, the machine-learning profiles), and it is the v6 `--profile` renamed; the v7 `--profile` shapes the scan. A scan that wants call-level reachability and nothing else passes `--bom-profile research`; one that also wants the licence and supply-chain checks passes `--profile research`, which implies it.

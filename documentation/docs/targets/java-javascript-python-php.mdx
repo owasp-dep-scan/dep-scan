@@ -39,7 +39,7 @@ depscan scan <source directory> --reports-dir <reports directory> -t python --bo
 depscan scan <source directory> --reports-dir <reports directory> -t php --bom-profile research --explain
 ```
 
-For some project types, notably Docker images and OS packages, add `--deep` so cdxgen digs into the layers that carry the real dependencies. When you already have a BOM and only want dep-scan to analyze it, pass the BOM file as the scan target, but remember that reachability still needs the slice files alongside the BOM.
+For some project types, notably Docker images and OS packages, cdxgen's own `--deep` digs into the layers that carry the real dependencies; pass it through with `--cdxgen-args=--deep`. When you already have a BOM and only want dep-scan to analyze it, pass the BOM file as the scan target, but remember that reachability still needs the slice files alongside the BOM.
 
 ## Analysis walkthrough: reachable versus present
 

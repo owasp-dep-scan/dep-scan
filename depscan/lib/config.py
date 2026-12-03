@@ -397,7 +397,7 @@ RUSI_BINARY_ENV = "DEPSCAN_RUSI_BINARY"
 # adapter, analysis_lib.evidence.adapters.rusi.
 # Default rusi backend. ``stable`` = syn-based parsing, no cargo/rustc build
 # (safe on untrusted repos). ``compiler`` embeds nightly rustc and builds the
-# target -- only enabled via ``--deep`` or ``--rust-analyzer-backend compiler``.
+# target; it runs only when ``--rust-analyzer-backend compiler`` asks for it.
 RUSI_DEFAULT_BACKEND = "stable"
 RUSI_DEFAULT_DATAFLOW_MODE = "security-deps"
 RUSI_DEFAULT_CALLGRAPH_MODE = "static"

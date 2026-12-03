@@ -53,7 +53,7 @@ Exploitability grades for project type 'pypi': moderate: 3
 The Grade column carries the exploitability grade over the rule that produced it; the summaries after the tables count the grades. A default scan matches vulnerabilities and keeps reachability on where evidence allows it. Call-level reachability, which turns "the package is present" into "the vulnerable function is called", depends on the language:
 
 - For the languages atom slices (Java and other JVM languages including Scala, JavaScript and TypeScript, Python, PHP and Ruby), the BOM must be generated with cdxgen's research profile. `--bom-profile` defaults to `generic`, so pass `--bom-profile research`, or use the `research` scan profile (`--profile research`), which also adds the license and supply-chain checks.
-- For Go, Rust, Kotlin and .NET, dep-scan runs golem, rusi, kosi or dosai itself on a typed scan (`-t go`, `-t rust`, `-t kotlin`, `-t dotnet`), or on a universal scan with `--profile deep` when the BOM lists packages of those types.
+- For Go, Rust, Kotlin and .NET, dep-scan runs golem, rusi, kosi or dosai itself on a typed scan (`-t go`, `-t rust`, `-t kotlin`, `-t dotnet`), or on a universal scan with `--profile research` when the BOM lists packages of those types.
 - A lifecycle scan (`--lifecycle`) generates its build-stage BOM with the research profile on its own whenever reachability is not turned off.
 
 ```bash

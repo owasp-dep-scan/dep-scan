@@ -161,8 +161,8 @@ def test_boolean_flag_emits_no_value():
 
 
 def test_multi_value_option_emits_every_value():
-    assert translate(["-t", "java", "python", "--deep"]) == (
-        "depscan scan --type java python --deep"
+    assert translate(["-t", "java", "python", "--fuzzy-search"]) == (
+        "depscan scan --type java python --fuzzy-search"
     )
 
 
@@ -235,6 +235,7 @@ def test_a_source_given_with_a_bom_input_is_not_a_second_target():
 
 def test_removed_options_are_not_registered_by_the_parser():
     assert "--dotnet-analyzer-mode" in _removed_flags()
+    assert "--deep" in _removed_flags()
     assert not _removed_flags() & _parser_option_flags()
 
 
@@ -247,3 +248,10 @@ def test_removed_option_is_dropped_with_its_value():
 
 def test_removed_option_alone_translates_to_nothing():
     assert translate(["--dotnet-analyzer-mode", "auto"]) is None
+    assert translate(["--deep"]) is None
+
+
+def test_removed_deep_flag_is_dropped():
+    assert translate(["--src", "/app", "-t", "rust", "--deep"]) == (
+        "depscan scan /app --type rust"
+    )

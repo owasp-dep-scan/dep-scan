@@ -22,6 +22,7 @@ from xbom_lib.cdxgen import (
     cdxgen_install_hint,
     cdxgen_timeout_hint,
     check_cdxgen_version,
+    deep_enabled,
     find_cdxgen_cmd,
     remove_stale_slices,
     resource_path as xbom_resource_path,
@@ -1493,10 +1494,8 @@ def _run_rusi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     report_path = os.path.join(_fallback_report_dir(bom_dir, "rusi", options), "rusi.json")
     # Backend safety gate (per rusi THREAT_MODEL). ``stable`` is parsing-only
     # and safe on untrusted repos; ``compiler`` builds the target and is only
-    # enabled via explicit ``--rust-analyzer-backend compiler`` or ``--deep``.
+    # enabled via an explicit ``--rust-analyzer-backend compiler``.
     backend = options.get("rust_analyzer_backend") or RUSI_DEFAULT_BACKEND
-    if options.get("deep_scan") or options.get("deep"):
-        backend = "compiler"
     with tool_activity("rusi", _project_label(src_dir)):
         res = run_rusi(
             src_dir,
@@ -1533,7 +1532,7 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
         return None
     report_path = os.path.join(_fallback_report_dir(bom_dir, "golem", options), "golem.json")
     network_mode = options.get("go_analyzer_network") or "auto"
-    deep = bool(options.get("deep_scan") or options.get("deep"))
+    deep = deep_enabled(options)
     # cgo stays off unless the operator opted in with --go-analyzer-cgo; with
     # cgo off, packages that need cgo are not loaded and their reachability is
     # missing.

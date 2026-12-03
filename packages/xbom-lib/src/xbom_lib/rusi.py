@@ -21,8 +21,8 @@ fallback finds the SAME binary cdxgen uses):
 Safety gate (per rusi THREAT_MODEL): the default backend is ``stable``
 (syn-based, parsing only, safe on untrusted repos). The ``compiler`` backend
 embeds nightly rustc and runs ``cargo``/``rustc`` on the target, so it is
-only enabled when the user opts in (``--deep`` or an explicit
-``--rust-analyzer-backend compiler``). On the ``stable`` backend, rusi does
+only enabled when the user opts in with an explicit
+``--rust-analyzer-backend compiler``. On the ``stable`` backend, rusi does
 NOT execute cargo/rustc -- verified by direct measurement on the
 vulnerable-web-app fixture (``security-deps`` completes in ~0.1s with no
 build artifacts).
@@ -221,7 +221,7 @@ def run_rusi(
         version=version,
     )
 
-    # Compiler-backend fallback: if the deep/compiler run failed to emit a
+    # Compiler-backend fallback: if the compiler run failed to emit a
     # report (the target does not build under the embedded rustc), retry once
     # on the parsing-only ``stable`` backend so reachability degrades instead
     # of being lost. We do NOT retry a stable run (it would just repeat), and

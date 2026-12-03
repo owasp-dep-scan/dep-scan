@@ -697,7 +697,7 @@ def _run_stage_sequence(
                 project_type=project_type,
                 capabilities=["license"],
                 skipped_reason="license analysis was not requested; add license to --checks, "
-                "or use --profile deep or research",
+                "or use --profile research",
                 record_extra=lambda: {
                     "notAssessed": [tscan.license_not_assessed]
                     if tscan.license_not_assessed
@@ -713,7 +713,7 @@ def _run_stage_sequence(
                 project_type=project_type,
                 capabilities=["supply-chain"],
                 skipped_reason="the supply-chain audit was not requested; add supply-chain to "
-                "--checks, or use --profile deep",
+                "--checks",
                 failed_reason=lambda: tscan.risk_error,
                 not_assessed_reason=lambda: tscan.risk_not_assessed,
                 record_extra=lambda: {

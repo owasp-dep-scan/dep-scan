@@ -21,8 +21,8 @@ and ``--risk-audit`` as ``--checks supply-chain``. Unknown tokens are
 dropped. An argv that sets nothing translatable (for example ``-h``) or
 is not a valid v6 command line (a bad choice, a mutually exclusive
 conflict, an option without its value) translates to None. A removed v6
-option (``--dotnet-analyzer-mode``) is dropped with its value, like an
-unknown token.
+option (``--dotnet-analyzer-mode``, ``--deep``) is dropped with its value,
+like an unknown token.
 """
 
 import argparse
@@ -302,11 +302,14 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
     ),
     OptionRow(
         v6_flags=("--deep",),
-        dest="deep_scan",
-        kind=FLAG,
-        v7_flag="--deep",
-        v7_display="depscan scan --deep",
-        note="Unchanged.",
+        dest=None,
+        kind=REMOVED,
+        v7_display="(removed)",
+        note="The flag never reached cdxgen in v7. dep-scan passes cdxgen's "
+        "--deep itself where it helps, such as the build lifecycle BOM, and "
+        "--cdxgen-args=--deep passes it to cdxgen on request. For "
+        "Rust, use --rust-analyzer-backend compiler, which builds the target "
+        "and is for trusted code only.",
     ),
     OptionRow(
         v6_flags=("--fuzzy-search",),

@@ -237,7 +237,7 @@ def test_vdb_download_needed_no_marker_does_not_force(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def _make_args(severity=None, deep_scan=False, src_dir_image=".", bom_dir=None, **vdb):
+def _make_args(severity=None, src_dir_image=".", bom_dir=None, **vdb):
     """Build a lightweight args namespace for resolve_scan_vdb_image tests.
 
     ``vdb`` accepts the vdb-selection options (vdb_scope, vdb_time,
@@ -249,7 +249,6 @@ def _make_args(severity=None, deep_scan=False, src_dir_image=".", bom_dir=None, 
 
     fields = {
         "severity": severity,
-        "deep_scan": deep_scan,
         "src_dir_image": src_dir_image,
         "bom_dir": bom_dir,
         "vdb_flavor": None,
