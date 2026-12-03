@@ -10,9 +10,10 @@ without walking a component tree. The findings' properties travel along,
 so the document names the grade, the axes and the evidence ids behind
 every statement.
 
-The document validates against the CycloneDX 1.6 and 1.7 schemas with
-``cdx-validate``; the shapes are the VDR's, which the scan validates the
-same way.
+The document validates against the CycloneDX 1.6 and 1.7 schemas, which
+the vex verb checks offline before it writes one; the committed fixtures
+are checked with ``cdx-validate`` besides. The shapes are the VDR's, which
+the scan validates the same way.
 """
 
 from collections import Counter
@@ -42,9 +43,12 @@ _COMPONENT_TYPES = {
 def _component(purl: str) -> Dict[str, Any]:
     """The component entry one purl becomes, named so the document reads:
     the name is the decoded purl name with its ``pkg:<type>/`` head and
-    its ``@version`` cut, and the version the purl's own."""
+    its ``@version`` cut, and the version the purl's own. The qualifiers
+    and subpath are cut before the decoding, so an encoded ``?`` or ``#``
+    stays part of the name."""
     ptype = purl_type(purl)
-    plain = decoded_purl(purl).split("?", 1)[0].split("#", 1)[0]
+    raw = str(purl).split("?", 1)[0].split("#", 1)[0]
+    plain = decoded_purl(raw)
     prefix = f"pkg:{ptype}/" if ptype else "pkg:"
     name = plain[len(prefix) :] if plain.startswith(prefix) else plain
     _, version = split_purl_version(comparable_purl(purl))
@@ -97,16 +101,27 @@ def build_cyclonedx_vex(
     for finding in findings:
         if not isinstance(finding, Mapping):
             continue
-        purls = [str(purl) for purl in finding.get("components") or []]
+        purls = list(dict.fromkeys(str(purl) for purl in finding.get("components") or []))
         if not purls:
             counts["without_purl"] += 1
             continue
+        # The components are registered before the entry that affects them,
+        # so every affects ref is the bom-ref of the component it resolves
+        # to: two spellings of one comparable purl both point at the one
+        # component the first of them named.
+        refs: List[str] = []
+        for purl in purls:
+            key = comparable_purl(purl)
+            if key not in components:
+                components[key] = _component(purl)
+            if components[key]["bom-ref"] not in refs:
+                refs.append(components[key]["bom-ref"])
         finding_id = str(finding.get("id") or "")
         rule = str(finding.get("rule") or "")
         lookup = decisions or {}
         decision = None
-        for purl in finding.get("components") or []:
-            key = (rule, comparable_purl(str(purl)))
+        for purl in purls:
+            key = (rule, comparable_purl(purl))
             if key in lookup:
                 decision = lookup[key]
                 break
@@ -123,7 +138,7 @@ def build_cyclonedx_vex(
             "id": str(finding.get("rule") or finding_id),
             "ratings": [{"severity": str(finding.get("severity") or "unknown")}],
             "analysis": status.cyclonedx,
-            "affects": [{"ref": purl} for purl in purls],
+            "affects": [{"ref": affects_ref} for affects_ref in refs],
         }
         if finding.get("title"):
             entry["description"] = str(finding["title"])
@@ -135,8 +150,6 @@ def build_cyclonedx_vex(
         if props:
             entry["properties"] = props
         vulnerabilities.append(entry)
-        for purl in purls:
-            components.setdefault(comparable_purl(purl), _component(purl))
     document: Dict[str, Any] = {
         "bomFormat": "CycloneDX",
         "specVersion": spec_version,

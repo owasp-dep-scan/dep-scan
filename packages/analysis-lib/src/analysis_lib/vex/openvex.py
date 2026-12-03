@@ -86,7 +86,7 @@ def build_openvex_vex(
     for finding in findings:
         if not isinstance(finding, Mapping):
             continue
-        purls = [str(purl) for purl in finding.get("components") or []]
+        purls = list(dict.fromkeys(str(purl) for purl in finding.get("components") or []))
         if not purls:
             counts["without_purl"] += 1
             continue
@@ -94,8 +94,8 @@ def build_openvex_vex(
         rule = str(finding.get("rule") or "")
         lookup = decisions or {}
         decision = None
-        for purl in finding.get("components") or []:
-            key = (rule, comparable_purl(str(purl)))
+        for purl in purls:
+            key = (rule, comparable_purl(purl))
             if key in lookup:
                 decision = lookup[key]
                 break

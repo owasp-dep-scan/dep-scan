@@ -216,6 +216,46 @@ def test_statements_of_different_statuses_stay_apart():
     assert counts == {"affected": 1, "not_affected": 1}
 
 
+def test_duplicate_purls_affect_one_component_once():
+    # A blint finding can name the same purl twice; the affects array and
+    # the products stay unique, which the CycloneDX schema demands.
+    document, _ = build_cyclonedx_vex(
+        [finding(components=["pkg:npm/lodash@4.17.20", "pkg:npm/lodash@4.17.20"])],
+        serial_number=SERIAL,
+        timestamp="2026-12-03T00:00:00Z",
+    )
+    assert document["vulnerabilities"][0]["affects"] == [{"ref": "pkg:npm/lodash@4.17.20"}]
+    assert len(document["components"]) == 1
+    assert validate_cyclonedx(document) == []
+    openvex, _ = build_openvex_vex(
+        [finding(components=["pkg:npm/lodash@4.17.20", "pkg:npm/lodash@4.17.20"])],
+        timestamp="2026-12-03T00:00:00Z",
+        document_id=DOCUMENT_ID,
+    )
+    assert openvex["statements"][0]["products"] == [{"@id": "pkg:npm/lodash@4.17.20"}]
+
+
+def test_two_spellings_of_one_component_share_one_bom_ref():
+    # A qualified and a bare spelling of one comparable purl name one
+    # component, and every affects ref resolves to that component's
+    # bom-ref, so a reader that walks affects into components (Dependency-
+    # Track does) loses no association.
+    document, _ = build_cyclonedx_vex(
+        [
+            finding(purl="pkg:npm/foo@1.0.0?arch=x64"),
+            finding("CVE-2026-2", purl="pkg:npm/foo@1.0.0"),
+        ],
+        serial_number=SERIAL,
+        timestamp="2026-12-03T00:00:00Z",
+    )
+    refs = {component["bom-ref"] for component in document["components"]}
+    assert refs == {"pkg:npm/foo@1.0.0?arch=x64"}
+    for entry in document["vulnerabilities"]:
+        for affect in entry["affects"]:
+            assert affect["ref"] in refs
+    assert validate_cyclonedx(document) == []
+
+
 def test_a_decision_names_the_version_it_decided_not_the_shared_id():
     # One advisory on two versions of one package: the findings share one
     # id, so a decision that selected the 9.0.9 copy only must not reach
