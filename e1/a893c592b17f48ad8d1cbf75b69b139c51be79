@@ -1,0 +1,25 @@
+documentation/docs/integrate/sarif-code-scanning.mdx
+  s_d65a4a0499ee0e::t_2ae3792b27fbb9 21
+  s_d65a4a0499ee0e::t_08207ced92965e 48
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_d65a4a0499ee0e::t_eaee363ad378c2 174
+documentation/docs/integrate/vex.mdx
+  s_d65a4a0499ee0e::t_7a3e96dac4b333 35
+  s_d65a4a0499ee0e::t_44fc0607089435 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1a893c592b17f48ad8d1cbf75b69b139c51be79",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
