@@ -1,0 +1,29 @@
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_d65a4a0499ee0e::t_125819773ee17c 192-196,201
+  s_d65a4a0499ee0e::t_79b0027a6ef10c 217-222
+  s_d65a4a0499ee0e::t_4a56608611c6fd 157,159,167-177,181,186
+  s_d65a4a0499ee0e::t_e8af9f4387e70b 320-328,332
+  s_d65a4a0499ee0e::t_1f7059c3d17e13 90-95
+  s_d65a4a0499ee0e::t_f8335a0ae23329 23
+  s_d65a4a0499ee0e::t_62f32db03f35b6 199
+packages/analysis-lib/tests/test_vex_status.py
+  s_d65a4a0499ee0e::t_072dfef8d05cd0 311-318,320-385
+  s_d65a4a0499ee0e::t_03bcf105c895c1 57-58,61-62
+  s_d65a4a0499ee0e::t_33751386645b54 319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a680d3306a8299817db1281bd95baff905330645",
+  "prompts": {},
+  "sessions": {
+    "s_d65a4a0499ee0e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_da29efb5-796b-4505-9f10-2a0d94a802c1",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
