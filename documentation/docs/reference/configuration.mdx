@@ -23,6 +23,56 @@ vdb_compression = "zst"
 
 The database options (`vdb_flavor`, `vdb_compression`, `vdb_image`) and the check and analyzer options are the ones most often persisted. Rule-table overrides (`exploitability_rules` and `focus_rules`) accept paths; a relative path in `depscan.toml` resolves against the directory holding `depscan.toml`. `focus_limit` sets the focus cap (5 to 12) and `report_level` sets the default console level (0 to 3). Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the configuration file or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
 
+## Settings for the tools dep-scan runs
+
+The configuration file can give each external tool dep-scan runs its own command line arguments and environment variables. There is one table per tool, `[tools.<name>]`, with two keys: `args`, a list of strings, and `env`, a table of strings to strings. The tool-specific command line options of earlier alphas (`--go-analyzer-network`, `--go-analyzer-cgo` and `--rust-analyzer-backend`) are gone; this is where their settings live now.
+
+```toml
+# .config/depscan.toml
+[tools.golem]
+args = ["--dataflow-max-slices", "500"]
+env = { GOFLAGS = "-mod=mod" }
+
+[tools.rusi]
+args = ["--backend", "compiler"]
+
+[tools.cdxgen]
+args = ["--exclude", "**/fixtures/**"]
+```
+
+dep-scan appends `args` after the arguments it builds for that tool, and merges `env` over the tool's environment. A tool that repeats a flag usually keeps the last value, so an argument in the table can replace a tuning value of dep-scan's own (golem's `--dataflow-max-slices` is one). The tools are `cdxgen`, `cdx-audit`, `dosai`, `golem`, `kosi` and `rusi`. atom runs inside cdxgen, so it has no table: pass atom's options through the cdxgen arguments. blint runs inside dep-scan's own process and has no command line to extend.
+
+A table for any other name is a configuration error. So is a value of the wrong type, a key other than `args` and `env`, and an argument that dep-scan sets itself. These stop the scan with exit code 2 before any scan work starts, and the message names the table, the argument and the tool. `depscan config show` reports the same errors and prints the tables it read.
+
+dep-scan owns the arguments that decide where a report is written, what is read and in what format, so the adapters always find the output. The refused arguments, in any spelling (`--out`, `-out`, `--out=path`), are:
+
+| Tool | Refused arguments |
+| --- | --- |
+| `cdxgen` | `-o`, `--output`, `-t`, `--type`, `--spec-version`, `--profile`, `--lifecycle`, `--technique`, `--exclude-type`, `--introspect`, `--introspect-json`, `--install-deps`, `--no-install-deps`, `--fail-on-error`, `--no-recurse`, and every `--*-slices-file` option |
+| `cdx-audit` | `--bom`, `--bom-dir`, `--report`, `--report-file`, `--direct-bom-audit`, `--categories`, `--private-namespace`, `--offline` |
+| `dosai` | `--path`, `--o`, `--pattern-packs` |
+| `golem` | `--dir`, `--out`, `--format`, `--include-all-flows`, `--roots`, `--reachable-symbols`, `--max-paths-per-symbol` |
+| `kosi` | `--dir`, `--out`, `--backend`, `--callgraph`, `--dataflow` |
+| `rusi` | `--dir`, `--out`, `--tests` |
+
+The `cdxgen` table also refuses the environment variables `ATOM_TOOLS_WORK_DIR`, `ATOM_TOOLS_OPENAPI_FILENAME` and `CDXGEN_TEMP_DIR`, which place cdxgen's output. dosai runs two commands, `dataflows` and `methods`, and both receive the table's arguments.
+
+### cdxgen arguments
+
+`[tools.cdxgen] args` joins `--cdxgen-args` (also `CDXGEN_ARGS` and the `cdxgen_args` key), which stays the form for a single run. Both apply to every cdxgen invocation: dep-scan's own arguments come first, then the table's `args`, then the `--cdxgen-args` string. Where cdxgen reads the last value of a repeated flag, the one-off value wins. `--exclude` patterns from both are read by dep-scan's own walks as well (the binary review, the fallback runs of the language tools), and the patterns of the table and of `--cdxgen-args` are added together. The table's `env` is merged over the cdxgen environment last, except that cgo stays off unless `[tools.golem]` turns it on, and a remote repository or a server request keeps cdxgen's secure mode. When cdxgen runs in a container, the variables are forwarded by name, so their values do not appear on the container command line.
+
+### Go: network and cgo
+
+golem runs with `GOFLAGS=-mod=readonly` unless the environment or the table sets `GOFLAGS`, and with cgo off. For a run that makes no module downloads, use `--profile offline`, or set `GOPROXY = "off"` in the table (the profile's setting is applied after the table and cannot be undone by it). cgo is on only when the golem table sets `CGO_ENABLED = "1"` in `env`; dep-scan then keeps the `CGO_*_ALLOW` variables of the environment and warns that the C compiler runs flags taken from the scanned code, so use it only for code you trust. A `CGO_ENABLED` value in any other table does not turn cgo on.
+
+### Rust: the backend
+
+rusi's `stable` backend reads source only and is the default. The `compiler` backend builds the target and runs cargo and rustc, so it runs only when `[tools.rusi] args` carries `--backend compiler`, and only for code you trust. A compiler run that produces no report is retried once on `stable`.
+
+### What the manifest records
+
+`depscan.manifest.json` records which tools received extra arguments or environment, in `options.tools`, with every value redacted the same way `cdxgen_args` is, so a saved scan shows that it was not a default run without leaking what was passed. `depscan.toml.sample` carries the tables as the scan read them.
+
 ## The decisions file
 
 Triage decisions, the baseline and the gate expectations are not configured
@@ -69,7 +119,7 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 | `DEPSCAN_CONFIG` | Path of the configuration file a scan reads when `--config` is not given, and the file `depscan config init` writes. Defaults to `.config/depscan.toml` in the current directory. |
 | `DEPSCAN_TEMP_DIR` | Temporary directory to use. |
 | `CDXGEN_TIMEOUT_MS` | Time budget for each cdxgen invocation, 30 minutes by default. dep-scan stops cdxgen at the budget once five more minutes have passed; the failure reason names the budget without claiming it was the cause. Raise it for a large tree. |
-| `CDXGEN_ARGS` | Alternative to `--cdxgen-args`. Its `--exclude` patterns also apply to dep-scan's own walks. |
+| `CDXGEN_ARGS` | Alternative to `--cdxgen-args`. Its `--exclude` patterns also apply to dep-scan's own walks. It is applied after the `args` of `[tools.cdxgen]`. |
 | `DEPSCAN_SOURCE_DIR_IMAGE` | The source directory or image a scan uses when the scan verb is given no target. Defaults to the current directory. |
 | `DEPSCAN_REPORTS_DIR` | Alternative to `--reports-dir`. |
 | `DEPSCAN_DECISIONS` | Alternative to `--decisions`: the decisions file a scan or report applies. |

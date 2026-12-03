@@ -613,6 +613,12 @@ def _run_stages(
     """
     if not render:
         options.no_vuln_table = True
+    from xbom_lib import tool_settings
+
+    try:
+        tool_settings.validate(getattr(options, "tools", None))
+    except tool_settings.ToolSettingsError as exc:
+        raise ScanError(f"the tools configuration is unusable: {exc}") from exc
     ctx = pipeline.build_context(options)
     ctx.write_scan_dir = write_scan_dir
     if doctor_report is not None:

@@ -47,7 +47,7 @@ see [safety.md](safety.md).
 | --- | --- | --- |
 | `depscan mcp` | The MCP server over stdio: eighteen tools, sixteen that read, a `use_scan` that chooses the scan, `resolve` and `why`, handles on every answer, `grounding` and `next` on every response, a `run_scan` that only plans a scan unless the person starting the server passed `--allow-scans`, and a `propose_triage` that writes proposals on a server started with `--allow-propose` | no document: stdout is the protocol channel; `--format` is refused |
 | `depscan serve` | dep-scan as an HTTP server | `{"serving": {"host", "port", "url"}}` |
-| `depscan config show` | The effective scan options and where each came from | `{"options": {...}}` |
+| `depscan config show` | The effective scan options and where each came from, and the `[tools.<name>]` tables of `depscan.toml` (arguments and environment for cdxgen, cdx-audit, dosai, golem, kosi and rusi) | `{"options": {...}, "tools": {...}}` |
 | `depscan config init` | Write `.config/depscan.toml` (or `$DEPSCAN_CONFIG`) with the effective scan options (a file write: ask first) | `{"written": "..."}` |
 | `depscan help [verb]` | The help text as a document | `{"help": "..."}` |
 

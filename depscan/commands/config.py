@@ -16,7 +16,9 @@ The content is the same a scan writes to ``depscan.toml.sample``, and the
 command refuses to overwrite an existing file.
 
 In json format each subcommand writes exactly one document to stdout:
-``{"options": ...}`` for show and ``{"written": ...}`` for init, with
+``{"options": ..., "tools": ...}`` for show (``tools`` is the ``[tools.<name>]``
+tables of the config file, which are no scan options) and ``{"written": ...}``
+for init, with
 ``show``'s values verbatim, as the scan receives them. A failure writes the
 error document instead, with the unknown check names or the failed path in
 ``details``, and carries the same message on stderr as text.
@@ -37,7 +39,12 @@ from depscan.commands.output import (
     print_error_document,
     print_json_document,
 )
-from depscan.commands.scan import add_scan_options, internal_argv, resolved_namespace
+from depscan.commands.scan import (
+    add_scan_options,
+    internal_argv,
+    resolved_namespace,
+    tools_error,
+)
 from depscan.lib import pipeline
 
 #: Maps an internal option dest to the environment variable that feeds its
@@ -46,9 +53,6 @@ from depscan.lib import pipeline
 DEST_TO_ENV = {
     "src_dir_image": "DEPSCAN_SOURCE_DIR_IMAGE",
     "reports_dir": "DEPSCAN_REPORTS_DIR",
-    "rust_analyzer_backend": "DEPSCAN_RUSI_BACKEND",
-    "go_analyzer_network": "DEPSCAN_GO_ANALYZER_NETWORK",
-    "go_analyzer_cgo": "DEPSCAN_GO_ANALYZER_CGO",
     "risk_audit": "ENABLE_OSS_RISK",
     "fail_on_error": "DEPSCAN_FAIL_ON_ERROR",
     "cdxgen_args": "CDXGEN_ARGS",
@@ -204,13 +208,22 @@ def _run_show(args: argparse.Namespace) -> int:
             print(message, file=sys.stderr)
         return EXIT_USAGE
     internal, set_by = resolved_namespace(args, checks_table.resolve(args))
+    tools_message = tools_error(internal, "config show")
+    if tools_message:
+        if args.format == "json":
+            print_error_document(EXIT_USAGE, "config", tools_message, None)
+        else:
+            print(tools_message, file=sys.stderr)
+        return EXIT_USAGE
     entries = _option_sources(args, internal, set_by)
+    tools = getattr(internal, "tools", None) or {}
     origin = _rules_origin(internal)
     focus_origin = _focus_rules_origin(internal)
     if args.format == "json":
         print_json_document(
             {
                 "options": entries,
+                "tools": tools,
                 "exploitabilityRules": origin,
                 "focusRules": focus_origin,
             }
@@ -223,6 +236,8 @@ def _run_show(args: argparse.Namespace) -> int:
         value = json.dumps(entry["value"], default=str)
         source = entry["source"]
         print(f"{dest:<{name_width}}  {source:<{source_width}}  {value}")
+    for tool, table in tools.items():
+        print(f"[tools.{tool}] {json.dumps(table, default=str)}")
     print(f"Exploitability rules: {origin['path']} ({origin['source']})")
     print(f"Focus rules: {focus_origin['path']} ({focus_origin['source']})")
     return 0

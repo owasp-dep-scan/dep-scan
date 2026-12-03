@@ -160,27 +160,31 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
     ),
     OptionRow(
         v6_flags=("--rust-analyzer-backend",),
-        dest="rust_analyzer_backend",
-        kind=FLAG,
-        v7_flag="--rust-analyzer-backend",
-        v7_display="depscan scan --rust-analyzer-backend",
-        note="Unchanged.",
+        dest=None,
+        kind=REMOVED,
+        v7_display="(removed)",
+        note="rusi's backend is a setting of the rusi tool now. For the compiler "
+        'backend, which builds the target and is for trusted code only, write `[tools.rusi]` with `args = ["--backend", "compiler"]` in '
+        "depscan.toml. Drop the DEPSCAN_RUSI_BACKEND variable.",
     ),
     OptionRow(
         v6_flags=("--go-analyzer-network",),
-        dest="go_analyzer_network",
-        kind=FLAG,
-        v7_flag="--go-analyzer-network",
-        v7_display="depscan scan --go-analyzer-network",
-        note="Unchanged.",
+        dest=None,
+        kind=REMOVED,
+        v7_display="(removed)",
+        note="golem's network mode is a setting of the golem tool now. For no "
+        'module downloads, write `[tools.golem]` with `env = { GOPROXY = "off" }` '
+        "in depscan.toml, or use `--profile offline`. Drop the "
+        "DEPSCAN_GO_ANALYZER_NETWORK variable.",
     ),
     OptionRow(
         v6_flags=("--go-analyzer-cgo",),
-        dest="go_analyzer_cgo",
-        kind=FLAG,
-        v7_flag="--go-analyzer-cgo",
-        v7_display="depscan scan --go-analyzer-cgo",
-        note="Unchanged.",
+        dest=None,
+        kind=REMOVED,
+        v7_display="(removed)",
+        note="Allowing cgo is a setting of the golem tool now. For trusted code "
+        'only, write `[tools.golem]` with `env = { CGO_ENABLED = "1" }` in '
+        "depscan.toml. Drop the DEPSCAN_GO_ANALYZER_CGO variable.",
     ),
     OptionRow(
         v6_flags=("--dotnet-analyzer-mode",),
@@ -308,8 +312,8 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         note="The flag never reached cdxgen in v7. dep-scan passes cdxgen's "
         "--deep itself where it helps, such as the build lifecycle BOM, and "
         "--cdxgen-args=--deep passes it to cdxgen on request. For "
-        "Rust, use --rust-analyzer-backend compiler, which builds the target "
-        "and is for trusted code only.",
+        "Rust, use `[tools.rusi]` with `args = [\"--backend\", \"compiler\"]` in "
+        "depscan.toml, which builds the target and is for trusted code only.",
     ),
     OptionRow(
         v6_flags=("--fuzzy-search",),

@@ -78,7 +78,7 @@ older than 48 hours, or of a different flavor (`full` is gigabytes). When
 scanning, or add `--profile offline` to scan against the database as it is.
 `config show` prints the effective options and where each came from. A
 source scan also lets golem fetch Go modules unless
-`--go-analyzer-network offline` is passed, and when no usable local cdxgen
+`--profile offline` is used, and when no usable local cdxgen
 exists (neither `CDXGEN_CMD` nor a cdxgen on `PATH` at the minimum version)
 and `docker` is on `PATH`, the `auto` engine pulls the
 `ghcr.io/cdxgen/cdxgen` image; say which applies. A source scan of a tree

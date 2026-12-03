@@ -384,44 +384,6 @@ def _add_cdxgen_options(parser: argparse.ArgumentParser) -> None:
 
 def _add_analyzer_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--rust-analyzer-backend",
-        choices=("stable", "compiler"),
-        default=argparse.SUPPRESS,
-        dest="rust_analyzer_backend",
-        help="rusi (Rust Source Inspector) backend for Rust reachability. "
-        "``stable`` (default) is syn-based parsing with no cargo/rustc build "
-        "and is safe on untrusted repos. ``compiler`` embeds nightly rustc "
-        "and builds the target for higher fidelity -- only use on trusted "
-        "input (see rusi THREAT_MODEL). Set DEPSCAN_RUSI_BINARY to point at a "
-        "non-PATH rusi binary.",
-    )
-    parser.add_argument(
-        "--go-analyzer-network",
-        choices=("auto", "offline"),
-        default=argparse.SUPPRESS,
-        dest="go_analyzer_network",
-        help="Network mode for golem (Go Source Inspector) reachability. "
-        "golem runs with cgo off, so packages that need cgo are not loaded "
-        "and their reachability is missing; pass --go-analyzer-cgo to enable "
-        "cgo for trusted input. ``auto`` (default) allows golem's package "
-        "loader to download missing modules per the user's Go env "
-        "(GOFLAGS=-mod=readonly is still set to prevent go.mod rewrites). "
-        "``offline`` sets GOPROXY=off to forbid all downloads -- requires a "
-        "warm module cache (GOMODCACHE). "
-        "Set DEPSCAN_GOLEM_BINARY to point at a non-PATH golem binary.",
-    )
-    parser.add_argument(
-        "--go-analyzer-cgo",
-        action="store_true",
-        default=argparse.SUPPRESS,
-        dest="go_analyzer_cgo",
-        help="Allow cgo while golem loads Go packages. Default is cgo off: "
-        "packages that need cgo are not loaded and their reachability is "
-        "missing. With this flag the C compiler runs with flags taken from "
-        "the scanned code and its dependencies, so use it only for input you "
-        "trust. Can also be enabled with DEPSCAN_GO_ANALYZER_CGO.",
-    )
-    parser.add_argument(
         "--exploitability-rules",
         default=argparse.SUPPRESS,
         dest="exploitability_rules",
@@ -1073,6 +1035,22 @@ def run(args: argparse.Namespace) -> int:
         else:
             print(focus_error, file=sys.stderr)
         return EXIT_USAGE
+    # The [tools] tables of depscan.toml are checked next, so an unknown tool
+    # or an argument dep-scan owns stops the run before any tool is probed.
+    try:
+        tools_error = _tools_error(args)
+    except Exception as exc:
+        return _unexpected_failure(json_output, exc)
+    if tools_error is not None:
+        if json_output:
+            print_error_document(EXIT_USAGE, "scan", tools_error, None)
+        else:
+            print(tools_error, file=sys.stderr)
+        return EXIT_USAGE
+    from xbom_lib import tool_settings
+
+    for message in tool_settings.retired_env_messages():
+        LOG.warning(message)
     # The decisions options are validated before any target resolves, for
     # the same reason the rule table is; the default file of a directory
     # target loads per target, because each target has its own.
@@ -1146,6 +1124,27 @@ def _exploitability_rules_error(args) -> Tuple[Optional[str], Optional[str]]:
     except ValueError as exc:
         return str(path), f"depscan scan: the exploitability rules file is unusable: {exc}"
     return str(path), None
+
+
+def tools_error(internal, verb: str = "scan") -> Optional[str]:
+    """Why the ``[tools]`` configuration of ``internal`` is unusable, or None.
+
+    The message names the table, the key and the tool, and for an unknown
+    tool lists the known ones.
+    """
+    from xbom_lib import tool_settings
+
+    try:
+        tool_settings.validate(getattr(internal, "tools", None))
+    except tool_settings.ToolSettingsError as exc:
+        return f"depscan {verb}: the tools configuration in depscan.toml is unusable: {exc}"
+    return None
+
+
+def _tools_error(args) -> Optional[str]:
+    """Validate the ``[tools]`` tables before scanning."""
+    internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
+    return tools_error(internal)
 
 
 def _focus_rules_error(args) -> Tuple[Optional[str], Optional[str]]:

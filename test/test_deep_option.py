@@ -223,8 +223,8 @@ def test_golem_fallback_reads_deep_through_deep_enabled(monkeypatch, tmp_path, v
 
 @pytest.mark.parametrize("deep", [True, "true"])
 def test_rusi_fallback_keeps_the_stable_backend_on_a_deep_run(monkeypatch, tmp_path, deep):
-    """Only --rust-analyzer-backend compiler selects the backend that builds
-    the target; the internal deep option does not."""
+    """Only ``--backend compiler`` in the [tools.rusi] arguments selects the
+    backend that builds the target; the internal deep option does not."""
     import xbom_lib.rusi as rusi_mod
 
     captured = {}
@@ -233,6 +233,6 @@ def test_rusi_fallback_keeps_the_stable_backend_on_a_deep_run(monkeypatch, tmp_p
     assert bom_mod._run_rusi_fallback(str(tmp_path), str(tmp_path), options, None, None) is None
     assert captured["backend"] == "stable"
     captured.clear()
-    options = {"deep": deep, "rust_analyzer_backend": "compiler"}
+    options = {"deep": deep, "tools": {"rusi": {"args": ["--backend", "compiler"]}}}
     assert bom_mod._run_rusi_fallback(str(tmp_path), str(tmp_path), options, None, None) is None
-    assert captured["backend"] == "compiler"
+    assert captured["extra_args"] == ["--backend", "compiler"]

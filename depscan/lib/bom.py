@@ -13,6 +13,7 @@ from urllib.parse import unquote_plus
 from analysis_lib.evidence.adapters import AdapterResult, not_assessed
 from custom_json_diff.lib.utils import json_load, json_dump
 from defusedxml.ElementTree import parse
+from xbom_lib import tool_settings
 from xbom_lib.cdxgen import (
     CDXGEN_MIN_VERSION,
     CdxgenGenerator,
@@ -1493,16 +1494,18 @@ def _run_rusi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
         return None
     report_path = os.path.join(_fallback_report_dir(bom_dir, "rusi", options), "rusi.json")
     # Backend safety gate (per rusi THREAT_MODEL). ``stable`` is parsing-only
-    # and safe on untrusted repos; ``compiler`` builds the target and is only
-    # enabled via an explicit ``--rust-analyzer-backend compiler``.
-    backend = options.get("rust_analyzer_backend") or RUSI_DEFAULT_BACKEND
+    # and safe on untrusted repos; ``compiler`` builds the target and runs
+    # only when ``[tools.rusi] args`` carries ``--backend compiler``, which
+    # run_rusi reads out of the arguments.
     with tool_activity("rusi", _project_label(src_dir)):
         res = run_rusi(
             src_dir,
             report_path,
-            backend=backend,
+            backend=RUSI_DEFAULT_BACKEND,
             callgraph_mode=RUSI_DEFAULT_CALLGRAPH_MODE,
             dataflow_mode=RUSI_DEFAULT_DATAFLOW_MODE,
+            extra_args=tool_settings.extra_args(options, "rusi"),
+            extra_env=tool_settings.extra_env(options, "rusi"),
             logger=LOG,
         )
     _warn_missing_tool("rusi", res, options)
@@ -1531,12 +1534,13 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
         LOG.debug("golem runner unavailable: %s", e)
         return None
     report_path = os.path.join(_fallback_report_dir(bom_dir, "golem", options), "golem.json")
+    # The offline profile sets the network mode; nothing else does.
     network_mode = options.get("go_analyzer_network") or "auto"
     deep = deep_enabled(options)
-    # cgo stays off unless the operator opted in with --go-analyzer-cgo; with
-    # cgo off, packages that need cgo are not loaded and their reachability is
+    # cgo stays off unless [tools.golem] env sets CGO_ENABLED = "1"; with cgo
+    # off, packages that need cgo are not loaded and their reachability is
     # missing.
-    allow_cgo = bool(options.get("go_analyzer_cgo"))
+    allow_cgo = tool_settings.cgo_opt_in(options)
     with tool_activity("golem", _project_label(src_dir)):
         res = run_golem(
             src_dir,
@@ -1546,6 +1550,8 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             network_mode=network_mode,
             deep=deep,
             allow_cgo=allow_cgo,
+            extra_args=tool_settings.extra_args(options, "golem"),
+            extra_env=tool_settings.extra_env(options, "golem"),
             logger=LOG,
         )
     _warn_missing_tool("golem", res, options)
@@ -1575,7 +1581,13 @@ def _run_kosi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
         return None
     report_path = os.path.join(_fallback_report_dir(bom_dir, "kosi", options), "kosi.json")
     with tool_activity("kosi", _project_label(src_dir)):
-        res = run_kosi(src_dir, report_path, backend=KOSI_DEFAULT_BACKEND, logger=LOG)
+        res = run_kosi(
+            src_dir,
+            report_path,
+            backend=KOSI_DEFAULT_BACKEND,
+            logger=LOG,
+            **_tool_table_arguments(options, "kosi"),
+        )
     _warn_missing_tool("kosi", res, options)
     if res.skipped or not res.success or not os.path.exists(report_path):
         if fail_on_error:
@@ -1617,6 +1629,7 @@ def _run_dosai_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             pattern_packs=pattern_packs,
             logger=LOG,
             **exclusion_args,
+            **_tool_table_arguments(options, "dosai"),
         )
     _warn_missing_tool("dosai", res, options)
     if res.skipped or not res.success:
@@ -2070,6 +2083,20 @@ def _run_reachability_tool(
     else:
         LOG.warning("%s reachability was not assessed: %s", tool.name, result.reason)
     return result
+
+
+def _tool_table_arguments(options, tool: str) -> Dict[str, Any]:
+    """The ``extra_args`` and ``extra_env`` keywords for a runner, from the
+    ``[tools.<tool>]`` table of the options; nothing when the table adds
+    neither, so a scan without a table calls the runner as it always did."""
+    keywords: Dict[str, Any] = {}
+    args = tool_settings.extra_args(options, tool)
+    env = tool_settings.extra_env(options, tool)
+    if args:
+        keywords["extra_args"] = args
+    if env:
+        keywords["extra_env"] = env
+    return keywords
 
 
 def _accepted_exclude_argument(runner: Callable, options) -> Dict[str, Any]:

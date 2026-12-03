@@ -184,6 +184,24 @@ def option_holds_secret(name: str) -> bool:
 INTERNAL_OPTIONS = ("no_banner", "scan_profile", "checks_requested")
 
 
+def redact_tools(tools: Any) -> Optional[Dict[str, Dict[str, str]]]:
+    """The ``[tools]`` configuration for the manifest: which tools received
+    extra arguments or environment, with every value redacted.
+
+    A tool with only arguments records ``{"args": "<redacted>"}``, so a saved
+    scan shows that it was not a default run without recording what was
+    passed. A scan with no tool settings records null.
+    """
+    from xbom_lib import tool_settings
+
+    described = tool_settings.describe({"tools": tools})
+    recorded = {
+        tool: {key: REDACTED for key, present in entry.items() if present}
+        for tool, entry in sorted(described.items())
+    }
+    return recorded or None
+
+
 def redact_options(options: Dict[str, Any]) -> Dict[str, Any]:
     """The parsed options for the manifest, with secrets removed.
 
@@ -197,7 +215,9 @@ def redact_options(options: Dict[str, Any]) -> Dict[str, Any]:
     for name, value in sorted(options.items()):
         if name in _PATH_OPTIONS or (name in INTERNAL_OPTIONS and name != "no_banner"):
             continue
-        if option_holds_secret(name):
+        if name == "tools":
+            out[name] = redact_tools(value)
+        elif option_holds_secret(name):
             out[name] = REDACTED if option_is_set(value) else None
         else:
             out[name] = value

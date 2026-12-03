@@ -97,9 +97,17 @@ Three things in the reports directory tell the story. The `evidence.db` at the t
 
 ## Backend selection and safety
 
-The backend you select changes what rusi is allowed to do, and the safety posture follows from that. The default `stable` backend is syn-based parsing only: it reads and analyzes source without compiling or executing anything, so it is safe to run on untrusted repositories. Select it explicitly with `--rust-analyzer-backend stable`.
+The backend you select changes what rusi is allowed to do, and the safety posture follows from that. The default `stable` backend is syn-based parsing only: it reads and analyzes source without compiling or executing anything, so it is safe to run on untrusted repositories. It needs no setting; `--backend stable` in the `args` of `[tools.rusi]` selects it explicitly.
 
-The `compiler` backend embeds a nightly rustc and builds the target, which means it runs `cargo` and `rustc` and can therefore execute build scripts. It is enabled only by the explicit opt-in `--rust-analyzer-backend compiler`, and you should consult the rusi threat model before pointing it at untrusted code. The reachability quality is higher with the compiler backend because it has full type information, but the trust assumption is different, so the default remains the safe, parsing-only path.
+The `compiler` backend embeds a nightly rustc and builds the target, which means it runs `cargo` and `rustc` and can therefore execute build scripts. It is enabled only by the explicit opt-in `--backend compiler` in the `args` of the `[tools.rusi]` table of `depscan.toml`, and you should consult the rusi threat model before pointing it at untrusted code. The reachability quality is higher with the compiler backend because it has full type information, but the trust assumption is different, so the default remains the safe, parsing-only path.
+
+```toml
+# .config/depscan.toml
+[tools.rusi]
+args = ["--backend", "compiler"]
+```
+
+Other arguments in `args` are appended to the rusi command line and `env` is merged over its environment; dep-scan keeps `--dir`, `--out` and `--tests`, and a `--backend` value other than `stable` or `compiler` is a usage error. When a compiler run produces no report, dep-scan retries once on the `stable` backend. The full rules are on the [configuration page](../reference/configuration#settings-for-the-tools-dep-scan-runs).
 
 ## Troubleshooting
 

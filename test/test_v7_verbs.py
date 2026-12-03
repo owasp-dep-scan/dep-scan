@@ -257,7 +257,7 @@ def clean_option_env(monkeypatch):
 def test_config_show_sources(monkeypatch, capsys, tmp_path, clean_option_env):
     config_file = tmp_path / "depscan.toml"
     config_file.write_text('severity = "high"\n')
-    monkeypatch.setenv("DEPSCAN_RUSI_BACKEND", "compiler")
+    monkeypatch.setenv("CDXGEN_ARGS", "--exclude x")
     code = run_main(
         monkeypatch,
         ["config", "show", "--reports-dir", "x", "--config", str(config_file)],
@@ -268,7 +268,7 @@ def test_config_show_sources(monkeypatch, capsys, tmp_path, clean_option_env):
     }
     assert "command line" in rows["reports_dir"]
     assert '"x"' in rows["reports_dir"]
-    assert "environment" in rows["rust_analyzer_backend"]
+    assert "environment" in rows["cdxgen_args"]
     assert "depscan.toml" in rows["severity"]
     assert "default" in rows["spec_version"]
 
@@ -276,7 +276,7 @@ def test_config_show_sources(monkeypatch, capsys, tmp_path, clean_option_env):
 def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
     config_file = tmp_path / "depscan.toml"
     config_file.write_text('severity = "high"\n')
-    monkeypatch.setenv("DEPSCAN_RUSI_BACKEND", "compiler")
+    monkeypatch.setenv("CDXGEN_ARGS", "--exclude x")
     code = run_main(
         monkeypatch,
         [
@@ -294,7 +294,7 @@ def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
     options = json.loads(capsys.readouterr().out)["options"]
     assert options["reports_dir"] == {"value": "x", "source": "command line"}
     assert options["severity"] == {"value": "high", "source": "depscan.toml"}
-    assert options["rust_analyzer_backend"] == {"value": "compiler", "source": "environment"}
+    assert options["cdxgen_args"] == {"value": "--exclude x", "source": "environment"}
     assert options["spec_version"] == {"value": "1.6", "source": "default"}
     # Every internal option is listed, in the internal parser's order.
     assert list(options) == [
@@ -315,9 +315,6 @@ def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
         "focus_rules",
         "focus_limit",
         "report_level",
-        "rust_analyzer_backend",
-        "go_analyzer_network",
-        "go_analyzer_cgo",
         "suggest",
         "risk_audit",
         "fail_on_error",

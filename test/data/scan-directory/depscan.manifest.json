@@ -132,8 +132,6 @@
     "explanation_mode": "EndpointsAndReachables",
     "fail_on_error": false,
     "fuzzy_search": false,
-    "go_analyzer_cgo": false,
-    "go_analyzer_network": "auto",
     "lifecycles": null,
     "malware_only": false,
     "no_banner": true,
@@ -148,7 +146,6 @@
     "reachability_analyzer": "FrameworkReachability",
     "report_name": "rendered.report",
     "risk_audit": false,
-    "rust_analyzer_backend": "stable",
     "search_order": "pcu",
     "search_purl": null,
     "server_allowed_hosts": null,
@@ -180,7 +177,7 @@
       "path": "depscan.toml.sample",
       "role": "report",
       "producer": "dep-scan",
-      "sha256": "6a338a917042818a96925900c09c20279ef51bd7237d0dce0d9f7c727585a4cf"
+      "sha256": "f7065d427ad40471833f46156ed4e85a91f5a5648b9475d5414361d532c91224"
     },
     {
       "path": "django-app.cdx.json",

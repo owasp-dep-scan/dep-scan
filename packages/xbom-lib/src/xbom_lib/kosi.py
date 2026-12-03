@@ -33,7 +33,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from logging import Logger
-from typing import Optional
+from typing import Optional, Sequence
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
@@ -130,7 +130,9 @@ def get_kosi_version(binary: str, logger: Optional[Logger] = None) -> Optional[s
     return version if isinstance(version, str) and version else None
 
 
-def _build_kosi_args(src_dir: str, out_path: str, *, backend: str) -> list:
+def _build_kosi_args(
+    src_dir: str, out_path: str, *, backend: str, extra_args: Sequence[str] = ()
+) -> list:
     """Build the ``kosi analyze`` argument list.
 
     The ``syntax`` tier has no call graph or dataflow engine, so those flags
@@ -144,7 +146,7 @@ def _build_kosi_args(src_dir: str, out_path: str, *, backend: str) -> list:
             "--dataflow",
             RESOLVED_DATAFLOW_MODE,
         ]
-    return args
+    return args + list(extra_args)
 
 
 def run_kosi(
@@ -152,6 +154,8 @@ def run_kosi(
     out_path: str,
     *,
     backend: str = DEFAULT_BACKEND,
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[dict] = None,
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
 ) -> KosiResult:
@@ -160,6 +164,10 @@ def run_kosi(
     When the binary is missing the result is ``skipped=True, success=False``;
     callers treat that as a soft fallback (warn, continue without kosi
     reachability), never an error.
+
+    ``extra_args`` and ``extra_env`` are the ``args`` and ``env`` of
+    ``[tools.kosi]``: the arguments follow dep-scan's own and the environment
+    is merged over the process environment.
     """
     binary = find_kosi_binary(logger=logger)
     if not binary:
@@ -175,7 +183,9 @@ def run_kosi(
         )
     version = get_kosi_version(binary, logger=logger)
     abs_src_dir = os.path.abspath(src_dir)
-    full_cmd = [binary] + _build_kosi_args(abs_src_dir, out_path, backend=backend)
+    full_cmd = [binary] + _build_kosi_args(
+        abs_src_dir, out_path, backend=backend, extra_args=extra_args
+    )
     if logger:
         logger.debug("Executing '%s'", " ".join(full_cmd))
     try:
@@ -183,6 +193,7 @@ def run_kosi(
             full_cmd,
             tool="kosi",
             cwd=abs_src_dir if os.path.isdir(abs_src_dir) else None,
+            env={**os.environ, **extra_env} if extra_env else None,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:

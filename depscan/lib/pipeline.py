@@ -68,6 +68,7 @@ from rich.panel import Panel
 from rich.terminal_theme import DEFAULT_TERMINAL_THEME, MONOKAI
 from vdb.lib import config, search
 from vdb.lib.utils import parse_purl
+from xbom_lib import tool_settings
 from xbom_lib.cdxgen import remove_stale_slices
 
 from depscan import get_version
@@ -2898,7 +2899,16 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
     from analysis_lib.evidence.adapters import STATUS_COMPLETED
     from analysis_lib.evidence.adapters.cdx_audit import extract as cdx_audit_extract
 
-    result = cdx_audit.run_cdx_audit(cmd, args)
+    # The [tools.cdx-audit] arguments follow dep-scan's own, and its
+    # environment merges over the process environment.
+    options = ctx.depscan_options
+    run_args = [*args, *tool_settings.extra_args(options, "cdx-audit")]
+    env = tool_settings.extra_env(options, "cdx-audit")
+    result = (
+        cdx_audit.run_cdx_audit(cmd, run_args, env=env)
+        if env
+        else cdx_audit.run_cdx_audit(cmd, run_args)
+    )
     # The record source names the report at its place in the layout, the
     # way every adapter's source names its artifact.
     try:

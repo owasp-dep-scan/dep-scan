@@ -28,7 +28,7 @@ When a Go project is detected (`-t go`) and reachability is on, dep-scan first r
                                                                                     read by
                                                                                        ▼
                               golem adapter ──▶ evidence.db ──▶ reached_purls
-       (golem needs `go` on PATH; --go-analyzer-network offline sets GOPROXY=off)
+       (golem needs `go` on PATH; --profile offline sets GOPROXY=off)
 ```
 
 dep-scan resolves the golem binary the same way cdxgen does. It checks the `GOLEM_CMD` environment variable, then `DEPSCAN_GOLEM_BINARY`, then `golem` on `PATH`, then the bundled `cdxgen-plugins-bin` layout at `<pluginsDir>/golem/golem-<platform>-<arch>` (a `binaryPath` in `plugins-manifest.json` takes precedence). `<pluginsDir>` is looked up in two steps. `CDXGEN_PLUGINS_DIR` is tried first when it is set. When it does not hold the binary, dep-scan uses the first plugins directory cdxgen would accept: `CDXGEN_PLUGINS_DIR` itself when it holds a `plugins-manifest.json` or a tool directory, and otherwise a `plugins` directory or `node_modules/@cdxgen/cdxgen-plugins-bin-<platform>-<arch>/plugins` in the install of the `cdxgen` command that `CDXGEN_CMD` or `PATH` resolves to. Symlinks are followed, and for the npm and pnpm shims on Windows (`cdxgen.cmd` and its `.ps1` and shell variants) the package the shim starts is searched too, including `node_modules/@cdxgen/cdxgen` and `node_modules/@cyclonedx/cdxgen` beside the shim. `depscan doctor` reports the same binary with the source `plugins-dir`. When cdxgen spawns, dep-scan propagates `GOLEM_CMD` and `CDXGEN_PLUGINS_DIR` to the subprocess so both sides use the same binary. If golem or the Go toolchain cannot be found, Go reachability is skipped with a warning and never a crash, and other languages are unaffected.
@@ -45,8 +45,19 @@ depscan scan ./test/data/golem/repos/real-cve-app -o ./reports -t go --bom-profi
 DEPSCAN_GOLEM_BINARY=/path/to/golem depscan scan ./test/data/golem/repos/real-cve-app -o ./reports -t go --bom-profile research --explain
 
 # Forbid network access during analysis (requires warm module cache)
-depscan scan ./test/data/golem/repos/real-cve-app -o ./reports -t go --go-analyzer-network offline --explain
+depscan scan ./test/data/golem/repos/real-cve-app -o ./reports -t go --profile offline --explain
 ```
+
+Settings for golem itself, such as extra golem arguments or Go environment variables, go in the `[tools.golem]` table of `depscan.toml`. `args` is appended to the golem command line and `env` is merged over its environment; golem keeps the last value of a repeated flag, so an argument here replaces dep-scan's own tuning value.
+
+```toml
+# .config/depscan.toml
+[tools.golem]
+args = ["--dataflow-max-slices", "250"]
+env = { GOFLAGS = "-mod=mod" }
+```
+
+dep-scan keeps the arguments that place the report and select its format (`--dir`, `--out`, `--format`, `--include-all-flows`, `--roots`, `--reachable-symbols` and `--max-paths-per-symbol`); naming one of them stops the scan with a usage error. The full rules are on the [configuration page](../reference/configuration#settings-for-the-tools-dep-scan-runs).
 
 The control is `unreachable-app`, which declares `github.com/example/vuln-lib` in `go.mod` through a local `replace` directive but never calls its `ProcessQuery` function.
 
@@ -100,9 +111,9 @@ The contrast with `unreachable-app` is precise. That fixture declares `github.co
 
 ## Safety and network behavior
 
-golem does not run the program and does not run `go:generate`. Package loading uses the local Go toolchain, so module downloads can occur depending on your Go environment, which matters when you scan untrusted repositories. dep-scan defaults to `GOFLAGS=-mod=readonly` to prevent `go.mod` rewrites on untrusted repos, so a scan will not silently mutate the module file. Use `--go-analyzer-network offline` to forbid all downloads; that flag sets `GOPROXY=off`, which requires a warm module cache (`GOMODCACHE`) so golem can resolve the packages it needs without touching the network. The offline mode is the right choice for CI on untrusted input, provided the image carries the modules golem will load.
+golem does not run the program and does not run `go:generate`. Package loading uses the local Go toolchain, so module downloads can occur depending on your Go environment, which matters when you scan untrusted repositories. dep-scan defaults to `GOFLAGS=-mod=readonly` to prevent `go.mod` rewrites on untrusted repos, so a scan will not silently mutate the module file. Use `--profile offline` to forbid all downloads (or set `GOPROXY = "off"` in the `env` of `[tools.golem]`); the profile sets `GOPROXY=off`, which requires a warm module cache (`GOMODCACHE`) so golem can resolve the packages it needs without touching the network. The offline mode is the right choice for CI on untrusted input, provided the image carries the modules golem will load.
 
-Package loading also compiles the cgo packages it finds, which means the C compiler and linker of the machine running the scan execute with flags taken from the scanned code and its dependencies: a package's `#cgo` directives, `.syso` files and `#cgo pkg-config:` lines all reach them. dep-scan therefore runs golem and every local cdxgen invocation with `CGO_ENABLED=0` and without the `CGO_*_ALLOW` variables, so packages that need cgo are not loaded and their reachability is missing. If those packages matter for your scan and you trust the input, pass `--go-analyzer-cgo` (or set `DEPSCAN_GO_ANALYZER_CGO`); the scan then keeps your `CGO_ENABLED` and `CGO_*_ALLOW` values, and dep-scan warns when the local Go toolchain predates go1.26.11 and go1.27.4, the releases that refuse the unsafe flags. The cdxgen container generator passes the same rule into the container; the cdxgen server mode is unaffected because dep-scan does not control that server's environment.
+Package loading also compiles the cgo packages it finds, which means the C compiler and linker of the machine running the scan execute with flags taken from the scanned code and its dependencies: a package's `#cgo` directives, `.syso` files and `#cgo pkg-config:` lines all reach them. dep-scan therefore runs golem and every local cdxgen invocation with `CGO_ENABLED=0` and without the `CGO_*_ALLOW` variables, so packages that need cgo are not loaded and their reachability is missing. If those packages matter for your scan and you trust the input, set `CGO_ENABLED = "1"` in the `env` of `[tools.golem]`; the scan then keeps your `CGO_ENABLED` and `CGO_*_ALLOW` values, and dep-scan warns when the local Go toolchain predates go1.26.11 and go1.27.4, the releases that refuse the unsafe flags. The cdxgen container generator passes the same rule into the container; the cdxgen server mode is unaffected because dep-scan does not control that server's environment.
 
 ## Reading the artifacts
 
@@ -110,7 +121,7 @@ Three things in the reports directory tell the story. The `evidence.db` at the t
 
 ## Troubleshooting
 
-If golem reports that it cannot load packages, the usual cause is a missing Go toolchain or a cold module cache under offline mode. Confirm `go` is on `PATH`, and for `--go-analyzer-network offline` runs make sure `GOMODCACHE` contains the modules the project imports. If slices are generated but no module is Reachable, check that the BOM carries versioned `pkg:golang` purls; a vendored module without a resolved version can defeat the reconciler. If golem itself is not found, set `GOLEM_CMD` or `DEPSCAN_GOLEM_BINARY` to a known-good binary and rerun with `SCAN_DEBUG_MODE=debug` to see the resolution log.
+If golem reports that it cannot load packages, the usual cause is a missing Go toolchain or a cold module cache under offline mode. Confirm `go` is on `PATH`, and for `--profile offline` runs make sure `GOMODCACHE` contains the modules the project imports. If slices are generated but no module is Reachable, check that the BOM carries versioned `pkg:golang` purls; a vendored module without a resolved version can defeat the reconciler. If golem itself is not found, set `GOLEM_CMD` or `DEPSCAN_GOLEM_BINARY` to a known-good binary and rerun with `SCAN_DEBUG_MODE=debug` to see the resolution log.
 
 
 ## More than one project in the tree

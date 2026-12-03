@@ -1,8 +1,8 @@
 """The exclusion set of one scan, read from the patterns the user already
 gives cdxgen.
 
-``--cdxgen-args`` (or ``CDXGEN_ARGS``) may carry ``--exclude <glob>``
-options. cdxgen applies them to its own walk of the scanned path; the walks
+``--cdxgen-args`` (or ``CDXGEN_ARGS``) and the ``args`` of ``[tools.cdxgen]``
+in ``depscan.toml`` may carry ``--exclude <glob>`` options. cdxgen applies them to its own walk of the scanned path; the walks
 dep-scan starts itself (the blint binary review, the post-build target list,
 the fallback golem, rusi, kosi and dosai runs) read the same patterns from
 here, so a path the user excluded is not inventoried by one tool and ignored
@@ -12,7 +12,9 @@ Patterns reach cdxgen from three places and dep-scan reads the same ones
 with cdxgen's precedence (the command line, then the ``CDXGEN_EXCLUDE``
 environment variable, then the project config file in the working
 directory): the first of them that sets any pattern is the whole set, as
-with yargs arrays, which are replaced and never merged.
+with yargs arrays, which are replaced and never merged. The table's
+arguments and ``--cdxgen-args`` are one command line, so their patterns are
+joined.
 
 The patterns follow cdxgen: they are matched against the path relative to
 the scanned path, anchored at its root and never at the working directory.
@@ -28,6 +30,8 @@ import re
 import shlex
 from dataclasses import dataclass, field
 from typing import Iterable, Iterator, List, Optional, Sequence, Set, Tuple
+
+from xbom_lib import tool_settings
 
 _EXCLUDE_FLAG = "--exclude"
 
@@ -106,6 +110,24 @@ def _normalise_pattern(pattern: str) -> str:
     return pattern.strip("/")
 
 
+def exclude_patterns_from_tokens(tokens: List[str]) -> List[str]:
+    """The ``--exclude`` values in a list of cdxgen arguments, in order.
+
+    ``--exclude=glob`` and ``--exclude glob`` both count.
+    """
+    patterns: List[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == _EXCLUDE_FLAG and index + 1 < len(tokens):
+            patterns.append(tokens[index + 1])
+            index += 1
+        elif token.startswith(_EXCLUDE_FLAG + "="):
+            patterns.append(token[len(_EXCLUDE_FLAG) + 1 :])
+        index += 1
+    return [p for p in patterns if _normalise_pattern(p)]
+
+
 def exclude_patterns_from_args(cdxgen_args: Optional[str]) -> List[str]:
     """The ``--exclude`` values in a cdxgen argument string, in order.
 
@@ -120,17 +142,16 @@ def exclude_patterns_from_args(cdxgen_args: Optional[str]) -> List[str]:
         tokens = shlex.split(cdxgen_args)
     except ValueError:
         return []
-    patterns: List[str] = []
-    index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        if token == _EXCLUDE_FLAG and index + 1 < len(tokens):
-            patterns.append(tokens[index + 1])
-            index += 1
-        elif token.startswith(_EXCLUDE_FLAG + "="):
-            patterns.append(token[len(_EXCLUDE_FLAG) + 1 :])
-        index += 1
-    return [p for p in patterns if _normalise_pattern(p)]
+    return exclude_patterns_from_tokens(tokens)
+
+
+def _table_cdxgen_args(options) -> List[str]:
+    """The ``args`` of ``[tools.cdxgen]`` in the options; empty when the table
+    is absent or unusable (the scan refuses an unusable one before this)."""
+    try:
+        return tool_settings.extra_args(options, "cdxgen")
+    except tool_settings.ToolSettingsError:
+        return []
 
 
 #: The project config files cdxgen reads from its working directory, in the
@@ -205,7 +226,9 @@ class ExclusionSet:
         """The set a scan's options define, with cdxgen's precedence.
 
         ``options`` carry the ``cdxgen_args`` string (``--cdxgen-args`` or
-        ``CDXGEN_ARGS``). Without patterns there, ``CDXGEN_EXCLUDE`` (or its
+        ``CDXGEN_ARGS``) and the ``tools`` table, whose ``[tools.cdxgen]``
+        ``args`` are read first: the patterns of both apply, as both reach
+        cdxgen. Without patterns in either, ``CDXGEN_EXCLUDE`` (or its
         alias ``CDXGEN_EXCLUDE_REGEX``) in ``env`` and then the project
         config file in ``cwd`` are read, as cdxgen reads them. ``env`` and
         ``cwd`` default to the process environment and working directory.
@@ -217,9 +240,14 @@ class ExclusionSet:
                 if hasattr(options, "get")
                 else getattr(options, "cdxgen_args", None)
             )
+        from_table = exclude_patterns_from_tokens(_table_cdxgen_args(options))
         from_args = exclude_patterns_from_args(args)
-        if from_args:
-            return cls.from_patterns(from_args, "--cdxgen-args")
+        if from_table or from_args:
+            if from_table and from_args:
+                source = "[tools.cdxgen] args and --cdxgen-args"
+            else:
+                source = "[tools.cdxgen] args" if from_table else "--cdxgen-args"
+            return cls.from_patterns([*from_table, *from_args], source)
         environment = os.environ if env is None else env
         for name in ("CDXGEN_EXCLUDE", "CDXGEN_EXCLUDE_REGEX"):
             value = environment.get(name)
