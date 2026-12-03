@@ -61,7 +61,9 @@ dep-scan runs in suggest mode by default, which retrieves the optimal fix versio
 
 ## Custom report templates
 
-For reporting beyond the console and the VDR JSON, dep-scan can render a [Jinja](https://jinja.palletsprojects.com/) template with `--report-template <file>` and write the result with `--report-name <name>`. A starter template is generated in the reports directory, and the repository ships example templates under `contrib/report-templates`. This is useful when you need to produce a PDF or an organization-specific report format from the same VDR data. The full template workflow, including the variables available to templates, is covered in [the usage reference](../reference/cli#custom-reports).
+For reporting beyond the console and the VDR JSON, dep-scan can render a [Jinja](https://jinja.palletsprojects.com/) template with `--report-template <file>` and write the result with `--report-name <name>`. A starter template is generated in the reports directory, and the repository ships an example template under `contrib/report-templates`. This is useful when you need to produce a PDF or an organization-specific report format from the same VDR data. The full template workflow, including the variables available to templates, is covered in [the usage reference](../reference/cli#custom-reports).
+
+SARIF is not a template matter: every scan writes `depscan.sarif` into its scan directory and `depscan report --format sarif` prints one from a saved scan, so the SARIF templates that used to live under `contrib/report-templates` are gone. See [SARIF and code scanning](sarif-code-scanning).
 
 ## Reading reachability in the VDR
 

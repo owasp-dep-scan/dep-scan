@@ -611,7 +611,7 @@ depscan scan . -t os -o reports
 
 ## Custom reports
 
-dep-scan renders a [Jinja](https://jinja.palletsprojects.com/en/3.1.x/) template with `--report-template` and writes the result with `--report-name`. A starter template is generated in the reports directory, and the repository ships examples under `contrib/report-templates`:
+dep-scan renders a [Jinja](https://jinja.palletsprojects.com/en/3.1.x/) template with `--report-template` and writes the result with `--report-name`. A starter template is generated in the reports directory, and the repository ships an example under `contrib/report-templates`:
 
 ```jinja
 {% if metadata -%}
@@ -637,6 +637,8 @@ Severity counts:
 ```
 
 The objects available to the template come from the CycloneDX `.vdr.json` the scan wrote: `metadata`, `vulnerabilities`, `components`, `dependencies` and `services`, plus `summary` (severity counts), `pkg_vulnerabilities` (the same vulnerabilities from the VDR) and `pkg_group_rows` (vulnerability id and dependency tree pairs).
+
+SARIF needs no template: every scan writes `depscan.sarif` into its scan directory and `depscan report --format sarif` prints one from a saved scan. The `sarif-all` and `sarif-crit` templates under `contrib/report-templates` are gone. See [SARIF and code scanning](../integrate/sarif-code-scanning).
 
 ## Custom vulnerability data
 
