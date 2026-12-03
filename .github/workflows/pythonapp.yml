@@ -154,6 +154,10 @@ jobs:
     # done condition of the SARIF output. This job is the only one that
     # asks for security-events: write, it runs no CodeQL analysis of this
     # repository, and it needs no secrets.
+    # A pull request from a fork is not granted security-events: write, so
+    # the upload would fail there; the job runs on pushes and on pull
+    # requests from this repository only.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -194,8 +198,12 @@ jobs:
         EOF
         git add -A && git commit -qm "Add lodash 4.17.20"
     - name: Scan the fixture
+      # The same two-year application database the build job pins, so this
+      # two-package npm scan does not pull the multi-gigabyte full flavor.
       run: |
         uv run depscan scan fixture -t js --reports-dir scan-out --no-banner
+      env:
+        VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
     - name: Upload the SARIF file
       # Pinned to the full commit SHA the v3 tag names; the action reads
       # no secrets and only writes the results the scan produced.
