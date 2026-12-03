@@ -107,6 +107,47 @@ run with `--baseline` instead (see the pull request policy below), which
 replaces the file's `[baseline]` and resolves against the working
 directory.
 
+## What a decision states, and what the evidence states alone
+
+A finding that no decision selects is still stated: the evidence table
+decides what a VEX reader sees, and a decision overrides it. `in_triage` is
+the default, and a deciding axis that was not assessed can never produce a
+`not_affected`, so a scan with an unassessed reach axis states `in_triage`,
+never a clean bill.
+
+| Evidence | CycloneDX `analysis.state` and `justification` | OpenVEX `status` and `justification` |
+| --- | --- | --- |
+| Presence refuted (component or vulnerable code absent) | `not_affected`, `code_not_present` | `not_affected`, `vulnerable_code_not_present` |
+| Reach refuted (unreachable from every root, dead code) | `not_affected`, `code_not_reachable` | `not_affected`, `vulnerable_code_not_in_execute_path` |
+| Exposure refuted (no untrusted input reaches the path) | `not_affected`, `requires_environment` or `requires_configuration`, as the evidence shows | `not_affected`, `vulnerable_code_cannot_be_controlled_by_adversary` |
+| Barrier proven on every path, nothing else refuted | `in_triage`, with the barrier named in `detail` | `under_investigation` |
+| Grade critical or high with a witness path | `exploitable` | `affected` |
+| Any deciding axis not assessed | `in_triage` | `under_investigation` |
+
+A barrier such as a sanitizer is evidence, not a guarantee, so on its own it
+leads to a person's decision rather than an automatic `not_affected`. A
+refuted exposure stays in triage unless the evidence names which of
+`requires_environment` and `requires_configuration` applies; no analyzer
+tells them apart in this version. A malware finding is by definition present
+and executed somewhere, so only a decision can call one not affected. A
+generated `not_affected` names its evidence ids and the producers that set
+its axes in `analysis.detail`, so the claim can be checked against the
+evidence file; a decided statement ends with `Decided by <author> on <date>`.
+
+Every decision state maps to an OpenVEX status, and one does not map
+honestly:
+
+| CycloneDX state | OpenVEX status | Note |
+| --- | --- | --- |
+| `not_affected` | `not_affected` | The justification maps across; without one, the detail becomes the impact statement. |
+| `false_positive` | `not_affected` | OpenVEX has no false-positive state; the `code_not_present` justification is implied and the detail carries the decision. |
+| `exploitable` | `affected` | The action statement is the fix advice. |
+| `in_triage` | `under_investigation` | The default of both formats. |
+| `resolved` | `fixed` | |
+| `resolved_with_pedigree` | *(the evidence table's status)* | A pedigree is an unverified claim about a shipped fix; an OpenVEX `fixed` statement would repeat it as fact, so the generated statement stands and the impact statement names the decision. |
+
+The same statements appear as the suppressions of [the SARIF log](../integrate/sarif-code-scanning), and `depscan vex` writes them as a standalone CycloneDX VEX or OpenVEX document from a saved scan (see [VEX documents](../integrate/vex)).
+
 ## The gate
 
 `[[expect]]` entries select findings with selectors that combine with AND:

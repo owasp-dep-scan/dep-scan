@@ -27,6 +27,9 @@ reports/
 ├── sbom-python.cdx.json             the BOM of a scan with a single project per type,
 │                                    with its introspection report beside it
 ├── depscan.html, depscan.txt        the rendered reports
+├── depscan.sarif                    the SARIF 2.1.0 log of the findings
+├── depscan.vex.json                 the VEX document a `depscan vex --write` left,
+│                                    or depscan.vex.openvex.json for --format openvex
 ├── report.csaf.json                 the CSAF VEX document, with --csaf
 │   csaf.toml.sample                 the starter CSAF metadata, with --csaf
 ├── boms/<type>/<token>/             each project's BOM, its introspection JSON and
@@ -61,7 +64,7 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 | `openapi` | `openapi.json` under `slices/<type>/<token>/` | cdxgen |
 | `raw-report` | everything under `analysis/<producer>/<type>/<token>/` | the tool named by the directory |
 | `csaf` | `*.csaf.json` | dep-scan |
-| `report` | `depscan.html`, `depscan.txt`, the sample toml files, a template report, and `depscan-projects.json` | dep-scan |
+| `report` | `depscan.html`, `depscan.txt`, `depscan.sarif`, the sample toml files, a template report, and `depscan-projects.json` | dep-scan |
 | `other` | everything else | varies |
 
 The top-level names of the earlier layouts (a `python-usages.slices.json` beside the BOM, the license and audit reports at the top) still classify and read: a directory is read by what it contains, never by the layout version its manifest names.
@@ -79,6 +82,17 @@ A workspace scan runs every project of every unit per project, however few proje
 ## The findings file
 
 `depscan.expectations.json` is the gate result the decisions file evaluated to, written when the scan had one; [triage, baselines and gating](triage-and-gating) documents it. `depscan.findings.json` holds `schemaVersion` and a `findings` array, one finding per advisory and component of [the finding model](finding-model). The same file carries the binary-hardening findings of the blint review, with blint as their producer, and each carries the review's coverage gaps among its coverage reasons, so a partial review never reads as a complete one. A scan that requested the supply-chain check also writes the cdx-audit findings, one per cdx-audit rule and component, with cdxgen's rule id as the rule and `cdx-audit` with the cdxgen version that ran as the producer. A scan that assessed everything and found nothing writes the file with an empty array; a scan in which nothing at all was assessed writes no findings file at all, and its manifest shows why ([coverage](coverage)).
+
+## The SARIF files
+
+`depscan.sarif` is the SARIF 2.1.0 log of the findings, written from the
+findings and the evidence store after the VDR; a scan whose findings exceed
+the code scanning upload limits continues with `depscan-2.sarif` and so on,
+one file per group of runs. [SARIF and code scanning](../integrate/sarif-code-scanning)
+documents the shapes. `depscan vex --write` leaves `depscan.vex.json` (or
+`depscan.vex.openvex.json`) at the top too, beside the other documents; the
+verb writes nothing into the scan directory without it
+([VEX documents](../integrate/vex)).
 
 ## The supply-chain audit report
 

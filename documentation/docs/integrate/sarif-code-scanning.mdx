@@ -1,0 +1,73 @@
+---
+title: SARIF and code scanning
+description: The SARIF 2.1.0 files dep-scan writes, their shapes and limits, and how to upload them to GitHub code scanning.
+---
+
+# SARIF and code scanning
+
+Every scan writes a SARIF 2.1.0 log of its findings into the scan directory, and `depscan report --format sarif` prints one from a saved scan, so a run can feed GitHub code scanning, any SARIF reader, or a reviewer's SARIF viewer without a template or a converter. The log is written by dep-scan itself, from the findings the other outputs render: the console tables, the VDR and `depscan.findings.json` all show the same findings the SARIF carries, and the identities are the `dsf1` ids baselines and decisions already use. The retired Jinja templates that rendered SARIF from the VDR are gone; see [the migration guide](../upgrade/migrate-v6-to-v7).
+
+## What a scan writes
+
+A scan whose findings fit the upload limits writes exactly one file, `depscan.sarif`, at the top of the scan directory, and the manifest records the writing as the `sarif` stage. A bigger scan continues with `depscan-2.sarif` and so on, one file per group of runs, so an upload is never refused for size. The files carry the role `report` in the scan directory's file list.
+
+```bash
+depscan scan . --reports-dir reports
+ls reports/depscan.sarif
+```
+
+## Runs, rules and results
+
+The log has one run per finding category a scan produced, with `dep-scan` as the driver in each, and at most 20 runs per file. Every finding category dep-scan reports appears: `vulnerability`, `malware`, `supply-chain` and `binary-hardening` findings are results beside each other, which code scanning shows as one alert set.
+
+Each rule appears once per run, whatever it hit. A rule's id is the advisory id of a vulnerability (`CVE-…`, `GHSA-…`), the cdx-audit rule of a supply-chain finding (`INT-…`) or the blint check of a binary-hardening one. The short and full descriptions, the help URI and the CWE tags come from the matched advisory record, or from the rule's documentation page when dep-scan's own analysis produced the rule, and `defaultConfiguration.level` is the most severe level any of the run's results carries.
+
+Each result carries:
+
+- `ruleId` and `level`, mapped from the finding's severity (`error` for critical and high, `warning` for medium, `note` for low and below).
+- `message.text`: what the finding affects and what fixes it, the advice the console table prints.
+- `partialFingerprints` under the key `dsf1/findingId`: the finding's `dsf1` id, the same identity a decisions file and a baseline select with. It has no source location in it, so a finding keeps its fingerprint across reformats and line moves; code scanning reads `primaryLocationLineHash` only, and treats other keys as informational.
+- `properties`: the finding category, the exploitability `grade` and the four `axes` values.
+- `locations`: every location is relative to `%SRCROOT%`, declared through `originalUriBaseIds`, so an upload resolves paths against the checked-out repository. A vulnerability finding points at the manifests that declare the affected package, read from the BOMs the scan produced; a finding that names no declaring manifest points at the scan root's manifest with the reason in the location message.
+- `codeFlows`: the witness path of the finding, from the evidence store, when a reachability analyzer traced one. A path longer than 1,000 frames keeps the most important 1,000, the cap code scanning reads.
+- `suppressions`: a triage decision that suppresses the finding (`not_affected`, `false_positive` or `resolved`) becomes a suppression with kind `external` and status `accepted`, the justification and the `Decided by …` sentence of the decision in `justification`, and the state, author and expiry in `properties`.
+
+## Suppressions in code scanning
+
+GitHub code scanning documents the fields it reads from a SARIF upload in [SARIF support for code scanning](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning). The `suppressions` array is not among the fields that page lists, and the page says the remaining supported fields are ignored, so a suppressed result is not hidden by the upload: it appears as an alert. The triage state is still visible where it matters, in the result's `properties` and in the suppression's justification, and a repository that wants decided findings off its alert list should gate with a decisions file (`--fail-on`) and keep the scan itself unfiltered, so the record of what was decided travels with the scan directory.
+
+## Upload limits
+
+The numbers the writer shapes itself around are the documented upload limits of [SARIF support for code scanning](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning):
+
+- at most 20 runs per file, and at most 25,000 results or 25,000 rules per run;
+- at most 10 MB gzipped per uploaded file;
+- at most 1,000 thread flow locations kept per result (10,000 maximum), and at most 1,000 locations per result;
+- at most 20 tags per rule.
+
+The writer caps thread flows and tags below the numbers and splits into several runs and files when a scan exceeds them, so an upload of the files a scan wrote is never refused for size or count. `depscan report --format sarif` prints one document on stdout; when the saved scan needs more than one file it prints the first and says on stderr how many files an upload needs.
+
+## Uploading from CI
+
+Upload every file a scan wrote, one upload action per file, on a job that asks for `security-events: write`:
+
+```yaml
+scan:
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+    security-events: write
+  steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24.x
+    - run: npm install -g @cdxgen/cdxgen
+    - run: pipx install owasp-depscan
+    - run: depscan scan . --reports-dir reports --no-banner
+    - uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: reports/depscan.sarif
+```
+
+Give the job `security-events: write` and nothing more; the action reads no secrets and only writes the results the scan produced. When a scan wrote several files, upload each one, `reports/depscan-2.sarif` onward included, or merge the runs into one file with a script before uploading. The file validates against the SARIF 2.1.0 schema; `depscan validate` and the test suite check the shape dep-scan writes, offline, against the vendored copy under `contrib/schemas`.

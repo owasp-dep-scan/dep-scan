@@ -41,13 +41,15 @@ _COMPONENT_TYPES = {
 
 def _component(purl: str) -> Dict[str, Any]:
     """The component entry one purl becomes, named so the document reads:
-    the name is the decoded purl name with its ``pkg:<type>/`` head cut,
-    and the version the purl's own."""
+    the name is the decoded purl name with its ``pkg:<type>/`` head and
+    its ``@version`` cut, and the version the purl's own."""
     ptype = purl_type(purl)
     plain = decoded_purl(purl).split("?", 1)[0].split("#", 1)[0]
     prefix = f"pkg:{ptype}/" if ptype else "pkg:"
     name = plain[len(prefix) :] if plain.startswith(prefix) else plain
     _, version = split_purl_version(comparable_purl(purl))
+    if version and name.endswith(f"@{version}"):
+        name = name[: -(len(version) + 1)]
     entry: Dict[str, Any] = {
         "type": _COMPONENT_TYPES.get(ptype, "library"),
         "name": name,
