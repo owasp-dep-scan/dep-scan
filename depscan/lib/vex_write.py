@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.purls import comparable_purl
+from analysis_lib.validation import validate_cyclonedx
 from analysis_lib.vex.cyclonedx import SPEC_VERSION, build_cyclonedx_vex
 from analysis_lib.vex.openvex import build_openvex_vex, validate as validate_openvex
 from analysis_lib.vex.status import decision_of, vex_status
@@ -336,6 +337,10 @@ def run_vex_args(args: argparse.Namespace) -> int:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     digest = _findings_digest(result)
     fmt = args.format
+    # The decisions warnings come out before anything can stop the run, so a
+    # schema failure below never hides what the decisions application said.
+    for warning in warnings:
+        print(f"depscan vex: {warning}", file=sys.stderr)
     document: Dict[str, Any]
     if fmt == "cyclonedx":
         document, counts = build_cyclonedx_vex(
@@ -346,6 +351,16 @@ def run_vex_args(args: argparse.Namespace) -> int:
             timestamp=now,
             tool_version=_driver_version(),
         )
+        errors = validate_cyclonedx(document)
+        if errors:
+            # A document that fails its schema is a bug in the builder,
+            # not an input problem: name it and stop rather than write it.
+            print(
+                "depscan vex: the document does not validate against the "
+                f"CycloneDX {SPEC_VERSION} schema: " + "; ".join(errors[:5]),
+                file=sys.stderr,
+            )
+            return EXIT_FAILURE
     else:
         document, counts = build_openvex_vex(
             findings,
@@ -368,8 +383,6 @@ def run_vex_args(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
                 return EXIT_FAILURE
-    for warning in warnings:
-        print(f"depscan vex: {warning}", file=sys.stderr)
     stated = sum(count for key, count in counts.items() if key != "without_purl")
     # Findings that state the same thing share one statement in the
     # OpenVEX document, so the document may hold fewer than the findings
@@ -385,6 +398,12 @@ def run_vex_args(args: argparse.Namespace) -> int:
     payload = json.dumps(document, indent=2) + "\n"
     output = getattr(args, "output", None)
     if output:
+        if getattr(args, "write", False):
+            print(
+                "depscan vex: both -o and --write were given; writing only the "
+                "-o file and leaving the scan directory alone",
+                file=sys.stderr,
+            )
         parent = os.path.dirname(os.path.abspath(output))
         os.makedirs(parent, exist_ok=True)
         with open(output, "w", encoding="utf-8", newline="\n") as handle:

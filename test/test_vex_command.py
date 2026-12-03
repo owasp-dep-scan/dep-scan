@@ -97,6 +97,20 @@ def test_verb_write_lands_in_the_scan_directory_only_when_asked(tmp_path):
     assert (work / "depscan.vex.openvex.json").is_file()
 
 
+def test_verb_with_both_output_and_write_names_what_it_does(tmp_path, capsys):
+    work = tmp_path / "scan"
+    work.mkdir()
+    for path in FIXTURES[0].iterdir():
+        (work / path.name).write_bytes(path.read_bytes())
+    out = tmp_path / "elsewhere" / "vex.json"
+    args = vex_write.parse_args([str(work), "--write", "-o", str(out)])
+    assert vex_write.run_vex_args(args) == 0
+    captured = capsys.readouterr()
+    assert out.is_file()
+    assert not (work / "depscan.vex.json").exists()
+    assert "writing only the -o file" in captured.err
+
+
 def test_verb_include_filters_by_status(capsys):
     args = vex_write.parse_args([str(FIXTURES[0]), "--include", "affected"])
     assert vex_write.run_vex_args(args) == 0
