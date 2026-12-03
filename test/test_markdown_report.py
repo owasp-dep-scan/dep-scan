@@ -1,7 +1,10 @@
 """Tests for Markdown and pull-request summaries (depscan report --format markdown)."""
 
 import json
+import re
 from pathlib import Path
+
+import pytest
 
 from depscan import api
 from depscan.lib import focus as focus_lib
@@ -182,3 +185,204 @@ def test_cluster_rows_show_each_target_and_no_placeholder_command():
     assert "`npm install ws@7.5.10`<br>`npm install ws@8.20.1`" in text
     assert "None" not in text
     assert "Update org.a:b to 1.2 in pom.xml" in text
+
+
+def _outside_code_spans(md: str) -> str:
+    return re.sub(r"`[^`\n]*`", "", md)
+
+
+def _babel_doc():
+    fid = "dsf1:" + "c" * 64
+    finding = {
+        "id": fid,
+        "category": "vulnerability",
+        "rule": "CVE-2023-45133",
+        "title": "Arbitrary code execution in @babel/traverse, see #123",
+        "severity": "critical",
+        "coverage": {"state": "assessed"},
+        "producer": {"name": "dep-scan", "version": "7.0.0"},
+        "components": ["pkg:npm/@babel/traverse@7.22.0"],
+        "fix": {"fixed_versions": ["7.23.2"]},
+        "properties": [{"name": "depscan:intel:kev", "value": "true"}],
+    }
+    doc = focus_lib.build_focus([finding])
+    # Text a project or an advisory can carry, set after the builder's caps.
+    doc["items"][0]["title"] = (
+        "Code execution in @babel/traverse fixes #123 (cc @octocat) "
+        "http://evil.example/x and www.evil.com ~~struck~~ mail me@example.com"
+    )
+    doc["verdict"]["notAssessedStages"] = [
+        {"stage": "enrichment", "reason": "ask @org/team about #42 at https://evil.example"}
+    ]
+    doc["verdict"]["notAssessedStagesTotal"] = 1
+    return doc, fid
+
+
+def test_markdown_neutralises_mentions_issue_references_links_and_tildes():
+    doc, fid = _babel_doc()
+    md = markdown_report.render_markdown_report(
+        doc, level=3, report_url="https://ci.example.com/runs/42"
+    )
+    outside = _outside_code_spans(md)
+    # GitHub links nothing inside a code span; outside one, no @name, #123,
+    # bare URL, www. link or ~~strikethrough~~ may survive.
+    assert not re.search(r"[@#][0-9A-Za-z]", outside), outside
+    assert "http://" not in outside and "https://evil" not in outside
+    assert "www.evil" not in outside
+    assert not re.search(r"(?<!\\)~", outside)
+    # The component is a code span, and the report link is the only link.
+    assert "`npm/@babel/traverse@7.22.0`" in md
+    assert re.findall(r"\]\(", md) == ["]("]
+    assert "[View full report](https://ci.example.com/runs/42)" in md
+    assert fid in md
+
+
+def _huge_focus_doc():
+    findings = []
+    for i in range(60):
+        findings.append(
+            {
+                "id": f"dsf1:{i:064x}",
+                "category": "vulnerability",
+                "rule": f"CVE-2026-{i:04d}",
+                "title": f"t{i}",
+                "severity": "critical" if i < 12 else "high",
+                "coverage": {"state": "assessed"},
+                "producer": {"name": "dep-scan", "version": "7.0.0"},
+                "components": [f"pkg:npm/pkg-{i}@1.0.0"],
+                "fix": {"fixed_versions": ["2.0.0"]},
+                "properties": [{"name": "depscan:intel:kev", "value": "true"}],
+            }
+        )
+    doc = focus_lib.build_focus(findings)
+    for item in doc["items"]:
+        item["title"] = "T|" * 3000
+    doc["verdict"]["notAssessedStages"] = [
+        {"stage": "inventory", "projectType": "js", "reason": "R " * 400} for _ in range(10)
+    ]
+    doc["verdict"]["notAssessedStagesTotal"] = 117
+    doc["verdict"]["gate"] = {
+        "ran": True,
+        "status": "fail",
+        "exitCode": 3,
+        "failed": 40,
+        "warned": 0,
+        "requireFailed": 0,
+    }
+    expectations = {
+        "results": [
+            {"id": f"e{i}", "kind": "expect", "status": "fail", "findings": [], "description": "D" * 3000}
+            for i in range(40)
+        ]
+    }
+    return doc, expectations
+
+
+def _assert_whole_rows(md):
+    for line in md.splitlines():
+        if line.startswith("|"):
+            assert line.rstrip().endswith("|"), f"row cut: {line[-80:]!r}"
+
+
+def test_markdown_budget_shortens_cells_and_drops_whole_rows_never_items():
+    doc, expectations = _huge_focus_doc()
+    ids = [item["id"] for item in doc["items"]]
+    md = markdown_report.render_markdown_report(
+        doc, level=3, expectations=expectations, report_url="https://ci.example.com/r/1"
+    )
+    assert len(md) <= markdown_report.MAX_MARKDOWN_CHARS
+    assert all(fid in md for fid in ids)
+    assert "## Remedy clusters" in md and "## Coverage and not assessed" in md
+    assert "[View full report](https://ci.example.com/r/1)" in md
+    assert "T|" * 100 not in md
+    _assert_whole_rows(md)
+
+    # A tight budget leaves rows out and says what it left out, keeping the
+    # verdict, every focus item and the report link.
+    small = markdown_report.render_markdown_report(
+        doc,
+        level=3,
+        expectations=expectations,
+        report_url="https://ci.example.com/r/1",
+        max_chars=9000,
+    )
+    assert len(small) <= 9000
+    assert "## Verdict" in small and "## Focus set" in small
+    assert all(fid in small for fid in ids)
+    assert "[View full report](https://ci.example.com/r/1)" in small
+    assert "Left out to stay under" in small
+    assert "remedy cluster row(s)" in small and "gate entry row(s)" in small
+    assert "the focus details" in small
+    assert "truncated" not in small
+    _assert_whole_rows(small)
+
+
+def test_markdown_levels_bound_the_sections(tmp_path, capsys):
+    scan_dir = tmp_path / "scan"
+    monorepo_scan(scan_dir)
+
+    def md(*extra):
+        code = report_lib.run_report_command([str(scan_dir), "--format", "markdown", *extra])
+        assert code == 0
+        return capsys.readouterr().out
+
+    level1, level2 = md("--level", "1"), md("--level", "2")
+    assert "## Excluded findings" not in level1
+    assert "## Excluded findings" in level2
+    assert level1 != level2
+    analyst0 = md("--audience", "analyst", "--level", "0")
+    assert "## Verdict" in analyst0
+    for heading in ("## Excluded", "## Coverage", "## Focus set", "## Remedy clusters"):
+        assert heading not in analyst0
+    # Without --level the release preset keeps its coverage panel.
+    assert "## Coverage and not assessed" in md("--audience", "release")
+
+
+def test_report_json_refuses_level_and_audience(tmp_path, capsys):
+    scan_dir = tmp_path / "scan"
+    monorepo_scan(scan_dir)
+    for extra in (["--level", "1"], ["--audience", "analyst"]):
+        code = report_lib.run_report_command([str(scan_dir), "--format", "json", *extra])
+        assert code == 2
+        document = json.loads(capsys.readouterr().out)
+        assert document["error"]["exitCode"] == 2
+        assert "--format json" in json.dumps(document)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)",
+        " JaVaScRiPt:alert(1)",
+        "java&#09;script:alert(1)",
+        "&#106;avascript:alert(1)",
+        "data:text/html,x",
+        "vbscript:x",
+        "ftp://example.com/x",
+        "http://",
+        "https:///path",
+        "//example.com/x",
+        "example.com/x",
+        "",
+    ],
+)
+def test_report_url_other_than_http_or_https_is_a_usage_error(tmp_path, capsys, url):
+    scan_dir = tmp_path / "scan"
+    monorepo_scan(scan_dir)
+    code = report_lib.run_report_command(
+        [str(scan_dir), "--format", "markdown", "--report-url", url]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--report-url" in captured.err
+    assert captured.out == ""
+
+
+def test_report_url_accepts_http_and_https_in_any_case(tmp_path, capsys):
+    scan_dir = tmp_path / "scan"
+    monorepo_scan(scan_dir)
+    code = report_lib.run_report_command(
+        [str(scan_dir), "--format", "markdown", "--report-url", " HTTPS://ci.example.com/a(b) "]
+    )
+    assert code == 0
+    assert "[View full report](HTTPS://ci.example.com/a%28b%29)" in capsys.readouterr().out

@@ -12,6 +12,7 @@ Interactive terminals render the same sections through
 :mod:`depscan.lib.rich_views`.
 """
 
+import re
 import textwrap
 from typing import Any, List, Mapping, Optional
 
@@ -81,8 +82,80 @@ def _wrap_indent(text: str, *, indent: str = "  ", width: int = MAX_LINE_WIDTH) 
     return out
 
 
+#: A finding id or a scan, component, cluster or evidence handle, matched as
+#: a whole token so that names such as ``dev-index.js`` or ``basic-auth`` do
+#: not count as handles.
+_HANDLE_RE = re.compile(
+    r"(?<![0-9A-Za-z_-])"
+    r"(?:dsf1:[0-9a-f]{64}|(?:sc|cmp)-[0-9a-f]{12,64}|cl-[0-9a-f]{12}|ev-[0-9a-f]{16}(?:-[0-9]+)?)"
+    r"(?![0-9A-Za-z_-])"
+)
+
+
 def _contains_handle(text: str) -> bool:
-    return any(tok in text for tok in ("dsf1:", "cmp-", "cl-", "ev-", "sc-"))
+    """Whether ``text`` holds a finding id or handle that must not be cut."""
+    return _HANDLE_RE.search(text) is not None
+
+
+def _shell_words(command: str) -> List[str]:
+    """Split ``command`` at the spaces outside single and double quotes,
+    keeping each word exactly as written (quotes included)."""
+    words: List[str] = []
+    current: List[str] = []
+    quote = ""
+    escaped = False
+    for ch in command:
+        if escaped:
+            current.append(ch)
+            escaped = False
+            continue
+        if ch == "\\" and quote != "'":
+            current.append(ch)
+            escaped = True
+            continue
+        if quote:
+            current.append(ch)
+            if ch == quote:
+                quote = ""
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            current.append(ch)
+            continue
+        if ch.isspace():
+            if current:
+                words.append("".join(current))
+                current = []
+            continue
+        current.append(ch)
+    if current:
+        words.append("".join(current))
+    return words
+
+
+def _command_lines(command: str, *, indent: str, width: int = MAX_LINE_WIDTH) -> List[str]:
+    """Print a shell command whole: when it does not fit on one line it
+    continues on the next with a trailing backslash, broken only between
+    words, so a copied command runs as printed. A single word longer than
+    the line stays whole on its own line."""
+    one = indent + command
+    if len(one) <= width:
+        return [one]
+    words = _shell_words(command)
+    if not words:
+        return [one]
+    lines: List[str] = []
+    cont = indent + "  "
+    current = indent + words[0]
+    for word in words[1:]:
+        # Two columns are kept for the " \\" continuation marker.
+        if len(current) + 1 + len(word) + 2 <= width:
+            current += " " + word
+        else:
+            lines.append(current + " \\")
+            current = cont + word
+    lines.append(current)
+    return lines
 
 
 def _verdict_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List[str]:
@@ -246,26 +319,26 @@ def _cluster_lines(
             if len(targets) > 1:
                 origin = ", ".join(str(v) for v in target.get("fromVersions") or []) or "?"
                 major = _target_value(cluster, target, "crossesMajor")
-                lines.append(
-                    _trim(
-                        f"     {origin} -> {target['targetVersion']} "
-                        f"(major:{major}, check:{check})",
-                        width,
+                lines.extend(
+                    _wrap_indent(
+                        f"{origin} -> {target['targetVersion']} (major:{major}, check:{check})",
+                        indent="     ",
+                        width=width,
                     )
                 )
             elif check not in (None, "verified", "not-checked"):
-                lines.append(_trim(f"     target check: {check}", width))
+                lines.extend(_wrap_indent(f"target check: {check}", indent="     ", width=width))
             command = _target_value(cluster, target, "upgradeCommand")
             if command:
-                lines.append(_trim(f"     {command}", width))
+                lines.extend(_command_lines(str(command), indent="     ", width=width))
             if target.get("upgradeNote"):
                 lines.extend(_wrap_indent(str(target["upgradeNote"]), indent="     ", width=width))
         if cluster.get("directParents"):
             parent = _short_purl(str(cluster["directParents"][0]["purl"]))
             more = int(cluster.get("directParentsTotal") or 0) - 1
             extra = f" and {more} more" if more > 0 else ""
-            p_line = f"     via parent {parent}{extra} (upgrade parent or add override)"
-            lines.append(_trim(p_line, width))
+            p_line = f"via parent {parent}{extra} (upgrade parent or add override)"
+            lines.extend(_wrap_indent(p_line, indent="     ", width=width))
     total = int(doc.get("clustersTotal") or len(clusters))
     if total > len(shown):
         lines.append(f"  ... and {total - len(shown)} more cluster(s) ({len(shown)} of {total} shown)")
@@ -345,34 +418,43 @@ def _detail_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> Lis
     return lines
 
 
-def _section_order(level: int, audience: Optional[str]) -> List[str]:
-    if audience == "developer":
-        order = ["verdict"]
-        if level >= 1:
-            order.extend(["clusters", "focus", "coverage"])
-        if level >= 3:
-            order.append("details")
-        return order
-    if audience == "analyst":
-        order = ["verdict", "excluded", "coverage"]
-        if level >= 1:
-            order.extend(["focus", "clusters"])
-        if level >= 3:
-            order.append("details")
-        return order
-    if audience == "release":
-        order = ["verdict", "coverage"]
-        if level >= 1:
-            order.extend(["focus", "clusters"])
-        if level >= 3:
-            order.append("details")
-        return order
-    order = ["verdict"]
-    if level >= 1:
-        order.extend(["focus", "clusters", "coverage"])
-    if level >= 3:
-        order.append("details")
-    return order
+#: The sections each level adds to the one below it. A level bounds the
+#: sections whatever the audience; the audience only orders them.
+LEVEL_SECTIONS = {
+    0: ("verdict",),
+    1: ("focus", "clusters", "coverage"),
+    2: ("excluded",),
+    3: ("details",),
+}
+
+#: Section order per audience (None is the order without --audience).
+AUDIENCE_ORDER = {
+    None: ("verdict", "focus", "clusters", "coverage", "excluded", "details"),
+    "developer": ("verdict", "clusters", "focus", "coverage", "excluded", "details"),
+    "analyst": ("verdict", "excluded", "coverage", "focus", "clusters", "details"),
+    "release": ("verdict", "coverage", "focus", "clusters", "excluded", "details"),
+}
+
+#: Sections an audience preset adds to its default level when --level is
+#: not given: the release preset is level 0 with the coverage panel.
+AUDIENCE_PRESET_EXTRAS = {"release": ("coverage",)}
+
+
+def _section_order(level: int, audience: Optional[str], *, preset: bool = False) -> List[str]:
+    """The sections to render, in order.
+
+    ``level`` bounds which sections appear and ``audience`` orders them.
+    ``preset`` is true when the level is the audience's default rather than
+    an explicit ``--level``; only then does the preset add its extras.
+    """
+    allowed = set()
+    for lvl, keys in LEVEL_SECTIONS.items():
+        if lvl <= level:
+            allowed.update(keys)
+    if preset and audience in AUDIENCE_PRESET_EXTRAS:
+        allowed.update(AUDIENCE_PRESET_EXTRAS[audience])
+    order = AUDIENCE_ORDER.get(audience, AUDIENCE_ORDER[None])
+    return [key for key in order if key in allowed]
 
 
 def render_focus_text(
@@ -381,9 +463,10 @@ def render_focus_text(
     level: int = 1,
     audience: Optional[str] = None,
     width: int = MAX_LINE_WIDTH,
+    preset: bool = False,
 ) -> str:
     """Render ``doc`` as plain text within ``width`` columns (no ANSI codes)."""
-    order = _section_order(level, audience)
+    order = _section_order(level, audience, preset=preset)
     titles = {
         "verdict": "Verdict",
         "excluded": "Excluded",
@@ -407,19 +490,41 @@ def render_focus_text(
     return "\n\n".join(blocks) + "\n"
 
 
+def _rich_lines(lines: List[str]) -> List[str]:
+    """Plain lines without the two-column section indent the Rich view adds
+    back, keeping the deeper indentation of continuation lines."""
+    return [line[2:] if line.startswith("  ") else line for line in lines]
+
+
 def _rich_sections(
     doc: Mapping[str, Any],
     *,
     level: int = 1,
     audience: Optional[str] = None,
+    width: int = MAX_LINE_WIDTH,
+    preset: bool = False,
 ) -> List[Section]:
-    order = _section_order(level, audience)
+    """The sections of the Rich view.
+
+    The focus set and the clusters use the plain text lines at the
+    terminal's width (at most 100 columns), so the terminal shows the same
+    facts as a pipe in a comparable number of lines: a nine-column table
+    with a 69-character finding id cannot fit 100 columns and would fall
+    back to one stacked block per row.
+    """
+    order = _section_order(level, audience, preset=preset)
+    width = max(40, min(int(width), MAX_LINE_WIDTH))
+    titles = {
+        "verdict": "Verdict",
+        "excluded": "Excluded",
+        "focus": "Focus",
+        "clusters": "Remedy clusters",
+        "coverage": "Coverage",
+        "details": "Focus details",
+    }
     sections: List[Section] = []
     for key in order:
-        if key == "verdict":
-            lines = [line.strip() for line in _verdict_lines(doc, width=200)]
-            sections.append(Section("Verdict", lines))
-        elif key == "excluded":
+        if key == "excluded":
             buckets = doc.get("excluded") or []
             if buckets:
                 table = Table(
@@ -429,68 +534,15 @@ def _rich_sections(
                 sections.append(Section("Excluded", [table]))
             else:
                 sections.append(Section("Excluded", ["No findings excluded."]))
-        elif key == "focus":
-            items = doc.get("items") or []
-            if items:
-                table = Table(
-                    ["#", "finding", "rule", "severity", "grade", "reach", "component", "focus rule"],
-                    [
-                        [
-                            item["position"],
-                            item["id"],
-                            item["rule"],
-                            item["severity"],
-                            (item.get("reasons") or {}).get("grade"),
-                            (item.get("reasons") or {}).get("reach"),
-                            _short_purl(item["components"][0]) if item.get("components") else None,
-                            (item.get("reasons") or {}).get("focusRule"),
-                        ]
-                        for item in items
-                    ],
-                )
-                lines: List[Any] = [table]
-                verdict = doc["verdict"]
-                if verdict["candidates"] > verdict["focusCount"]:
-                    lines.append(
-                        f"... and {verdict['candidates'] - verdict['focusCount']} more candidate(s) below cap"
-                    )
-                sections.append(Section("Focus", lines))
-            else:
-                sections.append(Section("Focus", ["No findings in focus."]))
-        elif key == "clusters":
-            clusters = doc.get("clusters") or []
-            if clusters:
-                table = Table(
-                    ["cluster", "package", "target", "major", "type", "resolves", "command"],
-                    [
-                        [
-                            c["id"],
-                            _short_purl(c["package"]),
-                            _targets_cell(c),
-                            c["crossesMajor"],
-                            c["dependencyType"],
-                            c["resolvesCount"],
-                            _commands_cell(c),
-                        ]
-                        for c in clusters[:MAX_TEXT_CLUSTERS]
-                    ],
-                )
-                lines = [table]
-                total = int(doc.get("clustersTotal") or len(clusters))
-                if total > MAX_TEXT_CLUSTERS:
-                    lines.append(
-                        f"... and {total - MAX_TEXT_CLUSTERS} more cluster(s) "
-                        f"({MAX_TEXT_CLUSTERS} of {total} shown)"
-                    )
-                sections.append(Section("Remedy clusters", lines))
-            else:
-                sections.append(Section("Remedy clusters", ["No fixable vulnerability clusters."]))
-        elif key == "coverage":
-            lines = [line.strip() for line in _coverage_lines(doc, width=200)]
-            sections.append(Section("Coverage", lines))
-        elif key == "details":
-            lines = [line.strip() for line in _detail_lines(doc, width=200)]
-            sections.append(Section("Focus details", lines))
+            continue
+        builder = {
+            "verdict": _verdict_lines,
+            "focus": _focus_lines,
+            "clusters": _cluster_lines,
+            "coverage": _coverage_lines,
+            "details": _detail_lines,
+        }[key]
+        sections.append(Section(titles[key], _rich_lines(builder(doc, width=width))))
     return sections
 
 
@@ -501,16 +553,22 @@ def print_focus(
     audience: Optional[str] = None,
     head: Optional[str] = None,
     console=None,
+    preset: bool = False,
 ) -> None:
     """Print the focus document: Rich views on an interactive terminal, plain
     100-column text otherwise."""
     if rich_views.enabled():
-        sections = _rich_sections(doc, level=level, audience=audience)
+        from depscan.lib.logger import console as default_console
+
+        width = getattr(console or default_console, "width", MAX_LINE_WIDTH) or MAX_LINE_WIDTH
+        sections = _rich_sections(
+            doc, level=level, audience=audience, width=width, preset=preset
+        )
         rich_views.print_sections(head or "dep-scan summary", sections, console=console)
         return
     import sys
 
-    text = render_focus_text(doc, level=level, audience=audience)
+    text = render_focus_text(doc, level=level, audience=audience, preset=preset)
     if head:
         text = f"{head}\n\n{text}"
     sys.stdout.write(text)

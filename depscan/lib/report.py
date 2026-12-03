@@ -74,7 +74,9 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
         "--report-url",
         default=None,
         dest="report_url",
-        help="Link to the full report artifact included in --format markdown output.",
+        help="Link to the full report artifact included in --format markdown "
+        "output. Only an http or https URL with a host is accepted; anything "
+        "else is a usage error (exit 2).",
     )
     parser.add_argument(
         "--level",
@@ -82,9 +84,11 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
         choices=focus_render.REPORT_LEVELS,
         default=None,
         help="Report detail level: 0 verdict, 1 adds focus set, remedy clusters "
-        "and coverage panel (default), 2 adds per-category tables and sections, "
-        "3 adds evidence ids and rule rows behind each focus item. Overrides "
-        "the default level of --audience.",
+        "and coverage panel, 2 adds the excluded findings and (in text) the "
+        "per-category tables and sections, 3 adds evidence ids and rule rows "
+        "behind each focus item. Default: 2 for text, 1 for markdown, or the "
+        "level of --audience. An explicit level bounds the sections whatever "
+        "the audience. Not accepted with --format json.",
     )
     parser.add_argument(
         "--audience",
@@ -92,7 +96,8 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="Audience preset choosing default level and section order: "
         "developer (level 1, led by clusters), analyst (level 2, led by "
-        "excluded counts and coverage), release (level 0 with gate and coverage).",
+        "excluded counts and coverage), release (level 0 with gate and coverage). "
+        "Not accepted with --format json.",
     )
     parser.add_argument(
         "--focus-rules",
@@ -438,6 +443,42 @@ def _saved_expectations(reports_dir: str) -> Optional[dict]:
     return document if isinstance(document, dict) else None
 
 
+def _usage_problem(args: argparse.Namespace) -> Optional[str]:
+    """The reason the options cannot be used together, or None.
+
+    ``--level`` and ``--audience`` shape the text and Markdown renderings;
+    the JSON document always carries the whole scan and focus document, so
+    they are refused with ``--format json`` rather than ignored. A
+    ``--report-url`` that is not an http or https URL with a host is refused
+    rather than dropped.
+    """
+    if args.format == "json":
+        given = [
+            flag
+            for flag, value in (
+                ("--level", getattr(args, "level", None)),
+                ("--audience", getattr(args, "audience", None)),
+            )
+            if value is not None
+        ]
+        if given:
+            verb = "shape" if len(given) > 1 else "shapes"
+            return (
+                f"{' and '.join(given)} {verb} the text and markdown renderings and "
+                "cannot be used with --format json, which always prints the whole "
+                "scan and focus document"
+            )
+    report_url = getattr(args, "report_url", None)
+    if report_url is not None:
+        from depscan.lib import markdown_report
+
+        try:
+            markdown_report.validate_report_url(report_url)
+        except markdown_report.ReportUrlError as exc:
+            return str(exc)
+    return None
+
+
 def run_report_args(args: argparse.Namespace) -> int:
     """Run the report command from parsed arguments; the exit code.
 
@@ -459,6 +500,13 @@ def run_report_args(args: argparse.Namespace) -> int:
     used is a usage error and exits 2.
     """
     json_output = args.format == "json"
+    usage = _usage_problem(args)
+    if usage:
+        if json_output:
+            print_error_document(EXIT_USAGE, "report", usage)
+        else:
+            print(f"depscan report: {usage}", file=sys.stderr)
+        return EXIT_USAGE
     try:
         result = api.load_scan(args.scan_dir)
     except api.ScanError as exc:
@@ -492,6 +540,8 @@ def run_report_args(args: argparse.Namespace) -> int:
         getattr(args, "level", None), getattr(args, "audience", None), default=2
     )
     audience = getattr(args, "audience", None)
+    # The audience preset's extras apply only when --level was not given.
+    preset = getattr(args, "level", None) is None and audience is not None
     try:
         focus_document = api.focus(
             result,
@@ -528,6 +578,7 @@ def run_report_args(args: argparse.Namespace) -> int:
             focus_document,
             level=md_level,
             audience=audience,
+            preset=preset,
             expectations=expectations,
             diff_doc=diff_doc,
             report_url=getattr(args, "report_url", None),
@@ -548,6 +599,7 @@ def run_report_args(args: argparse.Namespace) -> int:
         audience=audience,
         head=header,
         console=console,
+        preset=preset,
     )
     decisions_lib.print_block(expectations, len(result.findings))
     if effective_level >= 2:

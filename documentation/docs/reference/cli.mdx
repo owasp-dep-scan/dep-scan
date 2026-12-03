@@ -405,11 +405,11 @@ depscan report reports --format markdown --report-url https://ci.example.com/run
 depscan report reports --focus-rules focus.yaml --focus-limit 8 --format json
 ```
 
-- `--level 0|1|2|3`: `0` prints the verdict and counts; `1` adds the focus set, remedy clusters and coverage panel; `2` (the default for `report` without `--audience`) adds the full per-category tables; `3` adds evidence ids and focus rule rows behind each focus item. Explicit `--level` wins over `--audience`.
-- `--audience developer|analyst|release`: picks a default level and section order. `developer` uses level 1 led by remedy clusters; `analyst` uses level 2 led by excluded counts and coverage; `release` uses level 0 with the gate result and coverage panel.
-- `--format text|json|markdown`: `text` renders for people (plain 100-column text without colour on pipes/CI, Rich views on interactive terminals); `json` prints the `depscan-report-output` document including `focus`; `markdown` writes a pull-request summary under 65,000 characters with Markdown-escaped values and baseline diff.
+- `--level 0|1|2|3`: `0` prints the verdict and counts (with the gate result); `1` adds the focus set, remedy clusters and coverage panel (and, in Markdown, the baseline comparison); `2` adds the excluded findings and, in text, the full per-category tables; `3` adds evidence ids and focus rule rows behind each focus item. Without `--level` or `--audience`, `report` uses level 2 for text and level 1 for Markdown, while `depscan scan` prints level 1. An explicit `--level` bounds the sections whatever the audience: `--audience analyst --level 0` prints the verdict alone.
+- `--audience developer|analyst|release`: picks a default level and the section order. `developer` uses level 1 led by remedy clusters; `analyst` uses level 2 led by excluded counts and coverage; `release` uses level 0 with the gate result and the coverage panel. With an explicit `--level`, the audience only orders the sections that level contains.
+- `--format text|json|markdown`: `text` renders for people (plain 100-column text without colour on pipes and in CI, and on an interactive terminal the same lines drawn by Rich within the terminal width, up to 100 columns); `json` prints the `depscan-report-output` document including `focus`; `markdown` writes a pull-request summary under 65,000 characters (see [the CI page](../integrate/ci)). The JSON document always carries the whole scan and focus document, so `--level` and `--audience` with `--format json` are a usage error (exit 2) rather than being ignored.
 - `--focus-rules <file>` and `--focus-limit <5..12>`: override the focus rule table and cap for this rendering.
-- `--report-url <url>`: adds a link to the full report artifact in `--format markdown` output.
+- `--report-url <url>`: adds a link to the full report artifact in `--format markdown` output, the only link the summary contains. Only an `http` or `https` URL with a host is accepted, checked without regard to case after removing whitespace and decoding HTML entities; any other value, such as a `javascript:` or `data:` URL or a URL without a host, is a usage error (exit 2).
 
 ## The why verb
 

@@ -111,7 +111,7 @@ def test_four_way_focus_id_order_matches_across_text_markdown_json_and_mcp(tmp_p
     md_ids = DSF_RE.findall(md_focus)
 
     # 3. JSON
-    assert report_lib.run_report_command([str(scan_dir), "--format", "json", "--level", "1"]) == 0
+    assert report_lib.run_report_command([str(scan_dir), "--format", "json"]) == 0
     json_out = json.loads(capsys.readouterr().out)
     json_ids = [item["id"] for item in json_out["focus"]["items"]]
 

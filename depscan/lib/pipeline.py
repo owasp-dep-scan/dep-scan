@@ -4734,6 +4734,13 @@ def _render_supply_chain(ctx, *, target=None) -> None:
         out.print(supply_chain_review.supply_chain_table(rows))
 
 
+def prints_focus_summary() -> bool:
+    """Whether the end of a scan prints the verdict and focus set: not under
+    ``--quiet``, and not with JSON output, whose stdout is one document and
+    which carries the verdict in it."""
+    return not console.quiet and logger_lib.interactive().code != "json"
+
+
 def stage_render_reports(ctx):
     """Export the console output and render every report file."""
     args = ctx.args
@@ -4765,7 +4772,7 @@ def stage_render_reports(ctx):
     )
     html_report_generator.parse_and_generate_report()
     # Print the verdict and focus set (levels 0 and 1 by default) to stdout.
-    if not console.quiet:
+    if prints_focus_summary():
         from depscan.lib import focus as focus_lib
         from depscan.lib import focus_render
 

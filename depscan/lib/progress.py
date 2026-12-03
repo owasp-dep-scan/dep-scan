@@ -434,9 +434,11 @@ class RunReporter:
             counts += f", {errors} error{'s' if errors != 1 else ''}"
         width = max((len(label) for label, _s, _t in rows), default=0)
         focus_doc = getattr(self.ctx, "focus_document", None)
+        # No verdict under --quiet (no summary at all) or JSON output, where
+        # the verdict is in the document on stdout.
         verdict_text = (
             str((focus_doc.get("verdict") or {}).get("sentence") or "")
-            if isinstance(focus_doc, dict)
+            if isinstance(focus_doc, dict) and self.decision.code != "json"
             else ""
         )
         if self.decision.live:
