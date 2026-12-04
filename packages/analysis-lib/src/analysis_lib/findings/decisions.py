@@ -1922,6 +1922,14 @@ TRIAGE_PROPERTY_PREFIX = "depscan:triage:"
 #: followed by the component's bom-ref.
 TRIAGE_COMPONENT_PROPERTY = f"{TRIAGE_PROPERTY_PREFIX}component:"
 
+#: The property this module sets on an entry whose ``analysis`` object it
+#: wrote from a person's decision. The VDR records the matching stage made
+#: carry an ``analysis`` of their own (a dependency tree, an advisory
+#: link); this property tells the VDR writer which analysis is a person's
+#: statement and which is the matching stage's, replaceable by the
+#: evidence table's.
+TRIAGE_ANALYSIS_PROPERTY = f"{TRIAGE_PROPERTY_PREFIX}analysis"
+
 
 def _analysis_object(entry: TriageEntry) -> Dict[str, Any]:
     """The CycloneDX analysis object a decision writes.
@@ -2025,6 +2033,7 @@ def annotate_vdr_analysis(
         if unanimous:
             matched = next(iter(decided.values()))
             vuln["analysis"] = _analysis_object(matched)
+            properties.append({"name": TRIAGE_ANALYSIS_PROPERTY, "value": "true"})
             for key, value in (
                 ("author", matched.author),
                 ("approver", matched.approver),

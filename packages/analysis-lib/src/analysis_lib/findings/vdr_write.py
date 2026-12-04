@@ -30,6 +30,11 @@ from analysis_lib.vex.status import GENERATED_PROPERTY, decision_of, vex_status
 UNASSESSED_PROPERTY = "depscan:exploitability:unassessed"
 EVIDENCE_PROPERTY = "depscan:evidence"
 
+#: The property the triage annotation sets on the analysis it wrote from a
+#: person's decision; the analysis anything else carries is the matching
+#: stage's and is replaced here.
+ANNOTATED_ANALYSIS_PROPERTY = "depscan:triage:analysis"
+
 
 def _severity_key(exploitability: Optional[Dict[str, Any]]) -> int:
     grade = str((exploitability or {}).get("grade") or "")
@@ -195,15 +200,33 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
     no decision from it. A mixed entry, some of whose components carry a
     decision and some do not, names both sides in its detail: a decision
     made for one component is not the entry's, and saying so is the
-    difference between a mixed entry and a decided one."""
+    difference between a mixed entry and a decided one.
+
+    The matching stage's records carry an ``analysis`` of their own (a
+    dependency tree, an advisory link), which predates the evidence table
+    and carries no decision; the annotation marks the analysis it wrote
+    from a person's decision, so anything unmarked is the matching
+    stage's, and it is replaced here, its detail appended to the new
+    statement's, because the dependency tree and the advisory link are
+    evidence a reader still wants."""
     if not group:
-        return
-    if entry.get("analysis"):
         return
     props = entry.get("properties")
     if not isinstance(props, list):
         props = []
         entry["properties"] = props
+    annotated = any(
+        isinstance(prop, dict) and prop.get("name") == ANNOTATED_ANALYSIS_PROPERTY
+        for prop in props
+    )
+    legacy = ""
+    if entry.get("analysis") and not annotated:
+        legacy_analysis = entry.pop("analysis")
+        legacy = str(legacy_analysis.get("detail") or "")
+    elif entry.get("analysis"):
+        # The annotation wrote this entry's statement from a decision;
+        # neither the table nor the generated marker may touch it.
+        return
     if any(finding.get("triage") for finding in group):
         decided = [finding for finding in group if finding.get("triage")]
         undecided = [finding for finding in group if not finding.get("triage")]
@@ -243,6 +266,9 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
     if len(justifications) == 1 and next(iter(justifications)):
         analysis["justification"] = next(iter(justifications))
     worst = vex_status(_worst_finding(group))
-    analysis["detail"] = worst.cyclonedx.get("detail")
+    detail = str(worst.cyclonedx.get("detail") or "")
+    if legacy and legacy not in detail:
+        detail = "; ".join(part for part in (detail, legacy) if part)
+    analysis["detail"] = detail
     entry["analysis"] = analysis
     props.append({"name": GENERATED_PROPERTY, "value": "true"})
