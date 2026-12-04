@@ -29,11 +29,11 @@ def test_validate_spec_version_rejects_unsupported(bad):
         validate_spec_version(bad)
 
 
-def test_spec_version_defaults_to_1_6(monkeypatch):
+def test_spec_version_defaults_to_1_7(monkeypatch):
     monkeypatch.delenv("CDX_SPEC_VERSION", raising=False)
     parser = build_parser()
     args = parser.parse_args([])
-    assert args.spec_version == DEFAULT_SPEC_VERSION == "1.6"
+    assert args.spec_version == DEFAULT_SPEC_VERSION == "1.7"
 
 
 def test_spec_version_cli_override():

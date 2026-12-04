@@ -149,3 +149,43 @@ jobs:
       with:
         name: doctor-report-${{ matrix.os }}-${{ matrix.python-version }}
         path: doctor-report.json
+  code-scanning-upload:
+    # Uploads the SARIF file a fixture scan wrote to code scanning, the
+    # done condition of the SARIF output. This job is the only one that
+    # asks for security-events: write, it runs no CodeQL analysis of this
+    # repository, and it needs no secrets.
+    # A pull request from a fork is not granted security-events: write, so
+    # the upload would fail there; the job runs on pushes and on pull
+    # requests from this repository only.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install uv
+      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      with:
+        python-version: '3.12'
+    - name: Install dependencies
+      run: |
+        uv sync --all-extras --all-packages --dev
+    - name: Scan a fixture package
+      # A package URL target needs no BOM and no fixture repository, and its
+      # advisories are real whatever the runner has checked out: the scan
+      # states the known ones of lodash 4.17.20 and writes the SARIF the
+      # upload carries. A purl scan declares no manifests, so its results
+      # carry no file anchoring; code scanning accepts that.
+      run: |
+        uv run depscan scan pkg:npm/lodash@4.17.20 --reports-dir scan-out --no-banner
+      env:
+        VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
+    - name: Upload the SARIF file
+      # Pinned to the full commit SHA the v3 tag names; the action reads
+      # no secrets and only writes the results the scan produced.
+      uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6  # v3
+      with:
+        sarif_file: scan-out/depscan.sarif

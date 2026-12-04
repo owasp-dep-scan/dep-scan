@@ -86,6 +86,11 @@ Advisory
 Triage
   the scan applied no decisions file, so no decision was recorded or looked for
 
+VEX
+  state in_triage (from the evidence table)
+  graded from evidence of: vdb, cdxgen
+  openvex status under_investigation
+
 Baseline
   the scan had no baseline to compare with
 
@@ -110,7 +115,7 @@ Not assessed
 
 The first lines name the finding, its rule and the components it is on, with their handles. **Grade** says which rule of the grading table set the grade: the row `reached`, which accepts a finding whose presence and reach are both `likely` or `proven`. The table under it lists each axis with its value, the producers that supplied the value and the evidence records it rests on. Reach is `likely` on two records from atom, and the witness is the path atom recorded. Exposure and barrier are `not_assessed`, and the lines beneath the table say why: they are assessed from dosai's records, which cover NuGet packages only, and this package is npm.
 
-The sections after the grade state what the scan recorded, or that it recorded nothing. This scan applied no decisions file, so the answer says that no decision was recorded or looked for, which is different from saying the finding is undecided. **Fix** is the version that fixes the advisory. **Lives in** names the units and projects whose BOM declares the component, and **Why the component is in the scan** names the file the component was found in, here a lock file, notes that the producer records no declaration of its own, and says the dependency is direct. **Not assessed** repeats every fact that could not be established, so a reader who skips to the end still sees the gaps.
+The sections after the grade state what the scan recorded, or that it recorded nothing. This scan applied no decisions file, so the answer says that no decision was recorded or looked for, which is different from saying the finding is undecided. **VEX** is the statement the evidence and the decision produce in both vocabularies, the one the VDR's `analysis` object, the SARIF suppressions and `depscan vex` write ([VEX documents](../integrate/vex)); the exposure and barrier axes were not assessed, so the statement is in triage whatever the other axes proved. **Fix** is the version that fixes the advisory. **Lives in** names the units and projects whose BOM declares the component, and **Why the component is in the scan** names the file the component was found in, here a lock file, notes that the producer records no declaration of its own, and says the dependency is direct. **Not assessed** repeats every fact that could not be established, so a reader who skips to the end still sees the gaps.
 
 ## A component
 

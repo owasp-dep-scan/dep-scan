@@ -101,6 +101,12 @@ class VdrAnalysisKV:
     bom_files: Optional[List[str]] = None
     #: The focus rule table (FocusRules) used to set depscan:prioritized.
     focus_rules: Optional[Any] = None
+    #: The version of the running dep-scan, recorded as the producer of
+    #: every finding the analysis builds.
+    producer_version: Optional[str] = None
+    #: Maps a comparable purl to the reason usage evidence of it in a BOM
+    #: of the scan was not assessed; the finding's coverage names it.
+    usage_not_assessed: Optional[Dict] = None
 
 
 @dataclass
@@ -124,6 +130,11 @@ class VDRResult:
     #: The (advisory id, affects ref) -> Exploitability map the entries were
     #: graded into, or None when this run graded no exploitability.
     exploitability: Optional[Dict] = None
+    #: The findings this run built, one document per advisory and
+    #: affected component of ``pkg_vulnerabilities``, with the assessment
+    #: and evidence ids of each. The findings document, the VDR file,
+    #: SARIF and VEX all read these; nothing converts the entries back.
+    findings: Optional[List[Dict]] = None
     #: Database rows the export left out because they named no component
     #: (an empty ``matched_by``); the caller states the count on the scan's
     #: coverage so the rows are never dropped silently.

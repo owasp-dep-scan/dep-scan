@@ -5,7 +5,6 @@ import os
 import shutil
 from pathlib import Path
 
-from analysis_lib.findings.decisions import apply_triage, decisions_from_document, parse_decisions_document
 from analysis_lib.findings.schemas import validate
 from depscan import api
 from depscan.lib import focus as focus_lib

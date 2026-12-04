@@ -19,6 +19,7 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 | `query` | Filter the findings of a saved scan, for scripts and agents. |
 | `diff` | Compare two saved scans: what is new, fixed and changed. |
 | `triage` | Record, review and check triage decisions and the gate. |
+| `vex` | Write the VEX document of a saved scan, decisions applied. |
 | `vdb` | Download and inspect the vdb vulnerability database. |
 | `doctor` | Report the tools, data and capabilities a scan can use here. |
 | `schema` | Print the published finding schemas. |
@@ -33,18 +34,19 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 The table rows are the verbs' own help descriptions. The two blocks below are the parsers' own help output, printed at a fixed terminal width (`COLUMNS=200 uv run depscan --help` and `COLUMNS=200 uv run depscan scan --help`); a test regenerates them from the built parsers, so they cannot drift:
 
 ```text
-usage: depscan [-h] {scan,report,why,query,diff,triage,vdb,doctor,schema,config,serve,store,mcp,validate,version,help} ...
+usage: depscan [-h] {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help} ...
 
 Fully open-source security and license audit for application dependencies and container images based on known vulnerabilities and advisories.
 
 positional arguments:
-  {scan,report,why,query,diff,triage,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
+  {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
     report              Render the console tables and explanations of a saved scan.
     why                 Explain one finding, component, file, project or unit of a saved scan.
     query               Filter the findings of a saved scan, for scripts and agents.
     diff                Compare two saved scans: what is new, fixed and changed.
     triage              Record, review and check triage decisions and the gate.
+    vex                 Write the VEX document of a saved scan, decisions applied.
     vdb                 Download and inspect the vdb vulnerability database.
     doctor              Report the tools, data and capabilities a scan can use here.
     schema              Print the published finding schemas.
@@ -394,7 +396,7 @@ depscan report reports --focus-rules focus.yaml --focus-limit 8 --format json
 
 - `--level 0|1|2|3`: `0` prints the verdict and counts (with the gate result); `1` adds the focus set, remedy clusters and coverage panel (and, in Markdown, the baseline comparison); `2` adds the excluded findings and, in text, the full per-category tables; `3` adds evidence ids and focus rule rows behind each focus item. Without `--level` or `--audience`, `report` uses level 2 for text and level 1 for Markdown, while `depscan scan` prints level 1. An explicit `--level` bounds the sections whatever the audience: `--audience analyst --level 0` prints the verdict alone.
 - `--audience developer|analyst|release`: picks a default level and the section order. `developer` uses level 1 led by remedy clusters; `analyst` uses level 2 led by excluded counts and coverage; `release` uses level 0 with the gate result and the coverage panel. With an explicit `--level`, the audience only orders the sections that level contains.
-- `--format text|json|markdown`: `text` renders for people (plain 100-column text without colour on pipes and in CI, and on an interactive terminal the same lines drawn by Rich within the terminal width, up to 100 columns); `json` prints the `depscan-report-output` document including `focus`; `markdown` writes a pull-request summary under 65,000 characters (see [the CI page](../integrate/ci)). The JSON document always carries the whole scan and focus document, so `--level` and `--audience` with `--format json` are a usage error (exit 2) rather than being ignored.
+- `--format text|json|markdown|sarif`: `text` renders for people (plain 100-column text without colour on pipes and in CI, and on an interactive terminal the same lines drawn by Rich within the terminal width, up to 100 columns); `json` prints the `depscan-report-output` document including `focus`; `markdown` writes a pull-request summary under 65,000 characters (see [the CI page](../integrate/ci)); `sarif` prints the SARIF 2.1.0 log of the findings with the decisions of this run applied (see [SARIF and code scanning](../integrate/sarif-code-scanning)). The JSON document always carries the whole scan and focus document, so `--level` and `--audience` with `--format json` are a usage error (exit 2) rather than being ignored.
 - `--focus-rules <file>` and `--focus-limit <5..12>`: override the focus rule table and cap for this rendering. Without them, `report` uses the table and the limit the scan recorded in its manifest, as `why`, `query` and `depscan mcp` do.
 - `--report-url <url>`: adds a link to the full report artifact in `--format markdown` output, the only link the summary contains. Only an `http` or `https` URL with a host is accepted, checked without regard to case after removing whitespace and decoding HTML entities; any other value, such as a `javascript:` or `data:` URL or a URL without a host, is a usage error (exit 2).
 
@@ -423,6 +425,22 @@ depscan query reports --unit caxa --category vulnerability --format json
 ```
 
 `--format` is `table` (the default), `json` (the [`depscan-query`](schemas) document: the findings, `total`, the selectors in force and `notAssessed`), `jsonl` (one finding a line) or `csv`, and `--limit` and `--offset` page the matches. An empty answer exits 0. A filter the scan could not decide for some findings is named with a count, in `notAssessed` and under the table, so an empty answer is not read as a clean one.
+
+## The vex verb
+
+`depscan vex <scan-dir>` writes the VEX document of a saved scan: it loads the scan directory, applies the current decisions the way `report` does, and states every finding through the same table the VDR's `analysis` objects and the SARIF suppressions use. It never scans again and writes nothing into the scan directory unless `--write` is given. The formats are the two the `--vex` option reads back, so a document the verb wrote can be fed to a later run and states the same decisions again (see [VEX documents](../integrate/vex)).
+
+```bash
+depscan vex reports                      # the CycloneDX VEX, on stdout
+depscan vex reports --format openvex -o vex.json
+depscan vex reports --where "unit=web" --include not_affected --write
+```
+
+- `--format cyclonedx|openvex` picks the document: the CycloneDX VEX (the default, `depscan.vex.json` with `--write`) or the OpenVEX 0.2.0 document (`depscan.vex.openvex.json`), which is validated against its schema before it is written.
+- `--include STATUS` keeps only the findings whose VEX status is `not_affected`, `affected`, `under_investigation` or `fixed`; repeatable, every status included by default.
+- `--where` and the other selector options (`--category`, `--severity`, `--grade`, `--grades`, `--reach`, `--rule`, `--purl`, `--version-range`, `--confidence`, `--unit`, `--project`, `--new`/`--existing`, `--malware`) narrow the findings the document states, with the same grammar as `query`.
+- `--decisions`, `--config`, `--baseline` and `--vex` resolve the decisions of this run the way `report` resolves them. A finding no decision selects is stated through the triage object the scan saved.
+- `-o FILE` writes there instead of stdout. The summary line, the counts per status and the findings left out for naming no package, prints on stderr, so stdout carries exactly the document.
 
 ## The diff verb
 
@@ -611,7 +629,7 @@ depscan scan . -t os -o reports
 
 ## Custom reports
 
-dep-scan renders a [Jinja](https://jinja.palletsprojects.com/en/3.1.x/) template with `--report-template` and writes the result with `--report-name`. A starter template is generated in the reports directory, and the repository ships examples under `contrib/report-templates`:
+dep-scan renders a [Jinja](https://jinja.palletsprojects.com/en/3.1.x/) template with `--report-template` and writes the result with `--report-name`. A starter template is generated in the reports directory, and the repository ships an example under `contrib/report-templates`:
 
 ```jinja
 {% if metadata -%}
@@ -637,6 +655,8 @@ Severity counts:
 ```
 
 The objects available to the template come from the CycloneDX `.vdr.json` the scan wrote: `metadata`, `vulnerabilities`, `components`, `dependencies` and `services`, plus `summary` (severity counts), `pkg_vulnerabilities` (the same vulnerabilities from the VDR) and `pkg_group_rows` (vulnerability id and dependency tree pairs).
+
+SARIF needs no template: every scan writes `depscan.sarif` into its scan directory and `depscan report --format sarif` prints one from a saved scan. The `sarif-all` and `sarif-crit` templates under `contrib/report-templates` are gone. See [SARIF and code scanning](../integrate/sarif-code-scanning).
 
 ## Custom vulnerability data
 

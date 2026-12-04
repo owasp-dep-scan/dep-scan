@@ -1106,7 +1106,7 @@ def test_an_analyzer_without_reached_records_observed_nothing(tmp_path):
     nothing, so a finding atom covers is not assessed."""
     from analysis_lib.evidence.adapters import AdapterResult
     from analysis_lib.findings.exploitability import load_rules
-    from analysis_lib.findings.vdr_convert import reach_axis
+    from analysis_lib.findings.reach_scope import reach_axis
 
     scan = SimpleNamespace(
         project_type="python",
@@ -1362,8 +1362,8 @@ def test_finish_scan_directory_passes_whether_blint_reviews_were_requested(
     captured = {}
     monkeypatch.setattr(
         pipeline.scan_directory,
-        "write_findings",
-        lambda *a, **k: captured.update(k) or {"findings": []},
+        "build_findings",
+        lambda *a, **k: captured.update(k) or [{"id": "dsf1:x"}],
     )
     scan_dir = SimpleNamespace(build=lambda **k: {})
     monkeypatch.setattr(pipeline.scan_directory, "write_manifest", lambda *a, **k: None)
@@ -1374,6 +1374,7 @@ def test_finish_scan_directory_passes_whether_blint_reviews_were_requested(
         scan_dir=scan_dir,
         reports_dir=str(tmp_path),
         all_pkg_vulnerabilities=[],
+        all_findings=[{"id": "dsf1:x", "rule": "CVE-1", "category": "vulnerability"}],
         src_dir=str(tmp_path),
         exploitability={},
         depscan_options=options,
@@ -1385,7 +1386,7 @@ def test_finish_scan_directory_passes_whether_blint_reviews_were_requested(
         perform_risk_audit=False,
         # One produced result, so the findings file is written at all; a scan
         # whose every type failed writes none.
-        scans=[object()],
+        scans=[SimpleNamespace(vdr_file=None)],
         blint_review_ran=False,
     )
     pipeline.finish_scan_directory(ctx)
@@ -1393,7 +1394,8 @@ def test_finish_scan_directory_passes_whether_blint_reviews_were_requested(
     assert captured["evidence_records"] is records, (
         "the findings file receives the scan's evidence records, the blint ones included"
     )
-    assert captured["usage_not_assessed"] is usage_not_assessed
+    written = json.loads((tmp_path / "depscan.findings.json").read_text())
+    assert written["findings"] == [{"id": "dsf1:x"}]
 
 
 @pytest.mark.parametrize(
@@ -1442,7 +1444,7 @@ def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypat
     from analysis_lib import ReachabilityAnalysisKV
     from analysis_lib.evidence.adapters import atom as atom_adapter
     from analysis_lib.findings.exploitability import load_rules
-    from analysis_lib.findings.vdr_convert import reach_axis
+    from analysis_lib.findings.reach_scope import reach_axis
     from analysis_lib import reachability as reachability_module
 
     slice_file = tmp_path / "java-reachables.slices.json"
@@ -1649,7 +1651,7 @@ def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(t
     from analysis_lib.evidence.adapters import atom as atom_adapter
     from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
     from analysis_lib.findings.exploitability import exploitability_for, load_rules
-    from analysis_lib.findings.vdr_convert import assess_reach, reach_axis
+    from analysis_lib.findings.reach_scope import assess_reach, reach_axis
 
     def component(purl, name, identity, occurrences):
         return {
@@ -1811,7 +1813,7 @@ def test_exploitability_inputs_grade_only_the_ecosystems_the_analyzers_covered(t
     from analysis_lib import ReachabilityAnalysisKV
     from analysis_lib.evidence.adapters import atom as atom_adapter
     from analysis_lib.findings.exploitability import load_rules
-    from analysis_lib.findings.vdr_convert import reach_axis
+    from analysis_lib.findings.reach_scope import reach_axis
 
     slice_file = tmp_path / "java-reachables.slices.json"
     slice_file.write_text(json.dumps([{"flows": [], "purls": ["pkg:maven/a/b@1"]}]))

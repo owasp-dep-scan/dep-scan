@@ -41,7 +41,11 @@ Three things in that entry are worth internalizing. The `affects[].ref` is the v
 
 ## The depscan properties
 
-dep-scan attaches two properties to each vulnerability, and learning to filter on them is the fastest way to triage.
+dep-scan attaches the properties below to each vulnerability, and learning to filter on them is the fastest way to triage.
+
+`depscan:exploitability:grade` is the finding's grade (`critical`, `high`, `moderate`, `low`, `shielded`, `unassessed`), `depscan:exploitability:axis:<name>` carries each of the four axes (`presence`, `reach`, `exposure`, `barrier`), `depscan:exploitability:unassessed` lists the axes no analyzer assessed, and `depscan:evidence` is a JSON array of the evidence record ids that set them; the records themselves are in the evidence store, and the property carries ids only, never paths. The meanings of the axes and grades are [exploitability](../results/exploitability).
+
+The `analysis` object is the entry's VEX statement ([VEX documents](vex)): the state the evidence table produced, or the decision a person made with its `Decided by` sentence, in CycloneDX vocabulary.
 
 `depscan:prioritized` is `true` or `false` and records whether the prioritization decided the finding requires attention. The conditions that set it, and the deliberate cases that leave it `false`, are [prioritization](../results/prioritization). The Top Priority table in the console is exactly the set of entries with `depscan:prioritized=true`, so filtering the `vulnerabilities` array on that property reproduces the console's focus list in a downstream tool.
 
@@ -61,7 +65,9 @@ dep-scan runs in suggest mode by default, which retrieves the optimal fix versio
 
 ## Custom report templates
 
-For reporting beyond the console and the VDR JSON, dep-scan can render a [Jinja](https://jinja.palletsprojects.com/) template with `--report-template <file>` and write the result with `--report-name <name>`. A starter template is generated in the reports directory, and the repository ships example templates under `contrib/report-templates`. This is useful when you need to produce a PDF or an organization-specific report format from the same VDR data. The full template workflow, including the variables available to templates, is covered in [the usage reference](../reference/cli#custom-reports).
+For reporting beyond the console and the VDR JSON, dep-scan can render a [Jinja](https://jinja.palletsprojects.com/) template with `--report-template <file>` and write the result with `--report-name <name>`. A starter template is generated in the reports directory, and the repository ships an example template under `contrib/report-templates`. This is useful when you need to produce a PDF or an organization-specific report format from the same VDR data. The full template workflow, including the variables available to templates, is covered in [the usage reference](../reference/cli#custom-reports).
+
+SARIF is not a template matter: every scan writes `depscan.sarif` into its scan directory and `depscan report --format sarif` prints one from a saved scan, so the SARIF templates that used to live under `contrib/report-templates` are gone. See [SARIF and code scanning](sarif-code-scanning).
 
 ## Reading reachability in the VDR
 

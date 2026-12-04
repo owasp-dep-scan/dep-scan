@@ -239,7 +239,15 @@ def test_a_proposal_changes_nothing(scan_stubs, tmp_path):
     result = _scan(tmp_path, decisions=decisions)
     assert all(not f.get("triage") for f in result.findings)
     vdr = _read_vdr(result)
-    assert not vdr["vulnerabilities"][0].get("analysis")
+    entry = vdr["vulnerabilities"][0]
+    # The proposal decides nothing: the entry states the evidence table's
+    # own statement, never the proposed state, and carries no decision
+    # property.
+    assert entry["analysis"]["state"] == "in_triage"
+    assert not any(
+        str(prop.get("name") or "").startswith("depscan:triage:")
+        for prop in entry.get("properties") or []
+    )
 
 
 def test_an_expired_entry_is_reported_in_the_gate(scan_stubs, tmp_path):

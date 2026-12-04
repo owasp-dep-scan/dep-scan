@@ -62,14 +62,21 @@ VULN_BABEL = {
 
 
 def _with_prioritized(vuln: dict, value: str = "false") -> dict:
-    """Return the stub entry as the scan writes it, with depscan:prioritized synced from the focus rules."""
-    return {**vuln, "properties": [{"name": "depscan:prioritized", "value": value}]}
+    """Return the stub entry as the scan writes it: the rendered entry
+    carries the in-triage analysis the evidence table states and
+    depscan:prioritized synced from the focus rules."""
+    return {
+        **vuln,
+        "analysis": {"state": "in_triage", "detail": ""},
+        "properties": [{"name": "depscan:prioritized", "value": value}],
+    }
 
 
 class _StubVdrResult:
     success = True
     prioritized_pkg_vuln_trees = {}
     exploitability = None
+    findings = []
 
     def __init__(self, pkg_vulnerabilities, success=True):
         self.pkg_vulnerabilities = pkg_vulnerabilities
@@ -100,9 +107,15 @@ def scan_calls(monkeypatch):
     class StubVDRAnalyzer:
         def __init__(self, vdr_options):
             calls["analyzer"].append(dict(vars(vdr_options)))
+            self.vdr_options = vdr_options
 
         def process(self):
-            return _StubVdrResult([dict(VULN_REQUESTS), dict(VULN_BABEL)])
+            from analysis_lib.vdr import build_vuln_findings
+
+            vulns = [dict(VULN_REQUESTS), dict(VULN_BABEL)]
+            result = _StubVdrResult(vulns)
+            result.findings = build_vuln_findings(vulns, {}, self.vdr_options)
+            return result
 
     monkeypatch.setattr(pipeline, "VDRAnalyzer", StubVDRAnalyzer)
     return calls
@@ -162,7 +175,10 @@ def test_scan_returns_a_result_per_type(scan_calls, tmp_path):
     assert tscan.project_type == "bom"
     assert tscan.bom_file == bom
     assert tscan.vdr_file == str(reports / "given.vdr.json")
-    assert tscan.vulnerabilities == [_with_prioritized(VULN_REQUESTS), _with_prioritized(VULN_BABEL)]
+    assert tscan.vulnerabilities == [
+        _with_prioritized(VULN_REQUESTS),
+        _with_prioritized(VULN_BABEL),
+    ]
     assert result.vulnerabilities == tscan.vulnerabilities
 
 
@@ -190,7 +206,10 @@ def test_scan_render_false_skips_the_rendering_but_writes_the_vdr(scan_calls, tm
     assert not os.path.exists(reports / "depscan.txt")
     # The console tables are rendering too, so the option is forced on.
     assert options.no_vuln_table is True
-    assert result.vulnerabilities == [_with_prioritized(VULN_REQUESTS), _with_prioritized(VULN_BABEL)]
+    assert result.vulnerabilities == [
+        _with_prioritized(VULN_REQUESTS),
+        _with_prioritized(VULN_BABEL),
+    ]
 
 
 def test_scan_raises_scan_error_when_a_stage_stops(tmp_path):
@@ -370,16 +389,24 @@ def test_diff_compares_findings_and_not_vulnerabilities(scan_calls, tmp_path):
     for entry in same.unchanged:
         assert entry.old is not None and entry.new is not None
         assert entry.old["id"] == entry.new["id"] == entry.id
-def test_diff_refuses_a_result_that_has_no_findings_document_instead_of_diffing_it_as_empty(tmp_path):
+
+
+def test_diff_refuses_a_result_that_has_no_findings_document_instead_of_diffing_it_as_empty(
+    tmp_path,
+):
     """A result rebuilt from vulnerabilities alone carries no findings; a
     diff of it would call every finding of the other scan new."""
     old = _result_with_vulns(tmp_path / "reports", [VULN_REQUESTS])
     with pytest.raises(api.ScanError) as excinfo:
         api.diff(old, old)
     assert "has no depscan.findings.json" in str(excinfo.value)
+
+
 def test_diff_no_longer_keys_on_the_advisory_and_ref_pair(tmp_path):
     entry = api.DiffEntry(id="dsf1:" + "0" * 64)
     assert not hasattr(entry, "ref")
+
+
 # ---------------------------------------------------------------------------
 # the server's BOM scanner
 # ---------------------------------------------------------------------------
@@ -538,7 +565,7 @@ def _write_scan_directory(tmp_path, project_types=("js",)):
             ],
         )
         builder.record_stage("matching", "completed", project_type=project_type)
-    scan_directory.write_findings(str(reports), [], "7.0.0")
+    scan_directory.write_findings(str(reports), findings=[])
     manifest = builder.build(
         options={},
         database_flavor=None,
@@ -919,7 +946,7 @@ def test_projects_lists_a_type_without_project_rows_beside_one_with_them(tmp_pat
             outputs=[{"file": relative, "status": "completed"} for relative in files],
         )
         builder.record_stage("matching", "completed", project_type=project_type)
-    scan_directory.write_findings(str(reports), [], "7.0.0")
+    scan_directory.write_findings(str(reports), findings=[])
     scan_directory.write_manifest(
         builder, builder.build(options={}, database_flavor=None, shards_used=[])
     )

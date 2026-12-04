@@ -1,0 +1,385 @@
+"""The VEX table: what one finding's evidence and decision state.
+
+Every row of the compliance table has a test here, in both vocabularies,
+beside the override a triage decision makes and the states that have no
+honest OpenVEX equivalent.
+"""
+
+from typing import Any, Dict, Optional
+
+import pytest
+
+from analysis_lib.vex.status import (
+    EXPOSURE_JUSTIFICATIONS,
+    OPENVEX_JUSTIFICATION,
+    STATES_WITHOUT_OPENVEX,
+    vex_status,
+)
+
+
+def finding(
+    *,
+    category: str = "vulnerability",
+    axes: Optional[Dict[str, str]] = None,
+    grade: str = "low",
+    witness: Optional[str] = None,
+    evidence: Optional[list] = None,
+    sources: Optional[Dict[str, list]] = None,
+    fix: Optional[Dict[str, Any]] = None,
+    title: str = "CVE-2026-1 affects pkg:npm/lodash@4.17.20",
+) -> Dict[str, Any]:
+    """A finding document graded as named; every axis is assessed unless
+    the test passes its own."""
+    return {
+        "id": "dsf1:test",
+        "category": category,
+        "rule": "CVE-2026-1",
+        "title": title,
+        "components": ["pkg:npm/lodash@4.17.20"],
+        "exploitability": {
+            "axes": axes
+            or {
+                "presence": "likely",
+                "reach": "proven",
+                "exposure": "likely",
+                "barrier": "refuted",
+            },
+            "grade": grade,
+            "witness": witness,
+            "sources": sources or {},
+        },
+        "evidence": evidence or [],
+        "fix": fix,
+    }
+
+
+def decision(state: str = "not_affected", **fields: Any):
+    """A triage decision with the given state, attributed to alice and made
+    on 2026-06-01, unless the test names its own ``created``."""
+    from analysis_lib.findings.decisions import TriageEntry
+
+    created = fields.pop("created", "2026-06-01T10:00:00Z")
+    return TriageEntry(index=1, state=state, author="alice", created=created, **fields)
+
+
+# --- the evidence table, row by row -------------------------------------------
+
+
+def test_in_triage_is_the_default():
+    status = vex_status(finding())
+    assert status.cyclonedx["state"] == "in_triage"
+    assert status.openvex_status == "under_investigation"
+    assert status.from_decision is False
+
+
+def test_presence_refuted_row():
+    doc = finding(
+        axes={
+            "presence": "refuted",
+            "reach": "likely",
+            "exposure": "likely",
+            "barrier": "refuted",
+        },
+        evidence=["ev-abc"],
+        sources={"presence": ["vdb", "cdxgen"]},
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "not_affected"
+    assert status.cyclonedx["justification"] == "code_not_present"
+    assert status.openvex_status == "not_affected"
+    assert status.openvex_justification == "vulnerable_code_not_present"
+
+
+def test_reach_refuted_row():
+    for reach in ("unlikely", "refuted"):
+        doc = finding(
+            axes={
+                "presence": "likely",
+                "reach": reach,
+                "exposure": "likely",
+                "barrier": "refuted",
+            }
+        )
+        status = vex_status(doc)
+        assert status.cyclonedx["state"] == "not_affected", reach
+        assert status.cyclonedx["justification"] == "code_not_reachable", reach
+        assert status.openvex_justification == "vulnerable_code_not_in_execute_path", reach
+
+
+def test_exposure_refuted_row_needs_the_evidence_to_name_which():
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "likely",
+            "exposure": "unlikely",
+            "barrier": "refuted",
+        }
+    )
+    status = vex_status(doc)
+    # No producer tells requires_environment and requires_configuration
+    # apart today, so the refuted exposure stays in triage and says so.
+    assert status.cyclonedx["state"] == "in_triage"
+    assert status.openvex_status == "under_investigation"
+    assert "requires_environment" in status.cyclonedx["detail"]
+    assert "requires_configuration" in status.cyclonedx["detail"]
+
+
+@pytest.mark.parametrize("justification", EXPOSURE_JUSTIFICATIONS)
+def test_exposure_refuted_row_with_a_named_justification(justification):
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "likely",
+            "exposure": "unlikely",
+            "barrier": "refuted",
+        }
+    )
+    status = vex_status(doc, exposure_justification=justification)
+    assert status.cyclonedx["state"] == "not_affected"
+    assert status.cyclonedx["justification"] == justification
+    assert (
+        status.openvex_justification
+        == OPENVEX_JUSTIFICATION[justification]
+        == "vulnerable_code_cannot_be_controlled_by_adversary"
+    )
+
+
+def test_barrier_alone_never_produces_not_affected():
+    for barrier in ("proven", "likely"):
+        doc = finding(
+            axes={
+                "presence": "likely",
+                "reach": "likely",
+                "exposure": "likely",
+                "barrier": barrier,
+            },
+            sources={"barrier": ["dosai"]},
+        )
+        status = vex_status(doc)
+        assert status.cyclonedx["state"] == "in_triage", barrier
+        assert status.openvex_status == "under_investigation", barrier
+        assert f"{barrier} barrier" in status.cyclonedx["detail"], barrier
+
+
+def test_exploitable_row():
+    doc = finding(grade="high", witness="ev-flow", fix={"fixed_versions": ["4.17.21"]})
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "exploitable"
+    assert status.openvex_status == "affected"
+    assert status.openvex_action_statement is not None
+    assert "4.17.21" in status.openvex_action_statement
+    assert "CVE-2026-1" in status.openvex_action_statement
+
+
+def test_exploitable_row_needs_a_witness_path():
+    status = vex_status(finding(grade="critical"))
+    assert status.cyclonedx["state"] == "in_triage"
+    assert status.openvex_status == "under_investigation"
+
+
+def test_moderate_grade_with_a_witness_stays_in_triage():
+    status = vex_status(finding(grade="moderate", witness="ev-flow"))
+    assert status.cyclonedx["state"] == "in_triage"
+
+
+def test_any_unassessed_axis_blocks_every_refutation_row():
+    # The done-condition of the plan: a scan with an unassessed reach axis
+    # produces in_triage and never not_affected, whatever the other axes
+    # proved.
+    doc = finding(
+        axes={
+            "presence": "refuted",
+            "reach": "not_assessed",
+            "exposure": "unlikely",
+            "barrier": "proven",
+        }
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert status.openvex_status == "under_investigation"
+
+
+def test_malware_never_refutes_itself_off_the_table():
+    doc = finding(
+        category="malware",
+        axes={
+            "presence": "refuted",
+            "reach": "refuted",
+            "exposure": "unlikely",
+            "barrier": "proven",
+        },
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert status.openvex_status == "under_investigation"
+
+
+def test_generated_not_affected_names_its_evidence_and_producers():
+    doc = finding(
+        axes={
+            "presence": "refuted",
+            "reach": "likely",
+            "exposure": "likely",
+            "barrier": "refuted",
+        },
+        evidence=["ev-abc", "ev-def"],
+        sources={"presence": ["vdb", "cdxgen"], "reach": ["atom"]},
+    )
+    detail = vex_status(doc).cyclonedx["detail"]
+    assert "graded from evidence of: vdb, cdxgen, atom" in detail
+    assert "evidence ev-abc, ev-def" in detail
+
+
+# --- the override a decision makes --------------------------------------------
+
+
+def test_decision_overrides_the_table_and_names_its_author_and_date():
+    doc = finding(grade="high", witness="ev-flow")
+    status = vex_status(
+        doc, decision(decision_state := "not_affected", justification="code_not_present")
+    )
+    assert status.from_decision is True
+    assert status.cyclonedx["state"] == decision_state
+    assert status.cyclonedx["detail"].endswith("Decided by alice on 2026-06-01T10:00:00Z")
+
+
+def test_decision_false_positive_implies_code_not_present():
+    status = vex_status(finding(), decision("false_positive"))
+    assert status.cyclonedx["state"] == "false_positive"
+    assert status.cyclonedx["justification"] == "code_not_present"
+    assert status.openvex_status == "not_affected"
+    assert status.openvex_justification == "vulnerable_code_not_present"
+
+
+def test_decision_not_affected_without_a_justification_states_why():
+    status = vex_status(finding(), decision("not_affected", detail="patched in our fork"))
+    assert status.openvex_status == "not_affected"
+    assert status.openvex_justification is None
+    assert status.openvex_impact_statement is not None
+    assert "patched in our fork" in status.openvex_impact_statement
+    assert "Decided by alice" in status.openvex_impact_statement
+
+
+@pytest.mark.parametrize(
+    "state,openvex_status",
+    [
+        ("not_affected", "not_affected"),
+        ("false_positive", "not_affected"),
+        ("exploitable", "affected"),
+        ("in_triage", "under_investigation"),
+        ("resolved", "fixed"),
+    ],
+)
+def test_every_decision_state_maps_to_openvex(state, openvex_status):
+    status = vex_status(finding(), decision(state))
+    assert status.openvex_status == openvex_status
+
+
+def test_resolved_with_pedigree_has_no_honest_openvex_status():
+    # A pedigree is an unverified claim about a shipped fix, so the
+    # statement is the evidence table's, with the decision named in it;
+    # it never reads as OpenVEX fixed.
+    doc = finding()
+    status = vex_status(doc, decision("resolved_with_pedigree", detail="vendor says patched"))
+    assert status.from_decision is True
+    assert status.cyclonedx["state"] == "resolved_with_pedigree"
+    assert status.openvex_status == "under_investigation"
+    assert status.openvex_impact_statement is not None
+    assert "resolved_with_pedigree" in status.openvex_impact_statement
+    assert "vendor says patched" in status.openvex_impact_statement
+    assert STATES_WITHOUT_OPENVEX == ("resolved_with_pedigree",)
+
+
+def test_decision_exploitable_carries_the_action_statement():
+    doc = finding(fix={"fixed_versions": ["4.17.21"]})
+    status = vex_status(doc, decision("exploitable"))
+    assert status.openvex_status == "affected"
+    assert status.openvex_action_statement is not None
+    assert "4.17.21" in status.openvex_action_statement
+
+
+def test_decision_detail_is_not_named_twice():
+    # A detail read back from a VEX document or a saved scan already ends
+    # with the sentence it carried before.
+    entry = decision(
+        "not_affected",
+        justification="code_not_present",
+        detail="not shipped; Decided by alice on 2026-06-01T10:00:00Z",
+    )
+    status = vex_status(finding(), entry)
+    assert status.cyclonedx["detail"].count("Decided by alice") == 1
+
+
+# --- what a statement does not claim -------------------------------------------
+
+
+def test_a_decision_without_a_date_names_no_date():
+    # The expiry says when a decision stops applying, not when it was made;
+    # a decision read back from a saved scan carries only the expiry.
+    entry = decision("resolved", created=None, expires="2027-01-01T00:00:00Z")
+    status = vex_status(finding(), entry)
+    assert status.cyclonedx["detail"].endswith("Decided by alice")
+    assert "2027-01-01" not in status.cyclonedx["detail"]
+
+
+def test_a_row_that_decided_names_no_triage_facts():
+    # The barrier and the unpinned exposure are the facts that kept a
+    # statement in triage; once a refutation fired, naming them would
+    # contradict the row that decided.
+    doc = finding(
+        axes={
+            "presence": "refuted",
+            "reach": "likely",
+            "exposure": "refuted",
+            "barrier": "proven",
+        }
+    )
+    detail = vex_status(doc).cyclonedx["detail"]
+    assert vex_status(doc).cyclonedx["state"] == "not_affected"
+    assert "barrier" not in detail
+    assert "exposure axis is refuted" not in detail
+
+
+def test_an_in_triage_statement_names_its_barrier_and_exposure():
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "likely",
+            "exposure": "refuted",
+            "barrier": "proven",
+        }
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert "a proven barrier stands on the path" in status.cyclonedx["detail"]
+    assert "the exposure axis is refuted" in status.cyclonedx["detail"]
+
+
+def test_malware_names_no_exposure_note():
+    # The table refutes nothing about malware, so a refuted exposure is
+    # not a fact about one and is left out of the detail.
+    doc = finding(
+        category="malware",
+        axes={
+            "presence": "refuted",
+            "reach": "refuted",
+            "exposure": "refuted",
+            "barrier": "refuted",
+        },
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert "exposure" not in status.cyclonedx["detail"]
+    assert "barrier" not in status.cyclonedx["detail"]
+
+
+def test_a_not_affected_decision_without_a_justification_names_the_gap():
+    entry = decision("not_affected", detail="patched in our fork")
+    status = vex_status(finding(), entry)
+    assert "the decision recorded no justification" in status.cyclonedx["detail"]
+    # Reading the statement back must not stack the sentence or the named
+    # decision again.
+    again = decision("not_affected", detail=status.cyclonedx["detail"])
+    repeat = vex_status(finding(), again)
+    assert repeat.cyclonedx["detail"].count("the decision recorded no justification") == 1
+    assert repeat.cyclonedx["detail"].count("Decided by alice") == 1

@@ -113,7 +113,7 @@ Upload the scan directory, not only the console output. Everything a reviewer, a
 
 ## SARIF
 
-dep-scan writes no SARIF in this version. The VDR is the interchange document for vulnerability data ([the VDR guide](vdr)), the findings file is the contract for everything else ([the finding model](../results/finding-model)), and code scanning upload of the results is [planned work](https://github.com/owasp-dep-scan/dep-scan/issues/590). Until it lands, the artifact above is what a reviewer opens.
+Every scan writes a SARIF 2.1.0 log of its findings, `depscan.sarif`, into the scan directory, and `depscan report --format sarif` prints one from a saved scan. Upload it to GitHub code scanning with `github/codeql-action/upload-sarif` on a job that asks for `security-events: write`; a scan whose findings exceed the upload limits continues with `depscan-2.sarif` and so on, one file per group of runs. The fields, the suppressions a triage decision becomes, the upload limits and the workflow are in [SARIF and code scanning](sarif-code-scanning).
 
 ## A pull request gate, end to end
 

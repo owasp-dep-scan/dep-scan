@@ -34,7 +34,12 @@ from analysis_lib.output import (
 )
 
 from depscan import api
-from depscan.lib import binary_review, decisions as decisions_lib, focus_render, supply_chain_review
+from depscan.lib import (
+    binary_review,
+    decisions as decisions_lib,
+    focus_render,
+    supply_chain_review,
+)
 from depscan.lib import placement as placement_lib
 from depscan.commands.output import (
     EXIT_FAILURE,
@@ -65,9 +70,10 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json", "markdown"),
+        choices=("text", "json", "markdown", "sarif"),
         default="text",
         help="text renders the report, markdown writes a pull-request summary, "
+        "sarif writes a SARIF 2.1.0 log of the findings for code scanning, "
         "json prints the scan directory's documents as one JSON object (default: text)",
     )
     parser.add_argument(
@@ -429,6 +435,33 @@ def _reevaluate(args: argparse.Namespace, result) -> Tuple[Optional[dict], int]:
     return document, decisions_lib.gate_exit(document)
 
 
+def _run_sarif_report(result, expectations: Optional[dict], gate_exit_code: int) -> int:
+    """Print the SARIF log of a saved scan on stdout.
+
+    The findings are the saved ones with the decisions this run applied, so
+    a result whose triage suppresses it carries a suppression. One log is
+    printed; a scan whose findings need more runs than one file may carry
+    prints the first and says on stderr how many files an upload needs,
+    because stdout carries exactly one document."""
+    from depscan import get_version
+    from depscan.lib import sarif as sarif_lib
+
+    documents, files_needed = sarif_lib.saved_scan_documents(
+        result, result.findings, driver_version=get_version()
+    )
+    if files_needed > 1:
+        LOG.warning(
+            "The findings need %d SARIF files of at most %d run(s) each; stdout "
+            "carries the first. Write the rest with a script over "
+            "analysis_lib.findings.sarif_write.log_from_findings, or split the "
+            "scan.",
+            files_needed,
+            sarif_lib.MAX_RUNS_PER_FILE,
+        )
+    print_json_document(documents[0])
+    return gate_exit_code
+
+
 def _saved_expectations(reports_dir: str) -> Optional[dict]:
     """The gate result the scan saved, or None when it saved none."""
     import json
@@ -447,12 +480,13 @@ def _usage_problem(args: argparse.Namespace) -> Optional[str]:
     """The reason the options cannot be used together, or None.
 
     ``--level`` and ``--audience`` shape the text and Markdown renderings;
-    the JSON document always carries the whole scan and focus document, so
-    they are refused with ``--format json`` rather than ignored. A
+    the JSON document always carries the whole scan and focus document and
+    the SARIF log always carries the whole scan, so they are refused with
+    ``--format json`` and ``--format sarif`` rather than ignored. A
     ``--report-url`` that is not an http or https URL with a host is refused
     rather than dropped.
     """
-    if args.format == "json":
+    if args.format in ("json", "sarif"):
         given = [
             flag
             for flag, value in (
@@ -463,10 +497,15 @@ def _usage_problem(args: argparse.Namespace) -> Optional[str]:
         ]
         if given:
             verb = "shape" if len(given) > 1 else "shapes"
+            whole = (
+                "the whole scan and focus document"
+                if args.format == "json"
+                else "the whole scan's SARIF log"
+            )
             return (
                 f"{' and '.join(given)} {verb} the text and markdown renderings and "
-                "cannot be used with --format json, which always prints the whole "
-                "scan and focus document"
+                f"cannot be used with --format {args.format}, which always prints "
+                f"{whole}"
             )
     report_url = getattr(args, "report_url", None)
     if report_url is not None:
@@ -499,7 +538,7 @@ def run_report_args(args: argparse.Namespace) -> int:
     gate result it saved are all gone). A decisions option that cannot be
     used is a usage error and exits 2.
     """
-    json_output = args.format == "json"
+    json_output = args.format in ("json", "sarif")
     usage = _usage_problem(args)
     if usage:
         if json_output:
@@ -536,6 +575,8 @@ def run_report_args(args: argparse.Namespace) -> int:
         return EXIT_FAILURE
     except Exception as exc:
         return _unexpected_failure(json_output, exc)
+    if args.format == "sarif":
+        return _run_sarif_report(result, expectations, gate_exit_code)
     effective_level = focus_render.resolve_level(
         getattr(args, "level", None), getattr(args, "audience", None), default=2
     )

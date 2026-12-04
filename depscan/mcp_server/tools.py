@@ -628,7 +628,10 @@ def get_finding_tool(args, roots, allow_scans=False, allow_propose=False):
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     finding = _with_handles(_finding_by_id(result, str(args["finding_id"]), args.get("component")))
-    return {"finding": finding, "scan": result.handle}, [finding], scan_dir
+    from analysis_lib.vex.status import vex_statement
+
+    vex = vex_statement(dict(finding))
+    return {"finding": finding, "vex": vex, "scan": result.handle}, [finding], scan_dir
 
 
 def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):

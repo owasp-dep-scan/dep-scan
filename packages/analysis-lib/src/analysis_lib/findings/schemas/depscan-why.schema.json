@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:owasp:depscan:schema:why:1",
+  "$id": "urn:owasp:depscan:schema:why:2",
   "title": "dep-scan why",
   "description": "The document `depscan why`, api.why and the MCP why tool produce: one subject of a saved scan explained from the scan directory alone. One document shape, told apart by `kind`: finding, component, file, project, unit, scan or evidence for the thing explained, `candidates` when the subject fits several things (it explains none, so no answer rests on a guess) and `no-match` when it fits none. Every claim cites an ev- record id, a rule row or the store table it was counted in; every list is capped before it is built and carries its full count; every fact the scan could not establish is in notAssessed with the reason. The text and Markdown views are renderings of this document.",
   "type": "object",
@@ -1388,6 +1388,7 @@
             "coverage",
             "advisory",
             "triage",
+            "vex",
             "baseline",
             "gate",
             "fix",
@@ -1554,6 +1555,15 @@
                 "state",
                 "pendingProposals"
               ]
+            },
+            "vex": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "cyclonedx",
+                "openvex"
+              ],
+              "description": "The VEX statement the finding's evidence and decision produce, both vocabularies of it, as the standalone vex documents write it: cyclonedx is the analysis object of a CycloneDX document, openvex the status parts of an OpenVEX statement. fromDecision says whether a person's decision produced the statement."
             },
             "baseline": {
               "type": "object",

@@ -269,6 +269,27 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
             f"proposed by {proposal.get('proposedBy')}"
         )
     sections.append(Section("Triage", lines))
+    vex = document.get("vex") or {}
+    vlines: List[str] = []
+    cyclonedx = vex.get("cyclonedx") or {}
+    openvex = vex.get("openvex") or {}
+    if cyclonedx:
+        state = f"state {cyclonedx.get('state')}"
+        if cyclonedx.get("justification"):
+            state += f" ({cyclonedx['justification']})"
+        state += " (a decision)" if openvex.get("fromDecision") else " (from the evidence table)"
+        vlines.append(state)
+        if cyclonedx.get("detail"):
+            vlines.append(cyclonedx["detail"])
+        vlines.append(
+            f"openvex status {openvex.get('status')}"
+            + (f" ({openvex['justification']})" if openvex.get("justification") else "")
+        )
+        for key in ("impactStatement", "actionStatement"):
+            if openvex.get(key):
+                vlines.append(str(openvex[key]))
+    if vlines:
+        sections.append(Section("VEX", vlines))
     baseline = document["baseline"]
     sections.append(
         Section("Baseline", [baseline["state"] or baseline.get("reason") or "no baseline"])
@@ -591,9 +612,7 @@ def _scan(document: Dict[str, Any]) -> List[Section]:
         verdict_lines: List[Line] = [str(verdict["sentence"])]
         excluded = verdict.get("excludedByReason") or {}
         if excluded:
-            verdict_lines.append(
-                "excluded: " + ", ".join(f"{k} {v}" for k, v in excluded.items())
-            )
+            verdict_lines.append("excluded: " + ", ".join(f"{k} {v}" for k, v in excluded.items()))
         sections.insert(0, Section("Verdict", verdict_lines))
     return sections
 

@@ -1,0 +1,181 @@
+"""The SARIF files of a scan directory, written from its findings.
+
+The writer itself is :mod:`analysis_lib.findings.sarif_write`; this module
+gathers what only the scan directory knows: the matched advisory records a
+rule's help text and link come from, the witness paths of the evidence
+store, and the manifests that declare each affected package.
+"""
+
+import os
+from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
+
+from analysis_lib.evidence import store as evidence_store
+from analysis_lib.evidence.lookup import frames_of
+from analysis_lib.findings.sarif_write import (
+    MAX_RUNS_PER_FILE,
+    log_from_findings,
+    serialise,
+)
+from analysis_lib.purls import comparable_purl
+
+#: The name of the first SARIF file in the scan directory; the next ones
+#: continue ``depscan-2.sarif`` and so on.
+SARIF_FILE = "depscan.sarif"
+
+
+def advisory_entries_map(vulns: Iterable[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """The matched advisory records a SARIF rule reads its text and link
+    from, by advisory id. The first record of each id wins."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for vuln in vulns or []:
+        if not isinstance(vuln, Mapping):
+            continue
+        rule = str(vuln.get("id") or "")
+        if rule and rule not in out:
+            out[rule] = dict(vuln)
+    return out
+
+
+def witness_paths_for(
+    findings: Iterable[Mapping[str, Any]], reports_dir: str
+) -> Dict[str, List[Dict[str, Any]]]:
+    """The witness path frames of every finding that names one, read from
+    the scan's evidence store, capped per result at the writer's limit.
+
+    A directory without a store, or a store without the record, contributes
+    nothing: a code flow is rendered only when the path exists."""
+    from analysis_lib.findings.sarif_write import MAX_THREAD_FLOW_LOCATIONS
+
+    store_path = os.path.join(str(reports_dir), evidence_store.EVIDENCE_DB_FILE)
+    if not os.path.isfile(store_path):
+        return {}
+    ids: List[str] = []
+    for finding in findings:
+        exploitability = finding.get("exploitability")
+        witness = exploitability.get("witness") if isinstance(exploitability, Mapping) else None
+        if witness and str(witness) not in ids:
+            ids.append(str(witness))
+    if not ids:
+        return {}
+    paths: Dict[str, List[Dict[str, Any]]] = {}
+    conn = evidence_store.open_ro(store_path)
+    try:
+        for record_id in ids:
+            _total, frames = frames_of(conn, record_id, limit=MAX_THREAD_FLOW_LOCATIONS)
+            if frames:
+                paths[record_id] = [
+                    {"file": f.get("file"), "line": f.get("line"), "name": f.get("symbol")}
+                    for f in frames
+                ]
+    finally:
+        conn.close()
+    return paths
+
+
+def declaring_map_for(
+    findings: Iterable[Mapping[str, Any]],
+    reports_dir: str,
+) -> Dict[str, List[str]]:
+    """The manifests that declare each affected package, tree-relative.
+
+    The declaring files come from the BOMs the scan read: each component's
+    declaration facts name the manifest it was declared in, or the files
+    the producer found it in when the ecosystem records no declaration.
+    The project directory a BOM belongs to comes from the projects file,
+    which names the path each project was scanned from. BOMs the scan
+    directory does not hold contribute nothing, and a package no BOM names
+    is left out, which the SARIF writer answers with the scan root's
+    manifest and a reason."""
+    from depscan.lib import scan_directory
+    from depscan.lib.scan_facts import bom_index
+
+    wanted = set()
+    for finding in findings:
+        for component in finding.get("components") or []:
+            wanted.add(comparable_purl(str(component)))
+    if not wanted:
+        return {}
+    # The projects file gives every per-project BOM the project directory
+    # it was generated from. The type-named BOM of a single-project type
+    # sits at the top of the scan directory and describes the scanned tree
+    # itself, so its declaring paths are tree-relative as they stand.
+    bom_roots: Dict[str, str] = {}
+    for entries in scan_directory.read_projects(str(reports_dir)).values():
+        for entry in entries:
+            root = str(entry.get("path") or "").strip("/")
+            for bom in entry.get("boms") or []:
+                bom_roots[str(bom)] = root
+    for entry in scan_directory.walk_files(str(reports_dir)):
+        path = str(entry.get("path") or "")
+        if path.endswith(".cdx.json") and "/" not in path and path not in bom_roots:
+            bom_roots[path] = ""
+    out: Dict[str, List[str]] = {}
+    for bom_path, root in sorted(bom_roots.items()):
+        full = os.path.join(str(reports_dir), *bom_path.split("/"))
+        index = bom_index(full)
+        if index is None:
+            continue
+        for component in index.components.values():
+            key = comparable_purl(component.purl or "")
+            if key not in wanted:
+                continue
+            names = component.declared_in or component.found_in
+            for name in names or []:
+                path = "/".join(part for part in (root, str(name)) if part)
+                paths = out.setdefault(key, [])
+                if path not in paths:
+                    paths.append(path)
+    return out
+
+
+def write_scan_sarif(
+    reports_dir: str,
+    findings: Sequence[Mapping[str, Any]],
+    vulns: Iterable[Mapping[str, Any]],
+    *,
+    driver_version: str = "",
+) -> List[str]:
+    """Write the SARIF files of a scan into its scan directory and return
+    their names, relative, in order.
+
+    A scan whose findings fit the documented upload caps writes exactly one
+    file, ``depscan.sarif``; a bigger one continues with ``depscan-2.sarif``
+    and so on, one file per group of runs."""
+    documents = log_from_findings(
+        findings,
+        advisory_entries=advisory_entries_map(vulns),
+        witness_paths=witness_paths_for(findings, reports_dir),
+        declaring=declaring_map_for(findings, reports_dir),
+        driver_version=driver_version,
+    )
+    written: List[str] = []
+    for index, document in enumerate(documents):
+        name = SARIF_FILE if index == 0 else SARIF_FILE.replace(".sarif", f"-{index + 1}.sarif")
+        path = os.path.join(str(reports_dir), name)
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(serialise(document))
+        written.append(name)
+    return written
+
+
+def saved_scan_documents(
+    result,
+    findings: Sequence[Mapping[str, Any]],
+    driver_version: str = "",
+) -> Tuple[List[Dict[str, Any]], int]:
+    """The SARIF log documents of a saved scan, for the report verb.
+
+    ``findings`` are the saved findings with the current decisions applied.
+    The advisory records come from the VDR files the scan wrote, the
+    witness paths from its store. Returns the documents and how many files
+    they span."""
+    vulns = [vuln for tscan in result.types for vuln in tscan.vulnerabilities]
+    documents = log_from_findings(
+        findings,
+        advisory_entries=advisory_entries_map(vulns),
+        witness_paths=witness_paths_for(findings, result.reports_dir),
+        declaring=declaring_map_for(findings, result.reports_dir),
+        driver_version=driver_version,
+    )
+    files_needed = -(-len([r for d in documents for r in d["runs"]]) // MAX_RUNS_PER_FILE)
+    return documents, max(files_needed, 1)

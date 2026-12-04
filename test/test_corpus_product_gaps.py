@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from analysis_lib.findings.vdr_convert import finding_category
+from analysis_lib.findings.build import finding_category
 from depscan.lib import pipeline
 
 

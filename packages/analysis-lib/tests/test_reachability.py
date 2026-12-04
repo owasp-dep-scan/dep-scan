@@ -172,7 +172,7 @@ def test_two_producers_sharing_a_purl_each_keep_it(tmp_path):
     stays in both of their reached sets. The records are not deduplicated
     against each other across producers, so the engine counts one record
     per producer and the grouping keeps the purl under each producer."""
-    from analysis_lib.findings.vdr_convert import reached_by_analyzer
+    from analysis_lib.findings.reach_scope import reached_by_analyzer
 
     records = [
         _record(["pkg:npm/shared@1"], producer_name="atom", source="js-reachables.slices.json"),
@@ -991,7 +991,7 @@ def test_pinned_java_sec_code_analyzer_grouping(tmp_path):
     """The grouping the grading stage reads from the pinned store: every
     reached-counted record lands under its producer, and atom's purl types
     come from the reachables file prefix."""
-    from analysis_lib.findings.vdr_convert import reached_by_analyzer
+    from analysis_lib.findings.reach_scope import reached_by_analyzer
 
     records = _pinned_records(tmp_path)
     grouped = reached_by_analyzer(records)
@@ -1156,7 +1156,7 @@ def test_framework_reachability_skips_low_confidence_records_too(tmp_path):
 
 
 def test_reached_by_analyzer_skips_low_confidence_records():
-    from analysis_lib.findings.vdr_convert import reached_by_analyzer
+    from analysis_lib.findings.reach_scope import reached_by_analyzer
 
     grouped = reached_by_analyzer(_confidence_records())
     assert grouped["golem"]["purls"] == {

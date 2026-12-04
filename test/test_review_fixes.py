@@ -153,7 +153,7 @@ def test_list_findings_refuses_a_purl_that_looks_like_a_handle_and_is_not_one(sc
 def _sha256(purl):
     import hashlib
 
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     return hashlib.sha256(comparable_purl(purl).encode("utf-8")).hexdigest()
 

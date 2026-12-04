@@ -54,7 +54,7 @@ from analysis_lib.findings.decisions import (
     alias_map_key,
 )
 from analysis_lib.findings.placement import Placement
-from analysis_lib.findings.vdr_convert import comparable_purl, purl_type
+from analysis_lib.purls import comparable_purl, purl_type
 from analysis_lib.helpers import max_version, vers_scheme_for_purl, version_in_range
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION

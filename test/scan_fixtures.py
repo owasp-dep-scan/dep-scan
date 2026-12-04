@@ -453,12 +453,20 @@ class ScanFixture:
                 json.dumps(document, indent=2), encoding="utf-8"
             )
         # The findings, with the decisions applied.
+        from analysis_lib.findings.build import findings_from_entries
+
         all_vulns = [vuln for vulns in by_type.values() for vuln in vulns]
         unique = {id(vuln): vuln for vuln in all_vulns}
+        vuln_findings = [
+            finding.to_dict()
+            for finding in findings_from_entries(
+                list(unique.values()),
+                producer_version=self.depscan_version,
+                exploitability=self.exploitability or None,
+            )
+        ]
         findings = scan_directory.build_findings(
-            list(unique.values()),
-            self.depscan_version,
-            exploitability=self.exploitability or None,
+            vuln_findings,
             supply_chain=bool(self.cdx_audit_records),
             evidence_records=self.cdx_audit_records or None,
         )
@@ -508,7 +516,7 @@ class ScanFixture:
                     "outputs": [{"file": scan_directory.EXPECTATIONS_FILE, "status": "completed"}],
                 }
             )
-        scan_directory.write_findings(str(reports), [], self.depscan_version, findings=findings)
+        scan_directory.write_findings(str(reports), findings=findings)
         # The store, from the directory's own documents.
         files = scan_directory.walk_files(str(reports))
         repositories = [

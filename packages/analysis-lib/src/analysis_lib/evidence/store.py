@@ -342,7 +342,7 @@ def comparable_of(purl: str) -> str:
     two modules can import each other's names in either order as the
     consumers grow.
     """
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     return comparable_purl(purl)
 

@@ -66,7 +66,9 @@ const sidebars: SidebarsConfig = {
         'integrate/python-api',
         'integrate/server',
         'integrate/vdr',
+        'integrate/vex',
         'integrate/vex-csaf',
+        'integrate/sarif-code-scanning',
       ],
     },
     {

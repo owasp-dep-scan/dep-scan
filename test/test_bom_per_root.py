@@ -330,7 +330,7 @@ def test_per_project_roots_gate(tmp_path, monkeypatch):
 
 
 def test_usage_gaps_of_a_partial_root_name_its_packages(tmp_path, monkeypatch):
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
     from depscan.lib.pipeline import _mark_root_usage_gaps
 
     reports = tmp_path / "reports"

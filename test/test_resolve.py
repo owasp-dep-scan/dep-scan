@@ -453,7 +453,7 @@ def test_a_longer_scan_handle_names_the_scan(workspace):
 
 
 def test_a_purl_with_an_encoded_question_mark_keeps_its_name():
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     assert comparable_purl("pkg:generic/a%3Fb@1?arch=x") == "pkg:generic/a?b@1"
     assert comparable_purl("pkg:npm/%40babel/core@7.0.0?x=y#sub") == "pkg:npm/@babel/core@7.0.0"

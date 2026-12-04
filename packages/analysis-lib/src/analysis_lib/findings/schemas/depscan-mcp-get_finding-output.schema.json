@@ -1,18 +1,24 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:owasp:depscan:schema:mcp-get_finding-output:1",
+  "$id": "urn:owasp:depscan:schema:mcp-get_finding-output:2",
   "title": "dep-scan mcp get_finding output",
-  "description": "The document the get_finding tool of `depscan mcp` returns: the one finding the id names, exactly as the published finding schema defines it, under finding, with the handle of the scan it was read from, or, when that finding alone exceeds the server's response budget, the spill envelope with the file it was written to and its count. An id no finding in the scan carries is a tool error, never a null result. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "description": "The document the get_finding tool of `depscan mcp` returns: the one finding the id names, exactly as the published finding schema defines it, under finding, with the generated VEX statement of that finding under vex, and the handle of the scan it was read from, or, when that finding alone exceeds the server's response budget, the spill envelope with the file it was written to and its count. An id no finding in the scan carries is a tool error, never a null result. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "the finding",
       "type": "object",
       "additionalProperties": false,
-      "required": ["finding", "scan", "grounding", "next"],
+      "required": ["finding", "vex", "scan", "grounding", "next"],
       "properties": {
         "finding": {
           "$ref": "depscan-finding.schema.json",
           "description": "The finding the id names, as the finding schema defines it. Its component_handles are the cmp- handles of its components: pass one to get_evidence or list_findings in place of the purl."
+        },
+        "vex": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["cyclonedx", "openvex"],
+          "description": "The generated VEX statement of the finding, both vocabularies of it: cyclonedx is the analysis object a CycloneDX document carries for it, openvex the status parts of an OpenVEX statement, with fromDecision saying whether a person's decision produced it."
         },
         "scan": {
           "type": ["string", "null"],

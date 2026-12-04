@@ -211,6 +211,12 @@ class VDRAnalyzer(XBOMAnalyzer):
         exploitability = annotate_exploitability(
             pkg_vulnerabilities, options.exploitability_inputs
         )
+        # Build the findings the scan reports from the entries the analysis
+        # accepted: one finding per advisory and affected component, with
+        # the assessment and the evidence ids the axes rest on. Everything
+        # downstream - the findings file, the VDR file, SARIF and VEX -
+        # reads these; nothing converts the VDR back into findings.
+        findings = build_vuln_findings(pkg_vulnerabilities, exploitability, options)
         # Set depscan:prioritized from the focus rules in force so the VDR
         # property and the focus document agree.
         candidate_refs = annotate_vdr_prioritized(
@@ -257,6 +263,7 @@ class VDRAnalyzer(XBOMAnalyzer):
         return VDRResult(
             success=True,
             pkg_vulnerabilities=remove_extra_metadata(pkg_vulnerabilities),
+            findings=findings,
             prioritized_pkg_vuln_trees=pkg_group_rows,
             reached_purls=reached_purls,
             reached_services=reached_services,
@@ -265,3 +272,40 @@ class VDRAnalyzer(XBOMAnalyzer):
             exploitability=exploitability,
             rows_without_component=counts.no_matched_by_count,
         )
+
+
+def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
+    """One finding per advisory and affected component of the entries the
+    analysis accepted, with its assessment and evidence ids.
+
+    ``remove_extra_metadata`` has not run yet, so the entries still carry
+    the transient fields the builder never reads. The evidence ids come
+    from the same inputs the grading used, per affected component; a run
+    with no grading inputs builds findings without either, which the
+    coverage of the finding states."""
+    from analysis_lib.findings.build import findings_from_entries
+    from analysis_lib.findings.exploitability import evidence_ids
+
+    inputs = getattr(options, "exploitability_inputs", None)
+    per_ref: dict = {}
+    if inputs is not None:
+        for vuln in pkg_vulnerabilities or []:
+            for affect in vuln.get("affects") or []:
+                if not isinstance(affect, dict) or not affect.get("ref"):
+                    continue
+                ref = str(affect["ref"])
+                if ref in per_ref:
+                    continue
+                graded = exploitability.get((str(vuln.get("id") or ""), ref))
+                if graded is not None:
+                    per_ref[ref] = evidence_ids(inputs.evidence_for(ref), graded)
+    return [
+        finding.to_dict()
+        for finding in findings_from_entries(
+            pkg_vulnerabilities or [],
+            producer_version=getattr(options, "producer_version", None) or "unknown",
+            exploitability=exploitability,
+            evidence=per_ref,
+            usage_not_assessed=getattr(options, "usage_not_assessed", None),
+        )
+    ]

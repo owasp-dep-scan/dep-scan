@@ -39,7 +39,9 @@ from analysis_lib.findings.placement import (
     selectors_need_placement,
 )
 from analysis_lib.findings.schemas import load_schema, validation_errors
-from analysis_lib.findings.vdr_convert import comparable_purl, finding_from_vdr
+from analysis_lib.purls import comparable_purl
+from analysis_lib.findings.build import finding_from_entry
+from analysis_lib.vex.status import vex_status
 from analysis_lib.helpers import vers_scheme_for_purl
 
 #: The published name of the decisions file schema.
@@ -250,6 +252,37 @@ class TriageEntry:
                 "proposed_by",
                 "expires",
             )
+        )
+
+    @classmethod
+    def from_triage_document(
+        cls, document: Dict[str, Any], *, index: int = 0, source: str = "saved decision"
+    ) -> "TriageEntry":
+        """The decision a finding's saved ``triage`` object speaks for.
+
+        A saved scan carries the decisions its scan applied as triage
+        objects, which hold the state, the analysis values and the people
+        but not the date the decision was made; the date is unknown and
+        stays out. Readers that turn a saved finding into a VEX statement
+        use this so a statement written from the saved scan is the decision
+        the scan recorded, not the evidence table's guess."""
+        return cls(
+            index=index,
+            state=str(document.get("state") or "in_triage"),
+            justification=(
+                str(document["justification"])
+                if document.get("justification")
+                else None
+            ),
+            responses=[str(value) for value in document.get("responses") or []],
+            detail=str(document["detail"]) if document.get("detail") else None,
+            author=str(document["author"]) if document.get("author") else None,
+            approver=str(document["approver"]) if document.get("approver") else None,
+            proposed_by=(
+                str(document["proposed_by"]) if document.get("proposed_by") else None
+            ),
+            expires=str(document["expires"]) if document.get("expires") else None,
+            source=source,
         )
 
     def describe(self) -> str:
@@ -905,12 +938,16 @@ def finding_has_known_exploits(finding: Dict[str, Any]) -> bool:
     if props.get("depscan:intel:exploits", "").strip().lower() == "true":
         return True
     for line in finding_insights(finding):
-        if line in (
-            "Reachable and Exploitable",
-            "Endpoint-Reachable and Exploitable",
-            "Known Exploits",
-            "Exploitable",
-        ) or "with known exploits" in line.lower():
+        if (
+            line
+            in (
+                "Reachable and Exploitable",
+                "Endpoint-Reachable and Exploitable",
+                "Known Exploits",
+                "Exploitable",
+            )
+            or "with known exploits" in line.lower()
+        ):
             return True
     return False
 
@@ -1733,9 +1770,7 @@ def unmeasured_selectors(
         for key, value in selectors.items()
         if key not in MEASURED_SELECTOR_KEYS and key not in ("unit", "project", "new")
     }
-    in_scope = [
-        f for f in findings if isinstance(f, dict) and finding_matches_selectors(f, rest)
-    ]
+    in_scope = [f for f in findings if isinstance(f, dict) and finding_matches_selectors(f, rest)]
     missing = [
         key for key in keys if in_scope and all(selector_fact(f, key) is None for f in in_scope)
     ]
@@ -1880,7 +1915,7 @@ def _vdr_findings(vulns: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for vuln in vulns:
         for affect in vuln.get("affects") or []:
             try:
-                finding = finding_from_vdr(vuln, str(affect["ref"]), producer_version="")
+                finding = finding_from_entry(vuln, str(affect["ref"]), producer_version="")
             except (KeyError, TypeError, ValueError):
                 continue
             findings.append(finding.to_dict())
@@ -1893,15 +1928,14 @@ TRIAGE_COMPONENT_PROPERTY = f"{TRIAGE_PROPERTY_PREFIX}component:"
 
 
 def _analysis_object(entry: TriageEntry) -> Dict[str, Any]:
-    """The CycloneDX analysis object a decision writes."""
-    analysis: Dict[str, Any] = {"state": entry.state}
-    if entry.justification:
-        analysis["justification"] = entry.justification
-    if entry.responses:
-        analysis["response"] = list(entry.responses)
-    if entry.detail:
-        analysis["detail"] = entry.detail
-    return analysis
+    """The CycloneDX analysis object a decision writes.
+
+    The statement comes from :func:`analysis_lib.vex.status.vex_status`,
+    the one place that maps a decision onto the CycloneDX and OpenVEX
+    vocabularies, so the VDR, the standalone VEX documents and the SARIF
+    suppressions name the same statement. Its detail names the decision's
+    author and date."""
+    return vex_status({}, entry).cyclonedx
 
 
 def _component_decision(entry: TriageEntry) -> Dict[str, Any]:

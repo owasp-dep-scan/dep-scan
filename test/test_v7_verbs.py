@@ -70,7 +70,7 @@ def test_bare_depscan_is_a_usage_error(monkeypatch, capsys):
     assert run_main(monkeypatch, []) == 2
     captured = capsys.readouterr()
     assert "usage: depscan" in captured.err
-    assert "{scan,report,why,query,diff,triage,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}" in captured.err
+    assert "{scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}" in captured.err
 
 
 def test_unknown_verb_is_a_usage_error(monkeypatch, capsys):
@@ -295,7 +295,7 @@ def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
     assert options["reports_dir"] == {"value": "x", "source": "command line"}
     assert options["severity"] == {"value": "high", "source": "depscan.toml"}
     assert options["cdxgen_args"] == {"value": "--exclude x", "source": "environment"}
-    assert options["spec_version"] == {"value": "1.6", "source": "default"}
+    assert options["spec_version"] == {"value": "1.7", "source": "default"}
     # Every internal option is listed, in the internal parser's order.
     assert list(options) == [
         "config",

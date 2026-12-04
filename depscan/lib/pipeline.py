@@ -58,6 +58,7 @@ from analysis_lib.packages import get_all_pkg_list, get_pkg_list
 from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.adapters import bom_tool_version
 from analysis_lib.findings import decisions as decision_lib
+from analysis_lib.findings.vdr_write import render_entries
 from analysis_lib.reachability import get_reachability_impl
 from analysis_lib.search import get_pkgs_by_scope
 from analysis_lib.vdr import VDRAnalyzer
@@ -87,11 +88,11 @@ from depscan.lib.bom import (
     create_bom,
     create_boms_per_root,
     create_empty_vdr,
-    determine_spec_version,
     discover_reachability_reports,
     export_bom,
     reachability_slice_files,
 )
+from depscan.cli_options import DEFAULT_SPEC_VERSION
 from depscan.lib.config import (
     DEPSCAN_DEFAULT_VDR_FILE,
     UNIVERSAL_SCAN_TYPE,
@@ -325,6 +326,10 @@ class ScanContext:
     txt_report_file: Optional[str] = None
     llm_prompt_file: Optional[str] = None
     all_pkg_vulnerabilities: List = field(default_factory=list)
+    #: The findings the project type scans built, one document per advisory
+    #: and affected component, merged across types by the same precedence
+    #: rule the exploitability map folds with.
+    all_findings: List = field(default_factory=list)
     #: The (advisory id, affects ref) -> Exploitability map the project type
     #: scans graded, for the findings document; a pair whose reach was
     #: assessed keeps the assessment over a later unassessed one.
@@ -1172,6 +1177,18 @@ def restore_scanned_tree(ctx) -> None:
     _restore_build_output(ctx)
 
 
+def build_findings_args(ctx, *, blint_reviews=False, supply_chain=False):
+    """The findings document array for a write outside the decisions stage:
+    the analyzer's findings plus the blint and cdx-audit findings, with the
+    component handles attached."""
+    return scan_directory.build_findings(
+        getattr(ctx, "all_findings", []),
+        blint_reviews=blint_reviews,
+        supply_chain=supply_chain,
+        evidence_records=ctx.evidence_records,
+    )
+
+
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     """Rebuild the evidence store one last time and write the manifest.
 
@@ -1219,13 +1236,11 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     ):
         findings_document = scan_directory.write_findings(
             ctx.reports_dir,
-            ctx.all_pkg_vulnerabilities,
-            get_version(),
-            exploitability=ctx.exploitability,
-            blint_reviews=_scan_requested_blint_reviews(ctx),
-            supply_chain=ctx.perform_risk_audit,
-            evidence_records=ctx.evidence_records,
-            usage_not_assessed=ctx.usage_not_assessed,
+            build_findings_args(
+                ctx,
+                blint_reviews=_scan_requested_blint_reviews(ctx),
+                supply_chain=ctx.perform_risk_audit,
+            ),
         )
         raw_findings = (
             findings_document.get("findings") if isinstance(findings_document, dict) else None
@@ -1249,12 +1264,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             if ctx.reports_dir and os.path.isfile(
                 os.path.join(str(ctx.reports_dir), scan_directory.FINDINGS_FILE)
             ):
-                scan_directory.write_findings(
-                    ctx.reports_dir,
-                    ctx.all_pkg_vulnerabilities,
-                    get_version(),
-                    findings=findings,
-                )
+                scan_directory.write_findings(ctx.reports_dir, findings=findings)
         ctx.findings_list = findings
     if findings:
         from depscan.lib import focus as focus_lib
@@ -1262,6 +1272,24 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         focus_lib.sync_vdr_prioritized(
             findings, ctx.all_pkg_vulnerabilities, [scan.vdr_file for scan in ctx.scans]
         )
+    # The SARIF files render from the final findings, decisions included;
+    # the manifest lists them among the reports.
+    if ctx.scans or ctx.blint_review_ran or findings:
+        from depscan.lib import sarif as sarif_lib
+
+        sarif_files = sarif_lib.write_scan_sarif(
+            str(ctx.reports_dir),
+            findings,
+            getattr(ctx, "all_pkg_vulnerabilities", []),
+            driver_version=get_version(),
+        )
+        if hasattr(scan_dir, "record_stage"):
+            scan_dir.record_stage(
+                "sarif",
+                "completed",
+                capabilities=[],
+                outputs=[{"file": name, "status": "completed"} for name in sarif_files],
+            )
     evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(evidence_db) or ctx.evidence_records:
         _build_final_store(ctx, evidence_db, findings)
@@ -1338,22 +1366,27 @@ def _focus_declarations(ctx, findings) -> Dict[str, Any]:
 
 
 def annotate_type_decisions(ctx, tscan) -> None:
-    """Write the live triage decisions into one project type's VDR entries.
+    """Write the live triage decisions into one project type's findings and
+    VDR entries.
 
     This runs between the matching and VDR stages, so the VDR file, the
     CSAF export and the annotated rendering all carry the analysis objects.
-    The entries are applied to the findings the VDR entries convert to, by
-    the same precedence rule the decisions stage applies to the findings
-    file, so both name the same winner.
+    The decisions apply to the findings the analysis built, and the same
+    application annotates the entries the CSAF export reads, so the findings
+    file and the VDR name the same winner.
     """
     triage = ctx.decisions.triage if ctx.decisions is not None else []
     vdr_result = tscan.vdr_result
     if not triage or vdr_result is None or not vdr_result.pkg_vulnerabilities:
         return
     vulns = vdr_result.pkg_vulnerabilities
-    annotated = decision_lib.annotate_vdr_analysis(
-        vulns, triage, alias_map=decision_lib.alias_map_from_vulns(vulns)
-    )
+    alias_map = decision_lib.alias_map_from_vulns(vulns)
+    findings = vdr_result.findings or []
+    if findings:
+        application = decision_lib.apply_triage(findings, triage, alias_map=alias_map)
+        annotated = decision_lib.annotate_vdr_analysis(vulns, application)
+    else:
+        annotated = decision_lib.annotate_vdr_analysis(vulns, triage, alias_map=alias_map)
     if annotated:
         LOG.info(
             "Applied triage decisions to %d of the %s findings",
@@ -1385,13 +1418,10 @@ def stage_decisions(ctx) -> bool:
     findings: List[Dict[str, Any]] = []
     if wrote_findings:
         findings = scan_directory.build_findings(
-            ctx.all_pkg_vulnerabilities,
-            get_version(),
-            exploitability=ctx.exploitability,
+            ctx.all_findings,
             blint_reviews=_scan_requested_blint_reviews(ctx),
             supply_chain=ctx.perform_risk_audit,
             evidence_records=ctx.evidence_records,
-            usage_not_assessed=ctx.usage_not_assessed,
         )
     try:
         document = decisions_mod.apply_run_decisions(
@@ -1417,9 +1447,7 @@ def stage_decisions(ctx) -> bool:
             declarations=_focus_declarations(ctx, findings),
             verify_with_db=True,
         )
-        scan_directory.write_findings(
-            ctx.reports_dir, ctx.all_pkg_vulnerabilities, get_version(), findings=findings
-        )
+        scan_directory.write_findings(ctx.reports_dir, findings=findings)
     ctx.findings_list = findings
     scan_directory.atomic_write_json(
         os.path.join(str(ctx.reports_dir), scan_directory.EXPECTATIONS_FILE), document
@@ -2156,7 +2184,7 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
     was not written names no package; the scan and the console carry its
     reason instead.
     """
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     def purls_of(root_result) -> Set[str]:
         purls: Set[str] = set()
@@ -2406,7 +2434,7 @@ def _document_component_keys(document) -> Tuple[Set[str], Set[str]]:
     ones its refusal owes a reason to; the walk is the loader's own filter,
     so the named set is exactly what a load of the document would keep. A
     document that is not a JSON object names nothing."""
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
     from analysis_lib.packages import bom_components
 
     keys = set()
@@ -4336,8 +4364,25 @@ def stage_matching(ctx, scan):
             _exploitability_inputs(ctx, scan) if ctx.grading_rules is not None else None
         ),
         focus_rules=ctx.focus_rules,
+        producer_version=get_version(),
+        usage_not_assessed=dict(ctx.usage_not_assessed or {}),
     )
     scan.vdr_result = VDRAnalyzer(vdr_options=options).process()
+    # The analyzer builds the findings; a result that arrives without them
+    # (an analyzer written before the findings existed, a stub) is completed
+    # here from the same entries, by the same builder.
+    result = scan.vdr_result
+    if (
+        result is not None
+        and result.success
+        and result.pkg_vulnerabilities
+        and not getattr(result, "findings", None)
+    ):
+        from analysis_lib.vdr import build_vuln_findings
+
+        result.findings = build_vuln_findings(
+            result.pkg_vulnerabilities, result.exploitability or {}, options
+        )
 
 
 def _exploitability_inputs(ctx, scan):
@@ -4372,7 +4417,7 @@ def _exploitability_inputs(ctx, scan):
     for the findings of the loaded packages it names.
     """
     from analysis_lib.findings.exploitability import ExploitabilityInputs, USAGE_KINDS
-    from analysis_lib.findings.vdr_convert import ReachScope, reached_by_analyzer
+    from analysis_lib.findings.reach_scope import ReachScope, reached_by_analyzer
     from analysis_lib.reachability import alias_records, load_documents, version_aliases
 
     results = scan.adapter_results or {}
@@ -4432,7 +4477,7 @@ def _usage_records(ctx, scan) -> List[Any]:
     ``ctx.usage_not_assessed``, whether or not another assessed document
     gives the same package usage records."""
     from analysis_lib.findings.exploitability import USAGE_KINDS
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     loaded_keys = {key for key in map(_component_key, scan.pkg_list or []) if key}
     loaded_purls = {
@@ -4480,7 +4525,7 @@ def _mark_usage_not_assessed(ctx, scan, document: str, reason: Optional[str]) ->
     document gave usage records keeps the reason as well: the engine grades
     on those records either way, and the finding still names the BOM that
     was not read."""
-    from analysis_lib.findings.vdr_convert import comparable_purl
+    from analysis_lib.purls import comparable_purl
 
     keys, purls = (scan.cdxgen_document_keys or {}).get(str(document), (set(), set()))
     detail = (
@@ -4514,6 +4559,43 @@ def _collect_exploitability(ctx, vdr_result):
         existing = ctx.exploitability.get(key)
         if existing is None or assessed(exploitability) > assessed(existing):
             ctx.exploitability[key] = exploitability
+
+
+def _finding_assessed(finding):
+    """How much of a finding's exploitability was assessed, the metric the
+    cross-type merge compares: reach first, then the count of assessed
+    axes."""
+    axes = (finding.get("exploitability") or {}).get("axes") or {}
+    return (
+        axes.get("reach") != "not_assessed",
+        sum(value != "not_assessed" for value in axes.values()),
+    )
+
+
+def _collect_findings(ctx, findings):
+    """Fold one project type's findings into the scan's list.
+
+    A pair several types matched is one finding: the document whose
+    exploitability assessed more axes wins, and on a tie the first type's
+    document stays, exactly as the exploitability map folds. Triaged
+    findings win over untriaged copies of the same pair, so a decision
+    never disappears in a merge."""
+    by_pair = {}
+    for finding in findings:
+        key = (str(finding.get("rule") or ""), tuple(sorted(finding.get("components") or [])))
+        existing = by_pair.get(key)
+        if existing is None:
+            by_pair[key] = finding
+            continue
+        triaged = bool(finding.get("triage")) != bool(existing.get("triage"))
+        if triaged:
+            winner = finding if finding.get("triage") else existing
+        else:
+            winner = (
+                finding if _finding_assessed(finding) > _finding_assessed(existing) else existing
+            )
+        by_pair[key] = winner
+    ctx.all_findings.extend(by_pair.values())
 
 
 def _vdr_file_path(ctx, scan):
@@ -4565,28 +4647,37 @@ def stage_analysis_vdr(ctx, scan):
     ds_version = get_version()
     vdr_file = _vdr_file_path(ctx, scan)
     scan.vdr_file = vdr_file
+    rendered = None
     if vdr_result.success:
         pkg_vulnerabilities = vdr_result.pkg_vulnerabilities
         cdx_vdr_data = None
+        # The VDR is written at the user's --spec-version, 1.7 by default,
+        # whatever the source BOM's own version is; a consumer that does not
+        # read 1.7 yet asks for 1.6.
+        vdr_spec_version = ctx.depscan_options.get("spec_version") or DEFAULT_SPEC_VERSION
         # Always create VDR files even when empty
         if pkg_vulnerabilities is not None:
             # Case 1: Single BOM file resulting in a single VDR file
             if scan.bom_file:
                 cdx_vdr_data = json_load(scan.bom_file, log=LOG)
+                cdx_vdr_data["specVersion"] = vdr_spec_version
             # Case 2: Multiple BOM files in a bom directory (e.g. lifecycle
-            # analysis), or the per-project BOMs of a multi-root type. Use
-            # the max specVersion across those SBOMs, falling back to the
-            # user's --spec-version and then the default.
+            # analysis), or the per-project BOMs of a multi-root type.
             elif scan.bom_dir or getattr(scan, "project_roots", None):
-                lifecycle_spec_version = determine_spec_version(
-                    get_all_bom_files(scan.bom_dir) if scan.bom_dir else scan.bom_files,
-                    fallback=ctx.depscan_options.get("spec_version"),
-                )
                 cdx_vdr_data = create_empty_vdr(
-                    scan.pkg_list, ds_version, spec_version=lifecycle_spec_version
+                    scan.pkg_list, ds_version, spec_version=vdr_spec_version
                 )
         if cdx_vdr_data:
-            export_bom(cdx_vdr_data, ds_version, pkg_vulnerabilities, vdr_file)
+            # The VDR is rendered from the findings the analysis built, so
+            # the file and the findings document agree on ids, components
+            # and counts by construction. The rendered entries are what
+            # the rest of the scan reads too, so every consumer of the
+            # list sees the file's analysis statements.
+            rendered = render_entries(
+                pkg_vulnerabilities, getattr(vdr_result, "findings", None) or []
+            )
+            export_bom(cdx_vdr_data, ds_version, rendered, vdr_file)
+            vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")
         else:
             LOG.debug(f"VDR file '{vdr_file}' was not created for the type {scan.project_type}.")
@@ -4599,8 +4690,11 @@ def stage_analysis_vdr(ctx, scan):
             console.print("No vulnerabilities found.")
     scan.summary = summary
     if vdr_result.pkg_vulnerabilities:
-        ctx.all_pkg_vulnerabilities += vdr_result.pkg_vulnerabilities
+        ctx.all_pkg_vulnerabilities += rendered or vdr_result.pkg_vulnerabilities
         _collect_exploitability(ctx, vdr_result)
+        type_findings = getattr(vdr_result, "findings", None) or []
+        if type_findings:
+            _collect_findings(ctx, type_findings)
         grade_stats = exploitability_grade_stats(vdr_result.exploitability)
         if grade_stats:
             _level2_console(ctx).print(
@@ -4808,13 +4902,10 @@ def stage_render_reports(ctx):
         findings = ctx.findings_list
         if not findings and (ctx.scans or ctx.blint_review_ran):
             findings = scan_directory.build_findings(
-                ctx.all_pkg_vulnerabilities,
-                get_version(),
-                exploitability=ctx.exploitability,
+                ctx.all_findings,
                 blint_reviews=_scan_requested_blint_reviews(ctx),
                 supply_chain=ctx.perform_risk_audit,
                 evidence_records=ctx.evidence_records,
-                usage_not_assessed=ctx.usage_not_assessed,
             )
         stages = list(ctx.scan_dir.stages) if ctx.scan_dir is not None else []
         manifest_files = (

@@ -7,10 +7,10 @@ from depscan import get_version
 from depscan.lib import tomlparse
 
 # CycloneDX spec versions depscan can request from cdxgen. Mirrors cdxgen's
-# --spec-version choices. Defaults to 1.6 because Dependency-Track and several
-# other consumers do not yet support 1.7.
+# --spec-version choices. The VDR is written at 1.7 by default; pass 1.6
+# for a consumer such as Dependency-Track that does not read 1.7 yet.
 SUPPORTED_SPEC_VERSIONS = ("1.4", "1.5", "1.6", "1.7", "2.0")
-DEFAULT_SPEC_VERSION = "1.6"
+DEFAULT_SPEC_VERSION = "1.7"
 
 
 def validate_spec_version(value):
@@ -239,10 +239,10 @@ def build_parser():
         type=validate_spec_version,
         default=validate_spec_version(os.getenv("CDX_SPEC_VERSION", DEFAULT_SPEC_VERSION)),
         dest="spec_version",
-        help="CycloneDX specification version to request from cdxgen. "
-        f"Choices: {', '.join(SUPPORTED_SPEC_VERSIONS)}. Defaults to "
-        f"{DEFAULT_SPEC_VERSION} (1.7 is not yet supported by Dependency-Track "
-        "and some other consumers).",
+        help="CycloneDX specification version of the vulnerability report "
+        f"(the VDR) the scan writes. Choices: {', '.join(SUPPORTED_SPEC_VERSIONS)}. "
+        f"Defaults to {DEFAULT_SPEC_VERSION}; pass 1.6 for a consumer such as "
+        "Dependency-Track that does not read 1.7 yet.",
     )
     parser.add_argument(
         "--private-ns",

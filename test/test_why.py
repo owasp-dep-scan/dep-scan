@@ -531,7 +531,7 @@ def test_the_document_of_a_large_unit_is_capped_before_it_is_built(tmp_path):
     assert wide["findings"]["top"]["shown"] == 50
     assert len(json.dumps(wide, separators=(",", ":")).encode("utf-8")) < 32 * 1024
     # A finding of the unit, a component and the whole scan stay inside the cap.
-    for subject in (f"CVE-2026-10001", "cmp-" + _sha("pkg:npm/pkg-00001@1.0.1"), scan.handle):
+    for subject in ("CVE-2026-10001", "cmp-" + _sha("pkg:npm/pkg-00001@1.0.1"), scan.handle):
         size = len(json.dumps(_why(scan, subject), separators=(",", ":")).encode("utf-8"))
         assert size < 32 * 1024, subject
 
