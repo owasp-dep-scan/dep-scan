@@ -240,3 +240,38 @@ def test_an_entry_without_findings_for_its_affects_is_an_error():
         finding["components"] = []
     with pytest.raises(ValueError, match="affects no finding covers"):
         render_entries(records, findings)
+
+
+def test_a_ref_that_is_not_a_purl_is_skipped_and_counted():
+    """One affects ref the purl parser refuses costs its pair, not the VDR.
+
+    On master the ValueError reached the matching stage uncaught and no VDR
+    was written at all."""
+    skipped: List[str] = []
+    findings = findings_from_entries(
+        [
+            advisory(
+                affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "not a purl"}],
+            )
+        ],
+        producer_version="7.0.0",
+        skipped=skipped,
+    )
+    assert len(findings) == 1
+    assert skipped == ["CVE-2026-1: not a purl"]
+
+
+def test_an_entry_whose_every_ref_was_skipped_is_left_out_and_counted():
+    """An entry that cannot name a component is dropped with a count and
+    the rest of the VDR is still written."""
+    records = [
+        advisory(affects=[{"ref": "still not a purl"}]),
+        advisory(vuln_id="CVE-2026-2"),
+    ]
+    findings = build(records)
+    # The builder skipped the junk pair, so the first record has no finding.
+    assert len(findings) == 1
+    dropped: List[str] = []
+    rendered = render_entries(records, findings, skipped_entries=dropped)
+    assert dropped == ["CVE-2026-1"]
+    assert [entry["id"] for entry in rendered] == ["CVE-2026-2"]

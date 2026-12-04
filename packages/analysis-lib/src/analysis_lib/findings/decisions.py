@@ -30,7 +30,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib.findings.fingerprint import normalise_purl, normalise_rule
 from analysis_lib.findings.placement import (
@@ -40,7 +40,6 @@ from analysis_lib.findings.placement import (
 )
 from analysis_lib.findings.schemas import load_schema, validation_errors
 from analysis_lib.purls import comparable_purl
-from analysis_lib.findings.build import finding_from_entry
 from analysis_lib.vex.status import vex_status
 from analysis_lib.helpers import vers_scheme_for_purl
 
@@ -1908,20 +1907,6 @@ def _finding_is_suppressed(finding: Dict[str, Any]) -> bool:
 TRIAGE_PROPERTY_PREFIX = "depscan:triage:"
 
 
-def _vdr_findings(vulns: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The findings the VDR entries convert to, one per advisory and
-    component, skipping a pair the conversion refuses."""
-    findings = []
-    for vuln in vulns:
-        for affect in vuln.get("affects") or []:
-            try:
-                finding = finding_from_entry(vuln, str(affect["ref"]), producer_version="")
-            except (KeyError, TypeError, ValueError):
-                continue
-            findings.append(finding.to_dict())
-    return findings
-
-
 #: The VDR property that carries the decision about one affected component,
 #: followed by the component's bom-ref.
 TRIAGE_COMPONENT_PROPERTY = f"{TRIAGE_PROPERTY_PREFIX}component:"
@@ -1972,20 +1957,15 @@ def component_decisions(vuln: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 
 def annotate_vdr_analysis(
     vulns: List[Dict[str, Any]],
-    triage: Union[TriageApplication, Sequence[TriageEntry]],
-    *,
-    alias_map: Optional[Dict[str, Set[str]]] = None,
-    now: Optional[datetime] = None,
+    triage: TriageApplication,
 ) -> int:
     """Write the winning triage decisions into the VDR entries, in place,
     and return how many entries carry one.
 
     ``triage`` is the :class:`TriageApplication` :func:`apply_triage`
-    returned for the scan's findings. Given the triage entries instead, they
-    are applied to the findings the VDR entries convert to, with the ids,
-    categories and components the findings document gives them, so the VDR
-    and the findings agree before the findings are built. ``alias_map`` and
-    ``now`` are used in that case only.
+    returned for the scan's findings, the application whose winners name
+    the decisions each finding carries. The findings are the documents the
+    analysis built, so nothing here converts a VDR entry into a finding.
 
     Each affected component with a winning decision gets a
     ``depscan:triage:component:<bom-ref>`` property holding that decision as
@@ -1999,8 +1979,6 @@ def annotate_vdr_analysis(
     from its property. Proposals, expired and shadowed decisions annotate
     nothing.
     """
-    if not isinstance(triage, TriageApplication):
-        triage = apply_triage(_vdr_findings(vulns), triage, alias_map=alias_map, now=now)
     by_pair: Dict[Tuple[str, str], TriageEntry] = {}
     for finding, entry in triage.winners:
         for component in finding.get("components") or []:

@@ -7,6 +7,7 @@ the stage reached it. The BOM fixtures come from ``test/data``; nothing here
 touches the network or a database on this machine.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -2341,3 +2342,66 @@ def test_a_name_two_boms_of_one_scan_answer_for_stays_ambiguous(tmp_path):
     joined = [r for r in result.records if r.producer.name == "atom" and r.subject.purls]
     assert joined == []
     assert any("exactly one component" in c.detail for c in result.caveats)
+
+
+def _finding_doc(rule, component, *, finding_id=None, axes=None, triage=None):
+    """A minimal finding document, the shape the analysis builds."""
+    axes = axes or {}
+    return {
+        "id": finding_id
+        or "dsf1:" + hashlib.sha256(f"{rule}|{component}".encode()).hexdigest(),
+        "category": "vulnerability",
+        "rule": rule,
+        "components": [component],
+        "exploitability": {"axes": axes, "grade": "moderate"},
+        **({"triage": triage} if triage else {}),
+    }
+
+
+def test_two_types_matching_one_package_collect_one_finding():
+    """A pair two project types matched is one finding for the whole scan.
+
+    The finding file, the SARIF log and the gate count one; on master the
+    fold ran per project type, so the second type's copy survived and every
+    count carried the pair twice."""
+    ctx = SimpleNamespace(all_findings=[])
+    shared = _finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")
+    pipeline._collect_findings(ctx, [shared])
+    pipeline._collect_findings(
+        ctx, [_finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")]
+    )
+    assert len(ctx.all_findings) == 1
+
+
+def test_two_versions_of_one_package_stay_two_findings():
+    """Versions of one package share the fingerprint and keep their own
+    component, so the fold must not merge them."""
+    ctx = SimpleNamespace(all_findings=[])
+    pipeline._collect_findings(
+        ctx,
+        [
+            _finding_doc("CVE-2026-140006", "pkg:npm/minimatch@9.0.9"),
+            _finding_doc("CVE-2026-140006", "pkg:npm/minimatch@10.2.6"),
+        ],
+    )
+    assert len(ctx.all_findings) == 2
+
+
+def test_the_cross_type_fold_keeps_the_merge_rules():
+    """The triaged copy wins over an untriaged one, and the better-assessed
+    document wins on the axes, whatever type brought it."""
+    ctx = SimpleNamespace(all_findings=[])
+    triaged = _finding_doc(
+        "CVE-2021-23337",
+        "pkg:npm/lodash@4.17.20",
+        triage={"state": "not_affected"},
+    )
+    assessed = _finding_doc(
+        "CVE-2021-23337",
+        "pkg:npm/lodash@4.17.20",
+        axes={"presence": "proven"},
+    )
+    pipeline._collect_findings(ctx, [assessed])
+    pipeline._collect_findings(ctx, [triaged])
+    assert len(ctx.all_findings) == 1
+    assert ctx.all_findings[0].get("triage") == {"state": "not_affected"}

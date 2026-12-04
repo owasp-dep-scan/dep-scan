@@ -46,7 +46,6 @@ from analysis_lib.findings.decisions import (
 from analysis_lib.findings.placement import Placement
 from analysis_lib.findings.schemas import validate
 from analysis_lib.purls import comparable_purl
-from analysis_lib.findings.build import finding_from_entry
 
 #: Published schema name for the focus rule table.
 FOCUS_RULES_SCHEMA = "depscan-focus-rules"
@@ -626,56 +625,47 @@ def annotate_vdr_prioritized(
     vulnerabilities: Optional[Iterable[Dict[str, Any]]],
     rules: Optional[FocusRules] = None,
     *,
-    exploitability: Optional[Mapping[Tuple[str, str], Any]] = None,
+    findings: Optional[Iterable[Dict[str, Any]]] = None,
     usage_data: Optional[bool] = None,
 ) -> Set[str]:
-    """Update ``depscan:prioritized`` on VDR entries from the focus rules in force.
+    """Update ``depscan:prioritized`` on VDR entries from the focus rules in
+    force, evaluating the rules on the findings the analysis built.
 
-    Returns the set of ``bom-ref`` values for entries that are candidates under
-    the rules in force.
+    ``findings`` are the documents ``build_vuln_findings`` made for these
+    entries; each names its advisory as its rule and the affected component
+    it was built for, which is the pair the candidate decisions map back
+    onto the entry the property is written on. The rules are therefore
+    evaluated on the same documents the findings file and the focus
+    document read, and no entry is converted into a finding here. Returns
+    the set of ``bom-ref`` values for entries that are candidates under the
+    rules in force.
     """
     vulns = [v for v in (vulnerabilities or []) if isinstance(v, dict)]
-    if not vulns:
+    finding_docs = [f for f in (findings or []) if isinstance(f, dict)]
+    if not vulns or not finding_docs:
         return set()
     active_rules = rules or load_focus_rules()
-    converted: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
-    for vuln in vulns:
-        advisory = str(vuln.get("id") or "")
-        for affect in vuln.get("affects") or []:
-            if not isinstance(affect, dict) or not affect.get("ref"):
-                continue
-            ref = str(affect["ref"])
-            graded = (exploitability or {}).get((advisory, ref))
-            try:
-                finding = finding_from_entry(
-                    vuln,
-                    ref,
-                    producer_version="",
-                    exploitability=graded if not isinstance(graded, dict) else None,
-                ).to_dict()
-            except ValueError:
-                continue
-            if isinstance(graded, dict):
-                finding["exploitability"] = graded
-            converted.append((vuln, finding))
-    if not converted:
-        return set()
-    # The same inputs the findings document's evaluation reads: the usage
-    # facts the analysis recorded on each entry (``depscan:usage_data`` and
-    # the rest), and the advisory aliases for the rule selector.
+    # The same inputs the findings document's evaluation reads, and the
+    # advisory aliases for the rule selector.
     evaluation = evaluate_focus(
-        [finding for _, finding in converted],
+        finding_docs,
         active_rules,
         alias_map=alias_map_from_vulns(vulns),
         usage_data=usage_data,
     )
-    prioritized_vulns: Set[int] = set()
+    candidates: Set[Tuple[str, str]] = set()
     for decision in evaluation.candidates:
-        vuln, _ = converted[decision.index]
-        prioritized_vulns.add(id(vuln))
+        finding = finding_docs[decision.index]
+        for component in finding.get("components") or []:
+            candidates.add((str(finding.get("rule") or ""), str(component)))
     candidate_bom_refs: Set[str] = set()
     for vuln in vulns:
-        is_candidate = id(vuln) in prioritized_vulns
+        advisory = str(vuln.get("id") or "")
+        is_candidate = any(
+            (advisory, str(affect.get("ref") or "")) in candidates
+            for affect in vuln.get("affects") or []
+            if isinstance(affect, dict)
+        )
         set_prioritized_property(vuln, is_candidate)
         if is_candidate and vuln.get("bom-ref"):
             candidate_bom_refs.add(str(vuln["bom-ref"]))

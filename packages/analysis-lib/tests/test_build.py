@@ -132,20 +132,28 @@ def test_unresolved_finding_fields_stay_out_of_the_json():
     assert "fix" not in document and "references" not in document
 
 
-def test_entries_without_an_advisory_id_are_rejected():
-    with pytest.raises(ValueError) as excinfo:
-        findings_from_entries(
-            [{"id": "", "affects": [{"ref": "pkg:npm/a@1"}]}], producer_version="1"
-        )
-    assert "has no id" in str(excinfo.value)
+def test_entries_without_an_advisory_id_are_skipped_and_counted():
+    """A pair the finding model cannot carry is skipped with a count, so
+    one bad ref does not cost the scan its VDR."""
+    skipped = []
+    findings = findings_from_entries(
+        [{"id": "", "affects": [{"ref": "pkg:npm/a@1"}]}],
+        producer_version="1",
+        skipped=skipped,
+    )
+    assert findings == []
+    assert skipped == ["<no advisory id>: pkg:npm/a@1"]
 
 
-def test_invalid_component_refs_are_rejected():
-    with pytest.raises(ValueError) as excinfo:
-        findings_from_entries(
-            [{"id": "CVE-1", "affects": [{"ref": "not-a-purl"}]}], producer_version="1"
-        )
-    assert "not-a-purl" in str(excinfo.value)
+def test_invalid_component_refs_are_skipped_and_counted():
+    skipped = []
+    findings = findings_from_entries(
+        [{"id": "CVE-1", "affects": [{"ref": "not-a-purl"}]}],
+        producer_version="1",
+        skipped=skipped,
+    )
+    assert findings == []
+    assert skipped == ["CVE-1: not-a-purl"]
 
 
 @pytest.mark.parametrize(

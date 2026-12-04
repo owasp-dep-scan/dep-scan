@@ -1382,11 +1382,16 @@ def annotate_type_decisions(ctx, tscan) -> None:
     vulns = vdr_result.pkg_vulnerabilities
     alias_map = decision_lib.alias_map_from_vulns(vulns)
     findings = vdr_result.findings or []
-    if findings:
-        application = decision_lib.apply_triage(findings, triage, alias_map=alias_map)
-        annotated = decision_lib.annotate_vdr_analysis(vulns, application)
-    else:
-        annotated = decision_lib.annotate_vdr_analysis(vulns, triage, alias_map=alias_map)
+    if not findings:
+        # The analysis built no findings for these entries (every affects
+        # ref was skipped on the way in), so no finding carries a decision
+        # and there is nothing to annotate.
+        LOG.debug(
+            "No findings to apply the triage decisions of %s to", tscan.project_type
+        )
+        return
+    application = decision_lib.apply_triage(findings, triage, alias_map=alias_map)
+    annotated = decision_lib.annotate_vdr_analysis(vulns, application)
     if annotated:
         LOG.info(
             "Applied triage decisions to %d of the %s findings",
@@ -4378,7 +4383,7 @@ def stage_matching(ctx, scan):
         and result.pkg_vulnerabilities
         and not getattr(result, "findings", None)
     ):
-        from analysis_lib.vdr import build_vuln_findings
+        from analysis_lib.findings.build import build_vuln_findings
 
         result.findings = build_vuln_findings(
             result.pkg_vulnerabilities, result.exploitability or {}, options
@@ -4572,20 +4577,35 @@ def _finding_assessed(finding):
     )
 
 
+def _finding_key(finding):
+    """The identity two copies of one finding fold on: the fingerprint id
+    and the component set. Versions of one package share the id but not the
+    components, so the pair keeps them apart."""
+    return (
+        str(finding.get("id") or finding.get("rule") or ""),
+        tuple(sorted(finding.get("components") or [])),
+    )
+
+
 def _collect_findings(ctx, findings):
     """Fold one project type's findings into the scan's list.
 
-    A pair several types matched is one finding: the document whose
-    exploitability assessed more axes wins, and on a tie the first type's
-    document stays, exactly as the exploitability map folds. Triaged
-    findings win over untriaged copies of the same pair, so a decision
-    never disappears in a merge."""
-    by_pair = {}
+    A pair several types matched is one finding for the whole scan, not one
+    per call: two project types that matched the same package fold onto the
+    document whose exploitability assessed more axes, and on a tie the
+    first type's document stays, exactly as the exploitability map folds.
+    Triaged findings win over untriaged copies of the same pair, so a
+    decision never disappears in a merge. Without the cross-type fold the
+    findings file, the SARIF log and the gate would each count the pair
+    once per type that matched it, beside a VDR that carries it once."""
+    by_key: Dict[Any, Dict[str, Any]] = {}
+    for finding in ctx.all_findings:
+        by_key.setdefault(_finding_key(finding), finding)
     for finding in findings:
-        key = (str(finding.get("rule") or ""), tuple(sorted(finding.get("components") or [])))
-        existing = by_pair.get(key)
+        key = _finding_key(finding)
+        existing = by_key.get(key)
         if existing is None:
-            by_pair[key] = finding
+            by_key[key] = finding
             continue
         triaged = bool(finding.get("triage")) != bool(existing.get("triage"))
         if triaged:
@@ -4594,8 +4614,8 @@ def _collect_findings(ctx, findings):
             winner = (
                 finding if _finding_assessed(finding) > _finding_assessed(existing) else existing
             )
-        by_pair[key] = winner
-    ctx.all_findings.extend(by_pair.values())
+        by_key[key] = winner
+    ctx.all_findings = list(by_key.values())
 
 
 def _vdr_file_path(ctx, scan):
@@ -4673,9 +4693,20 @@ def stage_analysis_vdr(ctx, scan):
             # and counts by construction. The rendered entries are what
             # the rest of the scan reads too, so every consumer of the
             # list sees the file's analysis statements.
+            dropped: List[str] = []
             rendered = render_entries(
-                pkg_vulnerabilities, getattr(vdr_result, "findings", None) or []
+                pkg_vulnerabilities,
+                getattr(vdr_result, "findings", None) or [],
+                skipped_entries=dropped,
             )
+            if dropped:
+                LOG.warning(
+                    "Left %d VDR entry(ies) out of %s (%s): every affects ref "
+                    "they named was skipped, so no finding covers them.",
+                    len(dropped),
+                    scan.project_type,
+                    ", ".join(dropped[:5]),
+                )
             export_bom(cdx_vdr_data, ds_version, rendered, vdr_file)
             vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")

@@ -66,6 +66,8 @@ def _worst_finding(findings: List[Dict[str, Any]]) -> Dict[str, Any]:
 def render_entries(
     entries: Iterable[Dict[str, Any]],
     findings: List[Dict[str, Any]],
+    *,
+    skipped_entries: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Render the VDR entries from the advisory records and the findings.
 
@@ -78,9 +80,16 @@ def render_entries(
     properties, and the ``analysis`` of an entry whose findings agree on a
     table state without a decision.
 
-    :raises ValueError: when a finding names a rule no entry carries, or
-        an entry's affects name a component no finding covers; the scan's
-        own records always agree, so a mismatch is a bug, not a gap.
+    An entry whose findings all name no component (every affects ref was
+    skipped on the way into the findings, a ref that is not a valid
+    package URL) is left out rather than raised: it cannot name a
+    component, and one bad ref must not cost the scan its VDR. When
+    ``skipped_entries`` is given, the advisory id of each such entry is
+    collected there for the caller to log and count.
+
+    :raises ValueError: when a finding names a rule no entry carries; the
+        scan's own records always agree, so that mismatch is a bug, not a
+        gap.
     """
     records = [entry for entry in entries if isinstance(entry, dict)]
     if not findings:
@@ -96,6 +105,10 @@ def render_entries(
         group = by_rule.pop(rule, None)
         if group is None:
             group = []
+        if not group and entry.get("affects"):
+            if skipped_entries is not None:
+                skipped_entries.append(rule)
+            continue
         entry = dict(entry)
         _render_affects(entry, group)
         _render_properties(entry, group)

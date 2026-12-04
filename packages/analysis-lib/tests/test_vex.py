@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from analysis_lib.findings.build import findings_from_entries
+from analysis_lib.findings.decisions import apply_triage
 from analysis_lib.vex import models
 from analysis_lib.vex.cvss import best_severity, parse_one, parse_ratings
 from analysis_lib.vex.csaf import build_csaf
@@ -1282,7 +1284,14 @@ def _two_component_entry():
             ]
         }
     ).triage
-    assert annotate_vdr_analysis([vuln], entries) == 1
+    # The application the scan would have built, from the findings the
+    # analysis made for these entries.
+    findings = [
+        finding.to_dict()
+        for finding in findings_from_entries([vuln], producer_version="7.0.0")
+    ]
+    application = apply_triage(findings, entries)
+    assert annotate_vdr_analysis([vuln], application) == 1
     return vuln
 
 
@@ -1329,7 +1338,11 @@ def test_one_decision_about_every_component_writes_the_entry_analysis():
             ]
         }
     ).triage
-    assert annotate_vdr_analysis([vuln], entries) == 1
+    findings = [
+        finding.to_dict()
+        for finding in findings_from_entries([vuln], producer_version="7.0.0")
+    ]
+    assert annotate_vdr_analysis([vuln], apply_triage(findings, entries)) == 1
     assert vuln["analysis"]["state"] == "exploitable"
     assert vuln["analysis"]["detail"] == "Decided by alice"
     assert {"name": "depscan:triage:author", "value": "alice"} in vuln["properties"]
