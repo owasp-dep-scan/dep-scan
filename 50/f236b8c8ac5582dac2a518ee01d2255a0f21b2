@@ -1,0 +1,47 @@
+packages/analysis-lib/tests/test_blint_convert.py
+  s_67f17a2cb1a5b7::t_e6910592b36533 210-214,216-217,219-225
+packages/analysis-lib/tests/test_sarif_write.py
+  s_67f17a2cb1a5b7::t_54c94dd406e63e 380-395,397-462
+  s_67f17a2cb1a5b7::t_232e67c5b9f12f 110,115,122-124,129,189-194,196-207,210-234
+  s_67f17a2cb1a5b7::t_4ba4e61d0c0337 126-128
+  s_67f17a2cb1a5b7::t_9d5935d2a406c2 396
+depscan/lib/pipeline.py
+  s_67f17a2cb1a5b7::t_a17c5c36515f1e 1285
+packages/analysis-lib/src/analysis_lib/findings/blint_convert.py
+  s_67f17a2cb1a5b7::t_f73ff7a5f3a281 137-140
+  s_67f17a2cb1a5b7::t_e6910592b36533 90-94,117-118,123-124,151
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  s_67f17a2cb1a5b7::t_67710393286fde 171
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_67f17a2cb1a5b7::t_caab822800dc72 469-475,477-478,486,489
+  s_67f17a2cb1a5b7::t_e32cc6aae8fe47 15-34,37-41,46,96-109,117-122,132-136,139-161,174-175,180,189-193,222-274,277-301,304-308,324-330,337-351,355-356,361-367,372,374-376,378-382,392-398,402-409,411-412,446,454-456,466-468,500-525,533-536,545-554,563-566,569-574,576-579,583-607,609-627,631-632,635-637,641,644-647,652,654-656,661,665,667-699,704,712,718-719,721,723,725-726,735,737-738,752,784,793-795,851-854,859-860,867-870
+  s_67f17a2cb1a5b7::t_182a143aba4b30 47
+depscan/lib/report.py
+  s_67f17a2cb1a5b7::t_efbf8f356844a9 463-464,467-469
+  s_67f17a2cb1a5b7::t_7d052c7d30a320 438-444,447-451,458-462,465-466,470-478,481-482,603-605
+test/test_sarif_files.py
+  s_67f17a2cb1a5b7::t_d2d8d3856cf3a8 286-306,311,328,330
+  s_67f17a2cb1a5b7::t_80c0f0428f5e67 308-310,312-320,329,331
+  s_67f17a2cb1a5b7::t_c019cc159e9d52 195-198,204-208,211
+  s_67f17a2cb1a5b7::t_41eba24b4ee9d2 307,321-327,332-333
+depscan/lib/sarif.py
+  s_67f17a2cb1a5b7::t_dd925494064b8a 138-182,189,196-199,206-208,229-231,234-236,240-242,244
+  s_67f17a2cb1a5b7::t_45fa44f72f6861 6-8,12-13,19,28-30
+  s_67f17a2cb1a5b7::t_c6bd585f21528d 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50f236b8c8ac5582dac2a518ee01d2255a0f21b2",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
