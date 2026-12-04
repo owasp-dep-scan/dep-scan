@@ -1,0 +1,52 @@
+packages/analysis-lib/src/analysis_lib/vdr.py
+  s_67f17a2cb1a5b7::t_5d87313ec4dff5 5
+  s_67f17a2cb1a5b7::t_3b7d230ded2ed2 222-224,228
+packages/analysis-lib/tests/test_decisions.py
+  s_67f17a2cb1a5b7::t_3a9ea93e3edf8a 933-934
+  s_67f17a2cb1a5b7::t_f0278f40f84cea 911,935-938
+packages/analysis-lib/tests/test_one_finding_builder.py
+  s_67f17a2cb1a5b7::t_7bad9adc069f8f 1-33
+packages/analysis-lib/tests/test_vdr_write.py
+  s_67f17a2cb1a5b7::t_e03cfc27b65ce1 243-277
+packages/analysis-lib/tests/test_build.py
+  s_67f17a2cb1a5b7::t_d243b90d0a6a97 135-156
+test/test_pipeline.py
+  s_67f17a2cb1a5b7::t_0d3ac9b60ed7ed 10
+  s_67f17a2cb1a5b7::t_7257be3bd9f5b0 2345-2407
+depscan/lib/pipeline.py
+  s_67f17a2cb1a5b7::t_7d0f63a38a3805 4580-4589,4593-4603,4605-4606,4608,4617-4618
+  s_67f17a2cb1a5b7::t_b1d93b01e68c62 4696,4698-4700,4702-4709
+  s_67f17a2cb1a5b7::t_8f00ecc8d4862c 1385-1394
+  s_67f17a2cb1a5b7::t_9da73a63d62a08 4386
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_67f17a2cb1a5b7::t_b07923e55c26d4 33
+  s_67f17a2cb1a5b7::t_e4a04150723975 1960,1966-1968
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_67f17a2cb1a5b7::t_ad812d3008c745 69-70,83-92,108-111
+packages/analysis-lib/tests/test_vex.py
+  s_67f17a2cb1a5b7::t_28d45d8dedb886 1287-1294,1341-1345
+  s_67f17a2cb1a5b7::t_50a8ec70cae703 16-17
+packages/analysis-lib/src/analysis_lib/findings/focus_rules.py
+  s_67f17a2cb1a5b7::t_ddc141572581ca 628,631-641,644-645,648-649,651,656,658-660,663-668
+packages/analysis-lib/tests/test_focus_rules.py
+  s_67f17a2cb1a5b7::t_ebe6d049da01c9 567-568,570-572
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_67f17a2cb1a5b7::t_66de06b27baa8d 302-351
+  s_67f17a2cb1a5b7::t_9c36e0559045e9 235,255-259,275-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbf3bc1042f471220a25ac237b2af8de4a4cfb00",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
