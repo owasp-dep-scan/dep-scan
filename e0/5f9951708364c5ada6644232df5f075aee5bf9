@@ -1,0 +1,54 @@
+test/data/scan-directory/depscan.manifest.json
+  s_67f17a2cb1a5b7::t_d13e25508235a5 191
+test/test_scan_directory.py
+  s_67f17a2cb1a5b7::t_199fd09195b298 527-529
+depscan/cli_options.py
+  s_67f17a2cb1a5b7::t_d4620ca95ed477 8-10
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_67f17a2cb1a5b7::t_3adbc95d84fdf7 526-535,657
+test/data/report-vdr/sbom-universal.vdr.json
+  s_67f17a2cb1a5b7::t_e64c6a64f60bf4 1-92
+test/data/scan-directory/django-app.vdr.json
+  s_67f17a2cb1a5b7::t_e64c6a64f60bf4 1-99
+depscan/lib/bom.py
+  s_67f17a2cb1a5b7::t_6bc90b58855302 3153,3155,3159,3171-3174
+test/test_vdr_fixtures.py
+  s_67f17a2cb1a5b7::t_3080c894e1656f 127-140,142-157,159-222
+  s_67f17a2cb1a5b7::t_81c32000824479 141,158
+  s_67f17a2cb1a5b7::t_f814fc5020eb83 3-11,25,48,52-54,96-98,100-115
+test/test_cdxgen_contract.py
+  s_67f17a2cb1a5b7::t_76a888141a98a6 180
+depscan/lib/pipeline.py
+  s_67f17a2cb1a5b7::t_2d4dd6e47a06e4 4675-4677,4683,4687
+test/test_bom.py
+  s_67f17a2cb1a5b7::t_69475f020fce74 43-45,50-52
+test/test_cli.py
+  s_67f17a2cb1a5b7::t_4c13d7b5ec7f5b 10,14-17,20
+.github/workflows/pythonapp.yml
+  s_67f17a2cb1a5b7::t_ecdbfd4a346122 92-105
+  s_67f17a2cb1a5b7::t_e202844e9ec9cc 167-173,175,180-181,193-198,200,202-204,207-239
+depscan/commands/scan.py
+  s_67f17a2cb1a5b7::t_f7807b1869bf0e 38
+test/data/ci-fixture/.depscan/decisions.toml
+  s_67f17a2cb1a5b7::t_67a70e340a5430 1-19
+test/data/ci-fixture/package-lock.json
+  s_67f17a2cb1a5b7::t_d8787322870238 1-20
+test/data/ci-fixture/package.json
+  s_67f17a2cb1a5b7::t_8b84ae813d87b7 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e05f9951708364c5ada6644232df5f075aee5bf9",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
