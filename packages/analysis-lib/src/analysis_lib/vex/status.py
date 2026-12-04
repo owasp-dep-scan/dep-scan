@@ -20,16 +20,11 @@ set its axes, so the statement can be checked against the evidence file.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Dict, List, Mapping, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from analysis_lib.findings.decisions import TriageEntry
-
-#: The map the document builders take their explicit decisions from: an
-#: (advisory id, comparable purl) pair, the pair that names the one
-#: finding a decision decided, because the fingerprint id names every
-#: version of one package the advisory hits.
-DecisionLookup = Mapping[Tuple[str, str], "TriageEntry"]
 
 #: The finding categories a presence, reach or exposure refutation may
 #: speak about. A malware finding is by definition present and executed
@@ -364,17 +359,26 @@ def vex_status(
     return _from_table(finding, exposure_justification=exposure_justification)
 
 
-def decision_of(finding: Dict[str, Any]) -> Optional["TriageEntry"]:
+def decision_of(
+    finding: Dict[str, Any], now: Optional["datetime"] = None
+) -> Optional["TriageEntry"]:
     """The decision a finding is stated through when no explicit one is
     given: the saved ``triage`` object its scan recorded, read back as a
-    decision. The saved object holds the state, the analysis values and the
-    people, but not the date the decision was made, so the detail names the
-    person without one. None when no decision selects the finding."""
+    decision. The saved object holds the state, the analysis values, the
+    people, the date the decision was made and its expiry. An entry whose
+    expiry has passed is not a decision: it suppresses nothing anywhere
+    else, so it states nothing here either, and the finding falls to the
+    evidence table. ``now`` is the clock, defaulting to the current UTC
+    time; the callers that read a saved scan pass their own so a statement
+    is checkable. None when no live decision selects the finding."""
     triage = finding.get("triage")
     if isinstance(triage, dict) and triage.get("state"):
-        from analysis_lib.findings.decisions import TriageEntry
+        from analysis_lib.findings.decisions import TriageEntry, is_expired
 
-        return TriageEntry.from_triage_document(triage)
+        entry = TriageEntry.from_triage_document(triage)
+        if entry.is_expired(now):
+            return None
+        return entry
     return None
 
 

@@ -383,3 +383,59 @@ def test_a_not_affected_decision_without_a_justification_names_the_gap():
     repeat = vex_status(finding(), again)
     assert repeat.cyclonedx["detail"].count("the decision recorded no justification") == 1
     assert repeat.cyclonedx["detail"].count("Decided by alice") == 1
+
+
+# --- saved decisions: expiry and the date they were made ----------------------
+
+
+def test_an_expired_saved_decision_states_the_table_result():
+    """A saved triage object whose expiry has passed is not a decision: it
+    suppresses nothing anywhere else, so it states nothing here. On master
+    the expired object still stated the decision."""
+    doc = finding()
+    doc["triage"] = {
+        "state": "not_affected",
+        "justification": "code_not_present",
+        "author": "alice",
+        "created": "2026-01-01T00:00:00Z",
+        "expires": "2026-02-01T00:00:00Z",
+    }
+    from datetime import datetime, timezone
+
+    from analysis_lib.vex.status import decision_of
+
+    assert decision_of(doc, now=datetime(2026, 3, 1, tzinfo=timezone.utc)) is None
+    status = vex_status(doc, decision_of(doc, now=datetime(2026, 3, 1, tzinfo=timezone.utc)))
+    assert status.cyclonedx["state"] == "in_triage"
+    assert status.from_decision is False
+
+
+def test_a_live_saved_decision_states_the_decision_and_its_date():
+    doc = finding()
+    doc["triage"] = {
+        "state": "not_affected",
+        "justification": "code_not_present",
+        "author": "alice",
+        "created": "2026-06-01T10:00:00Z",
+        "expires": "2099-01-01T00:00:00Z",
+    }
+    from analysis_lib.vex.status import decision_of, vex_statement
+
+    entry = decision_of(doc)
+    assert entry is not None and entry.created == "2026-06-01T10:00:00Z"
+    statement = vex_statement(doc)
+    assert statement["cyclonedx"]["state"] == "not_affected"
+    assert "Decided by alice on 2026-06-01T10:00:00Z" in statement["cyclonedx"]["detail"]
+
+
+def test_the_saved_triage_object_keeps_the_date_it_was_made():
+    """``created`` travels through the document the decision writes into a
+    finding, so the round trip keeps the date; on master the object dropped
+    it and the statement named the person without one."""
+    from analysis_lib.vex.status import decision_of
+
+    entry = decision(state="resolved", created="2026-06-01T10:00:00Z")
+    document = entry.to_triage_document()
+    assert document["created"] == "2026-06-01T10:00:00Z"
+    read_back = decision_of({"triage": document})
+    assert read_back is not None and read_back.created == "2026-06-01T10:00:00Z"

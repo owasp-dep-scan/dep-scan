@@ -226,6 +226,12 @@ class TriageEntry:
         gate."""
         return self.state in SUPPRESSING_STATES
 
+    def is_expired(self, now: Optional[datetime] = None) -> bool:
+        """Whether this entry's expiry has passed. An expired entry
+        suppresses nothing and states nothing; readers of a saved triage
+        object ask this before they apply what it says."""
+        return is_expired(self.expires, now)
+
     @property
     def handle(self) -> str:
         """The entry's handle; see :func:`entry_handle`."""
@@ -240,7 +246,9 @@ class TriageEntry:
 
     def to_triage_document(self) -> Dict[str, Any]:
         """The triage object this decision writes into a finding, the shape
-        the finding schema's triage object publishes."""
+        the finding schema's triage object publishes. ``created`` travels
+        with the rest, so a reader of the saved scan can say when the
+        decision was made and when its expiry ends it."""
         return {"state": self.state} | self._present(
             (
                 "justification",
@@ -249,6 +257,7 @@ class TriageEntry:
                 "author",
                 "approver",
                 "proposed_by",
+                "created",
                 "expires",
             )
         )
@@ -260,11 +269,12 @@ class TriageEntry:
         """The decision a finding's saved ``triage`` object speaks for.
 
         A saved scan carries the decisions its scan applied as triage
-        objects, which hold the state, the analysis values and the people
-        but not the date the decision was made; the date is unknown and
-        stays out. Readers that turn a saved finding into a VEX statement
-        use this so a statement written from the saved scan is the decision
-        the scan recorded, not the evidence table's guess."""
+        objects: the state, the analysis values, the people, the date the
+        decision was made and its expiry. Readers that turn a saved finding
+        into a VEX statement use this so a statement written from the saved
+        scan is the decision the scan recorded, not the evidence table's
+        guess; an object older than this version carries no ``created``,
+        and the statement then names the person without a date."""
         return cls(
             index=index,
             state=str(document.get("state") or "in_triage"),
@@ -280,6 +290,7 @@ class TriageEntry:
             proposed_by=(
                 str(document["proposed_by"]) if document.get("proposed_by") else None
             ),
+            created=str(document["created"]) if document.get("created") else None,
             expires=str(document["expires"]) if document.get("expires") else None,
             source=source,
         )

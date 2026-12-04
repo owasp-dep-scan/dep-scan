@@ -236,9 +236,14 @@ def result_locations(
 
 def _suppressions(finding: Mapping[str, Any]) -> Optional[List[Dict[str, Any]]]:
     """The suppression of a result whose decision suppresses it, with the
-    justification and the person who entered it."""
+    justification and the person who entered it. An expired decision
+    suppresses nothing anywhere else, so it suppresses nothing here."""
     triage = finding.get("triage")
     if not isinstance(triage, Mapping) or triage.get("state") not in SUPPRESSING_STATES:
+        return None
+    from analysis_lib.findings.decisions import is_expired
+
+    if is_expired(str(triage.get("expires") or "")):
         return None
     parts = [part for part in (triage.get("detail"), triage.get("justification")) if part]
     author = triage.get("author") or triage.get("approver") or triage.get("proposed_by")

@@ -166,20 +166,15 @@ def test_a_written_document_applied_again_states_the_same_decisions(fmt, tmp_pat
     direct = {str(f.get("id")): (f.get("triage") or {}).get("state") for f in result.findings}
     assert set(direct.values()) == {"false_positive"}
 
-    winners = {}
-    application = decision_lib.apply_triage(result.findings, entries, alias_map=alias_map)
-    for f, entry in application.winners:
-        for component in f.get("components") or []:
-            from analysis_lib.purls import comparable_purl
-
-            winners[(str(f.get("rule") or ""), comparable_purl(str(component)))] = entry
+    # The decisions the document states are the per-finding triage objects
+    # the application wrote, so a decision never reaches past the finding
+    # it decided.
     args = vex_write.parse_args([str(fixture)])
     if fmt == "cyclonedx":
         from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
 
         document, _ = build_cyclonedx_vex(
             result.findings,
-            decisions=winners,
             serial_number="urn:uuid:33333333-3333-4333-8333-333333333333",
             timestamp="2026-12-03T00:00:00Z",
             tool_version="7.0.0",
@@ -189,7 +184,6 @@ def test_a_written_document_applied_again_states_the_same_decisions(fmt, tmp_pat
 
         document, _ = build_openvex_vex(
             result.findings,
-            decisions=winners,
             timestamp="2026-12-03T00:00:00Z",
             document_id="urn:uuid:44444444-4444-4444-8444-444444444444",
         )

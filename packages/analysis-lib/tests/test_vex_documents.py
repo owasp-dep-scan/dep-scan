@@ -147,8 +147,16 @@ def test_a_decision_names_its_date_in_the_statement_timestamp():
         created="2026-06-01T10:00:00Z",
     )
     document, _ = build_openvex_vex(
-        [finding()],
-        decisions={("CVE-2026-1", "pkg:npm/lodash@4.17.20"): decision},
+        [
+            finding(
+                triage={
+                    "state": "not_affected",
+                    "justification": "code_not_present",
+                    "author": "alice",
+                    "created": "2026-06-01T10:00:00Z",
+                }
+            )
+        ],
         timestamp="2026-12-03T00:00:00Z",
         document_id=DOCUMENT_ID,
     )
@@ -202,13 +210,13 @@ def test_findings_that_state_the_same_thing_share_one_statement():
 def test_statements_of_different_statuses_stay_apart():
     from analysis_lib.findings.decisions import TriageEntry
 
-    decision = TriageEntry(index=1, state="not_affected", author="alice")
-    other = finding(purl="pkg:npm/tar@6.0.0")
+    other = finding(
+        purl="pkg:npm/tar@6.0.0", triage={"state": "not_affected", "author": "alice"}
+    )
     other["rule"] = "CVE-2026-1"
     other["id"] = "dsf1:CVE-2026-1-pkg:npm/tar@6.0.0"
     document, counts = build_openvex_vex(
         [finding(), other],
-        decisions={("CVE-2026-1", "pkg:npm/tar@6.0.0"): decision},
         timestamp="2026-12-03T00:00:00Z",
         document_id=DOCUMENT_ID,
     )
@@ -278,10 +286,49 @@ def test_a_decision_names_the_version_it_decided_not_the_shared_id():
         },
     )
     first["id"] = second["id"] = "dsf1:shared"
-    decision = TriageEntry(index=1, state="not_affected", justification="code_not_reachable")
+    first["triage"] = {"state": "not_affected", "justification": "code_not_reachable"}
     document, counts = build_openvex_vex(
         [first, second],
-        decisions={("CVE-2026-1", "pkg:npm/minimatch@9.0.9"): decision},
+        timestamp="2026-12-03T00:00:00Z",
+        document_id=DOCUMENT_ID,
+    )
+    assert counts == {"not_affected": 1, "under_investigation": 1}
+    statuses = {
+        statement["products"][0]["@id"]: statement["status"]
+        for statement in document["statements"]
+    }
+    assert statuses == {
+        "pkg:npm/minimatch@9.0.9": "not_affected",
+        "pkg:npm/minimatch@10.2.6": "under_investigation",
+    }
+    assert validate_openvex(document) == []
+
+
+def test_a_monorepo_decision_by_finding_id_decides_its_copy_only():
+    """Two lockfiles declare one package at two versions; the declaring
+    manifest is part of the fingerprint, so the copies carry different ids
+    and a decision written for one id states that copy alone."""
+    first = finding(purl="pkg:npm/minimatch@9.0.9")
+    first["id"] = "dsf1:first-manifest"
+    second = finding(
+        purl="pkg:npm/minimatch@10.2.6",
+        exploitability={
+            "axes": {
+                "presence": "proven",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "grade": "low",
+            "witness": None,
+            "sources": {},
+        },
+    )
+    second["id"] = "dsf1:second-manifest"
+    second["triage"] = {"state": "in_triage", "author": "reviewer"}
+    first["triage"] = {"state": "not_affected", "justification": "code_not_reachable"}
+    document, counts = build_openvex_vex(
+        [first, second],
         timestamp="2026-12-03T00:00:00Z",
         document_id=DOCUMENT_ID,
     )

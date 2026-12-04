@@ -16,10 +16,9 @@ import os
 import sys
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 from analysis_lib.findings import decisions as decision_lib
-from analysis_lib.purls import comparable_purl
 from analysis_lib.validation import validate_cyclonedx
 from analysis_lib.vex.cyclonedx import SPEC_VERSION, build_cyclonedx_vex
 from analysis_lib.vex.openvex import build_openvex_vex, validate as validate_openvex
@@ -188,19 +187,17 @@ def _findings_digest(result) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def _apply_decisions(
-    args: argparse.Namespace, result
-) -> Tuple[Dict[Tuple[str, str], Any], List[str]]:
-    """The decisions this run applies to the saved findings, as a map from
-    finding id to its winning decision, and the warnings to show.
+def _apply_decisions(args: argparse.Namespace, result) -> List[str]:
+    """Apply the decisions this run resolves onto the saved findings, and
+    return the warnings to show.
 
     The decisions resolve and apply the way the report verb does, minus the
     gate: a missing recorded file does not stop the document, because the
     saved findings keep the application their scan made and the document
-    can state that. The winners come from
-    :func:`analysis_lib.findings.decisions.apply_triage`, the function the
-    scan's decisions stage calls."""
-    winners: Dict[Tuple[str, str], Any] = {}
+    can state that. :func:`analysis_lib.findings.decisions.apply_triage`
+    writes each finding's winner on the finding as its ``triage`` object,
+    the per-finding object the document builders read, so a decision made
+    for one copy of a package never reaches the copy beside it."""
     warnings: List[str] = []
     try:
         options = decisions_lib.parse_options(
@@ -217,42 +214,28 @@ def _apply_decisions(
             f"the decisions the scan applied cannot be read and the saved "
             f"application stands: {exc}"
         )
-        return winners, warnings
+        return warnings
     warnings.extend(run.warnings)
     if not run.active:
-        return winners, warnings
+        return warnings
     vulns = (vuln for tscan in result.types for vuln in tscan.vulnerabilities)
     alias_map = decision_lib.alias_map_from_vulns(vulns)
     baseline_ids = None
     if run.baseline is not None:
         baseline_ids = decision_lib.read_baseline(run.baseline, base_dir=run.baseline_dir)
     decision_lib.apply_baseline(result.findings, baseline_ids)
-    application = decision_lib.apply_triage(result.findings, run.triage, alias_map=alias_map)
-    for finding, entry in application.winners:
-        # One id names every version of one package the same advisory
-        # hits, so the decision is keyed by the advisory and the versioned
-        # package it decided, the pair the selectors match.
-        for component in finding.get("components") or []:
-            key = (str(finding.get("rule") or ""), comparable_purl(str(component)))
-            winners[key] = entry
-    return winners, warnings
-
-
-def _decision_of(finding: Dict[str, Any], winners: Dict[Tuple[str, str], Any]) -> Optional[Any]:
-    """The decision a finding is stated through: the winner the decisions
-    application chose for its advisory and package, or the saved triage
-    object the scan recorded."""
-    for component in finding.get("components") or []:
-        key = (str(finding.get("rule") or ""), comparable_purl(str(component)))
-        if key in winners:
-            return winners[key]
-    return decision_of(dict(finding))
+    decision_lib.apply_triage(result.findings, run.triage, alias_map=alias_map)
+    return warnings
 
 
 def _selected_findings(
-    args: argparse.Namespace, result, alias_map, winners
+    args: argparse.Namespace, result, alias_map
 ) -> List[Dict[str, Any]]:
-    """The findings the selectors and the ``--include`` statuses keep."""
+    """The findings the selectors and the ``--include`` statuses keep.
+
+    The ``--include`` filter reads the statement each finding states
+    through its own decision, so a decision made for one copy of a package
+    selects that copy only."""
     where = getattr(args, "where", None)
     new = getattr(args, "new", None)
     existing = getattr(args, "existing", None)
@@ -286,7 +269,7 @@ def _selected_findings(
     kept: List[Dict[str, Any]] = []
     for finding in result.findings:
         if included is not None:
-            status = vex_status(dict(finding), _decision_of(finding, winners)).openvex_status
+            status = vex_status(dict(finding), decision_of(dict(finding))).openvex_status
             if status not in included:
                 continue
         if not decision_lib.finding_matches_selectors(
@@ -321,10 +304,10 @@ def run_vex_args(args: argparse.Namespace) -> int:
         print(f"depscan vex: {exc}", file=sys.stderr)
         return EXIT_FAILURE
     try:
-        winners, warnings = _apply_decisions(args, result)
+        warnings = _apply_decisions(args, result)
         vulns = (vuln for tscan in result.types for vuln in tscan.vulnerabilities)
         alias_map = decision_lib.alias_map_from_vulns(vulns)
-        findings = _selected_findings(args, result, alias_map, winners)
+        findings = _selected_findings(args, result, alias_map)
     except (decisions_lib.DecisionsUsageError, scan_query.QueryError) as exc:
         print(f"depscan vex: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -345,7 +328,6 @@ def run_vex_args(args: argparse.Namespace) -> int:
     if fmt == "cyclonedx":
         document, counts = build_cyclonedx_vex(
             findings,
-            decisions=winners,
             spec_version=SPEC_VERSION,
             serial_number=_document_name(digest, fmt),
             timestamp=now,
@@ -364,7 +346,6 @@ def run_vex_args(args: argparse.Namespace) -> int:
     else:
         document, counts = build_openvex_vex(
             findings,
-            decisions=winners,
             author=f"OWASP dep-scan {_driver_version()}",
             timestamp=now,
             document_id=_document_name(digest, fmt),

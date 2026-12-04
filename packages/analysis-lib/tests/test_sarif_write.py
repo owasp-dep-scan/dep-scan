@@ -310,3 +310,25 @@ def test_a_non_numeric_line_does_not_take_the_write_down():
     location = document["runs"][0]["results"][0]["locations"][0]
     assert "region" not in location["physicalLocation"]
     assert validate_log(document) == []
+
+
+def test_an_expired_decision_suppresses_nothing():
+    """An expired triage decision is not a decision: the result carries no
+    suppression, on master it did."""
+    from datetime import datetime, timezone
+
+    from analysis_lib.findings.decisions import is_expired
+
+    expired = {
+        "state": "not_affected",
+        "justification": "code_not_present",
+        "author": "alice",
+        "expires": "2026-01-01T00:00:00Z",
+    }
+    assert is_expired(expired["expires"], datetime(2026, 6, 1, tzinfo=timezone.utc))
+    document = one_log([finding(triage=expired)])
+    assert "suppressions" not in document["runs"][0]["results"][0]
+
+    live = dict(expired, expires="2099-01-01T00:00:00Z")
+    document = one_log([finding(triage=live)])
+    assert document["runs"][0]["results"][0]["suppressions"][0]["kind"] == "external"
