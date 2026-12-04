@@ -1,0 +1,38 @@
+documentation/sidebars.ts
+  s_67f17a2cb1a5b7::t_5e9c2f4920c7b9 28
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_67f17a2cb1a5b7::t_4bbe3f5a5af87b 175
+  s_67f17a2cb1a5b7::t_089f0369882604 173-174,176
+documentation/docs/results/triage-and-gating.mdx
+  s_67f17a2cb1a5b7::t_824680c89dbbce 114-135,137-150
+  s_67f17a2cb1a5b7::t_ea4d80e29d75c7 239-243
+documentation/docs/integrate/sarif-code-scanning.mdx
+  s_67f17a2cb1a5b7::t_8b17cfc3f47b36 12,21,23,28-29,31,33,37,48,52,68,71,74-76
+documentation/docs/integrate/vdr.mdx
+  s_67f17a2cb1a5b7::t_8498b0e83d6693 48
+documentation/docs/reference/cli.mdx
+  s_67f17a2cb1a5b7::t_36a10a81af374a 77
+  s_67f17a2cb1a5b7::t_b9d3e6a78a9e5f 396,428,436
+documentation/docs/reference/configuration.mdx
+  s_67f17a2cb1a5b7::t_fa2ba959d4e633 51
+documentation/docs/results/finding-categories.mdx
+  s_67f17a2cb1a5b7::t_75903fd0a6590f 1-55
+documentation/docs/integrate/vex.mdx
+  s_67f17a2cb1a5b7::t_f116dc63015913 14,19-20,24-31,40-42,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c12ec8ef149dfbdab4692d7ef55064ea52b7901",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
