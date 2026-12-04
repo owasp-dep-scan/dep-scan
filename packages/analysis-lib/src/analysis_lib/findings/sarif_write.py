@@ -12,22 +12,39 @@ https://docs.github.com/en/code-security/code-scanning/integrating-with-code-sca
 at most 20 runs per file and 25,000 results or rules per run; a file over
 10 MB gzipped is rejected; a result over 1,000 thread flow locations keeps
 only the most important 1,000, and more than 10,000 is rejected; at most 20
-tags per rule are used. The writer caps thread flow locations, tags and
-results per run below those numbers and splits into several runs and files
-when a scan exceeds them, so an upload is never refused for size. A file's
-size is judged by the sum of its runs' gzipped sizes, which overestimates
-the gzipped size of the file they make together, so a packed file never
-crosses the cap.
+tags per rule are used; and at least one location is required for code
+scanning to display a result. The writer caps thread flow locations, tags
+and results per run below those numbers and splits into several runs and
+files when a scan exceeds them, so an upload is never refused for size. A
+file's size is judged by the sum of its runs' gzipped sizes, which
+overestimates the gzipped size of the file they make together, so a packed
+file never crosses the cap.
+
+Every run names itself, because GitHub refuses an upload whose runs share
+the tool and the category: the 2025-07-21 changelog (code scanning will
+stop combining multiple SARIF runs uploaded in the same SARIF file,
+https://blog.github.com/changelog/2025-07-21-code-scanning-will-stop-combining-multiple-sarif-runs-uploaded-in-the-same-sarif-file/)
+says uploads whose runs share both are rejected, the upload guide
+(https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file)
+says a second file for the same commit with the same category and tool
+overwrites the first, and the SARIF support page reads
+``run.automationDetails.id`` as ``category/run-id``, the category being
+everything before the last forward slash. Each run therefore carries
+``dep-scan/<scope>/<part>/``, whose whole prefix before the trailing slash
+is a category no other run of the scan shares.
 
 Locations are relative to ``%SRCROOT%``, declared through
-``originalUriBaseIds``. A finding with no source location points at the
-manifest or binary that declares it, or at the scan root's manifest with
-the reason in the location message.
+``originalUriBaseIds``. A finding points at its own source locations, then
+the manifest or lockfile that declares its component, then the scanned
+root's own manifest, and only then carries a result-level message with no
+physical location at all, which the upload accepts but code scanning
+cannot display (the support page requires a location to show a result).
 """
 
 import gzip
 import json
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+import re
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 from urllib.parse import quote
 
 from analysis_lib.findings.decisions import SUPPRESSING_STATES
@@ -76,6 +93,20 @@ _LEVELS = {
 #: severe one among them, in this order.
 _SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "none", "unknown")
 
+#: The numeric severity code scanning reads a rule's GitHub-facing
+#: ``security-severity`` as, per severity name, when no CVSS score backs
+#: the rule. The numbers follow the band edges code scanning's accuracy
+#: documentation draws (9.0 critical, 7.0 high, 4.0 medium, 0.1 low).
+_SEVERITY_SCORES = {
+    "critical": "9.5",
+    "high": "7.5",
+    "medium": "4.0",
+    "low": "2.0",
+    "info": "0.0",
+    "none": "0.0",
+    "unknown": "0.0",
+}
+
 #: The dep-scan documentation page of each rule family that has one. A
 #: vulnerability rule links the advisory itself.
 _RULE_HELP_URIS = {
@@ -83,6 +114,12 @@ _RULE_HELP_URIS = {
     "binary-hardening": "https://depscan.readthedocs.io/targets/binaries/",
     "memory-safety": "https://depscan.readthedocs.io/targets/memory-safety/",
     "mobile": "https://depscan.readthedocs.io/targets/mobile-apps/",
+    "vulnerability": "https://depscan.readthedocs.io/results/finding-categories/#vulnerability",
+    "malware": "https://depscan.readthedocs.io/results/finding-categories/#malware",
+    "crypto": "https://depscan.readthedocs.io/results/finding-categories/#crypto",
+    "license": "https://depscan.readthedocs.io/results/finding-categories/#license",
+    "code": "https://depscan.readthedocs.io/results/finding-categories/#code",
+    "health": "https://depscan.readthedocs.io/results/finding-categories/#health",
 }
 
 #: The next step a rule family names when the finding carries no fix.
@@ -92,7 +129,35 @@ _CATEGORY_ACTION = {
     "supply-chain": "Review the finding on the package and pin, update or replace it.",
     "binary-hardening": "Rebuild the binary with the hardening option the check names.",
     "memory-safety": "Review the unsafe code the finding names.",
+    "crypto": "Move the cryptographic use to the algorithm or key length the finding names.",
+    "license": "Check the licence against the project's policy and replace or approve the package.",
+    "code": "Change the code the finding names the way its rule describes.",
+    "health": "Plan the upgrade the finding asks for; the finding is maintenance, not an exploit.",
+    "mobile": "Fix or declare the mobile check the finding names before the next release.",
 }
+
+#: The manifest and lockfile names a scanned root itself may carry, the
+#: last file a finding with nothing of its own points at.
+_ROOT_MANIFEST_NAMES = (
+    "package.json",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "requirements.txt",
+    "pyproject.toml",
+    "setup.py",
+    "go.mod",
+    "Cargo.toml",
+    "composer.json",
+    "Gemfile",
+    "packages.lock.json",
+    "project.csproj",
+)
+
+_DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
+_UNC_PATH = re.compile(r"^//[^/]+/")
 
 
 def _severity_of(finding: Mapping[str, Any]) -> str:
@@ -106,12 +171,13 @@ def _level_of(severity: str) -> str:
 
 def _fix_action(finding: Mapping[str, Any], advisory: Optional[Mapping[str, Any]]) -> str:
     """What to do about the finding: the advisory's recommendation, the
-    finding's own fix, or the category's next step."""
+    finding's own fix, or the category's next step. The sentence ends in
+    one period, whatever the source text carried."""
     fix = finding.get("fix")
     if isinstance(fix, dict):
         recommendation = fix.get("recommendation")
         if recommendation:
-            return str(recommendation)
+            return str(recommendation).strip().rstrip(".") + "."
         fixed = fix.get("fixed_versions")
         if fixed:
             return (
@@ -120,8 +186,11 @@ def _fix_action(finding: Mapping[str, Any], advisory: Optional[Mapping[str, Any]
                 + " to resolve the finding."
             )
     if advisory is not None and advisory.get("recommendation"):
-        return str(advisory["recommendation"])
-    return _CATEGORY_ACTION.get(str(finding.get("category") or ""), "Review the finding.")
+        return str(advisory["recommendation"]).strip().rstrip(".") + "."
+    return _CATEGORY_ACTION.get(
+        str(finding.get("category") or ""),
+        "Review the finding against its rule's documentation.",
+    )
 
 
 def _advisory_url(advisory: Optional[Mapping[str, Any]]) -> Optional[str]:
@@ -150,16 +219,93 @@ def _rule_text(finding: Mapping[str, Any], advisory: Optional[Mapping[str, Any]]
     return str(finding.get("title") or finding.get("rule") or "")
 
 
-def _uri(path: str) -> str:
-    """A path as a URI path: forward slashes, percent-encoded."""
-    text = str(path).replace("\\", "/")
+def _rule_title(finding: Mapping[str, Any], advisory: Optional[Mapping[str, Any]]) -> str:
+    """The one line a rule names itself with: the advisory summary when
+    the record carries one, else the finding's title, else the rule id."""
+    if advisory is not None:
+        for key in ("summary", "title", "description", "detail"):
+            if advisory.get(key):
+                return str(advisory[key]).strip().rstrip(".") or str(finding.get("rule") or "")
+    text = str(finding.get("title") or "").strip().rstrip(".")
+    return text or str(finding.get("rule") or "unnamed rule")
+
+
+def sanitise_scope(name: str) -> str:
+    """A scope name a run's category can carry: letters, digits, dot,
+    underscore and dash, with the rest folded to dashes, so the id keeps
+    the shape the category parser reads."""
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", str(name or "").strip()).strip("-")
+    return cleaned or "scan"
+
+
+def automation_id(scope: str, part: int) -> str:
+    """The ``automationDetails.id`` of one run: ``dep-scan/<scope>/<part>/``.
+
+    The trailing slash puts the whole ``dep-scan/<scope>/<part>`` in the
+    category, so no two runs of a scan share a tool and category, within a
+    file or across the files of one scan, and a rescan of the same shape
+    replaces its own alerts instead of duplicating them."""
+    return f"dep-scan/{sanitise_scope(scope)}/{max(int(part), 1)}/"
+
+
+def category_of(run_id: str) -> str:
+    """The category an ``automationDetails.id`` names, parsed the way the
+    SARIF support page describes: everything before the last forward
+    slash, the whole string when there is none."""
+    text = str(run_id or "")
+    if "/" not in text:
+        return text
+    return text[: text.rindex("/")]
+
+
+def _is_absolute(path: str) -> bool:
+    """Whether the path is absolute in any of the shapes dep-scan reads:
+    a POSIX path, a Windows drive path or a UNC share."""
+    text = path.replace("\\\\", "\\")
+    return text.startswith("/") or bool(_DRIVE_PATH.match(text)) or text.startswith("\\\\")
+
+
+def _as_relative(path: str, root: str) -> Optional[str]:
+    """The path relative to the scanned root, as forward slashes, or None
+    when no honest relative form exists: an absolute path outside the
+    root, or a relative path that climbs with ``..``. The comparison is
+    exact; a path that differs only in case from the root falls back, the
+    safe reading on the case-insensitive filesystems."""
+    text = str(path or "").replace("\\", "/")
     while text.startswith("./"):
         text = text[2:]
-    return quote(text, safe="/:@&=+$,")
+    if not text or text == ".":
+        return None
+    parts = text.split("/")
+    if ".." in parts:
+        return None
+    if not _is_absolute(text):
+        return text
+    base = str(root or "").replace("\\", "/").rstrip("/")
+    if not base:
+        return None
+    if text == base:
+        return ""
+    if text.startswith(base + "/"):
+        return text[len(base) + 1 :]
+    return None
 
 
-def _artifact(path: str) -> Dict[str, Any]:
-    return {"uri": _uri(path), "uriBaseId": SRCROOT}
+def _uri(path: str, root: str = "") -> Optional[str]:
+    """A path as a URI path: relative to the scanned root when it can be,
+    forward slashes, percent-encoded. None when the path has no honest
+    form under ``%SRCROOT%``."""
+    relative = _as_relative(path, root)
+    if relative is None:
+        return None
+    return quote(relative, safe="/:@&=+$,")
+
+
+def _artifact(path: str, root: str = "") -> Optional[Dict[str, Any]]:
+    uri = _uri(path, root)
+    if uri is None:
+        return None
+    return {"uri": uri, "uriBaseId": SRCROOT}
 
 
 def _line_number(value: Any) -> Optional[int]:
@@ -175,34 +321,65 @@ def _line_number(value: Any) -> Optional[int]:
     return number if number > 0 else None
 
 
-def _physical_location(path: str, line: Any = None, binary: Optional[str] = None):
-    location: Dict[str, Any] = {"artifactLocation": _artifact(binary or path)}
+def _physical_location(
+    path: str, line: Any = None, binary: Optional[str] = None, root: str = ""
+) -> Optional[Dict[str, Any]]:
+    artifact = _artifact(binary or path, root)
+    if artifact is None:
+        return None
+    location: Dict[str, Any] = {"artifactLocation": artifact}
     number = _line_number(line)
     if binary is None and number:
         location["region"] = {"startLine": number}
     return {"physicalLocation": location}
 
 
+def root_manifests_at(source_root: str) -> List[str]:
+    """The manifest and lockfile names the scanned root itself carries,
+    tree-relative, the last file a finding with nothing of its own points
+    at."""
+    import os
+
+    if not source_root or not os.path.isdir(source_root):
+        return []
+    found = []
+    for name in _ROOT_MANIFEST_NAMES:
+        if os.path.isfile(os.path.join(source_root, name)):
+            found.append(name)
+    return found
+
+
 def result_locations(
     finding: Mapping[str, Any],
     declaring: Mapping[str, List[str]],
+    root: str = "",
+    root_manifests: Sequence[str] = (),
 ) -> List[Dict[str, Any]]:
     """The physical locations of one result, capped at GitHub's per-result
     limit.
 
-    A source or binary location the finding carries comes first. A
-    vulnerability finding points at the manifest or lockfile that declares
-    its component. One with nothing to point at names the scan root's
-    manifest, and the location message says why, so a result never looks
-    like it points at code."""
+    The chain a finding walks: its own source or binary locations; the
+    manifests or lockfiles that declare its component; the scanned root's
+    own manifest; and only then no physical location at all, a result the
+    upload accepts but code scanning cannot display, because the support
+    page requires a location to show one. The scan directory's manifest is
+    never a location: it lives in the reports directory, not the source
+    tree."""
     locations: List[Dict[str, Any]] = []
     for location in finding.get("locations") or []:
         if not isinstance(location, Mapping):
             continue
+        physical = None
         if location.get("binary"):
-            locations.append(_physical_location("", binary=str(location["binary"])))
+            physical = _physical_location(
+                str(location["binary"]), binary=str(location["binary"]), root=root
+            )
         elif location.get("file"):
-            locations.append(_physical_location(str(location["file"]), line=location.get("line")))
+            physical = _physical_location(
+                str(location["file"]), line=location.get("line"), root=root
+            )
+        if physical is not None:
+            locations.append(physical)
         if len(locations) >= MAX_LOCATIONS_PER_RESULT:
             return locations[:MAX_LOCATIONS_PER_RESULT]
     if not locations:
@@ -212,25 +389,27 @@ def result_locations(
                 if path not in declared:
                     declared.append(path)
         for path in declared:
-            locations.append(
-                {
-                    "physicalLocation": {"artifactLocation": _artifact(path)},
-                    "message": {"text": "The manifest that declares the affected package."},
-                }
-            )
+            physical = _physical_location(path, root=root)
+            if physical is None:
+                continue
+            physical["message"] = {
+                "text": "The manifest that declares the affected package."
+            }
+            locations.append(physical)
             if len(locations) >= MAX_LOCATIONS_PER_RESULT:
                 break
     if not locations:
-        locations.append(
-            {
-                "physicalLocation": {"artifactLocation": _artifact("depscan.manifest.json")},
-                "message": {
-                    "text": "No source, manifest or binary location is recorded "
-                    "for this finding; the scan manifest is the closest thing "
-                    "to point at."
-                },
+        for name in root_manifests:
+            physical = _physical_location(name, root=root)
+            if physical is None:
+                continue
+            physical["message"] = {
+                "text": "No source, manifest or binary location is recorded for "
+                "this finding; the scanned root's own manifest is the closest "
+                "file in the tree to point at."
             }
-        )
+            locations.append(physical)
+            break
     return locations[:MAX_LOCATIONS_PER_RESULT]
 
 
@@ -264,6 +443,7 @@ def _suppressions(finding: Mapping[str, Any]) -> Optional[List[Dict[str, Any]]]:
 def _code_flows(
     finding: Mapping[str, Any],
     witness_paths: Mapping[str, Sequence[Mapping[str, Any]]],
+    root: str = "",
 ) -> Optional[List[Dict[str, Any]]]:
     """The code flow of the witness record behind the finding's reach,
     capped at GitHub's per-result thread flow limit.
@@ -271,7 +451,9 @@ def _code_flows(
     ``witness_paths`` maps an evidence record id to the frames of its
     witness path, each a mapping with ``file``, optional ``line`` and
     optional ``name``. A witness whose frames carry no file contributes
-    line-only locations, which SARIF renders without an artifact."""
+    line-only locations, which SARIF renders without an artifact; a frame
+    whose file has no honest form under the scanned root contributes its
+    message, not a path outside the tree."""
     exploitability = finding.get("exploitability")
     witness = exploitability.get("witness") if isinstance(exploitability, Mapping) else None
     frames = witness_paths.get(str(witness)) if witness else None
@@ -279,15 +461,21 @@ def _code_flows(
         return None
     thread_locations = []
     for frame in frames[:MAX_THREAD_FLOW_LOCATIONS]:
-        location: Dict[str, Any] = {}
         text = str(frame.get("name") or "").strip()
         if frame.get("file"):
-            location = _physical_location(str(frame["file"]), line=frame.get("line"))
-            if text:
-                location.setdefault("message", {})["text"] = text
+            physical = _physical_location(str(frame["file"]), line=frame.get("line"), root=root)
+            if physical is not None:
+                if text:
+                    physical.setdefault("message", {})["text"] = text
+                thread_locations.append({"location": physical})
+                continue
+            # The file had no honest relative form under the scanned root;
+            # the frame still names what it is, so the flow keeps its step
+            # without a path outside the tree.
+            parts = [str(frame["file"])]
         else:
-            # A physicalLocation needs an artifact, and a module frame
-            # without a file names none; the frame is a message on the
+            # A physicalLocation needs an artifact, which a module frame
+            # without a file names none of; the frame is a message on the
             # location, its line when the record carries one.
             label = (
                 f"a module frame without a file, line {frame['line']}"
@@ -295,11 +483,10 @@ def _code_flows(
                 else None
             )
             parts = [part for part in (label, text) if part]
-            location = {"message": {"text": "; ".join(parts)}} if parts else {}
-        if location:
+        if parts:
             # A threadFlowLocation wraps the location, and carries no
             # numeric id: the schema wants a string or nothing.
-            thread_locations.append({"location": location})
+            thread_locations.append({"location": {"message": {"text": "; ".join(parts)}}})
     if not thread_locations:
         return None
     return [
@@ -310,6 +497,32 @@ def _code_flows(
     ]
 
 
+def _security_severity(
+    findings: List[Mapping[str, Any]], advisory: Optional[Mapping[str, Any]]
+) -> str:
+    """The numeric severity code scanning reads beside the rule: the
+    highest CVSS score the advisory record carries, else the band of the
+    worst severity its findings carry."""
+    scores = []
+    if isinstance(advisory, Mapping):
+        for rating in advisory.get("ratings") or []:
+            if isinstance(rating, Mapping):
+                try:
+                    scores.append(float(rating.get("score")))
+                except (TypeError, ValueError):
+                    continue
+    if scores:
+        return f"{max(scores):.1f}"
+    worst = min((_severity_of(f) for f in findings), key=_SEVERITY_ORDER.index)
+    return _SEVERITY_SCORES.get(worst, "0.0")
+
+
+def _rule_markdown(title: str, action: str, help_uri: str) -> str:
+    """The help of a rule as Markdown: what the rule found and what to
+    do, with the documentation link."""
+    return f"**{title}**\n\n{action}\n\n[What this rule means]({help_uri})"
+
+
 def build_runs(
     findings: Iterable[Mapping[str, Any]],
     *,
@@ -317,6 +530,10 @@ def build_runs(
     witness_paths: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     declaring: Optional[Mapping[str, List[str]]] = None,
     driver_version: str = "",
+    root: str = "",
+    root_manifests: Sequence[str] = (),
+    scope_of: Optional[Callable[[Mapping[str, Any]], str]] = None,
+    skipped: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """The runs of one SARIF log, split below GitHub's documented limits.
 
@@ -325,6 +542,16 @@ def build_runs(
     dep-scan's own and links its documentation page. ``witness_paths``
     maps an evidence record id to its witness path frames, and
     ``declaring`` maps a comparable purl to the manifests that declare it.
+    ``root`` is the scanned root the locations are made relative to, and
+    ``root_manifests`` the root's own manifests, the last file the
+    location chain points at. ``scope_of`` names the workspace unit a
+    finding lives in; a scan with no units states everything under one
+    scope named for the scanned root. A finding without a rule or an id is
+    skipped and counted: the id is the identity baselines and decisions
+    key on, and a result without one cannot be tracked.
+
+    Runs never share a tool and category: the findings of one scope stay
+    in that scope's runs, each named ``dep-scan/<scope>/<part>/``.
     """
     advisory_entries = advisory_entries or {}
     witness_paths = witness_paths or {}
@@ -333,85 +560,148 @@ def build_runs(
 
     rules: Dict[str, Dict[str, Any]] = {}
     rule_severities: Dict[str, List[str]] = {}
+    rule_cwes: Dict[str, List[int]] = {}
+    rule_findings: Dict[str, List[Mapping[str, Any]]] = {}
+    results: List[Dict[str, Any]] = []
+    result_scopes: List[str] = []
     for finding in findings:
         rule_id = str(finding.get("rule") or "")
-        if not rule_id:
+        finding_id = str(finding.get("id") or "")
+        if not rule_id or not finding_id:
+            if skipped is not None:
+                skipped.append(
+                    finding_id or rule_id or "<finding without a rule or an id>"
+                )
             continue
-        rule_severities.setdefault(rule_id, []).append(_severity_of(finding))
-        if rule_id in rules:
-            continue
-        advisory = advisory_entries.get(rule_id)
-        category = str(finding.get("category") or "")
-        help_uri = (
-            _advisory_url(advisory)
-            or _RULE_HELP_URIS.get(category)
-            or "https://depscan.readthedocs.io/"
-        )
-        cwes = []
+        severity = _severity_of(finding)
+        rule_severities.setdefault(rule_id, []).append(severity)
+        rule_findings.setdefault(rule_id, []).append(finding)
+        cwes = rule_cwes.setdefault(rule_id, [])
         for item in finding.get("cwes") or []:
             if isinstance(item, int) and item not in cwes:
                 cwes.append(item)
-        rule = {
-            "id": rule_id,
-            "name": rule_id,
-            "shortDescription": {"text": _rule_text(finding, advisory)[:1024]},
-            "fullDescription": {"text": _rule_text(finding, advisory)[:1024]},
-            "helpUri": help_uri,
-            "properties": {"tags": [category]},
-        }
-        if cwes:
-            rule["properties"]["tags"] = rule["properties"]["tags"] + [
-                f"cwe-{cwe}" for cwe in cwes[: MAX_TAGS_PER_RULE - 1]
-            ]
-        rules[rule_id] = rule
-    # A rule defaults to the most severe level any of its findings carries.
-    for rule_id, rule in rules.items():
-        severities = rule_severities.get(rule_id) or []
-        worst = min(severities, key=_SEVERITY_ORDER.index) if severities else "unknown"
-        rule["defaultConfiguration"] = {"level": _level_of(worst)}
+        if rule_id not in rules:
+            advisory = advisory_entries.get(rule_id)
+            category = str(finding.get("category") or "")
+            help_uri = (
+                _advisory_url(advisory)
+                or _RULE_HELP_URIS.get(category)
+                or "https://depscan.readthedocs.io/results/finding-categories/"
+            )
+            title = _rule_title(finding, advisory)
+            action = _fix_action(finding, advisory)
+            rules[rule_id] = {
+                "id": rule_id,
+                "name": rule_id,
+                "shortDescription": {"text": title[:1024]},
+                "fullDescription": {"text": _rule_text(finding, advisory)[:1024]},
+                "helpUri": help_uri,
+                "help": {
+                    "text": f"{title}. {action}",
+                    "markdown": _rule_markdown(title, action, help_uri),
+                },
+                "properties": {},
+            }
 
-    results = []
+    # Every CWE of every finding under the rule, in the tag form code
+    # scanning renders as CWE links; the category tag stays first.
+    for rule_id, rule in rules.items():
+        group = rule_findings.get(rule_id) or []
+        advisory = advisory_entries.get(rule_id)
+        category = str(group[0].get("category") or "") if group else ""
+        tags = [tag for tag in (category,) if tag]
+        cwes = rule_cwes.get(rule_id) or []
+        tags.extend(f"external/cwe/cwe-{cwe}" for cwe in cwes)
+        rule["properties"] = {
+            "tags": tags[:MAX_TAGS_PER_RULE],
+            "security-severity": _security_severity(group, advisory),
+        }
+        rule["defaultConfiguration"] = {
+            "level": _level_of(
+                min(
+                    (_severity_of(f) for f in group),
+                    key=_SEVERITY_ORDER.index,
+                    default="unknown",
+                )
+            )
+        }
+
     for finding in findings:
         rule_id = str(finding.get("rule") or "")
-        if not rule_id:
+        finding_id = str(finding.get("id") or "")
+        if not rule_id or not finding_id:
             continue
         severity = _severity_of(finding)
-        properties: Dict[str, Any] = {"category": str(finding.get("category") or "")}
+        finding_properties: Dict[str, Any] = {
+            "category": str(finding.get("category") or "")
+        }
         exploitability = finding.get("exploitability")
         if isinstance(exploitability, Mapping):
             if exploitability.get("grade"):
-                properties["grade"] = str(exploitability["grade"])
+                finding_properties["grade"] = str(exploitability["grade"])
             axes = exploitability.get("axes")
             if isinstance(axes, Mapping):
-                properties["axes"] = {axis: str(value) for axis, value in axes.items()}
+                finding_properties["axes"] = {
+                    axis: str(value) for axis, value in axes.items()
+                }
+        scope = scope_of(finding) if scope_of is not None else ""
         result: Dict[str, Any] = {
             "ruleId": rule_id,
             "level": _level_of(severity),
             "message": {
-                "text": f"{finding.get('title')}. {_fix_action(finding, advisory_entries.get(rule_id))}"
+                "text": _result_message(finding, advisory_entries.get(rule_id))
             },
-            "locations": result_locations(finding, declaring),
-            "partialFingerprints": {FINGERPRINT_KEY: str(finding.get("id"))},
-            "properties": properties,
+            "locations": result_locations(finding, declaring, root, root_manifests),
+            "partialFingerprints": {FINGERPRINT_KEY: finding_id},
+            "properties": finding_properties,
         }
         suppressions = _suppressions(finding)
         if suppressions:
             result["suppressions"] = suppressions
-        flows = _code_flows(finding, witness_paths)
+        flows = _code_flows(finding, witness_paths, root)
         if flows:
             result["codeFlows"] = flows
         results.append(result)
+        result_scopes.append(sanitise_scope(scope))
 
-    # Split below the documented caps: at most MAX_RESULTS_PER_RUN results
-    # and MAX_RULES_PER_RUN rules per run, at most MAX_RUNS_PER_FILE runs.
-    # A rules cap can only bind when nearly every finding carries its own
-    # rule, so the split walks results in order and starts a new run when
-    # either cap would be exceeded.
+    scopes: List[str] = []
+    for scope in result_scopes:
+        if scope not in scopes:
+            scopes.append(scope)
+    runs: List[Dict[str, Any]] = []
+    for scope in scopes:
+        scope_results = [
+            result for result, name in zip(results, result_scopes) if name == scope
+        ]
+        runs.extend(_scope_runs(scope, scope_results, rules, driver_version))
+    if not runs:
+        runs = [_run(results=[], rules=[], driver_version=driver_version, run_id=automation_id("", 1))]
+    return runs
+
+
+def _result_message(finding: Mapping[str, Any], advisory: Optional[Mapping[str, Any]]) -> str:
+    """What was found and what to do about it, one sentence each, with no
+    doubled period and no None: a finding without a title names its rule."""
+    title = str(finding.get("title") or "").strip().rstrip(".")
+    if not title:
+        title = str(finding.get("rule") or "This finding")
+    return f"{title}. {_fix_action(finding, advisory)}"
+
+
+def _scope_runs(
+    scope: str,
+    scope_results: List[Dict[str, Any]],
+    rules: Mapping[str, Mapping[str, Any]],
+    driver_version: str,
+) -> List[Dict[str, Any]]:
+    """The runs of one scope, split below the per-run caps and named
+    ``dep-scan/<scope>/<part>/``, so no two runs share a tool and
+    category."""
     runs: List[Dict[str, Any]] = []
     current_results: List[Dict[str, Any]] = []
     current_rules: Dict[str, str] = {}
 
-    def new_run() -> None:
+    def flush() -> None:
         nonlocal current_results, current_rules
         if current_results:
             runs.append(
@@ -419,21 +709,21 @@ def build_runs(
                     results=current_results,
                     rules=[rules[rule_id] for rule_id in current_rules.values()],
                     driver_version=driver_version,
+                    run_id=automation_id(scope, len(runs) + 1),
                 )
             )
         current_results = []
         current_rules = {}
 
-    for result in results:
+    for result in scope_results:
+        rule_id = str(result.get("ruleId"))
         if len(current_results) >= MAX_RESULTS_PER_RUN or (
-            result["ruleId"] not in current_rules and len(current_rules) >= MAX_RULES_PER_RUN
+            rule_id not in current_rules and len(current_rules) >= MAX_RULES_PER_RUN
         ):
-            new_run()
+            flush()
         current_results.append(result)
-        current_rules.setdefault(result["ruleId"], result["ruleId"])
-    new_run()
-    if not runs:
-        runs = [_run(results=[], rules=[], driver_version=driver_version)]
+        current_rules.setdefault(rule_id, rule_id)
+    flush()
     return runs
 
 
@@ -442,8 +732,10 @@ def _run(
     results: List[Dict[str, Any]],
     rules: List[Dict[str, Any]],
     driver_version: str,
+    run_id: str,
 ) -> Dict[str, Any]:
-    """One run of the log: the driver, its rules and the results."""
+    """One run of the log: the driver, its rules, the results and the run's
+    own identity, the category the upload reads."""
     driver: Dict[str, Any] = {
         "name": "dep-scan",
         "informationUri": "https://depscan.readthedocs.io/",
@@ -457,6 +749,7 @@ def _run(
         driver["semanticVersion"] = driver_version
     return {
         "tool": {"driver": driver},
+        "automationDetails": {"id": run_id},
         "originalUriBaseIds": {
             SRCROOT: {
                 "description": {
@@ -488,6 +781,7 @@ def _run_with_results(run: Mapping[str, Any], results: List[Dict[str, Any]]) -> 
     ]
     return {
         "tool": {"driver": driver},
+        "automationDetails": run.get("automationDetails"),
         "originalUriBaseIds": run.get("originalUriBaseIds"),
         "results": results,
     }
@@ -496,7 +790,9 @@ def _run_with_results(run: Mapping[str, Any], results: List[Dict[str, Any]]) -> 
 def _split_run(run: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """A run whose log would exceed the upload cap, as runs under it. The
     results are halved until each half's log fits; one result alone over
-    the cap is kept whole, because SARIF has no smaller unit to split."""
+    the cap is kept whole, because SARIF has no smaller unit to split. The
+    halves keep the run's identity, so their categories stay distinct from
+    the other runs'."""
     if len(run.get("results") or []) <= 1:
         return [dict(run)]
     results = list(run["results"])
@@ -552,17 +848,26 @@ def log_from_findings(
     witness_paths: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     declaring: Optional[Mapping[str, List[str]]] = None,
     driver_version: str = "",
+    root: str = "",
+    root_manifests: Sequence[str] = (),
+    scope_of: Optional[Callable[[Mapping[str, Any]], str]] = None,
+    skipped: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """The SARIF log documents the findings produce, at most one per
     ``MAX_RUNS_PER_FILE`` runs and per ``MAX_UPLOAD_BYTES`` of gzipped
     text. A scan whose findings fit the caps produces exactly one
-    document."""
+    document. ``skipped``, when given, collects the findings the log left
+    out for want of a rule or an id, for the caller to log and count."""
     runs = build_runs(
         findings,
         advisory_entries=advisory_entries,
         witness_paths=witness_paths,
         declaring=declaring,
         driver_version=driver_version,
+        root=root,
+        root_manifests=root_manifests,
+        scope_of=scope_of,
+        skipped=skipped,
     )
     capped: List[Dict[str, Any]] = []
     for run in runs:

@@ -435,28 +435,52 @@ def _reevaluate(args: argparse.Namespace, result) -> Tuple[Optional[dict], int]:
     return document, decisions_lib.gate_exit(document)
 
 
-def _run_sarif_report(result, expectations: Optional[dict], gate_exit_code: int) -> int:
-    """Print the SARIF log of a saved scan on stdout.
+def _run_sarif_report(
+    result,
+    expectations: Optional[dict],
+    gate_exit_code: int,
+    out: Optional[str] = None,
+) -> int:
+    """Print the SARIF log of a saved scan on stdout, or write it with -o.
 
     The findings are the saved ones with the decisions this run applied, so
-    a result whose triage suppresses it carries a suppression. One log is
-    printed; a scan whose findings need more runs than one file may carry
-    prints the first and says on stderr how many files an upload needs,
-    because stdout carries exactly one document."""
+    a result whose triage suppresses it carries a suppression. A scan whose
+    findings span several files counts the documents, not the runs: with
+    -o every document is written, numbered from the given name, and
+    without one stdout carries the first and stderr says how many files an
+    upload needs."""
     from depscan import get_version
     from depscan.lib import sarif as sarif_lib
 
     documents, files_needed = sarif_lib.saved_scan_documents(
         result, result.findings, driver_version=get_version()
     )
+    if out:
+        from depscan.lib.scan_directory import atomic_write_json
+
+        base = str(out)
+        if base.endswith(".sarif"):
+            # Numbered siblings of the given name, in its directory.
+            directory = os.path.dirname(os.path.abspath(base))
+            stem = os.path.basename(base)[: -len(".sarif")]
+        else:
+            # A directory: the scan's own file names inside it.
+            directory = os.path.abspath(base)
+            stem = "depscan"
+        os.makedirs(directory, exist_ok=True)
+        for index, document in enumerate(documents):
+            name = f"{stem}.sarif" if index == 0 else f"{stem}-{index + 1}.sarif"
+            atomic_write_json(os.path.join(directory, name), document)
+        if files_needed > 1:
+            LOG.warning(
+                "Wrote %d SARIF files under %s, one document each", len(documents), directory
+            )
+        return gate_exit_code
     if files_needed > 1:
         LOG.warning(
-            "The findings need %d SARIF files of at most %d run(s) each; stdout "
-            "carries the first. Write the rest with a script over "
-            "analysis_lib.findings.sarif_write.log_from_findings, or split the "
-            "scan.",
+            "The findings span %d SARIF files; stdout carries the first. Pass "
+            "-o to write all of them, numbered from the given name.",
             files_needed,
-            sarif_lib.MAX_RUNS_PER_FILE,
         )
     print_json_document(documents[0])
     return gate_exit_code
@@ -576,7 +600,9 @@ def run_report_args(args: argparse.Namespace) -> int:
     except Exception as exc:
         return _unexpected_failure(json_output, exc)
     if args.format == "sarif":
-        return _run_sarif_report(result, expectations, gate_exit_code)
+        return _run_sarif_report(
+            result, expectations, gate_exit_code, getattr(args, "out", None)
+        )
     effective_level = focus_render.resolve_level(
         getattr(args, "level", None), getattr(args, "audience", None), default=2
     )

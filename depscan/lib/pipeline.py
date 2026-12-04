@@ -1282,6 +1282,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             findings,
             getattr(ctx, "all_pkg_vulnerabilities", []),
             driver_version=get_version(),
+            source_root=str(getattr(ctx, "source_root", "") or ""),
         )
         if hasattr(scan_dir, "record_stage"):
             scan_dir.record_stage(

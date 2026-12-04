@@ -3,17 +3,20 @@
 The writer itself is :mod:`analysis_lib.findings.sarif_write`; this module
 gathers what only the scan directory knows: the matched advisory records a
 rule's help text and link come from, the witness paths of the evidence
-store, and the manifests that declare each affected package.
+store, the manifests that declare each affected package, the scanned root
+the locations are made relative to, and the workspace units that name the
+runs.
 """
 
 import os
-from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
+import re
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.lookup import frames_of
 from analysis_lib.findings.sarif_write import (
-    MAX_RUNS_PER_FILE,
     log_from_findings,
+    root_manifests_at,
     serialise,
 )
 from analysis_lib.purls import comparable_purl
@@ -21,6 +24,10 @@ from analysis_lib.purls import comparable_purl
 #: The name of the first SARIF file in the scan directory; the next ones
 #: continue ``depscan-2.sarif`` and so on.
 SARIF_FILE = "depscan.sarif"
+
+#: The files a scan writes and an earlier scan in the same directory may
+#: have left behind: they are this scan's to replace.
+_SARIF_FILES = re.compile(r"^depscan(?:-\d+)?\.sarif$")
 
 
 def advisory_entries_map(vulns: Iterable[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -128,25 +135,77 @@ def declaring_map_for(
     return out
 
 
+def _clear_stale_files(reports_dir: str) -> None:
+    """Remove the SARIF files an earlier scan of the same directory wrote,
+    so a rescan never leaves a stale ``depscan-N.sarif`` behind for the
+    manifest to list and an upload to carry."""
+    try:
+        names = os.listdir(reports_dir)
+    except OSError:
+        return
+    for name in names:
+        if _SARIF_FILES.match(name):
+            try:
+                os.unlink(os.path.join(reports_dir, name))
+            except OSError:
+                pass
+
+
+def _scope_of(
+    reports_dir: str,
+    source_root: str,
+) -> Optional[Callable[[Mapping[str, Any]], str]]:
+    """The unit a finding lives in, when the scan ran workspace units.
+
+    The placement reads the store's component declarations, the facts the
+    gate and the query verb place findings by, so the runs name the units
+    the same way every other reader does. A scan without units places no
+    finding, and everything states under one scope named for the scanned
+    root. A finding that lives in several units is stated in the run of
+    the first unit that declares it, so no result duplicates; a finding
+    no unit claims states under the root's own scope."""
+    from depscan.lib import placement as placement_lib
+
+    placement = placement_lib.from_store(reports_dir)
+    if placement is None or not placement.unit_names:
+        return None
+    root_scope = os.path.basename(source_root.rstrip("/\\") or "scan")
+
+    def scope_of(finding: Mapping[str, Any]) -> str:
+        placed = placement.of(finding)
+        if placed.units:
+            return sorted(placed.units)[0]
+        return root_scope
+
+    return scope_of
+
+
 def write_scan_sarif(
     reports_dir: str,
     findings: Sequence[Mapping[str, Any]],
     vulns: Iterable[Mapping[str, Any]],
     *,
     driver_version: str = "",
+    source_root: str = "",
 ) -> List[str]:
     """Write the SARIF files of a scan into its scan directory and return
     their names, relative, in order.
 
     A scan whose findings fit the documented upload caps writes exactly one
     file, ``depscan.sarif``; a bigger one continues with ``depscan-2.sarif``
-    and so on, one file per group of runs."""
+    and so on, one file per group of runs. The files an earlier scan of the
+    same directory wrote are removed first, so the manifest lists only what
+    this scan wrote."""
+    _clear_stale_files(reports_dir)
     documents = log_from_findings(
         findings,
         advisory_entries=advisory_entries_map(vulns),
         witness_paths=witness_paths_for(findings, reports_dir),
         declaring=declaring_map_for(findings, reports_dir),
         driver_version=driver_version,
+        root=source_root,
+        root_manifests=root_manifests_at(source_root),
+        scope_of=_scope_of(reports_dir, source_root),
     )
     written: List[str] = []
     for index, document in enumerate(documents):
@@ -167,15 +226,19 @@ def saved_scan_documents(
 
     ``findings`` are the saved findings with the current decisions applied.
     The advisory records come from the VDR files the scan wrote, the
-    witness paths from its store. Returns the documents and how many files
-    they span."""
-    vulns = [vuln for tscan in result.types for vuln in tscan.vulnerabilities]
+    witness paths from its store, and the scanned root from the manifest's
+    ``sourceRoot``. Returns the documents and how many files they span."""
+    source_root = str((result.manifest or {}).get("sourceRoot") or "")
     documents = log_from_findings(
         findings,
-        advisory_entries=advisory_entries_map(vulns),
+        advisory_entries=advisory_entries_map(
+            [vuln for tscan in result.types for vuln in tscan.vulnerabilities]
+        ),
         witness_paths=witness_paths_for(findings, result.reports_dir),
         declaring=declaring_map_for(findings, result.reports_dir),
         driver_version=driver_version,
+        root=source_root,
+        root_manifests=root_manifests_at(source_root),
+        scope_of=_scope_of(result.reports_dir, source_root),
     )
-    files_needed = -(-len([r for d in documents for r in d["runs"]]) // MAX_RUNS_PER_FILE)
-    return documents, max(files_needed, 1)
+    return documents, max(len(documents), 1)

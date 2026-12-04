@@ -107,19 +107,26 @@ def test_every_category_reports_into_one_driver_run():
     assert categories == {"vulnerability", "supply-chain", "binary-hardening", "malware"}
 
 
-def test_rules_carry_descriptions_tags_and_level():
+def test_rules_carry_descriptions_tags_level_and_help():
     advisory = {
         "id": "CVE-2026-1",
         "description": "Prototype pollution in lodash.",
         "advisories": [{"url": "https://nvd.example/CVE-2026-1"}],
+        "ratings": [{"severity": "high", "score": 7.4, "method": "CVSSv31"}],
     }
     run = build_runs([finding()], advisory_entries={"CVE-2026-1": advisory})[0]
     rule = run["tool"]["driver"]["rules"][0]
     assert rule["shortDescription"]["text"]
     assert rule["fullDescription"]["text"] == "Prototype pollution in lodash."
     assert rule["helpUri"] == "https://nvd.example/CVE-2026-1"
-    assert rule["properties"]["tags"] == ["vulnerability", "cwe-400"]
+    # Every CWE tag is in the form code scanning renders as CWE links.
+    assert rule["properties"]["tags"] == ["vulnerability", "external/cwe/cwe-400"]
+    assert rule["properties"]["security-severity"] == "7.4"
     assert rule["defaultConfiguration"]["level"] == "error"
+    assert rule["help"]["text"] == (
+        "Prototype pollution in lodash. Update to 4.17.21 to resolve the finding."
+    )
+    assert "[What this rule means]" in rule["help"]["markdown"]
 
 
 def test_a_rule_defaults_to_the_most_severe_of_its_findings():
@@ -179,14 +186,52 @@ def test_a_module_frame_without_a_file_is_a_message_location():
     assert "physicalLocation" not in state["location"]
 
 
-def test_a_finding_without_locations_points_at_the_scan_manifest():
+def test_a_location_walks_declaring_manifest_then_root_manifest_then_message():
+    """The chain a finding with no source location walks: the declaring
+    manifest, the scanned root's own manifest, and only then a
+    result-level message with no physical location, which the upload
+    accepts but code scanning cannot display. The scan directory's
+    manifest is never a location; on master it was the last fallback."""
     doc_finding = finding("INT-001", category="supply-chain", components=["pkg:npm/semver@7.6.0"])
+    document = one_log(
+        [doc_finding], declaring={"pkg:npm/semver@7.6.0": ["libs/semver/package-lock.json"]}
+    )
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "libs/semver/package-lock.json"
+    assert "declares the affected package" in location["message"]["text"]
+
+    document = one_log([doc_finding], root_manifests=["package.json"])
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "package.json"
+    assert "scanned root's own manifest" in location["message"]["text"]
+
     document = one_log([doc_finding])
     result = document["runs"][0]["results"][0]
-    location = result["locations"][0]
-    message = location.get("message", {}).get("text", "")
-    assert location["physicalLocation"]["artifactLocation"]["uri"]
-    assert "declare" in message or "manifest" in message
+    assert result["locations"] == []
+    assert validate_log(document) == []
+
+
+def test_an_absolute_outside_root_or_climbing_path_never_becomes_a_location():
+    """A path under the scanned root is made relative, whatever shape it
+    arrived in; anything else absolute, or a path that climbs with ..,
+    falls through the location chain instead of pointing outside."""
+    outside = finding(locations=[{"file": "/var/data/elsewhere/app.js", "line": 3}])
+    document = one_log([outside], root="/home/dev/project")
+    assert document["runs"][0]["results"][0]["locations"] == []
+
+    absolute_inside = finding(locations=[{"file": "/home/dev/project/src/app.js", "line": 3}])
+    document = one_log([absolute_inside], root="/home/dev/project")
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "src/app.js"
+
+    windows = finding(locations=[{"file": "C:\\dev\\project\\src\\app.js", "line": 3}])
+    document = one_log([windows], root="C:/dev/project")
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "src/app.js"
+
+    climbing = finding(locations=[{"file": "../secrets/app.js", "line": 3}])
+    document = one_log([climbing], root="/home/dev/project")
+    assert document["runs"][0]["results"][0]["locations"] == []
 
 
 # --- the fingerprints and the suppressions -------------------------------------
@@ -332,3 +377,86 @@ def test_an_expired_decision_suppresses_nothing():
     live = dict(expired, expires="2099-01-01T00:00:00Z")
     document = one_log([finding(triage=live)])
     assert document["runs"][0]["results"][0]["suppressions"][0]["kind"] == "external"
+
+
+# --- run identity, categories and workspace scopes -----------------------------
+
+
+def test_every_run_carries_a_distinct_tool_and_category():
+    """The identity GitHub reads: each run names itself
+    dep-scan/<scope>/<part>/, and no two runs of the log share the tool
+    and the category parsed the way the SARIF support page parses it
+    (everything before the last slash). On master no run carried an id at
+    all, so every run shared the empty category."""
+    from analysis_lib.findings.sarif_write import automation_id, category_of
+
+    findings = [finding(f"CVE-2026-{n}") for n in range(3)]
+    document = one_log(findings)
+    run = document["runs"][0]
+    assert run["automationDetails"]["id"].startswith("dep-scan/")
+    # One run here; force several through a tiny per-run cap.
+    from analysis_lib.findings import sarif_write
+
+    saved = sarif_write.MAX_RESULTS_PER_RUN
+    sarif_write.MAX_RESULTS_PER_RUN = 2
+    try:
+        runs = sarif_write.build_runs(findings)
+    finally:
+        sarif_write.MAX_RESULTS_PER_RUN = saved
+    assert len(runs) == 2
+    keys = {
+        (r["tool"]["driver"]["name"], category_of(r["automationDetails"]["id"])) for r in runs
+    }
+    assert len(keys) == len(runs), "no two runs share a tool and category"
+    ids = [r["automationDetails"]["id"] for r in runs]
+    assert ids[0] == automation_id("", 1) and ids[1] == automation_id("", 2)
+
+
+def test_workspace_units_get_their_own_runs():
+    """One run per unit, named for it, with no category shared; the union
+    of the runs' results is the finding set with no duplicates. On master
+    every unit shared one run and one %SRCROOT%."""
+    findings = [
+        finding("CVE-2026-1"),
+        finding("CVE-2026-2", components=["pkg:npm/tar@6.0.0"]),
+    ]
+    scopes = {"CVE-2026-1": "web", "CVE-2026-2": "api"}
+    runs = build_runs(findings, scope_of=lambda f: scopes[str(f.get("rule"))])
+    assert len(runs) == 2
+    ids = sorted(run["automationDetails"]["id"] for run in runs)
+    assert ids == ["dep-scan/api/1/", "dep-scan/web/1/"]
+    stated = [result["ruleId"] for run in runs for result in run["results"]]
+    assert sorted(stated) == ["CVE-2026-1", "CVE-2026-2"]
+    for run in runs:
+        assert SRCROOT in run["originalUriBaseIds"]
+
+
+def test_a_finding_without_an_id_is_skipped_and_counted():
+    """A finding without an id has nothing baselines and decisions can
+    key on, so the log skips it and counts the skip; on master it wrote
+    the fingerprint 'None'."""
+    skipped: List[str] = []
+    no_id = finding("CVE-2026-3")
+    no_id["id"] = ""
+    document = one_log([finding("CVE-2026-1"), no_id], skipped=skipped)
+    fingerprints = [
+        result["partialFingerprints"][FINGERPRINT_KEY]
+        for run in document["runs"]
+        for result in run["results"]
+    ]
+    assert fingerprints == [finding("CVE-2026-1")["id"]]
+    assert len(skipped) == 1
+
+
+def test_messages_never_say_none_and_never_double_a_period():
+    titleless = finding("CVE-2026-1")
+    del titleless["title"]
+    document = one_log([titleless])
+    message = document["runs"][0]["results"][0]["message"]["text"]
+    assert "None" not in message
+    assert message.startswith("CVE-2026-1. ")
+
+    dotted = finding("CVE-2026-1", title="Prototype pollution in lodash.")
+    document = one_log([dotted])
+    message = document["runs"][0]["results"][0]["message"]["text"]
+    assert "lodash.. " not in message and "lodash." in message

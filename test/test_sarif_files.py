@@ -192,16 +192,23 @@ def test_saved_scan_documents_read_the_saved_files(scan_dir):
     assert documents[0]["runs"][0]["results"][0]["ruleId"] == "CVE-2026-1"
 
 
-def test_a_component_no_bom_names_points_at_the_scan_manifest(scan_dir):
+def test_a_component_no_bom_names_points_at_the_root_manifest_or_nothing(scan_dir):
+    """A package no BOM declares falls to the scanned root's own manifest,
+    and with none of those the result carries a message and no physical
+    location; on master it pointed at the scan directory's manifest."""
     from depscan.lib.sarif import declaring_map_for
 
     stranger = _finding(purl="pkg:npm/stranger@1.0.0")
     mapping = declaring_map_for([stranger], str(scan_dir))
     assert mapping == {}
+    document = sarif_lib.log_from_findings([stranger], root_manifests=["package.json"])[0]
+    result = document["runs"][0]["results"][0]
+    location = result["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "package.json"
+    assert "scanned root's own manifest" in location["message"]["text"]
     document = sarif_lib.log_from_findings([stranger])[0]
     result = document["runs"][0]["results"][0]
-    message = result["locations"][0].get("message", {}).get("text", "")
-    assert message
+    assert result["locations"] == []
 
 
 def test_two_manifests_share_one_finding_and_keep_both_locations(tmp_path):
@@ -276,3 +283,51 @@ def test_two_manifests_share_one_finding_and_keep_both_locations(tmp_path):
             "services/billing/package-lock.json",
             "services/web/package-lock.json",
         ], result["ruleId"]
+
+
+def test_a_rescan_removes_the_files_the_earlier_one_wrote(tmp_path):
+    """A scan removes its own earlier depscan-N.sarif files before it
+    writes, so a rescan that fits one file never leaves a stale second
+    file behind for the manifest to list; on master both survived."""
+    findings = [_finding()]
+    first = sarif_lib.write_scan_sarif(str(tmp_path), findings, [ADVISORY])
+    # An earlier scan wrote two files: plant the second by hand.
+    (tmp_path / "depscan-2.sarif").write_text("{}")
+    second = sarif_lib.write_scan_sarif(str(tmp_path), findings, [ADVISORY])
+    assert first == ["depscan.sarif"]
+    assert second == ["depscan.sarif"]
+    names = sorted(path.name for path in tmp_path.glob("depscan*.sarif"))
+    assert names == ["depscan.sarif"]
+
+
+def test_saved_documents_count_files_not_runs(scan_dir, monkeypatch):
+    """A size split into two documents of one run each is two files: the
+    count is of the documents, on master it divided the run count by the
+    per-file cap and saw one."""
+    findings = json.loads((scan_dir / "depscan.findings.json").read_text())["findings"]
+    # Digest titles cannot compress, so a handful of findings crosses a
+    # tiny cap and forces the size split this test counts.
+    from hashlib import sha256
+
+    padded = []
+    for index in range(8):
+        finding = dict(findings[0])
+        finding["id"] = f"{finding['id']}-{index}"
+        finding["title"] = "see " + "".join(
+            sha256(f"{index}-{i}".encode()).hexdigest() for i in range(24)
+        )
+        padded.append(finding)
+
+    class _Result:
+        reports_dir = str(scan_dir)
+        manifest = json.loads((scan_dir / "depscan.manifest.json").read_text())
+        types = [
+            type("T", (), {"vulnerabilities": [ADVISORY]})(),
+        ]
+
+    monkeypatch.setattr(
+        "analysis_lib.findings.sarif_write.MAX_UPLOAD_BYTES", 2_000, raising=True
+    )
+    documents, files_needed = sarif_lib.saved_scan_documents(_Result(), padded)
+    assert files_needed == len(documents)
+    assert files_needed >= 2, "the tiny cap forces the size split this test counts"

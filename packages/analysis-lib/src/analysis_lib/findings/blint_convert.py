@@ -87,7 +87,11 @@ def findings_from_blint_records(records: Optional[Iterable[Evidence]]) -> List[F
     which the adapter already made relative to the scan root, so a record
     from a moved root keeps the finding id. A record whose location the
     adapter left out because the binary sits outside the root carries the
-    path's basename in its attributes, and the finding uses that basename.
+    path's basename in its attributes: the id is still that basename's,
+    and the finding carries no location, because a bare basename under the
+    scanned root would point at a file nobody checked in. What the finding
+    names instead is the binary itself, in its ``blint:exeName`` property,
+    and the SARIF writer walks its manifest chain for the anchoring.
 
     The finding's components are the record's subject purls, the binary's
     reconciled component. Its coverage carries the record's coverage-gap
@@ -110,12 +114,14 @@ def findings_from_blint_records(records: Optional[Iterable[Evidence]]) -> List[F
         rule = str(attributes.get("id") or "").strip()
         if not rule:
             continue
-        if record.locations:
+        anchored = bool(record.locations)
+        if anchored:
             binary = record.locations[0].file
         else:
             # The adapter leaves the location out when the binary sits
             # outside the scan root and keeps the path's basename in the
-            # record's attributes; the finding falls back to it.
+            # record's attributes; the id is that basename's, and the
+            # finding carries no location to point at a guessed file.
             binary = str(attributes.get("fileName") or "")
         title = str(attributes.get("title") or "").strip() or rule
         confidence = (record.confidence or "").strip().lower()
@@ -128,6 +134,10 @@ def findings_from_blint_records(records: Optional[Iterable[Evidence]]) -> List[F
             value = attributes.get(key)
             if value:
                 properties.append(FindingProperty(name=name, value=str(value)))
+        if not anchored and binary and not any(p.name == "blint:exeName" for p in properties):
+            # The binary itself is the one thing this finding names; its
+            # basename stays on the finding when no relative form did.
+            properties.append(FindingProperty(name="blint:exeName", value=binary))
         finding = Finding(
             id=finding_fingerprint("binary-hardening", rule, [], file=binary),
             category="binary-hardening",
@@ -138,7 +148,7 @@ def findings_from_blint_records(records: Optional[Iterable[Evidence]]) -> List[F
             producer=Producer(name="blint", version=record.producer.version),
             confidence=confidence if confidence in _CONFIDENCES else None,
             components=sorted(record.subject.purls) or None,
-            locations=[Location(binary=binary)] if binary else None,
+            locations=[Location(binary=binary)] if anchored and binary else None,
             evidence=_evidence(attributes.get("evidence")),
             properties=properties or None,
         )
