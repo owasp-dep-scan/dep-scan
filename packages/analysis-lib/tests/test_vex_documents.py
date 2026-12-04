@@ -208,7 +208,6 @@ def test_findings_that_state_the_same_thing_share_one_statement():
 
 
 def test_statements_of_different_statuses_stay_apart():
-    from analysis_lib.findings.decisions import TriageEntry
 
     other = finding(
         purl="pkg:npm/tar@6.0.0", triage={"state": "not_affected", "author": "alice"}
@@ -268,7 +267,6 @@ def test_a_decision_names_the_version_it_decided_not_the_shared_id():
     # One advisory on two versions of one package: the findings share one
     # id, so a decision that selected the 9.0.9 copy only must not reach
     # the 10.2.6 one, whatever id the map is keyed by.
-    from analysis_lib.findings.decisions import TriageEntry
 
     first = finding(purl="pkg:npm/minimatch@9.0.9")
     second = finding(

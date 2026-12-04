@@ -506,11 +506,15 @@ def _security_severity(
     scores = []
     if isinstance(advisory, Mapping):
         for rating in advisory.get("ratings") or []:
-            if isinstance(rating, Mapping):
-                try:
-                    scores.append(float(rating.get("score")))
-                except (TypeError, ValueError):
-                    continue
+            if not isinstance(rating, Mapping):
+                continue
+            score = rating.get("score")
+            if score is None:
+                continue
+            try:
+                scores.append(float(score))
+            except (TypeError, ValueError):
+                continue
     if scores:
         return f"{max(scores):.1f}"
     worst = min((_severity_of(f) for f in findings), key=_SEVERITY_ORDER.index)
@@ -701,7 +705,7 @@ def _result_message(finding: Mapping[str, Any], advisory: Optional[Mapping[str, 
 def _scope_runs(
     scope: str,
     scope_results: List[Dict[str, Any]],
-    rules: Mapping[str, Mapping[str, Any]],
+    rules: Mapping[str, Dict[str, Any]],
     driver_version: str,
 ) -> List[Dict[str, Any]]:
     """The runs of one scope, split below the per-run caps and named

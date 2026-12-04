@@ -207,7 +207,7 @@ def test_an_annotated_entry_analysis_stands_untouched():
     records = [advisory()]
     findings = build(records)
     records[0]["analysis"] = {"state": "false_positive", "detail": "Decided by alice"}
-    records[0]["properties"] = records[0].get("properties") + [
+    records[0]["properties"] = list(records[0].get("properties") or []) + [
         {"name": "depscan:triage:analysis", "value": "true"}
     ]
     rendered = render_entries(records, findings)

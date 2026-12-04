@@ -382,7 +382,7 @@ def test_an_expired_decision_suppresses_nothing():
 # --- run identity, categories and workspace scopes -----------------------------
 
 
-def test_every_run_carries_a_distinct_tool_and_category():
+def test_every_run_carries_a_distinct_tool_and_category(monkeypatch):
     """The identity GitHub reads: each run names itself
     dep-scan/<scope>/<part>/, and no two runs of the log share the tool
     and the category parsed the way the SARIF support page parses it
@@ -397,12 +397,8 @@ def test_every_run_carries_a_distinct_tool_and_category():
     # One run here; force several through a tiny per-run cap.
     from analysis_lib.findings import sarif_write
 
-    saved = sarif_write.MAX_RESULTS_PER_RUN
-    sarif_write.MAX_RESULTS_PER_RUN = 2
-    try:
-        runs = sarif_write.build_runs(findings)
-    finally:
-        sarif_write.MAX_RESULTS_PER_RUN = saved
+    monkeypatch.setattr(sarif_write, "MAX_RESULTS_PER_RUN", 2)
+    runs = sarif_write.build_runs(findings)
     assert len(runs) == 2
     keys = {
         (r["tool"]["driver"]["name"], category_of(r["automationDetails"]["id"])) for r in runs
