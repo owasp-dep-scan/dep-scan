@@ -1,0 +1,52 @@
+packages/analysis-lib/tests/test_vex_status.py
+  s_67f17a2cb1a5b7::t_29dffb78bb62ee 386-441
+packages/analysis-lib/src/analysis_lib/vex/cyclonedx.py
+  s_67f17a2cb1a5b7::t_3a4f3395fb2a4c 80-84
+  s_67f17a2cb1a5b7::t_f3a02007c715f8 20
+  s_67f17a2cb1a5b7::t_8fe4ec3e7890e6 24
+  s_67f17a2cb1a5b7::t_6b48a5a22d2b24 118
+test/test_vex_command.py
+  s_67f17a2cb1a5b7::t_994cf80fb20bdf 169-171
+packages/analysis-lib/src/analysis_lib/vex/openvex.py
+  s_67f17a2cb1a5b7::t_f3a02007c715f8 23,28
+  s_67f17a2cb1a5b7::t_c5655a4fa41bf0 62-66
+  s_67f17a2cb1a5b7::t_34430bb651e30f 91-92
+packages/analysis-lib/tests/test_vex_documents.py
+  s_67f17a2cb1a5b7::t_7a8f00f12e6a7c 150-159,213-215,289
+  s_67f17a2cb1a5b7::t_870669861ffb93 294,305-329
+  s_67f17a2cb1a5b7::t_907d0e6b28cc49 290-293,295-304
+depscan/lib/vex_write.py
+  s_67f17a2cb1a5b7::t_8e63637204c38c 190-192,197-200,217,220,227-228
+  s_67f17a2cb1a5b7::t_10963245d423ea 19
+  s_67f17a2cb1a5b7::t_87dd3e40304830 307,310
+  s_67f17a2cb1a5b7::t_f668189de4ee2f 272
+  s_67f17a2cb1a5b7::t_31394bb120073f 232,234-238
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_67f17a2cb1a5b7::t_c4d5a6a9ce50e2 379
+  s_67f17a2cb1a5b7::t_51a4482d56ff6b 23
+  s_67f17a2cb1a5b7::t_4bbb8116ae8715 362-364,367-373,376,378,380-381
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_67f17a2cb1a5b7::t_fb72ff665e40d4 239-240,244-246
+  s_67f17a2cb1a5b7::t_134b771e56d237 247
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_67f17a2cb1a5b7::t_52dddc4feca208 249-251,260,272-277,293
+  s_67f17a2cb1a5b7::t_93ae99168bdb87 229-234
+packages/analysis-lib/tests/test_sarif_write.py
+  s_67f17a2cb1a5b7::t_a89206c0746ffd 313-334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0d197d23edf521dbedbf1f21814c1d36dac4627",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
