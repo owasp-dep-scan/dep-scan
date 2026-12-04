@@ -204,3 +204,226 @@ def test_a_written_document_applied_again_states_the_same_decisions(fmt, tmp_pat
     entry = vex_entries[0]
     assert entry.justification == "code_not_present"
     assert "not shipped by us" in (entry.detail or "")
+
+
+# --- generated statements are not decisions -----------------------------------
+
+
+def _finding_with(axes, grade="low"):
+    return {
+        "id": "dsf1:generated-test",
+        "category": "vulnerability",
+        "rule": "CVE-2026-9",
+        "title": "CVE-2026-9 affects pkg:npm/lodash@4.17.20",
+        "severity": "medium",
+        "components": ["pkg:npm/lodash@4.17.20"],
+        "exploitability": {
+            "axes": axes,
+            "grade": grade,
+            "witness": None,
+            "sources": {"presence": ["vdb"]},
+        },
+        "evidence": ["ev-1"],
+        "fix": None,
+    }
+
+
+@pytest.mark.parametrize("fmt", ["cyclonedx", "openvex"])
+def test_a_generated_statement_carries_its_marker(fmt):
+    """The evidence table's statement is marked in both formats, and a
+    decided statement is not."""
+    from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    refuted = _finding_with(
+        {
+            "presence": "refuted",
+            "reach": "not_assessed",
+            "exposure": "not_assessed",
+            "barrier": "not_assessed",
+        }
+    )
+    decided = dict(refuted, triage={"state": "in_triage", "author": "alice"})
+    if fmt == "cyclonedx":
+        document, _ = build_cyclonedx_vex(
+            [refuted], serial_number="urn:uuid:55555555-5555-4555-8555-555555555555",
+            timestamp="2026-12-03T00:00:00Z",
+        )
+        entry = document["vulnerabilities"][0]
+        assert {"name": "depscan:vex:generated", "value": "true"} in entry["properties"]
+        document, _ = build_cyclonedx_vex(
+            [decided], serial_number="urn:uuid:55555555-5555-4555-8555-555555555555",
+            timestamp="2026-12-03T00:00:00Z",
+        )
+        entry = document["vulnerabilities"][0]
+        assert all(
+            prop["name"] != "depscan:vex:generated" for prop in entry.get("properties") or []
+        )
+    else:
+        document, _ = build_openvex_vex(
+            [refuted], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:66666666"
+        )
+        statement = document["statements"][0]
+        assert statement["status_notes"].startswith("depscan:generated; ")
+        document, _ = build_openvex_vex(
+            [decided], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:66666666"
+        )
+        assert not document["statements"][0]["status_notes"].startswith("depscan:generated; ")
+
+
+def test_a_marked_statement_applies_as_no_decision(tmp_path):
+    """The round trip the plan asks for: a document the vex verb wrote,
+    fed back through --vex, contributes no decision, so a scan whose
+    evidence changed states the new table result instead of the frozen
+    one. The same statement without the marker keeps today's behaviour,
+    which is what a document from another tool looks like."""
+    from analysis_lib.findings.decisions import apply_triage
+    from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
+    from analysis_lib.vex.status import vex_status
+
+    changed = _finding_with(
+        {
+            "presence": "proven",
+            "reach": "proven",
+            "exposure": "likely",
+            "barrier": "refuted",
+        },
+        grade="moderate",
+    )
+    stale = dict(
+        _finding_with(
+            {
+                "presence": "refuted",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            }
+        ),
+        id="dsf1:generated-test",
+    )
+    document, _ = build_cyclonedx_vex(
+        [stale], serial_number="urn:uuid:77777777-7777-4777-8777-777777777777",
+        timestamp="2026-12-03T00:00:00Z",
+    )
+    path = tmp_path / "generated.vex.json"
+    path.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(path))
+    assert entries == [], "a generated statement is nobody's decision"
+    # The evidence changed: the second scan states its own table result.
+    apply_triage([changed], entries)
+    assert vex_status(changed).cyclonedx["state"] == "in_triage"
+    # The unmarked copy applies as before, the shape a third-party
+    # document takes.
+    for entry in document["vulnerabilities"]:
+        entry["properties"] = [
+            prop for prop in entry.get("properties") or []
+            if prop.get("name") != "depscan:vex:generated"
+        ]
+    unmarked = tmp_path / "unmarked.vex.json"
+    unmarked.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(unmarked))
+    assert entries, "an unmarked statement is a decision, as any tool's is"
+
+
+def test_an_openvex_generated_statement_is_skipped_with_a_count(tmp_path, caplog):
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    refuted = _finding_with(
+        {
+            "presence": "refuted",
+            "reach": "not_assessed",
+            "exposure": "not_assessed",
+            "barrier": "not_assessed",
+        }
+    )
+    document, _ = build_openvex_vex(
+        [refuted], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:77777777"
+    )
+    path = tmp_path / "generated.openvex.json"
+    path.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(path))
+    assert entries == []
+
+
+# --- the smaller gaps ---------------------------------------------------------
+
+
+def test_an_empty_openvex_selection_is_refused(tmp_path):
+    """The schema wants at least one statement, so a selection that states
+    nothing refuses to write an OpenVEX document; the CycloneDX format
+    writes an empty document."""
+    from depscan.commands.output import EXIT_FAILURE
+
+    fixture = FIXTURES[0]
+    args = vex_write.parse_args(
+        [
+            str(fixture),
+            "--format",
+            "openvex",
+            "--where",
+            "rule=CVE-2026-0000-never-matches",
+            "-o",
+            str(tmp_path / "out.json"),
+        ]
+    )
+    exit_code = vex_write.run_vex_args(args)
+    assert exit_code == EXIT_FAILURE
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_a_requires_configuration_statement_round_trips_exactly(tmp_path):
+    """requires_configuration and requires_environment share one OpenVEX
+    justification, so our statements carry the exact value on a notes
+    line; a third-party statement without the line maps to
+    requires_environment, the documented loss."""
+    from analysis_lib.findings.decisions import apply_triage
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    decided = _finding_with(
+        {
+            "presence": "likely",
+            "reach": "unlikely",
+            "exposure": "refuted",
+            "barrier": "not_assessed",
+        }
+    )
+    decided["triage"] = {
+        "state": "not_affected",
+        "justification": "requires_configuration",
+        "author": "alice",
+    }
+    document, _ = build_openvex_vex(
+        [decided], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:88888888"
+    )
+    statement = document["statements"][0]
+    assert statement["justification"] == "vulnerable_code_cannot_be_controlled_by_adversary"
+    assert (
+        "depscan cyclonedx justification: requires_configuration"
+        in statement["status_notes"]
+    )
+    path = tmp_path / "config.openvex.json"
+    path.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(path))
+    assert entries[0].justification == "requires_configuration"
+    # The machinery line does not become the decision's detail.
+    assert "depscan cyclonedx justification" not in (entries[0].detail or "")
+    # A third-party statement carries no line: the shared mapping applies.
+    third_party = {
+        "@context": "https://openvex.dev/ns/v0.2.0",
+        "@id": "urn:uuid:99999999",
+        "author": "someone else",
+        "timestamp": "2026-12-03T00:00:00Z",
+        "version": 1,
+        "statements": [
+            {
+                "vulnerability": {"name": "CVE-2026-9"},
+                "status": "not_affected",
+                "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+                "products": [{"@id": "pkg:npm/lodash@4.17.20"}],
+            }
+        ],
+    }
+    path = tmp_path / "third-party.openvex.json"
+    path.write_text(json.dumps(third_party))
+    entries, _ = read_vex_document(str(path))
+    assert entries[0].justification == "requires_environment"

@@ -275,3 +275,64 @@ def test_an_entry_whose_every_ref_was_skipped_is_left_out_and_counted():
     rendered = render_entries(records, findings, skipped_entries=dropped)
     assert dropped == ["CVE-2026-1"]
     assert [entry["id"] for entry in rendered] == ["CVE-2026-2"]
+
+
+# --- the analysis the evidence table writes -----------------------------------
+
+
+def _decided_finding(record, ref, state="not_affected", justification="code_not_reachable"):
+    finding = build([dict(record, affects=[{"ref": ref}])])[0]
+    finding["triage"] = {"state": state, "justification": justification, "author": "alice"}
+    return finding
+
+
+def test_a_mixed_entry_names_both_sides_in_its_detail():
+    """One decided component and one undecided: the entry's detail says
+    which components carry a decision and which state the table's result,
+    never one component's Decided-by sentence alone. On master the whole
+    detail was the decided component's sentence."""
+    record = advisory(
+        affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/tar@6.0.0"}]
+    )
+    first = _decided_finding(record, "pkg:npm/lodash@4.17.20")
+    second = build([dict(record, affects=[{"ref": "pkg:npm/tar@6.0.0"}])])[0]
+    rendered = render_entries([record], [first, second])
+    analysis = rendered[0]["analysis"]
+    assert analysis["state"] == "in_triage"
+    assert "1 of 2 affected components carry a decision" in analysis["detail"]
+    assert "pkg:npm/lodash@4.17.20" in analysis["detail"]
+    assert "Decided by alice" in analysis["detail"]
+    assert "the other 1 state the evidence table's result" in analysis["detail"]
+    # The statement is the writer's, not a person's: the marker is on.
+    assert _property(rendered[0], "depscan:vex:generated") == "true"
+
+
+def test_a_table_stated_entry_carries_the_generated_marker():
+    record = advisory()
+    rendered = render_entries([record], build([record]))
+    assert _property(rendered[0], "depscan:vex:generated") == "true"
+
+
+def test_a_decided_entry_carries_no_generated_marker_and_names_its_dates():
+    """The annotation wrote the analysis of a decided entry, so the marker
+    is off and the decision's dates travel on the analysis."""
+    from analysis_lib.findings.decisions import TriageEntry, annotate_vdr_analysis
+
+    record = advisory()
+    entry = TriageEntry(
+        index=1,
+        state="not_affected",
+        justification="code_not_reachable",
+        author="alice",
+        created="2026-06-01T10:00:00Z",
+        advisory="CVE-2026-1",
+        purl="pkg:npm/lodash@4.17.20",
+    )
+    from analysis_lib.findings.decisions import apply_triage
+
+    annotate_vdr_analysis([record], apply_triage(build([record]), [entry]))
+    rendered = render_entries([record], build([record]))
+    assert _property(rendered[0], "depscan:vex:generated") is None
+    analysis = rendered[0]["analysis"]
+    assert analysis["firstIssued"] == "2026-06-01T10:00:00Z"
+    assert analysis["lastUpdated"] == "2026-06-01T10:00:00Z"

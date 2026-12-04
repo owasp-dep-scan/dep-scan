@@ -342,3 +342,86 @@ def test_a_monorepo_decision_by_finding_id_decides_its_copy_only():
         "pkg:npm/minimatch@10.2.6": "under_investigation",
     }
     assert validate_openvex(document) == []
+
+
+# --- timestamps ----------------------------------------------------------------
+
+
+def test_timestamps_are_normalised_to_rfc3339_utc():
+    """The document carries RFC 3339 UTC with the Z suffix, whatever shape
+    the decision's recorded date or the caller's clock came in; on master
+    the values were copied verbatim and the schema never noticed."""
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    decided = finding(
+        triage={
+            "state": "resolved",
+            "author": "bob",
+            "created": "2026-06-01T12:30:00+02:00",
+        }
+    )
+    document, _ = build_openvex_vex(
+        [decided], timestamp="2026-12-03T05:00:00+05:30", document_id=DOCUMENT_ID
+    )
+    assert document["timestamp"] == "2026-12-02T23:30:00Z"
+    assert document["statements"][0]["timestamp"] == "2026-06-01T10:30:00Z"
+    assert validate_openvex(document) == []
+
+
+def test_a_zoneless_or_date_only_timestamp_fails_the_schema_check():
+    """The date-time format is checked whether or not jsonschema has an
+    RFC 3339 parser behind it; on master neither was true."""
+    from analysis_lib.vex.openvex import validate, normalise_timestamp
+
+    bad = {
+        "@context": "https://openvex.dev/ns/v0.2.0",
+        "@id": DOCUMENT_ID,
+        "author": "someone",
+        "timestamp": "2026-01-01",
+        "version": 1,
+        "statements": [
+            {
+                "vulnerability": {"name": "CVE-2026-1"},
+                "status": "under_investigation",
+                "timestamp": "2026-01-01T10:00:00",
+                "products": [{"@id": "pkg:npm/lodash@4.17.20"}],
+            }
+        ],
+    }
+    errors = validate(bad)
+    assert any("timestamp" in error for error in errors)
+    assert validate_openvex({**bad, "timestamp": "2026-01-01T00:00:00Z"}) != []
+    for value in ("2026-01-01", "2026-01-01T10:00:00", "not a date"):
+        try:
+            normalise_timestamp(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{value!r} should not have parsed")
+
+
+def test_the_barriers_evidence_is_named_in_the_detail():
+    from analysis_lib.vex.status import vex_status
+
+    doc = {
+        "id": "dsf1:barrier",
+        "category": "vulnerability",
+        "rule": "CVE-2026-1",
+        "title": "t",
+        "components": ["pkg:npm/lodash@4.17.20"],
+        "exploitability": {
+            "axes": {
+                "presence": "likely",
+                "reach": "likely",
+                "exposure": "likely",
+                "barrier": "proven",
+            },
+            "grade": "low",
+            "witness": None,
+            "sources": {"barrier": ["dosai"]},
+        },
+        "evidence": ["ev-barrier-1", "ev-barrier-2"],
+    }
+    detail = vex_status(doc).cyclonedx["detail"]
+    assert "a proven barrier stands on the path" in detail
+    assert "evidence ev-barrier-1, ev-barrier-2" in detail

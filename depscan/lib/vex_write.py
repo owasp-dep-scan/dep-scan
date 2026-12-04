@@ -350,20 +350,29 @@ def run_vex_args(args: argparse.Namespace) -> int:
             timestamp=now,
             document_id=_document_name(digest, fmt),
         )
-        if document["statements"]:
-            errors = validate_openvex(document)
-            if errors:
-                # A document that fails its schema is a bug in the builder,
-                # not an input problem: name it and stop rather than write
-                # it. An empty document skips the check, because the schema
-                # wants at least one statement and a selection that matched
-                # nothing still gets the document that says so.
-                print(
-                    "depscan vex: the document does not validate against the "
-                    "OpenVEX 0.2.0 schema: " + "; ".join(errors[:5]),
-                    file=sys.stderr,
-                )
-                return EXIT_FAILURE
+        if not document["statements"]:
+            # The schema wants at least one statement, so an empty OpenVEX
+            # document is not writable, not even for a selection that
+            # matched nothing; the CycloneDX format writes an empty
+            # document's vulnerabilities array instead. The difference is
+            # on the vex page of the docs.
+            print(
+                "depscan vex: the selection states nothing, and an OpenVEX "
+                "document must carry at least one statement, so none was "
+                "written; --format cyclonedx writes an empty document",
+                file=sys.stderr,
+            )
+            return EXIT_FAILURE
+        errors = validate_openvex(document)
+        if errors:
+            # A document that fails its schema is a bug in the builder,
+            # not an input problem: name it and stop rather than write it.
+            print(
+                "depscan vex: the document does not validate against the "
+                "OpenVEX 0.2.0 schema: " + "; ".join(errors[:5]),
+                file=sys.stderr,
+            )
+            return EXIT_FAILURE
     stated = sum(count for key, count in counts.items() if key != "without_purl")
     # Findings that state the same thing share one statement in the
     # OpenVEX document, so the document may hold fewer than the findings

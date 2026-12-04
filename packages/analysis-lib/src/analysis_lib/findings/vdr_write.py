@@ -24,7 +24,7 @@ import json
 from typing import Any, Dict, Iterable, List, Optional
 
 from analysis_lib.findings.exploitability import AXES, GRADES
-from analysis_lib.vex.status import vex_status
+from analysis_lib.vex.status import GENERATED_PROPERTY, decision_of, vex_status
 
 #: The VDR properties this writer adds, beside the 6.x names it keeps.
 UNASSESSED_PROPERTY = "depscan:exploitability:unassessed"
@@ -188,23 +188,49 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
     graded critical or high with a witness path, ``not_affected`` when
     every finding's refutation fires, ``in_triage`` otherwise, which is
     also what an entry whose findings disagree with each other states,
-    graded from the worst finding the way its properties are."""
+    graded from the worst finding the way its properties are.
+
+    Every statement this function writes is the evidence table's, so the
+    entry carries the generated marker, and a reader of the document takes
+    no decision from it. A mixed entry, some of whose components carry a
+    decision and some do not, names both sides in its detail: a decision
+    made for one component is not the entry's, and saying so is the
+    difference between a mixed entry and a decided one."""
     if not group:
         return
     if entry.get("analysis"):
         return
+    props = entry.get("properties")
+    if not isinstance(props, list):
+        props = []
+        entry["properties"] = props
     if any(finding.get("triage") for finding in group):
-        # The annotation rendered the decisions it could; what it left off
-        # is a mixed or partial entry, whose honest entry-level state is
-        # in triage.
-        worst = vex_status(_worst_finding(group))
-        entry["analysis"] = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
+        decided = [finding for finding in group if finding.get("triage")]
+        undecided = [finding for finding in group if not finding.get("triage")]
+        described = []
+        for finding in decided:
+            component = ", ".join(str(ref) for ref in finding.get("components") or [])
+            sentence = vex_status(dict(finding), decision_of(dict(finding))).cyclonedx.get(
+                "detail"
+            )
+            described.append(f"{component or 'one component'}: {sentence}")
+        parts = [
+            f"{len(decided)} of {len(group)} affected components carry a "
+            f"decision ({'; '.join(described)})"
+        ]
+        if undecided:
+            parts.append(
+                f"the other {len(undecided)} state the evidence table's result"
+            )
+        entry["analysis"] = {"state": "in_triage", "detail": "; ".join(parts)}
+        props.append({"name": GENERATED_PROPERTY, "value": "true"})
         return
     statuses = [vex_status(finding) for finding in group]
     states = {status.cyclonedx.get("state") for status in statuses}
     if len(states) != 1:
         worst = vex_status(_worst_finding(group))
         entry["analysis"] = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
+        props.append({"name": GENERATED_PROPERTY, "value": "true"})
         return
     state = next(iter(states))
     justifications = {status.cyclonedx.get("justification") for status in statuses}
@@ -219,3 +245,4 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
     worst = vex_status(_worst_finding(group))
     analysis["detail"] = worst.cyclonedx.get("detail")
     entry["analysis"] = analysis
+    props.append({"name": GENERATED_PROPERTY, "value": "true"})

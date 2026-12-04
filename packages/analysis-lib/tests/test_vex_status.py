@@ -91,19 +91,54 @@ def test_presence_refuted_row():
 
 
 def test_reach_refuted_row():
-    for reach in ("unlikely", "refuted"):
-        doc = finding(
-            axes={
-                "presence": "likely",
-                "reach": reach,
-                "exposure": "likely",
-                "barrier": "refuted",
-            }
-        )
-        status = vex_status(doc)
-        assert status.cyclonedx["state"] == "not_affected", reach
-        assert status.cyclonedx["justification"] == "code_not_reachable", reach
-        assert status.openvex_justification == "vulnerable_code_not_in_execute_path", reach
+    # Only refuted refutes; exposure and barrier may be unanswered, axes
+    # the reach row does not depend on.
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "refuted",
+            "exposure": "not_assessed",
+            "barrier": "not_assessed",
+        }
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "not_affected"
+    assert status.cyclonedx["justification"] == "code_not_reachable"
+    assert status.openvex_justification == "vulnerable_code_not_in_execute_path"
+
+
+def test_reach_unlikely_states_in_triage_with_its_reason():
+    """The analyzers' unlikely is a judgment from absence, not a
+    refutation; on master it stated a clean bill."""
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "unlikely",
+            "exposure": "likely",
+            "barrier": "refuted",
+        }
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert status.openvex_status == "under_investigation"
+    assert "reach axis is unlikely" in status.cyclonedx["detail"]
+
+
+def test_presence_unlikely_states_in_triage_with_its_reason():
+    """The BOM-scope heuristic grades presence unlikely for a package
+    every copy of which is scoped out of the build; the finding stays in
+    triage on it."""
+    doc = finding(
+        axes={
+            "presence": "unlikely",
+            "reach": "not_assessed",
+            "exposure": "likely",
+            "barrier": "refuted",
+        }
+    )
+    status = vex_status(doc)
+    assert status.cyclonedx["state"] == "in_triage"
+    assert "presence axis is unlikely" in status.cyclonedx["detail"]
 
 
 def test_exposure_refuted_row_needs_the_evidence_to_name_which():
@@ -111,7 +146,7 @@ def test_exposure_refuted_row_needs_the_evidence_to_name_which():
         axes={
             "presence": "likely",
             "reach": "likely",
-            "exposure": "unlikely",
+            "exposure": "refuted",
             "barrier": "refuted",
         }
     )
@@ -126,12 +161,14 @@ def test_exposure_refuted_row_needs_the_evidence_to_name_which():
 
 @pytest.mark.parametrize("justification", EXPOSURE_JUSTIFICATIONS)
 def test_exposure_refuted_row_with_a_named_justification(justification):
+    # Reach is answered and not proven reachable with a witness, the state
+    # the exposure row depends on; barrier may be unanswered.
     doc = finding(
         axes={
             "presence": "likely",
-            "reach": "likely",
-            "exposure": "unlikely",
-            "barrier": "refuted",
+            "reach": "unlikely",
+            "exposure": "refuted",
+            "barrier": "not_assessed",
         }
     )
     status = vex_status(doc, exposure_justification=justification)
@@ -142,6 +179,35 @@ def test_exposure_refuted_row_with_a_named_justification(justification):
         == OPENVEX_JUSTIFICATION[justification]
         == "vulnerable_code_cannot_be_controlled_by_adversary"
     )
+
+
+def test_exposure_row_is_blocked_when_reach_proves_a_witnessed_path():
+    # The exposure row depends on reach not proven reachable with a
+    # witness: a proven, witnessed path outruns the exposure refutation.
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "proven",
+            "exposure": "refuted",
+            "barrier": "refuted",
+        },
+        witness="ev-flow",
+    )
+    status = vex_status(doc, exposure_justification="requires_environment")
+    assert status.cyclonedx["state"] == "in_triage"
+
+
+def test_exposure_row_survives_an_unwitnessed_proven_reach():
+    doc = finding(
+        axes={
+            "presence": "likely",
+            "reach": "proven",
+            "exposure": "refuted",
+            "barrier": "refuted",
+        }
+    )
+    status = vex_status(doc, exposure_justification="requires_configuration")
+    assert status.cyclonedx["state"] == "not_affected"
 
 
 def test_barrier_alone_never_produces_not_affected():
@@ -182,21 +248,102 @@ def test_moderate_grade_with_a_witness_stays_in_triage():
     assert status.cyclonedx["state"] == "in_triage"
 
 
-def test_any_unassessed_axis_blocks_every_refutation_row():
-    # The done-condition of the plan: a scan with an unassessed reach axis
-    # produces in_triage and never not_affected, whatever the other axes
-    # proved.
+def test_an_unanswered_axis_blocks_only_the_rows_that_depend_on_it():
+    """One test per row: an unrelated unanswered axis does not block the
+    row, a related one does. Presence refuted depends on presence alone;
+    reach refuted on presence and reach; exposure refuted on presence,
+    reach and exposure; the exploitable row on the grade and its witness."""
+    # The presence row fires with reach, exposure and barrier unanswered.
+    status = vex_status(
+        finding(
+            axes={
+                "presence": "refuted",
+                "reach": "not_assessed",
+                "exposure": "unknown",
+                "barrier": "not_assessed",
+            }
+        )
+    )
+    assert status.cyclonedx["state"] == "not_affected"
+    # The reach row fires with exposure and barrier unanswered, and is
+    # blocked when presence is not assessed.
+    refuted_reach = {
+        "presence": "likely",
+        "reach": "refuted",
+        "exposure": "not_assessed",
+        "barrier": "not_assessed",
+    }
+    assert vex_status(finding(axes=refuted_reach)).cyclonedx["state"] == "not_affected"
+    blocked_reach = dict(refuted_reach, presence="not_assessed")
+    assert vex_status(finding(axes=blocked_reach)).cyclonedx["state"] == "in_triage"
+    # The exposure row fires with barrier unanswered, and is blocked when
+    # reach is not assessed.
+    refuted_exposure = {
+        "presence": "likely",
+        "reach": "refuted",
+        "exposure": "refuted",
+        "barrier": "not_assessed",
+    }
+    status = vex_status(finding(axes=refuted_exposure), exposure_justification="requires_environment")
+    assert status.cyclonedx["state"] == "not_affected"
+    blocked_exposure = dict(refuted_exposure, reach="not_assessed")
+    status = vex_status(finding(axes=blocked_exposure), exposure_justification="requires_environment")
+    assert status.cyclonedx["state"] == "in_triage"
+    # The exploitable row fires with barrier and exposure unanswered: the
+    # grade folds the unanswered axes in already.
+    exploitable = finding(
+        grade="high",
+        witness="ev-flow",
+        axes={
+            "presence": "proven",
+            "reach": "likely",
+            "exposure": "not_assessed",
+            "barrier": "not_assessed",
+        },
+    )
+    assert vex_status(exploitable).cyclonedx["state"] == "exploitable"
+    assert vex_status(finding(grade="high")).cyclonedx["state"] == "in_triage"
+
+
+def test_an_unassessed_presence_never_refutes_anything():
+    """The guard the done condition keeps: an unanswered presence axis
+    blocks every refutation row, so nothing the other axes say can state a
+    clean bill without presence."""
+    for reach, exposure in (
+        ("refuted", "refuted"),
+        ("refuted", "unlikely"),
+        ("unlikely", "refuted"),
+    ):
+        doc = finding(
+            axes={
+                "presence": "not_assessed",
+                "reach": reach,
+                "exposure": exposure,
+                "barrier": "not_assessed",
+            }
+        )
+        status = vex_status(doc, exposure_justification="requires_environment")
+        assert status.cyclonedx["state"] == "in_triage", (reach, exposure)
+        assert status.openvex_status == "under_investigation", (reach, exposure)
+
+
+def test_a_generated_not_affected_never_carries_an_empty_detail():
+    """The assertion the table keeps: even a finding with no evidence and
+    no producers names the row that decided."""
     doc = finding(
         axes={
             "presence": "refuted",
             "reach": "not_assessed",
-            "exposure": "unlikely",
-            "barrier": "proven",
-        }
+            "exposure": "not_assessed",
+            "barrier": "not_assessed",
+        },
+        evidence=[],
+        sources={},
     )
     status = vex_status(doc)
-    assert status.cyclonedx["state"] == "in_triage"
-    assert status.openvex_status == "under_investigation"
+    assert status.cyclonedx["state"] == "not_affected"
+    assert "presence axis is refuted" in status.cyclonedx["detail"]
+    assert status.cyclonedx["detail"].strip()
 
 
 def test_malware_never_refutes_itself_off_the_table():

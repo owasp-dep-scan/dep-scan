@@ -21,11 +21,10 @@ from typing import Any, Dict, Iterable, List, Mapping, Tuple
 
 from analysis_lib.evidence.lookup import split_purl_version
 from analysis_lib.purls import comparable_purl, decoded_purl, purl_type
-from analysis_lib.vex.status import decision_of, vex_status
+from analysis_lib.vex.status import GENERATED_PROPERTY, decision_of, vex_status
 
 #: The CycloneDX specification the document is written at. The scan writes
-#: its VDR at this version too, unless ``--spec-version 1.6`` asked for the
-#: older one.
+#: its VDR at this version too.
 SPEC_VERSION = "1.7"
 
 #: The purl types that name a container image or an OS package; every
@@ -137,6 +136,11 @@ def build_cyclonedx_vex(
             for prop in finding.get("properties") or []
             if isinstance(prop, Mapping) and prop.get("name")
         ]
+        if not status.from_decision:
+            # The statement is the evidence table's, not a person's
+            # decision: the marker tells a reader of this document (the
+            # --vex input first of all) to take no decision from it.
+            props.append({"name": GENERATED_PROPERTY, "value": "true"})
         if props:
             entry["properties"] = props
         vulnerabilities.append(entry)

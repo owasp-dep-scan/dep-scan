@@ -21,7 +21,7 @@ set its axes, so the statement can be checked against the evidence file.
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, List, Mapping, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from analysis_lib.findings.decisions import TriageEntry
@@ -31,15 +31,20 @@ if TYPE_CHECKING:
 #: somewhere; only a person's decision may call one not affected.
 TABLE_CATEGORIES = ("vulnerability",)
 
-#: The axis values that refute a property of the finding. ``unlikely`` is
-#: what the analyzers conclude from absence; ``refuted`` is the stronger
-#: form the rule tables match, and both refute.
-PRESENCE_REFUTED = frozenset({"unlikely", "refuted"})
-REACH_REFUTED = frozenset({"unlikely", "refuted"})
-EXPOSURE_REFUTED = frozenset({"unlikely", "refuted"})
-#: A barrier proven on every path. A likely barrier is context, not proof,
-#: and names itself in the detail of an in_triage statement.
-BARRIER_PROVEN = "proven"
+#: The axis values that mean the axis was never answered: a producer that
+#: recorded nothing, one that recorded ``unknown`` and one that recorded
+#: ``not_assessed`` are the same fact, and none of them can back a row.
+NOT_ASSESSED = frozenset({"", "unknown", "not_assessed"})
+
+#: The axis value that refutes a property of the finding. ``unlikely`` is
+#: what the analyzers conclude from absence: a judgment that keeps the
+#: finding in triage, never a clean bill. ``refuted`` is the assertion,
+#: and the only value a refutation row states.
+REFUTED = "refuted"
+
+#: The axis values that make a barrier context worth naming in the detail
+#: of an in_triage statement.
+BARRIER_STATED = frozenset({"proven", "likely"})
 
 #: The grades that mean the finding is exploitable, with a witness path.
 EXPLOITABLE_GRADES = frozenset({"critical", "high"})
@@ -49,6 +54,26 @@ EXPLOITABLE_GRADES = frozenset({"critical", "high"})
 #: stays in triage; the hint is here so a producer that proves one of the
 #: two can name it without another change to this table.
 EXPOSURE_JUSTIFICATIONS = ("requires_environment", "requires_configuration")
+
+#: The property a generated CycloneDX statement carries, so a reader of
+#: the document can tell what the evidence table stated from what a person
+#: decided. The readers of a ``--vex`` document skip the statements that
+#: carry it: a table verdict is not a person's decision, and freezing one
+#: would pin an old verdict against new evidence.
+GENERATED_PROPERTY = "depscan:vex:generated"
+
+#: The prefix a generated OpenVEX statement's ``status_notes`` carries,
+#: for the same reason; the OpenVEX statement object has no property of
+#: its own to carry a marker in, and the notes are how the status was
+#: determined.
+GENERATED_NOTE_PREFIX = "depscan:generated; "
+
+#: The line the OpenVEX writer appends to ``status_notes`` when the
+#: CycloneDX justification it states is one several CycloneDX values
+#: share, so the exact value survives the round trip. The OpenVEX
+#: vocabulary has one justification where CycloneDX has several, and a
+#: document another tool wrote cannot carry the difference; ours name it.
+JUSTIFICATION_NOTE_PREFIX = "depscan cyclonedx justification: "
 
 #: OpenVEX status per CycloneDX analysis state.
 OPENVEX_STATUS = {
@@ -136,25 +161,40 @@ def _evidence_ids(finding: Dict[str, Any]):
     return [str(item) for item in ids if isinstance(item, str)] if isinstance(ids, list) else []
 
 
-def _producers(finding: Dict[str, Any]):
+def _producers(finding: Dict[str, Any], axis: Optional[str] = None):
     exploitability = finding.get("exploitability")
     sources = exploitability.get("sources") if isinstance(exploitability, dict) else None
     if not isinstance(sources, dict):
         return []
     names = []
-    for axis in ("presence", "reach", "exposure", "barrier"):
-        for name in sources.get(axis) or []:
+    for axis_name in ((axis,) if axis else ("presence", "reach", "exposure", "barrier")):
+        for name in sources.get(axis_name) or []:
             if isinstance(name, str) and name not in names:
                 names.append(name)
     return names
 
 
-def _generated_detail(finding: Dict[str, Any]) -> str:
-    """The detail of a generated statement: the evidence ids and producers
-    behind the axes, so the claim can be checked against the evidence."""
+def _generated_detail(finding: Dict[str, Any], row: Optional[str] = None) -> str:
+    """The detail of a generated statement: the fact the row stated, then
+    the evidence ids and producers behind the axes, so the claim can be
+    checked against the evidence. A generated ``not_affected`` never
+    carries an empty detail: the row that decided names itself."""
+    parts = []
+    if row == "presence":
+        parts.append(
+            "the presence axis is refuted: the component, or the vulnerable "
+            "code inside it, is absent from what ships"
+        )
+    elif row == "reach":
+        parts.append(
+            "the reach axis is refuted: no path from any root reaches the vulnerable code"
+        )
+    elif row == "exposure":
+        parts.append(
+            "the exposure axis is refuted: no untrusted input reaches the path"
+        )
     evidence = _evidence_ids(finding)
     producers = _producers(finding)
-    parts = []
     if producers:
         parts.append("graded from evidence of: " + ", ".join(producers))
     if evidence:
@@ -162,18 +202,31 @@ def _generated_detail(finding: Dict[str, Any]) -> str:
     return "; ".join(parts)
 
 
-def _triage_facts(axes: Dict[str, str], refutable: bool) -> List[str]:
-    """The facts that kept a statement in triage: a barrier that stands on
-    the path but proves nothing, and a refuted exposure the evidence does
-    not pin to one of the two justifications that could state it. Both are
-    context a row that decided makes noise, so they are named only when no
-    row decided, and the exposure note only for a category the table
-    refutes."""
+def _triage_facts(finding: Dict[str, Any], axes: Dict[str, str], refutable: bool) -> List[str]:
+    """The facts that kept a statement in triage: an axis the analyzers
+    judged ``unlikely``, which is not a refutation; a barrier that stands
+    on the path but proves nothing, named with the evidence ids behind it;
+    and a refuted exposure the evidence does not pin to one of the two
+    justifications that could state it. All are context a row that decided
+    makes noise, so they are named only when no row decided, and the
+    exposure note only for a category the table refutes."""
     parts = []
+    unlikely = [
+        axis for axis in ("presence", "reach", "exposure") if axes.get(axis) == "unlikely"
+    ]
+    if unlikely:
+        parts.append(
+            "the " + " and ".join(f"{axis} axis is unlikely" for axis in unlikely)
+            + ", which the analyzers judge from absence and is not a refutation"
+        )
     barrier = axes.get("barrier")
-    if barrier in ("proven", "likely"):
-        parts.append(f"a {barrier} barrier stands on the path, which is context, not a refutation")
-    if refutable and axes.get("exposure") in EXPOSURE_REFUTED:
+    if barrier in BARRIER_STATED:
+        note = f"a {barrier} barrier stands on the path"
+        evidence = _evidence_ids(finding)
+        if evidence:
+            note += f" (evidence {', '.join(evidence)})"
+        parts.append(note + ", which is context, not a refutation")
+    if refutable and axes.get("exposure") == REFUTED:
         parts.append(
             "the exposure axis is refuted and the evidence does not say which of "
             "requires_environment or requires_configuration applies"
@@ -208,6 +261,12 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
         analysis["justification"] = justification
     if entry.responses:
         analysis["response"] = list(entry.responses)
+    if entry.created:
+        # The decision was made then, and an entry rewritten through the
+        # triage verb carries its new time, so the two dates agree until a
+        # decision is revised.
+        analysis["firstIssued"] = entry.created
+        analysis["lastUpdated"] = entry.created
     analysis["detail"] = _decision_detail(entry)
     if (
         entry.state == "not_affected"
@@ -268,12 +327,37 @@ def _action_statement(finding: Dict[str, Any]) -> str:
     return f"Address {title}" if title else "Address this finding"
 
 
+def _assessed(axes: Dict[str, str], name: str) -> bool:
+    """Whether the axis was answered at all. An axis a producer never set,
+    one set to ``unknown`` and one recorded ``not_assessed`` are the same
+    fact: unanswered."""
+    return axes.get(name, "") not in NOT_ASSESSED
+
+
+def _reachable(axes: Dict[str, str], witness: str) -> bool:
+    """Whether the reach axis proves the code reachable, the one reach
+    state the exposure row cannot stand beside."""
+    return axes.get("reach") == "proven" and bool(witness)
+
+
 def _from_table(
     finding: Dict[str, Any], exposure_justification: Optional[str] = None
 ) -> VexStatus:
-    """The statement the evidence table produces, without a decision."""
+    """The statement the evidence table produces, without a decision.
+
+    Each row depends on the axes that row speaks about, and only on them:
+    an axis a row does not depend on may be unanswered without blocking it.
+    Presence refuted depends on presence alone; reach refuted on presence
+    assessed and not refuted, and reach; exposure refuted on presence,
+    reach (not proven reachable with a witness) and exposure, plus the
+    evidence naming which justification applies. The exploitable row
+    depends on the grade and its witness, and the grade already folds the
+    unanswered axes in. ``in_triage`` is the default, and only ``refuted``
+    refutes: ``unlikely`` is the analyzers' judgment from absence, and
+    names itself in the detail."""
     axes = _axes(finding)
     grade = _grade(finding)
+    witness = _witness(finding)
     category = str(finding.get("category") or "")
     cdx_state = "in_triage"
     cdx_justification = None
@@ -281,43 +365,53 @@ def _from_table(
     openvex_justification = None
     impact = None
     action = None
+    row = None
 
     refutable = category in TABLE_CATEGORIES
-    deciding_unassessed = any(value == "not_assessed" for value in axes.values())
-    presence_refuted = refutable and axes.get("presence") in PRESENCE_REFUTED
-    reach_refuted = refutable and axes.get("reach") in REACH_REFUTED
-    exposure_refuted = refutable and axes.get("exposure") in EXPOSURE_REFUTED
-    # A deciding axis that was not assessed never produces not_affected:
-    # the refutation rows require the axes they speak about to be assessed
-    # and none of the four left unanswered.
-    can_refute = refutable and not deciding_unassessed
+    presence_answered = refutable and _assessed(axes, "presence")
+    presence_refuted = presence_answered and axes.get("presence") == REFUTED
+    reach_answered = refutable and _assessed(axes, "reach")
+    reach_refuted = reach_answered and axes.get("reach") == REFUTED
+    exposure_answered = refutable and _assessed(axes, "exposure")
+    exposure_refuted = exposure_answered and axes.get("exposure") == REFUTED
 
-    if can_refute and presence_refuted:
+    if presence_refuted:
+        row = "presence"
         cdx_state = "not_affected"
         cdx_justification = "code_not_present"
         openvex_status = "not_affected"
         openvex_justification = "vulnerable_code_not_present"
-    elif can_refute and reach_refuted:
+    elif reach_refuted and presence_answered and not presence_refuted:
+        row = "reach"
         cdx_state = "not_affected"
         cdx_justification = "code_not_reachable"
         openvex_status = "not_affected"
         openvex_justification = "vulnerable_code_not_in_execute_path"
-    elif can_refute and exposure_refuted and exposure_justification in EXPOSURE_JUSTIFICATIONS:
+    elif (
+        exposure_refuted
+        and exposure_justification in EXPOSURE_JUSTIFICATIONS
+        and presence_answered
+        and not presence_refuted
+        and reach_answered
+        and not _reachable(axes, witness)
+    ):
+        row = "exposure"
         cdx_state = "not_affected"
         cdx_justification = exposure_justification
         openvex_status = "not_affected"
         openvex_justification = OPENVEX_JUSTIFICATION[exposure_justification]
-    elif grade in EXPLOITABLE_GRADES and _witness(finding):
+    elif grade in EXPLOITABLE_GRADES and witness:
+        row = "grade"
         cdx_state = "exploitable"
         openvex_status = "affected"
         action = _action_statement(finding)
 
-    detail = _generated_detail(finding)
+    detail = _generated_detail(finding, row)
     if cdx_state == "in_triage":
-        # The barrier and the unpinned exposure are the facts that kept the
-        # statement in triage; once a row decided, naming them would
-        # contradict the row that fired.
-        facts = _triage_facts(axes, refutable)
+        # The unlikely axes, the barrier and the unpinned exposure are the
+        # facts that kept the statement in triage; once a row decided,
+        # naming them would contradict the row that fired.
+        facts = _triage_facts(finding, axes, refutable)
         if facts:
             detail = "; ".join([part for part in (detail,) if part] + facts)
 
@@ -353,10 +447,23 @@ def vex_status(
     stays ``in_triage`` unless ``exposure_justification`` names which of
     ``requires_environment`` or ``requires_configuration`` the evidence
     proves; no producer names it today.
-    """
-    if decision is not None:
-        return _from_decision(decision, finding)
-    return _from_table(finding, exposure_justification=exposure_justification)
+
+    A generated ``not_affected`` always names what produced it, the row
+    and the evidence behind it; the invariant is checked here, so a writer
+    cannot state a clean bill that says nothing."""
+    status = _from_decision(decision, finding) if decision is not None else _from_table(
+        finding, exposure_justification=exposure_justification
+    )
+    if (
+        not status.from_decision
+        and status.cyclonedx.get("state") == "not_affected"
+        and not str(status.cyclonedx.get("detail") or "").strip()
+    ):
+        raise ValueError(
+            "a generated not_affected statement must name the row and the "
+            "evidence that produced it; this one has an empty detail"
+        )
+    return status
 
 
 def decision_of(
@@ -373,7 +480,7 @@ def decision_of(
     is checkable. None when no live decision selects the finding."""
     triage = finding.get("triage")
     if isinstance(triage, dict) and triage.get("state"):
-        from analysis_lib.findings.decisions import TriageEntry, is_expired
+        from analysis_lib.findings.decisions import TriageEntry
 
         entry = TriageEntry.from_triage_document(triage)
         if entry.is_expired(now):

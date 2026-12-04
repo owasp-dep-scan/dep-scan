@@ -392,6 +392,11 @@
           "type": "string",
           "description": "Who or what proposed the decision: a person, or an agent with its session. A decision with proposed_by and no approver is a proposal that changes nothing until it is approved, so a finding only carries one that was approved."
         },
+        "created": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the decision was made, as an RFC 3339 date-time. A saved scan keeps it, so a statement regenerated from the scan can name the date."
+        },
         "expires": {
           "type": "string",
           "format": "date-time",
