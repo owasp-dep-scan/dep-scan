@@ -1,0 +1,55 @@
+---
+title: Finding categories
+description: Every category dep-scan reports, what a finding of it means, and what to do about one.
+---
+
+# Finding categories
+
+Every finding carries a `category`, the one word that says what kind of
+result it is: `vulnerability`, `malware`, `memory-safety`, `supply-chain`,
+`binary-hardening`, `mobile`, `code`, `license`, `crypto` or `health`. The
+SARIF log's rules link here per category, the selectors of the query verb
+and the decisions file filter on it, and the console groups the tables by
+it. Each section says what a finding of the category means and what to do
+about one; the advice is the same sentence the SARIF rule's help text
+carries.
+
+## Vulnerability
+
+A matched advisory hits a component the project ships, with the exploitability grade and axes beside it. The advisory id is the rule (`CVE-…`, `GHSA-…`), the matched advisory record carries the description, the scores and the links, and the fix versions in the finding's `fix` come from the advisory's unaffected versions. Upgrade the package to a version the advisory names as unaffected; where the finding sits on the reachability and exposure axes decides how loud that is ([exploitability](exploitability), [reachability](reachability)).
+
+## Malware
+
+An advisory with a `MAL-` id, or one the vulnerability database flags as malicious, matches a component the project ships. A malware finding is by definition present and executed somewhere, so the evidence table never calls one not affected; only a person's decision can. Remove the package and review everything it had access to: install scripts, credentials the build could see, and anything the package's code touched.
+
+## Memory-safety
+
+A memory-safety defect in the project's own code, from the analysis plugins that read the compiled code's shape. These findings carry a location and the evidence path that reaches the unsafe use. Review the unsafe code the finding names and apply the safe construct the rule describes; the [memory-safety targets page](../targets/memory-safety) carries the per-language rules.
+
+## Supply-chain
+
+A risk the cdx-audit supply-chain audit reported on a dependency: a deprecated or yanked release, install scripts, a package first published within the year, a private name that exists on the public registry, and the rest of the `INT-…` rules. Review the finding on the package and pin, update or replace it; the audit's own report sits in the scan directory under `analysis/cdx-audit/` ([supply-chain targets page](../targets/supply-chain)).
+
+## Binary-hardening
+
+A hardening gap blint's review found in a binary: a missing position-independent layout, a missing stack-canary or RELRO setting, a function the binary exposes that it need not. Rebuild the binary with the hardening option the check names; the [binaries targets page](../targets/binaries) lists the compiler and linker switches per toolchain.
+
+## Mobile
+
+A mobile-specific check on an Android or iOS target, from blint's mobile review: a permission, a component export or a debugging setting the review flags. Fix or declare the mobile check the finding names before the next release; the [mobile targets page](../targets/mobile-apps) carries the platform details.
+
+## Code
+
+A code-level rule the analysis plugins report on the project's own source, where the rule is neither a memory-safety defect nor a mobile check. Change the code the finding names the way its rule describes; the rule id links the plugin page that defines it.
+
+## License
+
+A licence fact the scan recorded against a component: a licence the project's policy does not allow, a package that declares none, or one whose licence changed between the versions the project could use. Check the licence against the project's policy and replace or approve the package; the recorded licences and the policy evaluation are in the scan directory's licence report ([licences targets page](../targets/licences)).
+
+## Crypto
+
+A cryptographic use the CBOM records that the crypto rules flag: a broken or deprecated algorithm, a key length below the policy, a certificate or key file the scan read. Move the cryptographic use to the algorithm or key length the finding names; the CBOM and its rules are described in the crypto plan of the scan profile.
+
+## Health
+
+A maintenance fact that is not a defect: a dependency far behind its latest release, a project the registry considers abandoned, an upgrade the ecosystem has moved past. Plan the upgrade the finding asks for; the finding is maintenance, not an exploit, and the gate treats it accordingly.
