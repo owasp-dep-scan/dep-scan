@@ -230,14 +230,6 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         note="Unchanged.",
     ),
     OptionRow(
-        v6_flags=("--spec-version",),
-        dest="spec_version",
-        kind=FLAG,
-        v7_flag="--spec-version",
-        v7_display="depscan scan --spec-version",
-        note="Unchanged.",
-    ),
-    OptionRow(
         v6_flags=("--private-ns",),
         dest="private_ns",
         kind=FLAG,

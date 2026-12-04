@@ -524,7 +524,9 @@ def test_fixture_is_a_valid_scan_directory():
     assert manifest["database"]["vulnerabilityDatabase"]["cveIndexCount"] == 1000
     assert manifest["database"]["vulnerabilityDatabase"]["directory"] == "~/.cache/vdb"
     assert manifest["options"]["no_banner"] is True
-    assert manifest["options"]["spec_version"] == "1.6"
+    assert "spec_version" not in manifest["options"], (
+        "the option that chose a CycloneDX version is gone; dep-scan writes 1.7"
+    )
     assert manifest["options"]["vdb_image"] is None
     assert manifest["options"]["cdxgen_args"] is None, "unset secrets are recorded as unset"
     assert "bom" not in manifest["options"], "path-valued options are recorded in inputs"

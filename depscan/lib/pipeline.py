@@ -4672,22 +4672,19 @@ def stage_analysis_vdr(ctx, scan):
     if vdr_result.success:
         pkg_vulnerabilities = vdr_result.pkg_vulnerabilities
         cdx_vdr_data = None
-        # The VDR is written at the user's --spec-version, 1.7 by default,
-        # whatever the source BOM's own version is; a consumer that does not
-        # read 1.7 yet asks for 1.6.
-        vdr_spec_version = ctx.depscan_options.get("spec_version") or DEFAULT_SPEC_VERSION
+        # The VDR is CycloneDX 1.7, whatever the source BOM's own version
+        # is; nothing here downgrades a document. A consumer that needs an
+        # older version converts with cdx-convert.
         # Always create VDR files even when empty
         if pkg_vulnerabilities is not None:
             # Case 1: Single BOM file resulting in a single VDR file
             if scan.bom_file:
                 cdx_vdr_data = json_load(scan.bom_file, log=LOG)
-                cdx_vdr_data["specVersion"] = vdr_spec_version
+                cdx_vdr_data["specVersion"] = DEFAULT_SPEC_VERSION
             # Case 2: Multiple BOM files in a bom directory (e.g. lifecycle
             # analysis), or the per-project BOMs of a multi-root type.
             elif scan.bom_dir or getattr(scan, "project_roots", None):
-                cdx_vdr_data = create_empty_vdr(
-                    scan.pkg_list, ds_version, spec_version=vdr_spec_version
-                )
+                cdx_vdr_data = create_empty_vdr(scan.pkg_list, ds_version)
         if cdx_vdr_data:
             # The VDR is rendered from the findings the analysis built, so
             # the file and the findings document agree on ids, components

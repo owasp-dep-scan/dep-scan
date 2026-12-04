@@ -523,6 +523,16 @@ def _rule_markdown(title: str, action: str, help_uri: str) -> str:
     return f"**{title}**\n\n{action}\n\n[What this rule means]({help_uri})"
 
 
+def _root_scope(root: str) -> str:
+    """The scope of a scan that ran no workspace units: the scanned root's
+    own name, or ``scan`` when the scan names no tree (a package URL
+    target)."""
+    import os
+
+    name = os.path.basename(str(root or "").rstrip("/\\"))
+    return sanitise_scope(name)
+
+
 def build_runs(
     findings: Iterable[Mapping[str, Any]],
     *,
@@ -644,7 +654,7 @@ def build_runs(
                 finding_properties["axes"] = {
                     axis: str(value) for axis, value in axes.items()
                 }
-        scope = scope_of(finding) if scope_of is not None else ""
+        scope = scope_of(finding) if scope_of is not None else _root_scope(root)
         result: Dict[str, Any] = {
             "ruleId": rule_id,
             "level": _level_of(severity),

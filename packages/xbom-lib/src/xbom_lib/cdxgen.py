@@ -629,8 +629,6 @@ class CdxgenGenerator(XBOMGenerator):
         slices_dir = options.get("slices_dir") or os.path.dirname(self.bom_file)
         os.makedirs(slices_dir, exist_ok=True)
         args = args + ["-o", self.bom_file]
-        if options.get("spec_version"):
-            args = args + ["--spec-version", str(options.get("spec_version"))]
         if technique_args:
             args = args + (" ".join(technique_args).split())
         if deep_enabled(options):

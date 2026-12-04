@@ -1,4 +1,3 @@
-import argparse
 import os
 
 from analysis_lib.config import SUPPORTED_BOM_PROFILES
@@ -6,30 +5,10 @@ from analysis_lib.config import SUPPORTED_BOM_PROFILES
 from depscan import get_version
 from depscan.lib import tomlparse
 
-# CycloneDX spec versions depscan can request from cdxgen. Mirrors cdxgen's
-# --spec-version choices. The VDR is written at 1.7 by default; pass 1.6
-# for a consumer such as Dependency-Track that does not read 1.7 yet.
-SUPPORTED_SPEC_VERSIONS = ("1.4", "1.5", "1.6", "1.7", "2.0")
+# The CycloneDX version dep-scan writes: the VDR and the VEX documents are
+# 1.7, and nothing downgrades them. A consumer that needs an older version
+# converts with cdx-convert.
 DEFAULT_SPEC_VERSION = "1.7"
-
-
-def validate_spec_version(value):
-    """Validate/normalize a CycloneDX spec version like cdxgen does.
-
-    Accepts numeric or string forms (e.g. ``1.6``, ``"1.6"``, ``2``) and
-    returns the canonical ``major.minor`` string. Raises
-    ``argparse.ArgumentTypeError`` for anything outside the supported set.
-    """
-    try:
-        canonical = f"{float(str(value).strip()):.1f}"
-    except (TypeError, ValueError):
-        canonical = None
-    if canonical not in SUPPORTED_SPEC_VERSIONS:
-        raise argparse.ArgumentTypeError(
-            f"Invalid CycloneDX spec version '{value}'. "
-            f"Supported versions: {', '.join(SUPPORTED_SPEC_VERSIONS)}."
-        )
-    return canonical
 
 
 def build_parser():
@@ -233,16 +212,6 @@ def build_parser():
         default=os.getenv("CDXGEN_ARGS"),
         dest="cdxgen_args",
         help="Additional arguments to pass to cdxgen",
-    )
-    parser.add_argument(
-        "--spec-version",
-        type=validate_spec_version,
-        default=validate_spec_version(os.getenv("CDX_SPEC_VERSION", DEFAULT_SPEC_VERSION)),
-        dest="spec_version",
-        help="CycloneDX specification version of the vulnerability report "
-        f"(the VDR) the scan writes. Choices: {', '.join(SUPPORTED_SPEC_VERSIONS)}. "
-        f"Defaults to {DEFAULT_SPEC_VERSION}; pass 1.6 for a consumer such as "
-        "Dependency-Track that does not read 1.7 yet.",
     )
     parser.add_argument(
         "--private-ns",

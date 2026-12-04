@@ -1,0 +1,9 @@
+{
+  "name": "depscan-ci-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A fixture the code-scanning-upload job scans: one manifest with a known vulnerable package.",
+  "dependencies": {
+    "lodash": "4.17.20"
+  }
+}

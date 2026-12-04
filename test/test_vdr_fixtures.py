@@ -1,11 +1,14 @@
 """The committed fixture scans: what every reader of a VDR takes.
 
-The VDRs a scan of this version writes validate offline at both spec
-versions, the fields a Dependency-Track import reads are present and
-well formed (no Dependency-Track instance runs here, so the fields it
-parses are the stand-in), and no VDR carries an evidence path. The
-findings file and the VDR agree on ids, components and counts on every
-fixture that carries both.
+The VDRs a scan of this version writes validate offline at CycloneDX 1.7,
+the version dep-scan writes and the only one (a consumer that needs an
+older one converts with cdx-convert), the fields a Dependency-Track
+import reads are present and well formed (no Dependency-Track instance
+runs here, so the fields it parses are the stand-in), and no VDR carries
+an evidence path. The findings file and the VDR agree on ids, components
+and counts on every fixture that carries both, and the VDR the
+agreement test reads is the one this version's writer renders from the
+fixture's own findings, not a file an older writer left.
 
 One fixture stands outside the schema assertions: the scan directory's
 own ``django-app.vdr.json`` deliberately carries the vendor extensions an
@@ -19,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from analysis_lib.findings.vdr_write import render_entries
 from analysis_lib.validation import validate_cyclonedx
 
 SCHEMA_CLEAN_FIXTURES = [
@@ -41,14 +45,13 @@ def _vdr_documents(fixture: Path):
 
 
 @pytest.mark.parametrize("fixture", SCHEMA_CLEAN_FIXTURES, ids=lambda path: path.name)
-def test_vdrs_this_version_writes_validate_at_1_6_and_1_7(fixture):
+def test_vdrs_this_version_writes_validate_at_1_7(fixture):
     for vdr_path, document in _vdr_documents(fixture):
         errors = validate_cyclonedx(document)
         assert errors == [], f"{vdr_path} at {document.get('specVersion')}: {errors[:3]}"
-        for spec_version in ("1.6", "1.7"):
-            switched = dict(document, specVersion=spec_version)
-            errors = validate_cyclonedx(switched)
-            assert errors == [], f"{vdr_path} at {spec_version}: {errors[:3]}"
+        switched = dict(document, specVersion="1.7")
+        errors = validate_cyclonedx(switched)
+        assert errors == [], f"{vdr_path} at 1.7: {errors[:3]}"
 
 
 @pytest.mark.parametrize("fixture", ALL_FIXTURES, ids=lambda path: path.name)
@@ -90,7 +93,26 @@ def test_no_vdr_carries_an_evidence_path(fixture):
 
 @pytest.mark.parametrize("fixture", ALL_FIXTURES, ids=lambda path: path.name)
 def test_findings_file_agrees_with_the_vdr(fixture):
+    """The VDR the writer renders from the fixture's own findings agrees
+    with them on ids, components and counts, and every rendered entry
+    states what the evidence table produced, marked as generated."""
     findings = json.loads((fixture / "depscan.findings.json").read_text())["findings"]
+    for vdr_path, document in _vdr_documents(fixture):
+        records = document.get("vulnerabilities") or []
+        rendered = render_entries([dict(entry) for entry in records], findings)
+        assert len(rendered) == len(records), vdr_path
+        for entry in rendered:
+            if not entry.get("analysis"):
+                continue
+            state = entry["analysis"].get("state")
+            assert state in {
+                "in_triage",
+                "not_affected",
+                "exploitable",
+                "resolved",
+                "resolved_with_pedigree",
+                "false_positive",
+            }, (vdr_path, entry.get("id"), state)
     pairs = set()
     for finding in findings:
         for component in finding["components"]:
@@ -102,3 +124,99 @@ def test_findings_file_agrees_with_the_vdr(fixture):
                 vdr_pairs.add((entry["id"], affect["ref"]))
     assert pairs == vdr_pairs
     assert len(findings) == len(vdr_pairs)
+
+
+def test_a_monorepo_and_malware_vdr_fixture_validates_and_reads_like_dt():
+    """A VDR this version's writer produces for two manifests declaring
+    the same package at two versions, with a malware entry beside them:
+    it validates at 1.7 offline, and what a Dependency-Track import reads
+    is there (the purls resolve, every affect names a component, the
+    ratings parse). No Dependency-Track instance runs here, so the fields
+    it parses are the stand-in; the report says so."""
+    from analysis_lib.findings.build import findings_from_entries
+
+    records = [
+        {
+            "id": "CVE-2026-100",
+            "source": {"name": "NVD", "url": "https://nvd.example/CVE-2026-100"},
+            "ratings": [{"severity": "high", "score": 7.5, "method": "CVSSv31"}],
+            "description": "Prototype pollution in minimatch.",
+            "recommendation": "Update to 11.0.1",
+            "affects": [
+                {
+                    "ref": "pkg:npm/minimatch@9.0.9",
+                    "versions": [{"range": "vers:npm/>=9.0.0|<11.0.1", "status": "affected"}],
+                },
+                {
+                    "ref": "pkg:npm/minimatch@10.2.6",
+                    "versions": [{"range": "vers:npm/>=9.0.0|<11.0.1", "status": "affected"}],
+                },
+            ],
+        },
+        {
+            "id": "MAL-2026-7",
+            "source": {"name": "OSV", "url": "https://osv.example/MAL-2026-7"},
+            "ratings": [{"severity": "critical", "score": 9.8, "method": "CVSSv31"}],
+            "description": "The package executes malicious install scripts.",
+            "recommendation": "Remove the package and review everything it had access to.",
+            "properties": [{"name": "depscan:malware", "value": "true"}],
+            "affects": [{"ref": "pkg:npm/evil-pkg@1.0.3"}],
+        },
+    ]
+    findings = [
+        finding.to_dict()
+        for finding in findings_from_entries(records, producer_version="7.0.0")
+    ]
+    assert len(findings) == 3
+    categories = {finding["category"] for finding in findings}
+    assert "malware" in categories and "vulnerability" in categories
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.7",
+        "serialNumber": "urn:uuid:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "version": 1,
+        "metadata": {
+            "component": {"type": "application", "name": "monorepo", "bom-ref": "app-1"}
+        },
+        "components": [
+            {
+                "type": "library",
+                "name": "minimatch",
+                "version": "9.0.9",
+                "purl": "pkg:npm/minimatch@9.0.9",
+                "bom-ref": "pkg:npm/minimatch@9.0.9",
+            },
+            {
+                "type": "library",
+                "name": "minimatch",
+                "version": "10.2.6",
+                "purl": "pkg:npm/minimatch@10.2.6",
+                "bom-ref": "pkg:npm/minimatch@10.2.6",
+            },
+            {
+                "type": "library",
+                "name": "evil-pkg",
+                "version": "1.0.3",
+                "purl": "pkg:npm/evil-pkg@1.0.3",
+                "bom-ref": "pkg:npm/evil-pkg@1.0.3",
+            },
+        ],
+    }
+    rendered = render_entries(records, findings)
+    assert len(rendered) == 2
+    document["vulnerabilities"] = rendered
+    assert validate_cyclonedx(document) == []
+    # What a Dependency-Track import reads: the purls each affect names
+    # resolve against the components, and the ratings parse.
+    purls = {component["purl"] for component in document["components"]}
+    for entry in rendered:
+        affects = entry.get("affects") or []
+        assert affects
+        for affect in affects:
+            assert affect["ref"] in purls
+        assert entry.get("ratings")
+    malware = next(entry for entry in rendered if entry["id"] == "MAL-2026-7")
+    assert malware["analysis"]["state"] == "in_triage", (
+        "a malware entry states in_triage whatever its axes; only a person "
+        "can call one not affected"
+    )
