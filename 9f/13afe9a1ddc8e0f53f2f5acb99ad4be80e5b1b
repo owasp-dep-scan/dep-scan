@@ -1,0 +1,23 @@
+packages/analysis-lib/tests/test_sarif_write.py
+  s_67f17a2cb1a5b7::t_7bbedaf27ae953 385,400-401
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_67f17a2cb1a5b7::t_7bbedaf27ae953 509-517,708
+packages/analysis-lib/tests/test_vdr_write.py
+  s_67f17a2cb1a5b7::t_7bbedaf27ae953 210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f13afe9a1ddc8e0f53f2f5acb99ad4be80e5b1b",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
