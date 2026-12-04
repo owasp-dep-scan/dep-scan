@@ -161,9 +161,15 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--out",
-        help="File the re-evaluated gate result is written to, as "
-        "depscan.expectations.json would be. Without it the evaluation "
-        "writes nothing into the scan directory.",
+        "-o",
+        dest="out",
+        help="With --format sarif, where the log is written: a file name the "
+        "documents are numbered from when a scan spans several files "
+        "(name.sarif, name-2.sarif), or a directory that takes the scan's "
+        "own names inside. With any other format, the file the re-evaluated "
+        "gate result is written to, as depscan.expectations.json would be. "
+        "Without it the evaluation writes nothing into the scan directory "
+        "and the SARIF prints on stdout.",
     )
 
 
