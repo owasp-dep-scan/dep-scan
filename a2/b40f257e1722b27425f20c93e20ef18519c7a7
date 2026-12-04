@@ -1,0 +1,20 @@
+packages/analysis-lib/tests/test_exploitability.py
+  s_67f17a2cb1a5b7::t_d12d6c69c0b11c 1297,1313
+  s_67f17a2cb1a5b7::t_59a1134a5ad4c9 1289-1296,1298-1312,1314-1318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2b40f257e1722b27425f20c93e20ef18519c7a7",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
