@@ -1,0 +1,56 @@
+packages/analysis-lib/tests/test_vex_documents.py
+  s_67f17a2cb1a5b7::t_0488016dd95995 345-363,365,367-427
+  s_67f17a2cb1a5b7::t_77acb5dd9f007a 364,366
+packages/analysis-lib/src/analysis_lib/vex/openvex.py
+  s_67f17a2cb1a5b7::t_c46b609e6c69aa 10-25,29,31,38-44,51-56,64-106,108-110,113,117,138,149,174-185,187-189,191-192
+packages/analysis-lib/tests/test_vex_status.py
+  s_67f17a2cb1a5b7::t_52508060cff889 164-165,169
+  s_67f17a2cb1a5b7::t_42c42d4a1ea066 94-141,149,170-171,184-212,251-332,337-341,344-346
+packages/analysis-lib/src/analysis_lib/vex/cyclonedx.py
+  s_67f17a2cb1a5b7::t_4e3e3dab07d299 139-143
+  s_67f17a2cb1a5b7::t_17404ab7cea7e7 24,27
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_67f17a2cb1a5b7::t_7f5321f3f54e83 395-399
+test/test_vex_command.py
+  s_67f17a2cb1a5b7::t_5bd286f7359d04 207-429
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_67f17a2cb1a5b7::t_6687794f6f9180 330-342,346-357,360,368,371-379,384-385,390-394,396-398,403-404,409,411-414,450-466
+  s_67f17a2cb1a5b7::t_5998e3edf83374 164,170-171,177-195,205-212,214-221,223-229
+  s_67f17a2cb1a5b7::t_93ea6e0082a4b4 34-47,58-76
+  s_67f17a2cb1a5b7::t_4f01d207427ea8 24,483
+  s_67f17a2cb1a5b7::t_bc34085febd0a0 264-269
+  s_67f17a2cb1a5b7::t_acd3ceb96a176a 395
+  s_67f17a2cb1a5b7::t_e41d26f3567570 77
+depscan/lib/decisions.py
+  s_67f17a2cb1a5b7::t_20dc2f9a7c5d37 609-623,637,641,643,649-654
+  s_67f17a2cb1a5b7::t_4ebc7af315244f 684-697,700-702,705,715-717,742
+  s_67f17a2cb1a5b7::t_7af9adfbbdc85f 27,36
+  s_67f17a2cb1a5b7::t_061786d21cb53e 655,763,766-770,772,776-779,787-801,817,827
+test/test_api.py
+  s_67f17a2cb1a5b7::t_ab75203c18cf20 71-72,74
+  s_67f17a2cb1a5b7::t_933dda0c7ed401 73
+depscan/lib/vex_write.py
+  s_67f17a2cb1a5b7::t_6212a28cf7d781 353-375
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_67f17a2cb1a5b7::t_a2d1ae1f22578c 191-198,203-206,208-212,216-226,233,248
+  s_67f17a2cb1a5b7::t_fb2cfa9dd843b6 27,213-215
+packages/analysis-lib/tests/test_vdr_write.py
+  s_67f17a2cb1a5b7::t_e102bb55352a83 278-327,330-338
+  s_67f17a2cb1a5b7::t_01f02013fe444b 328-329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0dc3d55798ef7c973129f6d581931410f15685f2",
+  "prompts": {},
+  "sessions": {
+    "s_67f17a2cb1a5b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_97ce06da-e548-479c-8749-856052062b54",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
