@@ -1,0 +1,172 @@
+name: offline scan
+
+# The dep-scan Dockerfile copies the repository before its long toolchain
+# layer, so a build cache cannot skip that layer for a changed tree and every
+# run rebuilds the image. The job therefore runs only when a change can
+# affect what the image does offline, instead of on every pull request.
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'depscan/**'
+      - 'packages/**'
+      - 'contrib/offline_trace.py'
+      - 'test/data/ci-fixture/**'
+      - 'test/data/offline-fixture/**'
+      - '.github/workflows/offline-scan.yml'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  offline_scan_no_network:
+    name: offline scan with networking disabled
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      # The database flavor is named, not its image URL: a scan given an
+      # image URL records no flavor, and the manifest must name the flavor
+      # the mounted database is.
+      VDB_FLAVOR: app-2y
+      OUT: ${{ github.workspace }}/offline-scan-out
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trim CI agent
+        run: |
+          chmod +x contrib/free_disk_space.sh
+          ./contrib/free_disk_space.sh
+      - name: Build the dep-scan image
+        run: docker build -t depscan-offline-test .
+      - name: Add strace to a test image
+        # --network none makes every connection fail, so a tool that tries
+        # the network and then falls back still lets the scan pass. Tracing
+        # the connect, sendto and sendmsg calls of every process the scan
+        # starts shows the attempts themselves, whichever tool makes them
+        # and whatever it logs. strace is not in the release image, so it
+        # goes into a test image built on top of it.
+        run: |
+          docker build -t depscan-offline-trace - <<'DOCKERFILE'
+          FROM depscan-offline-test
+          USER root
+          RUN microdnf install -y strace && microdnf clean all
+          USER owasp
+          DOCKERFILE
+      - name: Fetch the vulnerability database with network
+        # The image runs as a non-root user, so the fresh volume needs its
+        # ownership handed over before vdb can write into it.
+        run: |
+          docker volume create vdb-data
+          docker run --rm -u root -v vdb-data:/data depscan-offline-test chown owasp:owasp /data
+          docker run --rm -v vdb-data:/tmp/vdbstore -e VDB_HOME=/tmp/vdbstore \
+            depscan-offline-test depscan vdb download --flavor "$VDB_FLAVOR"
+      - name: Prepare the output directory
+        # The image's owasp user is not the runner's user, so the checkout is
+        # mounted read-only and the scans write into a directory anyone can
+        # write to.
+        run: |
+          mkdir -p "$OUT"
+          chmod 0777 "$OUT"
+      - name: Show that the trace sees a network attempt
+        # The control: cdxgen run directly, without the settings an offline
+        # scan gives it, tries to resolve the Go module proxy for the
+        # fixture's module. If this trace holds no attempt, the check of the
+        # real scan below could never fail. cdxgen's own exit code is not the
+        # point of this step, so it is printed rather than checked.
+        run: |
+          set +e
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE":/app:ro -v "$OUT":/reports:rw \
+            depscan-offline-trace \
+            strace -f --seccomp-bpf -qq -e trace=connect,sendto,sendmsg -o /reports/control.strace \
+            cdxgen -t go --no-install-deps -o /reports/control-bom.json /app/test/data/offline-fixture
+          echo "cdxgen exited with $?"
+          set -e
+          python3 contrib/offline_trace.py --expect-attempts "$OUT/control.strace"
+      - name: Scan with networking disabled
+        # --network none is the point of the job: the scans must answer from
+        # the mounted database alone. The license check is asked for
+        # explicitly, so the run must record it as not assessed with the
+        # offline reason instead of skipping it in silence. The second scan
+        # holds a Go module that is not in any module cache, so cdxgen's go
+        # commands would reach for the module proxy without the offline
+        # settings. --vdb-flavor names the database the volume holds, so the
+        # manifest records its flavor; offline, it downloads nothing.
+        run: |
+          docker run --rm --network none \
+            -v vdb-data:/tmp/vdbstore:ro -e VDB_HOME=/tmp/vdbstore \
+            -v "$GITHUB_WORKSPACE":/app:ro -v "$OUT":/reports:rw \
+            depscan-offline-trace \
+            strace -f --seccomp-bpf -qq -e trace=connect,sendto,sendmsg -o /reports/npm.strace \
+            depscan scan /app/test/data/ci-fixture -t npm --offline \
+            --checks vulnerabilities,license --vdb-flavor "$VDB_FLAVOR" \
+            --reports-dir /reports/ci-fixture --no-banner
+          docker run --rm --network none \
+            -v vdb-data:/tmp/vdbstore:ro -e VDB_HOME=/tmp/vdbstore \
+            -v "$GITHUB_WORKSPACE":/app:ro -v "$OUT":/reports:rw \
+            depscan-offline-trace \
+            strace -f --seccomp-bpf -qq -e trace=connect,sendto,sendmsg -o /reports/go.strace \
+            depscan scan /app/test/data/offline-fixture -t go --offline \
+            --checks vulnerabilities,supply-chain --vdb-flavor "$VDB_FLAVOR" \
+            --reports-dir /reports/offline-fixture --no-banner
+      - name: Assert the offline scan results
+        run: |
+          python3 contrib/offline_trace.py "$OUT/npm.strace"
+          python3 contrib/offline_trace.py "$OUT/go.strace"
+          python3 - <<'PY'
+          import json
+          import os
+
+          out = os.environ["OUT"]
+          flavor = os.environ["VDB_FLAVOR"]
+
+
+          def load(name):
+              with open(os.path.join(out, name), encoding="utf-8") as fh:
+                  return json.load(fh)
+
+
+          findings = load("ci-fixture/depscan.findings.json")["findings"]
+          rules = {str(f.get("rule")) for f in findings}
+          expected = {"CVE-2021-23337", "CVE-2025-13465", "CVE-2026-4800"}
+          missing = expected - rules
+          assert not missing, f"the offline scan missed {sorted(missing)}"
+
+          for scan in ("ci-fixture", "offline-fixture"):
+              manifest = load(f"{scan}/depscan.manifest.json")
+              failed = [s for s in manifest["stages"] if s.get("status") == "failed"]
+              assert not failed, f"{scan}: stages failed: {failed}"
+              database = manifest["database"]
+              # The flavor the scan used and the flavor the mounted database
+              # says it is must both be the one fetched above.
+              assert database.get("flavorUsed") == flavor, database
+              assert database["vulnerabilityDatabase"].get("flavor") == flavor, database
+              coverage = database["coverage"]
+              assert coverage["uncoveredTypes"] == [], coverage
+              assert coverage["staleShards"] == [], coverage
+
+          manifest = load("ci-fixture/depscan.manifest.json")
+          licenses = [s for s in manifest["stages"] if s.get("name") == "licenses"]
+          assert licenses, "the licenses stage is missing from the manifest"
+          assert licenses[0]["status"] == "not-assessed", licenses[0]
+          reasons = " ".join(licenses[0].get("notAssessed") or [])
+          assert "needs network access; --offline was set" in reasons, reasons
+
+          manifest = load("offline-fixture/depscan.manifest.json")
+          risk = [s for s in manifest["stages"] if s.get("name") == "risk"]
+          assert risk, "the risk stage is missing from the manifest"
+          reasons = " ".join(risk[0].get("notAssessed") or [])
+          assert "needs network access; --offline was set" in reasons, risk[0]
+          print("offline scans held: advisories found, network checks not assessed, no attempt")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: offline-scan-out
+          path: offline-scan-out
