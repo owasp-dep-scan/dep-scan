@@ -1995,6 +1995,54 @@ def component_decisions(vuln: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return decisions
 
 
+def _surviving_ref(ref: str) -> bool:
+    """Whether an affects ref names a valid package URL, the refs the
+    findings and so the written VDR keep; any other ref has no finding and
+    no ``affects`` item once the VDR is rendered."""
+    try:
+        normalise_purl(ref)
+    except ValueError:
+        return False
+    return True
+
+
+def _decided_key(entry: TriageEntry) -> Tuple[Any, ...]:
+    """What two decisions must agree on for one ``analysis`` object to state
+    both: the state, the justification and the responses, as the CycloneDX
+    analysis object writes them."""
+    analysis = _analysis_object(entry)
+    return (
+        analysis.get("state"),
+        analysis.get("justification"),
+        tuple(analysis.get("response") or ()),
+    )
+
+
+def _shared_analysis(decided: Dict[str, TriageEntry]) -> Dict[str, Any]:
+    """The one ``analysis`` object of components whose decisions agree on
+    the decided state. One decision, or several that write the same object,
+    give that object; separate decisions that agree on the state but differ
+    in who made them or when name each component's decider in the detail,
+    and the dates span the earliest and latest decision."""
+    analyses = {ref: _analysis_object(entry) for ref, entry in decided.items()}
+    first = next(iter(analyses.values()))
+    if all(analysis == first for analysis in analyses.values()):
+        return dict(first)
+    shared: Dict[str, Any] = {
+        key: first[key] for key in ("state", "justification", "response") if key in first
+    }
+    issued = sorted(a["firstIssued"] for a in analyses.values() if a.get("firstIssued"))
+    updated = sorted(a["lastUpdated"] for a in analyses.values() if a.get("lastUpdated"))
+    if issued:
+        shared["firstIssued"] = issued[0]
+    if updated:
+        shared["lastUpdated"] = updated[-1]
+    shared["detail"] = "; ".join(
+        f"{ref}: {analysis.get('detail')}" for ref, analysis in analyses.items()
+    )
+    return shared
+
+
 def annotate_vdr_analysis(
     vulns: List[Dict[str, Any]],
     triage: TriageApplication,
@@ -2011,12 +2059,18 @@ def annotate_vdr_analysis(
     ``depscan:triage:component:<bom-ref>`` property holding that decision as
     JSON: the analysis values, the people and the expiry. CycloneDX has one
     ``analysis`` object per vulnerability entry, so the entry's analysis is
-    written only when every affected component has the same winning
-    decision; the author, approver, proposer and expiry then also travel as
-    ``depscan:triage:*`` properties on the entry. When the components differ,
-    or some have no decision, the entry's analysis stays as the scan wrote
-    it, and a reader such as the CSAF export takes each component's decision
-    from its property. Proposals, expired and shadowed decisions annotate
+    written only when every affected component carries a decision and the
+    decisions agree on the decided state, justification and responses,
+    whether one decision or several separate ones made them; the components
+    counted are the ones the VDR keeps, the refs that are valid package
+    URLs. The author, approver, proposer and expiry also travel as
+    ``depscan:triage:*`` properties on the entry when every decision names
+    the same one. When the components differ, or some have no decision, the
+    entry's analysis stays as the scan wrote it, and a reader such as the
+    CSAF export or the ``--vex`` reader takes each component's decision
+    from its property. The matching stage's own analysis detail (a
+    dependency tree, an advisory link) is kept as trailing text of the
+    decided statement. Proposals, expired and shadowed decisions annotate
     nothing.
     """
     by_pair: Dict[Tuple[str, str], TriageEntry] = {}
@@ -2031,18 +2085,23 @@ def annotate_vdr_analysis(
         refs = [
             str(affect["ref"])
             for affect in vuln.get("affects") or []
-            if isinstance(affect, dict) and affect.get("ref")
+            if isinstance(affect, dict) and affect.get("ref") and _surviving_ref(str(affect["ref"]))
         ]
         winners = {ref: by_pair.get((rule, comparable_purl(ref))) for ref in refs}
-        properties = [
-            prop
-            for prop in vuln.get("properties") or []
-            if isinstance(prop, dict)
-            and not str(prop.get("name") or "").startswith(TRIAGE_PROPERTY_PREFIX)
-        ]
         decided = {ref: entry for ref, entry in winners.items() if entry is not None}
         if not decided:
             continue
+        previous = vuln.get("properties") or []
+        already_annotated = any(
+            isinstance(prop, dict) and prop.get("name") == TRIAGE_ANALYSIS_PROPERTY
+            for prop in previous
+        )
+        properties = [
+            prop
+            for prop in previous
+            if isinstance(prop, dict)
+            and not str(prop.get("name") or "").startswith(TRIAGE_PROPERTY_PREFIX)
+        ]
         for ref, entry in decided.items():
             properties.append(
                 {
@@ -2050,18 +2109,32 @@ def annotate_vdr_analysis(
                     "value": json.dumps(_component_decision(entry), sort_keys=True),
                 }
             )
-        unanimous = len(decided) == len(winners) and len({id(e) for e in decided.values()}) == 1
+        unanimous = len(decided) == len(winners) and (
+            len({_decided_key(entry) for entry in decided.values()}) == 1
+        )
         if unanimous:
-            matched = next(iter(decided.values()))
-            vuln["analysis"] = _analysis_object(matched)
+            old = vuln.get("analysis")
+            legacy = (
+                str(old.get("detail") or "")
+                if isinstance(old, dict) and not already_annotated
+                else ""
+            )
+            analysis = _shared_analysis(decided)
+            if legacy and legacy not in str(analysis.get("detail") or ""):
+                analysis["detail"] = "; ".join(
+                    part for part in (analysis.get("detail"), legacy) if part
+                )
+            vuln["analysis"] = analysis
             properties.append({"name": TRIAGE_ANALYSIS_PROPERTY, "value": "true"})
-            for key, value in (
-                ("author", matched.author),
-                ("approver", matched.approver),
-                ("proposed-by", matched.proposed_by),
-                ("expires", matched.expires),
+            for key, attribute in (
+                ("author", "author"),
+                ("approver", "approver"),
+                ("proposed-by", "proposed_by"),
+                ("expires", "expires"),
             ):
-                if value:
+                values = {getattr(entry, attribute) for entry in decided.values()}
+                value = next(iter(values))
+                if len(values) == 1 and value:
                     properties.append(
                         {"name": f"{TRIAGE_PROPERTY_PREFIX}{key}", "value": str(value)}
                     )

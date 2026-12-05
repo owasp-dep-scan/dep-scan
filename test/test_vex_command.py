@@ -702,3 +702,122 @@ def test_a_rewritten_statement_keeps_its_date_and_one_attribution(tmp_path):
     notes = rewritten["statements"][0]["status_notes"]
     assert notes.count("Decided by") == 1
     assert notes.startswith("Decided by alice, date unknown; ")
+
+
+# --- VDR decisions read back per component ------------------------------------
+
+
+def _vdr_round_trip(tmp_path, decisions):
+    """Annotate and render one two-component VDR entry with the decisions,
+    write it as a CycloneDX document, and read it back as --vex does."""
+    from analysis_lib.findings.build import findings_from_entries
+    from analysis_lib.findings.decisions import (
+        TriageEntry,
+        annotate_vdr_analysis,
+        apply_triage,
+    )
+    from analysis_lib.findings.vdr_write import render_entries
+
+    record = {
+        "id": "CVE-2026-1",
+        "ratings": [{"severity": "high", "score": 7.5, "method": "CVSSv31"}],
+        "affects": [
+            {"ref": "pkg:npm/lodash@4.17.20"},
+            {"ref": "pkg:npm/lodash@4.17.21"},
+        ],
+    }
+    findings = [
+        finding.to_dict()
+        for finding in findings_from_entries([record], producer_version="7.0.0")
+    ]
+    entries = [
+        TriageEntry(index=index, advisory="CVE-2026-1", **fields)
+        for index, fields in enumerate(decisions, start=1)
+    ]
+    annotate_vdr_analysis([record], apply_triage(findings, entries))
+    rendered = render_entries([record], findings)
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.7",
+        "version": 1,
+        "vulnerabilities": rendered,
+    }
+    path = tmp_path / "project.vdr.json"
+    path.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(path))
+    return rendered[0], {entry.purl: entry for entry in entries}
+
+
+def test_separate_agreeing_decisions_survive_a_vdr_round_trip(tmp_path):
+    entry, read = _vdr_round_trip(
+        tmp_path,
+        [
+            {
+                "purl": "pkg:npm/lodash@4.17.20",
+                "state": "not_affected",
+                "justification": "code_not_reachable",
+                "author": "alice",
+                "created": "2026-06-01T10:00:00Z",
+            },
+            {
+                "purl": "pkg:npm/lodash@4.17.21",
+                "state": "not_affected",
+                "justification": "code_not_reachable",
+                "author": "bob",
+                "created": "2026-06-02T10:00:00Z",
+            },
+        ],
+    )
+    assert entry["analysis"]["state"] == "not_affected"
+    assert set(read) == {"pkg:npm/lodash@4.17.20", "pkg:npm/lodash@4.17.21"}
+    first, second = read["pkg:npm/lodash@4.17.20"], read["pkg:npm/lodash@4.17.21"]
+    assert (first.state, first.justification) == ("not_affected", "code_not_reachable")
+    assert (second.state, second.justification) == ("not_affected", "code_not_reachable")
+    assert first.created == "2026-06-01T10:00:00Z"
+    assert "Decided by bob" in (second.detail or "")
+
+
+def test_mixed_decisions_survive_a_vdr_round_trip(tmp_path):
+    entry, read = _vdr_round_trip(
+        tmp_path,
+        [
+            {
+                "purl": "pkg:npm/lodash@4.17.20",
+                "state": "not_affected",
+                "justification": "code_not_reachable",
+                "author": "alice",
+                "created": "2026-06-01T10:00:00Z",
+            },
+            {
+                "purl": "pkg:npm/lodash@4.17.21",
+                "state": "exploitable",
+                "author": "bob",
+                "expires": "2099-01-01T00:00:00Z",
+            },
+        ],
+    )
+    # The entry's own statement is the writer's, marked as generated.
+    assert entry["analysis"]["state"] == "in_triage"
+    assert {"name": "depscan:vex:generated", "value": "true"} in entry["properties"]
+    assert set(read) == {"pkg:npm/lodash@4.17.20", "pkg:npm/lodash@4.17.21"}
+    assert read["pkg:npm/lodash@4.17.20"].state == "not_affected"
+    assert read["pkg:npm/lodash@4.17.20"].justification == "code_not_reachable"
+    assert read["pkg:npm/lodash@4.17.20"].created == "2026-06-01T10:00:00Z"
+    assert read["pkg:npm/lodash@4.17.21"].state == "exploitable"
+    assert read["pkg:npm/lodash@4.17.21"].expires == "2099-01-01T00:00:00Z"
+
+
+def test_a_mixed_entry_with_one_undecided_component_reads_back_one_decision(tmp_path):
+    entry, read = _vdr_round_trip(
+        tmp_path,
+        [
+            {
+                "purl": "pkg:npm/lodash@4.17.20",
+                "state": "false_positive",
+                "author": "alice",
+            },
+        ],
+    )
+    assert entry["analysis"]["state"] == "in_triage"
+    assert list(read) == ["pkg:npm/lodash@4.17.20"]
+    assert read["pkg:npm/lodash@4.17.20"].state == "false_positive"
