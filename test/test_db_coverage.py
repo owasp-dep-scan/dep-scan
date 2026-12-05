@@ -531,24 +531,40 @@ def test_a_scan_without_a_database_stage_gets_one_entry(tmp_path):
 def test_a_vulnerabilities_requirement_fails_when_a_type_has_no_data(tmp_path):
     """A ``[[require]]`` entry for the vulnerabilities capability fails when
     components of a type the database has no data for were in the scan,
-    for the whole scan and for a named project type, the way it fails on
+    for the whole scan and for the project type whose components were not
+    covered, the way it fails on
     any stage recorded as not assessed. Old data alone does not fail it."""
     from analysis_lib.findings.decisions import RequireEntry, _require_result
     from depscan.lib import pipeline
 
+    deb_purl = "pkg:deb/debian/zlib@1.2"
     coverage = DatabaseCoverage(flavor="app-only")
-    coverage.record_components([{"purl": NPM_PURL}, {"purl": "pkg:deb/debian/zlib@1.2"}])
-    scan_dir = _scan_dir_with_stages(tmp_path)
+    coverage.record_components([{"purl": NPM_PURL}, {"purl": deb_purl}])
+    scan_dir = _scan_dir_with_stages(tmp_path, project_types=("javascript", "os"))
+    scans = [
+        SimpleNamespace(project_type="javascript", pkg_list=[{"purl": NPM_PURL}]),
+        SimpleNamespace(project_type="os", pkg_list=[{"purl": deb_purl}]),
+    ]
     pipeline.record_database_coverage(
-        SimpleNamespace(database_coverage=coverage, scan_dir=scan_dir)
+        SimpleNamespace(database_coverage=coverage, scan_dir=scan_dir, scans=scans)
     )
+    database = next(stage for stage in scan_dir.stages if stage["name"] == "database")
+    assert database["projectTypes"] == ["os"]
     for entry in (
         RequireEntry(capability="vulnerabilities"),
-        RequireEntry(capability="vulnerabilities", project_type="javascript"),
+        RequireEntry(capability="vulnerabilities", project_type="os"),
     ):
         result = _require_result(entry, scan_dir.stages)
         assert result.status == "fail", entry
         assert "database (not-assessed)" in result.reason
+    # The gap is the os type's: a requirement naming javascript, whose
+    # components the database covered, passes.
+    assert (
+        _require_result(
+            RequireEntry(capability="vulnerabilities", project_type="javascript"), scan_dir.stages
+        ).status
+        == "pass"
+    )
     # Positive control: the same scan with every type covered passes.
     clean_dir = _scan_dir_with_stages(tmp_path / "clean")
     clean = DatabaseCoverage(flavor="app-only")

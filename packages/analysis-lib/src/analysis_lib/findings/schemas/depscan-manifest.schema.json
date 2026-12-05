@@ -539,6 +539,13 @@
           "type": "string",
           "description": "The project type the stage ran for, for stages that run once per type."
         },
+        "projectTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "On the database stage when it is not assessed: the project types whose components the database had no data for. A requirement that names a project type fails on this stage only when this list names it."
+        },
         "status": {
           "type": "string",
           "enum": [

@@ -1763,10 +1763,33 @@ def record_database_coverage(ctx) -> None:
     if missing and entry.get("status") in ("completed", "not-assessed"):
         entry["status"] = "not-assessed"
         entry["reason"] = "; ".join(missing)
+        # Without a type to name, every requirement stays relevant.
+        project_types = _project_types_with_uncovered(ctx, coverage)
+        if project_types:
+            entry["projectTypes"] = project_types
+        else:
+            entry.pop("projectTypes", None)
+    else:
+        entry.pop("projectTypes", None)
     if caveats:
         entry["notAssessed"] = caveats
     else:
         entry.pop("notAssessed", None)
+
+
+def _project_types_with_uncovered(ctx, coverage) -> List[str]:
+    """The project types whose packages include a component the database
+    had no data for, so a requirement naming another type is not failed by
+    a gap that is not its own."""
+    uncovered = set()
+    for entry in coverage.to_manifest().get("uncoveredTypes") or []:
+        uncovered.update(entry.get("components") or [])
+    found = set()
+    for tscan in getattr(ctx, "scans", None) or []:
+        purls = {pkg.get("purl") for pkg in (getattr(tscan, "pkg_list", None) or [])}
+        if purls & uncovered:
+            found.add(tscan.project_type)
+    return sorted(found)
 
 
 def _search_metadata_available() -> bool:

@@ -209,10 +209,10 @@ them yet. `project_type` restricts a requirement to the project type the
 manifest's stages record: `js` for a scan run with `-t js`, `java` for one
 with `-t java`, and `universal` for a scan without `-t`. A type no stage ran
 for leaves the requirement `not_evaluated`. The database stage runs once for
-the whole scan, so it counts for every project type: when components of a
-purl type the vulnerability database has no data for were in the scan, it is
-recorded as not assessed, and a `vulnerabilities` requirement fails on it,
-with or without `project_type`. A shard whose data is old still answers, so
+the whole scan: when components of a purl type the vulnerability database has
+no data for were in the scan, it is recorded as not assessed with the project
+types those components came from, and a `vulnerabilities` requirement fails on
+it when it names no `project_type` or names one of those types. A shard whose data is old still answers, so
 it does not fail the requirement; it is listed as a caveat instead.
 
 The exit codes the gate adds:
