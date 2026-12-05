@@ -9,7 +9,7 @@
         "rules": [
           "MAL-2025-6022"
         ],
-        "citation": "the OpenSSF malicious-packages report of the compromised eslint-config-prettier releases names the exact versions whose publish workflow was hijacked, 9.1.1 among them, so a scan of this BOM must report the advisory on 9.1.1; an empty database cannot pass this control"
+        "citation": "bom.cdx.json:21-27 declares eslint-config-prettier 9.1.1, one of the compromised releases the OpenSSF malicious-packages report names, so a scan of this BOM must report the advisory on 9.1.1; an empty database cannot pass this control"
       },
       {
         "category": "vulnerability",
@@ -20,7 +20,7 @@
           "CVE-2019-25009",
           "CVE-2020-25574"
         ],
-        "citation": "RUSTSEC-2019-0033 and RUSTSEC-2019-0034 report the two flaws of the http crate fixed in 0.1.1, and CVE-2019-25009 with CVE-2020-25574 are their NVD aliases, so a scan of this BOM must report all four ids on 0.1.0; an empty database cannot pass this control"
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; RUSTSEC-2019-0033 and RUSTSEC-2019-0034 report its two flaws fixed in 0.1.1, and CVE-2019-25009 with CVE-2020-25574 are their NVD aliases, so a scan of this BOM must report all four ids on 0.1.0; an empty database cannot pass this control"
       },
       {
         "category": "vulnerability",
@@ -29,7 +29,7 @@
           "CVE-2025-13465",
           "CVE-2026-4800"
         ],
-        "citation": "the two lodash advisories the database carries for 4.17.21 are real and stay expected findings; the negative control on this purl names only the withdrawn CVE-2019-1010266"
+        "citation": "bom.cdx.json:35-41 declares lodash 4.17.21; the two lodash advisories the database carries for it are real and stay expected findings, while the negative control on this purl names only the withdrawn CVE-2019-1010266"
       },
       {
         "category": "vulnerability",
@@ -37,7 +37,7 @@
         "rules": [
           "CVE-2024-26143"
         ],
-        "citation": "CVE-2024-26143 is a real rails advisory whose affected range covers 7.0.8, so it stays an expected finding; the negative control on this purl names only the withdrawn CVE-2022-3704"
+        "citation": "bom.cdx.json:63-69 declares the rails gem 7.0.8; CVE-2024-26143 is a real rails advisory whose affected range covers it, so it stays an expected finding, while the negative control on this purl names only the withdrawn CVE-2022-3704"
       }
     ],
     "forbidden": [

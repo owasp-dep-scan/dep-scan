@@ -188,7 +188,7 @@
           "CVE-2026-140251",
           "CVE-2026-140252"
         ],
-        "citation": "tar 7.5.22 is the version the scanned cdxgen tree pins, and the scan reaches it through the BOM's usage records (the reachability labels list pkg:npm/tar as used with 10 occurrences), so every advisory of the database whose range covers 7.5.22 is an expected finding with the reach axis graded likely"
+        "citation": "package.json:166 declares tar 7.5.22, the version the scanned cdxgen tree pins, and the scan reaches it through the BOM's usage records (the reachability labels list pkg:npm/tar as used with 10 occurrences), so every advisory of the database whose range covers 7.5.22 is an expected finding with the reach axis graded likely"
       }
     ],
     "forbidden": [
