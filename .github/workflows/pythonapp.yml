@@ -70,6 +70,13 @@ jobs:
       with:
         distribution: 'temurin'
         java-version: '21'
+    - name: Install the Nu HTML Checker jar
+      # The HTML report's tests validate their pages with the Nu HTML
+      # Checker when its jar sits in node_modules at the repository root.
+      # Linux and macOS keep the check on (Java comes from the step
+      # above); Windows runners skip it, as the test's skip records.
+      if: ${{ runner.os != 'Windows' }}
+      run: npm install --prefix "$GITHUB_WORKSPACE" --no-save --no-package-lock --no-fund vnu-jar
     - name: Trim CI agent
       # The script removes apt packages and Linux directories.
       if: ${{ runner.os == 'Linux' }}
