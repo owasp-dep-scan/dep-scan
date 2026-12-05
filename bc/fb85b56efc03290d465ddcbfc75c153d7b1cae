@@ -1,0 +1,45 @@
+contrib/ci/check_action.py
+  s_7619db3ac41f7e::t_f00697a4f10091 1-99
+contrib/ci/Jenkinsfile
+  s_7619db3ac41f7e::t_7c54d22f9929f1 1-5,9,16-26,28-32,66-83
+  s_7619db3ac41f7e::t_f5ce8053a322be 33-65
+  s_7619db3ac41f7e::t_d5ec21dc5d2ba5 6-8,10-15,27
+.github/workflows/pythonapp.yml
+  s_7619db3ac41f7e::t_c4024e963dd19d 174-178,183-186,192-195,200-204,209-225,228-256
+  s_7619db3ac41f7e::t_b4673fe1fd117e 276
+.github/workflows/lint.yml
+  s_7619db3ac41f7e::t_82cfb094f2efca 1-42
+contrib/ci/gitlab-ci.yml
+  s_7619db3ac41f7e::t_71ccd84f2bdb0a 1-40
+contrib/ci/azure-pipelines.yml
+  s_7619db3ac41f7e::t_5f23732f515a75 1-55
+documentation/docs/integrate/ci.mdx
+  s_7619db3ac41f7e::t_123e0dd666ab35 10-45,144,163,168,189,197-202,205
+action.yml
+  s_7619db3ac41f7e::t_ada361ba8bbf55 185-193
+  s_7619db3ac41f7e::t_1ef524d0a0c684 207-236
+  s_7619db3ac41f7e::t_123b4d46c1f88b 1-90,92-104,106-143,146-148,153-155,157-184,237,240-251,253-307
+  s_7619db3ac41f7e::t_27403eab2015e1 238-239
+  s_7619db3ac41f7e::t_d8c6b8e386bce1 194-206
+  s_7619db3ac41f7e::t_cb448c6aaab25e 91,105,144-145,149-152,156
+  s_7619db3ac41f7e::t_754bd2523c255f 252
+documentation/docs/integrate/sarif-code-scanning.mdx
+  s_7619db3ac41f7e::t_82c16905a1e169 64
+  s_7619db3ac41f7e::t_4eba7dcd6bd1e5 63,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcfb85b56efc03290d465ddcbfc75c153d7b1cae",
+  "prompts": {},
+  "sessions": {
+    "s_7619db3ac41f7e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_3e63d95e-8549-41c8-a00c-1bd29d148aa5",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
