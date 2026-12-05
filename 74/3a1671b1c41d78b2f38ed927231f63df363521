@@ -1,0 +1,31 @@
+test/test_vdr_fixtures.py
+  s_7318da1b9edd46::t_f9abbf4eab2dad 223-283
+test/data/report-vdr/README.md
+  s_7318da1b9edd46::t_28648381b9464e 34-39
+test/data/vdr-inputs/report-vdr.json
+  s_7318da1b9edd46::t_6bca5a3bf42e4c 1-84
+test/data/vdr-inputs/scan-directory.json
+  s_7318da1b9edd46::t_6bca5a3bf42e4c 1-91
+contrib/regen_vdr_fixtures.py
+  s_7318da1b9edd46::t_15cea49d02ca14 1-96
+test/data/report-vdr/depscan.manifest.json
+  s_7318da1b9edd46::t_8bf14581536c3f 195
+test/data/report-vdr/sbom-universal.vdr.json
+  s_7318da1b9edd46::t_8bf14581536c3f 6-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "743a1671b1c41d78b2f38ed927231f63df363521",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
