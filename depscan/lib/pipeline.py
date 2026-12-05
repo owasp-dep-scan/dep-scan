@@ -1670,6 +1670,20 @@ def stage_database(ctx):
         vdb_setup.ensure_vdb_usable()
     except vdb_setup.VdbUnusableError as e:
         raise ScanStageError(str(e)) from e
+    ctx.database_coverage.build_date = _database_build_date()
+
+
+def _database_build_date() -> Optional[str]:
+    """The build time the connected database's metadata records, or None
+    when the metadata file is absent or unreadable."""
+    from vdb.lib import db as vdb_db
+
+    try:
+        metadata = vdb_db.get_db_file_metadata() or {}
+    except (OSError, ValueError):
+        return None
+    created = metadata.get("created_utc")
+    return str(created) if created else None
 
 
 def record_database_coverage(ctx) -> None:

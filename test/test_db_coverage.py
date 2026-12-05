@@ -686,3 +686,36 @@ def test_the_console_summary_rounds_the_lag_and_says_it_is_relative():
     assert "days old" not in line and "40.4567" not in line
     assert coverage.to_manifest()["staleShards"][0]["lagDays"] == 40.5
     assert coverage.to_manifest()["staleShards"][0]["builtUtc"] == "2026-10-01T00:00:00+00:00"
+
+
+def test_the_database_stage_records_the_build_date_without_a_doctor_report(tmp_path, monkeypatch):
+    """The manifest's coverage block carries the database's build date,
+    read from its metadata, whether or not a doctor report ran."""
+    from depscan.cli_options import build_parser
+    from depscan.lib import pipeline, vdb_setup
+    from vdb.lib import config
+
+    meta = tmp_path / "vdb.meta"
+    meta.write_text(json.dumps({"created_utc": "2026-12-01T06:00:00+00:00"}), encoding="utf-8")
+    monkeypatch.setattr(config, "VDB_METADATA_FILE", str(meta))
+    monkeypatch.setattr(
+        vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb-img", False, "app-only")
+    )
+    monkeypatch.setattr(vdb_setup, "vdb_download_needed", lambda url, data_dir: (False, None))
+    monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
+    monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: None)
+    monkeypatch.setattr(pipeline, "VDB_USE_SHARDS", False)
+    reports = tmp_path / "reports"
+    args = build_parser().parse_args(["--reports-dir", str(reports), "--no-banner", "--bom", "x"])
+    ctx = pipeline.build_context(args)
+    pipeline.stage_database(ctx)
+    assert ctx.database_coverage.build_date == "2026-12-01T06:00:00+00:00"
+    reports.mkdir()
+    manifest = scan_directory.ScanDirectory(str(reports), depscan_version="7.0.0.dev0").build(
+        options={},
+        database_flavor="app-only",
+        shards_used=[],
+        database_coverage=ctx.database_coverage,
+    )
+    assert manifest["database"]["coverage"]["buildDate"] == "2026-12-01T06:00:00+00:00"
+    assert manifest["database"]["coverage"]["shardsConnected"] is False
