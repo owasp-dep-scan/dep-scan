@@ -1291,6 +1291,12 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
                 capabilities=[],
                 outputs=[{"file": name, "status": "completed"} for name in sarif_files],
             )
+    elif ctx.reports_dir:
+        # This scan writes no SARIF, so the files an earlier scan of the
+        # same directory wrote must not pass for this one's.
+        from depscan.lib import sarif as sarif_lib
+
+        sarif_lib.clear_stale_files(str(ctx.reports_dir))
     evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(evidence_db) or ctx.evidence_records:
         _build_final_store(ctx, evidence_db, findings)

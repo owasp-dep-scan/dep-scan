@@ -1438,6 +1438,37 @@ def test_a_scan_with_no_matched_type_writes_a_findings_file_only_for_a_review(
     assert bool(calls) is written
 
 
+def test_a_scan_that_writes_no_sarif_removes_an_earlier_scans_files(monkeypatch, tmp_path):
+    """A rescan that skips the SARIF stage leaves no depscan.sarif or
+    depscan-N.sarif from an earlier scan for the manifest to list or an
+    upload to carry."""
+    monkeypatch.setattr(
+        pipeline.scan_directory, "write_findings", lambda *a, **k: {"findings": []}
+    )
+    monkeypatch.setattr(pipeline.scan_directory, "write_manifest", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_build_final_store", lambda *a, **k: None)
+    for name in ("depscan.sarif", "depscan-2.sarif", "keep.json"):
+        (tmp_path / name).write_text("{}")
+    ctx = SimpleNamespace(
+        scan_dir=SimpleNamespace(build=lambda **k: {}),
+        reports_dir=str(tmp_path),
+        all_pkg_vulnerabilities=[],
+        src_dir=str(tmp_path),
+        exploitability={},
+        depscan_options={},
+        project_types=["universal"],
+        vdb_flavor=None,
+        shards_connected=False,
+        evidence_records=[],
+        usage_not_assessed={},
+        perform_risk_audit=False,
+        scans=[],
+        blint_review_ran=False,
+    )
+    pipeline.finish_scan_directory(ctx)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["keep.json"]
+
+
 def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypatch):
     """The exploitability inputs are built from the adapter results the BOM
     step and the enrichment stage collected: the reached sets and the purl
