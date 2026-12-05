@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from analysis_lib.config import SUPPORTED_BOM_PROFILES
 
 from depscan import api
-from depscan.cli_options import build_parser, validate_spec_version
+from depscan.cli_options import build_parser
 from depscan.commands import checks as checks_table
 from depscan.commands.output import (
     stdout_on_stderr,
@@ -359,15 +359,6 @@ def _add_bom_generation_options(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_cdxgen_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--spec-version",
-        type=validate_spec_version,
-        default=argparse.SUPPRESS,
-        dest="spec_version",
-        help="CycloneDX specification version to request from cdxgen. "
-        "Choices: 1.4, 1.5, 1.6, 1.7, 2.0. Defaults to 1.6 (1.7 is not yet "
-        "supported by Dependency-Track and some other consumers).",
-    )
     parser.add_argument(
         "--cdxgen-args",
         default=argparse.SUPPRESS,

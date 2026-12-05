@@ -40,7 +40,8 @@ OWNED_ARGUMENTS: Dict[str, Dict[str, str]] = {
         "output": "the BOM path",
         "t": "the project types",
         "type": "the project types",
-        "spec-version": "the CycloneDX version (use --spec-version of depscan)",
+        "spec-version": "the CycloneDX version (dep-scan reads CycloneDX 1.x BOMs and "
+        "writes 1.7; convert with cdx-convert for another version)",
         "profile": "the BOM profile (use --profile of depscan)",
         "lifecycle": "the lifecycle stage",
         "technique": "the techniques (use --technique of depscan)",

@@ -246,6 +246,16 @@ def test_removed_option_is_dropped_with_its_value():
     assert translate(["--src", "/app", "--dotnet-analyzer-mode=assembly"]) == "depscan scan /app"
 
 
+def test_removed_spec_version_is_dropped_with_its_value():
+    """dep-scan writes CycloneDX 1.7 only; the v6 option is named in the
+    table, with cdx-convert for a consumer that needs another version."""
+    assert "--spec-version" in _removed_flags()
+    assert translate(["--src", "/app", "--spec-version", "1.6"]) == "depscan scan /app"
+    assert translate(["--src", "/app", "--spec-version=1.5"]) == "depscan scan /app"
+    row = next(row for row in OPTION_TABLE if "--spec-version" in row.v6_flags)
+    assert "cdx-convert" in row.note and "1.7" in row.note
+
+
 def test_removed_option_alone_translates_to_nothing():
     assert translate(["--dotnet-analyzer-mode", "auto"]) is None
     assert translate(["--deep"]) is None

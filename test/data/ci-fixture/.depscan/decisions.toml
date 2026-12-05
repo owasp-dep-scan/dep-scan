@@ -1,0 +1,19 @@
+# The code-scanning-upload job scans this fixture with this file: one
+# known advisory on lodash 4.17.20 is a person's decision, so the upload
+# carries one suppressed result and the API check can tell the two apart.
+[[triage]]
+advisory = "CVE-2020-28500"
+purl = "pkg:npm/lodash"
+version_range = "vers:npm/4.17.20"
+state = "not_affected"
+justification = "code_not_reachable"
+detail = "The checked-in fixture marks one advisory decided, so the uploaded log carries a suppression and the alert check can tell it from the open ones."
+author = "release-team"
+created = "2026-12-04T00:00:00Z"
+
+[[expect]]
+id = "no-reached-high"
+description = "The fixture scan reaches nothing, so the gate passes"
+grade = "high"
+reach = "reached"
+action = "fail"

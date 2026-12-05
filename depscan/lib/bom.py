@@ -488,6 +488,44 @@ def get_package(component_ele, licenses):
     return pkg
 
 
+_SPEC_VERSION = re.compile(rb'"specVersion"\s*:\s*"([^"]*)"')
+
+
+def bom_spec_version(path: str) -> Optional[str]:
+    """The ``specVersion`` a JSON BOM names, or None when it names none or
+    the file cannot be read. The start of the file is read first, where
+    cdxgen and most writers put the field; the whole document only when
+    the start does not name it."""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(65536)
+    except OSError:
+        return None
+    match = _SPEC_VERSION.search(head)
+    if match:
+        return match.group(1).decode("utf-8", "replace")
+    data = json_load(path, log=LOG)
+    version = data.get("specVersion") if isinstance(data, dict) else None
+    return str(version) if version else None
+
+
+def bom_spec_version_error(path: str, origin: str = "") -> Optional[str]:
+    """Why a BOM cannot be scanned for its CycloneDX version, or None.
+
+    dep-scan v7 reads CycloneDX 1.x BOMs and writes its VDR at 1.7; a 2.0
+    BOM would be relabelled 1.7 while its 2.0 fields stayed, a document
+    that fails its own schema, so it is refused with the tool that
+    converts it named. ``origin`` names the option the path came from."""
+    version = bom_spec_version(path)
+    if not version or version.split(".")[0] == "1":
+        return None
+    return (
+        f"The BOM file `{path}`{origin} is CycloneDX {version}. dep-scan reads "
+        "CycloneDX 1.x BOMs only; convert it to CycloneDX 1.7 with cdx-convert "
+        "and scan the converted file."
+    )
+
+
 def get_pkg_list_json(jsonfile):
     """
     Method to extract packages from a bom json file
@@ -3150,60 +3188,29 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
     )
 
 
-def _spec_version_sort_key(spec_version):
-    """Sort key for a CycloneDX specVersion string like ``1.6`` / ``2.0``."""
-    major, _, minor = str(spec_version or "").partition(".")
-    try:
-        return (int(major), int(minor or 0))
-    except ValueError:
-        return (0, 0)
-
-
-def determine_spec_version(bom_files=None, fallback=None):
-    """Determine the CycloneDX specVersion to use for a from-scratch VDR.
-
-    Prefers the **highest** specVersion found across the given SBOMs (so a
-    lifecycle analysis that mixes, say, a 1.6 and a 1.7 BOM emits the VDR at
-    1.7 and never downgrades component data). Falls back to the user-supplied
-    ``fallback`` (the ``--spec-version`` value) and finally the default.
-    """
-    versions = []
-    for bom_file in bom_files or []:
-        data = json_load(bom_file, log=LOG)
-        # The file list is a name glob; a non-object document is not a BOM.
-        if isinstance(data, dict) and (spec := data.get("specVersion")):
-            versions.append(str(spec))
-    if versions:
-        return max(versions, key=_spec_version_sort_key)
-    return fallback or DEFAULT_SPEC_VERSION
-
-
-def create_empty_vdr(pkg_list, ds_version, spec_version=None):
+def create_empty_vdr(pkg_list, ds_version):
     components = pkg_list or []
-    bom_data = update_tools_metadata(None, None, ds_version, spec_version=spec_version)
+    bom_data = update_tools_metadata(None, None, ds_version)
     return {**bom_data, "components": components}
 
 
-def update_tools_metadata(tools, bom_data, ds_version, spec_version=None):
+def update_tools_metadata(tools, bom_data, ds_version):
     """
     Helper function to add depscan information as metadata
     :param tools: Tools section of the SBOM
     :param bom_data: SBOM data
     :param ds_version: depscan version
-    :param spec_version: CycloneDX specVersion for a from-scratch VDR (user
-        ``--spec-version`` input or the max across the source SBOMs). Only used
-        when ``bom_data`` is empty; an existing BOM keeps its own specVersion.
     :return: None
     """
     if not bom_data:
         now_utc = datetime.now(timezone.utc)
         bom_data = {
             "bomFormat": "CycloneDX",
-            # Spec for from-scratch VDRs (no source BOM). Driven by the user's
-            # --spec-version or the max spec across source SBOMs, defaulting to
-            # DEFAULT_SPEC_VERSION. When a source BOM exists, export_bom
-            # preserves its specVersion verbatim (never downgraded).
-            "specVersion": spec_version or DEFAULT_SPEC_VERSION,
+            # A VDR without a source BOM starts here, at the CycloneDX
+            # version dep-scan writes. A VDR built on a source BOM takes
+            # the same version from the VDR stage, which accepts 1.x
+            # sources only.
+            "specVersion": DEFAULT_SPEC_VERSION,
             "serialNumber": f"urn:uuid:{uuid.uuid4()}",
             "version": 1,
             "metadata": {

@@ -153,7 +153,6 @@
     "server_mode": false,
     "server_port": "7070",
     "severity": null,
-    "spec_version": "1.6",
     "suggest": true,
     "techniques": null,
     "vdb_compression": null,
@@ -189,7 +188,7 @@
       "path": "django-app.vdr.json",
       "role": "vdr",
       "producer": "dep-scan",
-      "sha256": "ba0b745bb1d075652528b988cbf81bc667056123cc79a171d2c79a7790bd1b98"
+      "sha256": "6242170d634d95d4304028da296c9de1398f8fe7eeebc034dc9edb25d25675a9"
     },
     {
       "path": "evidence.index.json",

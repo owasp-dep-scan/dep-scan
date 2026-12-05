@@ -540,7 +540,7 @@ def test_a_finding_selector_reaches_the_vdr_analysis(scan_stubs, tmp_path, monke
     analysis = json.loads(vdr_file.read_text())["vulnerabilities"][0].get("analysis")
     assert analysis["state"] == "not_affected"
     assert analysis["justification"] == "code_not_reachable"
-    assert analysis["detail"] == "Decided by alice"
+    assert analysis["detail"] == "Decided by alice, date unknown"
 
 
 def test_fail_on_an_alias_gates_the_scan_and_the_report_alike(scan_stubs, tmp_path, monkeypatch):

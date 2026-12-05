@@ -56,7 +56,6 @@ DEST_TO_ENV = {
     "risk_audit": "ENABLE_OSS_RISK",
     "fail_on_error": "DEPSCAN_FAIL_ON_ERROR",
     "cdxgen_args": "CDXGEN_ARGS",
-    "spec_version": "CDX_SPEC_VERSION",
     "private_ns": "PKG_PRIVATE_NAMESPACE",
     "project_type": "DEPSCAN_PROJECT_TYPE",
     "severity": "DEPSCAN_SEVERITY",

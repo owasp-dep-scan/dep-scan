@@ -11,16 +11,23 @@ A VEX document states, for one product and one vulnerability, what their relatio
 - every scan writes `depscan.sarif`, whose suppressions are the same statements in SARIF's vocabulary ([SARIF and code scanning](sarif-code-scanning));
 - `depscan vex <scan-dir>` writes a standalone document, CycloneDX VEX or OpenVEX, from a saved scan.
 
-The standalone documents are the shapes the `--vex` option reads back, so a document `depscan vex` wrote can be applied to a later scan and states the same decisions again. For the CSAF form of the same statements, see [CSAF VEX](vex-csaf).
+The standalone documents are the shapes the `--vex` option reads back, so a document `depscan vex` wrote can be applied to a later scan and its person-made statements apply again. For the CSAF form of the same statements, see [CSAF VEX](vex-csaf).
 
 ## The table
 
 Statements follow from evidence by a fixed table, and a triage decision by
-a person overrides it with the person named; `in_triage` is the default,
-and a deciding axis that was not assessed never produces a clean bill. The
-table, the three readings it carries, and the mapping of every decision
+a person overrides it with the person named; `in_triage` is the default.
+The table, the axes each row depends on, and the mapping of every decision
 state to both formats are in [triage, baselines and gating](../results/triage-and-gating#what-a-decision-states-and-what-the-evidence-states-alone), because they are the
 vocabulary of the decisions file as much as of these documents.
+
+## What dep-scan marks as its own
+
+Every statement the evidence table produced, rather than a person, is marked: a CycloneDX entry carries the property `depscan:vex:generated` with the value `true`, and an OpenVEX statement's `status_notes` start with the prefix `depscan:generated`. The marks are how a reader tells dep-scan's own verdicts from anyone's decisions, and the `--vex` readers skip marked statements with a count in the log: a table verdict is not a person's decision, and freezing one would pin it against the evidence of the next scan. A document another tool wrote, with no marks, applies in full, and the statements a person decided in a dep-scan document apply as before. The `analysis` objects a VDR entry carries from the table are marked the same way.
+
+A statement that names one of the CycloneDX justifications several values share (`requires_environment` and `requires_configuration` state the same OpenVEX justification, and so do the four protected-by values) carries the exact value on a `depscan cyclonedx justification:` line in its `status_notes`, so the round trip restores what was stated. A document without that line takes the shared mapping's reading, `requires_environment` or `protected_by_mitigating_control`, which is the one loss the two vocabularies force.
+
+Every timestamp an OpenVEX document carries is RFC 3339 UTC with the `Z` suffix, whatever shape the decision's recorded date came in, and the `date-time` format is checked whether or not the jsonschema installation has an RFC 3339 parser behind it.
 
 ## The depscan vex verb
 
@@ -30,12 +37,14 @@ depscan vex reports --format openvex -o vex.openvex.json
 depscan vex reports --include not_affected --where "unit=web" --write
 ```
 
-The verb loads a saved scan, applies the current decisions the way `report` does, and states the findings without scanning again. `--format cyclonedx|openvex` picks the document, `-o` writes to a file (stdout without it) and `--write` writes the document into the scan directory, as `depscan.vex.json` or `depscan.vex.openvex.json`; without `--write` nothing in the scan directory changes. `--include` selects the statuses to state (`not_affected`, `affected`, `under_investigation`, `fixed`; all by default), and `--where` with the shared selectors (`--category`, `--grade`, `--unit`, `--purl` and the rest) narrows the findings, the same grammar `query` and the gate use. A finding that names no package is left out and counted in the summary line on stderr, because a VEX statement names the products it speaks about.
+The verb loads a saved scan, applies the current decisions the way `report` does, and states the findings without scanning again. `--format cyclonedx|openvex` picks the document, `-o` writes to a file (stdout without it) and `--write` writes the document into the scan directory, as `depscan.vex.json` or `depscan.vex.openvex.json`; without `--write` nothing in the scan directory changes. `--include` selects the statuses to state (`not_affected`, `affected`, `under_investigation`, `fixed`; all by default), reading each finding's own statement, so a decision made for one copy of a package filters that copy only. `--where` with the shared selectors (`--category`, `--grade`, `--unit`, `--purl` and the rest) narrows the findings, the same grammar `query` and the gate use. A finding that names no package is left out and counted in the summary line on stderr, because a VEX statement names the products it speaks about.
+
+The two formats differ in one refusal: the OpenVEX schema wants at least one statement, so a selection that states nothing refuses to write an OpenVEX document and says so on stderr, while the CycloneDX format writes the document with an empty vulnerabilities array.
 
 Both documents are validated against their schemas before they are written, the CycloneDX one at 1.7 against the bundled CycloneDX schema and the OpenVEX one against the 0.2.0 schema; the committed fixtures are checked with `cdx-validate` besides. Both carry the finding's properties (the exploitability grade and axes, the evidence ids), so a reader can see what the statement stands on without the scan directory.
 
 ## Feeding a document back
 
-A document `depscan vex` wrote is a decisions input: pass it with `--vex` on `scan`, `report` or `depscan vex` itself, and its statements apply as decisions, with the document named as their author. The CycloneDX reader takes `analysis.state` per affected ref (a ref that is the package URL itself resolves directly), and the OpenVEX reader takes one statement per product; the detail a statement carried travels with it, so a decision's author and date survive a round trip. OpenVEX has no false-positive state, so a `false_positive` decision written to OpenVEX reads back as `not_affected` with the `code_not_present` justification, which suppresses the finding the same way.
+A document `depscan vex` wrote is a decisions input: pass it with `--vex` on `scan`, `report` or `depscan vex` itself, and its person-made statements apply as decisions, with the document named as their author. The CycloneDX reader takes `analysis.state` per affected ref (a ref that is the package URL itself resolves directly), and the OpenVEX reader takes one statement per product; the detail a statement carried travels with it, so a decision's author, date and exact justification survive a round trip. OpenVEX has no false-positive state, so a `false_positive` decision written to OpenVEX reads back as `not_affected` with the `code_not_present` justification, which suppresses the finding the same way.
 
 The MCP tools answer with the same statements beside the findings they return: `get_finding` and `why` carry a `vex` block with the CycloneDX `analysis` and the OpenVEX status parts of that finding ([the MCP server](mcp)).

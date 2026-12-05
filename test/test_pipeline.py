@@ -7,6 +7,7 @@ the stage reached it. The BOM fixtures come from ``test/data``; nothing here
 touches the network or a database on this machine.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -1437,6 +1438,37 @@ def test_a_scan_with_no_matched_type_writes_a_findings_file_only_for_a_review(
     assert bool(calls) is written
 
 
+def test_a_scan_that_writes_no_sarif_removes_an_earlier_scans_files(monkeypatch, tmp_path):
+    """A rescan that skips the SARIF stage leaves no depscan.sarif or
+    depscan-N.sarif from an earlier scan for the manifest to list or an
+    upload to carry."""
+    monkeypatch.setattr(
+        pipeline.scan_directory, "write_findings", lambda *a, **k: {"findings": []}
+    )
+    monkeypatch.setattr(pipeline.scan_directory, "write_manifest", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "_build_final_store", lambda *a, **k: None)
+    for name in ("depscan.sarif", "depscan-2.sarif", "keep.json"):
+        (tmp_path / name).write_text("{}")
+    ctx = SimpleNamespace(
+        scan_dir=SimpleNamespace(build=lambda **k: {}),
+        reports_dir=str(tmp_path),
+        all_pkg_vulnerabilities=[],
+        src_dir=str(tmp_path),
+        exploitability={},
+        depscan_options={},
+        project_types=["universal"],
+        vdb_flavor=None,
+        shards_connected=False,
+        evidence_records=[],
+        usage_not_assessed={},
+        perform_risk_audit=False,
+        scans=[],
+        blint_review_ran=False,
+    )
+    pipeline.finish_scan_directory(ctx)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["keep.json"]
+
+
 def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypatch):
     """The exploitability inputs are built from the adapter results the BOM
     step and the enrichment stage collected: the reached sets and the purl
@@ -2341,3 +2373,109 @@ def test_a_name_two_boms_of_one_scan_answer_for_stays_ambiguous(tmp_path):
     joined = [r for r in result.records if r.producer.name == "atom" and r.subject.purls]
     assert joined == []
     assert any("exactly one component" in c.detail for c in result.caveats)
+
+
+def _finding_doc(rule, component, *, finding_id=None, axes=None, triage=None):
+    """A minimal finding document, the shape the analysis builds."""
+    axes = axes or {}
+    return {
+        "id": finding_id
+        or "dsf1:" + hashlib.sha256(f"{rule}|{component}".encode()).hexdigest(),
+        "category": "vulnerability",
+        "rule": rule,
+        "components": [component],
+        "exploitability": {"axes": axes, "grade": "moderate"},
+        **({"triage": triage} if triage else {}),
+    }
+
+
+def test_two_types_matching_one_package_collect_one_finding():
+    """A pair two project types matched is one finding for the whole scan.
+
+    The finding file, the SARIF log and the gate count one; on master the
+    fold ran per project type, so the second type's copy survived and every
+    count carried the pair twice."""
+    ctx = SimpleNamespace(all_findings=[])
+    shared = _finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")
+    pipeline._collect_findings(ctx, [shared])
+    pipeline._collect_findings(
+        ctx, [_finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")]
+    )
+    assert len(ctx.all_findings) == 1
+
+
+def test_two_versions_of_one_package_stay_two_findings():
+    """Versions of one package share the fingerprint and keep their own
+    component, so the fold must not merge them."""
+    ctx = SimpleNamespace(all_findings=[])
+    pipeline._collect_findings(
+        ctx,
+        [
+            _finding_doc("CVE-2026-140006", "pkg:npm/minimatch@9.0.9"),
+            _finding_doc("CVE-2026-140006", "pkg:npm/minimatch@10.2.6"),
+        ],
+    )
+    assert len(ctx.all_findings) == 2
+
+
+def test_the_cross_type_fold_keeps_the_merge_rules():
+    """The triaged copy wins over an untriaged one, and the better-assessed
+    document wins on the axes, whatever type brought it."""
+    ctx = SimpleNamespace(all_findings=[])
+    triaged = _finding_doc(
+        "CVE-2021-23337",
+        "pkg:npm/lodash@4.17.20",
+        triage={"state": "not_affected"},
+    )
+    assessed = _finding_doc(
+        "CVE-2021-23337",
+        "pkg:npm/lodash@4.17.20",
+        axes={"presence": "proven"},
+    )
+    pipeline._collect_findings(ctx, [assessed])
+    pipeline._collect_findings(ctx, [triaged])
+    assert len(ctx.all_findings) == 1
+    assert ctx.all_findings[0].get("triage") == {"state": "not_affected"}
+    assert ctx.all_findings[0]["exploitability"]["axes"] == {"presence": "proven"}
+
+
+def _graded_copy(grade, severity, axes, evidence, location):
+    finding = _finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20", axes=axes)
+    finding["exploitability"]["grade"] = grade
+    finding["severity"] = severity
+    finding["evidence"] = evidence
+    finding["locations"] = [location]
+    return finding
+
+
+@pytest.mark.parametrize("high_first", [True, False])
+def test_the_cross_type_fold_keeps_the_union_and_the_worst(high_first):
+    """Two types report one pair with different grades and the same
+    assessed axes: the fold keeps the more severe grade whatever order the
+    types came in, the worse severity, and the evidence ids and locations
+    of both copies. On a tie the first copy used to stay, so a low copy
+    could beat a high one."""
+    axes = {"presence": "proven", "reach": "likely"}
+    high = _graded_copy("high", "medium", axes, ["ev-a", "ev-b"], {"file": "package.json"})
+    low = _graded_copy("low", "critical", axes, ["ev-b", "ev-c"], {"file": "app/package.json"})
+    ctx = SimpleNamespace(all_findings=[])
+    for finding in (high, low) if high_first else (low, high):
+        pipeline._collect_findings(ctx, [finding])
+    assert len(ctx.all_findings) == 1
+    merged = ctx.all_findings[0]
+    assert merged["exploitability"]["grade"] == "high"
+    assert merged["severity"] == "critical"
+    assert sorted(merged["evidence"]) == ["ev-a", "ev-b", "ev-c"]
+    assert {location["file"] for location in merged["locations"]} == {
+        "package.json",
+        "app/package.json",
+    }
+    # A better-assessed low copy still wins on the axes.
+    better = _graded_copy(
+        "low", "low", dict(axes, exposure="refuted"), ["ev-d"], {"file": "x"}
+    )
+    pipeline._collect_findings(ctx, [better])
+    merged = ctx.all_findings[0]
+    assert merged["exploitability"]["grade"] == "low"
+    assert merged["severity"] == "critical"
+    assert "ev-d" in merged["evidence"] and "ev-a" in merged["evidence"]

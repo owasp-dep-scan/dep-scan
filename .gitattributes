@@ -1,4 +1,7 @@
 test/data/scan-directory/** -text
+# The report-vdr manifest names its VDR's digest, which the fixture test
+# checks byte for byte, so the fixture keeps its bytes on CRLF checkouts too.
+test/data/report-vdr/** -text
 # The generated agent-plugin manifests are compared byte for byte by the
 # generator's drift check, so they stay LF on every checkout, including the
 # Windows clones a CRLF checkout would otherwise rewrite.

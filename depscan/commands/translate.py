@@ -231,11 +231,12 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
     ),
     OptionRow(
         v6_flags=("--spec-version",),
-        dest="spec_version",
-        kind=FLAG,
-        v7_flag="--spec-version",
-        v7_display="depscan scan --spec-version",
-        note="Unchanged.",
+        dest=None,
+        kind=REMOVED,
+        v7_display="(removed)",
+        note="dep-scan writes CycloneDX 1.7 only, the VDR and the VEX documents "
+        "alike. Drop the flag and the CDX_SPEC_VERSION variable; a consumer that "
+        "needs another version converts the document with cdx-convert.",
     ),
     OptionRow(
         v6_flags=("--private-ns",),

@@ -414,7 +414,6 @@ def test_config_show_output_validates():
             "options": {
                 "reports_dir": {"value": "/tmp/reports", "source": "command line"},
                 "project_type": {"value": ["python"], "source": "checks or profile"},
-                "spec_version": {"value": "1.6", "source": "depscan.toml"},
                 "fuzzy_search": {"value": True, "source": "environment"},
                 "severity": {"value": None, "source": "default"},
             }

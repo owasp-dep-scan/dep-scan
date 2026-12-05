@@ -165,7 +165,6 @@ def _options(profile, types, lifecycles, bom_file):
         "profile": profile,
         "lifecycles": list(lifecycles),
         "deep": False,
-        "spec_version": "1.6",
         "reachability_analyzer": "off",
         "slices_dir": str(slices_dir),
         "project_token": None,
@@ -178,7 +177,7 @@ def _expected_argv(src, reports, profile, types, lifecycles, bom_name):
     args = []
     for t in types:
         args += ["-t", t]
-    args += ["-o", bom_file, "--spec-version", "1.6"]
+    args += ["-o", bom_file]
     if profile:
         args += ["--profile", profile]
         if len(types) == 1:

@@ -24,14 +24,16 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.placement import Placement, selectors_need_placement
+from analysis_lib.vex import status as vex_status_lib
 from analysis_lib.findings.decisions import (
     BaselineSpec,
     Decisions,
     DecisionsError,
     TriageEntry,
-    parse_rfc3339,
+    to_utc_timestamp,
 )
 
+from depscan.lib.logger import LOG
 from depscan.lib.scan_directory import EXPECTATIONS_FILE, recorded_path
 
 #: The environment variable that names a decisions file.
@@ -604,14 +606,21 @@ def load_vex_decisions(path: str) -> List[TriageEntry]:
 def read_vex_document(path: str) -> Tuple[List[TriageEntry], str]:
     """Load a CycloneDX VEX or OpenVEX document as triage decisions.
 
-    The document is itself the record of a decision, so every statement
-    applies at once as a live entry: its author and its source name the
-    document (``VEX document <file name>``), which keeps it apart from the
-    decisions people entered. CycloneDX statements take the analysis state,
-    justification and responses from the entry; OpenVEX statements map
-    their status and justification onto the CycloneDX vocabulary. A
-    statement that names no finding this tool can read is reported as stale
-    when the decisions are applied, and never silently dropped.
+    The document is itself the record of a decision, so every statement a
+    person made applies at once as a live entry: its author and its source
+    name the document (``VEX document <file name>``), which keeps it apart
+    from the decisions people entered. The statements the evidence table
+    generated carry the ``depscan:vex:generated`` property (CycloneDX) or
+    the ``depscan:generated`` note prefix (OpenVEX), and are skipped with
+    a count in the log: a table verdict is not a person's decision, and
+    freezing one would pin it against the evidence of the next scan. A
+    document another tool wrote, with no markers, keeps every statement.
+    CycloneDX statements take the analysis state, justification and
+    responses from the entry; OpenVEX statements map their status and
+    justification onto the CycloneDX vocabulary, restoring the exact
+    justification the line our writer left names. A statement that names
+    no finding this tool can read is reported as stale when the decisions
+    are applied, and never silently dropped.
 
     :returns: The entries and the SHA-256 hex digest of the bytes read.
     :raises DecisionsError: When the file cannot be read as either format.
@@ -625,16 +634,24 @@ def read_vex_document(path: str) -> Tuple[List[TriageEntry], str]:
     if not isinstance(document, dict):
         raise DecisionsError(f"the VEX document '{path}' is not a JSON object")
     name = f"VEX document {os.path.basename(path)}"
+    generated = 0
     if document.get("bomFormat") == "CycloneDX" or (
         isinstance(document.get("$schema"), str) and "cyclonedx" in document["$schema"].lower()
     ):
-        statements = _cyclonedx_statements(document)
+        statements, generated = _cyclonedx_statements(document)
     elif isinstance(document.get("statements"), list):
-        statements = _openvex_statements(document)
+        statements, generated = _openvex_statements(document)
     else:
         raise DecisionsError(
             f"the VEX document '{path}' is neither a CycloneDX document nor an "
             "OpenVEX document: no bomFormat of CycloneDX and no statements array"
+        )
+    if generated:
+        LOG.info(
+            "Skipped %d generated statement(s) in %s: dep-scan's evidence "
+            "table wrote them, not a person, so they are not decisions",
+            generated,
+            os.path.basename(path),
         )
     entries = [
         TriageEntry(index=index, author=name, source=name, **statement)
@@ -664,46 +681,99 @@ def _cyclonedx_component_purls(document: Dict[str, Any]) -> Dict[str, str]:
     return refs
 
 
-def _cyclonedx_statements(document: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _is_generated_entry(vuln: Dict[str, Any]) -> bool:
+    """Whether the evidence table wrote the entry's analysis: the marker
+    property the writers put on a generated statement."""
+    for prop in vuln.get("properties") or []:
+        if (
+            isinstance(prop, dict)
+            and prop.get("name") == vex_status_lib.GENERATED_PROPERTY
+            and str(prop.get("value") or "").lower() == "true"
+        ):
+            return True
+    return False
+
+
+def _cyclonedx_statement(
+    analysis: Dict[str, Any], advisory: Optional[str], ref: str, refs: Dict[str, str]
+) -> Dict[str, Any]:
+    """One statement from a CycloneDX analysis object about one affected
+    component. ``firstIssued`` is when the decision was made, kept as the
+    entry's date so a rewritten statement names the same date; every date
+    is read as RFC 3339 UTC with ``Z``."""
+    justification = analysis.get("justification")
+    detail = analysis.get("detail")
+    return {
+        "state": str(analysis["state"]),
+        "advisory": advisory,
+        "purl": refs.get(ref, ref if str(ref).startswith("pkg:") else None),
+        "justification": justification if justification in decision_lib.JUSTIFICATIONS else None,
+        "responses": [
+            str(value)
+            for value in analysis.get("response") or []
+            if value in decision_lib.RESPONSES
+        ],
+        "detail": str(detail) if detail else None,
+        "created": to_utc_timestamp(analysis.get("firstIssued")),
+        "expires": to_utc_timestamp(analysis.get("expires")),
+    }
+
+
+def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
     """The statements of a CycloneDX VEX document, one per affected
     component. The analysis values are the CycloneDX vocabulary already; the
-    component is named by a bom-ref the component tree resolves to a purl."""
+    component is named by a bom-ref the component tree resolves to a purl.
+
+    A VDR entry whose components were decided differently carries the
+    evidence table's statement, marked as generated, with each component's
+    decision in its own ``depscan:triage:component:<ref>`` property; those
+    decisions are read back per component, so a mixed entry loses none of
+    them. The entries the evidence table generated are otherwise skipped
+    and counted: they are statements about the evidence, not decisions a
+    person made."""
     refs = _cyclonedx_component_purls(document)
     statements: List[Dict[str, Any]] = []
+    generated = 0
     for vuln in document.get("vulnerabilities") or []:
         if not isinstance(vuln, dict):
             continue
+        advisory = str(vuln.get("id") or "").strip() or None
+        per_component = {
+            ref: decision
+            for ref, decision in decision_lib.component_decisions(vuln).items()
+            if decision.get("state") in decision_lib.TRIAGE_STATES
+        }
         analysis = vuln.get("analysis")
-        if (
-            not isinstance(analysis, dict)
-            or analysis.get("state") not in decision_lib.TRIAGE_STATES
-        ):
-            continue
-        justification = analysis.get("justification")
-        detail = analysis.get("detail")
+        stated = isinstance(analysis, dict) and analysis.get("state") in (
+            decision_lib.TRIAGE_STATES
+        )
+        is_generated = _is_generated_entry(vuln)
+        if is_generated and stated:
+            generated += 1
+        if is_generated or not stated:
+            analysis = None
         affects = [
             affect["ref"]
             for affect in vuln.get("affects") or []
             if isinstance(affect, dict) and isinstance(affect.get("ref"), str)
         ]
+        expires = None
+        for prop in vuln.get("properties") or []:
+            if (
+                isinstance(prop, dict)
+                and prop.get("name") == f"{decision_lib.TRIAGE_PROPERTY_PREFIX}expires"
+            ):
+                expires = to_utc_timestamp(prop.get("value"))
         for ref in affects or [""]:
-            statements.append(
-                {
-                    "state": str(analysis["state"]),
-                    "advisory": str(vuln.get("id") or "").strip() or None,
-                    "purl": refs.get(ref, ref if str(ref).startswith("pkg:") else None),
-                    "justification": justification
-                    if justification in decision_lib.JUSTIFICATIONS
-                    else None,
-                    "responses": [
-                        str(value)
-                        for value in analysis.get("response") or []
-                        if value in decision_lib.RESPONSES
-                    ],
-                    "detail": str(detail) if detail else None,
-                }
-            )
-    return statements
+            if ref in per_component:
+                statements.append(
+                    _cyclonedx_statement(per_component[ref], advisory, ref, refs)
+                )
+            elif analysis is not None:
+                statement = _cyclonedx_statement(analysis, advisory, ref, refs)
+                statement["expires"] = statement["expires"] or expires
+                statements.append(statement)
+    return statements, generated
 
 
 #: OpenVEX status to CycloneDX state.
@@ -724,13 +794,22 @@ _OPENVEX_JUSTIFICATION = {
 }
 
 
-def _openvex_statements(document: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
     """The statements of an OpenVEX document, one per product. A product
     that names no purl still becomes an entry, whose selector matches
-    nothing and which the application reports as stale."""
+    nothing and which the application reports as stale. The statements the
+    evidence table generated, marked by the note prefix, are skipped and
+    counted. A statement whose notes name the exact CycloneDX justification
+    (the line the writer left when several CycloneDX values share one
+    OpenVEX one) states that value; the rest take the shared mapping."""
     statements: List[Dict[str, Any]] = []
+    generated = 0
     for statement in document.get("statements") or []:
         if not isinstance(statement, dict):
+            continue
+        notes = str(statement.get("status_notes") or "")
+        if vex_status_lib.is_generated_notes(notes):
+            generated += 1
             continue
         state = _OPENVEX_STATUS.get(str(statement.get("status") or ""))
         if state is None:
@@ -739,7 +818,21 @@ def _openvex_statements(document: Dict[str, Any]) -> List[Dict[str, Any]]:
         if isinstance(vulnerability, dict):
             vulnerability = vulnerability.get("name")
         advisory = str(vulnerability or "").strip() or None
-        detail = statement.get("detail") or statement.get("status_notes")
+        detail = statement.get("detail") or notes
+        justification = _OPENVEX_JUSTIFICATION.get(
+            str(statement.get("justification") or "")
+        )
+        marker = vex_status_lib.JUSTIFICATION_NOTE_PREFIX
+        if marker in notes:
+            named = ""
+            for part in notes.split("; "):
+                if part.startswith(marker):
+                    named = part[len(marker) :].strip()
+            if named in decision_lib.JUSTIFICATIONS:
+                justification = named
+            detail = "; ".join(
+                part for part in detail.split("; ") if not part.startswith(marker)
+            ).strip("; ")
         timestamp, expires = statement.get("timestamp"), statement.get("expires")
         products = statement.get("products") or []
         for product in [products] if isinstance(products, str) else products:
@@ -755,19 +848,16 @@ def _openvex_statements(document: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "purl": product
                     if isinstance(product, str) and product.startswith("pkg:")
                     else None,
-                    "justification": _OPENVEX_JUSTIFICATION.get(
-                        str(statement.get("justification") or "")
-                    ),
+                    "justification": justification,
                     "detail": str(detail) if detail else None,
-                    "created": timestamp
-                    if isinstance(timestamp, str) and parse_rfc3339(timestamp)
-                    else None,
-                    "expires": expires
-                    if isinstance(expires, str) and parse_rfc3339(expires)
-                    else None,
+                    # The statement's own timestamp is when it was made; a
+                    # statement without one has no date of its own, and the
+                    # document's generation time is not when anyone decided.
+                    "created": to_utc_timestamp(timestamp),
+                    "expires": to_utc_timestamp(expires),
                 }
             )
-    return statements
+    return statements, generated
 
 
 # --- applying --------------------------------------------------------------------

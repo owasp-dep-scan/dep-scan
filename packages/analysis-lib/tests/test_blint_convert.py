@@ -207,11 +207,22 @@ def test_outside_root_binaries_stay_separate_findings_by_basename():
     findings = findings_from_blint_records(records)
     assert len(findings) == 3
     assert len({finding.id for finding in findings}) == 3
-    assert [(finding.locations or [])[0].binary for finding in findings] == [
+    # The binaries outside the root keep their basename ids but carry no
+    # location: a bare basename under the scanned root would point at a
+    # file nobody checked in. The anchored binary keeps its path.
+    located = [(finding.locations or [None])[0] for finding in findings]
+    assert [location.binary if location else None for location in located] == [
         "corpus/fortified-libc-demo.elf",
-        "agent.elf",
-        "scanner.elf",
+        None,
+        None,
     ]
+    names = {
+        prop.value
+        for finding in findings
+        for prop in (finding.properties or [])
+        if prop.name == "blint:exeName"
+    }
+    assert {"agent.elf", "scanner.elf"} <= names
 
 
 def test_unknown_values_are_kept_as_unknowns():

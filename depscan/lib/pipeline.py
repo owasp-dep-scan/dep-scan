@@ -83,6 +83,7 @@ from depscan.lib.bom import (
     ScanFailureError,
     absent_build_state_dirs,
     annotate_vdr,
+    bom_spec_version_error,
     blint_reviews_requested,
     clear_tool_outputs,
     create_bom,
@@ -743,7 +744,9 @@ def validate_scan_inputs(args):
                 f"The path `{args.bom}` passed via `--bom` is not a file. "
                 "Use `--bom-dir` to scan a directory of BOM files."
             )
-        elif bom_error := _bom_format_error(args.bom):
+        elif bom_error := _bom_format_error(args.bom) or bom_spec_version_error(
+            args.bom, " passed via `--bom`"
+        ):
             errors.append(bom_error)
     if args.bom_dir:
         if not os.path.exists(args.bom_dir):
@@ -755,6 +758,10 @@ def validate_scan_inputs(args):
                 f"The path `{args.bom_dir}` passed via `--bom-dir` is not a directory. "
                 "Use `--bom` to scan a single BOM file."
             )
+        else:
+            for bom_file in get_all_bom_files(args.bom_dir):
+                if bom_error := bom_spec_version_error(bom_file, " in `--bom-dir`"):
+                    errors.append(bom_error)
     return errors
 
 
@@ -1282,6 +1289,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             findings,
             getattr(ctx, "all_pkg_vulnerabilities", []),
             driver_version=get_version(),
+            source_root=str(getattr(ctx, "source_root", "") or ""),
         )
         if hasattr(scan_dir, "record_stage"):
             scan_dir.record_stage(
@@ -1290,6 +1298,12 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
                 capabilities=[],
                 outputs=[{"file": name, "status": "completed"} for name in sarif_files],
             )
+    elif ctx.reports_dir:
+        # This scan writes no SARIF, so the files an earlier scan of the
+        # same directory wrote must not pass for this one's.
+        from depscan.lib import sarif as sarif_lib
+
+        sarif_lib.clear_stale_files(str(ctx.reports_dir))
     evidence_db = os.path.join(str(ctx.reports_dir), scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(evidence_db) or ctx.evidence_records:
         _build_final_store(ctx, evidence_db, findings)
@@ -1382,11 +1396,16 @@ def annotate_type_decisions(ctx, tscan) -> None:
     vulns = vdr_result.pkg_vulnerabilities
     alias_map = decision_lib.alias_map_from_vulns(vulns)
     findings = vdr_result.findings or []
-    if findings:
-        application = decision_lib.apply_triage(findings, triage, alias_map=alias_map)
-        annotated = decision_lib.annotate_vdr_analysis(vulns, application)
-    else:
-        annotated = decision_lib.annotate_vdr_analysis(vulns, triage, alias_map=alias_map)
+    if not findings:
+        # The analysis built no findings for these entries (every affects
+        # ref was skipped on the way in), so no finding carries a decision
+        # and there is nothing to annotate.
+        LOG.debug(
+            "No findings to apply the triage decisions of %s to", tscan.project_type
+        )
+        return
+    application = decision_lib.apply_triage(findings, triage, alias_map=alias_map)
+    annotated = decision_lib.annotate_vdr_analysis(vulns, application)
     if annotated:
         LOG.info(
             "Applied triage decisions to %d of the %s findings",
@@ -2771,7 +2790,7 @@ def _purl_bom_file(ctx, scan) -> Optional[str]:
         return None
     bom = {
         "bomFormat": "CycloneDX",
-        "specVersion": "1.6",
+        "specVersion": DEFAULT_SPEC_VERSION,
         "version": 1,
         "metadata": {"component": {"type": "application", "name": "purl-scan"}},
         "components": components,
@@ -4378,7 +4397,7 @@ def stage_matching(ctx, scan):
         and result.pkg_vulnerabilities
         and not getattr(result, "findings", None)
     ):
-        from analysis_lib.vdr import build_vuln_findings
+        from analysis_lib.findings.build import build_vuln_findings
 
         result.findings = build_vuln_findings(
             result.pkg_vulnerabilities, result.exploitability or {}, options
@@ -4545,7 +4564,8 @@ def _collect_exploitability(ctx, vdr_result):
     A pair several types graded keeps the assessment that assessed more
     axes (reach first, then the count of assessed axes), so a universal
     scan that could not run dosai never overwrites the .NET scan that did;
-    on a tie the first type's assessment stays.
+    on a tie the more severe grade stays, then the first type's assessment,
+    the same order the findings fold in.
     """
 
     def assessed(exploitability):
@@ -4553,6 +4573,7 @@ def _collect_exploitability(ctx, vdr_result):
         return (
             axes.get("reach") != "not_assessed",
             sum(value != "not_assessed" for value in axes.values()),
+            -_rank(decision_lib.GRADE_ORDER, str(exploitability.grade or "")),
         )
 
     for key, exploitability in (vdr_result.exploitability or {}).items():
@@ -4564,38 +4585,87 @@ def _collect_exploitability(ctx, vdr_result):
 def _finding_assessed(finding):
     """How much of a finding's exploitability was assessed, the metric the
     cross-type merge compares: reach first, then the count of assessed
-    axes."""
-    axes = (finding.get("exploitability") or {}).get("axes") or {}
+    axes, then the more severe grade, so a tie never lets a low copy beat a
+    high one."""
+    exploitability = finding.get("exploitability") or {}
+    axes = exploitability.get("axes") or {}
+    grade = str(exploitability.get("grade") or "")
     return (
         axes.get("reach") != "not_assessed",
         sum(value != "not_assessed" for value in axes.values()),
+        -_rank(decision_lib.GRADE_ORDER, grade),
+    )
+
+
+def _rank(order, value):
+    """The position of a value in a most-severe-first order; an unknown
+    value ranks last."""
+    return order.index(value) if value in order else len(order)
+
+
+def _union(first, second):
+    """The items of both lists, first's order, without repeats."""
+    merged = list(first or [])
+    for item in second or []:
+        if item not in merged:
+            merged.append(item)
+    return merged
+
+
+def _fold_finding(existing, finding):
+    """One finding from two copies of one pair that two project types
+    matched. The exploitability (and the properties that mirror it) comes
+    from the better-assessed copy, a tie going to the more severe grade;
+    the severity is the worse of the two; the evidence ids and the
+    locations are the union of both; and a decision on either copy stays,
+    so a decision never disappears in a merge."""
+    import copy
+
+    best = finding if _finding_assessed(finding) > _finding_assessed(existing) else existing
+    other = existing if best is finding else finding
+    merged = copy.deepcopy(best)
+    severities = [str(copy_.get("severity") or "") for copy_ in (best, other)]
+    worst = min(severities, key=lambda value: _rank(decision_lib.SEVERITY_ORDER, value))
+    if worst:
+        merged["severity"] = worst
+    for name in ("evidence", "locations", "components"):
+        union = _union(best.get(name), other.get(name))
+        if union:
+            merged[name] = union
+    if not merged.get("triage") and other.get("triage"):
+        merged["triage"] = copy.deepcopy(other["triage"])
+    return merged
+
+
+def _finding_key(finding):
+    """The identity two copies of one finding fold on: the fingerprint id
+    and the component set. Versions of one package share the id but not the
+    components, so the pair keeps them apart."""
+    return (
+        str(finding.get("id") or finding.get("rule") or ""),
+        tuple(sorted(finding.get("components") or [])),
     )
 
 
 def _collect_findings(ctx, findings):
     """Fold one project type's findings into the scan's list.
 
-    A pair several types matched is one finding: the document whose
-    exploitability assessed more axes wins, and on a tie the first type's
-    document stays, exactly as the exploitability map folds. Triaged
-    findings win over untriaged copies of the same pair, so a decision
-    never disappears in a merge."""
-    by_pair = {}
+    A pair several types matched is one finding for the whole scan, not one
+    per call: two project types that matched the same package fold into
+    one document (see :func:`_fold_finding`) that keeps the union of the
+    evidence ids and locations, the worse severity and the better-assessed
+    exploitability, a tie going to the more severe grade. A decision on
+    either copy stays. Without the cross-type fold the findings file, the
+    SARIF log and the gate would each count the pair once per type that
+    matched it, beside a VDR that carries it once."""
+    by_key: Dict[Any, Dict[str, Any]] = {}
+    for finding in ctx.all_findings:
+        by_key.setdefault(_finding_key(finding), finding)
     for finding in findings:
-        key = (str(finding.get("rule") or ""), tuple(sorted(finding.get("components") or [])))
-        existing = by_pair.get(key)
-        if existing is None:
-            by_pair[key] = finding
-            continue
-        triaged = bool(finding.get("triage")) != bool(existing.get("triage"))
-        if triaged:
-            winner = finding if finding.get("triage") else existing
-        else:
-            winner = (
-                finding if _finding_assessed(finding) > _finding_assessed(existing) else existing
-            )
-        by_pair[key] = winner
-    ctx.all_findings.extend(by_pair.values())
+        key = _finding_key(finding)
+        existing = by_key.get(key)
+        by_key[key] = finding if existing is None else _fold_finding(existing, finding)
+    ctx.all_findings = list(by_key.values())
 
 
 def _vdr_file_path(ctx, scan):
@@ -4651,31 +4721,49 @@ def stage_analysis_vdr(ctx, scan):
     if vdr_result.success:
         pkg_vulnerabilities = vdr_result.pkg_vulnerabilities
         cdx_vdr_data = None
-        # The VDR is written at the user's --spec-version, 1.7 by default,
-        # whatever the source BOM's own version is; a consumer that does not
-        # read 1.7 yet asks for 1.6.
-        vdr_spec_version = ctx.depscan_options.get("spec_version") or DEFAULT_SPEC_VERSION
+        # The VDR is CycloneDX 1.7, built on a CycloneDX 1.x source BOM;
+        # nothing here downgrades a document, and a 2.0 source is refused
+        # rather than relabelled. A consumer that needs another version
+        # converts with cdx-convert.
         # Always create VDR files even when empty
         if pkg_vulnerabilities is not None:
             # Case 1: Single BOM file resulting in a single VDR file
             if scan.bom_file:
                 cdx_vdr_data = json_load(scan.bom_file, log=LOG)
-                cdx_vdr_data["specVersion"] = vdr_spec_version
+                source_version = str(cdx_vdr_data.get("specVersion") or "")
+                if source_version and source_version.split(".")[0] != "1":
+                    # The inputs are checked before the scan starts; a BOM
+                    # a generator wrote at 2.0 is refused here, because
+                    # relabelling it 1.7 would keep its 2.0 fields.
+                    raise ScanStageError(
+                        bom_spec_version_error(scan.bom_file)
+                        or f"The BOM file `{scan.bom_file}` is not CycloneDX 1.x."
+                    )
+                cdx_vdr_data["specVersion"] = DEFAULT_SPEC_VERSION
             # Case 2: Multiple BOM files in a bom directory (e.g. lifecycle
             # analysis), or the per-project BOMs of a multi-root type.
             elif scan.bom_dir or getattr(scan, "project_roots", None):
-                cdx_vdr_data = create_empty_vdr(
-                    scan.pkg_list, ds_version, spec_version=vdr_spec_version
-                )
+                cdx_vdr_data = create_empty_vdr(scan.pkg_list, ds_version)
         if cdx_vdr_data:
             # The VDR is rendered from the findings the analysis built, so
             # the file and the findings document agree on ids, components
             # and counts by construction. The rendered entries are what
             # the rest of the scan reads too, so every consumer of the
             # list sees the file's analysis statements.
+            dropped: List[str] = []
             rendered = render_entries(
-                pkg_vulnerabilities, getattr(vdr_result, "findings", None) or []
+                pkg_vulnerabilities,
+                getattr(vdr_result, "findings", None) or [],
+                skipped_entries=dropped,
             )
+            if dropped:
+                LOG.warning(
+                    "Left %d VDR entry(ies) out of %s (%s): every affects ref "
+                    "they named was skipped, so no finding covers them.",
+                    len(dropped),
+                    scan.project_type,
+                    ", ".join(dropped[:5]),
+                )
             export_bom(cdx_vdr_data, ds_version, rendered, vdr_file)
             vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")

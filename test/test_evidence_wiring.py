@@ -1717,18 +1717,20 @@ def _refuse_marked_documents(monkeypatch):
     monkeypatch.setattr(cdxgen_adapter, "extract", extract)
 
 
-def test_every_spec_version_of_a_bom_grades_presence_alike(scan_stubs, tmp_path, monkeypatch):
-    """cdxgen's adapter reads a BOM whatever spec version it names: a 2.0
-    BOM's usage evidence grades presence exactly as the 1.7 BOM's does."""
+def test_a_cyclonedx_2_bom_is_refused_not_relabelled(scan_stubs, tmp_path, monkeypatch):
+    """dep-scan reads CycloneDX 1.x BOMs: a 1.7 BOM's usage evidence grades
+    presence, and a 2.0 BOM a generator wrote stops the scan with
+    cdx-convert named, instead of a VDR relabelled 1.7 that keeps the 2.0
+    fields."""
+    from depscan.api import ScanError
+
     monkeypatch.setattr(sys.modules[__name__], "STUB_FINDING_PURLS", tuple(USAGE_PRESENCE))
     (tmp_path / "known").mkdir()
     (tmp_path / "newer").mkdir()
     known = _presence(_source_scan_of(_usage_bom(), tmp_path / "known", monkeypatch))
-    newer = _presence(
-        _source_scan_of(_usage_bom(spec_version="2.0"), tmp_path / "newer", monkeypatch)
-    )
     assert known
-    assert newer == known
+    with pytest.raises(ScanError, match="cdx-convert"):
+        _source_scan_of(_usage_bom(spec_version="2.0"), tmp_path / "newer", monkeypatch)
 
 
 def test_a_bom_the_adapter_refuses_names_the_reason_on_the_findings(

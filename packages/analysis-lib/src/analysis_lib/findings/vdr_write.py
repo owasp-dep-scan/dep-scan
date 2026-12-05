@@ -20,15 +20,28 @@ the records that set the axes. Evidence paths stay in the evidence file;
 the property carries ids only, and no pressure property is written.
 """
 
+import copy
 import json
 from typing import Any, Dict, Iterable, List, Optional
 
 from analysis_lib.findings.exploitability import AXES, GRADES
-from analysis_lib.vex.status import vex_status
+from analysis_lib.vex.status import (
+    DATE_UNKNOWN,
+    DECIDED_BY,
+    GENERATED_PROPERTY,
+    decision_date,
+    decision_of,
+    vex_status,
+)
 
 #: The VDR properties this writer adds, beside the 6.x names it keeps.
 UNASSESSED_PROPERTY = "depscan:exploitability:unassessed"
 EVIDENCE_PROPERTY = "depscan:evidence"
+
+#: The property the triage annotation sets on the analysis it wrote from a
+#: person's decision; the analysis anything else carries is the matching
+#: stage's and is replaced here.
+ANNOTATED_ANALYSIS_PROPERTY = "depscan:triage:analysis"
 
 
 def _severity_key(exploitability: Optional[Dict[str, Any]]) -> int:
@@ -66,6 +79,8 @@ def _worst_finding(findings: List[Dict[str, Any]]) -> Dict[str, Any]:
 def render_entries(
     entries: Iterable[Dict[str, Any]],
     findings: List[Dict[str, Any]],
+    *,
+    skipped_entries: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Render the VDR entries from the advisory records and the findings.
 
@@ -78,9 +93,16 @@ def render_entries(
     properties, and the ``analysis`` of an entry whose findings agree on a
     table state without a decision.
 
-    :raises ValueError: when a finding names a rule no entry carries, or
-        an entry's affects name a component no finding covers; the scan's
-        own records always agree, so a mismatch is a bug, not a gap.
+    An entry whose findings all name no component (every affects ref was
+    skipped on the way into the findings, a ref that is not a valid
+    package URL) is left out rather than raised: it cannot name a
+    component, and one bad ref must not cost the scan its VDR. When
+    ``skipped_entries`` is given, the advisory id of each such entry is
+    collected there for the caller to log and count.
+
+    :raises ValueError: when a finding names a rule no entry carries; the
+        scan's own records always agree, so that mismatch is a bug, not a
+        gap.
     """
     records = [entry for entry in entries if isinstance(entry, dict)]
     if not findings:
@@ -96,7 +118,14 @@ def render_entries(
         group = by_rule.pop(rule, None)
         if group is None:
             group = []
-        entry = dict(entry)
+        if not group and entry.get("affects"):
+            if skipped_entries is not None:
+                skipped_entries.append(rule)
+            continue
+        # A deep copy: the properties and the analysis are edited below, and
+        # the caller's records must come out as they went in, so rendering
+        # twice gives the same entries.
+        entry = copy.deepcopy(entry)
         _render_affects(entry, group)
         _render_properties(entry, group)
         _render_analysis(entry, group)
@@ -164,6 +193,25 @@ def _render_properties(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> No
         _set_property(entry, EVIDENCE_PROPERTY, json.dumps(sorted(evidence)))
 
 
+def _decided_sentence(finding: Dict[str, Any]) -> str:
+    """One component's decision on a mixed entry: the component, the
+    decided state, and who decided and when, then the decision's own
+    detail."""
+    component = ", ".join(str(ref) for ref in finding.get("components") or [])
+    entry = decision_of(dict(finding))
+    if entry is None:
+        return f"{component or 'one component'}: an expired decision, which states nothing"
+    who = entry.author or entry.approver or entry.proposed_by or entry.source
+    when = decision_date(entry)
+    sentence = f"{component or 'one component'}: {entry.state}"
+    if entry.justification:
+        sentence += f" ({entry.justification})"
+    sentence += f", decided by {who}" + (f" on {when}" if when else f", {DATE_UNKNOWN}")
+    if entry.detail and DECIDED_BY not in entry.detail:
+        sentence += f" ({entry.detail})"
+    return sentence
+
+
 def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None:
     """Write the analysis of an entry whose findings agree on a table
     state, so every entry a scan writes states something.
@@ -175,34 +223,85 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
     graded critical or high with a witness path, ``not_affected`` when
     every finding's refutation fires, ``in_triage`` otherwise, which is
     also what an entry whose findings disagree with each other states,
-    graded from the worst finding the way its properties are."""
+    graded from the worst finding the way its properties are.
+
+    Every statement this function writes is the evidence table's, so the
+    entry carries the generated marker, once however often the entry is
+    rendered, and a reader of the document takes no decision from it. A
+    mixed entry, some of whose components carry a decision and some do
+    not, names both sides in its detail, each decided component with its
+    state and decider: a decision made for one component is not the
+    entry's, and saying so is the difference between a mixed entry and a
+    decided one. The ``--vex`` reader takes each component's decision back
+    from its ``depscan:triage:component`` property.
+
+    The matching stage's records carry an ``analysis`` of their own (a
+    dependency tree, an advisory link), which predates the evidence table
+    and carries no decision; the annotation marks the analysis it wrote
+    from a person's decision, and keeps the matching stage's detail at its
+    end, so anything unmarked and not generated is the matching stage's.
+    It is replaced here, its detail appended to the new statement's on
+    every path, because the dependency tree and the advisory link are
+    evidence a reader still wants."""
     if not group:
         return
-    if entry.get("analysis"):
+    props = entry.get("properties")
+    if not isinstance(props, list):
+        props = []
+        entry["properties"] = props
+    names = _property_names(entry)
+    if entry.get("analysis") and ANNOTATED_ANALYSIS_PROPERTY in names:
+        # The annotation wrote this entry's statement from a decision;
+        # neither the table nor the generated marker may touch it.
         return
+    previous = entry.pop("analysis", None)
+    previous_detail = str(previous.get("detail") or "") if isinstance(previous, dict) else ""
+    rerendered = GENERATED_PROPERTY in names
     if any(finding.get("triage") for finding in group):
-        # The annotation rendered the decisions it could; what it left off
-        # is a mixed or partial entry, whose honest entry-level state is
-        # in triage.
+        decided = [finding for finding in group if finding.get("triage")]
+        undecided = [finding for finding in group if not finding.get("triage")]
+        described = [_decided_sentence(finding) for finding in decided]
+        parts = [
+            f"{len(decided)} of {len(group)} affected components carry a "
+            f"decision ({'; '.join(described)})"
+        ]
+        if undecided:
+            parts.append(
+                f"the other {len(undecided)} state the evidence table's result"
+            )
+        analysis: Dict[str, Any] = {"state": "in_triage", "detail": "; ".join(parts)}
+    else:
+        statuses = [vex_status(finding) for finding in group]
+        states = {status.cyclonedx.get("state") for status in statuses}
         worst = vex_status(_worst_finding(group))
-        entry["analysis"] = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
-        return
-    statuses = [vex_status(finding) for finding in group]
-    states = {status.cyclonedx.get("state") for status in statuses}
-    if len(states) != 1:
-        worst = vex_status(_worst_finding(group))
-        entry["analysis"] = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
-        return
-    state = next(iter(states))
-    justifications = {status.cyclonedx.get("justification") for status in statuses}
-    analysis: Dict[str, Any] = {"state": state}
-    # The justification is kept only when every finding states the same
-    # one: findings that refuted through different rows agree on the state
-    # but not on the row, and naming one row would be true of only some of
-    # the entry's components. The detail comes from the worst finding, the
-    # way the entry's properties do.
-    if len(justifications) == 1 and next(iter(justifications)):
-        analysis["justification"] = next(iter(justifications))
-    worst = vex_status(_worst_finding(group))
-    analysis["detail"] = worst.cyclonedx.get("detail")
+        if len(states) != 1:
+            analysis = {"state": "in_triage", "detail": worst.cyclonedx.get("detail")}
+        else:
+            justifications = {status.cyclonedx.get("justification") for status in statuses}
+            analysis = {"state": next(iter(states))}
+            # The justification is kept only when every finding states the
+            # same one: findings that refuted through different rows agree
+            # on the state but not on the row, and naming one row would be
+            # true of only some of the entry's components. The detail
+            # comes from the worst finding, the way the entry's properties
+            # do.
+            if len(justifications) == 1 and next(iter(justifications)):
+                analysis["justification"] = next(iter(justifications))
+            analysis["detail"] = worst.cyclonedx.get("detail")
+    detail = str(analysis.get("detail") or "")
+    legacy = previous_detail
+    if rerendered:
+        # A statement this writer generated before is not the matching
+        # stage's evidence; only the matching stage's detail it carried at
+        # its end is kept, so rendering again changes nothing.
+        if not detail:
+            legacy = previous_detail
+        elif previous_detail.startswith(detail + "; "):
+            legacy = previous_detail[len(detail) + 2 :]
+        else:
+            legacy = ""
+    if legacy and legacy not in detail:
+        detail = "; ".join(part for part in (detail, legacy) if part)
+    analysis["detail"] = detail
     entry["analysis"] = analysis
+    _set_property(entry, GENERATED_PROPERTY, "true")

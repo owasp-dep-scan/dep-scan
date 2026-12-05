@@ -200,23 +200,19 @@ def test_agreeing_states_that_refuted_through_different_rows_name_no_row():
     assert "atom" in analysis["detail"] and "ev-2" in analysis["detail"]
 
 
-def test_in_triage_entries_gain_no_analysis_of_their_own():
-    # in_triage is what the matching stage already wrote, so the writer
-    # adds nothing.
+def test_an_annotated_entry_analysis_stands_untouched():
+    """The analysis the triage annotation wrote from a person's decision
+    carries the annotation property and stands; the evidence table and
+    the generated marker leave it alone."""
     records = [advisory()]
     findings = build(records)
-    records[0]["analysis"] = {"state": "in_triage"}
-    rendered = render_entries(records, findings)
-    assert rendered[0]["analysis"] == {"state": "in_triage"}
-
-
-def test_a_triaged_finding_leaves_the_entry_analysis_to_the_annotation():
-    records = [advisory()]
-    findings = build(records)
-    findings[0]["triage"] = {"state": "false_positive", "author": "alice"}
     records[0]["analysis"] = {"state": "false_positive", "detail": "Decided by alice"}
+    records[0]["properties"] = list(records[0].get("properties") or []) + [
+        {"name": "depscan:triage:analysis", "value": "true"}
+    ]
     rendered = render_entries(records, findings)
-    assert rendered[0]["analysis"]["state"] == "false_positive"
+    assert rendered[0]["analysis"] == {"state": "false_positive", "detail": "Decided by alice"}
+    assert _property(rendered[0], "depscan:vex:generated") is None
 
 
 def test_a_finding_without_a_record_is_an_error():
@@ -240,3 +236,265 @@ def test_an_entry_without_findings_for_its_affects_is_an_error():
         finding["components"] = []
     with pytest.raises(ValueError, match="affects no finding covers"):
         render_entries(records, findings)
+
+
+def test_a_ref_that_is_not_a_purl_is_skipped_and_counted():
+    """One affects ref the purl parser refuses costs its pair, not the VDR.
+
+    On master the ValueError reached the matching stage uncaught and no VDR
+    was written at all."""
+    skipped: List[str] = []
+    findings = findings_from_entries(
+        [
+            advisory(
+                affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "not a purl"}],
+            )
+        ],
+        producer_version="7.0.0",
+        skipped=skipped,
+    )
+    assert len(findings) == 1
+    assert skipped == ["CVE-2026-1: not a purl"]
+
+
+def test_an_entry_whose_every_ref_was_skipped_is_left_out_and_counted():
+    """An entry that cannot name a component is dropped with a count and
+    the rest of the VDR is still written."""
+    records = [
+        advisory(affects=[{"ref": "still not a purl"}]),
+        advisory(vuln_id="CVE-2026-2"),
+    ]
+    findings = build(records)
+    # The builder skipped the junk pair, so the first record has no finding.
+    assert len(findings) == 1
+    dropped: List[str] = []
+    rendered = render_entries(records, findings, skipped_entries=dropped)
+    assert dropped == ["CVE-2026-1"]
+    assert [entry["id"] for entry in rendered] == ["CVE-2026-2"]
+
+
+# --- the analysis the evidence table writes -----------------------------------
+
+
+def _decided_finding(record, ref, state="not_affected", justification="code_not_reachable"):
+    finding = build([dict(record, affects=[{"ref": ref}])])[0]
+    finding["triage"] = {"state": state, "justification": justification, "author": "alice"}
+    return finding
+
+
+def test_a_mixed_entry_names_both_sides_in_its_detail():
+    """One decided component and one undecided: the entry's detail says
+    which components carry a decision and which state the table's result,
+    never one component's Decided-by sentence alone. On master the whole
+    detail was the decided component's sentence."""
+    record = advisory(
+        affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/tar@6.0.0"}]
+    )
+    first = _decided_finding(record, "pkg:npm/lodash@4.17.20")
+    second = build([dict(record, affects=[{"ref": "pkg:npm/tar@6.0.0"}])])[0]
+    rendered = render_entries([record], [first, second])
+    analysis = rendered[0]["analysis"]
+    assert analysis["state"] == "in_triage"
+    assert "1 of 2 affected components carry a decision" in analysis["detail"]
+    assert (
+        "pkg:npm/lodash@4.17.20: not_affected (code_not_reachable), decided by alice"
+        in analysis["detail"]
+    )
+    assert "the other 1 state the evidence table's result" in analysis["detail"]
+    # The statement is the writer's, not a person's: the marker is on.
+    assert _property(rendered[0], "depscan:vex:generated") == "true"
+
+
+def test_a_table_stated_entry_carries_the_generated_marker():
+    record = advisory()
+    rendered = render_entries([record], build([record]))
+    assert _property(rendered[0], "depscan:vex:generated") == "true"
+
+
+def test_a_decided_entry_carries_no_generated_marker_and_names_its_dates():
+    """The annotation wrote the analysis of a decided entry, so the marker
+    is off and the decision's dates travel on the analysis."""
+    from analysis_lib.findings.decisions import TriageEntry, annotate_vdr_analysis
+
+    record = advisory()
+    entry = TriageEntry(
+        index=1,
+        state="not_affected",
+        justification="code_not_reachable",
+        author="alice",
+        created="2026-06-01T10:00:00Z",
+        advisory="CVE-2026-1",
+        purl="pkg:npm/lodash@4.17.20",
+    )
+    from analysis_lib.findings.decisions import apply_triage
+
+    annotate_vdr_analysis([record], apply_triage(build([record]), [entry]))
+    rendered = render_entries([record], build([record]))
+    assert _property(rendered[0], "depscan:vex:generated") is None
+    analysis = rendered[0]["analysis"]
+    assert analysis["firstIssued"] == "2026-06-01T10:00:00Z"
+    assert analysis["lastUpdated"] == "2026-06-01T10:00:00Z"
+
+
+def test_the_matching_stages_analysis_is_replaced_and_marked():
+    """The matching stage writes an analysis of its own on the records (a
+    dependency tree, an advisory link), which is nobody's decision: the
+    writer replaces it with the evidence table's statement, keeps the
+    detail as evidence, and marks the entry generated. On master the
+    legacy object stood and the entry went unmarked, so a --vex round
+    trip took a table verdict for a decision."""
+    record = advisory(
+        analysis={
+            "state": "in_triage",
+            "detail": 'Dependency Tree: ["pkg:npm/lodash@4.17.20"]',
+        }
+    )
+    rendered = render_entries([record], build([record]))
+    analysis = rendered[0]["analysis"]
+    assert analysis["state"] == "in_triage"
+    assert "Dependency Tree" in analysis["detail"], "the tree is evidence, it stays"
+    assert _property(rendered[0], "depscan:vex:generated") == "true"
+
+
+def test_an_annotated_analysis_is_neither_replaced_nor_marked():
+    """The analysis the triage annotation wrote from a person's decision
+    stands untouched, without the generated marker."""
+    from analysis_lib.findings.decisions import TriageEntry, annotate_vdr_analysis, apply_triage
+
+    record = advisory(
+        analysis={
+            "state": "in_triage",
+            "detail": 'Dependency Tree: ["pkg:npm/lodash@4.17.20"]',
+        }
+    )
+    entry = TriageEntry(
+        index=1,
+        state="not_affected",
+        justification="code_not_reachable",
+        author="alice",
+        advisory="CVE-2026-1",
+        purl="pkg:npm/lodash@4.17.20",
+    )
+    annotate_vdr_analysis([record], apply_triage(build([record]), [entry]))
+    rendered = render_entries([record], build([record]))
+    analysis = rendered[0]["analysis"]
+    assert analysis["state"] == "not_affected"
+    assert _property(rendered[0], "depscan:triage:analysis") == "true"
+    assert _property(rendered[0], "depscan:vex:generated") is None
+
+
+# --- decisions per component, matching-stage evidence, idempotence ---------------
+
+TREE = 'Dependency Tree: ["pkg:npm/lodash@4.17.20"]'
+
+
+def _entry(index, purl, state="not_affected", author="alice", **fields):
+    from analysis_lib.findings.decisions import TriageEntry
+
+    return TriageEntry(
+        index=index,
+        state=state,
+        justification=fields.pop("justification", "code_not_reachable"),
+        author=author,
+        advisory="CVE-2026-1",
+        purl=purl,
+        **fields,
+    )
+
+
+def _annotated(record, entries):
+    from analysis_lib.findings.decisions import annotate_vdr_analysis, apply_triage
+
+    findings = build([record])
+    annotate_vdr_analysis([record], apply_triage(findings, entries))
+    return render_entries([record], findings)
+
+
+def test_separate_decisions_that_agree_state_one_analysis():
+    """Two copies of one package in a monorepo, decided separately by two
+    people who agree: the entry states their shared state and both
+    deciders, and is not marked generated."""
+    record = advisory(
+        affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/lodash@4.17.21"}],
+        analysis={"state": "in_triage", "detail": TREE},
+    )
+    rendered = _annotated(
+        record,
+        [
+            _entry(1, "pkg:npm/lodash@4.17.20", created="2026-06-01T10:00:00Z"),
+            _entry(2, "pkg:npm/lodash@4.17.21", author="bob", created="2026-06-02T10:00:00Z"),
+        ],
+    )
+    entry = rendered[0]
+    analysis = entry["analysis"]
+    assert analysis["state"] == "not_affected"
+    assert analysis["justification"] == "code_not_reachable"
+    assert "Decided by alice on 2026-06-01T10:00:00Z" in analysis["detail"]
+    assert "Decided by bob on 2026-06-02T10:00:00Z" in analysis["detail"]
+    assert analysis["firstIssued"] == "2026-06-01T10:00:00Z"
+    assert analysis["lastUpdated"] == "2026-06-02T10:00:00Z"
+    assert analysis["detail"].endswith(TREE), "the matching stage's tree stays"
+    assert _property(entry, "depscan:vex:generated") is None
+    assert _property(entry, "depscan:triage:analysis") == "true"
+    # The deciders differ, so no single author property is claimed.
+    assert _property(entry, "depscan:triage:author") is None
+
+
+def test_an_invalid_ref_does_not_break_unanimity():
+    """A ref that is not a package URL has no finding and no affects item
+    in the written VDR, so it does not count against a unanimous entry."""
+    record = advisory(
+        affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "not a purl"}],
+    )
+    rendered = _annotated(record, [_entry(1, "pkg:npm/lodash@4.17.20")])
+    assert [affect["ref"] for affect in rendered[0]["affects"]] == ["pkg:npm/lodash@4.17.20"]
+    assert rendered[0]["analysis"]["state"] == "not_affected"
+    assert _property(rendered[0], "depscan:vex:generated") is None
+
+
+def test_the_matching_stage_detail_stays_on_every_path():
+    """The dependency tree the matching stage wrote is kept as trailing
+    text whether the entry is decided, mixed, or its findings disagree."""
+    two = [{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/tar@6.0.0"}]
+    legacy = {"state": "in_triage", "detail": TREE}
+    # Decided.
+    rendered = _annotated(advisory(analysis=dict(legacy)), [_entry(1, "pkg:npm/lodash@4.17.20")])
+    assert rendered[0]["analysis"]["state"] == "not_affected"
+    assert rendered[0]["analysis"]["detail"].endswith(TREE)
+    # Mixed: one component decided, one not.
+    rendered = _annotated(
+        advisory(affects=two, analysis=dict(legacy)), [_entry(1, "pkg:npm/lodash@4.17.20")]
+    )
+    assert rendered[0]["analysis"]["state"] == "in_triage"
+    assert rendered[0]["analysis"]["detail"].endswith(TREE)
+    # Disagreeing table states.
+    record = advisory(affects=two, analysis=dict(legacy))
+    findings = build([record])
+    findings[0]["exploitability"] = {
+        "axes": {"presence": "refuted"},
+        "grade": "low",
+        "sources": {"presence": ["vdb"]},
+    }
+    rendered = render_entries([record], findings)
+    assert rendered[0]["analysis"]["state"] == "in_triage"
+    assert rendered[0]["analysis"]["detail"].endswith(TREE)
+
+
+def test_rendering_leaves_the_records_alone_and_is_idempotent():
+    """The records come out as they went in, and rendering the rendered
+    entries again gives the same entries: one generated marker, one copy
+    of the matching stage's detail."""
+    import copy
+
+    record = advisory(analysis={"state": "in_triage", "detail": TREE})
+    before = copy.deepcopy(record)
+    findings = build([record])
+    first = render_entries([record], findings)
+    assert record == before
+    second = render_entries([record], findings)
+    assert first == second
+    again = render_entries(first, findings)
+    assert again == first
+    names = [prop["name"] for prop in again[0]["properties"]]
+    assert names.count("depscan:vex:generated") == 1
+    assert again[0]["analysis"]["detail"].count("Dependency Tree") == 1

@@ -68,7 +68,10 @@ def _with_prioritized(vuln: dict, value: str = "false") -> dict:
     return {
         **vuln,
         "analysis": {"state": "in_triage", "detail": ""},
-        "properties": [{"name": "depscan:prioritized", "value": value}],
+        "properties": [
+            {"name": "depscan:vex:generated", "value": "true"},
+            {"name": "depscan:prioritized", "value": value},
+        ],
     }
 
 

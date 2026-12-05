@@ -4,6 +4,8 @@ The shapes, the counts, the identity of two findings that share a
 fingerprint, and the components one purl becomes.
 """
 
+import inspect
+
 from analysis_lib.validation import validate_cyclonedx
 from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
 from analysis_lib.vex.openvex import build_openvex_vex, validate as validate_openvex
@@ -59,15 +61,17 @@ def test_cyclonedx_document_shape_and_counts():
     assert validate_cyclonedx(document) == []
 
 
-def test_cyclonedx_document_validates_at_1_6():
+def test_cyclonedx_document_is_written_at_1_7_only():
+    """dep-scan writes CycloneDX 1.7 and nothing else; the builder takes no
+    version to write."""
     document, _ = build_cyclonedx_vex(
         [finding()],
-        spec_version="1.6",
         serial_number=SERIAL,
         timestamp="2026-12-03T00:00:00Z",
         tool_version="7.0.0",
     )
-    assert validate_cyclonedx(document) == []
+    assert document["specVersion"] == "1.7"
+    assert "spec_version" not in inspect.signature(build_cyclonedx_vex).parameters
 
 
 def test_shared_fingerprint_ids_get_distinct_bom_refs():
@@ -147,8 +151,16 @@ def test_a_decision_names_its_date_in_the_statement_timestamp():
         created="2026-06-01T10:00:00Z",
     )
     document, _ = build_openvex_vex(
-        [finding()],
-        decisions={("CVE-2026-1", "pkg:npm/lodash@4.17.20"): decision},
+        [
+            finding(
+                triage={
+                    "state": "not_affected",
+                    "justification": "code_not_present",
+                    "author": "alice",
+                    "created": "2026-06-01T10:00:00Z",
+                }
+            )
+        ],
         timestamp="2026-12-03T00:00:00Z",
         document_id=DOCUMENT_ID,
     )
@@ -200,15 +212,14 @@ def test_findings_that_state_the_same_thing_share_one_statement():
 
 
 def test_statements_of_different_statuses_stay_apart():
-    from analysis_lib.findings.decisions import TriageEntry
 
-    decision = TriageEntry(index=1, state="not_affected", author="alice")
-    other = finding(purl="pkg:npm/tar@6.0.0")
+    other = finding(
+        purl="pkg:npm/tar@6.0.0", triage={"state": "not_affected", "author": "alice"}
+    )
     other["rule"] = "CVE-2026-1"
     other["id"] = "dsf1:CVE-2026-1-pkg:npm/tar@6.0.0"
     document, counts = build_openvex_vex(
         [finding(), other],
-        decisions={("CVE-2026-1", "pkg:npm/tar@6.0.0"): decision},
         timestamp="2026-12-03T00:00:00Z",
         document_id=DOCUMENT_ID,
     )
@@ -260,7 +271,6 @@ def test_a_decision_names_the_version_it_decided_not_the_shared_id():
     # One advisory on two versions of one package: the findings share one
     # id, so a decision that selected the 9.0.9 copy only must not reach
     # the 10.2.6 one, whatever id the map is keyed by.
-    from analysis_lib.findings.decisions import TriageEntry
 
     first = finding(purl="pkg:npm/minimatch@9.0.9")
     second = finding(
@@ -278,10 +288,9 @@ def test_a_decision_names_the_version_it_decided_not_the_shared_id():
         },
     )
     first["id"] = second["id"] = "dsf1:shared"
-    decision = TriageEntry(index=1, state="not_affected", justification="code_not_reachable")
+    first["triage"] = {"state": "not_affected", "justification": "code_not_reachable"}
     document, counts = build_openvex_vex(
         [first, second],
-        decisions={("CVE-2026-1", "pkg:npm/minimatch@9.0.9"): decision},
         timestamp="2026-12-03T00:00:00Z",
         document_id=DOCUMENT_ID,
     )
@@ -295,3 +304,126 @@ def test_a_decision_names_the_version_it_decided_not_the_shared_id():
         "pkg:npm/minimatch@10.2.6": "under_investigation",
     }
     assert validate_openvex(document) == []
+
+
+def test_a_monorepo_decision_by_finding_id_decides_its_copy_only():
+    """Two lockfiles declare one package at two versions; the declaring
+    manifest is part of the fingerprint, so the copies carry different ids
+    and a decision written for one id states that copy alone."""
+    first = finding(purl="pkg:npm/minimatch@9.0.9")
+    first["id"] = "dsf1:first-manifest"
+    second = finding(
+        purl="pkg:npm/minimatch@10.2.6",
+        exploitability={
+            "axes": {
+                "presence": "proven",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "grade": "low",
+            "witness": None,
+            "sources": {},
+        },
+    )
+    second["id"] = "dsf1:second-manifest"
+    second["triage"] = {"state": "in_triage", "author": "reviewer"}
+    first["triage"] = {"state": "not_affected", "justification": "code_not_reachable"}
+    document, counts = build_openvex_vex(
+        [first, second],
+        timestamp="2026-12-03T00:00:00Z",
+        document_id=DOCUMENT_ID,
+    )
+    assert counts == {"not_affected": 1, "under_investigation": 1}
+    statuses = {
+        statement["products"][0]["@id"]: statement["status"]
+        for statement in document["statements"]
+    }
+    assert statuses == {
+        "pkg:npm/minimatch@9.0.9": "not_affected",
+        "pkg:npm/minimatch@10.2.6": "under_investigation",
+    }
+    assert validate_openvex(document) == []
+
+
+# --- timestamps ----------------------------------------------------------------
+
+
+def test_timestamps_are_normalised_to_rfc3339_utc():
+    """The document carries RFC 3339 UTC with the Z suffix, whatever shape
+    the decision's recorded date or the caller's clock came in; on master
+    the values were copied verbatim and the schema never noticed."""
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    decided = finding(
+        triage={
+            "state": "resolved",
+            "author": "bob",
+            "created": "2026-06-01T12:30:00+02:00",
+        }
+    )
+    document, _ = build_openvex_vex(
+        [decided], timestamp="2026-12-03T05:00:00+05:30", document_id=DOCUMENT_ID
+    )
+    assert document["timestamp"] == "2026-12-02T23:30:00Z"
+    assert document["statements"][0]["timestamp"] == "2026-06-01T10:30:00Z"
+    assert validate_openvex(document) == []
+
+
+def test_a_zoneless_or_date_only_timestamp_fails_the_schema_check():
+    """The date-time format is checked whether or not jsonschema has an
+    RFC 3339 parser behind it; on master neither was true."""
+    from analysis_lib.vex.openvex import validate, normalise_timestamp
+
+    bad = {
+        "@context": "https://openvex.dev/ns/v0.2.0",
+        "@id": DOCUMENT_ID,
+        "author": "someone",
+        "timestamp": "2026-01-01",
+        "version": 1,
+        "statements": [
+            {
+                "vulnerability": {"name": "CVE-2026-1"},
+                "status": "under_investigation",
+                "timestamp": "2026-01-01T10:00:00",
+                "products": [{"@id": "pkg:npm/lodash@4.17.20"}],
+            }
+        ],
+    }
+    errors = validate(bad)
+    assert any("timestamp" in error for error in errors)
+    assert validate_openvex({**bad, "timestamp": "2026-01-01T00:00:00Z"}) != []
+    for value in ("2026-01-01", "2026-01-01T10:00:00", "not a date"):
+        try:
+            normalise_timestamp(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{value!r} should not have parsed")
+
+
+def test_the_barriers_evidence_is_named_in_the_detail():
+    from analysis_lib.vex.status import vex_status
+
+    doc = {
+        "id": "dsf1:barrier",
+        "category": "vulnerability",
+        "rule": "CVE-2026-1",
+        "title": "t",
+        "components": ["pkg:npm/lodash@4.17.20"],
+        "exploitability": {
+            "axes": {
+                "presence": "likely",
+                "reach": "likely",
+                "exposure": "likely",
+                "barrier": "proven",
+            },
+            "grade": "low",
+            "witness": None,
+            "sources": {"barrier": ["dosai"]},
+        },
+        "evidence": ["ev-barrier-1", "ev-barrier-2"],
+    }
+    detail = vex_status(doc).cyclonedx["detail"]
+    assert "a proven barrier stands on the path" in detail
+    assert "evidence ev-barrier-1, ev-barrier-2" in detail

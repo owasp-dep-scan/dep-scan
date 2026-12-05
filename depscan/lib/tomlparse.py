@@ -13,6 +13,8 @@ import os
 import tomllib
 from typing import Any, Dict, Iterable, List, Optional, Tuple, TypeVar, Union
 
+from depscan.lib.logger import LOG
+
 # Mirrors the typeshed pattern for ArgumentParser.parse_args: when a namespace
 # object is passed in, that same object (type included) is returned.
 _NamespaceT = TypeVar("_NamespaceT", bound=argparse.Namespace)
@@ -30,6 +32,16 @@ CONFIG_RELATIVE_PATHS = ("exploitability_rules", "focus_rules")
 #: :mod:`xbom_lib.tool_settings` validates it before a scan starts.
 TOOLS_TABLE = "tools"
 
+
+#: Keys an older depscan.toml may still carry that this version ignores,
+#: with what to do instead. A key here is warned about and not applied, so
+#: a stale file neither fails the scan nor sets an option nothing reads.
+IGNORED_KEYS = {
+    "spec_version": (
+        "dep-scan writes CycloneDX 1.7 only; remove the key, and convert the "
+        "documents with cdx-convert when a consumer needs another version"
+    ),
+}
 
 class ArgumentParser(argparse.ArgumentParser):
     """A wrapper of the argparse.ArgumentParser class that adds the ability to
@@ -159,6 +171,11 @@ class ArgumentParser(argparse.ArgumentParser):
             # the assignment, keeping the documented precedence where
             # command-line arguments win over the TOML config.
             dest = key.replace("-", "_")
+            if dest in IGNORED_KEYS:
+                LOG.warning(
+                    "The key '%s' in %s is ignored: %s.", key, config, IGNORED_KEYS[dest]
+                )
+                continue
             if dest not in changed_args:
                 if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:
                     value = os.path.join(os.path.dirname(os.path.abspath(config)), value)

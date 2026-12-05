@@ -232,6 +232,7 @@ def findings_from_entries(
     exploitability: Optional[Dict[Tuple[str, str], Exploitability]] = None,
     evidence: Optional[Dict[str, List[str]]] = None,
     usage_not_assessed: Optional[Dict[str, str]] = None,
+    skipped: Optional[List[str]] = None,
 ) -> List[Finding]:
     """One finding per advisory and component of the given matched entries.
 
@@ -251,8 +252,11 @@ def findings_from_entries(
     usage evidence of it in a BOM of the scan was not assessed (see
     :func:`finding_from_entry`).
 
-    :raises ValueError: when an entry has no advisory id or a ref that is
-        not a valid package URL; a scan's own entries always carry both.
+    A pair whose advisory has no id, or whose ref is not a valid package
+    URL, is skipped rather than raised: the pair names no component the
+    finding model can carry, and one bad ref must not cost the scan its
+    VDR. ``skipped``, when given, collects a "advisory: ref" line per
+    skipped pair for the caller to log and count.
     """
     from analysis_lib.purls import comparable_purl
 
@@ -268,25 +272,80 @@ def findings_from_entries(
             component_ref = affect.get("ref")
             if not component_ref:
                 continue
-            finding = finding_from_entry(
-                vuln,
-                str(component_ref),
-                producer_name=producer_name,
-                producer_version=producer_version,
-                exploitability=(
-                    exploitability.get((advisory, str(component_ref)))
-                    if exploitability is not None
-                    else None
-                ),
-                evidence=(evidence or {}).get(str(component_ref)),
-                usage_not_assessed=(
-                    usage_not_assessed.get(comparable_purl(str(component_ref)))
-                    if usage_not_assessed
-                    else None
-                ),
-            )
+            try:
+                finding = finding_from_entry(
+                    vuln,
+                    str(component_ref),
+                    producer_name=producer_name,
+                    producer_version=producer_version,
+                    exploitability=(
+                        exploitability.get((advisory, str(component_ref)))
+                        if exploitability is not None
+                        else None
+                    ),
+                    evidence=(evidence or {}).get(str(component_ref)),
+                    usage_not_assessed=(
+                        usage_not_assessed.get(comparable_purl(str(component_ref)))
+                        if usage_not_assessed
+                        else None
+                    ),
+                )
+            except ValueError:
+                if skipped is not None:
+                    skipped.append(f"{advisory or '<no advisory id>'}: {component_ref}")
+                continue
             key = (finding.id, str(component_ref))
             if key not in seen:
                 seen.add(key)
                 findings.append(finding)
+    return findings
+
+
+def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
+    """One finding per advisory and affected component of the entries the
+    analysis accepted, with its assessment and evidence ids.
+
+    ``remove_extra_metadata`` has not run yet, so the entries still carry
+    the transient fields the builder never reads. The evidence ids come
+    from the same inputs the grading used, per affected component; a run
+    with no grading inputs builds findings without either, which the
+    coverage of the finding states. This is the one place the scan's
+    entries become findings; every later reader reads what it returns."""
+    from analysis_lib.findings.exploitability import evidence_ids
+
+    inputs = getattr(options, "exploitability_inputs", None)
+    per_ref: dict = {}
+    if inputs is not None:
+        for vuln in pkg_vulnerabilities or []:
+            for affect in vuln.get("affects") or []:
+                if not isinstance(affect, dict) or not affect.get("ref"):
+                    continue
+                ref = str(affect["ref"])
+                if ref in per_ref:
+                    continue
+                graded = exploitability.get((str(vuln.get("id") or ""), ref))
+                if graded is not None:
+                    per_ref[ref] = evidence_ids(inputs.evidence_for(ref), graded)
+    skipped: List[str] = []
+    findings = [
+        finding.to_dict()
+        for finding in findings_from_entries(
+            pkg_vulnerabilities or [],
+            producer_version=getattr(options, "producer_version", None) or "unknown",
+            exploitability=exploitability,
+            evidence=per_ref,
+            usage_not_assessed=getattr(options, "usage_not_assessed", None),
+            skipped=skipped,
+        )
+    ]
+    if skipped and getattr(options, "logger", None):
+        # One ref that is not a valid package URL costs its pair nothing but
+        # a line here; the VDR is still written from the findings that
+        # survived.
+        options.logger.warning(
+            "Skipped %d finding(s) whose affects ref is not a valid package "
+            "URL (%s); the VDR carries no finding for them.",
+            len(skipped),
+            "; ".join(skipped[:5]),
+        )
     return findings

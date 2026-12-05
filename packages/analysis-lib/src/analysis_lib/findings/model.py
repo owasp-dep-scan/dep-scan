@@ -168,6 +168,7 @@ class Triage(_SchemaObject):
     author: Optional[str] = None
     approver: Optional[str] = None
     proposed_by: Optional[str] = None
+    created: Optional[str] = None
     expires: Optional[str] = None
 
 

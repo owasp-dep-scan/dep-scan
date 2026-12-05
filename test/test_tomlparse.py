@@ -93,3 +93,22 @@ def test_no_hyphenated_attribute_is_set(tmp_path):
     args = _parse_with_config(parser, 'bom-dir = "/fromtoml"\n', [], tmp_path)
     assert not hasattr(args, "bom-dir")
     assert args.bom_dir == "/fromtoml"
+
+
+def test_a_spec_version_key_is_warned_about_and_ignored(tmp_path, caplog):
+    """dep-scan writes CycloneDX 1.7 only; an older depscan.toml's
+    spec-version key sets nothing, and the scan says so."""
+    import logging
+
+    from depscan.cli_options import build_parser
+
+    for key in ("spec-version", "spec_version"):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            args = _parse_with_config(
+                build_parser(), f'{key} = "1.6"\n', [], tmp_path
+            )
+        assert getattr(args, "spec_version", None) is None
+        assert f"The key '{key}'" in caplog.text
+        assert "is ignored" in caplog.text
+        assert "cdx-convert" in caplog.text

@@ -908,12 +908,9 @@ def test_a_finding_selector_beats_an_advisory_selector(finding_first):
     evaluation = evaluate_gate([finding], [], gate, application=application)
     assert evaluation.exit_code == 3
     assert evaluation.summary_document()["suppressed"] == 0
-    # The VDR takes the same winner, from the application or the entries.
+    # The VDR takes the same winner, from the application the scan built.
     assert annotate_vdr_analysis([vuln], application) == 1
     assert vuln["analysis"]["state"] == "exploitable"
-    fresh, _ = _vdr_pair()
-    annotate_vdr_analysis([fresh], triage, now=NOW)
-    assert fresh["analysis"]["state"] == "exploitable"
 
 
 def test_the_first_entry_of_one_kind_wins():
@@ -933,7 +930,12 @@ def test_a_finding_keyed_decision_reaches_the_vdr():
     entries = _document(
         [{"finding": finding["id"], "state": "false_positive", "author": "alice"}]
     ).triage
-    assert annotate_vdr_analysis([vuln], entries, now=NOW) == 1
+    from analysis_lib.findings.build import findings_from_entries
+
+    findings = [
+        f.to_dict() for f in findings_from_entries([vuln], producer_version="7.0.0")
+    ]
+    assert annotate_vdr_analysis([vuln], apply_triage(findings, entries, now=NOW)) == 1
     # The statement names the implied justification and the person.
     assert vuln["analysis"]["state"] == "false_positive"
     assert vuln["analysis"]["justification"] == "code_not_present"

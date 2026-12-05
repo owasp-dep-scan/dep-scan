@@ -25,6 +25,7 @@ const sidebars: SidebarsConfig = {
       label: 'Understand the results',
       items: [
         'results/finding-model',
+        'results/finding-categories',
         'results/reachability',
         'results/exploitability',
         'results/evidence',

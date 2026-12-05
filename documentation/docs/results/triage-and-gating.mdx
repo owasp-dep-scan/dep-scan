@@ -111,28 +111,48 @@ directory.
 
 A finding that no decision selects is still stated: the evidence table
 decides what a VEX reader sees, and a decision overrides it. `in_triage` is
-the default, and a deciding axis that was not assessed can never produce a
-`not_affected`, so a scan with an unassessed reach axis states `in_triage`,
-never a clean bill.
+the default. A row is blocked only by an axis that row depends on being
+unanswered (an axis no producer set, or one recorded `unknown` or
+`not_assessed`; an axis the row does not depend on may be unanswered), so
+presence refuted alone states a clean bill whatever the other axes say,
+while an unanswered presence axis blocks every refutation row and an
+unanswered reach axis blocks the reach and exposure rows.
 
-| Evidence | CycloneDX `analysis.state` and `justification` | OpenVEX `status` and `justification` |
-| --- | --- | --- |
-| Presence refuted (component or vulnerable code absent) | `not_affected`, `code_not_present` | `not_affected`, `vulnerable_code_not_present` |
-| Reach refuted (unreachable from every root, dead code) | `not_affected`, `code_not_reachable` | `not_affected`, `vulnerable_code_not_in_execute_path` |
-| Exposure refuted (no untrusted input reaches the path) | `not_affected`, `requires_environment` or `requires_configuration`, as the evidence shows | `not_affected`, `vulnerable_code_cannot_be_controlled_by_adversary` |
-| Barrier proven on every path, nothing else refuted | `in_triage`, with the barrier named in `detail` | `under_investigation` |
-| Grade critical or high with a witness path | `exploitable` | `affected` |
-| Any deciding axis not assessed | `in_triage` | `under_investigation` |
+| Evidence | Depends on | CycloneDX `analysis.state` and `justification` | OpenVEX `status` and `justification` |
+| --- | --- | --- | --- |
+| Presence refuted | presence | `not_affected`, `code_not_present` | `not_affected`, `vulnerable_code_not_present` |
+| Reach refuted, presence answered and not refuted | presence, reach | `not_affected`, `code_not_reachable` | `not_affected`, `vulnerable_code_not_in_execute_path` |
+| Exposure refuted, presence answered and not refuted, reach answered and not proven reachable with a witness, the evidence naming which | presence, reach, exposure | `not_affected`, `requires_environment` or `requires_configuration`, as the evidence shows | `not_affected`, `vulnerable_code_cannot_be_controlled_by_adversary` |
+| Barrier proven (or likely), no refutation row fired | barrier (context only) | `in_triage`, with the barrier and its evidence ids named in `detail` | `under_investigation` |
+| Grade critical or high with a witness path | the grade and its witness (the grade already folds the unanswered axes in) | `exploitable` | `affected` |
 
-A barrier such as a sanitizer is evidence, not a guarantee, so on its own it
-leads to a person's decision rather than an automatic `not_affected`. A
-refuted exposure stays in triage unless the evidence names which of
+Only `refuted` refutes. `unlikely` is the analyzers' judgment from
+absence (a package every copy of which is scoped out of the build, a
+call no path reaches): it states `in_triage`, with the axis and the
+judgment named in the detail, in both vocabularies. A barrier such as a
+sanitizer is evidence, not a guarantee, so on its own it leads to a
+person's decision rather than an automatic `not_affected`. A refuted
+exposure stays in triage unless the evidence names which of
 `requires_environment` and `requires_configuration` applies; no analyzer
-tells them apart in this version. A malware finding is by definition present
-and executed somewhere, so only a decision can call one not affected. A
-generated `not_affected` names its evidence ids and the producers that set
-its axes in `analysis.detail`, so the claim can be checked against the
-evidence file; a decided statement ends with `Decided by <author> on <date>`.
+tells them apart in this version. A malware finding is by definition
+present and executed somewhere, so only a decision can call one not
+affected. A generated `not_affected` names its refuting row, its
+evidence ids and the producers that set its axes in `analysis.detail`,
+so the claim can be checked against the evidence file, and the statement
+carries the `depscan:vex:generated` property, because a table verdict is
+not a person's decision; a decided statement ends with
+`Decided by <author> on <date>`, or `Decided by <author>, date unknown`
+when the decision recorded no date.
+
+A decision whose expiry has passed is not a decision: it suppresses
+nothing anywhere else, so it states nothing here either, and the finding
+falls back to the evidence table. A decision read back from a saved scan
+or a VEX document keeps the date it was made (the CycloneDX `firstIssued`
+or the OpenVEX statement's own `timestamp`), so the statement names the
+person and the date once. Every date is read and written as RFC 3339 UTC
+with `Z`: a date without a zone is read as UTC and a date without a time
+as midnight UTC. An OpenVEX statement without a timestamp of its own has
+no known date; the document's generation time is not when anyone decided.
 
 Every decision state maps to an OpenVEX status, and one does not map
 honestly:
@@ -144,7 +164,7 @@ honestly:
 | `exploitable` | `affected` | The action statement is the fix advice. |
 | `in_triage` | `under_investigation` | The default of both formats. |
 | `resolved` | `fixed` | |
-| `resolved_with_pedigree` | *(the evidence table's status)* | A pedigree is an unverified claim about a shipped fix; an OpenVEX `fixed` statement would repeat it as fact, so the generated statement stands and the impact statement names the decision. |
+| `resolved_with_pedigree` | *(the evidence table's status)* | A pedigree is an unverified claim about a shipped fix; an OpenVEX `fixed` statement would repeat it as fact, so the generated statement stands, marked as generated, and its notes and impact statement name the decision. A `--vex` reader therefore takes no decision from it; the CycloneDX documents carry the decision itself. |
 
 The same statements appear as the suppressions of [the SARIF log](../integrate/sarif-code-scanning), and `depscan vex` writes them as a standalone CycloneDX VEX or OpenVEX document from a saved scan (see [VEX documents](../integrate/vex)).
 
@@ -221,7 +241,13 @@ a file only when one is named. `--baseline <scan>` replaces the file's
 own it marks findings new or existing and gates nothing. `--vex <file>`
 loads a CycloneDX VEX or OpenVEX document whose statements apply at once as
 live decisions, with `VEX document <file name>` as their author and no
-`proposed_by`.
+`proposed_by`. The statements dep-scan's own evidence table generated,
+marked with the `depscan:vex:generated` property or the `depscan:generated`
+note marker, are skipped with a count in the log: a table verdict is not a
+person's decision, and a document another tool wrote, with no marks,
+applies in full. A VDR entry whose components were decided differently is
+marked as generated, and each component's decision is read back from its
+`depscan:triage:component:<bom-ref>` property.
 
 ## Four common policies
 

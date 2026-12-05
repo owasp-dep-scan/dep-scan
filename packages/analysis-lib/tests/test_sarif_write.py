@@ -107,19 +107,26 @@ def test_every_category_reports_into_one_driver_run():
     assert categories == {"vulnerability", "supply-chain", "binary-hardening", "malware"}
 
 
-def test_rules_carry_descriptions_tags_and_level():
+def test_rules_carry_descriptions_tags_level_and_help():
     advisory = {
         "id": "CVE-2026-1",
         "description": "Prototype pollution in lodash.",
         "advisories": [{"url": "https://nvd.example/CVE-2026-1"}],
+        "ratings": [{"severity": "high", "score": 7.4, "method": "CVSSv31"}],
     }
     run = build_runs([finding()], advisory_entries={"CVE-2026-1": advisory})[0]
     rule = run["tool"]["driver"]["rules"][0]
-    assert rule["shortDescription"]["text"]
+    assert rule["shortDescription"]["text"] == "CVE-2026-1 affects pkg:npm/lodash@4.17.20"
     assert rule["fullDescription"]["text"] == "Prototype pollution in lodash."
     assert rule["helpUri"] == "https://nvd.example/CVE-2026-1"
-    assert rule["properties"]["tags"] == ["vulnerability", "cwe-400"]
+    # Every CWE tag is in the form code scanning renders as CWE links.
+    assert rule["properties"]["tags"] == ["vulnerability", "external/cwe/cwe-400"]
+    assert rule["properties"]["security-severity"] == "7.4"
     assert rule["defaultConfiguration"]["level"] == "error"
+    assert rule["help"]["text"] == (
+        "CVE-2026-1 affects pkg:npm/lodash@4.17.20. Update to 4.17.21 to resolve the finding."
+    )
+    assert "[What this rule means]" in rule["help"]["markdown"]
 
 
 def test_a_rule_defaults_to_the_most_severe_of_its_findings():
@@ -179,14 +186,52 @@ def test_a_module_frame_without_a_file_is_a_message_location():
     assert "physicalLocation" not in state["location"]
 
 
-def test_a_finding_without_locations_points_at_the_scan_manifest():
+def test_a_location_walks_declaring_manifest_then_root_manifest_then_message():
+    """The chain a finding with no source location walks: the declaring
+    manifest, the scanned root's own manifest, and only then a
+    result-level message with no physical location, which the upload
+    accepts but code scanning cannot display. The scan directory's
+    manifest is never a location; on master it was the last fallback."""
     doc_finding = finding("INT-001", category="supply-chain", components=["pkg:npm/semver@7.6.0"])
+    document = one_log(
+        [doc_finding], declaring={"pkg:npm/semver@7.6.0": ["libs/semver/package-lock.json"]}
+    )
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "libs/semver/package-lock.json"
+    assert "declares the affected package" in location["message"]["text"]
+
+    document = one_log([doc_finding], root_manifests=["package.json"])
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "package.json"
+    assert "scanned root's own manifest" in location["message"]["text"]
+
     document = one_log([doc_finding])
     result = document["runs"][0]["results"][0]
-    location = result["locations"][0]
-    message = location.get("message", {}).get("text", "")
-    assert location["physicalLocation"]["artifactLocation"]["uri"]
-    assert "declare" in message or "manifest" in message
+    assert result["locations"] == []
+    assert validate_log(document) == []
+
+
+def test_an_absolute_outside_root_or_climbing_path_never_becomes_a_location():
+    """A path under the scanned root is made relative, whatever shape it
+    arrived in; anything else absolute, or a path that climbs with ..,
+    falls through the location chain instead of pointing outside."""
+    outside = finding(locations=[{"file": "/var/data/elsewhere/app.js", "line": 3}])
+    document = one_log([outside], root="/home/dev/project")
+    assert document["runs"][0]["results"][0]["locations"] == []
+
+    absolute_inside = finding(locations=[{"file": "/home/dev/project/src/app.js", "line": 3}])
+    document = one_log([absolute_inside], root="/home/dev/project")
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "src/app.js"
+
+    windows = finding(locations=[{"file": "C:\\dev\\project\\src\\app.js", "line": 3}])
+    document = one_log([windows], root="C:/dev/project")
+    location = document["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == "src/app.js"
+
+    climbing = finding(locations=[{"file": "../secrets/app.js", "line": 3}])
+    document = one_log([climbing], root="/home/dev/project")
+    assert document["runs"][0]["results"][0]["locations"] == []
 
 
 # --- the fingerprints and the suppressions -------------------------------------
@@ -310,3 +355,247 @@ def test_a_non_numeric_line_does_not_take_the_write_down():
     location = document["runs"][0]["results"][0]["locations"][0]
     assert "region" not in location["physicalLocation"]
     assert validate_log(document) == []
+
+
+def test_an_expired_decision_suppresses_nothing():
+    """An expired triage decision is not a decision: the result carries no
+    suppression, on master it did."""
+    from datetime import datetime, timezone
+
+    from analysis_lib.findings.decisions import is_expired
+
+    expired = {
+        "state": "not_affected",
+        "justification": "code_not_present",
+        "author": "alice",
+        "expires": "2026-01-01T00:00:00Z",
+    }
+    assert is_expired(expired["expires"], datetime(2026, 6, 1, tzinfo=timezone.utc))
+    document = one_log([finding(triage=expired)])
+    assert "suppressions" not in document["runs"][0]["results"][0]
+
+    live = dict(expired, expires="2099-01-01T00:00:00Z")
+    document = one_log([finding(triage=live)])
+    assert document["runs"][0]["results"][0]["suppressions"][0]["kind"] == "external"
+
+
+# --- run identity, categories and workspace scopes -----------------------------
+
+
+def _run_ids(documents) -> List[str]:
+    return [run["automationDetails"]["id"] for d in documents for run in d["runs"]]
+
+
+def test_every_run_carries_a_distinct_tool_and_category(monkeypatch):
+    """The identity GitHub reads: each run names itself dep-scan/<scope>/,
+    and no two runs of the log share the tool and the category parsed the
+    way the SARIF support page parses it (everything before the last
+    slash). A scope over the per-run caps splits into every one of its
+    fixed buckets, each with its own id."""
+    from analysis_lib.findings import sarif_write
+    from analysis_lib.findings.sarif_write import automation_id, category_of
+
+    findings = [finding(f"CVE-2026-{n}") for n in range(3)]
+    document = one_log(findings)
+    assert _run_ids([document]) == ["dep-scan/root/"]
+    # Force the split through a tiny per-run cap.
+    monkeypatch.setattr(sarif_write, "MAX_RESULTS_PER_RUN", 2)
+    runs = sarif_write.build_runs(findings)
+    assert len(runs) == sarif_write.SCOPE_BUCKETS
+    keys = {
+        (r["tool"]["driver"]["name"], category_of(r["automationDetails"]["id"])) for r in runs
+    }
+    assert len(keys) == len(runs), "no two runs share a tool and category"
+    ids = [r["automationDetails"]["id"] for r in runs]
+    assert ids[0] == automation_id("", "bucket-01") == "dep-scan/root/bucket-01/"
+    assert sum(len(r["results"]) for r in runs) == 3
+
+
+def test_a_finding_keeps_its_category_whatever_else_the_scan_found(monkeypatch):
+    """The category of a finding depends on where it lives and on its
+    fingerprint, never on how many other findings the scan has: alone or
+    among many it lands in the same run, and when its scope is split it
+    lands in the same bucket however the others change. On the earlier
+    writer the part number in the id moved with the count."""
+    from analysis_lib.findings import sarif_write
+
+    target = finding("CVE-2026-7")
+
+    def run_of(findings) -> str:
+        for run in sarif_write.build_runs(findings):
+            for result in run["results"]:
+                if result["partialFingerprints"][FINGERPRINT_KEY] == target["id"]:
+                    return run["automationDetails"]["id"]
+        raise AssertionError("the target finding is in no run")
+
+    assert run_of([target]) == run_of([finding(f"CVE-2026-{n}") for n in range(40)] + [target])
+    monkeypatch.setattr(sarif_write, "MAX_RESULTS_PER_RUN", 8)
+    few = run_of([finding(f"CVE-2026-{n}") for n in range(10)])
+    many = run_of([finding(f"CVE-2026-{n}") for n in range(30)])
+    assert few == many and "/bucket-" in few
+
+
+def test_a_size_split_gives_every_run_in_every_file_its_own_id(monkeypatch):
+    """The last-resort halving of a bucket still over the size cap names
+    each part; on the earlier writer the halves kept the id of the run they
+    came from, so two runs of one upload shared a category."""
+    from analysis_lib.findings import sarif_write
+
+    monkeypatch.setattr(sarif_write, "MAX_UPLOAD_BYTES", 2_000)
+    monkeypatch.setattr(sarif_write, "SCOPE_BUCKETS", 1)
+    titles = [
+        "see " + "".join(sha256(f"{n}-{i}".encode()).hexdigest() for i in range(6))
+        for n in range(12)
+    ]
+    findings = [finding(f"CVE-2026-{n}", title=title) for n, title in enumerate(titles)]
+    documents = log_from_findings(findings)
+    ids = _run_ids(documents)
+    assert len(ids) > 1, "the tiny cap forces the halving this test checks"
+    assert len(set(ids)) == len(ids)
+    assert all(run_id.startswith("dep-scan/root/bucket-01/part-") for run_id in ids)
+    assert sum(len(run["results"]) for d in documents for run in d["runs"]) == 12
+
+
+def test_an_empty_scan_still_writes_its_scope_run():
+    """A scan with no findings uploads an empty run under the same
+    category, so the alerts of the previous scan close."""
+    assert _run_ids(log_from_findings([])) == ["dep-scan/root/"]
+    assert _run_ids(
+        log_from_findings([], root="/work/repo/services/web", repository_root="/work/repo")
+    ) == ["dep-scan/services/web/"]
+
+
+def test_workspace_units_get_their_own_runs():
+    """One run per unit, named for it, with no category shared, beside the
+    run of the scanned root itself; the union of the runs' results is the
+    finding set with no duplicates."""
+    findings = [
+        finding("CVE-2026-1"),
+        finding("CVE-2026-2", components=["pkg:npm/tar@6.0.0"]),
+    ]
+    scopes = {"CVE-2026-1": "web", "CVE-2026-2": "api"}
+    runs = build_runs(
+        findings, scope_of=lambda f: scopes[str(f.get("rule"))], known_scopes=["web", "api", "cli"]
+    )
+    ids = [run["automationDetails"]["id"] for run in runs]
+    assert ids == ["dep-scan/root/", "dep-scan/api/", "dep-scan/cli/", "dep-scan/web/"]
+    stated = [result["ruleId"] for run in runs for result in run["results"]]
+    assert sorted(stated) == ["CVE-2026-1", "CVE-2026-2"]
+    for run in runs:
+        assert SRCROOT in run["originalUriBaseIds"]
+
+
+# --- locations relative to the repository --------------------------------------
+
+
+def test_locations_and_scope_are_relative_to_the_repository_top():
+    """Code scanning resolves a location against the repository root, so a
+    scan of a subdirectory points at its files by their path from the top,
+    and its scope is that path; the root of the repository is the scope
+    root, never "./" or the basename."""
+    doc_finding = finding(
+        locations=[{"file": "src/./app.js", "line": 3}],
+        components=["pkg:npm/lodash@4.17.20"],
+    )
+    documents = log_from_findings(
+        [doc_finding, finding("CVE-2026-2")],
+        root="/work/repo/test/data/ci-fixture",
+        repository_root="/work/repo",
+        declaring={"pkg:npm/lodash@4.17.20": ["package-lock.json"]},
+    )
+    run = documents[0]["runs"][0]
+    assert run["automationDetails"]["id"] == "dep-scan/test/data/ci-fixture/"
+    uris = [
+        result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+        for result in run["results"]
+    ]
+    assert uris == ["test/data/ci-fixture/src/app.js", "test/data/ci-fixture/package-lock.json"]
+
+    absolute = finding(locations=[{"file": "/work/repo/lib/x.js", "line": 1}])
+    run = log_from_findings(
+        [absolute], root="/work/repo/test/data/ci-fixture", repository_root="/work/repo"
+    )[0]["runs"][0]
+    assert run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == (
+        "lib/x.js"
+    )
+
+    run = log_from_findings([finding()], root="/work/repo", repository_root="/work/repo")[0][
+        "runs"
+    ][0]
+    assert run["automationDetails"]["id"] == "dep-scan/root/"
+
+
+def test_uri_reads_the_awkward_path_shapes():
+    from analysis_lib.findings.sarif_write import SourceTree, _uri
+
+    # A drive-relative path depends on a working directory nobody recorded.
+    assert _uri("C:foo.js", "C:/dev/project") is None
+    assert _uri("src/./a.js") == "src/a.js"
+    assert _uri("./src//a.js") == "src/a.js"
+    # The root itself is a directory, not a file to point at.
+    assert _uri("/home/dev/project", "/home/dev/project") is None
+    assert _uri(".", "/home/dev/project") is None
+    # A Windows drive letter, and the rest of a Windows path, compare
+    # without regard to case.
+    assert _uri("c:\\Dev\\Project\\src\\a.js", "C:/dev/project") == "src/a.js"
+    assert _uri("//Server/Share/proj/a.js", "\\\\server\\share\\proj") == "a.js"
+    # A POSIX path stays case-sensitive.
+    assert _uri("/Home/dev/project/a.js", "/home/dev/project") is None
+    tree = SourceTree(root="D:/repo/app", top="d:/repo")
+    assert _uri("D:\\repo\\app\\pom.xml", tree) == "app/pom.xml"
+    assert _uri("pom.xml", tree) == "app/pom.xml"
+
+
+# --- rule text -----------------------------------------------------------------
+
+
+def test_short_and_full_descriptions_differ_and_help_names_every_fix():
+    """The short description is the title and the full one the
+    description; with no advisory prose the full description still says
+    something the short one does not. A rule whose findings are fixed in
+    different versions does not borrow the first finding's version."""
+    findings = [
+        finding("CVE-2026-1"),
+        finding("CVE-2026-1", components=["pkg:npm/tar@6.0.0"], fix={"fixed_versions": ["6.1.0"]}),
+    ]
+    rule = build_runs(findings)[0]["tool"]["driver"]["rules"][0]
+    assert rule["shortDescription"]["text"] != rule["fullDescription"]["text"]
+    assert "4.17.21" in rule["help"]["text"] and "6.1.0" in rule["help"]["text"]
+    assert "varies" in rule["help"]["text"]
+
+    advisory = {"id": "CVE-2026-1", "description": "CVE-2026-1 affects pkg:npm/lodash@4.17.20."}
+    rule = build_runs([finding()], advisory_entries={"CVE-2026-1": advisory})[0]["tool"][
+        "driver"
+    ]["rules"][0]
+    assert rule["shortDescription"]["text"] != rule["fullDescription"]["text"]
+
+
+def test_a_finding_without_an_id_is_skipped_and_counted():
+    """A finding without an id has nothing baselines and decisions can
+    key on, so the log skips it and counts the skip; on master it wrote
+    the fingerprint 'None'."""
+    skipped: List[str] = []
+    no_id = finding("CVE-2026-3")
+    no_id["id"] = ""
+    document = one_log([finding("CVE-2026-1"), no_id], skipped=skipped)
+    fingerprints = [
+        result["partialFingerprints"][FINGERPRINT_KEY]
+        for run in document["runs"]
+        for result in run["results"]
+    ]
+    assert fingerprints == [finding("CVE-2026-1")["id"]]
+    assert len(skipped) == 1
+
+
+def test_messages_never_say_none_and_never_double_a_period():
+    titleless = finding("CVE-2026-1")
+    del titleless["title"]
+    document = one_log([titleless])
+    message = document["runs"][0]["results"][0]["message"]["text"]
+    assert "None" not in message
+    assert message.startswith("CVE-2026-1. ")
+
+    dotted = finding("CVE-2026-1", title="Prototype pollution in lodash.")
+    document = one_log([dotted])
+    message = document["runs"][0]["results"][0]["message"]["text"]
+    assert "lodash.. " not in message and "lodash." in message

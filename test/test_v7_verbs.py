@@ -270,7 +270,6 @@ def test_config_show_sources(monkeypatch, capsys, tmp_path, clean_option_env):
     assert '"x"' in rows["reports_dir"]
     assert "environment" in rows["cdxgen_args"]
     assert "depscan.toml" in rows["severity"]
-    assert "default" in rows["spec_version"]
 
 
 def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
@@ -295,7 +294,6 @@ def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
     assert options["reports_dir"] == {"value": "x", "source": "command line"}
     assert options["severity"] == {"value": "high", "source": "depscan.toml"}
     assert options["cdxgen_args"] == {"value": "--exclude x", "source": "environment"}
-    assert options["spec_version"] == {"value": "1.7", "source": "default"}
     # Every internal option is listed, in the internal parser's order.
     assert list(options) == [
         "config",
@@ -321,7 +319,6 @@ def test_config_show_json(monkeypatch, capsys, tmp_path, clean_option_env):
         "install_deps",
         "include_fixtures",
         "cdxgen_args",
-        "spec_version",
         "private_ns",
         "project_type",
         "exclude_types",

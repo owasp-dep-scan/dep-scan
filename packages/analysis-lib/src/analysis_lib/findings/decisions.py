@@ -30,7 +30,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib.findings.fingerprint import normalise_purl, normalise_rule
 from analysis_lib.findings.placement import (
@@ -40,7 +40,6 @@ from analysis_lib.findings.placement import (
 )
 from analysis_lib.findings.schemas import load_schema, validation_errors
 from analysis_lib.purls import comparable_purl
-from analysis_lib.findings.build import finding_from_entry
 from analysis_lib.vex.status import vex_status
 from analysis_lib.helpers import vers_scheme_for_purl
 
@@ -227,6 +226,12 @@ class TriageEntry:
         gate."""
         return self.state in SUPPRESSING_STATES
 
+    def is_expired(self, now: Optional[datetime] = None) -> bool:
+        """Whether this entry's expiry has passed. An expired entry
+        suppresses nothing and states nothing; readers of a saved triage
+        object ask this before they apply what it says."""
+        return is_expired(self.expires, now)
+
     @property
     def handle(self) -> str:
         """The entry's handle; see :func:`entry_handle`."""
@@ -241,7 +246,9 @@ class TriageEntry:
 
     def to_triage_document(self) -> Dict[str, Any]:
         """The triage object this decision writes into a finding, the shape
-        the finding schema's triage object publishes."""
+        the finding schema's triage object publishes. ``created`` travels
+        with the rest, so a reader of the saved scan can say when the
+        decision was made and when its expiry ends it."""
         return {"state": self.state} | self._present(
             (
                 "justification",
@@ -250,6 +257,7 @@ class TriageEntry:
                 "author",
                 "approver",
                 "proposed_by",
+                "created",
                 "expires",
             )
         )
@@ -261,11 +269,12 @@ class TriageEntry:
         """The decision a finding's saved ``triage`` object speaks for.
 
         A saved scan carries the decisions its scan applied as triage
-        objects, which hold the state, the analysis values and the people
-        but not the date the decision was made; the date is unknown and
-        stays out. Readers that turn a saved finding into a VEX statement
-        use this so a statement written from the saved scan is the decision
-        the scan recorded, not the evidence table's guess."""
+        objects: the state, the analysis values, the people, the date the
+        decision was made and its expiry. Readers that turn a saved finding
+        into a VEX statement use this so a statement written from the saved
+        scan is the decision the scan recorded, not the evidence table's
+        guess; an object older than this version carries no ``created``,
+        and the statement then names the person without a date."""
         return cls(
             index=index,
             state=str(document.get("state") or "in_triage"),
@@ -281,6 +290,7 @@ class TriageEntry:
             proposed_by=(
                 str(document["proposed_by"]) if document.get("proposed_by") else None
             ),
+            created=str(document["created"]) if document.get("created") else None,
             expires=str(document["expires"]) if document.get("expires") else None,
             source=source,
         )
@@ -400,6 +410,27 @@ def parse_rfc3339(value: str) -> Optional[datetime]:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
+
+
+def to_utc_timestamp(value: Any) -> Optional[str]:
+    """A date-time as RFC 3339 UTC with the ``Z`` suffix, whatever shape a
+    document gave it: an offset is converted to UTC, a zone-less time is
+    read as UTC and a date without a time as midnight UTC. None when the
+    value does not parse, so a reader leaves the date out rather than
+    carrying a value the writers would refuse."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if len(text) > 10 and text[10] in " t":
+        text = text[:10] + "T" + text[11:]
+    parsed = parse_rfc3339(text)
+    if parsed is None:
+        return None
+    utc = parsed.astimezone(timezone.utc)
+    if utc.microsecond:
+        fraction = f"{utc.microsecond:06d}".rstrip("0")
+        return utc.strftime("%Y-%m-%dT%H:%M:%S") + "." + fraction + "Z"
+    return utc.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def is_expired(expires: Optional[str], now: Optional[datetime] = None) -> bool:
@@ -1908,23 +1939,17 @@ def _finding_is_suppressed(finding: Dict[str, Any]) -> bool:
 TRIAGE_PROPERTY_PREFIX = "depscan:triage:"
 
 
-def _vdr_findings(vulns: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The findings the VDR entries convert to, one per advisory and
-    component, skipping a pair the conversion refuses."""
-    findings = []
-    for vuln in vulns:
-        for affect in vuln.get("affects") or []:
-            try:
-                finding = finding_from_entry(vuln, str(affect["ref"]), producer_version="")
-            except (KeyError, TypeError, ValueError):
-                continue
-            findings.append(finding.to_dict())
-    return findings
-
-
 #: The VDR property that carries the decision about one affected component,
 #: followed by the component's bom-ref.
 TRIAGE_COMPONENT_PROPERTY = f"{TRIAGE_PROPERTY_PREFIX}component:"
+
+#: The property this module sets on an entry whose ``analysis`` object it
+#: wrote from a person's decision. The VDR records the matching stage made
+#: carry an ``analysis`` of their own (a dependency tree, an advisory
+#: link); this property tells the VDR writer which analysis is a person's
+#: statement and which is the matching stage's, replaceable by the
+#: evidence table's.
+TRIAGE_ANALYSIS_PROPERTY = f"{TRIAGE_PROPERTY_PREFIX}analysis"
 
 
 def _analysis_object(entry: TriageEntry) -> Dict[str, Any]:
@@ -1970,37 +1995,84 @@ def component_decisions(vuln: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return decisions
 
 
+def _surviving_ref(ref: str) -> bool:
+    """Whether an affects ref names a valid package URL, the refs the
+    findings and so the written VDR keep; any other ref has no finding and
+    no ``affects`` item once the VDR is rendered."""
+    try:
+        normalise_purl(ref)
+    except ValueError:
+        return False
+    return True
+
+
+def _decided_key(entry: TriageEntry) -> Tuple[Any, ...]:
+    """What two decisions must agree on for one ``analysis`` object to state
+    both: the state, the justification and the responses, as the CycloneDX
+    analysis object writes them."""
+    analysis = _analysis_object(entry)
+    return (
+        analysis.get("state"),
+        analysis.get("justification"),
+        tuple(analysis.get("response") or ()),
+    )
+
+
+def _shared_analysis(decided: Dict[str, TriageEntry]) -> Dict[str, Any]:
+    """The one ``analysis`` object of components whose decisions agree on
+    the decided state. One decision, or several that write the same object,
+    give that object; separate decisions that agree on the state but differ
+    in who made them or when name each component's decider in the detail,
+    and the dates span the earliest and latest decision."""
+    analyses = {ref: _analysis_object(entry) for ref, entry in decided.items()}
+    first = next(iter(analyses.values()))
+    if all(analysis == first for analysis in analyses.values()):
+        return dict(first)
+    shared: Dict[str, Any] = {
+        key: first[key] for key in ("state", "justification", "response") if key in first
+    }
+    issued = sorted(a["firstIssued"] for a in analyses.values() if a.get("firstIssued"))
+    updated = sorted(a["lastUpdated"] for a in analyses.values() if a.get("lastUpdated"))
+    if issued:
+        shared["firstIssued"] = issued[0]
+    if updated:
+        shared["lastUpdated"] = updated[-1]
+    shared["detail"] = "; ".join(
+        f"{ref}: {analysis.get('detail')}" for ref, analysis in analyses.items()
+    )
+    return shared
+
+
 def annotate_vdr_analysis(
     vulns: List[Dict[str, Any]],
-    triage: Union[TriageApplication, Sequence[TriageEntry]],
-    *,
-    alias_map: Optional[Dict[str, Set[str]]] = None,
-    now: Optional[datetime] = None,
+    triage: TriageApplication,
 ) -> int:
     """Write the winning triage decisions into the VDR entries, in place,
     and return how many entries carry one.
 
     ``triage`` is the :class:`TriageApplication` :func:`apply_triage`
-    returned for the scan's findings. Given the triage entries instead, they
-    are applied to the findings the VDR entries convert to, with the ids,
-    categories and components the findings document gives them, so the VDR
-    and the findings agree before the findings are built. ``alias_map`` and
-    ``now`` are used in that case only.
+    returned for the scan's findings, the application whose winners name
+    the decisions each finding carries. The findings are the documents the
+    analysis built, so nothing here converts a VDR entry into a finding.
 
     Each affected component with a winning decision gets a
     ``depscan:triage:component:<bom-ref>`` property holding that decision as
     JSON: the analysis values, the people and the expiry. CycloneDX has one
     ``analysis`` object per vulnerability entry, so the entry's analysis is
-    written only when every affected component has the same winning
-    decision; the author, approver, proposer and expiry then also travel as
-    ``depscan:triage:*`` properties on the entry. When the components differ,
-    or some have no decision, the entry's analysis stays as the scan wrote
-    it, and a reader such as the CSAF export takes each component's decision
-    from its property. Proposals, expired and shadowed decisions annotate
+    written only when every affected component carries a decision and the
+    decisions agree on the decided state, justification and responses,
+    whether one decision or several separate ones made them; the components
+    counted are the ones the VDR keeps, the refs that are valid package
+    URLs. The author, approver, proposer and expiry also travel as
+    ``depscan:triage:*`` properties on the entry when every decision names
+    the same one. When the components differ, or some have no decision, the
+    entry's analysis stays as the scan wrote it, and a reader such as the
+    CSAF export or the ``--vex`` reader takes each component's decision
+    from its property. The matching stage's own analysis detail (a
+    dependency tree, an advisory link) is kept as trailing text of the
+    decided statement. Proposals, expired and shadowed decisions annotate
     nothing.
     """
-    if not isinstance(triage, TriageApplication):
-        triage = apply_triage(_vdr_findings(vulns), triage, alias_map=alias_map, now=now)
     by_pair: Dict[Tuple[str, str], TriageEntry] = {}
     for finding, entry in triage.winners:
         for component in finding.get("components") or []:
@@ -2013,18 +2085,23 @@ def annotate_vdr_analysis(
         refs = [
             str(affect["ref"])
             for affect in vuln.get("affects") or []
-            if isinstance(affect, dict) and affect.get("ref")
+            if isinstance(affect, dict) and affect.get("ref") and _surviving_ref(str(affect["ref"]))
         ]
         winners = {ref: by_pair.get((rule, comparable_purl(ref))) for ref in refs}
-        properties = [
-            prop
-            for prop in vuln.get("properties") or []
-            if isinstance(prop, dict)
-            and not str(prop.get("name") or "").startswith(TRIAGE_PROPERTY_PREFIX)
-        ]
         decided = {ref: entry for ref, entry in winners.items() if entry is not None}
         if not decided:
             continue
+        previous = vuln.get("properties") or []
+        already_annotated = any(
+            isinstance(prop, dict) and prop.get("name") == TRIAGE_ANALYSIS_PROPERTY
+            for prop in previous
+        )
+        properties = [
+            prop
+            for prop in previous
+            if isinstance(prop, dict)
+            and not str(prop.get("name") or "").startswith(TRIAGE_PROPERTY_PREFIX)
+        ]
         for ref, entry in decided.items():
             properties.append(
                 {
@@ -2032,17 +2109,32 @@ def annotate_vdr_analysis(
                     "value": json.dumps(_component_decision(entry), sort_keys=True),
                 }
             )
-        unanimous = len(decided) == len(winners) and len({id(e) for e in decided.values()}) == 1
+        unanimous = len(decided) == len(winners) and (
+            len({_decided_key(entry) for entry in decided.values()}) == 1
+        )
         if unanimous:
-            matched = next(iter(decided.values()))
-            vuln["analysis"] = _analysis_object(matched)
-            for key, value in (
-                ("author", matched.author),
-                ("approver", matched.approver),
-                ("proposed-by", matched.proposed_by),
-                ("expires", matched.expires),
+            old = vuln.get("analysis")
+            legacy = (
+                str(old.get("detail") or "")
+                if isinstance(old, dict) and not already_annotated
+                else ""
+            )
+            analysis = _shared_analysis(decided)
+            if legacy and legacy not in str(analysis.get("detail") or ""):
+                analysis["detail"] = "; ".join(
+                    part for part in (analysis.get("detail"), legacy) if part
+                )
+            vuln["analysis"] = analysis
+            properties.append({"name": TRIAGE_ANALYSIS_PROPERTY, "value": "true"})
+            for key, attribute in (
+                ("author", "author"),
+                ("approver", "approver"),
+                ("proposed-by", "proposed_by"),
+                ("expires", "expires"),
             ):
-                if value:
+                values = {getattr(entry, attribute) for entry in decided.values()}
+                value = next(iter(values))
+                if len(values) == 1 and value:
                     properties.append(
                         {"name": f"{TRIAGE_PROPERTY_PREFIX}{key}", "value": str(value)}
                     )

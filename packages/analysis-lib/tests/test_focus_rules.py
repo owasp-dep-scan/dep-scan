@@ -564,11 +564,13 @@ def _old_and_new(monkeypatch, *, src, purl="pkg:npm/demo@1.0.0", **sets):
     vdict.pop("p_rich_tree", None)
     props = {p["name"]: p["value"] for p in vdict["properties"]}
     old = props.get("depscan:prioritized")
-    vdr = copy.deepcopy(vdict)
-    annotate_vdr_prioritized([vdr])
-    vdr_new = {p["name"]: p["value"] for p in vdr["properties"]}.get("depscan:prioritized")
     finding = finding_from_vdr(vdict, purl, producer_version="").to_dict()
-    findings_new = "true" if evaluate_focus([finding]).candidates else "false"
+    findings_new = "true" if evaluate_focus([copy.deepcopy(finding)]).candidates else "false"
+    vdr = copy.deepcopy(vdict)
+    # The VDR property is set from the rules evaluated on the findings the
+    # analysis built, so the two paths read the same documents.
+    annotate_vdr_prioritized([vdr], findings=[finding])
+    vdr_new = {p["name"]: p["value"] for p in vdr["properties"]}.get("depscan:prioritized")
     return old, vdr_new, findings_new
 
 
