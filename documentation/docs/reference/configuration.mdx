@@ -21,7 +21,7 @@ vdb_flavor = "app-only"
 vdb_compression = "zst"
 ```
 
-The database options (`vdb_flavor`, `vdb_compression`, `vdb_image`) and the check and analyzer options are the ones most often persisted. Rule-table overrides (`exploitability_rules` and `focus_rules`) accept paths; a relative path in `depscan.toml` resolves against the directory holding `depscan.toml`. `focus_limit` sets the focus cap (5 to 12) and `report_level` sets the default console level (0 to 3). Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the configuration file or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
+The database options (`vdb_flavor`, `vdb_compression`, `vdb_image`) and the check and analyzer options are the ones most often persisted. The `offline = true` key carries the [offline guarantee](../start/offline) on whatever profile the file names, exactly as `--offline` does on the command line. Rule-table overrides (`exploitability_rules` and `focus_rules`) accept paths; a relative path in `depscan.toml` resolves against the directory holding `depscan.toml`. `focus_limit` sets the focus cap (5 to 12) and `report_level` sets the default console level (0 to 3). Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the configuration file or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
 
 ## Settings for the tools dep-scan runs
 
@@ -128,7 +128,7 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 | `OSV_EXCLUDE_MALWARE` | `true` or `1` excludes malware (`MAL-*`) advisories from the results. |
 | `DEPSCAN_SOURCE_IMAGE` | Source image name for lifecycle analysis; also the `source_image` config key. |
 | `DEPSCAN_BUILD_DIR` | Build directory for lifecycle analysis; blint's SBOM command runs against it. Defaults to the scanned source directory; also the `build_dir` config key. |
-| `FETCH_LICENSE` | Set to `true` by the `license` check and by URL-based searches. Set it yourself to force cdxgen to populate licence data on every scan. |
+| `FETCH_LICENSE` | Set to `true` by the `license` check and by URL-based searches, never when `--offline` was set. Set it yourself to force cdxgen to populate licence data on every scan. |
 
 ## The server
 

@@ -67,7 +67,7 @@ Visit https://github.com/owasp-dep-scan/dep-scan to learn more
 The scan verb carries every scan option:
 
 ```text
-usage: depscan scan [-h] [--target-kind {purl,git,container,bom,bom-dir,binary,android,ios,source,firmware}] [--checks CHECKS] [--profile {quick,ci,research,offline}]
+usage: depscan scan [-h] [--target-kind {purl,git,container,bom,bom-dir,binary,android,ios,source,firmware}] [--checks CHECKS] [--profile {quick,ci,research,offline}] [--offline]
                     [--bom-profile {appsec,research,operational,threat-modeling,license-compliance,generic,machine-learning,ml,deep-learning,ml-deep,ml-tiny}] [--exclude-type TYPE]
                     [--format {text,json}] [--config CONFIG] [--no-banner] [-o REPORTS_DIR] [--debug] [-q | --explain] [--csaf] [--csaf-version {2.0,2.1}] [--custom-data CUSTOM_DATA]
                     [--report-template REPORT_TEMPLATE] [--report-name REPORT_NAME] [--decisions DECISIONS] [--baseline BASELINE] [--fail-on SELECTORS] [--vex FILE]
@@ -96,6 +96,9 @@ options:
   --profile {quick,ci,research,offline}
                         Scan profile: quick (vulnerabilities only), ci (vulnerabilities and reachability, no explanations), research (license and semantic reachability with cdxgen's research BOM
                         profile, no supply-chain), offline (no database download, no remote cdxgen). Explicit options win over the profile.
+  --offline             Guarantee no network access, on top of whatever --profile is chosen: no database download or freshness check, no registry lookups, cdxgen without installs or remote metadata,
+                        golem with GOPROXY=off, blintdb only if already present, and no remote image pulls or fetches. A requested check that needs the network is recorded as not assessed with the
+                        reason; a target that cannot be read without the network (a git URL, an image reference) stops the scan with an error. The offline profile implies this.
   --bom-profile {appsec,research,operational,threat-modeling,license-compliance,generic,machine-learning,ml,deep-learning,ml-deep,ml-tiny}
                         Profile to use while generating the BOM. For granular control, use the arguments --bom-engine, --vulnerability-analyzer, or --reachability-analyzer.
   --exclude-type TYPE   Project type dropped from the detected list before any stage runs, so no inventory or scan runs for it (an excluded os or docker type stops the OS and container scans), and
@@ -268,6 +271,8 @@ The binary check on a source scan never replaces the scan's own inventory: the c
 | `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written |
 | `research` | `vulnerabilities,reachability,license` | semantic reachability (`SemanticReachability`), `--bom-profile research` implied, no supply-chain audit (name it in `--checks` to add it, with its predictive mode) |
 | `offline` | `vulnerabilities,reachability` | no database download, local cdxgen only, golem offline, no supply-chain audit |
+
+`--offline` applies this profile's settings on top of any chosen `--profile`, so a research scan can run without a network; [the offline page](../start/offline) lists everything it turns off and how to prepare an air-gapped bundle.
 
 ## BOM profiles and excluded types
 

@@ -1,0 +1,75 @@
+---
+sidebar_position: 5
+title: Offline and air-gapped scans
+---
+
+# Offline and air-gapped scans
+
+`--offline` guarantees that a scan makes no network request. It applies the settings of the [offline profile](../reference/cli#the-profiles) on top of whatever `--profile` you chose, so a research scan can run without a network, and the `offline` profile implies it. The same guarantee is reachable as the `offline = true` key in `depscan.toml` and as the `offline` input of the MCP `run_scan` tool.
+
+```bash
+depscan scan . --profile research --offline
+```
+
+## What --offline turns off
+
+- The vulnerability database download and the freshness check: the scan reads the local database as it is. A missing or empty database still stops the scan instead of reporting zero findings.
+- vdb's opt-in shard auto-fetch (`VDB_AUTO_FETCH`), whatever the environment says, so an uncovered purl type stays a coverage gap to report rather than a download to trigger.
+- The registry lookups of the supply-chain audit: cdx-audit runs with its own `--offline` flag, so it evaluates the BOM alone and its report says the registry metadata did not run; the predictive audit is skipped.
+- cdxgen's installs and remote metadata: `--no-install-deps` (cdxgen keeps installs off unless the operator passes `--install-deps`, and secure mode forces it off), and `FETCH_LICENSE` is left unset, so cdxgen fetches no license or registry metadata.
+- The license check's fetch: a license check that was asked for is recorded as not assessed with the reason `needs network access; --offline was set`, in the manifest's `licenses` stage and on the console, never skipped in silence.
+- blintdb: used only when it is already present locally; blint's first-use download does not run, and the binary SBOM is generated without that layer, with the reason logged.
+- golem module downloads: `GOPROXY=off`, so golem fails rather than fetching code.
+- Remote container image pulls: the cdxgen image-based engine is not used (the offline profile forces the local cdxgen CLI), and `docker pull` never runs.
+
+A target that cannot be read without the network is not scanned at all: a git URL or a container image reference stops the scan with an error before any stage runs. Clone the repository or pull the image first and pass the local path. A target that exists as a local path is never refused, whatever its name looks like.
+
+## Preparing an offline bundle
+
+An air-gapped machine needs four artifacts, all refreshed on a connected machine of the same architecture and copied over.
+
+### The vulnerability database
+
+The database is an OCI image. Refresh it on a connected machine with `depscan vdb download`, then copy the data directory it lands in (`VDB_HOME`, by default `~/.vdb` on Linux) to the air-gapped machine, or copy the image itself through the registry and let the air-gapped side download it from the mirror:
+
+```bash
+# connected machine
+depscan vdb download --image ghcr.io/appthreat/vdb7-full:v7.0.x-xz
+# copy the directory ~/.vdb (or $VDB_HOME) across
+```
+
+A shard store is copied the same way: the `$VDB_HOME/shards` directory holds one directory per shard, and `depscan vdb download --shards ...` refreshes individual ones. To refresh, run the same download again on the connected machine and copy the directory across; the scan never refreshes it itself while `--offline` is set.
+
+### blintdb
+
+The binary review's blintdb layer is a download into `$BLINTDB_HOME/blint.db`. On the connected machine, run one binary review with `USE_BLINTDB=true`, then copy the blint.db file across. An offline scan uses it when it is present and skips the layer with a logged reason when it is not.
+
+### The container image
+
+```bash
+docker pull ghcr.io/owasp-dep-scan/dep-scan
+docker save ghcr.io/owasp-dep-scan/dep-scan -o dep-scan.tar
+# on the air-gapped machine
+docker load -i dep-scan.tar
+```
+
+### The tools
+
+The image carries cdxgen, atom and the plugins. For a pip install, copy the Python wheels and the npm packages (`@cdxgen/cdxgen`, `@appthreat/atom`, the `@cdxgen/cdxgen-plugins-bin-*` package for the platform) across and install them from the local copies. `depscan doctor` on the air-gapped machine names anything still missing.
+
+## Testing the guarantee
+
+The repository's own CI runs a scan under `docker run --network none` against the `test/data/ci-fixture` project with `--offline`, and fails unless the known advisories are found from the mounted database and the requested license check is recorded as not assessed. The same command locally:
+
+```bash
+docker build -t depscan-offline-test .
+docker volume create vdb-data
+docker run --rm -u root -v vdb-data:/data depscan-offline-test chown owasp:owasp /data
+docker run --rm -v vdb-data:/tmp/vdbstore -e VDB_HOME=/tmp/vdbstore \
+  depscan-offline-test depscan vdb download --image ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
+docker run --rm --network none \
+  -v vdb-data:/tmp/vdbstore -e VDB_HOME=/tmp/vdbstore \
+  -v "$PWD":/app:rw -w /app depscan-offline-test \
+  depscan scan /app/test/data/ci-fixture -t npm --offline \
+  --checks vulnerabilities,license --reports-dir /app/offline-scan-out --no-banner
+```
