@@ -198,6 +198,7 @@ jobs:
     - name: Install dependencies
       run: |
         uv sync --all-extras --all-packages --dev
+        npm install -g @cdxgen/cdxgen@13.9.0
     - name: Scan the fixture
       # The checked-in fixture is a manifest with a known vulnerable
       # package, so every alert points at a real file in this repository,
@@ -206,6 +207,10 @@ jobs:
       # the open ones.
       run: |
         uv run depscan scan test/data/ci-fixture -t js --reports-dir scan-out --no-banner
+        # A stage that fails still lets the scan exit 0, so check here that
+        # the log was written rather than letting the upload report a
+        # missing path.
+        test -s scan-out/depscan.sarif
     - name: Upload the SARIF file
       # Pinned to the full commit SHA the v4.39.5 tag names; the action
       # reads no secrets and only writes the results the scan produced.
