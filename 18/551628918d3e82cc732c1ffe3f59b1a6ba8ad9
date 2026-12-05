@@ -1,0 +1,32 @@
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_4d50575ed717e8 1766-1771
+  s_7318da1b9edd46::t_00c274c5236b07 1772-1773,1780-1792
+  s_7318da1b9edd46::t_fc4c23c66605e3 1793-1794
+documentation/docs/results/scan-directory.mdx
+  s_7318da1b9edd46::t_7cc7d7803ccb7a 154
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_7318da1b9edd46::t_4025853f27525d 542-548
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_7318da1b9edd46::t_00c274c5236b07 1717-1721,1738-1744
+test/test_db_coverage.py
+  s_7318da1b9edd46::t_43c8a7ed83157f 534-535
+  s_7318da1b9edd46::t_3eaf404e15da47 540,542-547,549,551-552,555,560-567
+documentation/docs/results/triage-and-gating.mdx
+  s_7318da1b9edd46::t_4cf52965430ef6 212-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18551628918d3e82cc732c1ffe3f59b1a6ba8ad9",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
