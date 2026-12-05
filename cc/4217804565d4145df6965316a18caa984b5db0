@@ -1,0 +1,25 @@
+contrib/corpus/labels/fp-backlog-bom-fuzzy.json
+  s_7318da1b9edd46::t_7cc7d7803ccb7a 1-181
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_7cc7d7803ccb7a 1059-1080
+  s_7318da1b9edd46::t_d2b49eee4261bd 1058
+contrib/corpus/floors.json
+  s_7318da1b9edd46::t_7cc7d7803ccb7a 3,176-192,194-195
+  s_7318da1b9edd46::t_aaa5600f14077c 193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc4217804565d4145df6965316a18caa984b5db0",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
