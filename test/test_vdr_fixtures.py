@@ -222,6 +222,83 @@ def test_a_monorepo_and_malware_vdr_fixture_validates_and_reads_like_dt():
     )
 
 
+def test_one_package_two_manifests_is_one_finding_and_one_entry():
+    """Two manifests declare pkg:npm/minimatch@10.2.6 at the same version,
+    one for each of two project types. Each type builds its own copy of the
+    finding, with the manifest it came from as its location and the
+    evidence record that placed it there; the cross-type fold keeps one
+    finding with both locations and both evidence ids, and the VDR writer
+    renders one entry with one affects ref that names both records. The
+    document validates offline at CycloneDX 1.7."""
+    from types import SimpleNamespace
+
+    from analysis_lib.findings.build import findings_from_entries
+    from depscan.lib import pipeline
+
+    purl = "pkg:npm/minimatch@10.2.6"
+    record = {
+        "id": "CVE-2026-118764",
+        "source": {"name": "NVD", "url": "https://nvd.example/CVE-2026-118764"},
+        "ratings": [{"severity": "medium", "score": 6.9, "method": "CVSSv4"}],
+        "description": "minimatch has potential denial of service.",
+        "recommendation": "Update to version 11.0.1.",
+        # The matching stage of one type names the package once per
+        # manifest that declares it.
+        "affects": [{"ref": purl}, {"ref": purl}],
+    }
+    copies = []
+    for manifest, evidence_id in (
+        ("services/api/package-lock.json", "ev-api"),
+        ("services/web/package-lock.json", "ev-web"),
+    ):
+        built = [
+            finding.to_dict()
+            for finding in findings_from_entries([record], producer_version="7.0.0")
+        ]
+        assert len(built) == 1, "one type, one package: one finding"
+        built[0]["locations"] = [{"file": manifest}]
+        built[0]["evidence"] = [evidence_id]
+        copies.append(built[0])
+    ctx = SimpleNamespace(all_findings=[])
+    for finding in copies:
+        pipeline._collect_findings(ctx, [finding])
+    assert len(ctx.all_findings) == 1
+    folded = ctx.all_findings[0]
+    assert folded["components"] == [purl]
+    assert [location["file"] for location in folded["locations"]] == [
+        "services/api/package-lock.json",
+        "services/web/package-lock.json",
+    ]
+    assert folded["evidence"] == ["ev-api", "ev-web"]
+
+    rendered = render_entries([record], ctx.all_findings)
+    assert len(rendered) == 1
+    entry = rendered[0]
+    assert entry["affects"] == [{"ref": purl}]
+    evidence = next(
+        prop["value"] for prop in entry["properties"] if prop["name"] == "depscan:evidence"
+    )
+    assert json.loads(evidence) == ["ev-api", "ev-web"]
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.7",
+        "serialNumber": "urn:uuid:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "version": 1,
+        "metadata": {"component": {"type": "application", "name": "services", "bom-ref": "app"}},
+        "components": [
+            {
+                "type": "library",
+                "name": "minimatch",
+                "version": "10.2.6",
+                "purl": purl,
+                "bom-ref": purl,
+            }
+        ],
+        "vulnerabilities": rendered,
+    }
+    assert validate_cyclonedx(document) == []
+
+
 def _regen_module():
     import importlib.util
 
