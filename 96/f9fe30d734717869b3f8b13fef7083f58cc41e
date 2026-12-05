@@ -1,0 +1,27 @@
+test/test_cli_inputs.py
+  s_7318da1b9edd46::t_448040d5e2e1a2 154-160
+  s_7318da1b9edd46::t_7444038a03eca4 115-153,161-177
+depscan/lib/bom.py
+  s_7318da1b9edd46::t_4de38063066f2c 491-528,3209-3212
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_4de38063066f2c 747-749,761-764,2793,4724-4727,4733-4741
+  s_7318da1b9edd46::t_bccdaef89ba19b 86
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_b2d4bf6d298a8b 235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96f9fe30d734717869b3f8b13fef7083f58cc41e",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
