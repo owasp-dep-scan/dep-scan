@@ -3,7 +3,18 @@
   "specVersion": "1.7",
   "version": 2,
   "metadata": {
-    "timestamp": "2026-11-23T12:32:14Z"
+    "timestamp": "2026-11-23T12:32:14Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "owasp-depscan",
+          "version": "7.0.0",
+          "purl": "pkg:pypi/owasp-depscan@7.0.0",
+          "bom-ref": "pkg:pypi/owasp-depscan@7.0.0"
+        }
+      ]
+    }
   },
   "vulnerabilities": [
     {

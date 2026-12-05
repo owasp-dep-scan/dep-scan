@@ -192,7 +192,7 @@
       "path": "sbom-universal.vdr.json",
       "role": "vdr",
       "producer": "dep-scan",
-      "sha256": "c5852773861f373f3a2c825bad03225a1949a794e46abacddd70d309d65dc364"
+      "sha256": "4ec85005a900fa7269a62aa7576587a2a7cfc873b24c6e6e50f981fd750379ad"
     },
     {
       "path": "depscan.findings.json",

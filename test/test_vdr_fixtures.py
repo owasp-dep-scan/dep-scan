@@ -220,3 +220,64 @@ def test_a_monorepo_and_malware_vdr_fixture_validates_and_reads_like_dt():
         "a malware entry states in_triage whatever its axes; only a person "
         "can call one not affected"
     )
+
+
+def _regen_module():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "contrib" / "regen_vdr_fixtures.py"
+    spec = importlib.util.spec_from_file_location("regen_vdr_fixtures", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _normalised(document):
+    """The document without the values a regeneration may change on its
+    own: the serial number and the timestamps."""
+    document = json.loads(json.dumps(document))
+    document.pop("serialNumber", None)
+    metadata = document.get("metadata")
+    if isinstance(metadata, dict):
+        metadata.pop("timestamp", None)
+    for entry in document.get("vulnerabilities") or []:
+        for key in ("created", "published", "updated"):
+            entry.pop(key, None)
+        analysis = entry.get("analysis")
+        if isinstance(analysis, dict):
+            analysis.pop("firstIssued", None)
+            analysis.pop("lastUpdated", None)
+    return document
+
+
+REGEN = _regen_module()
+
+
+@pytest.mark.parametrize("input_path", REGEN.input_files(), ids=lambda path: path.stem)
+def test_committed_vdr_fixtures_are_the_writers_output(input_path):
+    """Every committed VDR fixture is what this version's writer renders
+    from the fixture's inputs and findings; regenerate with
+    ``uv run python contrib/regen_vdr_fixtures.py`` when the writer
+    changes. The manifest beside it names the file's digest."""
+    import hashlib
+
+    fixture = REGEN.fixture_path(input_path)
+    committed = json.loads(fixture.read_text())
+    assert _normalised(committed) == _normalised(REGEN.render_fixture(input_path)), (
+        f"{fixture} is not this writer's output; run contrib/regen_vdr_fixtures.py"
+    )
+    manifest = json.loads((fixture.parent / "depscan.manifest.json").read_text())
+    digests = {
+        entry["path"]: entry.get("sha256")
+        for entry in manifest.get("files") or []
+        if isinstance(entry, dict)
+    }
+    assert digests.get(fixture.name) == hashlib.sha256(fixture.read_bytes()).hexdigest()
+
+
+def test_every_committed_vdr_fixture_has_an_input():
+    covered = {REGEN.fixture_path(path).resolve() for path in REGEN.input_files()}
+    for fixture in ALL_FIXTURES:
+        for vdr_path in sorted(fixture.glob("*.vdr.json")):
+            assert vdr_path.resolve() in covered, vdr_path
