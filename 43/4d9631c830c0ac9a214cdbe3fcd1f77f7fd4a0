@@ -1,0 +1,21 @@
+depscan/lib/why.py
+  s_7318da1b9edd46::t_f516cd1c34d458 927,931-957
+test/test_db_coverage.py
+  s_7318da1b9edd46::t_b3a664bfdd3b69 562-615
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "434d9631c830c0ac9a214cdbe3fcd1f77f7fd4a0",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
