@@ -1,0 +1,25 @@
+test/test_offline_options.py
+  s_7318da1b9edd46::t_511036e4ca5428 192,206,457,470,472,672-674
+test/test_db_coverage.py
+  s_7318da1b9edd46::t_511036e4ca5428 356,412,561,730
+depscan/api.py
+  s_7318da1b9edd46::t_511036e4ca5428 632-635
+test/test_shards.py
+  s_7318da1b9edd46::t_511036e4ca5428 68-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "429968ac0ec0a253335d196f6caf45fa6c7fa2c7",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
