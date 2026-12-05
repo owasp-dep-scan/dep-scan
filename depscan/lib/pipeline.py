@@ -4557,7 +4557,8 @@ def _collect_exploitability(ctx, vdr_result):
     A pair several types graded keeps the assessment that assessed more
     axes (reach first, then the count of assessed axes), so a universal
     scan that could not run dosai never overwrites the .NET scan that did;
-    on a tie the first type's assessment stays.
+    on a tie the more severe grade stays, then the first type's assessment,
+    the same order the findings fold in.
     """
 
     def assessed(exploitability):
@@ -4565,6 +4566,7 @@ def _collect_exploitability(ctx, vdr_result):
         return (
             axes.get("reach") != "not_assessed",
             sum(value != "not_assessed" for value in axes.values()),
+            -_rank(decision_lib.GRADE_ORDER, str(exploitability.grade or "")),
         )
 
     for key, exploitability in (vdr_result.exploitability or {}).items():
@@ -4576,12 +4578,56 @@ def _collect_exploitability(ctx, vdr_result):
 def _finding_assessed(finding):
     """How much of a finding's exploitability was assessed, the metric the
     cross-type merge compares: reach first, then the count of assessed
-    axes."""
-    axes = (finding.get("exploitability") or {}).get("axes") or {}
+    axes, then the more severe grade, so a tie never lets a low copy beat a
+    high one."""
+    exploitability = finding.get("exploitability") or {}
+    axes = exploitability.get("axes") or {}
+    grade = str(exploitability.get("grade") or "")
     return (
         axes.get("reach") != "not_assessed",
         sum(value != "not_assessed" for value in axes.values()),
+        -_rank(decision_lib.GRADE_ORDER, grade),
     )
+
+
+def _rank(order, value):
+    """The position of a value in a most-severe-first order; an unknown
+    value ranks last."""
+    return order.index(value) if value in order else len(order)
+
+
+def _union(first, second):
+    """The items of both lists, first's order, without repeats."""
+    merged = list(first or [])
+    for item in second or []:
+        if item not in merged:
+            merged.append(item)
+    return merged
+
+
+def _fold_finding(existing, finding):
+    """One finding from two copies of one pair that two project types
+    matched. The exploitability (and the properties that mirror it) comes
+    from the better-assessed copy, a tie going to the more severe grade;
+    the severity is the worse of the two; the evidence ids and the
+    locations are the union of both; and a decision on either copy stays,
+    so a decision never disappears in a merge."""
+    import copy
+
+    best = finding if _finding_assessed(finding) > _finding_assessed(existing) else existing
+    other = existing if best is finding else finding
+    merged = copy.deepcopy(best)
+    severities = [str(copy_.get("severity") or "") for copy_ in (best, other)]
+    worst = min(severities, key=lambda value: _rank(decision_lib.SEVERITY_ORDER, value))
+    if worst:
+        merged["severity"] = worst
+    for name in ("evidence", "locations", "components"):
+        union = _union(best.get(name), other.get(name))
+        if union:
+            merged[name] = union
+    if not merged.get("triage") and other.get("triage"):
+        merged["triage"] = copy.deepcopy(other["triage"])
+    return merged
 
 
 def _finding_key(finding):
@@ -4598,30 +4644,20 @@ def _collect_findings(ctx, findings):
     """Fold one project type's findings into the scan's list.
 
     A pair several types matched is one finding for the whole scan, not one
-    per call: two project types that matched the same package fold onto the
-    document whose exploitability assessed more axes, and on a tie the
-    first type's document stays, exactly as the exploitability map folds.
-    Triaged findings win over untriaged copies of the same pair, so a
-    decision never disappears in a merge. Without the cross-type fold the
-    findings file, the SARIF log and the gate would each count the pair
-    once per type that matched it, beside a VDR that carries it once."""
+    per call: two project types that matched the same package fold into
+    one document (see :func:`_fold_finding`) that keeps the union of the
+    evidence ids and locations, the worse severity and the better-assessed
+    exploitability, a tie going to the more severe grade. A decision on
+    either copy stays. Without the cross-type fold the findings file, the
+    SARIF log and the gate would each count the pair once per type that
+    matched it, beside a VDR that carries it once."""
     by_key: Dict[Any, Dict[str, Any]] = {}
     for finding in ctx.all_findings:
         by_key.setdefault(_finding_key(finding), finding)
     for finding in findings:
         key = _finding_key(finding)
         existing = by_key.get(key)
-        if existing is None:
-            by_key[key] = finding
-            continue
-        triaged = bool(finding.get("triage")) != bool(existing.get("triage"))
-        if triaged:
-            winner = finding if finding.get("triage") else existing
-        else:
-            winner = (
-                finding if _finding_assessed(finding) > _finding_assessed(existing) else existing
-            )
-        by_key[key] = winner
+        by_key[key] = finding if existing is None else _fold_finding(existing, finding)
     ctx.all_findings = list(by_key.values())
 
 

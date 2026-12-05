@@ -2436,3 +2436,46 @@ def test_the_cross_type_fold_keeps_the_merge_rules():
     pipeline._collect_findings(ctx, [triaged])
     assert len(ctx.all_findings) == 1
     assert ctx.all_findings[0].get("triage") == {"state": "not_affected"}
+    assert ctx.all_findings[0]["exploitability"]["axes"] == {"presence": "proven"}
+
+
+def _graded_copy(grade, severity, axes, evidence, location):
+    finding = _finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20", axes=axes)
+    finding["exploitability"]["grade"] = grade
+    finding["severity"] = severity
+    finding["evidence"] = evidence
+    finding["locations"] = [location]
+    return finding
+
+
+@pytest.mark.parametrize("high_first", [True, False])
+def test_the_cross_type_fold_keeps_the_union_and_the_worst(high_first):
+    """Two types report one pair with different grades and the same
+    assessed axes: the fold keeps the more severe grade whatever order the
+    types came in, the worse severity, and the evidence ids and locations
+    of both copies. On a tie the first copy used to stay, so a low copy
+    could beat a high one."""
+    axes = {"presence": "proven", "reach": "likely"}
+    high = _graded_copy("high", "medium", axes, ["ev-a", "ev-b"], {"file": "package.json"})
+    low = _graded_copy("low", "critical", axes, ["ev-b", "ev-c"], {"file": "app/package.json"})
+    ctx = SimpleNamespace(all_findings=[])
+    for finding in (high, low) if high_first else (low, high):
+        pipeline._collect_findings(ctx, [finding])
+    assert len(ctx.all_findings) == 1
+    merged = ctx.all_findings[0]
+    assert merged["exploitability"]["grade"] == "high"
+    assert merged["severity"] == "critical"
+    assert sorted(merged["evidence"]) == ["ev-a", "ev-b", "ev-c"]
+    assert {location["file"] for location in merged["locations"]} == {
+        "package.json",
+        "app/package.json",
+    }
+    # A better-assessed low copy still wins on the axes.
+    better = _graded_copy(
+        "low", "low", dict(axes, exposure="refuted"), ["ev-d"], {"file": "x"}
+    )
+    pipeline._collect_findings(ctx, [better])
+    merged = ctx.all_findings[0]
+    assert merged["exploitability"]["grade"] == "low"
+    assert merged["severity"] == "critical"
+    assert "ev-d" in merged["evidence"] and "ev-a" in merged["evidence"]
