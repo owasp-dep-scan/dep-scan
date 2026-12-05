@@ -271,58 +271,83 @@ def test_a_generated_statement_carries_its_marker(fmt):
         assert not document["statements"][0]["status_notes"].startswith("depscan:generated; ")
 
 
-def test_a_marked_statement_applies_as_no_decision(tmp_path):
-    """The round trip the plan asks for: a document the vex verb wrote,
-    fed back through --vex, contributes no decision, so a scan whose
-    evidence changed states the new table result instead of the frozen
-    one. The same statement without the marker keeps today's behaviour,
-    which is what a document from another tool looks like."""
-    from analysis_lib.findings.decisions import apply_triage
-    from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
-    from analysis_lib.vex.status import vex_status
+@pytest.mark.parametrize("fmt", ["cyclonedx", "openvex"])
+def test_a_marked_statement_applies_as_no_decision(fmt, tmp_path, caplog):
+    """The round trip the plan asks for, through the code paths a user
+    runs: the vex verb writes the document from a saved scan whose evidence
+    refuted presence, the --vex reader turns it into decisions, and the
+    next scan, whose evidence changed, applies them. The generated
+    statements are skipped with a count, so the changed finding carries no
+    decision and states the new table result instead of the frozen one.
+    The same statements without the marker apply, the shape a document
+    from another tool takes."""
+    import logging
 
-    changed = _finding_with(
+    from analysis_lib.findings.decisions import apply_triage
+    from analysis_lib.vex.status import vex_status
+    from depscan.lib.decisions import parse_options
+
+    work = tmp_path / "scan"
+    work.mkdir()
+    for path in FIXTURES[0].iterdir():
+        (work / path.name).write_bytes(path.read_bytes())
+    findings_doc = json.loads((work / "depscan.findings.json").read_text())
+    first = findings_doc["findings"][0]
+    first["exploitability"]["axes"]["presence"] = "refuted"
+    first["evidence"] = ["ev-old"]
+    (work / "depscan.findings.json").write_text(json.dumps(findings_doc))
+    out = tmp_path / f"written.{fmt}.json"
+    args = vex_write.parse_args([str(work), "--format", fmt, "-o", str(out)])
+    assert vex_write.run_vex_args(args) == 0
+    written = json.loads(out.read_text())
+    if fmt == "cyclonedx":
+        assert written["vulnerabilities"][0]["analysis"]["state"] == "not_affected"
+    else:
+        assert written["statements"][0]["status"] == "not_affected"
+
+    with caplog.at_level(logging.INFO, logger="depscan"):
+        options = parse_options(verb="scan", vex=[str(out)])
+    assert options.vex_entries == [], "a generated statement is nobody's decision"
+    assert f"Skipped {len(findings_doc['findings'])} generated statement(s)" in caplog.text
+
+    # The next scan: presence proven, a witnessed path, graded high.
+    changed = json.loads(json.dumps(first))
+    changed["exploitability"].update(
         {
-            "presence": "proven",
-            "reach": "proven",
-            "exposure": "likely",
-            "barrier": "refuted",
-        },
-        grade="moderate",
+            "axes": {
+                "presence": "proven",
+                "reach": "proven",
+                "exposure": "likely",
+                "barrier": "refuted",
+            },
+            "grade": "high",
+            "witness": "ev-new",
+        }
     )
-    stale = dict(
-        _finding_with(
-            {
-                "presence": "refuted",
-                "reach": "not_assessed",
-                "exposure": "not_assessed",
-                "barrier": "not_assessed",
-            }
-        ),
-        id="dsf1:generated-test",
-    )
-    document, _ = build_cyclonedx_vex(
-        [stale], serial_number="urn:uuid:77777777-7777-4777-8777-777777777777",
-        timestamp="2026-12-03T00:00:00Z",
-    )
-    path = tmp_path / "generated.vex.json"
-    path.write_text(json.dumps(document))
-    entries, _ = read_vex_document(str(path))
-    assert entries == [], "a generated statement is nobody's decision"
-    # The evidence changed: the second scan states its own table result.
-    apply_triage([changed], entries)
-    assert vex_status(changed).cyclonedx["state"] == "in_triage"
-    # The unmarked copy applies as before, the shape a third-party
-    # document takes.
-    for entry in document["vulnerabilities"]:
-        entry["properties"] = [
-            prop for prop in entry.get("properties") or []
-            if prop.get("name") != "depscan:vex:generated"
-        ]
-    unmarked = tmp_path / "unmarked.vex.json"
-    unmarked.write_text(json.dumps(document))
-    entries, _ = read_vex_document(str(unmarked))
-    assert entries, "an unmarked statement is a decision, as any tool's is"
+    changed["evidence"] = ["ev-new"]
+    application = apply_triage([changed], options.vex_entries)
+    assert application.winners == []
+    assert "triage" not in changed
+    assert vex_status(changed).cyclonedx["state"] == "exploitable"
+
+    # The unmarked copy applies as before.
+    if fmt == "cyclonedx":
+        for entry in written["vulnerabilities"]:
+            entry["properties"] = [
+                prop for prop in entry.get("properties") or []
+                if prop.get("name") != "depscan:vex:generated"
+            ]
+    else:
+        for statement in written["statements"]:
+            statement["status_notes"] = statement["status_notes"].removeprefix(
+                "depscan:generated; "
+            )
+    unmarked = tmp_path / f"unmarked.{fmt}.json"
+    unmarked.write_text(json.dumps(written))
+    options = parse_options(verb="scan", vex=[str(unmarked)])
+    assert options.vex_entries, "an unmarked statement is a decision, as any tool's is"
+    apply_triage([changed], options.vex_entries)
+    assert changed["triage"]["state"] == "not_affected"
 
 
 def test_an_openvex_generated_statement_is_skipped_with_a_count(tmp_path, caplog):
