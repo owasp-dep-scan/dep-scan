@@ -1,0 +1,35 @@
+depscan/commands/scan.py
+  s_11e3bd56f51733::t_d791255eaeab28 722-724,729-731,733,735-736,783
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_84ce5e0ea8b8fb 3288-3302
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_800cdb340daeac 273
+documentation/docs/targets/source-repositories.mdx
+  s_7318da1b9edd46::t_24c7b586cf956f 60
+test/test_offline_options.py
+  s_7318da1b9edd46::t_e590de75ed0938 274-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ded3d2cd4b563a399ace20d0f2c032ac797eab4",
+  "prompts": {},
+  "sessions": {
+    "s_11e3bd56f51733": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5b425cd-594a-442f-b218-f7a6df6d8b19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
