@@ -4,7 +4,7 @@ The shapes, the counts, the identity of two findings that share a
 fingerprint, and the components one purl becomes.
 """
 
-import pytest
+import inspect
 
 from analysis_lib.validation import validate_cyclonedx
 from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
@@ -71,13 +71,7 @@ def test_cyclonedx_document_is_written_at_1_7_only():
         tool_version="7.0.0",
     )
     assert document["specVersion"] == "1.7"
-    with pytest.raises(TypeError):
-        build_cyclonedx_vex(  # type: ignore[call-arg]
-            [finding()],
-            spec_version="1.6",
-            serial_number=SERIAL,
-            timestamp="2026-12-03T00:00:00Z",
-        )
+    assert "spec_version" not in inspect.signature(build_cyclonedx_vex).parameters
 
 
 def test_shared_fingerprint_ids_get_distinct_bom_refs():
