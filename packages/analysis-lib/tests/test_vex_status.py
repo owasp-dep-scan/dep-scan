@@ -276,18 +276,47 @@ def test_an_unanswered_axis_blocks_only_the_rows_that_depend_on_it():
     assert vex_status(finding(axes=refuted_reach)).cyclonedx["state"] == "not_affected"
     blocked_reach = dict(refuted_reach, presence="not_assessed")
     assert vex_status(finding(axes=blocked_reach)).cyclonedx["state"] == "in_triage"
-    # The exposure row fires with barrier unanswered, and is blocked when
-    # reach is not assessed.
+    # The exposure row fires with barrier unanswered: presence assessed,
+    # reach assessed without a witnessed proven path, exposure refuted and
+    # the justification named. Reach is likely here, so neither earlier
+    # row can be the one that fired.
     refuted_exposure = {
         "presence": "likely",
-        "reach": "refuted",
+        "reach": "likely",
         "exposure": "refuted",
         "barrier": "not_assessed",
     }
-    status = vex_status(finding(axes=refuted_exposure), exposure_justification="requires_environment")
-    assert status.cyclonedx["state"] == "not_affected"
-    blocked_exposure = dict(refuted_exposure, reach="not_assessed")
-    status = vex_status(finding(axes=blocked_exposure), exposure_justification="requires_environment")
+    for justification in EXPOSURE_JUSTIFICATIONS:
+        status = vex_status(
+            finding(axes=refuted_exposure), exposure_justification=justification
+        )
+        assert status.cyclonedx["state"] == "not_affected"
+        assert status.cyclonedx["justification"] == justification
+        assert status.openvex_justification == OPENVEX_JUSTIFICATION[justification]
+        assert "the exposure axis is refuted" in status.cyclonedx["detail"]
+    # A proven reach without a witness is still not a witnessed path.
+    status = vex_status(
+        finding(axes=dict(refuted_exposure, reach="proven")),
+        exposure_justification="requires_configuration",
+    )
+    assert status.cyclonedx["justification"] == "requires_configuration"
+    # A witnessed proven path blocks the row.
+    status = vex_status(
+        finding(axes=dict(refuted_exposure, reach="proven"), witness="ev-flow"),
+        exposure_justification="requires_configuration",
+    )
+    assert status.cyclonedx["state"] == "in_triage"
+    # Each axis the row depends on blocks it when it is not assessed.
+    for axis in ("presence", "reach"):
+        for unanswered in ("not_assessed", "unknown", ""):
+            status = vex_status(
+                finding(axes=dict(refuted_exposure, **{axis: unanswered})),
+                exposure_justification="requires_environment",
+            )
+            assert status.cyclonedx["state"] == "in_triage", (axis, unanswered)
+            assert "justification" not in status.cyclonedx
+    # Without the named justification the row does not fire either.
+    status = vex_status(finding(axes=refuted_exposure))
     assert status.cyclonedx["state"] == "in_triage"
     # The exploitable row fires with barrier and exposure unanswered: the
     # grade folds the unanswered axes in already.
