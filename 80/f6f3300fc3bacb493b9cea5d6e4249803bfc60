@@ -1,0 +1,55 @@
+depscan/api.py
+  s_7318da1b9edd46::t_056677704fb9a8 759,790-792,957,961-965
+depscan/commands/scan.py
+  s_11e3bd56f51733::t_db3ac699492be2 198-200,731-732,746-792,819,826-830,837-840,844-847,927,939-943,945-948,973,1190-1204,1284-1293
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_b807f53c136dd1 361-365,889-899,1304-1306,1671-1713
+depscan/lib/vdb_setup.py
+  s_7318da1b9edd46::t_a44c407c9daf01 371-377,383,385-394,407
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_2a54b574b7c463 79,1337-1347
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_b8dbb5ee78cf03 101-102
+documentation/docs/results/scan-directory.mdx
+  s_7318da1b9edd46::t_28c199ffab4aae 146
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  s_7318da1b9edd46::t_0d1d481694361b 9-11,16-22,26,28,41-50,56-64,76-79,84-89,96-132,143-173,175,179-181,183,185,190-192,194-213,222,224-226,228-235,237-238,247-249,254-255,260,265-266,268-269,273,277-278,285-304,313-322,327-328,330,335,338,341-343,347-348,352-355,369
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_7318da1b9edd46::t_7fbb623d8ce7b0 199-205,217,223-224
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_7318da1b9edd46::t_6ee502a923f79f 401,405,423,430,436-438,445,450,452-457,465-478,483-486,489-493
+packages/analysis-lib/src/analysis_lib/search.py
+  s_7318da1b9edd46::t_f959c32bb20fec 50-53,411
+packages/analysis-lib/src/analysis_lib/vdr.py
+  s_7318da1b9edd46::t_6c6160d7a9cba6 78-83
+test/test_db_coverage.py
+  s_7318da1b9edd46::t_62990997fa1b8b 11-15,22,26,124-128,130-132,140,145-160,165-172,174-182,188-189,193,198,226-244,246-248,258-265,267-270,273,276,279,282-288,290-293,295-296,299,307-322,342-343,349-421,423-438,442-565
+test/test_offline_options.py
+  s_7318da1b9edd46::t_959ef4ca8b3816 340-472
+test/test_shards.py
+  s_7318da1b9edd46::t_4d9180f0d663f1 319-320,328-332,347-349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80f6f3300fc3bacb493b9cea5d6e4249803bfc60",
+  "prompts": {},
+  "sessions": {
+    "s_11e3bd56f51733": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5b425cd-594a-442f-b218-f7a6df6d8b19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
