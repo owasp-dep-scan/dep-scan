@@ -15,6 +15,12 @@ import httpx
 
 from xbom_lib import BOMResult, XBOMGenerator
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS, apply_cgo_env
+from xbom_lib.offline import (
+    OFFLINE_REMOVED_ENV,
+    apply_offline_env,
+    offline_env_names,
+    offline_requested,
+)
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 from xbom_lib import tool_settings
 
@@ -700,6 +706,11 @@ class CdxgenGenerator(XBOMGenerator):
         apply_cgo_env(env, allow_cgo)
         if is_remote_source(self.source_dir, options) or is_server_scan(options):
             env["CDXGEN_SECURE_MODE"] = "true"
+        # An offline scan turns off every fetch cdxgen and its toolchains
+        # would make (see xbom_lib.offline), after the [tools.cdxgen] table,
+        # so neither the caller's shell nor the table can turn one back on.
+        if offline_requested(options):
+            apply_offline_env(env)
         try:
             if cdxgen_cmd:
                 bom_result = exec_tool(
@@ -877,8 +888,11 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         force_secure = is_remote_source(self.source_dir, self.options) or is_server_scan(
             self.options
         )
+        offline = offline_requested(self.options)
         for k, _ in os.environ.items():
             if force_secure and k == "CDXGEN_SECURE_MODE":
+                continue
+            if offline and k in OFFLINE_REMOVED_ENV:
                 continue
             # CDXGEN_TEMP_DIR is forwarded below with the in-container path:
             # the value in this environment is the host path of the temp
@@ -926,6 +940,12 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             if force_secure and name == "CDXGEN_SECURE_MODE":
                 continue
             run_command_args += ["-e", name]
+        # The offline settings travel by name, as the variables above do,
+        # and _container_env supplies their values; MVN_ARGS and the other
+        # argument lists keep whatever the caller put in them.
+        if offline:
+            for name in offline_env_names():
+                run_command_args += ["-e", name]
         # Do not repeat the sponsorship banner. Please note that cdxgen and depscan are separate projects, so they ideally require separate sponsorships.
         run_command_args += ["-e", "CDXGEN_NO_BANNER=true"]
         # Do not repeat the CDXGEN_DEBUG_MODE environment variable
@@ -1007,7 +1027,10 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         """The environment of the container command: this process's
         environment with the ``env`` of ``[tools.cdxgen]`` merged over it, so
         the ``-e NAME`` forwards pick the values up."""
-        return {**os.environ, **tool_settings.extra_env(self.options, "cdxgen")}
+        env = {**os.environ, **tool_settings.extra_env(self.options, "cdxgen")}
+        if offline_requested(self.options):
+            apply_offline_env(env)
+        return env
 
     def generate(self) -> BOMResult:
         """

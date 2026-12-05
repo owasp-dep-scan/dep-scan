@@ -271,6 +271,73 @@ def test_mcp_offline_input_maps_to_the_option():
     assert "--offline" in argv
 
 
+# --- the environment the tools get ----------------------------------------------------
+
+
+def test_the_offline_cdxgen_environment(monkeypatch, tmp_path):
+    """cdxgen runs with every fetch switch removed and the offline settings
+    of cdxgen and the toolchains set, over a preset environment and the
+    [tools.cdxgen] table."""
+    from test.test_cdxgen_cgo_env import _generate_with_captured_env
+
+    monkeypatch.setenv("FETCH_LICENSE", "true")
+    monkeypatch.setenv("CDXGEN_FETCH_PKG_METADATA", "true")
+    monkeypatch.setenv("GO_FETCH_VCS", "true")
+    monkeypatch.setenv("GOPROXY", "https://proxy.golang.org")
+    monkeypatch.setenv("MVN_ARGS", "-s settings.xml")
+    monkeypatch.delenv("GRADLE_ARGS", raising=False)
+    options = {
+        "project_type": ["go", "java"],
+        "offline": True,
+        "tools": {"cdxgen": {"env": {"SEARCH_MAVEN_ORG": "true"}}},
+    }
+    env = _generate_with_captured_env(monkeypatch, tmp_path, options)
+    for name in ("FETCH_LICENSE", "CDXGEN_FETCH_PKG_METADATA", "GO_FETCH_VCS"):
+        assert name not in env
+    assert env["GOPROXY"] == "off"
+    assert env["GOVCS"] == "*:off"
+    assert env["GOTOOLCHAIN"] == "local"
+    assert env["SEARCH_MAVEN_ORG"] == "false"
+    assert env["CARGO_NET_OFFLINE"] == "true"
+    assert env["CDXGEN_ALLOWED_HOSTS"] == "offline.invalid"
+    assert env["MVN_ARGS"] == "-s settings.xml --offline"
+    assert env["GRADLE_ARGS"] == "--offline"
+
+
+def test_the_online_cdxgen_environment_is_unchanged(monkeypatch, tmp_path):
+    """Positive control: an online run keeps the caller's settings."""
+    from test.test_cdxgen_cgo_env import _generate_with_captured_env
+
+    monkeypatch.setenv("FETCH_LICENSE", "true")
+    monkeypatch.setenv("GOPROXY", "https://proxy.golang.org")
+    monkeypatch.delenv("CDXGEN_ALLOWED_HOSTS", raising=False)
+    env = _generate_with_captured_env(monkeypatch, tmp_path, {"project_type": ["go"]})
+    assert env["FETCH_LICENSE"] == "true"
+    assert env["GOPROXY"] == "https://proxy.golang.org"
+    assert "CDXGEN_ALLOWED_HOSTS" not in env
+
+
+def test_the_container_command_carries_the_offline_settings(monkeypatch, tmp_path):
+    """The image engine forwards the offline settings by name and never the
+    fetch switches, and its command environment holds the offline values."""
+    from test.test_cdxgen_cgo_env import _container_args, _container_env_values
+
+    from xbom_lib import cdxgen as cdxgen_mod
+
+    monkeypatch.setenv("FETCH_LICENSE", "true")
+    options = {"project_type": ["go"], "offline": True}
+    forwarded = _container_env_values(_container_args(monkeypatch, tmp_path, options))
+    assert "FETCH_LICENSE" not in forwarded
+    for name in ("GOPROXY", "SEARCH_MAVEN_ORG", "MVN_ARGS", "CDXGEN_ALLOWED_HOSTS"):
+        assert name in forwarded
+    gen = cdxgen_mod.CdxgenImageBasedGenerator(
+        str(tmp_path), str(tmp_path / "bom.cdx.json"), options=options
+    )
+    env = gen._container_env()
+    assert "FETCH_LICENSE" not in env
+    assert env["GOPROXY"] == "off"
+
+
 def test_the_blintdb_layer_stays_off_when_absent_offline():
     """Offline keeps blintdb only when it is already present; a requested
     download is dropped with the reason logged."""
