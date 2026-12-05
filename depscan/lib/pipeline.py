@@ -3285,6 +3285,21 @@ def stage_analysis_risk(ctx, scan) -> bool:
     # Kept in the order the reports stated them, so a rescan of the same
     # tree writes the same list.
     scan.audit_caveats = list(dict.fromkeys(caveat.detail for caveat in caveats))
+    if offline:
+        # The audit ran, but only the part of it that reads the BOM alone.
+        # What it left out is said first, in the words every offline gap
+        # uses, and at error level, so the run never reads as a full audit.
+        offline_gap = (
+            "needs network access; --offline was set, so cdx-audit looked up no "
+            "registry metadata and its rules that read it assessed no package"
+            + (
+                ", and the predictive audit of upstream sources did not run"
+                if scan_profile in PREDICTIVE_PROFILES
+                else ""
+            )
+        )
+        scan.audit_caveats.insert(0, offline_gap)
+        LOG.error("Supply-chain audit (%s): %s", scan.project_type, offline_gap)
     if records or caveats:
         from analysis_lib.evidence.adapters import AdapterResult, STATUS_COMPLETED
 

@@ -270,7 +270,7 @@ The binary check on a source scan never replaces the scan's own inventory: the c
 | `quick` | `vulnerabilities` | reachability off |
 | `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written |
 | `research` | `vulnerabilities,reachability,license` | semantic reachability (`SemanticReachability`), `--bom-profile research` implied, no supply-chain audit (name it in `--checks` to add it, with its predictive mode) |
-| `offline` | `vulnerabilities,reachability` | no database download, local cdxgen only, golem offline, no supply-chain audit |
+| `offline` | `vulnerabilities,reachability` | no database download, local cdxgen only, golem offline, no supply-chain audit unless `--checks` names it, then an offline one |
 
 `--offline` applies this profile's settings on top of any chosen `--profile`, so a research scan can run without a network; [the offline page](../start/offline) lists everything it turns off and how to prepare an air-gapped bundle.
 

@@ -719,14 +719,21 @@ def offline_requested(args: argparse.Namespace, internal=None) -> bool:
     return False
 
 
-def apply_offline_options(args: argparse.Namespace, internal, sources: dict) -> None:
+def apply_offline_options(
+    args: argparse.Namespace, internal, sources: dict, resolution=None
+) -> None:
     """Apply the offline profile's options on top of the chosen profile.
 
     ``--offline`` holds the offline profile's guarantees whatever
     ``--profile`` says, so its options land after the profile's own and
-    before the explicitly passed ones, which still win.
+    before the explicitly passed ones, which still win. A supply-chain check the user asked for keeps its audit:
+    cdx-audit runs with its own ``--offline`` option and makes no request,
+    and the stage records what that audit could not assess.
     """
+    keep_audit = resolution is not None and "supply-chain" in resolution.checks
     for dest, value in checks_table.PROFILES["offline"].options:
+        if dest == "risk_audit" and keep_audit:
+            continue
         setattr(internal, dest, value)
         sources[dest] = "checks"
     internal.offline = True
@@ -773,7 +780,7 @@ def resolved_namespace(args: argparse.Namespace, resolution):
         setattr(internal, dest, value)
         sources[dest] = "checks"
     if offline_requested(args, internal):
-        apply_offline_options(args, internal, sources)
+        apply_offline_options(args, internal, sources, resolution)
     for dest in apply_scan_options(args, internal):
         sources[dest] = "command line"
     _apply_excluded_types(args, internal)

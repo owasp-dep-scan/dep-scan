@@ -271,6 +271,72 @@ def test_mcp_offline_input_maps_to_the_option():
     assert "--offline" in argv
 
 
+# --- the supply-chain check ------------------------------------------------------
+
+
+def test_a_requested_supply_chain_check_keeps_its_audit_offline(tmp_path):
+    """--checks supply-chain --offline runs cdx-audit with its own offline
+    option instead of recording the check as not requested."""
+    args = _cli_args(tmp_path, checks="supply-chain", offline=True)
+    internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
+    assert internal.risk_audit is True
+    assert internal.vdb_offline is True
+
+
+def test_the_offline_profile_keeps_a_requested_supply_chain_check(tmp_path):
+    args = _cli_args(tmp_path, checks="supply-chain", profile="offline")
+    internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
+    assert internal.risk_audit is True
+
+
+def test_offline_without_the_supply_chain_check_runs_no_audit(tmp_path):
+    """Negative control: the offline options still turn an audit off that
+    nobody asked for, so the offline profile does what the docs say."""
+    args = _cli_args(tmp_path, profile="offline")
+    internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
+    assert internal.risk_audit is False
+
+
+def test_the_offline_audit_names_what_it_could_not_assess(tmp_path, monkeypatch):
+    """The risk stage of an offline scan passes --offline to cdx-audit and
+    records, first among its caveats, the reason the registry rules did
+    not assess anything."""
+    from depscan.lib import cdx_audit
+
+    bom = tmp_path / "sbom-js.cdx.json"
+    bom.write_text(
+        '{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": '
+        '[{"name": "a", "version": "1.0.0", "purl": "pkg:npm/a@1.0.0", "type": "library"}]}',
+        encoding="utf-8",
+    )
+    seen = {}
+
+    def fake_run_audit(cmd, run_args, report_file, **kwargs):
+        seen["args"] = list(run_args)
+        from analysis_lib.evidence.adapters import AdapterResult
+
+        return AdapterResult(status="completed", records=[], caveats=[]), None
+
+    monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: ["cdx-audit"])
+    monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
+    monkeypatch.setattr(cdx_audit, "check_cdx_audit_version", lambda version: True)
+    monkeypatch.setattr(pipeline, "_run_audit", fake_run_audit)
+    monkeypatch.setattr(pipeline, "_audit_bom_files", lambda ctx, scan: [str(bom)])
+    ctx = SimpleNamespace(
+        args=Namespace(search_purl=None, private_ns=None),
+        perform_risk_audit=True,
+        depscan_options={"vdb_offline": True, "offline": True, "scan_profile": None},
+        reports_dir=str(tmp_path),
+        project_types=["js"],
+    )
+    scan = pipeline.TypeScan(project_type="js")
+    scan.bom_dir = str(tmp_path)
+    assert pipeline.stage_analysis_risk(ctx, scan) is True
+    assert "--offline" in seen["args"]
+    assert scan.audit_caveats
+    assert scan.audit_caveats[0].startswith("needs network access; --offline was set")
+
+
 # --- the environment the tools get ----------------------------------------------------
 
 
