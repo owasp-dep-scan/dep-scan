@@ -1,0 +1,25 @@
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_ea89052b281f8b 1056
+contrib/corpus/depscan.pending.corpus.json
+  s_7318da1b9edd46::t_4f06d47b3ef9ea 1-27
+contrib/corpus/fixtures/fp-backlog-needs-db/bom.cdx.json
+  s_7318da1b9edd46::t_96817094e98350 1-29
+contrib/corpus/labels/fp-backlog-needs-db.json
+  s_7318da1b9edd46::t_c59c6eb129a18b 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b77f249449d5b8001059e92df3d135673b6aa662",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
