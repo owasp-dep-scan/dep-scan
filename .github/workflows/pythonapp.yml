@@ -92,17 +92,24 @@ jobs:
     - name: Validate what this version writes with cdx-validate
       # The cdxgen install above ships cdx-validate. The fixture scan of
       # this version writes the VDR at CycloneDX 1.7 and the standalone
-      # CycloneDX VEX, and both must pass the schema and the deep checks;
-      # the benchmark findings a real document collects do not gate this
-      # step, which reads the two validity fields only.
+      # CycloneDX VEX, and both must pass the schema and the deep checks.
+      # cdx-validate exits 3 when a compliance benchmark finding reaches
+      # --fail-severity, which a valid document can still collect, so exit
+      # 3 does not fail the step; --strict makes a schema or deep failure
+      # exit 2, which does, and the jq checks read the two validity fields.
       if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
       run: |
         uv run depscan scan test/data/ci-fixture -t js --reports-dir ci-validate --no-banner
         uv run depscan vex ci-validate --write
-        cdx-validate -i ci-validate/sbom-js.vdr.json -r json -o ci-validate/vdr-check.json
-        cdx-validate -i ci-validate/depscan.vex.json -r json -o ci-validate/vex-check.json
-        jq -e '.schemaValid and .deepValid' ci-validate/vdr-check.json > /dev/null
-        jq -e '.schemaValid and .deepValid' ci-validate/vex-check.json > /dev/null
+        for doc in sbom-js.vdr.json depscan.vex.json; do
+          status=0
+          cdx-validate --strict -i "ci-validate/$doc" -r json -o "ci-validate/$doc.check.json" || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+            echo "cdx-validate rejected $doc with exit code $status" >&2
+            exit 1
+          fi
+          jq -e '.schemaValid and .deepValid' "ci-validate/$doc.check.json" > /dev/null
+        done
     - name: purl tests
       run: |
         uv run depscan scan "pkg:pypi/requests@2.32.1"
