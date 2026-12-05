@@ -65,7 +65,9 @@ def test_depscan_never_enables_vdb_auto_fetch():
     restoring = {}
     for function in (pipeline.save_auto_fetch, pipeline.restore_auto_fetch):
         lines, start = inspect.getsourcelines(function)
-        restoring.setdefault(Path(inspect.getsourcefile(function)).resolve(), set()).update(
+        source = inspect.getsourcefile(function)
+        assert source is not None
+        restoring.setdefault(Path(source).resolve(), set()).update(
             range(start, start + len(lines))
         )
 

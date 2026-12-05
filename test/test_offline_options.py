@@ -189,7 +189,7 @@ def test_offline_refuses_a_remote_target_in_target_resolution():
     target, kind, message = entries[0]
     assert target == "https://github.com/example/project.git"
     assert kind is None
-    assert "--offline was set" in message
+    assert "--offline was set" in (message or "")
 
 
 def test_offline_refuses_an_image_reference_target():
@@ -203,7 +203,7 @@ def test_offline_refuses_an_image_reference_target():
     assert entries is not None
     _target, kind, message = entries[0]
     assert kind is None
-    assert "--offline was set" in message
+    assert "--offline was set" in (message or "")
 
 
 def test_online_target_resolution_still_accepts_an_image_reference():
@@ -454,6 +454,7 @@ def test_offline_scans_a_local_image_archive_and_layout(tmp_path):
         args = Namespace(offline=True, profile=None, target_kind=None, targets=[str(target)])
         entries, refusal = _resolve_targets(args)
         assert refusal is None
+        assert entries is not None
         _target, kind, message = entries[0]
         assert kind == "container", (target, message)
         assert message is None
@@ -466,8 +467,9 @@ def test_offline_from_depscan_toml_refuses_an_image_reference(tmp_path):
         offline=False, profile=None, target_kind=None, targets=["ghcr.io/example/app:latest"]
     )
     entries, _refusal = _resolve_targets(args, offline=True)
+    assert entries is not None
     assert entries[0][1] is None
-    assert "--offline was set" in entries[0][2]
+    assert "--offline was set" in (entries[0][2] or "")
 
 
 # --- the environment the tools get ----------------------------------------------------
@@ -667,4 +669,6 @@ def test_offline_blint_sbom_names_no_database_image(blintdb_home, monkeypatch, t
     blint_lib.BlintGenerator(str(tmp_path), str(tmp_path / "bom.json"), options=options).generate()
     assert seen["blintdb_image_url"] is None
     assert seen["use_blintdb"] is False
-    assert blint_lib.blintdb_offline_reason(options).startswith("blintdb is not present")
+    reason = blint_lib.blintdb_offline_reason(options)
+    assert reason is not None
+    assert reason.startswith("blintdb is not present")

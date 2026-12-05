@@ -629,9 +629,10 @@ def _run_stages(
     if database_from is not None:
         ctx.vdb_flavor = database_from.vdb_flavor
         ctx.shards_connected = list(database_from.shards_connected or [])
-        ctx.database_coverage.adopt_database_state(
-            getattr(database_from, "database_coverage", None)
-        )
+        if ctx.database_coverage is not None:
+            ctx.database_coverage.adopt_database_state(
+                getattr(database_from, "database_coverage", None)
+            )
     if doctor_report is not None:
         ctx.doctor_report = doctor_report
     ctx.decisions = decisions if decisions is not None and decisions.active else None

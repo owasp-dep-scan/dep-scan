@@ -353,6 +353,7 @@ def test_a_stale_shard_finding_stays_in_focus_and_the_verdict_counts_it(shard_sc
     from depscan.lib import focus as focus_lib, pipeline
 
     coverage, result = _run_matching([_purl_pkg(NPM_PURL), _purl_pkg(PYPI_PURL)])
+    assert result.findings is not None
     findings = [dict(f) for f in result.findings]
     scan_dir = _scan_dir_with_stages(tmp_path)
     pipeline.record_database_coverage(
@@ -408,6 +409,7 @@ def test_a_lagging_shard_the_scan_does_not_read_is_not_recorded(store_env):
     assert coverage.stale_shards == {}
     assert coverage.to_manifest()["staleShards"] == []
     assert coverage.summary_lines() == []
+    assert result.findings is not None
     for finding in result.findings:
         assert finding["coverage"] == {"state": "assessed"}
     # Positive control: vdb does call the maven shard stale.
@@ -556,7 +558,7 @@ def test_a_vulnerabilities_requirement_fails_when_a_type_has_no_data(tmp_path):
     ):
         result = _require_result(entry, scan_dir.stages)
         assert result.status == "fail", entry
-        assert "database (not-assessed)" in result.reason
+        assert "database (not-assessed)" in (result.reason or "")
     # The gap is the os type's: a requirement naming javascript, whose
     # components the database covered, passes.
     assert (
@@ -725,6 +727,7 @@ def test_the_database_stage_records_the_build_date_without_a_doctor_report(tmp_p
     args = build_parser().parse_args(["--reports-dir", str(reports), "--no-banner", "--bom", "x"])
     ctx = pipeline.build_context(args)
     pipeline.stage_database(ctx)
+    assert ctx.database_coverage is not None
     assert ctx.database_coverage.build_date == "2026-12-01T06:00:00+00:00"
     reports.mkdir()
     manifest = scan_directory.ScanDirectory(str(reports), depscan_version="7.0.0.dev0").build(
