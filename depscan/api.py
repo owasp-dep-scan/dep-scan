@@ -638,16 +638,23 @@ def _run_stages(
     pipeline.configure_output(ctx)
     reporter = progress.RunReporter(ctx, report=write_scan_dir)
     reporter.start()
+    # Every tool the stages start inherits this process's environment, so an
+    # offline scan runs with the fetch switches removed and the offline
+    # settings in place (xbom_lib.offline), and the caller's environment
+    # comes back when the scan ends.
+    from xbom_lib.offline import offline_process_env
+
     try:
-        return _run_stage_sequence(
-            ctx,
-            options,
-            reporter,
-            render=render,
-            database=database,
-            write_scan_dir=write_scan_dir,
-            checks_not_assessed=checks_not_assessed,
-        )
+        with offline_process_env(pipeline._depscan_offline(options)):
+            return _run_stage_sequence(
+                ctx,
+                options,
+                reporter,
+                render=render,
+                database=database,
+                write_scan_dir=write_scan_dir,
+                checks_not_assessed=checks_not_assessed,
+            )
     finally:
         reporter.finish()
         pipeline.restore_auto_fetch(ctx)

@@ -1,12 +1,23 @@
 """The offline guarantee, held with outbound sockets refused.
 
 An offline scan must answer from the local database and never open a
-connection. The scan here runs in process through the Python API over a BOM
-fixture, against a small real database built with vdb's own functions, while
-``socket.socket.connect`` and ``socket.create_connection`` raise; a positive
-control proves the guard is armed by letting a deliberate attempt hit it.
+connection. The scan here runs in process through the scan verb itself, so
+``--offline`` goes through the same option resolution as on the command
+line, over a BOM fixture and against a small real database built with vdb's
+own functions. It also asks for the license check, which needs the network,
+with ``FETCH_LICENSE=true`` inherited from the environment, so the run must
+record that check as not assessed instead of fetching or skipping it.
+
+While the scan runs, ``socket.socket.connect``, ``connect_ex``, ``sendto``,
+``socket.create_connection`` and ``socket.getaddrinfo`` raise; positive
+controls prove each patch is armed by letting a deliberate attempt hit it.
+The guard covers this Python process only. The tools the scan starts as
+child processes (cdxgen, the toolchains it runs, cdx-audit) are covered by
+the offline scan workflow, which runs offline scans in the container with
+networking disabled and traces every connect the processes make.
 """
 
+import argparse
 import json
 import os
 import shutil
@@ -16,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from depscan import api
+from depscan.commands import scan as scan_verb
 
 NPM_PURL = "pkg:npm/lodash.isboolean@3.0.3"
 PYPI_PURL = "pkg:pypi/django-cors-headers@3.4.0"
@@ -122,6 +133,16 @@ class SocketGuard:
         self.attempts = []
 
 
+#: The patched entry points: (owner, attribute, a call that reaches it).
+_GUARDED = (
+    (socket.socket, "connect", lambda s: s.connect(("127.0.0.1", 1))),
+    (socket.socket, "connect_ex", lambda s: s.connect_ex(("127.0.0.1", 1))),
+    (socket.socket, "sendto", lambda s: s.sendto(b"x", ("127.0.0.1", 1))),
+    (socket, "create_connection", lambda s: socket.create_connection(("127.0.0.1", 1))),
+    (socket, "getaddrinfo", lambda s: socket.getaddrinfo("example.com", 443)),
+)
+
+
 @pytest.fixture
 def socket_guard(monkeypatch):
     guard = SocketGuard()
@@ -129,21 +150,22 @@ def socket_guard(monkeypatch):
     def refuse(name):
         def _refuse(*args, **kwargs):
             guard.attempts.append(f"{name}: {args!r}")
-            raise AssertionError(
-                f"the offline scan attempted a network connection via {name}"
-            )
+            raise AssertionError(f"the offline scan attempted network access via {name}")
 
         return _refuse
 
-    monkeypatch.setattr(socket.socket, "connect", refuse("socket.connect"))
-    monkeypatch.setattr(socket, "create_connection", refuse("create_connection"))
-    # Positive control: with the guard armed, a deliberate connection
-    # attempt is refused by the patch, not by the operating system.
-    attempt = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    with pytest.raises(AssertionError, match="socket.connect"):
-        attempt.connect(("127.0.0.1", 1))
-    attempt.close()
-    assert guard.attempts, "the positive control never reached the guard"
+    for owner, attribute, _call in _GUARDED:
+        monkeypatch.setattr(owner, attribute, refuse(attribute))
+    # Positive controls: with the guard armed, a deliberate attempt through
+    # each entry point is refused by the patch, not by the operating system.
+    for _owner, attribute, call in _GUARDED:
+        attempt = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            with pytest.raises(AssertionError, match=attribute):
+                call(attempt)
+        finally:
+            attempt.close()
+    assert len(guard.attempts) == len(_GUARDED), guard.attempts
     guard.attempts.clear()
     return guard
 
@@ -174,33 +196,51 @@ def _write_bom(path: Path) -> str:
     return str(path)
 
 
+def _scan_args(argv):
+    """The scan verb's namespace for ``argv``, parsed by its own parser."""
+    parser = argparse.ArgumentParser(prog="depscan scan")
+    scan_verb.add_scan_options(parser)
+    return parser.parse_args(argv)
+
+
 def test_offline_scan_answers_without_touching_the_network(
-    offline_vdb, socket_guard, tmp_path
+    offline_vdb, socket_guard, tmp_path, monkeypatch
 ):
-    """The whole in-process offline scan over a BOM opens no connection and
-    still answers from the local database."""
+    """The offline scan verb over a BOM opens no connection, answers from
+    the local database, and records the requested license check as not
+    assessed although FETCH_LICENSE=true was inherited."""
+    monkeypatch.setenv("FETCH_LICENSE", "true")
+    monkeypatch.setenv("CDXGEN_FETCH_PKG_METADATA", "true")
     bom = _write_bom(tmp_path / "given.cdx.json")
-    options = api.scan_options(
-        bom=bom,
-        reports_dir=str(tmp_path / "reports"),
-        no_banner=True,
-        vdb_offline=True,
-        risk_audit=False,
-        cdxgen_server=None,
-        bom_engine="CdxgenGenerator",
-        reachability_analyzer="off",
+    reports_dir = tmp_path / "reports"
+    args = _scan_args(
+        [
+            bom,
+            "--offline",
+            "--checks",
+            "vulnerabilities,license",
+            "--reports-dir",
+            str(reports_dir),
+            "--no-vuln-table",
+        ]
     )
-    result = api.scan(options, render=False)
-    # Positive controls: the scan matched from the local database, so a run
+    exit_code = scan_verb.run(args)
+    assert socket_guard.attempts == [], "the offline scan attempted network access: " + "; ".join(
+        socket_guard.attempts
+    )
+    assert exit_code in (0, 1), exit_code
+    # Positive control: the scan matched from the local database, so a run
     # that simply did nothing would not pass.
-    vulnerabilities = [
-        vuln
-        for tscan in result.types
-        for vuln in (tscan.vulnerabilities or [])
-    ]
-    assert vulnerabilities, "the local database answered nothing"
-    assert any(NPM_PURL in json.dumps(v) for v in vulnerabilities)
-    assert socket_guard.attempts == [], (
-        "the offline scan opened a network connection: "
-        + "; ".join(socket_guard.attempts)
+    document = json.loads((reports_dir / "depscan.findings.json").read_text(encoding="utf-8"))
+    rules = {finding.get("rule") for finding in document["findings"]}
+    assert {"CVE-2024-0001", "CVE-2024-0002"} <= rules, rules
+    manifest = json.loads((reports_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    licenses = [stage for stage in manifest["stages"] if stage.get("name") == "licenses"]
+    assert licenses, manifest["stages"]
+    assert licenses[0]["status"] == "not-assessed", licenses[0]
+    assert "needs network access; --offline was set" in " ".join(
+        licenses[0].get("notAssessed") or []
     )
+    # The environment the caller gave the process comes back after the scan.
+    assert os.environ.get("FETCH_LICENSE") == "true"
+    assert os.environ.get("CDXGEN_FETCH_PKG_METADATA") == "true"

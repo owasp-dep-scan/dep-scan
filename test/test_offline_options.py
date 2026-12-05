@@ -537,6 +537,44 @@ def test_the_container_command_carries_the_offline_settings(monkeypatch, tmp_pat
     assert env["GOPROXY"] == "off"
 
 
+def test_the_scan_environment_is_offline_only_while_the_scan_runs(monkeypatch):
+    """Child processes inherit os.environ, so the scan makes it offline and
+    puts the caller's values back afterwards."""
+    import os
+
+    from xbom_lib.offline import offline_process_env
+
+    monkeypatch.setenv("FETCH_LICENSE", "true")
+    monkeypatch.delenv("GOPROXY", raising=False)
+    monkeypatch.setenv("MVN_ARGS", "-q")
+    with offline_process_env(True):
+        assert "FETCH_LICENSE" not in os.environ
+        assert os.environ["GOPROXY"] == "off"
+        assert os.environ["MVN_ARGS"] == "-q --offline"
+    assert os.environ["FETCH_LICENSE"] == "true"
+    assert "GOPROXY" not in os.environ
+    assert os.environ["MVN_ARGS"] == "-q"
+    with offline_process_env(False):
+        assert os.environ["FETCH_LICENSE"] == "true"
+
+
+def test_mcp_run_environment_respects_offline(monkeypatch):
+    """The MCP run environment never turns the license fetch on offline,
+    and removes an inherited one for the run."""
+    import os
+
+    from depscan.mcp_server.tools import _run_environment
+
+    monkeypatch.setenv("FETCH_LICENSE", "true")
+    with _run_environment(True, offline=True):
+        assert "FETCH_LICENSE" not in os.environ
+    assert os.environ["FETCH_LICENSE"] == "true"
+    monkeypatch.delenv("FETCH_LICENSE")
+    with _run_environment(True):
+        assert os.environ["FETCH_LICENSE"] == "true"
+    assert "FETCH_LICENSE" not in os.environ
+
+
 def test_the_blintdb_layer_stays_off_when_absent_offline():
     """Offline keeps blintdb only when it is already present; a requested
     download is dropped with the reason logged."""

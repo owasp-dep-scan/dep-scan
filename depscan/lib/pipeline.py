@@ -1888,24 +1888,30 @@ def finalize_setup(ctx):
     if len(ctx.project_types) > 1:
         LOG.debug("Multiple project types found: %s", ctx.project_types)
     # Enable license scanning
-    if "license" in ctx.project_types or "license" in args.profile:
-        if _depscan_offline(args):
-            # cdxgen's license fetch reads remote registries, so the
-            # offline run leaves FETCH_LICENSE unset; the licenses stage
-            # records the requested check as not assessed with the reason.
-            # The pseudo type names no scan of its own and is removed here
-            # exactly as the online path removes it below.
-            ctx.license_not_fetched_offline = True
-            if "license" in ctx.project_types:
-                ctx.project_types.remove("license")
-        else:
-            os.environ["FETCH_LICENSE"] = "true"
-            # The license pseudo type names no scan of its own; it only turns the
-            # license analysis on. A profile can name license without the type
-            # having been detected, so remove it only when it is there.
-            if "license" in ctx.project_types:
-                ctx.project_types.remove("license")
-            LOG.info("License audit is enabled for this scan.")
+    license_asked = "license" in ctx.project_types or "license" in args.profile
+    # A BOM, BOM directory or purl scan never detects project types, so the
+    # check's pseudo type is read from the options as well: the online path
+    # turns the check on through FETCH_LICENSE in the scan verb, and the
+    # offline path must still record it.
+    if _depscan_offline(args) and (
+        license_asked or "license" in (getattr(args, "project_type", None) or [])
+    ):
+        # cdxgen's license fetch reads remote registries, so the offline
+        # run leaves FETCH_LICENSE unset; the licenses stage records the
+        # requested check as not assessed with the reason. The pseudo type
+        # names no scan of its own and is removed here exactly as the
+        # online path removes it below.
+        ctx.license_not_fetched_offline = True
+        if "license" in ctx.project_types:
+            ctx.project_types.remove("license")
+    elif license_asked:
+        os.environ["FETCH_LICENSE"] = "true"
+        # The license pseudo type names no scan of its own; it only turns the
+        # license analysis on. A profile can name license without the type
+        # having been detected, so remove it only when it is there.
+        if "license" in ctx.project_types:
+            ctx.project_types.remove("license")
+        LOG.info("License audit is enabled for this scan.")
     _write_sample_config(ctx, run_config_file)
 
 
