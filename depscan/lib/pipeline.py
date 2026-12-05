@@ -364,6 +364,10 @@ class ScanContext:
     #: search path fill it, and the manifest's database block and the
     #: database stage's not-assessed lines read it.
     database_coverage: Optional[Any] = None
+    #: The ``VDB_AUTO_FETCH`` environment value and vdb's config value an
+    #: offline database stage replaced, put back by restore_auto_fetch when
+    #: the scan ends; None when nothing was replaced.
+    saved_auto_fetch: Optional[Tuple[Optional[str], Any]] = None
     #: Whether the license check was requested but offline mode left the
     #: license fetch off. finalize_setup decides this while the pseudo type
     #: is still on the project type list; the licenses stage reads it,
@@ -1604,9 +1608,13 @@ def stage_database(ctx):
         # so the module attribute is patched alongside the environment,
         # the way configure_vdb_readonly patches its own import-time
         # capture.
-        os.environ["VDB_AUTO_FETCH"] = "false"
         import vdb.lib.config as vdb_lib_config
 
+        # The previous values come back when the scan ends, so a later scan
+        # in the same process, an MCP or API caller's, sees its own
+        # environment again.
+        save_auto_fetch(ctx)
+        os.environ["VDB_AUTO_FETCH"] = "false"
         vdb_lib_config.VDB_AUTO_FETCH = False
     if VDB_USE_SHARDS and args.vdb_offline:
         LOG.warning(
@@ -1671,6 +1679,38 @@ def stage_database(ctx):
     except vdb_setup.VdbUnusableError as e:
         raise ScanStageError(str(e)) from e
     ctx.database_coverage.build_date = _database_build_date()
+
+
+def save_auto_fetch(ctx) -> None:
+    """Keep the auto-fetch settings an offline scan is about to turn off,
+    once per scan, for :func:`restore_auto_fetch`."""
+    if ctx.saved_auto_fetch is not None:
+        return
+    import vdb.lib.config as vdb_lib_config
+
+    ctx.saved_auto_fetch = (os.environ.get("VDB_AUTO_FETCH"), vdb_lib_config.VDB_AUTO_FETCH)
+
+
+def restore_auto_fetch(ctx) -> None:
+    """Put back the auto-fetch settings an offline scan turned off.
+
+    The offline database stage sets ``VDB_AUTO_FETCH`` and vdb's import-time
+    copy of it for the process; a process that runs several scans (the MCP
+    server, an API caller) must not carry one scan's offline promise into
+    the next scan's settings.
+    """
+    saved = getattr(ctx, "saved_auto_fetch", None)
+    if saved is None:
+        return
+    import vdb.lib.config as vdb_lib_config
+
+    env_value, config_value = saved
+    if env_value is None:
+        os.environ.pop("VDB_AUTO_FETCH", None)
+    else:
+        os.environ["VDB_AUTO_FETCH"] = env_value
+    vdb_lib_config.VDB_AUTO_FETCH = config_value
+    ctx.saved_auto_fetch = None
 
 
 def _database_build_date() -> Optional[str]:

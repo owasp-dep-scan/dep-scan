@@ -719,3 +719,50 @@ def test_the_database_stage_records_the_build_date_without_a_doctor_report(tmp_p
     )
     assert manifest["database"]["coverage"]["buildDate"] == "2026-12-01T06:00:00+00:00"
     assert manifest["database"]["coverage"]["shardsConnected"] is False
+
+
+def test_an_offline_scan_puts_the_auto_fetch_settings_back(tmp_path, monkeypatch):
+    """The offline database stage turns vdb's auto-fetch off for the
+    process; when the scan ends, a later scan in the same process sees the
+    settings it had before."""
+    from depscan import api
+    from depscan.cli_options import build_parser
+    from depscan.lib import pipeline, vdb_setup
+    import vdb.lib.config as vdb_lib_config
+
+    monkeypatch.setenv("VDB_AUTO_FETCH", "true")
+    monkeypatch.setattr(vdb_lib_config, "VDB_AUTO_FETCH", True)
+    monkeypatch.setattr(
+        vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb-img", False, "app-only")
+    )
+    monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
+    monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: None)
+    monkeypatch.setattr(pipeline, "VDB_USE_SHARDS", False)
+    reports = tmp_path / "reports"
+    args = build_parser().parse_args(
+        ["--reports-dir", str(reports), "--no-banner", "--bom", "x", "--vdb-offline"]
+    )
+    ctx = pipeline.build_context(args)
+    pipeline.stage_database(ctx)
+    assert os.environ["VDB_AUTO_FETCH"] == "false"
+    assert vdb_lib_config.VDB_AUTO_FETCH is False
+    pipeline.restore_auto_fetch(ctx)
+    assert os.environ["VDB_AUTO_FETCH"] == "true"
+    assert vdb_lib_config.VDB_AUTO_FETCH is True
+
+    # The API's scan runner restores them however the scan ends.
+    def stopped_sequence(run_ctx, options, reporter, **kwargs):
+        pipeline.stage_database(run_ctx)
+        raise api.ScanError("stopped")
+
+    monkeypatch.setattr(api, "_run_stage_sequence", stopped_sequence)
+    monkeypatch.setattr(pipeline, "configure_output", lambda run_ctx: None)
+    monkeypatch.delenv("VDB_AUTO_FETCH")
+    with pytest.raises(api.ScanError):
+        api._run_stages(
+            api.scan_options(bom="x", reports_dir=str(reports), no_banner=True, vdb_offline=True),
+            render=False,
+            database=True,
+        )
+    assert "VDB_AUTO_FETCH" not in os.environ
+    assert vdb_lib_config.VDB_AUTO_FETCH is True

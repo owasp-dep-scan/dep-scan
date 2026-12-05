@@ -650,6 +650,7 @@ def _run_stages(
         )
     finally:
         reporter.finish()
+        pipeline.restore_auto_fetch(ctx)
 
 
 def _run_stage_sequence(

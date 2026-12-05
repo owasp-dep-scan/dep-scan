@@ -50,11 +50,24 @@ def test_depscan_never_enables_vdb_auto_fetch():
     the vdb level, never one depscan enables for them. The one touch allowed
     is the offline guarantee, which forces the variable off so an
     environment value cannot undo the promise; any other mention, and every
-    mention that assigns a truthy value, fails this test. Relaxing that
-    means changing the decision deliberately."""
+    mention that assigns a truthy value, fails this test. The other
+    allowed place is the pair of functions that keep the settings an
+    offline scan replaces and put them back when it ends: they restore the
+    user's own value, whatever it was, and never set one of their own.
+    Relaxing that means changing the decision deliberately."""
+    import inspect
+
     import analysis_lib
     import depscan
     import server_lib
+    from depscan.lib import pipeline
+
+    restoring = {}
+    for function in (pipeline.save_auto_fetch, pipeline.restore_auto_fetch):
+        lines, start = inspect.getsourcelines(function)
+        restoring.setdefault(Path(inspect.getsourcefile(function)).resolve(), set()).update(
+            range(start, start + len(lines))
+        )
 
     offenders = []
     turned_off = 0
@@ -66,6 +79,8 @@ def test_depscan_never_enables_vdb_auto_fetch():
             for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
                 code = line.split("#", 1)[0].strip()
                 if "VDB_AUTO_FETCH" not in code:
+                    continue
+                if lineno in restoring.get(path.resolve(), ()):
                     continue
                 turns_off = code.endswith('= "false"') or code.endswith("= False")
                 if turns_off:
