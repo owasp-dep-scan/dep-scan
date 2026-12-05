@@ -47,7 +47,10 @@ def search_guarding_coverage(search_logic, term, coverage_sink=None, **kwargs):
     except ShardCoverageError as e:
         purl_type = term.split("pkg:", 1)[-1].split("/", 1)[0] if term.startswith("pkg:") else term
         if coverage_sink is not None:
-            coverage_sink.note_uncovered(purl_type, term if term.startswith("pkg:") else None)
+            if term.startswith("pkg:"):
+                coverage_sink.note_search_gap(term)
+            else:
+                coverage_sink.note_uncovered(purl_type)
         # One warning per type: a BOM with hundreds of components of an
         # uncovered type would otherwise repeat the same line for each, and a
         # type the shard coverage report named is not warned about again.
@@ -405,9 +408,7 @@ def find_vulns_batched(
                 locator = summary.get("locator") or {}
                 purl = locator.get("purl") or ""
                 if purl:
-                    from vdb.lib.shard_store import purl_type_of
-
-                    coverage_sink.note_uncovered(purl_type_of(purl), purl)
+                    coverage_sink.note_search_gap(purl)
             if summary.get("result_count", 0) > 0:
                 term = summary["locator"].get("purl") or summary["locator"].get("cpe") or ""
                 if term:

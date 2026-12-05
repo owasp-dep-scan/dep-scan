@@ -316,7 +316,8 @@ def test_shards_refresh_needed_policy(vdb_home, monkeypatch):
 
 def test_report_shard_coverage_warns_for_uncovered_types(vdb_home, monkeypatch, caplog):
     """The warning names the uncovered types; the answer comes from vdb's
-    coverage_for_types, never a local table."""
+    coverage_for_types, never a local table. A lagging shard is warned
+    about only when it answers a requested type."""
     from vdb.lib import shard_store
 
     calls = []
@@ -324,7 +325,11 @@ def test_report_shard_coverage_warns_for_uncovered_types(vdb_home, monkeypatch, 
     def fake_coverage(purl_types, store_dir=None):
         calls.append((sorted(purl_types), store_dir))
         return (
-            SimpleNamespace(uncovered_types=frozenset({"swift", "pub"}), stale_shards=("deb",)),
+            SimpleNamespace(
+                uncovered_types=frozenset({"swift", "pub"}),
+                covered_types=frozenset({"pypi"}),
+                stale_shards=("deb",),
+            ),
             [],
         )
 
@@ -339,7 +344,9 @@ def test_report_shard_coverage_warns_for_uncovered_types(vdb_home, monkeypatch, 
     messages = " ".join(record.getMessage() for record in caplog.records)
     assert "pub, swift" in messages
     assert "NOT assessed" in messages
-    assert "shard deb is much older than its siblings" in messages
+    # The lagging deb shard answers none of the requested types, so the
+    # scan has nothing to say about it.
+    assert "shard deb" not in messages
 
 
 # ---------------------------------------------------------------------------

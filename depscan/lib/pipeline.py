@@ -358,11 +358,11 @@ class ScanContext:
     usage_not_assessed: Dict[str, str] = field(default_factory=dict)
     #: What the vulnerability database could and could not check for this
     #: scan (analysis_lib.dbcoverage.DatabaseCoverage): the purl types no
-    #: local data covers and their components, the stale shards with their
-    #: ages and served types, and the features the metadata tables gate.
-    #: The database stage starts it, the search path and the matching stage
-    #: fill it, and the manifest's database block and the matching stage's
-    #: not-assessed lines read it.
+    #: local data covers and their components, the lagging shards that
+    #: answered components of the scan, and the features the metadata
+    #: tables gate. The database stage starts it, the matching stage and the
+    #: search path fill it, and the manifest's database block and the
+    #: database stage's not-assessed lines read it.
     database_coverage: Optional[Any] = None
     #: Whether the license check was requested but offline mode left the
     #: license fetch off. finalize_setup decides this while the pseudo type
@@ -886,6 +886,17 @@ def stage_setup(ctx):
         )
         LOG.error(message)
         raise ScanStageError(message)
+    # Options that reach the network break the offline guarantee. The scan
+    # verb refuses them before it gets here; this stops any other caller of
+    # the stages, such as the API, the same way.
+    if _depscan_offline(args):
+        from depscan.commands.scan import offline_conflicts
+
+        conflicts = offline_conflicts(args)
+        if conflicts:
+            for message in conflicts:
+                LOG.error(message)
+            raise ScanStageError(" ".join(conflicts))
     _check_search_order(args)
     src_dir = args.src_dir_image
     if not src_dir or src_dir == ".":
@@ -1290,6 +1301,9 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     scan_dir = ctx.scan_dir
     if scan_dir is None:
         return None
+    # A scan that stopped before the decisions stage records its database
+    # coverage here; a finished one already did, and this call repeats it.
+    record_database_coverage(ctx)
     findings: List = getattr(ctx, "findings_list", [])
     decisions = getattr(ctx, "decisions", None)
     if decisions is not None:
@@ -1652,6 +1666,49 @@ def stage_database(ctx):
         vdb_setup.ensure_vdb_usable()
     except vdb_setup.VdbUnusableError as e:
         raise ScanStageError(str(e)) from e
+
+
+def record_database_coverage(ctx) -> None:
+    """Write the scan's database coverage onto the database stage's
+    manifest entry, once the matching of every project type has run.
+
+    The conditions are scan-wide, so they are attached once, one line per
+    condition: a purl type with no data, a lagging shard that answered
+    components of the scan, a feature the metadata tables gate. Missing data
+    marks the stage not assessed, which a ``[[require]]`` entry for the
+    vulnerabilities capability fails on; old data is a caveat on a
+    completed stage, because the stale shard's matches are kept. A scan
+    whose database stage ran elsewhere (a server request) gets an entry of
+    its own. Calling this again replaces what an earlier call wrote.
+    """
+    from analysis_lib.dbcoverage import MATCHING_CAPABILITY
+
+    coverage = getattr(ctx, "database_coverage", None)
+    scan_dir = getattr(ctx, "scan_dir", None)
+    if coverage is None or scan_dir is None:
+        return
+    missing = coverage.missing_lines()
+    caveats = coverage.stale_lines() + coverage.metadata_lines()
+    entry = next(
+        (
+            stage
+            for stage in scan_dir.stages
+            if stage.get("name") == "database" and not stage.get("projectType")
+        ),
+        None,
+    )
+    if entry is None:
+        if not (missing or caveats):
+            return
+        scan_dir.record_stage("database", "completed", capabilities=[MATCHING_CAPABILITY])
+        entry = scan_dir.stages[-1]
+    if missing and entry.get("status") in ("completed", "not-assessed"):
+        entry["status"] = "not-assessed"
+        entry["reason"] = "; ".join(missing)
+    if caveats:
+        entry["notAssessed"] = caveats
+    else:
+        entry.pop("notAssessed", None)
 
 
 def _search_metadata_available() -> bool:
@@ -4481,14 +4538,6 @@ def _level2_console(ctx):
 def stage_matching(ctx, scan):
     """Search the vulnerability database for this type's packages."""
     args = ctx.args
-    # A complete database of an application-only flavor carries no OS data,
-    # and vdb reports no coverage outside shard mode; record the components
-    # outside the flavor's documented scope before the search runs, so the
-    # scan says "not assessed" instead of clean for them.
-    if ctx.database_coverage is not None and scan.pkg_list:
-        from analysis_lib.dbcoverage import record_scan_components
-
-        record_scan_components(ctx.database_coverage, scan.pkg_list)
     # The severity push-down filter is the one dep-scan feature the
     # database's metadata tables gate (see build_search_filters); without
     # the tables it degrades to the Python-side floor, which the scan

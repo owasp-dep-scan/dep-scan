@@ -76,6 +76,7 @@ from depscan.commands.scan import (
     _json_target,
     _resolve_targets,
     add_scan_options,
+    offline_requested,
     resolved_namespace,
     scan_namespace,
 )
@@ -1333,7 +1334,17 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
         _confined_target(target, roots)
         argv = _scan_argv(args)
         scan_args = _parsed_scan_args(argv)
-        entries, refusal = _resolve_targets(scan_args)
+        # The offline input and depscan.toml decide together whether the run
+        # is offline; an option that would reach the network refuses it
+        # before anything runs, as the scan verb does.
+        conflicts: List[str] = []
+        offline_internal, _set_by = resolved_namespace(
+            scan_args, checks_table.resolve(scan_args, expand=False), conflicts
+        )
+        if conflicts:
+            raise ToolError(" ".join(conflicts))
+        offline = offline_requested(scan_args, offline_internal)
+        entries, refusal = _resolve_targets(scan_args, offline=offline)
         if refusal is not None:
             raise ToolError(refusal.message)
         if not entries:

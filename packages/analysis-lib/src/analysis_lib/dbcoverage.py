@@ -6,22 +6,26 @@ setup and the search path observed:
 
 - the purl types no local data covers and the components of each ("no
   database coverage for <type>"),
-- the shards whose data is much older than their siblings, with the age and
-  the types they serve ("database shard <name> is <n> days old"),
+- the shards whose build lags their siblings and that answered a component
+  of this scan, with the lag, the types they answered and the components
+  ("database shard <name> is <n> days behind its siblings"),
 - the features the database's metadata tables gate, which could not run
   when the tables are absent.
 
 The record travels on the scan context: the database stage fills the shard
-and flavor parts, the search path adds the components it could not check,
-and the matching stage reads it for the stage's not-assessed lines and the
-finding coverage. Missing data and old data are two separate conditions and
-stay two separate lists in the manifest.
+store, flavor and build-date parts, and the matching stage records every
+component it searches against them before the search runs. Missing data
+and old data are two separate conditions and stay two separate lists in
+the manifest. A component with no data is not assessed. A component
+answered by a stale shard is assessed, and its findings stay in the
+results and in focus; the shard is named as a separate freshness caveat,
+so neither kind of component reads as clean.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from vdb.lib.shard_store import purl_type_of
+from vdb.lib.shard_store import GROUP_SHARDS, purl_type_of
 
 #: The doctor capability the vulnerability matching runs under; the finding
 #: coverage reasons name it.
@@ -34,14 +38,30 @@ DATA_STALE = "data-stale"
 
 APP_FLAVOR_PREFIX = "app"
 
+#: The purl types an application-only database does not carry. vdb builds
+#: those flavors with ``VDB_IGNORE_OS``, which drops the OS distro feeds
+#: (the ``deb``, ``rpm`` and ``apk`` rows vdb's OS group shards hold) and
+#: without the OS cache, whose vuln-list source is the only one that emits
+#: Arch Linux ``alpm`` rows. Every other type, the CPE-derived ones
+#: included, is still ingested.
+OS_TYPES: Tuple[str, ...] = tuple(
+    sorted({t for name, types in GROUP_SHARDS.items() if name != "app" for t in types} | {"alpm"})
+)
+
 
 def missing_data_reason(ptype: str) -> str:
     return f"no database coverage for {ptype}"
 
 
-def stale_shard_reason(name: str, age_days: Any) -> str:
-    age = f"{float(age_days):.1f}" if isinstance(age_days, (int, float)) else str(age_days)
-    return f"database shard {name} is {age} days old"
+def _days(value: Any) -> str:
+    """A day count for a sentence, rounded to whole days."""
+    if isinstance(value, (int, float)):
+        return str(int(round(float(value))))
+    return "an unknown number of"
+
+
+def stale_shard_reason(name: str, lag_days: Any) -> str:
+    return f"database shard {name} is {_days(lag_days)} days behind its siblings"
 
 
 def metadata_reason(feature: str) -> str:
@@ -53,19 +73,63 @@ class DatabaseCoverage:
     """Every coverage signal one scan observed about its database.
 
     ``uncovered`` maps a purl type to the components of that type the scan
-    carried but no local data could answer for. ``stale_shards`` maps a
-    shard name to its age in days, the purl types it serves and its build
-    id, as vdb's shard store reported them. ``metadata_gated`` lists the
+    carried but no local data could answer for. ``stale_shards`` maps the
+    name of a shard whose build lags its siblings, and that answered a
+    component of this scan, to its lag in days, build time, build id, the
+    types it answered and the components. ``metadata_gated`` lists the
     features the metadata tables gate that this scan could not run.
     """
 
     flavor: Optional[str] = None
+    #: Whether the scan reads a shard store rather than a complete
+    #: database. The flavor's documented scope applies to a complete
+    #: database only; a shard store says itself what it covers.
+    shards_connected: bool = False
+    #: The build time of the connected database, as its metadata records it.
+    build_date: Optional[str] = None
     uncovered: Dict[str, Set[str]] = field(default_factory=dict)
     stale_shards: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     metadata_gated: List[Dict[str, str]] = field(default_factory=list)
     #: Whether the metadata tables the search filters read are present, as
     #: the scan observed them; None when the scan never looked.
     metadata_tables_present: Optional[bool] = None
+    #: The shard store's records in vdb's preference order, and the lagging
+    #: ones with their lag, as the database stage read them. The matching
+    #: stage resolves each searched type to the one shard that answers it.
+    shard_records: List[Any] = field(default_factory=list)
+    lagging_shards: Dict[str, float] = field(default_factory=dict)
+    #: The canonical search purl of each recorded component, mapped to the
+    #: purl the BOM carries, so a gap the search reports names the BOM's own
+    #: purl.
+    _bom_purls: Dict[str, str] = field(default_factory=dict, repr=False)
+
+    def adopt_database_state(self, other: Optional["DatabaseCoverage"]) -> None:
+        """Take the database stage's part of another record: the flavor, the
+        shard store and the build date. A server prepares its database once
+        and starts every request from that state."""
+        if other is None:
+            return
+        self.flavor = other.flavor
+        self.shards_connected = other.shards_connected
+        self.build_date = other.build_date
+        self.shard_records = list(other.shard_records)
+        self.lagging_shards = dict(other.lagging_shards)
+        self.metadata_tables_present = other.metadata_tables_present
+
+    def note_shard_store(
+        self, records: Iterable[Any], lagging: Iterable[Tuple[Any, float]]
+    ) -> None:
+        """Record the connected shard store: its records, in the order vdb
+        prefers them, and the shards whose build lags their siblings."""
+        self.shards_connected = True
+        self.shard_records = sorted(records, key=lambda r: (len(r.types), r.name))
+        self.lagging_shards = {record.name: lag for record, lag in lagging}
+
+    def answering_shard(self, ptype: str) -> Optional[Any]:
+        """The shard vdb answers a purl type from: the most specific one."""
+        from vdb.lib.shard_store import resolve_shard_for_type
+
+        return resolve_shard_for_type(ptype, self.shard_records)
 
     def note_uncovered(self, ptype: str, purl: Optional[str] = None) -> None:
         """Record one purl type no local data covers, with a component of it."""
@@ -76,35 +140,28 @@ class DatabaseCoverage:
         if purl:
             components.add(purl)
 
-    def note_flavor_scope(self, ptype: str, purl: Optional[str] = None) -> bool:
-        """Record a type outside the chosen complete database's documented
-        scope, when the flavor is one of the application-only flavors.
+    def note_search_gap(self, search_purl: str) -> None:
+        """Record a component the search reported no coverage for, under the
+        purl its BOM carries."""
+        if not search_purl or not search_purl.startswith("pkg:"):
+            return
+        purl = self._bom_purls.get(search_purl, search_purl)
+        self.note_uncovered(purl_type_of(purl), purl)
 
-        vdb reports no coverage outside shard mode, so a complete database
-        that carries no OS data answers an OS component with zero rows and
-        no marker. The flavors whose documented scope is the application
-        ecosystems are the ones whose names begin ``app``; the types they
-        serve are vdb's own ``APP_TYPES`` table, which this module imports
-        rather than re-declares. Returns True when the type was recorded.
-        """
-        if not (self.flavor or "").startswith(APP_FLAVOR_PREFIX):
-            return False
-        from vdb.lib.shard_store import APP_TYPES
-
-        if ptype in APP_TYPES:
-            return False
-        self.note_uncovered(ptype, purl)
-        return True
-
-    def note_stale_shard(
-        self, name: str, age_days: Any, types: Any, build_id: Optional[str] = None
-    ) -> None:
-        """Record one shard whose data lags its siblings, with what it serves."""
-        self.stale_shards[name] = {
-            "ageDays": age_days,
-            "types": sorted(types or []),
-            "buildId": build_id,
-        }
+    def note_stale_component(self, record: Any, ptype: str, purl: str) -> None:
+        """Record a component a lagging shard answers."""
+        entry = self.stale_shards.setdefault(
+            record.name,
+            {
+                "lagDays": self.lagging_shards.get(record.name),
+                "builtUtc": (getattr(record, "raw", None) or {}).get("created_utc"),
+                "buildId": getattr(record, "build_id", None),
+                "types": set(),
+                "components": set(),
+            },
+        )
+        entry["types"].add(ptype)
+        entry["components"].add(purl)
 
     def note_metadata_gap(self, feature: str, detail: Optional[str] = None) -> None:
         """Record one feature the absent metadata tables gate."""
@@ -114,6 +171,47 @@ class DatabaseCoverage:
         if entry not in self.metadata_gated:
             self.metadata_gated.append(entry)
 
+    def note_flavor_scope(self, ptype: str, purl: Optional[str] = None) -> bool:
+        """Record a type outside the complete database's documented scope.
+
+        vdb reports no coverage outside shard mode, so a complete database
+        that carries no OS data answers an OS component with zero rows and
+        no marker. The application-only flavors, whose names begin ``app``,
+        drop exactly :data:`OS_TYPES`. A shard store is never judged by a
+        flavor. Returns True when the type was recorded.
+        """
+        if self.shards_connected or not (self.flavor or "").startswith(APP_FLAVOR_PREFIX):
+            return False
+        if ptype not in OS_TYPES:
+            return False
+        self.note_uncovered(ptype, purl)
+        return True
+
+    def record_components(self, pkg_list: List[Dict[str, Any]]) -> None:
+        """Record what the database can say about every component a search
+        is about to look up, versionless ones included.
+
+        Against a shard store, each purl type is resolved to the one shard
+        vdb answers it from: no shard is missing data, a lagging shard is
+        old data. Against a complete database, the flavor's documented
+        scope decides.
+        """
+        from analysis_lib.search import canonicalize_search_purl
+
+        for ptype, purls in components_by_type(pkg_list).items():
+            for purl in purls:
+                self._bom_purls.setdefault(canonicalize_search_purl(purl), purl)
+            if not self.shards_connected:
+                for purl in purls:
+                    self.note_flavor_scope(ptype, purl)
+                continue
+            record = self.answering_shard(ptype)
+            for purl in purls:
+                if record is None:
+                    self.note_uncovered(ptype, purl)
+                elif record.name in self.lagging_shards:
+                    self.note_stale_component(record, ptype, purl)
+
     def missing_reason_for_type(self, ptype: str) -> Optional[str]:
         """The missing-data reason for a purl type, or None when covered."""
         if (ptype or "").lower() in self.uncovered:
@@ -121,28 +219,23 @@ class DatabaseCoverage:
         return None
 
     def stale_reason_for_type(self, ptype: str) -> Optional[str]:
-        """The staleness reason for a purl type a stale shard serves.
+        """The freshness caveat for a purl type whose answering shard lags.
 
-        A stale shard still answers; its findings are kept, and this reason
-        is what keeps them from reading as fresh.
+        vdb answers a type from its most specific shard only, so a lagging
+        group shard that also lists the type says nothing about it when a
+        fresh per-type shard answers.
         """
-        ptype = (ptype or "").lower()
-        for name, shard in sorted(self.stale_shards.items()):
-            if ptype in {str(t).lower() for t in shard.get("types") or []}:
-                return stale_shard_reason(name, shard.get("ageDays"))
-        return None
+        if not self.shards_connected:
+            return None
+        record = self.answering_shard(ptype)
+        if record is None or record.name not in self.lagging_shards:
+            return None
+        return stale_shard_reason(record.name, self.lagging_shards[record.name])
 
-    def reason_for_type(self, ptype: str) -> Optional[str]:
-        """The reason a component of this type is not assessed, if any.
-
-        Missing data comes first: a type with no data at all is a stronger
-        condition than the same type served by old data.
-        """
-        return self.missing_reason_for_type(ptype) or self.stale_reason_for_type(ptype)
-
-    def coverage_for_type(self, ptype: str) -> Optional[tuple]:
+    def coverage_for_type(self, ptype: str) -> Optional[Tuple[str, str]]:
         """The finding-coverage ``(reason token, reason text)`` for a purl
-        type, or None when the database assessed it: fresh data, present."""
+        type, or None when fresh data answered it. Missing data comes first:
+        no data at all is a stronger condition than old data."""
         missing = self.missing_reason_for_type(ptype)
         if missing:
             return DATA_MISSING, missing
@@ -151,73 +244,64 @@ class DatabaseCoverage:
             return DATA_STALE, stale
         return None
 
+    def _uncovered_with_components(self) -> List[Tuple[str, Set[str]]]:
+        return [(t, c) for t, c in sorted(self.uncovered.items()) if c]
+
     def to_manifest(self) -> Dict[str, Any]:
         """The ``database.coverage`` block of the scan manifest.
 
         ``uncoveredTypes`` is the missing-data list and ``staleShards`` the
-        old-data list; they are separate conditions and never merge.
+        old-data list; they are separate conditions and never merge. A type
+        no component of the scan carried is left out.
         """
         document: Dict[str, Any] = {
             "uncoveredTypes": [
                 {"type": ptype, "components": sorted(components)}
-                for ptype, components in sorted(self.uncovered.items())
+                for ptype, components in self._uncovered_with_components()
             ],
             "staleShards": [
                 {
                     "name": name,
-                    "ageDays": shard.get("ageDays"),
-                    "types": shard.get("types"),
+                    "lagDays": _rounded(shard.get("lagDays")),
+                    "builtUtc": shard.get("builtUtc"),
                     "buildId": shard.get("buildId"),
+                    "types": sorted(shard.get("types") or []),
+                    "components": sorted(shard.get("components") or []),
                 }
                 for name, shard in sorted(self.stale_shards.items())
             ],
+            "shardsConnected": self.shards_connected,
         }
         if self.flavor is not None:
             document["flavor"] = self.flavor
+        if self.build_date is not None:
+            document["buildDate"] = self.build_date
         if self.metadata_tables_present is not None:
             document["metadataTablesPresent"] = self.metadata_tables_present
         if self.metadata_gated:
             document["metadataGated"] = list(self.metadata_gated)
         return document
 
-    def stage_lines(self) -> List[str]:
-        """The not-assessed lines the matching stage records.
+    def missing_lines(self) -> List[str]:
+        """One line per purl type with no local data, with its component
+        count."""
+        return [
+            f"{missing_data_reason(ptype)}: {len(components)} component(s) were not assessed"
+            for ptype, components in self._uncovered_with_components()
+        ]
 
-        One line per type with the component count, one per stale shard with
-        the types it served this scan, and one per metadata-gated feature.
-        Types with no recorded component produce no line here: the shard
-        coverage report names them in the manifest, and a stage line without
-        an affected component would read as if something were assessed.
-        """
-        lines: List[str] = []
-        for ptype, components in sorted(self.uncovered.items()):
-            if not components:
-                continue
-            lines.append(
-                f"{missing_data_reason(ptype)}: {len(components)} component(s) "
-                "were not assessed"
-            )
-        served = {
-            str(t).lower()
-            for shard in self.stale_shards.values()
-            for t in shard.get("types") or []
-        }
-        if self.stale_shards:
-            lines.append(
-                f"{len(self.stale_shards)} database shard(s) are stale ("
-                + ", ".join(
-                    stale_shard_reason(name, shard.get("ageDays"))
-                    for name, shard in sorted(self.stale_shards.items())
-                )
-                + "); matched findings are kept but not assessed for freshness"
-            )
-            if served:
-                lines.append(
-                    "stale shard data covers the purl types: " + ", ".join(sorted(served))
-                )
-        for entry in self.metadata_gated:
-            lines.append(metadata_reason(entry["feature"]))
-        return lines
+    def stale_lines(self) -> List[str]:
+        """One line per lagging shard that answered a component of the scan."""
+        return [
+            f"{stale_shard_reason(name, shard.get('lagDays'))}: "
+            f"{len(shard['components'])} {', '.join(sorted(shard['types']))} component(s) "
+            "were matched against its old data and are not assessed for freshness; "
+            "their findings are kept"
+            for name, shard in sorted(self.stale_shards.items())
+        ]
+
+    def metadata_lines(self) -> List[str]:
+        return [metadata_reason(entry["feature"]) for entry in self.metadata_gated]
 
     def summary_lines(self) -> List[str]:
         """The console summary lines naming each condition with its fix.
@@ -226,39 +310,47 @@ class DatabaseCoverage:
         that fixes it.
         """
         lines: List[str] = []
-        if self.uncovered:
-            count = sum(len(c) for c in self.uncovered.values())
-            types = ", ".join(sorted(self.uncovered))
-            if self.flavor is None:
-                fix = (
-                    "depscan vdb download --shards " + " ".join(sorted(self.uncovered))
-                    + ", or use a complete database"
-                )
-            else:
+        uncovered = self._uncovered_with_components()
+        if uncovered:
+            count = sum(len(c) for _t, c in uncovered)
+            types = ", ".join(t for t, _c in uncovered)
+            if self.shards_connected:
+                from vdb.lib.shard_store import canonical_shard_for_type
+
+                shards = sorted({canonical_shard_for_type(t) for t, _c in uncovered})
+                fix = "depscan vdb download --shards " + " ".join(shards)
+            elif self.flavor is not None:
                 fix = (
                     f"rescan with --vdb-flavor full (the {self.flavor} flavor carries "
                     "no data for these types)"
                 )
+            else:
+                fix = "rescan with a database that carries these types, for example --vdb-flavor full"
             lines.append(
-                f"Database coverage: {len(self.uncovered)} purl type(s) with no local data "
+                f"Database coverage: {len(uncovered)} purl type(s) with no local data "
                 f"({types}), {count} component(s) not assessed. Fix: {fix}."
             )
         if self.stale_shards:
             names = ", ".join(
-                f"{name} ({shard.get('ageDays')} days old)"
+                f"{name} ({_days(shard.get('lagDays'))} days behind its siblings)"
                 for name, shard in sorted(self.stale_shards.items())
             )
+            count = sum(len(shard["components"]) for shard in self.stale_shards.values())
             shard_word = "shard" if len(self.stale_shards) == 1 else "shards"
             lines.append(
-                f"Database freshness: {len(self.stale_shards)} stale {shard_word} ({names}); "
-                "their findings are kept but not assessed for freshness. Fix: "
-                "depscan vdb download --shards "
+                f"Database freshness: {len(self.stale_shards)} stale {shard_word} ({names}) "
+                f"answered {count} component(s); their findings are kept but not assessed "
+                "for freshness. Fix: depscan vdb download --shards "
                 + " ".join(sorted(self.stale_shards))
                 + "."
             )
-        for entry in self.metadata_gated:
-            lines.append(f"Database metadata: {metadata_reason(entry['feature'])}.")
+        for line in self.metadata_lines():
+            lines.append(f"Database metadata: {line}.")
         return lines
+
+
+def _rounded(value: Any) -> Optional[float]:
+    return round(float(value), 1) if isinstance(value, (int, float)) else None
 
 
 def components_by_type(pkg_list: List[Dict[str, Any]]) -> Dict[str, List[str]]:
@@ -272,21 +364,9 @@ def components_by_type(pkg_list: List[Dict[str, Any]]) -> Dict[str, List[str]]:
     return grouped
 
 
-def record_scan_components(coverage: DatabaseCoverage, pkg_list: List[Dict[str, Any]]) -> None:
-    """Record the flavor-scope gap of every component a scan carries.
-
-    For a complete database of an application-only flavor, every component
-    whose purl type sits outside the flavor's documented scope is not
-    assessed; vdb itself reports no coverage outside shard mode, so this is
-    the record of the gap the flavor's scope document describes.
-    """
-    for ptype, purls in components_by_type(pkg_list).items():
-        for purl in purls:
-            coverage.note_flavor_scope(ptype, purl)
-
-
 __all__ = [
     "APP_FLAVOR_PREFIX",
+    "OS_TYPES",
     "DATA_MISSING",
     "DATA_STALE",
     "DatabaseCoverage",
@@ -294,6 +374,5 @@ __all__ = [
     "components_by_type",
     "metadata_reason",
     "missing_data_reason",
-    "record_scan_components",
     "stale_shard_reason",
 ]

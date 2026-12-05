@@ -8,16 +8,22 @@ One shard is removed and another's build date moved back, and the search
 path, the finding coverage and the manifest must show both conditions
 separately. The positive control is the same store with both shards present
 and fresh, which must show no gap at all.
+
+A stale shard still matches: its findings stay assessed and in focus, with a
+separate ``data-stale`` reason, and its components are listed as not
+assessed for freshness. A type with no data is not assessed. Neither kind
+is ever counted as a clean component.
 """
 
 import json
 import os
 import shutil
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
-from analysis_lib.dbcoverage import DatabaseCoverage
+from analysis_lib.dbcoverage import OS_TYPES, DatabaseCoverage
 from analysis_lib.vdr import VDRAnalyzer
 from depscan.lib import scan_directory
 from depscan.lib.vdb_setup import connect_shard_as_main
@@ -115,15 +121,15 @@ def _ingest_synthetic_db(db_dir):
     return db_file, index_file
 
 
-@pytest.fixture
-def shard_scan_env(tmp_path, monkeypatch):
-    """An isolated database home whose shard store holds a fresh pypi shard,
-    a fresh maven shard and an npm shard whose build date is moved back; the
-    connected main database is the npm shard, as a shard-mode scan sees it.
+def _build_store(tmp_path, monkeypatch, shards, stale, connect):
+    """An isolated database home whose shard store is split from the
+    synthetic full database with vdb's own splitter. The shards named in
+    *stale* have their build date moved back 40 days, and *connect* is the
+    shard connected as the main database, as a shard-mode scan sees it.
 
-    Three shards, because vdb's staleness is relative: a shard lags its
-    siblings, and a lone shard has none to lag against."""
-    from vdb.lib import config, db as db_lib, shard_store
+    vdb's staleness is relative: a shard lags its siblings, so a store needs
+    at least one fresh shard beside a stale one."""
+    from vdb.lib import config, shard_split
 
     home = tmp_path.resolve() / "vdb-home"
     home.mkdir()
@@ -131,47 +137,65 @@ def shard_scan_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", str(home))
     monkeypatch.setattr(config, "VDB_BIN_FILE", str(home / "data.vdb7"))
     monkeypatch.setattr(config, "VDB_BIN_INDEX", str(home / "data.index.vdb7"))
+    monkeypatch.setattr(config, "VDB_METADATA_FILE", str(home / "vdb.meta"))
     store = (home / "shards").resolve()
     monkeypatch.setattr(config, "VDB_SHARDS_DIR", str(store))
 
     db_file, index_file = _ingest_synthetic_db(str(tmp_path.resolve() / "full-db"))
-    from vdb.lib import shard_split
+    shard_split.split_db(db_file, index_file, str(store), shards=tuple(shards))
+    for name in stale:
+        meta_path = store / name / "vdb.meta"
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta["created_utc"] = (datetime.now(timezone.utc) - timedelta(days=40)).isoformat(
+            timespec="seconds"
+        )
+        meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    connect_shard_as_main(str(store / connect), str(store))
+    return store, home
 
-    shard_split.split_db(
-        db_file, index_file, str(store), shards=("npm", "pypi", "maven")
-    )
-    # Move the npm shard's build back 40 days: relative staleness (7 days of
-    # lag against its fresh siblings) names it stale.
-    npm_meta_path = store / "npm" / "vdb.meta"
-    meta = json.loads(npm_meta_path.read_text(encoding="utf-8"))
-    meta["created_utc"] = (
-        datetime.now(timezone.utc) - timedelta(days=40)
-    ).isoformat(timespec="seconds")
-    npm_meta_path.write_text(json.dumps(meta), encoding="utf-8")
 
-    connect_shard_as_main(str(store / "npm"), str(store))
-    yield store, home
+@pytest.fixture
+def store_env(tmp_path, monkeypatch):
+    """Build a shard store on demand, and close its connections after."""
+    from vdb.lib import db as db_lib, shard_store
+
+    db_lib.reset_connections()
+    shard_store.reset()
+
+    def build(shards, stale, connect):
+        store = _build_store(tmp_path, monkeypatch, shards, stale, connect)
+        shard_store.reset()
+        return store
+
+    yield build
     db_lib.reset_connections()
     shard_store.reset()
 
 
-def _run_matching(pkg_list, coverage=None):
+@pytest.fixture
+def shard_scan_env(store_env):
+    """A store with a fresh pypi shard, a fresh maven shard and an npm shard
+    whose build date is moved back 40 days; the npm shard is connected."""
+    return store_env(("npm", "pypi", "maven"), ("npm",), "npm")
+
+
+def _run_matching(pkg_list, coverage=None, requested_types=None):
     """The database stage's shard report and the matching stage's analyzer
     over a package list, against the connected shard store.
 
     ``report_shard_coverage`` is the real function ``stage_database`` calls
     once the shards are connected; the refresh it would trigger is already
-    satisfied by the fixture's store."""
+    satisfied by the store. *requested_types* are the types the database
+    stage knew before matching, the package list's own types by default."""
     from analysis_lib import VdrAnalysisKV
     from analysis_lib.dbcoverage import components_by_type
     from depscan.lib.vdb_setup import report_shard_coverage
+    from vdb.lib import config
 
     if coverage is None:
         coverage = DatabaseCoverage()
-    from vdb.lib import config
-
     report_shard_coverage(
-        sorted(components_by_type(pkg_list)),
+        sorted(requested_types or components_by_type(pkg_list)),
         store_dir=str(config.VDB_SHARDS_DIR),
         coverage_sink=coverage,
     )
@@ -199,10 +223,29 @@ def _purl_pkg(purl):
     return parsed
 
 
-def test_missing_and_stale_conditions_are_separate_and_not_clean(shard_scan_env):
+def _findings_for(result, purl):
+    return [f for f in result.findings if purl in (f.get("components") or [])]
+
+
+def _scan_dir_with_stages(tmp_path, project_types=("javascript", "python")):
+    """A scan directory whose database stage and per-type matching stages
+    completed, the way a scan records them."""
+    reports_dir = tmp_path / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    scan_dir = scan_directory.ScanDirectory(str(reports_dir), depscan_version="7.0.0.dev0")
+    scan_dir.record_stage("database", "completed", capabilities=["vulnerabilities"])
+    for project_type in project_types:
+        scan_dir.record_stage(
+            "matching", "completed", project_type=project_type, capabilities=["vulnerabilities"]
+        )
+    return scan_dir
+
+
+def test_missing_and_stale_conditions_are_separate_and_not_clean(shard_scan_env, tmp_path):
     """One removed shard and one stale shard: both conditions land in the
-    record, the stage lines and the manifest as two separate lists, and the
-    stale match keeps its finding with a not-assessed coverage."""
+    record and the manifest as two separate lists. The missing type's
+    component is not assessed; the stale match keeps its finding, assessed,
+    with the freshness caveat beside it."""
     store, home = shard_scan_env
     shutil.rmtree(os.path.join(str(store), "maven"))
     from vdb.lib import shard_store
@@ -212,59 +255,48 @@ def test_missing_and_stale_conditions_are_separate_and_not_clean(shard_scan_env)
         [_purl_pkg(NPM_PURL), _purl_pkg(PYPI_PURL), _purl_pkg(MAVEN_PURL)]
     )
     # Missing data: the maven component is recorded under its type.
-    assert "maven" in coverage.uncovered
-    assert coverage.uncovered["maven"] == {MAVEN_PURL}
-    # Old data: the npm shard with its age and the types it serves.
-    npm_stale = coverage.stale_shards.get("npm")
-    assert npm_stale is not None
-    assert npm_stale["types"] == ["npm"]
-    assert npm_stale["ageDays"] is not None and npm_stale["ageDays"] > 39
-    # The two conditions read as different reasons.
+    assert coverage.uncovered == {"maven": {MAVEN_PURL}}
+    # Old data: the npm shard with its lag, the type it answered and the
+    # component, and nothing about the fresh pypi shard.
+    assert sorted(coverage.stale_shards) == ["npm"]
+    npm_stale = coverage.stale_shards["npm"]
+    assert npm_stale["types"] == {"npm"}
+    assert npm_stale["components"] == {NPM_PURL}
+    assert npm_stale["lagDays"] is not None and npm_stale["lagDays"] > 39
     assert coverage.missing_reason_for_type("maven") == "no database coverage for maven"
-    assert "npm" in coverage.stale_reason_for_type("npm")
-    # Neither condition can be mistaken for the other, and the fresh pypi
-    # shard carries no reason at all.
+    assert (
+        coverage.stale_reason_for_type("npm")
+        == "database shard npm is 40 days behind its siblings"
+    )
     assert coverage.missing_reason_for_type("npm") is None
     assert coverage.stale_reason_for_type("maven") is None
-    assert coverage.reason_for_type("pypi") is None
+    assert coverage.coverage_for_type("pypi") is None
 
-    # The npm match survives, and its finding says it was read from stale
-    # data; a finding whose type has no data could not exist here, so the
-    # missing-data side is stated on the stage lines instead.
     assert result.success and result.findings
-    stale_findings = [
-        f for f in result.findings if NPM_PURL in (f.get("components") or [])
-    ]
+    stale_findings = _findings_for(result, NPM_PURL)
     assert stale_findings, "the stale shard must still match its advisory"
     for finding in stale_findings:
-        assert finding["coverage"]["state"] == "not_assessed"
+        assert finding["coverage"]["state"] == "assessed"
         reason = finding["coverage"]["reasons"][0]
         assert reason["reason"] == "data-stale"
-        assert "npm" in reason["detail"] and "days old" in reason["detail"]
-    # The pypi match, served by a fresh shard, stays assessed.
-    pypi_findings = [
-        f for f in result.findings if PYPI_PURL in (f.get("components") or [])
+        assert reason["detail"] == "database shard npm is 40 days behind its siblings"
+    for finding in _findings_for(result, PYPI_PURL):
+        assert finding["coverage"] == {"state": "assessed"}
+
+    # The stage lines name each condition once.
+    assert coverage.missing_lines() == [
+        "no database coverage for maven: 1 component(s) were not assessed"
     ]
-    assert pypi_findings
-    for finding in pypi_findings:
-        assert finding["coverage"]["state"] == "assessed"
+    assert len(coverage.stale_lines()) == 1
+    assert coverage.stale_lines()[0].startswith(
+        "database shard npm is 40 days behind its siblings: 1 npm component(s)"
+    )
 
-    # The stage lines and the manifest name both conditions separately.
-    lines = "\n".join(coverage.stage_lines())
-    assert "no database coverage for maven" in lines
-    assert "database shard npm is" in lines
-    manifest_block = coverage.to_manifest()
-    uncovered_types = [entry["type"] for entry in manifest_block["uncoveredTypes"]]
-    stale_names = [entry["name"] for entry in manifest_block["staleShards"]]
-    assert uncovered_types == ["maven"]
-    assert stale_names == ["npm"]
-
-    # A manifest built from the record carries both lists as separate keys.
+    # A manifest built from the record carries both lists as separate keys,
+    # with the components of each.
     reports_dir = os.path.join(str(home), "reports")
     os.makedirs(reports_dir, exist_ok=True)
-    scan_dir = scan_directory.ScanDirectory(
-        reports_dir, depscan_version="7.0.0.dev0"
-    )
+    scan_dir = scan_directory.ScanDirectory(reports_dir, depscan_version="7.0.0.dev0")
     manifest = scan_dir.build(
         options={},
         database_flavor=None,
@@ -272,9 +304,22 @@ def test_missing_and_stale_conditions_are_separate_and_not_clean(shard_scan_env)
         database_coverage=coverage,
     )
     db_block = manifest["database"]["coverage"]
-    assert [e["type"] for e in db_block["uncoveredTypes"]] == ["maven"]
-    assert [e["name"] for e in db_block["staleShards"]] == ["npm"]
-    assert db_block["uncoveredTypes"][0]["components"] == [MAVEN_PURL]
+    assert db_block["uncoveredTypes"] == [{"type": "maven", "components": [MAVEN_PURL]}]
+    [stale_entry] = db_block["staleShards"]
+    assert stale_entry["name"] == "npm"
+    assert stale_entry["types"] == ["npm"]
+    assert stale_entry["components"] == [NPM_PURL]
+    assert stale_entry["lagDays"] == round(stale_entry["lagDays"], 1) > 39
+    assert db_block["shardsConnected"] is True
+    from analysis_lib.findings.schemas import load_schema
+    import jsonschema
+
+    jsonschema.validate(
+        db_block,
+        {
+            **load_schema("depscan-manifest")["$defs"]["database"]["properties"]["coverage"],
+        },
+    )
 
 
 def test_a_fresh_complete_store_reports_no_gap(shard_scan_env):
@@ -283,8 +328,6 @@ def test_a_fresh_complete_store_reports_no_gap(shard_scan_env):
     from vdb.lib import shard_store
 
     store, _home = shard_scan_env
-    # Only the npm build date was moved. Restore it so the store is complete
-    # and fresh.
     npm_meta_path = os.path.join(str(store), "npm", "vdb.meta")
     meta = json.loads(open(npm_meta_path, encoding="utf-8").read())
     meta["created_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -296,24 +339,227 @@ def test_a_fresh_complete_store_reports_no_gap(shard_scan_env):
     )
     assert coverage.uncovered == {}
     assert coverage.stale_shards == {}
-    assert coverage.stage_lines() == []
+    assert coverage.missing_lines() == coverage.stale_lines() == []
+    assert coverage.summary_lines() == []
     assert result.success and result.findings
     for finding in result.findings:
         assert finding["coverage"]["state"] == "assessed"
 
 
-def test_an_app_flavor_records_the_types_outside_its_scope():
-    """A complete database of an application-only flavor carries no OS data;
-    vdb reports no coverage outside shard mode, so the scan records the gap
-    from the flavor's documented scope."""
+def test_a_stale_shard_finding_stays_in_focus_and_the_verdict_counts_it(shard_scan_env, tmp_path):
+    """The npm finding matched from the stale shard is a real match: the
+    focus set includes it, the verdict counts it as needing action, and the
+    freshness caveat is one coverage gap beside it, not an exclusion."""
+    from depscan.lib import focus as focus_lib, pipeline
+
+    coverage, result = _run_matching([_purl_pkg(NPM_PURL), _purl_pkg(PYPI_PURL)])
+    findings = [dict(f) for f in result.findings]
+    scan_dir = _scan_dir_with_stages(tmp_path)
+    pipeline.record_database_coverage(
+        SimpleNamespace(database_coverage=coverage, scan_dir=scan_dir)
+    )
+    # A table that includes every vulnerability, so the only reason a
+    # finding could leave the focus set is its coverage.
+    rules_path = tmp_path / "focus-rules.yaml"
+    rules_path.write_text(
+        "limit: 10\nrules:\n  - id: every-vulnerability\n    description: Every vulnerability.\n"
+        "    match:\n      category: vulnerability\n    action: include\n",
+        encoding="utf-8",
+    )
+    from analysis_lib.findings.focus_rules import load_focus_rules
+
+    doc = focus_lib.build_focus(
+        findings,
+        manifest={"stages": scan_dir.stages},
+        rules=load_focus_rules(str(rules_path)),
+    )
+    verdict = doc["verdict"]
+    focused = {c for item in doc["items"] for c in item.get("components") or []}
+    assert NPM_PURL in focused, doc["excluded"]
+    assert "not-assessed" not in verdict["excludedByReason"]
+    assert verdict["focusCount"] == len(findings) >= 2
+    assert verdict["notAssessedFindings"] == 0
+    assert verdict["notAssessedStagesTotal"] == 1
+    assert (
+        "database shard npm is 40 days behind its siblings"
+        in verdict["notAssessedStages"][0]["reason"]
+    )
+
+
+def test_a_lagging_group_shard_says_nothing_about_a_type_a_fresh_shard_answers(store_env):
+    """vdb answers npm from the per-type npm shard, the most specific one, so
+    the lagging app group shard that also lists npm does not make npm stale.
+    Maven, which only the app shard serves here, is answered from old data."""
+    store_env(("app", "npm", "pypi"), ("app",), "npm")
+    coverage, result = _run_matching([_purl_pkg(NPM_PURL), _purl_pkg(MAVEN_PURL)])
+    assert coverage.stale_reason_for_type("npm") is None
+    for finding in _findings_for(result, NPM_PURL):
+        assert finding["coverage"] == {"state": "assessed"}
+    # Positive control: the app shard does lag, and answers maven.
+    assert sorted(coverage.stale_shards) == ["app"]
+    assert coverage.stale_shards["app"]["types"] == {"maven"}
+    assert coverage.stale_shards["app"]["components"] == {MAVEN_PURL}
+
+
+def test_a_lagging_shard_the_scan_does_not_read_is_not_recorded(store_env):
+    """A stale maven shard says nothing about a scan of npm and pypi."""
+    store_env(("npm", "pypi", "maven"), ("maven",), "npm")
+    coverage, result = _run_matching([_purl_pkg(NPM_PURL), _purl_pkg(PYPI_PURL)])
+    assert coverage.stale_shards == {}
+    assert coverage.to_manifest()["staleShards"] == []
+    assert coverage.summary_lines() == []
+    for finding in result.findings:
+        assert finding["coverage"] == {"state": "assessed"}
+    # Positive control: vdb does call the maven shard stale.
+    assert list(coverage.lagging_shards) == ["maven"]
+
+
+def test_an_app_flavor_records_only_the_os_types_its_build_drops():
+    """An application-only database is built with the OS feeds dropped, so
+    the OS purl types are its gap; every application type, the ones outside
+    vdb's app group shard included, is inside its scope."""
+    assert set(OS_TYPES) == {"alpm", "apk", "deb", "rpm"}
     coverage = DatabaseCoverage(flavor="app-only")
-    recorded = coverage.note_flavor_scope("deb", "pkg:deb/debian/rails@2:6.1.7")
-    assert recorded
+    inside = [
+        "pkg:pub/http@0.13.0",
+        "pkg:hex/plug@1.0.0",
+        "pkg:swift/github.com/apple/swift-nio@2.0.0",
+        "pkg:cocoapods/AFNetworking@2.0.0",
+        "pkg:generic/openssl@1.1.1",
+        NPM_PURL,
+    ]
+    outside = [
+        "pkg:deb/debian/rails@2:6.1.7",
+        "pkg:rpm/redhat/openssl@1.1.1",
+        "pkg:apk/alpine/zlib@1.2.11",
+        "pkg:alpm/arch/glibc@2.33",
+    ]
+    coverage.record_components([{"purl": p} for p in inside + outside])
+    assert sorted(coverage.uncovered) == ["alpm", "apk", "deb", "rpm"]
     assert coverage.missing_reason_for_type("deb") == "no database coverage for deb"
-    # An application ecosystem is inside the flavor's scope.
-    assert not coverage.note_flavor_scope("npm", NPM_PURL)
-    assert coverage.missing_reason_for_type("npm") is None
     # A complete database of the full flavor covers everything it carries.
     full = DatabaseCoverage(flavor="full")
-    assert not full.note_flavor_scope("deb", "pkg:deb/debian/rails@2:6.1.7")
-    assert full.missing_reason_for_type("deb") is None
+    full.record_components([{"purl": p} for p in outside])
+    assert full.uncovered == {}
+
+
+def test_a_shard_store_is_never_judged_by_a_flavor(shard_scan_env):
+    """The database stage resolves a flavor even in shard mode; the shard
+    store says itself what it covers, so the flavor's scope never applies,
+    and the fix it names is the shard download."""
+    store, _home = shard_scan_env
+    shutil.rmtree(os.path.join(str(store), "maven"))
+    from vdb.lib import shard_store
+
+    shard_store.reset()
+    coverage = DatabaseCoverage(flavor="app-only")
+    coverage, _result = _run_matching(
+        [_purl_pkg(NPM_PURL), _purl_pkg(MAVEN_PURL), _purl_pkg("pkg:deb/debian/zlib@1.2")],
+        coverage=coverage,
+    )
+    assert coverage.shards_connected
+    # deb has no shard in this store: it is missing for that reason, and
+    # maven is missing although the app-only flavor would cover it.
+    assert sorted(coverage.uncovered) == ["deb", "maven"]
+    assert not coverage.note_flavor_scope("rpm", "pkg:rpm/redhat/openssl@1.1.1")
+    [missing_line] = [line for line in coverage.summary_lines() if "coverage" in line]
+    assert "Fix: depscan vdb download --shards deb maven." in missing_line
+    assert "--vdb-flavor" not in missing_line
+    full = DatabaseCoverage(flavor="full", shards_connected=True)
+    full.note_uncovered("cargo", "pkg:cargo/time@0.1.45")
+    assert "depscan vdb download --shards cargo" in full.summary_lines()[0]
+
+
+def test_each_condition_is_one_line_on_the_database_stage(shard_scan_env, tmp_path):
+    """Two project types, one missing type and one stale shard: the
+    database stage carries each condition once, written when every type's
+    matching has run, and the per-type matching stages carry none of them.
+    Writing again, as the end of the scan does, changes nothing."""
+    from depscan.lib import focus as focus_lib, pipeline
+
+    store, _home = shard_scan_env
+    shutil.rmtree(os.path.join(str(store), "maven"))
+    from vdb.lib import shard_store
+
+    shard_store.reset()
+    coverage, _r = _run_matching([_purl_pkg(NPM_PURL)])
+    # The second project type's matching runs later and adds the gap.
+    _c, _r = _run_matching([_purl_pkg(PYPI_PURL), _purl_pkg(MAVEN_PURL)], coverage=coverage)
+    coverage.note_metadata_gap("the --severity search filter push-down")
+    scan_dir = _scan_dir_with_stages(tmp_path)
+    ctx = SimpleNamespace(database_coverage=coverage, scan_dir=scan_dir)
+    pipeline.record_database_coverage(ctx)
+    pipeline.record_database_coverage(ctx)
+    database = next(s for s in scan_dir.stages if s["name"] == "database")
+    assert database["status"] == "not-assessed"
+    assert database["reason"] == "no database coverage for maven: 1 component(s) were not assessed"
+    assert len(database["notAssessed"]) == 2
+    assert database["notAssessed"][0].startswith("database shard npm is 40 days behind")
+    assert database["notAssessed"][1].startswith("the database has no metadata tables")
+    for stage in scan_dir.stages:
+        if stage["name"] == "matching":
+            assert "notAssessed" not in stage and stage["status"] == "completed"
+    _gaps, total = focus_lib.coverage_gaps({"stages": scan_dir.stages})
+    assert total == 3
+
+
+def test_a_scan_without_a_database_stage_gets_one_entry(tmp_path):
+    """A server request skips the database stage; its coverage still lands
+    on one database entry, and a scan with no gap adds nothing."""
+    from depscan.lib import pipeline
+
+    scan_dir = _scan_dir_with_stages(tmp_path, ())
+    scan_dir.stages.clear()
+    clean = SimpleNamespace(database_coverage=DatabaseCoverage(), scan_dir=scan_dir)
+    pipeline.record_database_coverage(clean)
+    assert scan_dir.stages == []
+    coverage = DatabaseCoverage(flavor="app-only")
+    coverage.record_components([{"purl": "pkg:deb/debian/zlib@1.2"}])
+    pipeline.record_database_coverage(
+        SimpleNamespace(database_coverage=coverage, scan_dir=scan_dir)
+    )
+    assert scan_dir.stages == [
+        {
+            "name": "database",
+            "status": "not-assessed",
+            "capabilities": ["vulnerabilities"],
+            "reason": "no database coverage for deb: 1 component(s) were not assessed",
+        }
+    ]
+
+
+def test_the_record_names_bom_purls_versionless_ones_and_no_empty_types(shard_scan_env):
+    """The database stage knew of a cargo type no component carries; it is
+    not listed. A mixed-case purl of a type with no data is listed as the
+    BOM spells it, and a versionless one, which the search skips, is counted
+    too."""
+    store, _home = shard_scan_env
+    shutil.rmtree(os.path.join(str(store), "pypi"))
+    from vdb.lib import shard_store
+
+    shard_store.reset()
+    mixed = "pkg:pypi/Django@3.0.1"
+    versionless = "pkg:pypi/requests"
+    coverage, _result = _run_matching(
+        [_purl_pkg(NPM_PURL), _purl_pkg(mixed), {"name": "requests", "purl": versionless}],
+        requested_types=["cargo", "npm", "pypi"],
+    )
+    assert coverage.to_manifest()["uncoveredTypes"] == [
+        {"type": "pypi", "components": sorted([mixed, versionless])}
+    ]
+    assert "cargo" not in " ".join(coverage.summary_lines())
+    assert "2 component(s) not assessed" in coverage.summary_lines()[0]
+
+
+def test_the_console_summary_rounds_the_lag_and_says_it_is_relative():
+    coverage = DatabaseCoverage(shards_connected=True)
+    record = SimpleNamespace(
+        name="npm", raw={"created_utc": "2026-10-01T00:00:00+00:00"}, build_id="b1"
+    )
+    coverage.lagging_shards = {"npm": 40.4567}
+    coverage.note_stale_component(record, "npm", NPM_PURL)
+    [line] = coverage.summary_lines()
+    assert "npm (40 days behind its siblings)" in line
+    assert "days old" not in line and "40.4567" not in line
+    assert coverage.to_manifest()["staleShards"][0]["lagDays"] == 40.5
+    assert coverage.to_manifest()["staleShards"][0]["builtUtc"] == "2026-10-01T00:00:00+00:00"

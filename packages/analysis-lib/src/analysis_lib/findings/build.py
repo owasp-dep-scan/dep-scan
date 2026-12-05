@@ -196,12 +196,13 @@ def finding_from_entry(
     The finding itself stays assessed: the database match ran.
 
     ``database_coverage`` is the scan's
-    analysis_lib.dbcoverage.DatabaseCoverage record. When it holds a reason
-    for the component's purl type - no local data for the type, or a stale
-    shard serving it - the finding stays in the results with its coverage
-    state set to ``not_assessed`` and that reason: a match read from a
-    stale shard is kept, and neither kind of component ever reads as
-    clean.
+    analysis_lib.dbcoverage.DatabaseCoverage record. When the component's
+    purl type has no local data, the finding's coverage state is
+    ``not_assessed`` with the ``data-missing`` reason. When a shard whose
+    build lags its siblings answered the type, the match is real and the
+    finding stays assessed, in the results and in focus; the ``data-stale``
+    reason beside it names the shard, so the freshness caveat is shown
+    without hiding the finding.
 
     :raises ValueError: when ``component_ref`` is not a valid package URL.
     """
@@ -213,12 +214,14 @@ def finding_from_entry(
     coverage = Coverage(state="assessed")
     coverage_reasons: List[CoverageReason] = []
     if database_coverage is not None:
+        from analysis_lib.dbcoverage import DATA_MISSING
         from vdb.lib.shard_store import purl_type_of
 
         database_gap = database_coverage.coverage_for_type(purl_type_of(component_ref))
         if database_gap is not None:
             token, detail = database_gap
-            coverage = Coverage(state="not_assessed")
+            if token == DATA_MISSING:
+                coverage = Coverage(state="not_assessed")
             coverage_reasons.append(
                 CoverageReason(
                     capability=DATABASE_MATCHING_CAPABILITY,

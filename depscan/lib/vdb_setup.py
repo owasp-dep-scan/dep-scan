@@ -368,27 +368,30 @@ def report_shard_coverage(purl_types, store_dir=None, coverage_sink=None):
     are different conditions. Everything a later task needs for the scan
     manifest is collected here, in this one function.
 
-    When *coverage_sink* is given, the coverage lands on it as well: the
-    uncovered types, and every stale shard with the age of its build and the
-    purl types it serves, read from vdb's own shard records.
+    When *coverage_sink* is given, the shard store lands on it: vdb's shard
+    records and the shards whose build lags their siblings. The matching
+    stage resolves each component it searches to the one shard that answers
+    its type, so a lagging shard that answers nothing in the scan, or whose
+    types a more specific fresh shard answers, is never recorded. The
+    warnings below name only the lagging shards that answer a requested
+    type, for the same reason.
     """
     from vdb.lib import shard_store
 
     coverage, records = shard_store.coverage_for_types(purl_types, store_dir=store_dir)
     uncovered = sorted(coverage.uncovered_types)
+    lagging = shard_store.stale_shards(records)
     if coverage_sink is not None:
-        for ptype in uncovered:
-            coverage_sink.note_uncovered(ptype)
-        stale_names = set(coverage.stale_shards)
-        for record in records:
-            if record.name not in stale_names:
-                continue
-            coverage_sink.note_stale_shard(
-                record.name,
-                shard_store.shard_age_days(record),
-                sorted(record.types),
-                record.build_id,
-            )
+        coverage_sink.note_shard_store(records, lagging)
+    ordered = sorted(records, key=lambda r: (len(r.types), r.name))
+    answering = {
+        record.name
+        for record in (
+            shard_store.resolve_shard_for_type(ptype, ordered) for ptype in coverage.covered_types
+        )
+        if record is not None
+    }
+    stale_answering = sorted(name for name in coverage.stale_shards if name in answering)
     if uncovered:
         # The searches that later hit these types log at debug level only.
         from analysis_lib.search import mark_uncovered_types_reported
@@ -401,7 +404,7 @@ def report_shard_coverage(purl_types, store_dir=None, coverage_sink=None):
             ", ".join(uncovered),
             ", ".join(uncovered),
         )
-    for shard_name in coverage.stale_shards:
+    for shard_name in stale_answering:
         LOG.warning(
             "shard %s is much older than its siblings; answers for the types it "
             "serves may be out of date. Refresh it with `depscan vdb download "

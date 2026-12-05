@@ -337,6 +337,139 @@ def test_the_offline_audit_names_what_it_could_not_assess(tmp_path, monkeypatch)
     assert scan.audit_caveats[0].startswith("needs network access; --offline was set")
 
 
+# --- options that reach the network -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "named"),
+    [
+        ("cdxgen_server", "http://cdxgen.example:9090", "--cdxgen-server"),
+        ("bom_engine", "CdxgenServerGenerator", "CdxgenServerGenerator"),
+        ("bom_engine", "CdxgenImageBasedGenerator", "CdxgenImageBasedGenerator"),
+        ("install_deps", True, "--install-deps"),
+    ],
+)
+def test_offline_refuses_an_option_that_reaches_the_network(tmp_path, option, value, named):
+    """An explicit option that would reach the network is a conflict,
+    never a silent override of --offline."""
+    args = _cli_args(tmp_path, offline=True, **{option: value})
+    conflicts = []
+    resolved_namespace(args, checks_table.resolve(args, expand=False), conflicts)
+    assert len(conflicts) == 1
+    assert named in conflicts[0]
+
+
+def test_a_conflict_from_depscan_toml_is_named(tmp_path):
+    """depscan.toml's values are checked before the offline options replace
+    them, so a configured cdxgen server conflicts too."""
+    config = tmp_path / "depscan.toml"
+    config.write_text(
+        'offline = true\ncdxgen_server = "http://cdxgen.example:9090"\ninstall_deps = true\n',
+        encoding="utf-8",
+    )
+    args = _cli_args(tmp_path, config=str(config))
+    conflicts = []
+    resolved_namespace(args, checks_table.resolve(args, expand=False), conflicts)
+    assert any("--cdxgen-server" in message for message in conflicts)
+    assert any("--install-deps" in message for message in conflicts)
+
+
+def test_online_options_never_conflict(tmp_path):
+    """Positive control: the same options without --offline are accepted."""
+    args = _cli_args(tmp_path, cdxgen_server="http://cdxgen.example:9090", install_deps=True)
+    conflicts = []
+    resolved_namespace(args, checks_table.resolve(args, expand=False), conflicts)
+    assert conflicts == []
+
+
+def test_the_scan_verb_exits_with_a_usage_error_on_a_conflict(tmp_path, capsys):
+    """The verb refuses the run before any target resolves or stage runs."""
+    from depscan.commands import scan as scan_verb
+
+    parser = argparse.ArgumentParser(prog="depscan scan")
+    scan_verb.add_scan_options(parser)
+    reports_dir = tmp_path / "reports"
+    args = parser.parse_args(
+        [
+            str(tmp_path),
+            "--offline",
+            "--install-deps",
+            "--reports-dir",
+            str(reports_dir),
+            "--config",
+            str(tmp_path / "none.toml"),
+        ]
+    )
+    assert scan_verb.run(args) == 2
+    assert "--offline cannot be combined with --install-deps" in capsys.readouterr().err
+    assert not reports_dir.exists()
+
+
+def test_the_setup_stage_refuses_a_conflict_from_the_api(tmp_path):
+    """A caller of the stages that skips the verb is stopped the same way."""
+    from depscan import api
+    from depscan.lib.pipeline import ScanStageError
+
+    args = api.scan_options(
+        src_dir_image=str(tmp_path),
+        reports_dir=str(tmp_path / "reports"),
+        no_banner=True,
+        install_deps=True,
+    )
+    args.offline = True
+    args.vdb_offline = True
+    ctx = pipeline.build_context(args)
+    with pytest.raises(ScanStageError, match="--install-deps"):
+        pipeline.stage_setup(ctx)
+
+
+def test_mcp_refuses_an_offline_run_with_a_conflicting_config(tmp_path, monkeypatch):
+    """The run_scan tool reads depscan.toml as the verb does and refuses an
+    offline run whose configuration reaches the network."""
+    from depscan.mcp_server import tools
+
+    config = tmp_path / "depscan.toml"
+    config.write_text('cdxgen_server = "http://cdxgen.example:9090"\n', encoding="utf-8")
+    monkeypatch.setenv("DEPSCAN_CONFIG", str(config))
+    with pytest.raises(tools.ToolError, match="--cdxgen-server"):
+        tools.run_scan_tool(
+            {"target": str(tmp_path), "offline": True, "execute": True},
+            (str(tmp_path),),
+            allow_scans=True,
+        )
+
+
+# --- local container targets ---------------------------------------------------------
+
+
+def test_offline_scans_a_local_image_archive_and_layout(tmp_path):
+    """A docker-save archive and an OCI layout directory on disk need no
+    network; only a reference that names nothing local is refused."""
+    archive = tmp_path / "image.tar"
+    archive.write_bytes(b"x" * 10)
+    layout = tmp_path / "layout"
+    layout.mkdir()
+    (layout / "oci-layout").write_text("{}", encoding="utf-8")
+    for target in (archive, layout):
+        args = Namespace(offline=True, profile=None, target_kind=None, targets=[str(target)])
+        entries, refusal = _resolve_targets(args)
+        assert refusal is None
+        _target, kind, message = entries[0]
+        assert kind == "container", (target, message)
+        assert message is None
+
+
+def test_offline_from_depscan_toml_refuses_an_image_reference(tmp_path):
+    """The resolution takes the offline state the verb computed, so the
+    depscan.toml key refuses a remote reference too."""
+    args = Namespace(
+        offline=False, profile=None, target_kind=None, targets=["ghcr.io/example/app:latest"]
+    )
+    entries, _refusal = _resolve_targets(args, offline=True)
+    assert entries[0][1] is None
+    assert "--offline was set" in entries[0][2]
+
+
 # --- the environment the tools get ----------------------------------------------------
 
 

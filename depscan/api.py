@@ -756,7 +756,7 @@ def _run_stage_sequence(
                 tscan,
                 project_type=project_type,
                 capabilities=["vulnerabilities"],
-                record_extra=lambda: {"notAssessed": _matching_not_assessed(tscan, ctx)},
+                record_extra=lambda: {"notAssessed": _matching_not_assessed(tscan)},
             )
             # The triage decisions annotate the VDR entries before the VDR
             # stage writes them, so the analysis objects reach the file, the
@@ -787,6 +787,9 @@ def _run_stage_sequence(
                         else []
                     },
                 )
+        # The database coverage is complete once every type's matching has
+        # run; the gate below reads it from the database stage's entry.
+        pipeline.record_database_coverage(ctx)
         # The decisions stage builds the findings, applies the triage
         # decisions and the baseline, and evaluates the gate, before the
         # reports render, so the saved reports carry its result.
@@ -951,15 +954,15 @@ def _analyzer_entries(ctx, tscan):
     )
 
 
-def _matching_not_assessed(tscan, ctx=None):
+def _matching_not_assessed(tscan):
     """The not-assessed lines the matching stage's manifest entry carries.
 
     The usage records whose components the scan did not load grade
-    nothing, the database rows that name no component are left out of
-    the VDR and the findings, and the components the vulnerability
-    database could not answer for, or answered for from stale data, are
-    not assessed; the counts say so on the entry, so none of them is
-    dropped silently."""
+    nothing, and the database rows that name no component are left out of
+    the VDR and the findings; the counts say so on the entry, so neither is
+    dropped silently. The database's own coverage is scan-wide and lands
+    once, on the database stage's entry (see
+    ``pipeline.record_database_coverage``)."""
     lines = []
     if tscan.ungraded_usage_records:
         lines.append(
@@ -971,8 +974,6 @@ def _matching_not_assessed(tscan, ctx=None):
         lines.append(
             f"{rows} vulnerability rows named no component and are not in the VDR or the findings"
         )
-    if ctx is not None and getattr(ctx, "database_coverage", None) is not None:
-        lines.extend(ctx.database_coverage.stage_lines())
     return lines
 
 
