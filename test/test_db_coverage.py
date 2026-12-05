@@ -559,6 +559,60 @@ def test_a_vulnerabilities_requirement_fails_when_a_type_has_no_data(tmp_path):
     ).status == ("pass")
 
 
+def test_why_names_a_component_the_database_did_not_check(tmp_path):
+    """``depscan why`` on a component of a type with no data, or one a
+    lagging shard answered, says so instead of showing it as clean."""
+    from depscan.lib import why
+
+    deb = "pkg:deb/debian/zlib@1.2"
+    manifest = {
+        "database": {
+            "coverage": {
+                "uncoveredTypes": [{"type": "deb", "components": [deb]}],
+                "staleShards": [
+                    {
+                        "name": "npm",
+                        "lagDays": 40.2,
+                        "types": ["npm"],
+                        "components": [NPM_PURL],
+                    }
+                ],
+            }
+        }
+    }
+    result = SimpleNamespace(
+        reports_dir=str(tmp_path), handle=None, manifest=manifest, findings=[], vulnerabilities=[]
+    )
+    ctx = why.Context(result, None)
+    ctx._placed = []
+    ctx.need_store = lambda fact: False
+    for purl, expected in (
+        (deb, "no database coverage for deb, so the database did not check it"),
+        (NPM_PURL, "database shard npm is 40 days behind its siblings"),
+    ):
+        ctx.not_assessed = []
+        candidate = {
+            "handle": purl,
+            "purl": purl,
+            "comparablePurl": why.handles_comparable(purl),
+        }
+        document = why.why_component(ctx, candidate)
+        assert document["findings"]["byGrade"] == {} or not document["findings"]["list"]
+        reasons = [entry["reason"] for entry in ctx.not_assessed]
+        assert any(expected in reason for reason in reasons), reasons
+    # Positive control: a covered component gets no database note.
+    ctx.not_assessed = []
+    why.why_component(
+        ctx,
+        {
+            "handle": PYPI_PURL,
+            "purl": PYPI_PURL,
+            "comparablePurl": why.handles_comparable(PYPI_PURL),
+        },
+    )
+    assert not any("database" in entry["reason"] for entry in ctx.not_assessed)
+
+
 def test_the_record_names_bom_purls_versionless_ones_and_no_empty_types(shard_scan_env):
     """The database stage knew of a cargo type no component carries; it is
     not listed. A mixed-case purl of a type with no data is listed as the

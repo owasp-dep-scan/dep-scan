@@ -924,7 +924,35 @@ def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         "byGrade": count_by(findings, grade_of),
         "list": top_findings(findings, ctx.limit, f"findings of the scan that name {comparable}"),
     }
+    _note_database_coverage(ctx, comparable)
     return document
+
+
+def _note_database_coverage(ctx: Context, comparable: str) -> None:
+    """Say when the vulnerability database could not check the component,
+    or checked it against a lagging shard, as the manifest's database
+    coverage records it. Without this, a component of a type no data
+    covers would read as one the database checked and found clean."""
+    from analysis_lib.dbcoverage import missing_data_reason, stale_shard_reason
+
+    coverage = ((ctx.result.manifest or {}).get("database") or {}).get("coverage") or {}
+    for entry in coverage.get("uncoveredTypes") or []:
+        if not isinstance(entry, dict):
+            continue
+        if comparable in {handles_comparable(str(c)) for c in entry.get("components") or []}:
+            ctx.note(
+                "whether the component has known vulnerabilities",
+                f"{missing_data_reason(str(entry.get('type')))}, so the database did not check it",
+            )
+    for entry in coverage.get("staleShards") or []:
+        if not isinstance(entry, dict):
+            continue
+        if comparable in {handles_comparable(str(c)) for c in entry.get("components") or []}:
+            ctx.note(
+                "whether the vulnerability data for the component is current",
+                f"{stale_shard_reason(str(entry.get('name')), entry.get('lagDays'))}; "
+                "advisories newer than its build are not checked",
+            )
 
 
 def _note_no_usage(ctx: Context, declarations: Sequence[Dict[str, Any]]) -> None:
