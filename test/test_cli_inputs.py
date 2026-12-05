@@ -112,6 +112,69 @@ def test_validate_scan_inputs_rejects_purl_with_bom(tmp_path):
     assert any("mutually exclusive" in e for e in errors)
 
 
+@pytest.mark.parametrize("version", ["2.0", "2.1"])
+def test_validate_scan_inputs_refuses_a_cyclonedx_2_bom(tmp_path, version):
+    """dep-scan reads CycloneDX 1.x BOMs; a 2.0 BOM relabelled 1.7 would
+    keep its 2.0 fields, so it is refused with cdx-convert named, through
+    --bom and through --bom-dir alike."""
+    bom = _write_bom(str(tmp_path / "sbom.cdx.json"))
+    data = json.loads(open(bom).read())
+    data["specVersion"] = version
+    with open(bom, "w") as fh:
+        json.dump(data, fh)
+    for argv in (["--bom", bom], ["--bom-dir", str(tmp_path)]):
+        errors = pipeline.validate_scan_inputs(_args(argv))
+        assert len(errors) == 1, argv
+        assert f"CycloneDX {version}" in errors[0]
+        assert "cdx-convert" in errors[0]
+        assert "1.x" in errors[0]
+
+
+def test_validate_scan_inputs_accepts_cyclonedx_1_boms(tmp_path):
+    for version in ("1.4", "1.6", "1.7"):
+        bom = _write_bom(str(tmp_path / f"sbom-{version}.cdx.json"))
+        data = json.loads(open(bom).read())
+        data["specVersion"] = version
+        with open(bom, "w") as fh:
+            json.dump(data, fh)
+        assert pipeline.validate_scan_inputs(_args(["--bom", bom])) == []
+    assert pipeline.validate_scan_inputs(_args(["--bom-dir", str(tmp_path)])) == []
+
+
+def test_the_vdr_stage_refuses_a_cyclonedx_2_source_and_stamps_1x(tmp_path):
+    """A BOM a generator wrote at 2.0 is refused at the VDR stage rather
+    than relabelled; a 1.x source is written at 1.7."""
+    from types import SimpleNamespace
+
+    bom = _write_bom(str(tmp_path / "sbom-python.cdx.json"))
+    ctx = SimpleNamespace(reports_dir=str(tmp_path), bom_dir_mode=False)
+
+    def scan_of():
+        return SimpleNamespace(
+            vdr_result=SimpleNamespace(
+                success=True,
+                pkg_vulnerabilities=[],
+                findings=[],
+                prioritized_pkg_vuln_trees={},
+                reached_purls={},
+            ),
+            bom_file=bom,
+            bom_dir=None,
+            project_type="python",
+            pkg_list=[],
+        )
+
+    pipeline.stage_analysis_vdr(ctx, scan_of())
+    written = json.loads((tmp_path / "sbom-python.vdr.json").read_text())
+    assert written["specVersion"] == "1.7"
+    data = json.loads(open(bom).read())
+    data["specVersion"] = "2.0"
+    with open(bom, "w") as fh:
+        json.dump(data, fh)
+    with pytest.raises(pipeline.ScanStageError, match="cdx-convert"):
+        pipeline.stage_analysis_vdr(ctx, scan_of())
+
+
 # ---------------------------------------------------------------------------
 # Scans through depscan.api
 # ---------------------------------------------------------------------------

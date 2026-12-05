@@ -83,6 +83,7 @@ from depscan.lib.bom import (
     ScanFailureError,
     absent_build_state_dirs,
     annotate_vdr,
+    bom_spec_version_error,
     blint_reviews_requested,
     clear_tool_outputs,
     create_bom,
@@ -743,7 +744,9 @@ def validate_scan_inputs(args):
                 f"The path `{args.bom}` passed via `--bom` is not a file. "
                 "Use `--bom-dir` to scan a directory of BOM files."
             )
-        elif bom_error := _bom_format_error(args.bom):
+        elif bom_error := _bom_format_error(args.bom) or bom_spec_version_error(
+            args.bom, " passed via `--bom`"
+        ):
             errors.append(bom_error)
     if args.bom_dir:
         if not os.path.exists(args.bom_dir):
@@ -755,6 +758,10 @@ def validate_scan_inputs(args):
                 f"The path `{args.bom_dir}` passed via `--bom-dir` is not a directory. "
                 "Use `--bom` to scan a single BOM file."
             )
+        else:
+            for bom_file in get_all_bom_files(args.bom_dir):
+                if bom_error := bom_spec_version_error(bom_file, " in `--bom-dir`"):
+                    errors.append(bom_error)
     return errors
 
 
@@ -2783,7 +2790,7 @@ def _purl_bom_file(ctx, scan) -> Optional[str]:
         return None
     bom = {
         "bomFormat": "CycloneDX",
-        "specVersion": "1.6",
+        "specVersion": DEFAULT_SPEC_VERSION,
         "version": 1,
         "metadata": {"component": {"type": "application", "name": "purl-scan"}},
         "components": components,
@@ -4714,14 +4721,24 @@ def stage_analysis_vdr(ctx, scan):
     if vdr_result.success:
         pkg_vulnerabilities = vdr_result.pkg_vulnerabilities
         cdx_vdr_data = None
-        # The VDR is CycloneDX 1.7, whatever the source BOM's own version
-        # is; nothing here downgrades a document. A consumer that needs an
-        # older version converts with cdx-convert.
+        # The VDR is CycloneDX 1.7, built on a CycloneDX 1.x source BOM;
+        # nothing here downgrades a document, and a 2.0 source is refused
+        # rather than relabelled. A consumer that needs another version
+        # converts with cdx-convert.
         # Always create VDR files even when empty
         if pkg_vulnerabilities is not None:
             # Case 1: Single BOM file resulting in a single VDR file
             if scan.bom_file:
                 cdx_vdr_data = json_load(scan.bom_file, log=LOG)
+                source_version = str(cdx_vdr_data.get("specVersion") or "")
+                if source_version and source_version.split(".")[0] != "1":
+                    # The inputs are checked before the scan starts; a BOM
+                    # a generator wrote at 2.0 is refused here, because
+                    # relabelling it 1.7 would keep its 2.0 fields.
+                    raise ScanStageError(
+                        bom_spec_version_error(scan.bom_file)
+                        or f"The BOM file `{scan.bom_file}` is not CycloneDX 1.x."
+                    )
                 cdx_vdr_data["specVersion"] = DEFAULT_SPEC_VERSION
             # Case 2: Multiple BOM files in a bom directory (e.g. lifecycle
             # analysis), or the per-project BOMs of a multi-root type.
