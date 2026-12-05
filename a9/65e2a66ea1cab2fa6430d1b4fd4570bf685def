@@ -1,0 +1,19 @@
+depscan/lib/pipeline.py
+  s_519e33c0af3da4::t_1f9718348849cf 2743-2744,2749
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a965e2a66ea1cab2fa6430d1b4fd4570bf685def",
+  "prompts": {},
+  "sessions": {
+    "s_519e33c0af3da4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_df75bb50-7602-49e2-8ff2-d2bb6d5f4f03",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": null
+    }
+  }
+}
