@@ -1,0 +1,62 @@
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_519e33c0af3da4::t_15815e6949120b 51-71
+  s_519e33c0af3da4::t_20b4b5b2f912a5 192
+  s_519e33c0af3da4::t_9489f12b8e003e 72-91
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-run_scan-input.schema.json
+  s_519e33c0af3da4::t_dca17335ec6ab2 8-10,29-34,37-41,66-70
+depscan/api.py
+  s_519e33c0af3da4::t_2f48a56a1608b5 707
+depscan/commands/scan.py
+  s_519e33c0af3da4::t_d042de14eee531 895-906
+  s_519e33c0af3da4::t_ceb49e75368574 706-735,749,754-757,775-776
+  s_519e33c0af3da4::t_fac22d81cee7ca 188-199
+  s_519e33c0af3da4::t_53b91e7c93a491 187
+test/test_offline_scan.py
+  s_519e33c0af3da4::t_6cbf11465b96c8 1-10,12-13,15-19,95-145,148-206
+  s_519e33c0af3da4::t_ca387430189c3c 11
+  s_519e33c0af3da4::t_296315f3124517 14,20-94
+  s_519e33c0af3da4::t_87123fdf64dddc 146-147
+test/test_offline_options.py
+  s_519e33c0af3da4::t_271702b0d2bbbf 178-246,250-251,254,258-262,264-265
+  s_519e33c0af3da4::t_dbb15dc5f3fb6d 114-117
+  s_519e33c0af3da4::t_6c6564a4e61f26 284,305-306,308
+  s_519e33c0af3da4::t_8eb3c0f2cef0fa 1-25,41-113,136,140,166,176-177,266-283,285-304,307
+  s_519e33c0af3da4::t_bfd43df00c610b 131-135,141-143,145,150,156-159,161,167,169,174
+  s_519e33c0af3da4::t_d9a22bb3ccfa22 118-130,137-139,144,146-149,151-155,160,162-165,168,170-173,175
+  s_519e33c0af3da4::t_822003fee7ed17 26-40
+  s_519e33c0af3da4::t_30d6fdeca0c290 247-249,252-253,255-257,263
+.github/workflows/dockertests.yml
+  s_519e33c0af3da4::t_20cceacfe0995a 307-308,311-312,321,326
+  s_519e33c0af3da4::t_25229b350c3bec 338-340
+  s_519e33c0af3da4::t_e25ca85897a809 289-306,309-310,313-320,322-325,327-337,341-359
+depscan/mcp_server/tools.py
+  s_519e33c0af3da4::t_3dc6a9abacaab8 1190-1191
+depscan/lib/pipeline.py
+  s_519e33c0af3da4::t_05cccd961f356c 852-855,859
+  s_519e33c0af3da4::t_3973923414ba5b 1582-1592
+  s_519e33c0af3da4::t_16debc29907ca5 881,883
+  s_519e33c0af3da4::t_94408586f71418 1777-1782,1784-1793
+  s_519e33c0af3da4::t_865e921b489f3c 367-372
+  s_519e33c0af3da4::t_ea07cac82551d9 838-851,857-858,860,862-863
+  s_519e33c0af3da4::t_40b864fe7cede8 2739
+  s_519e33c0af3da4::t_479d4ec31750b6 879-880,882,884-888
+  s_519e33c0af3da4::t_c2372f333a6974 856,861
+  s_519e33c0af3da4::t_02bc0dd71bda38 1783
+  s_519e33c0af3da4::t_b3a24581c75bd9 2740-2747
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9457d00ac97717da150e178b0da4ac77c1941d44",
+  "prompts": {},
+  "sessions": {
+    "s_519e33c0af3da4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_df75bb50-7602-49e2-8ff2-d2bb6d5f4f03",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
