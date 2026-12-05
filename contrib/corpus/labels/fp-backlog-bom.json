@@ -15,21 +15,49 @@
         "category": "vulnerability",
         "purl": "pkg:cargo/http@0.1.0",
         "rules": [
-          "RUSTSEC-2019-0033",
-          "RUSTSEC-2019-0034",
-          "CVE-2019-25009",
+          "RUSTSEC-2019-0033"
+        ],
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; RUSTSEC-2019-0033 (an integer overflow in HeaderMap::reserve()) affects every release before 0.1.20, so a scan of this BOM must report RUSTSEC-2019-0033 on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
           "CVE-2020-25574"
         ],
-        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; RUSTSEC-2019-0033 and RUSTSEC-2019-0034 report its two flaws fixed in 0.1.1, and CVE-2019-25009 with CVE-2020-25574 are their NVD aliases, so a scan of this BOM must report all four ids on 0.1.0; an empty database cannot pass this control"
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; CVE-2020-25574, the CVE id of RUSTSEC-2019-0033 (the HeaderMap::reserve() overflow), affects every release before 0.1.20, so a scan of this BOM must report CVE-2020-25574 on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
+          "RUSTSEC-2019-0034"
+        ],
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; RUSTSEC-2019-0034 (the unsound HeaderMap::Drain API) affects every release before 0.1.20, so a scan of this BOM must report RUSTSEC-2019-0034 on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
+          "CVE-2019-25009"
+        ],
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; CVE-2019-25009, the CVE id of RUSTSEC-2019-0034 (the HeaderMap::Drain double free), affects every release before 0.1.20, so a scan of this BOM must report CVE-2019-25009 on 0.1.0; an empty database cannot pass this control"
       },
       {
         "category": "vulnerability",
         "purl": "pkg:npm/lodash@4.17.21",
         "rules": [
-          "CVE-2025-13465",
+          "CVE-2025-13465"
+        ],
+        "citation": "bom.cdx.json:35-41 declares lodash 4.17.21, which the affected range of CVE-2025-13465 covers, so it is a real advisory on 4.17.21 and an expected finding; the negative control on this purl names only CVE-2019-1010266, whose range ends before 4.17.11"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
           "CVE-2026-4800"
         ],
-        "citation": "bom.cdx.json:35-41 declares lodash 4.17.21; the two lodash advisories the database carries for it are real and stay expected findings, while the negative control on this purl names only the withdrawn CVE-2019-1010266"
+        "citation": "bom.cdx.json:35-41 declares lodash 4.17.21, which the affected range of CVE-2026-4800 covers, so it is a real advisory on 4.17.21 and an expected finding; the negative control on this purl names only CVE-2019-1010266, whose range ends before 4.17.11"
       },
       {
         "category": "vulnerability",
@@ -37,7 +65,7 @@
         "rules": [
           "CVE-2024-26143"
         ],
-        "citation": "bom.cdx.json:63-69 declares the rails gem 7.0.8; CVE-2024-26143 is a real rails advisory whose affected range covers it, so it stays an expected finding, while the negative control on this purl names only the withdrawn CVE-2022-3704"
+        "citation": "bom.cdx.json:63-69 declares the rails gem 7.0.8; CVE-2024-26143 is a real rails advisory whose affected range covers it, so it stays an expected finding, while the negative control on this purl names only CVE-2022-3704, which the Rails maintainers state was wrongly reported"
       }
     ],
     "forbidden": [
@@ -67,7 +95,7 @@
         "rules": [
           "CVE-2019-1010266"
         ],
-        "reason": "CVE-2019-1010266 was withdrawn as wrongly reported against lodash, so a match for it on 4.17.21 is the false positive; the real lodash advisories that cover 4.17.21 stay expected findings, not forbidden ones"
+        "reason": "CVE-2019-1010266 is a real lodash advisory for >=4.7.0 <4.17.11, and 4.17.21 is above the 4.17.11 fix, so a match for it on 4.17.21 reads the advisory's range wider than it states; the lodash advisories whose ranges do cover 4.17.21 stay expected findings"
       },
       {
         "category": "vulnerability",
@@ -85,7 +113,7 @@
         "rules": [
           "CVE-2022-3704"
         ],
-        "reason": "CVE-2022-3704 was withdrawn as wrongly reported and NVD now marks it disputed, so a match on the rails gem is the false positive the report described"
+        "reason": "the Rails maintainers state CVE-2022-3704 was wrongly reported and NVD tags it disputed, so a match on the rails gem is the false positive the report described"
       }
     ]
   }
