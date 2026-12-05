@@ -1,0 +1,92 @@
+{
+  "item": "fp-backlog-bom",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "malware",
+        "purl": "pkg:npm/eslint-config-prettier@9.1.1",
+        "rules": [
+          "MAL-2025-6022"
+        ],
+        "citation": "the OpenSSF malicious-packages report of the compromised eslint-config-prettier releases names the exact versions whose publish workflow was hijacked, 9.1.1 among them, so a scan of this BOM must report the advisory on 9.1.1; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
+          "RUSTSEC-2019-0033",
+          "RUSTSEC-2019-0034",
+          "CVE-2019-25009",
+          "CVE-2020-25574"
+        ],
+        "citation": "RUSTSEC-2019-0033 and RUSTSEC-2019-0034 report the two flaws of the http crate fixed in 0.1.1, and CVE-2019-25009 with CVE-2020-25574 are their NVD aliases, so a scan of this BOM must report all four ids on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
+          "CVE-2025-13465",
+          "CVE-2026-4800"
+        ],
+        "citation": "the two lodash advisories the database carries for 4.17.21 are real and stay expected findings; the negative control on this purl names only the withdrawn CVE-2019-1010266"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:gem/rails@7.0.8",
+        "rules": [
+          "CVE-2024-26143"
+        ],
+        "citation": "CVE-2024-26143 is a real rails advisory whose affected range covers 7.0.8, so it stays an expected finding; the negative control on this purl names only the withdrawn CVE-2022-3704"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "malware",
+        "purl": "pkg:npm/eslint-config-prettier@9.1.0",
+        "reason": "the compromised releases the malicious-packages report names do not include 9.1.0, so a malware match on 9.1.0 is the false positive where the advisory was matched to every release of the package"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/eslint-config-prettier@9.1.0",
+        "reason": "no advisory covers eslint-config-prettier 9.1.0, so any vulnerability finding on it is noise beside the real one on 9.1.1"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:nuget/Microsoft.Web.WebView2.WinForms@1.0.2957.106",
+        "reason": "the advisory the report described was filed for pkg:nuget/winforms, a different package from a different publisher, so a vulnerability match on the WebView2.WinForms distribution is the package mix-up the report described"
+      },
+      {
+        "category": "malware",
+        "purl": "pkg:nuget/Microsoft.Web.WebView2.WinForms@1.0.2957.106",
+        "reason": "the advisory the report described carries a MAL identifier but describes pkg:nuget/winforms, not the WebView2.WinForms distribution, so a malware match on this purl is the same package mix-up"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
+          "CVE-2019-1010266"
+        ],
+        "reason": "CVE-2019-1010266 was withdrawn as wrongly reported against lodash, so a match for it on 4.17.21 is the false positive; the real lodash advisories that cover 4.17.21 stay expected findings, not forbidden ones"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.2.12",
+        "reason": "the http crate's advisories were fixed before the 0.2.x line, and the report's matches came from other ecosystems sharing the name http, so any vulnerability finding on the crate at 0.2.12 is a cross-ecosystem mix-up"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:pypi/gitlab@1.0.2",
+        "reason": "the GitLab CVEs describe the GitLab application, whose CPE vendor is gitlab, not a PyPI package named gitlab, so any vulnerability match on this purl is the CPE-to-purl mix-up the report described"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:gem/rails@7.0.8",
+        "rules": [
+          "CVE-2022-3704"
+        ],
+        "reason": "CVE-2022-3704 was withdrawn as wrongly reported and NVD now marks it disputed, so a match on the rails gem is the false positive the report described"
+      }
+    ]
+  }
+}

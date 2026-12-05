@@ -152,6 +152,26 @@
       "item": "workspace-p24c",
       "path": "recall.share",
       "minimum": 0.95
+    },
+    {
+      "item": "fp-backlog-bom",
+      "path": "categories.malware.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "fp-backlog-bom",
+      "path": "categories.malware.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "fp-backlog-bom",
+      "path": "categories.vulnerability.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "fp-backlog-bom",
+      "path": "categories.vulnerability.precision",
+      "minimum": 1.0
     }
   ]
 }

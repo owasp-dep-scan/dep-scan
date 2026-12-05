@@ -1,0 +1,71 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:3e7bbd6a-9b0e-4f2a-8b1c-0d5f2e7a9c31",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "fp-backlog-bom",
+      "bom-ref": "pkg:generic/fp-backlog-bom"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/eslint-config-prettier@9.1.0",
+      "name": "eslint-config-prettier",
+      "version": "9.1.0",
+      "purl": "pkg:npm/eslint-config-prettier@9.1.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/eslint-config-prettier@9.1.1",
+      "name": "eslint-config-prettier",
+      "version": "9.1.1",
+      "purl": "pkg:npm/eslint-config-prettier@9.1.1"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Web.WebView2.WinForms@1.0.2957.106",
+      "name": "Microsoft.Web.WebView2.WinForms",
+      "version": "1.0.2957.106",
+      "purl": "pkg:nuget/Microsoft.Web.WebView2.WinForms@1.0.2957.106"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lodash@4.17.21",
+      "name": "lodash",
+      "version": "4.17.21",
+      "purl": "pkg:npm/lodash@4.17.21"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:cargo/http@0.2.12",
+      "name": "http",
+      "version": "0.2.12",
+      "purl": "pkg:cargo/http@0.2.12"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:cargo/http@0.1.0",
+      "name": "http",
+      "version": "0.1.0",
+      "purl": "pkg:cargo/http@0.1.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/gitlab@1.0.2",
+      "name": "gitlab",
+      "version": "1.0.2",
+      "purl": "pkg:pypi/gitlab@1.0.2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:gem/rails@7.0.8",
+      "name": "rails",
+      "version": "7.0.8",
+      "purl": "pkg:gem/rails@7.0.8"
+    }
+  ]
+}

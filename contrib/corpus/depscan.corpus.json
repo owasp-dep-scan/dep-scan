@@ -1032,6 +1032,28 @@
       },
       "labels": "labels/workspace-questions.json",
       "notes": "Full run only, on the machine that holds the workspace copy the digest pins: the item reads the recorded scan directory named by scan.scanDir and never runs a scan. The floors pin the question pass rate, the BOM completeness share, the evidence precision shares of the languages the scan locates occurrences for, and the recall share of the cdxgen unit's js and python projects."
+    },
+    {
+      "name": "fp-backlog-bom",
+      "description": "A hand-written CycloneDX 1.7 BOM of the false-positive and data-quality backlog: one component per reported false positive, beside the two positive controls (the compromised eslint-config-prettier release and the http crate's vulnerable 0.1.0) so an empty database cannot pass. Scanned as a BOM directory, the way a pre-generated BOM is scanned.",
+      "source": "fixture:fp-backlog-bom",
+      "sha256": "0bc41727002726f9c92ed3667895217a0f49dfe527109b17acbb122e4d7aa7bd",
+      "license": "NOASSERTION",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/fp-backlog-bom"
+      },
+      "kind": "bom",
+      "scan": {
+        "types": [],
+        "args": [
+          "--target-kind",
+          "bom-dir"
+        ]
+      },
+      "subset": "ci",
+      "labels": "labels/fp-backlog-bom.json",
+      "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls whose outcome still depends on a database built with the cross-source rejection fix (the withdrawn CVE-2022-3704 on the Debian and github rails rows, the duplicate-rejected CVE-2022-24304 on the npm mongoose row) are deliberately absent from this BOM and stay out of the ci subset until such a database is published."
     }
   ]
 }
