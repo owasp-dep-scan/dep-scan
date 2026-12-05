@@ -720,10 +720,16 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
             if blint_ok and blint_reviews_requested(options)
             else []
         )
+        # An offline run that asked for blintdb but could not use it without
+        # a download says so on the inventory record, not only in the log.
+        from xbom_lib.blint import blintdb_offline_reason
+
+        blintdb_reason = blintdb_offline_reason(options)
         return BomResult(
             success=blint_ok,
             bom_files=[bom_file] if blint_ok else [],
             primary=bom_file if blint_ok else None,
+            not_assessed=[blintdb_reason] if blintdb_reason else [],
             review_not_assessed=review_not_assessed,
         )
     cdxgen_server = options.get("cdxgen_server")

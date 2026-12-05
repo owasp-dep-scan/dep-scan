@@ -6,9 +6,10 @@ import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from xbom_lib import BOMResult, XBOMGenerator
+from xbom_lib.offline import offline_requested
 
 BLINT_AVAILABLE = False
 try:
@@ -52,11 +53,50 @@ def _offline_requested(options: Dict[str, Any]) -> bool:
     """Whether the scan this generator runs in asked for the offline
     guarantee; the offline flag and the internal options of the offline
     profile ride in the same options mapping."""
-    return bool(
-        options.get("offline")
-        or options.get("vdb_offline")
-        or options.get("scan_profile") == "offline"
-    )
+    return offline_requested(options)
+
+
+def _sqlite_truncation(db_file: str) -> Optional[Tuple[int, int]]:
+    """``(actual, expected)`` bytes when a SQLite file is shorter than its
+    header says, else None.
+
+    The 100-byte header records the page size (offset 16) and the size in
+    pages (offset 28), valid when the change counter (offset 24) equals the
+    version-valid-for number (offset 92). A download cut short leaves a file
+    shorter than that, and blint downloads such a file again on use. A file
+    shorter than the header itself is cut short too.
+    """
+    try:
+        actual = os.path.getsize(db_file)
+        with open(db_file, "rb") as handle:
+            header = handle.read(100)
+    except OSError:
+        return None
+    if len(header) < 100:
+        return (actual, 100)
+    if not header.startswith(b"SQLite format 3\x00"):
+        return None
+    page_size = int.from_bytes(header[16:18], "big")
+    if page_size == 1:
+        page_size = 65536
+    page_count = int.from_bytes(header[28:32], "big")
+    if not page_count or header[24:28] != header[92:96]:
+        return None
+    expected = page_size * page_count
+    return (actual, expected) if actual < expected else None
+
+
+def _blintdb_refresh_requested() -> bool:
+    """Whether blint was asked to download blintdb again even when a copy is
+    present: ``BLINTDB_REFRESH``, which blint reads once, when its config
+    module is imported, so both the environment and that value count."""
+    if os.getenv("BLINTDB_REFRESH", "") in ("true", "True", "1"):
+        return True
+    if not BLINT_AVAILABLE:
+        return False
+    from blint import config as blint_config
+
+    return bool(getattr(blint_config, "BLINTDB_REFRESH", False))
 
 
 def _blintdb_present() -> bool:
@@ -69,22 +109,50 @@ def _blintdb_present() -> bool:
     return os.path.exists(BLINTDB_LOC)
 
 
+def blintdb_offline_reason(options: Dict[str, Any]) -> Optional[str]:
+    """Why an offline scan cannot use the blintdb it asked for, or None.
+
+    blint downloads the database when there is no copy, when the copy is
+    truncated (an interrupted download), when ``BLINTDB_REFRESH`` is set and
+    when a database image other than its default is named, and a download
+    is what the offline guarantee forbids. The image is never named in an
+    offline run (see :class:`BlintGenerator`), so the other three decide.
+    None when blintdb was not requested, the scan is online, or the local
+    copy can be used as it is.
+    """
+    if not (blintdb_requested(options) and _offline_requested(options)):
+        return None
+    if not BLINT_AVAILABLE:
+        return None
+    from blint.config import BLINTDB_LOC
+
+    if not os.path.exists(BLINTDB_LOC):
+        why = "blintdb is not present locally"
+    elif truncated := _sqlite_truncation(BLINTDB_LOC):
+        why = "the local blintdb is truncated (%d of %d bytes)" % truncated
+    elif _blintdb_refresh_requested():
+        why = "BLINTDB_REFRESH asks blint to download blintdb again"
+    else:
+        return None
+    return (
+        f"{why}, so the binary SBOM was generated without it: needs network "
+        "access; --offline was set"
+    )
+
+
 def effective_use_blintdb(options: Dict[str, Any], logger=None) -> bool:
     """Whether the binary SBOM may match functions against blintdb here.
 
-    An offline run keeps blintdb only if it is already on the machine:
-    blint downloads it on first use, and a download is exactly what the
-    offline guarantee forbids. The caller is told, so the missing layer is
-    a stated condition and never reads as "no match".
+    An offline run uses blintdb only when the local copy needs no download
+    (see :func:`blintdb_offline_reason`). The reason is logged at error
+    level, so the missing layer is a stated condition and never reads as
+    "no match".
     """
     use_blintdb = blintdb_requested(options)
-    if use_blintdb and _offline_requested(options) and not _blintdb_present():
+    reason = blintdb_offline_reason(options)
+    if use_blintdb and reason:
         if logger:
-            logger.warning(
-                "blintdb is not present locally and --offline was set, so the "
-                "binary SBOM is generated without it: needs network access; "
-                "--offline was set."
-            )
+            logger.error("%s", reason)
         return False
     return use_blintdb
 
@@ -202,7 +270,11 @@ class BlintGenerator(XBOMGenerator):
         os.environ["BLINT_TEMP_DIR"] = temp_dir
         sbom_args: Dict[str, Any] = {
             "deep": self.options.get("deep", True),
-            "blintdb_image_url": self.options.get("blintdb_image_url") or None,
+            # blint downloads whenever the image named here is not its
+            # default one, so an offline run never names one.
+            "blintdb_image_url": None
+            if _offline_requested(self.options)
+            else self.options.get("blintdb_image_url") or None,
             "exclude": exclude,
             "output_file": bom_file,
             "quiet": True,

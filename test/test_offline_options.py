@@ -575,38 +575,96 @@ def test_mcp_run_environment_respects_offline(monkeypatch):
     assert "FETCH_LICENSE" not in os.environ
 
 
-def test_the_blintdb_layer_stays_off_when_absent_offline():
-    """Offline keeps blintdb only when it is already present; a requested
-    download is dropped with the reason logged."""
-    from xbom_lib.blint import effective_use_blintdb
+# --- blintdb ---------------------------------------------------------------------------
+
+
+def _sqlite_file(path, page_count, actual_pages):
+    """A file with a SQLite header claiming ``page_count`` pages of 4096
+    bytes, ``actual_pages`` of which are written."""
+    header = bytearray(100)
+    header[0:16] = b"SQLite format 3\x00"
+    header[16:18] = (4096).to_bytes(2, "big")
+    header[24:28] = (7).to_bytes(4, "big")
+    header[28:32] = page_count.to_bytes(4, "big")
+    header[92:96] = (7).to_bytes(4, "big")
+    path.write_bytes(bytes(header) + b"\0" * (4096 * actual_pages - 100))
+    return path
+
+
+@pytest.fixture
+def blintdb_home(tmp_path, monkeypatch):
+    blint_config = pytest.importorskip("blint.config")
+    from xbom_lib import blint as blint_lib
+
+    if not blint_lib.BLINT_AVAILABLE:
+        pytest.skip("blint is not installed")
+    location = tmp_path / "blint.db"
+    monkeypatch.setattr(blint_config, "BLINTDB_LOC", str(location))
+    monkeypatch.setattr(blint_config, "BLINTDB_REFRESH", False, raising=False)
+    monkeypatch.delenv("BLINTDB_REFRESH", raising=False)
+    return location
+
+
+def _blintdb_decision(options):
+    from xbom_lib import blint as blint_lib
 
     reasons = []
+    logger = SimpleNamespace(error=lambda message, *args: reasons.append(message % args))
+    return blint_lib.effective_use_blintdb(options, logger), reasons
 
-    def logger_warning(message, *args):
-        reasons.append(message % args if args else message)
 
-    options = {"offline": True, "use_blintdb": True}
-    # The machine under test may or may not hold a blintdb; the decision is
-    # a function of that presence, so both outcomes are asserted as the
-    # function states them.
+OFFLINE_BLINTDB = {"offline": True, "use_blintdb": True}
+
+
+def test_offline_uses_a_complete_local_blintdb(blintdb_home):
+    _sqlite_file(blintdb_home, page_count=2, actual_pages=2)
+    assert _blintdb_decision(OFFLINE_BLINTDB) == (True, [])
+
+
+def test_offline_skips_an_absent_blintdb_with_the_reason(blintdb_home):
+    decided, reasons = _blintdb_decision(OFFLINE_BLINTDB)
+    assert decided is False
+    assert "not present locally" in reasons[0]
+    assert reasons[0].endswith("needs network access; --offline was set")
+
+
+def test_offline_treats_a_truncated_blintdb_as_absent(blintdb_home):
+    """blint downloads a truncated database again on use."""
+    _sqlite_file(blintdb_home, page_count=4, actual_pages=2)
+    decided, reasons = _blintdb_decision(OFFLINE_BLINTDB)
+    assert decided is False
+    assert "truncated (8192 of 16384 bytes)" in reasons[0]
+
+
+def test_offline_does_not_use_blintdb_when_a_refresh_is_asked(blintdb_home, monkeypatch):
+    """BLINTDB_REFRESH makes blint download over a present copy."""
+    _sqlite_file(blintdb_home, page_count=2, actual_pages=2)
+    monkeypatch.setenv("BLINTDB_REFRESH", "true")
+    decided, reasons = _blintdb_decision(OFFLINE_BLINTDB)
+    assert decided is False
+    assert "BLINTDB_REFRESH" in reasons[0]
+
+
+def test_online_blintdb_stays_requested(blintdb_home):
+    """Positive control: online, the requested layer stays on whatever the
+    machine holds, and blint itself decides whether to download."""
+    assert _blintdb_decision({"offline": False, "use_blintdb": True}) == (True, [])
+
+
+def test_offline_blint_sbom_names_no_database_image(blintdb_home, monkeypatch, tmp_path):
+    """blint downloads when a non-default image is named, so an offline run
+    passes none, and the inventory records why blintdb was not used."""
     from xbom_lib import blint as blint_lib
 
-    present = blint_lib._blintdb_present()
-    decided = effective_use_blintdb(options, SimpleNamespace(warning=logger_warning))
-    if present:
-        assert decided is True
-        assert reasons == []
-    else:
-        assert decided is False
-        assert reasons and "--offline was set" in reasons[0]
+    seen = {}
 
+    def fake_sbom(targets, use_blintdb=False, **kwargs):
+        seen.update(kwargs, use_blintdb=use_blintdb)
+        return SimpleNamespace(bom=None, coverage={"notes": ["stub"]})
 
-def test_blintdb_stays_requested_when_present_or_online():
-    """Positive controls: online keeps the requested layer whatever the
-    machine holds, and offline keeps it when it is already present."""
-    from xbom_lib import blint as blint_lib
-
-    requested = {"offline": False, "use_blintdb": True}
-    assert blint_lib.effective_use_blintdb(requested) is True
-    if blint_lib._blintdb_present():
-        assert blint_lib.effective_use_blintdb({"offline": True, "use_blintdb": True}) is True
+    monkeypatch.setattr(blint_lib, "sbom", fake_sbom)
+    options = {**OFFLINE_BLINTDB, "blintdb_image_url": "ghcr.io/example/blintdb:custom"}
+    blint_lib.BlintGenerator(str(tmp_path), str(tmp_path / "bom.json"), options=options).generate()
+    assert seen["blintdb_image_url"] is None
+    assert seen["use_blintdb"] is False
+    assert blint_lib.blintdb_offline_reason(options).startswith("blintdb is not present")
