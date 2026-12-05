@@ -5,7 +5,7 @@ category of ``depscan.findings.json``, and its coverage as blint's own
 ``analysis-coverage.json`` under ``analysis/blint/``. This module renders
 both: the table of hardening findings and the one-line statement of the
 review's coverage. The scan's rendering stage prints them on the console it
-records into ``depscan.txt`` and ``depscan.html``, and the ``depscan
+records into ``depscan.txt``, and the ``depscan
 report`` verb prints them from a saved scan directory, so the two show the
 same section. Nothing here runs blint or reads anything outside what a scan
 wrote.

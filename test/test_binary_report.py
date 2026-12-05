@@ -25,6 +25,7 @@ from depscan.lib import doctor as doctor_mod
 from depscan.lib import report as report_lib
 from depscan.lib import vdb_setup
 from depscan.lib.bom import BomResult
+from depscan.lib import html_report
 
 from test.test_scan_directory import _FULL_VDB_DATA
 
@@ -58,9 +59,7 @@ def scan_stubs(monkeypatch):
     monkeypatch.setattr(vdb_setup, "vdb_download_needed", lambda url, d: (False, ""))
     monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
     monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: calls["database"].append(1))
-    monkeypatch.setattr(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
-
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     class StubVDRAnalyzer:
         def __init__(self, vdr_options):
             calls["matching"].append(vdr_options)

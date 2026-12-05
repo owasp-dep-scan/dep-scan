@@ -1,10 +1,12 @@
-"""The supply-chain audit's findings in the console and HTML reports.
+"""The supply-chain audit's findings in the console report.
 
 The findings come from cdx-audit through the evidence adapter and the
 findings conversion; the table is built from the findings dep-scan writes,
 so its count agrees with ``depscan.findings.json``. The scan test stubs
 only cdx-audit itself, with the reports of real runs under
-``test/data/cdx-audit/``.
+``test/data/cdx-audit/``. The HTML report reads the findings file rather
+than the console, and its rendering of these findings has its own tests
+in ``test_html_report.py``.
 """
 
 import io
@@ -12,14 +14,12 @@ import json
 from pathlib import Path
 
 from rich.console import Console
-from rich.terminal_theme import DEFAULT_TERMINAL_THEME
 
 from analysis_lib.evidence.adapters.cdx_audit import extract
 from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
 from depscan import api
 from depscan.lib import pipeline, supply_chain_review
 from depscan.lib import report as report_lib
-from reporting_lib.htmlgen import ReportGenerator
 
 from test.conftest import fake_cdx_audit
 from test.test_scan_directory import scan_stubs  # noqa: F401 - a fixture
@@ -142,28 +142,7 @@ def test_a_scan_prints_the_table_unless_tables_are_off(
             assert f"Supply-chain findings count: {len(supply)}" in text
 
 
-def test_the_html_report_keeps_the_supply_chain_section(tmp_path):
-    """The HTML report generator learns the section from the console HTML:
-    one table row per finding, even when a message wraps, cells escaped."""
-    rows = supply_chain_review.supply_chain_rows(_findings("container-report.json"))
-    rows[0] = dict(rows[0], properties=[{"name": "cdx-audit:message", "value": "<b>x</b> " + "long " * 60}])
-    console = Console(record=True, width=150, force_terminal=True)
-    console.print(supply_chain_review.supply_chain_table(rows))
-    rich_html = tmp_path / "rich.html"
-    out_html = tmp_path / "depscan.html"
-    console.save_html(str(rich_html), theme=DEFAULT_TERMINAL_THEME)
-    ReportGenerator(
-        input_rich_html_path=str(rich_html), report_output_path=str(out_html), raw_content=False
-    ).parse_and_generate_report()
-    html = out_html.read_text(encoding="utf-8")
-    assert "Supply-Chain Audit Results" in html
-    assert "Supply-chain findings count: 4" in html
-    assert "<b>x</b>" not in html
-    assert html.count("<td>RFS-001</td>") + html.count("<td>CBS-001</td>") == 4
-    assert "╔" not in html
-
-
-#: Finding text that Rich would read as markup, and HTML a report must not
+#: Finding text that Rich would read as markup, and that a report must not
 #: carry as markup either.
 HOSTILE_MESSAGES = [
     "evil [link=https://attacker.example]click me[/link] tail",
@@ -201,28 +180,9 @@ def test_finding_text_is_never_rich_markup():
     assert 'href="https://attacker.example"' not in html
 
 
-def test_the_html_report_from_saved_text_escapes_the_cells(tmp_path):
-    """depscan.html can be rebuilt from depscan.txt, where the cells are
-    plain text; the generator escapes them on that path too."""
-    console = Console(record=True, width=200, file=io.StringIO())
-    console.print(supply_chain_review.supply_chain_table(_hostile_rows()))
-    text_report = tmp_path / "depscan.txt"
-    text_report.write_text(console.export_text(clear=False), encoding="utf-8")
-    out_html = tmp_path / "depscan.html"
-    ReportGenerator(
-        input_txt_path=str(text_report), report_output_path=str(out_html), raw_content=False
-    ).parse_and_generate_report()
-    html = out_html.read_text(encoding="utf-8")
-    section = html[html.index("Supply-Chain Audit Results</code>") :]
-    assert "<script>alert" not in section
-    assert "<img src=x" not in section
-    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in section
-    assert "Supply-chain findings count: 3" in section
-
-
 def test_long_purls_and_urls_fold_instead_of_being_cut():
     """A purl or URL longer than its column is folded onto the next line,
-    so the text and HTML reports carry it whole."""
+    so the text report carries it whole."""
     url = "https://github.com/example/" + "a" * 160 + "/issues/3142"
     purl = "pkg:npm/%40scope/" + "b" * 120 + "@1.0.0"
     rows = [

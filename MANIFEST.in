@@ -1,1 +1,2 @@
 recursive-include vendor *
+recursive-include depscan/lib/html_report_templates *.j2

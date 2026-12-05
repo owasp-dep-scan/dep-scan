@@ -29,6 +29,7 @@ from depscan.lib import pipeline, scan_directory, vdb_setup
 from depscan.mcp_server import confinement
 from depscan.mcp_server import resources as res_mod
 from depscan.mcp_server import server as server_mod
+from depscan.lib import html_report
 
 
 # The VDR vulnerability the stubbed matching stage finds, and the BOM the
@@ -115,8 +116,7 @@ def scan_env(tmp_path, monkeypatch):
         "get_pkg_list",
         lambda f: ([{"purl": "pkg:pypi/requests@2.32.1", "name": "requests"}], []),
     )
-    monkeypatch.setattr(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
     from test.conftest import fake_cdx_audit
 

@@ -1,0 +1,43 @@
+---
+sidebar_position: 8
+title: The HTML report
+description: What depscan.html shows, where each section's data comes from, and how to render it again.
+---
+
+# The HTML report
+
+Every scan writes `depscan.html` into the scan directory, and `depscan report --format html` renders the same page again from a saved scan, with the decisions re-applied. The page is one self-contained file: the styles and the small filter script are inline, it loads nothing from the network (no fonts, no scripts, no images), and the only links it makes clickable are the `http` and `https` references the findings themselves carry. Every value that comes from the scanned project or an advisory is shown as escaped text, so a title or a package name that contains markup reads as markup, never runs as it. The page works with JavaScript turned off: every finding is in the document, and the filters and sorting only hide and reorder what is already there.
+
+The page is a view of the [scan directory](scan-directory): each section reads named files of the directory, so a report and its scan always agree, and `depscan report --format html` can re-render a scan directory copied to another machine without rescanning.
+
+## The sections
+
+| Section | What it shows | Read from |
+| --- | --- | --- |
+| Verdict | The sentence the scan printed, the counts behind it, the focus set and the excluded findings with their reasons | `depscan.focus.json` |
+| Summary counts | Findings by category, severity, exploitability grade and triage state, and the baseline marks when a baseline ran | `depscan.findings.json` |
+| Coverage and what was not assessed | The not-assessed findings by reason, every stage and analyzer gap with its reason, the full stage list, and the database coverage block (package-url types the local database holds no data for, stale shards with their lag, the flavor and build date) | `depscan.focus.json` and `depscan.manifest.json` |
+| Findings | One entry per finding of the findings file, collapsed by default, with filters and sorting | `depscan.findings.json`, with the remedy clusters from `depscan.focus.json` |
+| Remedy clusters | The clusters the focus document kept, with their targets, upgrade commands and target checks | `depscan.focus.json` |
+| Policy result | The gate status and exit code, every expect and require entry with its outcome, the triage decision counts (applied, suppressed, expired, stale, proposals, shadowed), and the gate's warnings | `depscan.expectations.json` |
+
+A section whose file the directory does not hold says so instead of showing an empty result: a scan that ran no gate has no `depscan.expectations.json`, and its page says the policy result is not available rather than implying a passed gate.
+
+## The finding detail
+
+Each finding opens to its evidence path (the file and line, or the binary and offset), the four exploitability axes with the producers that set them and the grade with its rule, the rule id and CWEs, the fix and the remedy cluster it belongs to, its references, and the triage decision with who made it, who approved it, when it was made and when it expires. Coverage reasons a finding carries (why the analysis behind it did not run) are listed under the axes, and a finding whose document is malformed in a field says so on its own caveat line instead of dropping the value silently.
+
+## Filtering and sorting
+
+The filter bar selects on category, severity, exploitability grade and triage state, and searches the text of every finding. Sorting reorders the findings by severity, grade, category, triage state or component. Both are plain DOM operations on the entries already in the page; nothing is fetched and no value is interpreted, so the filters can never change what a finding says.
+
+## Rendering it again
+
+```bash
+# Into the scan directory, replacing the page the scan wrote:
+depscan report reports --format html
+# Anywhere else:
+depscan report reports --format html -o /tmp/report.html
+```
+
+The re-render applies the current decisions file and re-runs the gate, so a page rendered after a triage decision shows the decision and the new gate result; the exit code is the gate's, like every other format. `--level` and `--audience` do not apply: the page always carries the whole scan.

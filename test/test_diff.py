@@ -22,6 +22,7 @@ from analysis_lib.findings.schemas import validate
 from depscan import api, cli
 from depscan.lib import doctor as doctor_mod
 from depscan.lib import pipeline, scan_diff, scan_diff_render, vdb_setup
+from depscan.lib import html_report
 from test.scan_fixtures import Dep, Project, ScanFixture
 
 LODASH = "pkg:npm/lodash@4.17.20"
@@ -1309,8 +1310,7 @@ def real_scans(monkeypatch):
     monkeypatch.setattr(pipeline, "_generate_boms", generate_boms)
     monkeypatch.setattr(pipeline, "get_pkgs_by_scope", lambda pkg_list: {})
     monkeypatch.setattr(pipeline, "get_pkg_list", get_pkg_list)
-    monkeypatch.setattr(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
     monkeypatch.setattr(pipeline, "VDRAnalyzer", Matching)
     monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(vdb))

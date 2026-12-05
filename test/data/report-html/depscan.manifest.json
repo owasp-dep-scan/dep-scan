@@ -1,0 +1,649 @@
+{
+  "layoutVersion": "3.2",
+  "depscanVersion": "7.0.0b1",
+  "startUtc": "2026-12-05T18:03:11.469663Z",
+  "endUtc": "2026-12-05T18:03:13.547806Z",
+  "inputs": [
+    {
+      "type": "dir",
+      "path": "test/data/ci-fixture",
+      "git": {
+        "commit": "cdf372131cab076065d3adb11d2b1c028e7fa108",
+        "dirty": true
+      }
+    }
+  ],
+  "stages": [
+    {
+      "name": "setup",
+      "status": "completed",
+      "capabilities": []
+    },
+    {
+      "name": "database",
+      "status": "completed",
+      "capabilities": [
+        "vulnerabilities"
+      ]
+    },
+    {
+      "name": "inventory",
+      "status": "completed",
+      "capabilities": [],
+      "projectType": "npm",
+      "outputs": [
+        {
+          "file": "sbom-npm.cdx.json",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "name": "licenses",
+      "status": "skipped",
+      "capabilities": [
+        "license"
+      ],
+      "projectType": "npm",
+      "reason": "license analysis was not requested; add license to --checks, or use --profile research"
+    },
+    {
+      "name": "risk",
+      "status": "skipped",
+      "capabilities": [
+        "supply-chain"
+      ],
+      "projectType": "npm",
+      "reason": "the supply-chain audit was not requested; add supply-chain to --checks",
+      "outputs": []
+    },
+    {
+      "name": "enrichment",
+      "status": "completed",
+      "capabilities": [
+        "reachability"
+      ],
+      "projectType": "npm",
+      "analyzers": [
+        {
+          "name": "atom",
+          "capability": "reachability",
+          "status": "not-assessed",
+          "reason": "no atom slices were found, so there was nothing to read"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "evidence.db",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "name": "matching",
+      "status": "completed",
+      "capabilities": [
+        "vulnerabilities"
+      ],
+      "projectType": "npm"
+    },
+    {
+      "name": "vdr",
+      "status": "completed",
+      "capabilities": [],
+      "projectType": "npm",
+      "outputs": [
+        {
+          "file": "sbom-npm.vdr.json",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "name": "explain",
+      "status": "skipped",
+      "capabilities": [],
+      "projectType": "npm",
+      "reason": "the explanation was not requested; pass --explain"
+    },
+    {
+      "name": "expectations",
+      "status": "completed",
+      "capabilities": [],
+      "outputs": [
+        {
+          "file": "depscan.expectations.json",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "name": "decisions",
+      "status": "completed",
+      "capabilities": []
+    },
+    {
+      "name": "render",
+      "status": "completed",
+      "capabilities": []
+    },
+    {
+      "name": "sarif",
+      "status": "completed",
+      "capabilities": [],
+      "outputs": [
+        {
+          "file": "depscan.sarif",
+          "status": "completed"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "annotate": false,
+    "bom_engine": "auto",
+    "cdxgen_args": null,
+    "cdxgen_server": null,
+    "check_appended_techniques": null,
+    "csaf": false,
+    "csaf_version": "2.1",
+    "enable_debug": false,
+    "exclude_malware": false,
+    "exclude_types": [],
+    "explain": false,
+    "explanation_mode": "EndpointsAndReachables",
+    "export_evidence_jsonl": false,
+    "fail_on_error": false,
+    "focus_limit": null,
+    "fuzzy_search": false,
+    "include_fixtures": false,
+    "install_deps": false,
+    "lifecycles": null,
+    "malware_only": false,
+    "no_banner": true,
+    "no_vuln_table": false,
+    "non_universal_scan": false,
+    "private_ns": null,
+    "profile": "generic",
+    "project_type": [
+      "npm"
+    ],
+    "quiet": false,
+    "reachability_analyzer": "FrameworkReachability",
+    "report_level": 1,
+    "report_name": "rendered.report",
+    "risk_audit": false,
+    "search_order": "pcu",
+    "search_purl": null,
+    "server_allowed_hosts": null,
+    "server_host": "127.0.0.1",
+    "server_mode": false,
+    "server_port": "7070",
+    "severity": null,
+    "suggest": true,
+    "techniques": null,
+    "tools": null,
+    "vdb_compression": null,
+    "vdb_distro": null,
+    "vdb_extended": null,
+    "vdb_flavor": null,
+    "vdb_image": null,
+    "vdb_offline": false,
+    "vdb_scope": null,
+    "vdb_time": null,
+    "vuln_analyzer": "auto"
+  },
+  "files": [
+    {
+      "path": "depscan.expectations.json",
+      "role": "expectations",
+      "producer": "dep-scan",
+      "sha256": "39afc6334c898064617b82bc55911242e5f242f3f2882cf95ec553cbfc3b88b7",
+      "size": 962
+    },
+    {
+      "path": "depscan.findings.json",
+      "role": "findings",
+      "producer": "dep-scan",
+      "sha256": "97e740e837c6ce3978ac38d7cfbafc1527d82ec176df7997bfd6163aaa385d24",
+      "size": 24169
+    },
+    {
+      "path": "depscan.focus.json",
+      "role": "focus",
+      "producer": "dep-scan",
+      "sha256": "70b0b9a00607aca2d0df411db2869102c1220fced34d556897e528b91d2ec6be",
+      "size": 4094
+    },
+    {
+      "path": "depscan.html",
+      "role": "report",
+      "producer": "dep-scan",
+      "sha256": "bfc9e5b17e08a1acf2326e9254df39dadaa850a3a6dd06660f5313a3310c07aa",
+      "size": 58604
+    },
+    {
+      "path": "depscan.sarif",
+      "role": "report",
+      "producer": "dep-scan",
+      "sha256": "6615378772ba7f06fb67aa0e5cfc704d2b5a95c6352f396a1c0ba7af9d239c9d",
+      "size": 6453
+    },
+    {
+      "path": "depscan.toml.sample",
+      "role": "report",
+      "producer": "dep-scan",
+      "sha256": "b53c1d2812e71ef4547289bf573c0b24854cf60a94d4661a1de74d7fa5c28d64",
+      "size": 1048
+    },
+    {
+      "path": "depscan.txt",
+      "role": "report",
+      "producer": "dep-scan",
+      "sha256": "4960ca84aceb2144046005d52f2f5914ad6a5eed7e788381bd42e6d9841900d2",
+      "size": 4617
+    },
+    {
+      "path": "evidence.db",
+      "role": "evidence",
+      "producer": "dep-scan",
+      "sha256": "d8461fd4d85508deef136c24c5c2c1eacec18a8806f8f784ad8e7eb182aafcbe",
+      "size": 147456
+    },
+    {
+      "path": "sbom-npm.cdx.json",
+      "role": "bom",
+      "producer": "cdxgen",
+      "projectType": "npm",
+      "sha256": "65fd8431e38b6bf26c554687bc6921350cb8fb08e68803b46b116f2dcdadb082",
+      "size": 4866
+    },
+    {
+      "path": "sbom-npm.cdx.json.introspection.json",
+      "role": "other",
+      "producer": "unknown",
+      "sha256": "cff29f597260f7a2b9493b99219d2ab3f625ce238e34c5049aba1c245578f368",
+      "size": 2575
+    },
+    {
+      "path": "sbom-npm.cdx.json.introspection.md",
+      "role": "other",
+      "producer": "unknown",
+      "sha256": "d22f5d62505abc52f50471e83b0a6c73c79ef751f5e6f2143f16ee1eb1b059cd",
+      "size": 1480
+    },
+    {
+      "path": "sbom-npm.vdr.json",
+      "role": "vdr",
+      "producer": "dep-scan",
+      "projectType": "npm",
+      "sha256": "e6f9d16c55e656489d71acd758cd5e79526b288758a9d51d5f8a7df5e67f552d",
+      "size": 39273
+    }
+  ],
+  "database": {
+    "vulnerabilityDatabase": {
+      "present": true,
+      "directory": "~/Library/Application Support/vdb",
+      "image": "ghcr.io/appthreat/vdb7-full:v7.0.x-xz",
+      "flavor": "full",
+      "shards": {
+        "enabled": false,
+        "present": []
+      },
+      "createdUtc": "2026-12-05T00:42:34+00:00",
+      "ageHours": 17.3,
+      "stale": false,
+      "maxAgeHours": 48,
+      "cveDataCount": 10577132,
+      "cveIndexCount": 10577011,
+      "extendedMetadataPresent": false,
+      "cveMetadataRows": 0
+    },
+    "flavorUsed": "full",
+    "shardsUsed": [],
+    "coverage": {
+      "uncoveredTypes": [],
+      "staleShards": [],
+      "shardsConnected": false,
+      "flavor": "full",
+      "buildDate": "2026-12-05T00:42:34+00:00",
+      "metadataTablesPresent": false
+    }
+  },
+  "tools": [
+    {
+      "name": "cdxgen",
+      "path": "~/.local/bin/cdxgen",
+      "version": "13.10.0",
+      "source": "path",
+      "reason": null,
+      "minVersion": "13.8.0"
+    },
+    {
+      "name": "atom",
+      "path": "~/.local/bin/atom",
+      "version": "4.0.5",
+      "source": "path",
+      "reason": null
+    },
+    {
+      "name": "atom-tools",
+      "path": "~/work/owasp/dep-scan-p28/.venv/bin/atom-tools",
+      "version": "1.0.5",
+      "source": "path",
+      "reason": null
+    },
+    {
+      "name": "edga",
+      "path": null,
+      "version": null,
+      "source": null,
+      "reason": "edga was not found on PATH; it ships in atom's container images and improves the C and C++ front end"
+    },
+    {
+      "name": "node",
+      "path": "/opt/homebrew/bin/node",
+      "version": "26.13.1",
+      "source": "path",
+      "reason": null
+    },
+    {
+      "name": "python",
+      "path": "~/work/owasp/dep-scan-p28/.venv/bin/python3",
+      "version": "3.15.0",
+      "source": "runtime",
+      "reason": null
+    },
+    {
+      "name": "cdxgen-plugins",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins",
+      "version": "4.4.0",
+      "source": "cdxgen-install",
+      "reason": null,
+      "platform": "darwin-arm64"
+    },
+    {
+      "name": "trivy",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/trivy/trivy-cdxgen-darwin-arm64",
+      "version": "0.74.0-cdx",
+      "source": "plugins-dir",
+      "reason": null,
+      "platform": "darwin-arm64"
+    },
+    {
+      "name": "trustinspector",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/trustinspector/trustinspector-cdxgen-darwin-arm64",
+      "version": "4.4.0",
+      "source": "plugins-dir",
+      "reason": null,
+      "platform": "darwin-arm64"
+    },
+    {
+      "name": "cdxrs",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/cdxrs/cdxrs-darwin-arm64",
+      "version": "4.4.0",
+      "source": "plugins-dir",
+      "reason": null,
+      "platform": "darwin-arm64"
+    },
+    {
+      "name": "cdxui",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/cdxui/cdxui-darwin-arm64",
+      "version": "4.4.0",
+      "source": "plugins-dir",
+      "reason": null,
+      "platform": "darwin-arm64"
+    },
+    {
+      "name": "sourcekitten",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/sourcekitten/sourcekitten",
+      "version": "0.39.0",
+      "source": "plugins-dir",
+      "reason": null,
+      "platform": "darwin-arm64"
+    },
+    {
+      "name": "osquery",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/osquery/osqueryi-darwin-arm64.app",
+      "version": "5.24.1",
+      "source": "plugins-dir",
+      "reason": null,
+      "platform": "darwin-arm64"
+    },
+    {
+      "name": "golem",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/golem/golem-darwin-arm64",
+      "version": "4.4.0",
+      "source": "plugins-dir",
+      "reason": null
+    },
+    {
+      "name": "go",
+      "path": "/opt/homebrew/bin/go",
+      "version": "1.27.4",
+      "source": "path",
+      "reason": null
+    },
+    {
+      "name": "rusi",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/rusi/rusi-darwin-arm64",
+      "version": "4.4.0",
+      "source": "plugins-dir",
+      "reason": null,
+      "minVersion": "2.5.2"
+    },
+    {
+      "name": "dosai",
+      "path": "~/.local/bin/dosai",
+      "version": "5.0.0",
+      "source": "path",
+      "reason": null
+    },
+    {
+      "name": "dotnet",
+      "path": "/usr/local/share/dotnet/dotnet",
+      "version": "11.0.100",
+      "source": "path",
+      "reason": null
+    },
+    {
+      "name": "kosi",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/kosi/kosi-darwin-arm64",
+      "version": "4.4.0",
+      "source": "plugins-dir",
+      "reason": null
+    },
+    {
+      "name": "cdx-audit",
+      "path": "~/.local/bin/cdx-audit",
+      "version": "13.10.0",
+      "source": "path",
+      "reason": null,
+      "minVersion": "13.9.0"
+    },
+    {
+      "name": "blint",
+      "path": "~/work/owasp/dep-scan-p28/.venv/lib/python3.15/site-packages/blint",
+      "version": "4.1.1",
+      "source": "library",
+      "reason": null
+    },
+    {
+      "name": "blintdb",
+      "path": "~/Library/Application Support/blintdb/blint.db",
+      "version": null,
+      "source": "library",
+      "reason": null
+    }
+  ],
+  "platform": {
+    "os": "darwin",
+    "arch": "arm64",
+    "libc": null
+  },
+  "capabilities": [
+    {
+      "name": "vulnerabilities",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "data:vdb"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/592",
+      "description": "Match components against the vulnerability database."
+    },
+    {
+      "name": "reachability",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "tool:cdxgen"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/592",
+      "description": "Reachability from the slices cdxgen and atom produce."
+    },
+    {
+      "name": "reachability:rust",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "tool:cdxgen",
+        "tool:rusi"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/603",
+      "description": "Rust reachability through the rusi plugin."
+    },
+    {
+      "name": "reachability:go",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "tool:cdxgen",
+        "tool:golem",
+        "tool:go"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/603",
+      "description": "Go reachability through the golem plugin and the Go toolchain."
+    },
+    {
+      "name": "reachability:kotlin",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "tool:kosi"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/602",
+      "description": "Kotlin and JVM reachability through the kosi plugin (syntax backend, no build)."
+    },
+    {
+      "name": "reachability:dotnet",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "tool:cdxgen",
+        "tool:dosai",
+        "tool:dotnet"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/601",
+      "description": ".NET reachability through the dosai plugin and the .NET runtime."
+    },
+    {
+      "name": "license",
+      "status": "available",
+      "missing": [],
+      "requirements": [],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/592",
+      "description": "License risk from the licence data vendored with dep-scan."
+    },
+    {
+      "name": "mcp",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "python:mcp"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/631",
+      "description": "The MCP server over stdio (`depscan mcp`) for agents."
+    },
+    {
+      "name": "memory-safety",
+      "status": "not-implemented",
+      "missing": [],
+      "requirements": [],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/613",
+      "description": "Memory-safety findings for C and C++ sources."
+    },
+    {
+      "name": "memory-safety:c",
+      "status": "not-implemented",
+      "missing": [],
+      "requirements": [],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/613",
+      "description": "Memory-safety analysis of C sources with atom memory-safety."
+    },
+    {
+      "name": "mobile",
+      "status": "not-implemented",
+      "missing": [],
+      "requirements": [],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/625",
+      "description": "Android and iOS app analysis."
+    },
+    {
+      "name": "mobile:android",
+      "status": "not-implemented",
+      "missing": [],
+      "requirements": [],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/625",
+      "description": "Android app analysis with blint, atom and kosi."
+    },
+    {
+      "name": "supply-chain",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "tool:cdx-audit"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/606",
+      "description": "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
+    },
+    {
+      "name": "binary",
+      "status": "available",
+      "missing": [],
+      "requirements": [
+        "tool:blint"
+      ],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/620",
+      "description": "Binary analysis with blint."
+    },
+    {
+      "name": "code",
+      "status": "not-implemented",
+      "missing": [],
+      "requirements": [],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/605",
+      "description": "Findings from the analyzers' own code rules."
+    },
+    {
+      "name": "crypto",
+      "status": "not-implemented",
+      "missing": [],
+      "requirements": [],
+      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/606",
+      "description": "Crypto findings from the cbom-security audit pack."
+    }
+  ],
+  "sourceRoot": "test/data/ci-fixture",
+  "decisions": {
+    "file": "test/data/ci-fixture/.depscan/decisions.toml",
+    "sha256": "7db5c22c4884669cb8f1a8a3c9bd07ebe60e54ea89fc7489699c3429fb80001b",
+    "selectedBy": "default"
+  },
+  "focusRules": {
+    "source": "bundled",
+    "sha256": "e33473b38199044d0718e4d692313b1160d4f90a65ce9ab446ef8e0e3cb4f08d"
+  },
+  "handle": "sc-2f90bee71fab"
+}

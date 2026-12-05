@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "1",
+  "evaluatedUtc": "2026-12-05T18:03:13Z",
+  "source": "scan",
+  "decisions": {
+    "file": "test/data/ci-fixture/.depscan/decisions.toml",
+    "sha256": "7db5c22c4884669cb8f1a8a3c9bd07ebe60e54ea89fc7489699c3429fb80001b",
+    "selectedBy": "default"
+  },
+  "baseline": null,
+  "summary": {
+    "expect": 1,
+    "require": 0,
+    "fail": 0,
+    "warn": 0,
+    "notEvaluated": 0,
+    "requireNotAssessed": 0,
+    "suppressed": 1,
+    "new": 0,
+    "existing": 0
+  },
+  "results": [
+    {
+      "kind": "expect",
+      "id": "no-reached-high",
+      "status": "pass",
+      "findings": [],
+      "evidence": [
+        "depscan.findings.json"
+      ],
+      "action": "fail",
+      "description": "The fixture scan reaches nothing, so the gate passes"
+    }
+  ],
+  "triage": {
+    "applied": 1,
+    "suppressed": 1,
+    "expired": [],
+    "stale": [],
+    "proposals": [],
+    "shadowed": []
+  }
+}

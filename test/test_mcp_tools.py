@@ -40,6 +40,7 @@ from depscan.lib import bom as bom_mod
 from depscan.lib import doctor as doctor_mod
 from depscan.lib import pipeline, scan_directory, vdb_setup
 from depscan.mcp_server import server as server_mod
+from depscan.lib import html_report
 from xbom_lib import cdxgen as cdxgen_mod
 
 REPO_ROOT = Path(__file__).parent.parent
@@ -173,8 +174,7 @@ def scan_stubs(monkeypatch):
         "get_pkg_list",
         lambda f: ([{"purl": "pkg:pypi/requests@2.32.1", "name": "requests"}], []),
     )
-    monkeypatch.setattr(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
     from test.conftest import fake_cdx_audit
 

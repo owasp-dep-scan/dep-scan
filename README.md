@@ -127,7 +127,7 @@ Fully open-source security and license audit for application dependencies and co
 positional arguments:
   {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
-    report              Render the console tables and explanations of a saved scan.
+    report              Render the reports of a saved scan directory.
     why                 Explain one finding, component, file, project or unit of a saved scan.
     query               Filter the findings of a saved scan, for scripts and agents.
     diff                Compare two saved scans: what is new, fixed and changed.

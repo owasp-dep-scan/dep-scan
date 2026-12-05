@@ -22,8 +22,8 @@ Stage order, which reproduces the order the previous single function used:
    ``stage_enrichment`` (reachability), ``stage_matching`` (the vulnerability
    lookup), ``stage_analysis_vdr`` (the VDR file and summary),
    ``stage_render_explain`` (explanation and CSAF export)
-7. ``stage_render_reports`` - console export, HTML, text, template reports
-   and VDR annotations
+7. ``stage_render_reports`` - the HTML report, the text export, template
+   reports and VDR annotations
 
 A stage that must stop the scan logs the message the scan always printed and
 raises :class:`ScanStageError` with the same message; the caller turns that
@@ -64,9 +64,7 @@ from analysis_lib.search import get_pkgs_by_scope
 from analysis_lib.vdr import VDRAnalyzer
 from analysis_lib.vex.emit import export_csaf
 from custom_json_diff.lib.utils import file_write, json_load
-from reporting_lib.htmlgen import ReportGenerator
 from rich.panel import Panel
-from rich.terminal_theme import DEFAULT_TERMINAL_THEME, MONOKAI
 from vdb.lib import config, search
 from vdb.lib.utils import parse_purl
 from xbom_lib import tool_settings
@@ -76,6 +74,7 @@ from depscan import get_version
 from depscan.lib import binary_review, cdx_audit, explainer, supply_chain_review, utils
 from depscan.lib.exclusions import ExclusionSet
 from depscan.lib import doctor as doctor_lib
+from depscan.lib import html_report
 from depscan.lib import logger as logger_lib
 from depscan.lib import decisions as decisions_mod
 from depscan.lib import scan_directory, vdb_setup
@@ -417,7 +416,7 @@ class ScanContext:
     #: recommendations written on findings and the focus document agree.
     focus_declarations: Optional[Dict[str, Any]] = None
     #: Recording-only console used to keep full level-2 tables in depscan.txt
-    #: and depscan.html when the terminal prints level 0 or 1.
+    #: when the terminal prints level 0 or 1.
     record_console: Optional[Any] = None
     #: The decisions this scan applies (depscan.lib.decisions.RunDecisions):
     #: the decisions file, the VEX statements, the command-line expectations
@@ -4601,10 +4600,10 @@ def _report_level(ctx) -> int:
 def _level2_console(ctx):
     """Console that receives level-2 tables and sections.
 
-    At level 2 or 3 this is the stdout console (recorded for depscan.txt and
-    depscan.html). At levels 0 and 1 a hidden recording console collects the
-    level-2 rendering so depscan.txt and depscan.html keep the sections
-    htmlgen.py expects while stdout prints only levels 0 and 1.
+    At level 2 or 3 this is the stdout console, whose recording the
+    depscan.txt export reads. At levels 0 and 1 a hidden recording console
+    collects the level-2 rendering so depscan.txt keeps the full tables
+    while stdout prints only levels 0 and 1.
     """
     if _report_level(ctx) >= 2:
         return console
@@ -5186,8 +5185,8 @@ def _render_binary_review(ctx, *, target=None) -> None:
     completed is followed by one line stating its coverage from blint's own
     report, so a clean review never reads as a scan that found nothing to
     check; the line is printed even when the tables are off. The printing
-    happens before the console is saved, so ``depscan.txt`` and
-    ``depscan.html`` carry it. A scan that did not ask for the review
+    happens before the console is saved, so ``depscan.txt``
+    carries it. A scan that did not ask for the review
     prints nothing here.
     """
     if not _scan_requested_blint_reviews(ctx):
@@ -5234,60 +5233,70 @@ def prints_focus_summary() -> bool:
     return not console.quiet and logger_lib.interactive().code != "json"
 
 
-def stage_render_reports(ctx):
-    """Export the console output and render every report file."""
-    args = ctx.args
-    level = _report_level(ctx)
-    rec = _level2_console(ctx)
-    rec.record = True
-    _render_binary_review(ctx, target=rec)
-    _render_supply_chain(ctx, target=rec)
-    # The decisions and gate block prints last into the recorded level-2 report.
-    decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
-    # Export the recorded level-2 console output into depscan.html and depscan.txt
-    # whatever the terminal level is, so htmlgen.py keeps its sections.
-    console.record = True
-    if rec is not console and rec._record_buffer:
-        with console._lock:
-            console._record_buffer.extend(rec._record_buffer)
-        rec._record_buffer.clear()
-    console.save_html(
-        ctx.html_report_file,
-        clear=False,
-        theme=(MONOKAI if os.getenv("USE_DARK_THEME") else DEFAULT_TERMINAL_THEME),
-    )
-    console.save_text(ctx.txt_report_file, clear=False)
-    # Prettify the rich html report
-    html_report_generator = ReportGenerator(
-        input_rich_html_path=ctx.html_report_file,
-        report_output_path=ctx.html_report_file,
-        raw_content=False,
-    )
-    html_report_generator.parse_and_generate_report()
-    # Print the verdict and focus set (levels 0 and 1 by default) to stdout.
-    if prints_focus_summary():
-        from depscan.lib import focus as focus_lib
-        from depscan.lib import focus_render
+def _manifest_for_reports(ctx) -> Dict[str, Any]:
+    """The manifest content the HTML report reads, before the manifest file
+    itself is written.
 
-        findings = ctx.findings_list
-        if not findings and (ctx.scans or ctx.blint_review_ran):
-            findings = scan_directory.build_findings(
-                ctx.all_findings,
-                blint_reviews=_scan_requested_blint_reviews(ctx),
-                supply_chain=ctx.perform_risk_audit,
-                evidence_records=ctx.evidence_records,
-            )
-        stages = list(ctx.scan_dir.stages) if ctx.scan_dir is not None else []
-        manifest_files = (
-            scan_directory.walk_files(str(ctx.reports_dir))
-            if ctx.reports_dir and os.path.isdir(str(ctx.reports_dir))
-            else []
+    The renderer reads a manifest of the saved scan through
+    ``depscan report``; while a scan runs, the same fields are handed over
+    from the context: the versions, the stages with their not-assessed
+    reasons, the database block with the coverage record, the source root
+    and the recorded decisions and focus rules. ``inputs`` and ``files``
+    are the fields only :func:`ScanDirectory.build` knows, and the report
+    reads neither of them.
+    """
+    scan_dir = ctx.scan_dir
+    database: Dict[str, Any] = {
+        "vulnerabilityDatabase": {},
+        "flavorUsed": getattr(ctx, "vdb_flavor", None),
+        "shardsUsed": list(getattr(ctx, "shards_connected", None) or []),
+    }
+    coverage = getattr(ctx, "database_coverage", None)
+    if coverage is not None:
+        database["coverage"] = coverage.to_manifest()
+    doctor_report = getattr(scan_dir, "doctor_report", None)
+    if doctor_report is not None:
+        report_doc = doctor_report.to_dict()
+        database["vulnerabilityDatabase"] = dict(
+            report_doc.get("data", {}).get("vulnerabilityDatabase") or {}
         )
+    manifest: Dict[str, Any] = {
+        "layoutVersion": scan_directory.LAYOUT_VERSION,
+        "depscanVersion": get_version(),
+        "startUtc": getattr(scan_dir, "started_utc", None),
+        "stages": list(getattr(scan_dir, "stages", None) or []),
+        "database": database,
+    }
+    if ctx.reports_dir:
+        source_root = scan_directory.source_root_entry(ctx.depscan_options, str(ctx.reports_dir))
+        if source_root is not None:
+            manifest["sourceRoot"] = source_root
+    if scan_dir is not None:
+        manifest["decisions"] = getattr(scan_dir, "decisions_record", None)
+        if getattr(scan_dir, "focus_rules_record", None) is not None:
+            manifest["focusRules"] = scan_dir.focus_rules_record
+    return manifest
+
+
+def _render_findings_and_focus(ctx):
+    """The findings list and focus document every report file and the
+    console summary of the render stage share."""
+    findings = ctx.findings_list
+    if not findings and (ctx.scans or ctx.blint_review_ran):
+        findings = scan_directory.build_findings(
+            ctx.all_findings,
+            blint_reviews=_scan_requested_blint_reviews(ctx),
+            supply_chain=ctx.perform_risk_audit,
+            evidence_records=ctx.evidence_records,
+        )
+    focus_doc = None
+    if ctx.scans or ctx.blint_review_ran or findings:
+        from depscan.lib import focus as focus_lib
+
         focus_doc = focus_lib.build_focus(
             findings,
             manifest={
-                "stages": stages,
-                "files": manifest_files,
+                "stages": list(ctx.scan_dir.stages) if ctx.scan_dir is not None else [],
                 "decisions": ctx.scan_dir.decisions_record if ctx.scan_dir is not None else None,
             },
             expectations=getattr(ctx, "expectations", None),
@@ -5300,6 +5309,43 @@ def stage_render_reports(ctx):
             verify_with_db=True,
         )
         ctx.focus_document = focus_doc
+    return findings, focus_doc
+
+
+def stage_render_reports(ctx):
+    """Write the HTML and text report files and print the focus summary."""
+    args = ctx.args
+    level = _report_level(ctx)
+    rec = _level2_console(ctx)
+    rec.record = True
+    _render_binary_review(ctx, target=rec)
+    _render_supply_chain(ctx, target=rec)
+    # The decisions and gate block prints last into the recorded level-2 report.
+    decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
+    # The level-2 text above joins the sections the console recorded since
+    # the enrichment stage, so depscan.txt carries the full level-2
+    # rendering whatever the terminal level is.
+    console.record = True
+    if rec is not console and rec._record_buffer:
+        with console._lock:
+            console._record_buffer.extend(rec._record_buffer)
+        rec._record_buffer.clear()
+    console.save_text(ctx.txt_report_file, clear=False)
+    # depscan.html renders from the scan directory's documents, the same
+    # four files `depscan report --format html` reads back, so the page and
+    # the saved scan always agree.
+    findings, focus_doc = _render_findings_and_focus(ctx)
+    html_report.render_documents(
+        findings=findings,
+        focus=focus_doc,
+        expectations=getattr(ctx, "expectations", None),
+        manifest=_manifest_for_reports(ctx),
+        out_path=ctx.html_report_file,
+    )
+    # Print the verdict and focus set (levels 0 and 1 by default) to stdout.
+    if prints_focus_summary() and focus_doc is not None:
+        from depscan.lib import focus_render
+
         focus_render.print_focus(focus_doc, level=level, console=console)
         if level < 2 and ctx.expectations:
             decisions_mod.print_block(ctx.expectations, len(findings), target=console)

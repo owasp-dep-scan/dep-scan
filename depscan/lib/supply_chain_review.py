@@ -4,8 +4,8 @@ The supply-chain check's findings reach ``depscan.findings.json`` with
 ``cdx-audit`` as their producer: the ``supply-chain`` category, and the
 ``crypto`` and ``binary-hardening`` findings the container packs report.
 This module renders them as one compact table, rule, severity, packages and
-message, from the findings dep-scan writes, so the console, ``depscan.txt``,
-``depscan.html`` and the ``depscan report`` verb show the same rows the
+message, from the findings dep-scan writes, so the console, ``depscan.txt``
+and the ``depscan report`` verb show the same rows the
 findings file holds. Nothing here runs cdx-audit.
 """
 
@@ -94,7 +94,7 @@ def supply_chain_table(rows: List[Dict[str, Any]]) -> Table:
     for header in ("Rule", "Severity", "Package(s)", "Message"):
         # A purl or a URL in a message is one long word; fold it onto the
         # next line instead of cutting it with an ellipsis, so depscan.txt
-        # and depscan.html carry it whole.
+        # carries it whole.
         table.add_column(
             header=header,
             vertical="top",

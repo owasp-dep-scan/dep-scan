@@ -197,8 +197,7 @@ def install_scan_fakes():
         [{"purl": "pkg:pypi/requests@2.32.1", "name": "requests"}],
         [],
     )
-    pipeline.ReportGenerator.parse_and_generate_report = lambda self: None
-    pipeline.console.save_html = lambda *a, **k: None
+    html_report.render_documents = lambda *a, **k: None
     pipeline.console.save_text = lambda *a, **k: None
 
     # install_scan_fakes patches the modules directly, without a fixture,
@@ -399,6 +398,7 @@ INSTALLERS = {
 # handler would claim root logging ahead of dep-scan's own, and the scan's
 # log lines would render coloured onto stdout instead of stderr.
 import depscan.cli
+from depscan.lib import html_report
 
 installer = INSTALLERS.get(PROFILE)
 if installer is not None:

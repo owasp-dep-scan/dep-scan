@@ -1,0 +1,411 @@
+"""The self-contained HTML report: escaping, no external requests, the
+Nu validator, and rendering from a saved scan directory.
+
+The hostile-value tests build findings whose title, package name, evidence
+path, decision reason and decision author carry markup and a script URL,
+render the page, and parse it with ``html.parser``: no element or attribute
+may come from the values, and every value must appear only as escaped
+text. The saved-scan tests render the committed fixture directory, a cut
+down copy of a real scan (see its README), through the same function
+``depscan report --format html`` uses.
+"""
+
+import glob
+import json
+import os
+import shutil
+import subprocess
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+
+from depscan.lib import html_report, pipeline, report as report_lib
+from test.test_v7_scan import scan_stubs  # noqa: F401 - a fixture
+
+#: The real renderer and text export, captured at import time, before the
+#: scan_stubs fixture of this file replaces them for the scan tests below.
+REAL_HTML_RENDERER = html_report.render_documents
+REAL_SAVE_TEXT = pipeline.console.save_text
+
+DATA_DIR = Path(__file__).parent / "data"
+SAVED_SCAN = DATA_DIR / "report-html"
+
+#: The one script the page itself carries. Any other script element, or a
+#: second one, is a value that escaped into markup.
+FILTER_SCRIPT_SNIPPET = '"use strict"'
+
+HOSTILE = {
+    "title": '<script>alert(1)</script> & <img src=x onerror=alert(2)> "quoted"',
+    "purl": 'pkg:npm/"><svg onload=alert(3)>@1.0.0',
+    "path": 'src/"><svg>/evil.js',
+    "reason": 'not affected because <script>document.location="javascript:alert(4)"</script>',
+    "author": '<img src=x onerror="alert(5)">',
+    "url": "javascript:alert(6)",
+    "https_url": "https://example.test/advisory",
+}
+
+#: Raw fragments that can only come from a value reaching the page as
+#: markup. Escaped text legitimately still contains ``onerror=`` and
+#: ``javascript:`` inside ``&lt;``-escaped spans, so those are judged by the
+#: parser pass above, not by a raw substring search.
+PAYLOAD_MARKS = (
+    "<script>alert",
+    "<img",
+    "<svg",
+    "<iframe",
+)
+
+
+def _hostile_finding():
+    return {
+        "id": "dsf1:" + "b" * 64,
+        "category": "vulnerability",
+        "rule": "CVE-2026-1234",
+        "title": HOSTILE["title"],
+        "severity": "high",
+        "coverage": {"state": "assessed"},
+        "producer": {"name": "dep-scan", "version": "7.0.0"},
+        "components": [HOSTILE["purl"]],
+        "locations": [{"file": HOSTILE["path"], "line": 3}],
+        "exploitability": {
+            "axes": {
+                "presence": "proven",
+                "reach": "not_assessed",
+                "exposure": "unknown",
+                "barrier": "unlikely",
+            },
+            "grade": "moderate",
+            "rule": "grade-rule-1",
+        },
+        "fix": {"fixed_versions": ["2.0.0"], "recommendation": HOSTILE["reason"]},
+        "triage": {
+            "state": "not_affected",
+            "justification": "code_not_reachable",
+            "detail": HOSTILE["reason"],
+            "author": HOSTILE["author"],
+        },
+        "references": [
+            {"url": HOSTILE["url"], "type": "advisory"},
+            {"url": HOSTILE["https_url"], "type": "advisory"},
+        ],
+    }
+
+
+def _hostile_documents():
+    finding = _hostile_finding()
+    focus = {
+        "schemaVersion": "1",
+        "rules": {"source": "bundled", "sha256": "a" * 64, "limit": 8},
+        "cache": {},
+        "verdict": {
+            "total": 1,
+            "candidates": 1,
+            "focusCount": 0,
+            "excludedTotal": 1,
+            "excludedByReason": {"no-matching-rule": 1},
+            "notAssessedFindings": 0,
+            "notAssessedByReason": {},
+            "notAssessedStages": [],
+            "notAssessedStagesTotal": 0,
+            "gate": {"ran": True, "status": "pass", "exitCode": 0, "failed": 0, "warned": 0, "requireFailed": 0},
+            "baseline": {"used": False, "new": 0, "existing": 0},
+            "sentence": f"1 finding needs review, and {HOSTILE['reason']} is the verdict reason",
+        },
+        "items": [],
+        "excluded": [
+            {"reason": "no-matching-rule", "rule": "CVE-2026-1234", "count": 1, "sample": [HOSTILE["reason"]], "omitted": 0}
+        ],
+        "clusters": [],
+        "clustersTotal": 0,
+        "clustersOmitted": 0,
+    }
+    expectations = {
+        "schemaVersion": "1",
+        "evaluatedUtc": "2026-12-05T00:00:00Z",
+        "source": "scan",
+        "summary": {"expect": 1, "require": 0, "fail": 0, "warn": 0, "notEvaluated": 0,
+                    "requireNotAssessed": 0, "suppressed": 1, "new": 0, "existing": 0},
+        "results": [
+            {"kind": "expect", "id": "no-reached-high", "status": "pass", "findings": [],
+             "evidence": [], "reason": HOSTILE["reason"]},
+        ],
+        "triage": {"applied": 1, "suppressed": 1, "expired": [], "stale": [], "proposals": [], "shadowed": []},
+    }
+    manifest = {
+        "layoutVersion": "3.2",
+        "depscanVersion": "7.0.0",
+        "startUtc": "2026-12-05T00:00:00Z",
+        "stages": [
+            {"name": "matching", "status": "completed", "projectType": "npm",
+             "reason": HOSTILE["reason"]},
+        ],
+        "database": {
+            "flavorUsed": "full",
+            "shardsUsed": [],
+            "coverage": {
+                "uncoveredTypes": [{"type": HOSTILE["path"], "components": [HOSTILE["purl"]]}],
+                "staleShards": [],
+                "shardsConnected": False,
+            },
+        },
+        "sourceRoot": HOSTILE["path"],
+        "decisions": {"file": HOSTILE["path"]},
+    }
+    return finding, focus, expectations, manifest
+
+
+def render_hostile(tmp_path: Path) -> str:
+    finding, focus, expectations, manifest = _hostile_documents()
+    out = tmp_path / "depscan.html"
+    html_report.render_documents(
+        findings=[finding],
+        focus=focus,
+        expectations=expectations,
+        manifest=manifest,
+        out_path=str(out),
+    )
+    return out.read_text(encoding="utf-8")
+
+
+class PageAudit(HTMLParser):
+    """Every tag, attribute and script body of one page."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.tags = []
+        self.attrs = []
+        self.scripts = []
+        self.styles = []
+        self._in_script = False
+        self._in_style = False
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+        self.attrs.append((tag, dict(attrs)))
+        if tag == "script":
+            self._in_script = True
+            self.scripts.append([])
+        elif tag == "style":
+            self._in_style = True
+            self.styles.append([])
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._in_script = False
+        elif tag == "style":
+            self._in_style = False
+
+    def handle_data(self, data):
+        if self._in_script:
+            self.scripts[-1].append(data)
+        elif self._in_style:
+            self.styles[-1].append(data)
+
+    def text_of(self, tag):
+        return "".join(self.scripts[tag]) if self.scripts else ""
+
+
+def audit(html: str) -> PageAudit:
+    parser = PageAudit()
+    parser.feed(html)
+    parser.close()
+    return parser
+
+
+def test_markup_values_are_shown_as_text(tmp_path):
+    html = render_hostile(tmp_path)
+    page = audit(html)
+    # Exactly one script element, the page's own filter script; no element a
+    # value could have smuggled in.
+    assert len(page.scripts) == 1
+    assert FILTER_SCRIPT_SNIPPET in page.text_of(0)
+    for tag in ("img", "svg", "iframe", "object", "embed", "link"):
+        assert tag not in page.tags, tag
+    for _, attrs in page.attrs:
+        for name in attrs:
+            assert not name.lower().startswith("on"), name
+            value = str(attrs[name] or "")
+            assert "javascript:" not in value.lower()
+    # Every value that carried markup is in the page as escaped text, never
+    # as markup.
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "&lt;img src=x onerror=alert(2)&gt;" in html
+    assert "&lt;svg onload=alert(3)&gt;" in html
+    for mark in PAYLOAD_MARKS:
+        assert mark not in html, mark
+    # The hostile reference URL is shown as text; only the https one is a
+    # link.
+    hrefs = [dict(attrs).get("href") for _, attrs in page.attrs if "href" in dict(attrs)]
+    assert "https://example.test/advisory" in hrefs
+    assert not any(h and "javascript:" in h.lower() for h in hrefs)
+    assert HOSTILE["url"] in html, "the refused URL is still shown, as text"
+
+
+def test_no_external_requests(tmp_path):
+    html = render_hostile(tmp_path)
+    page = audit(html)
+    # No element loads anything: one inline script, no images, fonts,
+    # frames or stylesheets.
+    assert len(page.scripts) == 1
+    for _, attrs in page.attrs:
+        assert "src" not in attrs
+    loaded = [dict(attrs).get("href") for _, attrs in page.attrs if "href" in dict(attrs)]
+    assert loaded, "the page has links to judge"
+    for value in loaded:
+        text = value or ""
+        assert text.startswith("#") or text.startswith(("http://", "https://")), text
+    css = "\n".join("".join(lines) for lines in page.styles)
+    assert "url(" not in css
+    assert "@import" not in css
+    # No link element at all: the page declares no stylesheet to fetch.
+    assert "link" not in page.tags
+
+
+def test_saved_scan_render_passes_every_check(tmp_path):
+    """The committed cut of a real scan renders whole: every finding of the
+    findings file is in the page, and the page passes the escaping and
+    external-request checks."""
+    out = tmp_path / "depscan.html"
+    html_report.write_saved_html(str(SAVED_SCAN), str(out))
+    html = out.read_text(encoding="utf-8")
+    page = audit(html)
+    findings = json.loads((SAVED_SCAN / "depscan.findings.json").read_text(encoding="utf-8"))
+    ids = [f["id"] for f in findings["findings"]]
+    assert ids
+    for finding_id in ids:
+        assert finding_id in html
+    assert html.count('<details class="finding"') == len(ids)
+    # The saved scan carries a gate result and a suppressed decision; the
+    # page shows both.
+    assert "Policy result" in html
+    assert "in_triage" in html or "not_affected" in html
+    assert len(page.scripts) == 1
+    for _, attrs in page.attrs:
+        assert "src" not in attrs
+    css = "\n".join("".join(lines) for lines in page.styles)
+    assert "url(" not in css and "@import" not in css
+    validate_with_vnu(out)
+
+
+def test_report_verb_writes_the_html(tmp_path, capsys):
+    """``depscan report --format html`` renders the saved scan into the
+    scan directory by default and to -o anywhere else; the exit code is
+    the gate's."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(SAVED_SCAN, scan_dir)
+    # -o writes where it is told.
+    out = tmp_path / "elsewhere" / "report.html"
+    assert report_lib.run_report_command([str(scan_dir), "--format", "html", "-o", str(out)]) == 0
+    assert out.is_file()
+    assert "<!DOCTYPE html>" in out.read_text(encoding="utf-8")
+    # The default writes depscan.html into the scan directory, the place
+    # the scan itself puts it (the fixture copy carries none of its own).
+    assert report_lib.run_report_command([str(scan_dir), "--format", "html"]) == 0
+    assert (scan_dir / "depscan.html").is_file()
+    # stdout stays clean: the page went to a file and the run logged on
+    # stderr.
+    assert "<!DOCTYPE html>" not in capsys.readouterr().out
+    validate_with_vnu(out)
+
+
+def test_scan_writes_the_rendered_html(scan_stubs, monkeypatch, tmp_path):  # noqa: F811
+    """The render stage writes depscan.html from the scan's documents, with
+    the finding in it, while depscan.txt keeps the console rendering."""
+    from test.test_v7_scan import _write_bom, run_main
+
+    monkeypatch.setattr(html_report, "render_documents", REAL_HTML_RENDERER)
+    monkeypatch.setattr(pipeline.console, "save_text", REAL_SAVE_TEXT)
+    bom = _write_bom(tmp_path / "sbom-python.cdx.json")
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, ["scan", str(bom), "--reports-dir", str(reports), "--no-banner"]) == 0
+    html = (reports / "depscan.html").read_text(encoding="utf-8")
+    assert "<details" in html
+    assert "CVE-2024-1111" in html, "the stub's advisory is in the page"
+    assert "pkg:pypi/requests@2.32.1" in html
+    assert "Policy result" in html
+    txt = (reports / "depscan.txt")
+    assert txt.exists(), "the text report is still written"
+    # The stub fixture's fake analyzer prints no level-2 tables, so the
+    # content of depscan.txt is covered by test_report_levels and
+    # test_pipeline instead; this test is about both files existing and the
+    # HTML carrying the scan's documents.
+    validate_with_vnu(reports / "depscan.html")
+    validate_with_vnu(reports / "depscan.html")
+
+
+#: The Nu HTML Checker jar. The npm package ``vnu-jar`` ships it; the test
+#: looks beside the checkout (``npm install --no-save vnu-jar`` at the
+#: repository root, which the CI job does) or at ``DEPSCAN_VNU_JAR``, and
+#: skips with the reason when neither is present, so a machine without the
+#: jar is not a pass.
+def find_vnu_jar() -> str | None:
+    named = os.getenv("DEPSCAN_VNU_JAR")
+    if named and os.path.isfile(named):
+        return named
+    root = Path(__file__).parent.parent
+    for pattern in ("node_modules/vnu-jar/build/dist/vnu.jar", "node_modules/vnu-jar/dist/vnu.jar"):
+        candidate = root / pattern
+        if candidate.is_file():
+            return str(candidate)
+    found = sorted(glob.glob(str(root / "node_modules" / "vnu-jar" / "**" / "vnu.jar"), recursive=True))
+    return found[0] if found else None
+
+
+def validate_with_vnu(path: Path) -> None:
+    jar = find_vnu_jar()
+    if not jar:
+        pytest.skip("the Nu HTML Checker jar is not installed (npm install --no-save vnu-jar)")
+    proc = subprocess.run(
+        ["java", "-jar", jar, "--format", "json", str(path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    payload = proc.stderr.strip() or proc.stdout.strip()
+    if not payload.startswith("{"):
+        # The jar could not run (no Java, a corrupt download). The check
+        # never passes by accident: this is a skip with the reason, and CI
+        # installs the jar so the check runs there.
+        pytest.skip(f"the Nu HTML Checker did not run: {payload[:200] or proc.returncode}")
+    messages = json.loads(payload).get("messages") or []
+    errors = [m for m in messages if m.get("type") == "error"]
+    assert not errors, "\n".join(f"{e.get('lastLine')}: {e.get('message')}" for e in errors[:10])
+
+
+def test_rendered_page_passes_the_validator(tmp_path):
+    html = render_hostile(tmp_path)
+    out = tmp_path / "depscan.html"
+    out.write_text(html, encoding="utf-8")
+    validate_with_vnu(out)
+
+
+#: The section-by-section expectations of one render, checked by hand
+#: against the fixture scan and recorded here: which section shows which
+#: document, and what the fixture scan's numbers are.
+RECORDED_FIXTURE_FACTS = {
+    # 4 advisory findings, one suppressed by the fixture's decisions file.
+    "findings": 4,
+    # The gate entry the fixture's decisions file evaluates, and its result.
+    "gate_entry": "no-reached-high",
+    "gate_status": "pass",
+    # The verdict sentence the scan printed, shown in the verdict section.
+    "sentence_fragment": "0 findings need action out of 4 total",
+}
+
+
+def test_saved_scan_shows_the_recorded_facts(tmp_path):
+    out = tmp_path / "depscan.html"
+    html_report.write_saved_html(str(SAVED_SCAN), str(out))
+    html = out.read_text(encoding="utf-8")
+    assert html.count('<details class="finding"') == RECORDED_FIXTURE_FACTS["findings"]
+    assert RECORDED_FIXTURE_FACTS["gate_entry"] in html
+    assert RECORDED_FIXTURE_FACTS["sentence_fragment"] in html
+    assert "Database coverage" in html
+    assert "Remedy clusters" in html
+    # The suppressed decision names its author in the finding's triage
+    # section.
+    assert "code_not_reachable" in html
+    validate_with_vnu(out)

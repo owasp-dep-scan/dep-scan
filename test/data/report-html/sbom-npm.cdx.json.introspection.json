@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "1.1",
+  "runId": "1aedbfb9-a775-4122-860e-adfafd85dbe2",
+  "inputsFingerprint": "sha256:679b2e0fc0f09181293da7a85d31eefb2ef007325f2ce1acbc862510bbe0b34a",
+  "generatedAt": "2026-12-05T18:03:13.401Z",
+  "cdxgen": {
+    "version": "13.10.0",
+    "runtime": {
+      "name": "Node.js",
+      "version": "26.13.1"
+    }
+  },
+  "bom": {
+    "serialNumber": "urn:uuid:64ae846b-f68d-467d-aa20-6fb8db28e2e7",
+    "componentCount": 1,
+    "path": "/tmp/p28-smoke-scan/sbom-npm.cdx.json"
+  },
+  "ledger": {
+    "source": "sidecar",
+    "complete": true,
+    "eventCount": 1,
+    "truncated": false
+  },
+  "overall": {
+    "score": 45,
+    "tier": "manifest",
+    "confidence": "high"
+  },
+  "ecosystems": [
+    {
+      "ecosystem": "npm",
+      "state": "graded",
+      "tier": "manifest",
+      "ceilingTier": "lockfile",
+      "score": 45,
+      "confidence": "high",
+      "componentCount": 1,
+      "dependencyEdgeCount": 0,
+      "tierReasons": [
+        {
+          "source": "ledger",
+          "id": "js.no-node-modules",
+          "detail": "node_modules is absent and no npm install was attempted, so installed-package evidence will be unavailable.",
+          "determining": true
+        },
+        {
+          "source": "rule",
+          "id": "BF-JS-001",
+          "detail": "1 pkg:npm components carry no integrity hash, so the lockfile was not used",
+          "determining": true
+        }
+      ],
+      "tools": {
+        "expected": [],
+        "resolved": [],
+        "missing": [],
+        "mismatched": []
+      }
+    }
+  ],
+  "coverageGaps": [],
+  "remediation": [
+    {
+      "remediationId": "js.no-node-modules",
+      "source": "ledger",
+      "ecosystem": "npm",
+      "confidence": "high",
+      "summary": "node_modules is absent and no install was attempted",
+      "impact": "transitive-deps",
+      "targetTier": "lockfile",
+      "currentScore": 45,
+      "projectedScore": 85,
+      "expectedGain": 40,
+      "evidenceCount": 1,
+      "evidence": {
+        "cause": "node_modules is absent and no npm install was attempted, so installed-package evidence will be unavailable."
+      },
+      "subsumes": [
+        "BF-JS-001"
+      ],
+      "actions": [
+        {
+          "kind": "build",
+          "command": "npm install"
+        },
+        {
+          "kind": "rerun"
+        }
+      ],
+      "verify": {
+        "rules": [
+          "BF-JS-001"
+        ],
+        "expectTier": "lockfile"
+      },
+      "docs": "https://cyclonedx.github.io/cdxgen/#/PROJECT_TYPES",
+      "blocked": false
+    }
+  ],
+  "observations": []
+}

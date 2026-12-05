@@ -19,6 +19,7 @@ from depscan import api
 from depscan.cli_options import build_parser
 from depscan.lib import pipeline, vdb_setup
 from depscan.lib.bom import BomResult
+from depscan.lib import html_report
 
 
 def _args(argv):
@@ -215,9 +216,8 @@ def harness(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "get_pkgs_by_scope", lambda pkg_list: {})
     monkeypatch.setattr(pipeline, "annotate_vdr", lambda v, t: None)
     monkeypatch.setattr(
-        pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None, raising=False
+        html_report, "render_documents", lambda *a, **k: None, raising=False
     )
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
 
     def fake_get_all_pkg_list(from_dir):

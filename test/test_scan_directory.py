@@ -36,6 +36,7 @@ from depscan.lib import cdx_audit, doctor as doctor_mod
 from depscan.lib import pipeline, scan_directory, vdb_setup
 from depscan.lib import report as report_lib
 from analysis_lib.evidence import store as store_module
+from depscan.lib import html_report
 from depscan.lib.scan_directory import (
     REDACTED,
     atomic_write_json,
@@ -121,8 +122,7 @@ def scan_stubs(monkeypatch):
         "get_pkg_list",
         lambda f: ([{"purl": "pkg:pypi/requests@2.32.1", "name": "requests"}], []),
     )
-    monkeypatch.setattr(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
 
     class StubVDRAnalyzer:
