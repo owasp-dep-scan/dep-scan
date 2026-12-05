@@ -17,10 +17,6 @@
 pipeline {
     agent any
 
-    options {
-        timestamps()
-    }
-
     environment {
         VDB_DATABASE_URL = 'ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz'
         DEPSCAN_IMAGE = 'ghcr.io/owasp-dep-scan/dep-scan@sha256:61c51421ea5233c83068d2efe0ad753dddeb88f783f717f8cdaae96d13b84020'
