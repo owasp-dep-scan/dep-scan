@@ -1,0 +1,24 @@
+test/test_shards.py
+  s_519e33c0af3da4::t_5b32e3a2d34640 48,50-54,60,67-73,75-76,79-82
+packages/analysis-lib/tests/test_search.py
+  s_519e33c0af3da4::t_7d80973d98034f 172,186
+  s_519e33c0af3da4::t_bbfb0f61b5c524 190
+test/test_v7_rich_views.py
+  s_519e33c0af3da4::t_19512c2447fd26 31,62,106,139-141,144,275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ce88da9f632db1524dc3952b9811ad7105ca50d",
+  "prompts": {},
+  "sessions": {
+    "s_519e33c0af3da4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_df75bb50-7602-49e2-8ff2-d2bb6d5f4f03",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
