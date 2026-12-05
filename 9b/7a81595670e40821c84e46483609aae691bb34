@@ -1,0 +1,19 @@
+.github/workflows/pythonapp.yml
+  s_7619db3ac41f7e::t_805ef83bcc26a7 73-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b7a81595670e40821c84e46483609aae691bb34",
+  "prompts": {},
+  "sessions": {
+    "s_7619db3ac41f7e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_3e63d95e-8549-41c8-a00c-1bd29d148aa5",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
