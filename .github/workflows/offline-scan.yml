@@ -115,6 +115,12 @@ jobs:
             depscan scan /app/test/data/offline-fixture -t go --offline \
             --checks vulnerabilities,supply-chain --vdb-flavor "$VDB_FLAVOR" \
             --reports-dir /reports/offline-fixture --no-banner
+      - name: Give the runner the files the container wrote
+        # The image's user writes the reports with private permissions, so
+        # the runner could not read them for the checks below or the
+        # artifact upload.
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$OUT"
       - name: Assert the offline scan results
         run: |
           python3 contrib/offline_trace.py "$OUT/npm.strace"
