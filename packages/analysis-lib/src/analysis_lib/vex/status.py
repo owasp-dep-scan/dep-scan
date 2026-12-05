@@ -62,11 +62,27 @@ EXPOSURE_JUSTIFICATIONS = ("requires_environment", "requires_configuration")
 #: would pin an old verdict against new evidence.
 GENERATED_PROPERTY = "depscan:vex:generated"
 
-#: The prefix a generated OpenVEX statement's ``status_notes`` carries,
-#: for the same reason; the OpenVEX statement object has no property of
-#: its own to carry a marker in, and the notes are how the status was
-#: determined.
-GENERATED_NOTE_PREFIX = "depscan:generated; "
+#: The marker a generated OpenVEX statement's ``status_notes`` starts
+#: with, for the same reason; the OpenVEX statement object has no property
+#: of its own to carry a marker in, and the notes are how the status was
+#: determined. Every generated statement carries it, with or without notes
+#: after it: a bare ``under_investigation`` statement the table wrote is
+#: still the table's, not a person's.
+GENERATED_NOTE_MARKER = "depscan:generated"
+
+#: The marker followed by the separator the notes after it start with.
+GENERATED_NOTE_PREFIX = GENERATED_NOTE_MARKER + "; "
+
+
+def generated_notes(notes: str) -> str:
+    """The ``status_notes`` of a generated OpenVEX statement: the marker,
+    then the notes when there are any."""
+    return GENERATED_NOTE_PREFIX + notes if notes else GENERATED_NOTE_MARKER
+
+
+def is_generated_notes(notes: str) -> bool:
+    """Whether an OpenVEX statement's ``status_notes`` mark it generated."""
+    return notes == GENERATED_NOTE_MARKER or notes.startswith(GENERATED_NOTE_PREFIX)
 
 #: The line the OpenVEX writer appends to ``status_notes`` when the
 #: CycloneDX justification it states is one several CycloneDX values
@@ -104,7 +120,9 @@ FALSE_POSITIVE_JUSTIFICATION = "code_not_present"
 #: The one decision state without an honest OpenVEX equivalent. A pedigree
 #: is a claim about a shipped fix that nobody verified, so an OpenVEX
 #: ``fixed`` statement would repeat the claim as fact; the generated
-#: statement stands instead, with the decision named in it.
+#: statement stands instead, marked as generated, with the decision named
+#: in its notes and impact statement. A reader therefore takes no decision
+#: from it, rather than turning the table's status into a person's.
 STATES_WITHOUT_OPENVEX = ("resolved_with_pedigree",)
 
 #: What a ``not_affected`` decision without a justification names in its
@@ -123,7 +141,11 @@ class VexStatus:
     ``openvex_justification``, ``openvex_impact_statement`` and
     ``openvex_action_statement`` are the parts of one OpenVEX statement.
     ``from_decision`` says whether a person's decision produced the
-    statement (True) or the evidence table did (False)."""
+    statement (True) or the evidence table did (False).
+    ``openvex_generated`` says the OpenVEX statement is the evidence
+    table's even though a decision produced the CycloneDX one, the case of
+    a state OpenVEX cannot say; ``openvex_notes`` is then the notes that
+    statement carries, naming both the table's result and the decision."""
 
     cyclonedx: Dict[str, Any]
     openvex_status: str
@@ -131,6 +153,13 @@ class VexStatus:
     openvex_justification: Optional[str] = None
     openvex_impact_statement: Optional[str] = None
     openvex_action_statement: Optional[str] = None
+    openvex_generated: bool = False
+    openvex_notes: Optional[str] = None
+
+    @property
+    def openvex_from_decision(self) -> bool:
+        """Whether the OpenVEX statement is a person's decision."""
+        return self.from_decision and not self.openvex_generated
 
 
 def _axes(finding: Dict[str, Any]) -> Dict[str, str]:
@@ -234,19 +263,41 @@ def _triage_facts(finding: Dict[str, Any], axes: Dict[str, str], refutable: bool
     return parts
 
 
+#: What the detail of a decision without a recorded date says in place of
+#: the date, so a reader never mistakes a missing date for a forgotten one.
+DATE_UNKNOWN = "date unknown"
+
+#: The sentence a decided statement's detail names its decider with.
+DECIDED_BY = "Decided by "
+
+
+def decision_date(entry: "TriageEntry") -> Optional[str]:
+    """The date the decision was made, RFC 3339 UTC with ``Z``, or None
+    when the decision recorded none or one that does not parse."""
+    if not entry.created:
+        return None
+    from analysis_lib.findings.decisions import to_utc_timestamp
+
+    return to_utc_timestamp(entry.created)
+
+
 def _decision_detail(entry: "TriageEntry") -> str:
     """The detail of a decided statement: the decision's own detail with
     the person and the date named. A detail read back from a VEX document
     or a saved scan already carries the sentence it had before, wherever
-    in it, so the sentence is not appended twice. Only the date the
-    decision was made is named; the expiry says when the decision stops
-    applying, not when it was made, and a decision without a recorded date
-    names no date."""
+    in it, so the sentence is not appended twice; nor is a second one
+    naming the VEX document, when the detail it read already says who
+    decided. Only the date the decision was made is named; the expiry says
+    when the decision stops applying, not when it was made, and a decision
+    without a recorded date says the date is unknown."""
     parts = [part for part in (entry.detail,) if part]
     who = entry.author or entry.approver or entry.proposed_by or entry.source
-    when = entry.created
-    named = f"Decided by {who}" + (f" on {when}" if when else "")
-    if not parts or named not in parts[0]:
+    when = decision_date(entry)
+    named = f"{DECIDED_BY}{who}" + (f" on {when}" if when else f", {DATE_UNKNOWN}")
+    read_back = str(who or "").startswith("VEX document") and any(
+        DECIDED_BY in part for part in parts
+    )
+    if not read_back and (not parts or named not in parts[0]):
         parts.append(named)
     return "; ".join(parts)
 
@@ -261,12 +312,14 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
         analysis["justification"] = justification
     if entry.responses:
         analysis["response"] = list(entry.responses)
-    if entry.created:
+    created = decision_date(entry)
+    if created:
         # The decision was made then, and an entry rewritten through the
         # triage verb carries its new time, so the two dates agree until a
-        # decision is revised.
-        analysis["firstIssued"] = entry.created
-        analysis["lastUpdated"] = entry.created
+        # decision is revised. Both are written RFC 3339 UTC with ``Z``,
+        # whatever shape the decision recorded the date in.
+        analysis["firstIssued"] = created
+        analysis["lastUpdated"] = created
     analysis["detail"] = _decision_detail(entry)
     if (
         entry.state == "not_affected"
@@ -275,11 +328,18 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
     ):
         analysis["detail"] += "; " + NO_JUSTIFICATION_NOTE
     if entry.state in STATES_WITHOUT_OPENVEX:
-        # The generated statement stands; the decision is recorded on the
-        # finding and the CycloneDX document, and named, with the decision's
-        # own detail, in the impact statement, because an OpenVEX fixed
-        # statement would repeat the unverified pedigree as fact.
+        # The generated statement stands, marked as generated; the decision
+        # is recorded on the finding and the CycloneDX document, and named,
+        # with the decision's own detail, in the notes and the impact
+        # statement, because an OpenVEX fixed statement would repeat the
+        # unverified pedigree as fact. The marker keeps a reader from
+        # taking the table's status back as the person's decision.
         generated = _from_table(finding)
+        named = (
+            f"the {entry.state} decision is not stated in OpenVEX until the "
+            f"pedigree is verified ({analysis['detail']})"
+        )
+        table_detail = str(generated.cyclonedx.get("detail") or "")
         return VexStatus(
             cyclonedx=analysis,
             openvex_status=generated.openvex_status,
@@ -291,6 +351,8 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
                 "follows when the pedigree is verified"
             ),
             openvex_action_statement=generated.openvex_action_statement,
+            openvex_generated=True,
+            openvex_notes="; ".join(part for part in (table_detail, named) if part),
         )
     status = OPENVEX_STATUS.get(entry.state, "under_investigation")
     openvex_justification = None
@@ -503,5 +565,5 @@ def vex_statement(finding: Dict[str, Any]) -> Dict[str, Any]:
         openvex["impactStatement"] = status.openvex_impact_statement
     if status.openvex_action_statement:
         openvex["actionStatement"] = status.openvex_action_statement
-    openvex["fromDecision"] = status.from_decision
+    openvex["fromDecision"] = status.openvex_from_decision
     return {"cyclonedx": status.cyclonedx, "openvex": openvex}

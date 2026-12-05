@@ -1344,5 +1344,5 @@ def test_one_decision_about_every_component_writes_the_entry_analysis():
     ]
     assert annotate_vdr_analysis([vuln], apply_triage(findings, entries)) == 1
     assert vuln["analysis"]["state"] == "exploitable"
-    assert vuln["analysis"]["detail"] == "Decided by alice"
+    assert vuln["analysis"]["detail"] == "Decided by alice, date unknown"
     assert {"name": "depscan:triage:author", "value": "alice"} in vuln["properties"]

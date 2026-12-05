@@ -460,12 +460,13 @@ def test_decision_detail_is_not_named_twice():
 # --- what a statement does not claim -------------------------------------------
 
 
-def test_a_decision_without_a_date_names_no_date():
+def test_a_decision_without_a_date_says_the_date_is_unknown():
     # The expiry says when a decision stops applying, not when it was made;
     # a decision read back from a saved scan carries only the expiry.
     entry = decision("resolved", created=None, expires="2027-01-01T00:00:00Z")
     status = vex_status(finding(), entry)
-    assert status.cyclonedx["detail"].endswith("Decided by alice")
+    assert status.cyclonedx["detail"].endswith("Decided by alice, date unknown")
+    assert "firstIssued" not in status.cyclonedx
     assert "2027-01-01" not in status.cyclonedx["detail"]
 
 

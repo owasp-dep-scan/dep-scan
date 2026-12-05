@@ -412,6 +412,27 @@ def parse_rfc3339(value: str) -> Optional[datetime]:
     return parsed
 
 
+def to_utc_timestamp(value: Any) -> Optional[str]:
+    """A date-time as RFC 3339 UTC with the ``Z`` suffix, whatever shape a
+    document gave it: an offset is converted to UTC, a zone-less time is
+    read as UTC and a date without a time as midnight UTC. None when the
+    value does not parse, so a reader leaves the date out rather than
+    carrying a value the writers would refuse."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if len(text) > 10 and text[10] in " t":
+        text = text[:10] + "T" + text[11:]
+    parsed = parse_rfc3339(text)
+    if parsed is None:
+        return None
+    utc = parsed.astimezone(timezone.utc)
+    if utc.microsecond:
+        fraction = f"{utc.microsecond:06d}".rstrip("0")
+        return utc.strftime("%Y-%m-%dT%H:%M:%S") + "." + fraction + "Z"
+    return utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def is_expired(expires: Optional[str], now: Optional[datetime] = None) -> bool:
     """Whether the expiry date-time is in the past. A value that cannot be
     parsed never counts as expired; the schema refuses it at load time."""

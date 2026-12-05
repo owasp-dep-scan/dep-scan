@@ -376,7 +376,6 @@ def test_a_requires_configuration_statement_round_trips_exactly(tmp_path):
     justification, so our statements carry the exact value on a notes
     line; a third-party statement without the line maps to
     requires_environment, the documented loss."""
-    from analysis_lib.findings.decisions import apply_triage
     from analysis_lib.vex.openvex import build_openvex_vex
 
     decided = _finding_with(
@@ -427,3 +426,254 @@ def test_a_requires_configuration_statement_round_trips_exactly(tmp_path):
     path.write_text(json.dumps(third_party))
     entries, _ = read_vex_document(str(path))
     assert entries[0].justification == "requires_environment"
+
+
+# --- markers, pedigree decisions and dates ------------------------------------
+
+
+@pytest.mark.parametrize(
+    "axes,grade,status",
+    [
+        (
+            {
+                "presence": "not_assessed",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "low",
+            "under_investigation",
+        ),
+        ({"presence": "proven", "reach": "proven"}, "high", "affected"),
+    ],
+)
+def test_a_bare_generated_openvex_statement_still_carries_its_marker(
+    axes, grade, status, tmp_path
+):
+    """A generated statement with no producers and no evidence has no notes
+    of its own; it is still the table's, so it carries the marker and the
+    reader takes no decision from it."""
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    bare = dict(_finding_with(axes, grade=grade), evidence=[])
+    bare["exploitability"] = {"axes": axes, "grade": grade, "witness": "w1"}
+    document, _ = build_openvex_vex(
+        [bare], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:12121212"
+    )
+    statement = document["statements"][0]
+    assert statement["status"] == status
+    assert statement["status_notes"] == "depscan:generated"
+    path = tmp_path / "bare.openvex.json"
+    path.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(path))
+    assert entries == []
+
+
+def test_a_pedigree_decision_never_reads_back_as_another_state(tmp_path):
+    """OpenVEX cannot say resolved_with_pedigree, so the statement is the
+    table's, marked as generated, with the decision named in its notes.
+    The reader takes no decision from it; the CycloneDX document carries
+    the decision itself and reads back as it."""
+    from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    finding = _finding_with(
+        {
+            "presence": "refuted",
+            "reach": "not_assessed",
+            "exposure": "not_assessed",
+            "barrier": "not_assessed",
+        }
+    )
+    finding["triage"] = {
+        "state": "resolved_with_pedigree",
+        "author": "bob",
+        "created": "2026-11-01T09:00:00Z",
+    }
+    document, _ = build_openvex_vex(
+        [finding], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:13131313"
+    )
+    statement = document["statements"][0]
+    assert statement["status"] == "not_affected"
+    assert statement["status_notes"].startswith("depscan:generated; ")
+    assert "resolved_with_pedigree decision" in statement["status_notes"]
+    assert "Decided by bob on 2026-11-01T09:00:00Z" in statement["status_notes"]
+    # The statement is the table's, so it carries the generation time.
+    assert statement["timestamp"] == "2026-12-03T00:00:00Z"
+    path = tmp_path / "pedigree.openvex.json"
+    path.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(path))
+    assert entries == []
+    document, _ = build_cyclonedx_vex(
+        [finding],
+        serial_number="urn:uuid:13131313-1313-4313-8313-131313131313",
+        timestamp="2026-12-03T00:00:00Z",
+    )
+    path = tmp_path / "pedigree.cdx.json"
+    path.write_text(json.dumps(document))
+    entries, _ = read_vex_document(str(path))
+    assert [entry.state for entry in entries] == ["resolved_with_pedigree"]
+    assert entries[0].created == "2026-11-01T09:00:00Z"
+
+
+THIRD_PARTY_DATES = [
+    ("2026-12-01T10:00:00", "2026-12-01T10:00:00Z"),
+    ("2026-12-01", "2026-12-01T00:00:00Z"),
+    ("2026-12-01T15:30:00+05:30", "2026-12-01T10:00:00Z"),
+    ("2026-12-01 10:00:00.250000-01:00", "2026-12-01T11:00:00.25Z"),
+]
+
+
+@pytest.mark.parametrize("raw,utc", THIRD_PARTY_DATES)
+def test_third_party_dates_are_read_as_utc(raw, utc, tmp_path):
+    """A third-party document may give a date without a zone, a date
+    without a time or an offset. The reader normalises each to RFC 3339
+    UTC with Z, so the OpenVEX and CycloneDX writers can state it again
+    instead of refusing it."""
+    from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
+    from analysis_lib.vex.openvex import build_openvex_vex, validate
+
+    third = {
+        "@context": "https://openvex.dev/ns/v0.2.0",
+        "@id": "urn:uuid:14141414",
+        "author": "someone else",
+        "timestamp": "2026-12-03T00:00:00Z",
+        "version": 1,
+        "statements": [
+            {
+                "vulnerability": {"name": "CVE-2026-9"},
+                "status": "not_affected",
+                "justification": "component_not_present",
+                "products": [{"@id": "pkg:npm/lodash@4.17.20"}],
+                "timestamp": raw,
+                "expires": raw.replace("2026", "2027", 1),
+            }
+        ],
+    }
+    path = tmp_path / "third.openvex.json"
+    path.write_text(json.dumps(third))
+    entry = read_vex_document(str(path))[0][0]
+    assert entry.created == utc
+    assert entry.expires == utc.replace("2026", "2027", 1)
+    finding = dict(
+        _finding_with({"presence": "proven"}), triage=entry.to_triage_document()
+    )
+    document, _ = build_openvex_vex(
+        [finding], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:15151515"
+    )
+    assert validate(document) == []
+    assert document["statements"][0]["timestamp"] == utc
+    cdx, _ = build_cyclonedx_vex(
+        [finding],
+        serial_number="urn:uuid:15151515-1515-4515-8515-151515151515",
+        timestamp="2026-12-03T00:00:00Z",
+    )
+    analysis = cdx["vulnerabilities"][0]["analysis"]
+    assert analysis["firstIssued"] == utc
+    assert analysis["lastUpdated"] == utc
+    # A CycloneDX document with the same date in firstIssued reads the
+    # same way.
+    cdx["vulnerabilities"][0]["analysis"]["firstIssued"] = raw
+    path = tmp_path / "third.cdx.json"
+    path.write_text(json.dumps(cdx))
+    assert read_vex_document(str(path))[0][0].created == utc
+
+
+def test_the_vex_verb_states_a_zone_less_third_party_decision(tmp_path):
+    """The verb reads a saved scan whose decisions came from a third-party
+    document with a zone-less date, and writes OpenVEX without failing."""
+    from analysis_lib.findings import decisions as decision_lib
+
+    work = tmp_path / "scan"
+    work.mkdir()
+    for path in FIXTURES[0].iterdir():
+        (work / path.name).write_bytes(path.read_bytes())
+    findings_doc = json.loads((work / "depscan.findings.json").read_text())
+    finding = findings_doc["findings"][0]
+    third = {
+        "@context": "https://openvex.dev/ns/v0.2.0",
+        "@id": "urn:uuid:16161616",
+        "author": "someone else",
+        "timestamp": "2026-12-03T00:00:00Z",
+        "version": 1,
+        "statements": [
+            {
+                "vulnerability": {"name": finding["rule"]},
+                "status": "not_affected",
+                "justification": "component_not_present",
+                "products": [{"@id": finding["components"][0]}],
+                "timestamp": "2026-12-01T10:00:00",
+            }
+        ],
+    }
+    vex_file = tmp_path / "third.openvex.json"
+    vex_file.write_text(json.dumps(third))
+    out = tmp_path / "out.openvex.json"
+    args = vex_write.parse_args(
+        [str(work), "--format", "openvex", "--vex", str(vex_file), "-o", str(out)]
+    )
+    assert vex_write.run_vex_args(args) == 0
+    document = json.loads(out.read_text())
+    decided = [
+        statement
+        for statement in document["statements"]
+        if not statement.get("status_notes", "").startswith("depscan:generated")
+    ]
+    assert decided and decided[0]["timestamp"] == "2026-12-01T10:00:00Z"
+    assert decision_lib.parse_rfc3339(decided[0]["timestamp"]) is not None
+
+
+def test_a_rewritten_statement_keeps_its_date_and_one_attribution(tmp_path):
+    """A decision read back from a CycloneDX document keeps its firstIssued
+    as its date, and the statement written from it again names the person
+    once: not a second sentence naming the document."""
+    from analysis_lib.vex.cyclonedx import build_cyclonedx_vex
+    from analysis_lib.vex.openvex import build_openvex_vex
+
+    finding = _finding_with({"presence": "proven"})
+    finding["triage"] = {
+        "state": "not_affected",
+        "justification": "code_not_reachable",
+        "author": "alice",
+        "created": "2026-11-02T08:00:00Z",
+    }
+    document, _ = build_cyclonedx_vex(
+        [finding],
+        serial_number="urn:uuid:17171717-1717-4717-8717-171717171717",
+        timestamp="2026-12-03T00:00:00Z",
+    )
+    path = tmp_path / "f.json"
+    path.write_text(json.dumps(document))
+    entry = read_vex_document(str(path))[0][0]
+    assert entry.created == "2026-11-02T08:00:00Z"
+    again = dict(finding, triage=entry.to_triage_document())
+    rewritten, _ = build_cyclonedx_vex(
+        [again],
+        serial_number="urn:uuid:17171717-1717-4717-8717-171717171717",
+        timestamp="2026-12-04T00:00:00Z",
+    )
+    analysis = rewritten["vulnerabilities"][0]["analysis"]
+    assert analysis["detail"] == "Decided by alice on 2026-11-02T08:00:00Z"
+    assert analysis["firstIssued"] == "2026-11-02T08:00:00Z"
+    # An OpenVEX decided statement without a timestamp has no date: the
+    # document's generation time is not when the person decided.
+    undated = dict(finding, triage={"state": "not_affected", "author": "alice",
+                                    "justification": "code_not_reachable"})
+    openvex, _ = build_openvex_vex(
+        [undated], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:18181818"
+    )
+    statement = openvex["statements"][0]
+    assert "timestamp" not in statement
+    assert statement["status_notes"].startswith("Decided by alice, date unknown; ")
+    path = tmp_path / "undated.openvex.json"
+    path.write_text(json.dumps(openvex))
+    entry = read_vex_document(str(path))[0][0]
+    assert entry.created is None
+    again = dict(finding, triage=entry.to_triage_document())
+    rewritten, _ = build_openvex_vex(
+        [again], timestamp="2026-12-05T00:00:00Z", document_id="urn:uuid:18181818"
+    )
+    assert "timestamp" not in rewritten["statements"][0]
+    notes = rewritten["statements"][0]["status_notes"]
+    assert notes.count("Decided by") == 1
+    assert notes.startswith("Decided by alice, date unknown; ")

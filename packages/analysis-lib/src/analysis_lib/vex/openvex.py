@@ -7,9 +7,9 @@ returns. The how of every statement, the evidence ids and producers of a
 generated one or the person and date of a decided one, travels as the
 statement's ``status_notes``, because the OpenVEX statement object carries
 no free-text field of its own and the schema refuses one; the ``--vex``
-reader reads the notes back as the decision's detail. A generated
-statement's notes start with the ``depscan:generated`` prefix, so a reader
-takes no decision from it, and a statement whose CycloneDX justification
+reader reads the notes back as the decision's detail. Every generated
+statement's notes start with the ``depscan:generated`` marker, even when
+nothing follows it, so a reader takes no decision from it, and a statement whose CycloneDX justification
 is one several values share carries the exact value on a notes line, so
 the round trip does not narrow it.
 
@@ -17,9 +17,12 @@ Every timestamp the document carries is RFC 3339 UTC with the ``Z``
 suffix, whatever shape the decision's recorded date came in; a value that
 does not parse is refused rather than copied. A finding that names no
 package is left out and counted, and so is none of the others:
-``resolved_with_pedigree`` stands here as the evidence table's statement
-with the decision named in the notes, because an OpenVEX ``fixed``
-statement would repeat an unverified pedigree as fact. The document
+``resolved_with_pedigree`` stands here as the evidence table's statement,
+marked as generated, with the decision named in the notes, because an
+OpenVEX ``fixed`` statement would repeat an unverified pedigree as fact. A
+decided statement carries the date the decision was made as its
+timestamp, and no timestamp when the decision recorded none, because the
+generation time is not when anyone decided. The document
 validates against the OpenVEX 0.2.0 schema bundled beside the CSAF ones;
 :func:`validate` runs that check, the date-time formats included, without
 the network.
@@ -34,12 +37,12 @@ from typing import Any, Dict, Iterable, List, Mapping, Tuple
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-from analysis_lib.findings.decisions import TriageEntry
+from analysis_lib.findings.decisions import TriageEntry, to_utc_timestamp
 from analysis_lib.vex.status import (
-    GENERATED_NOTE_PREFIX,
     JUSTIFICATION_NOTE_PREFIX,
     OPENVEX_JUSTIFICATION,
     decision_of,
+    generated_notes,
     vex_status,
 )
 
@@ -171,10 +174,16 @@ def build_openvex_vex(
             statement["impact_statement"] = status.openvex_impact_statement
         if status.openvex_action_statement:
             statement["action_statement"] = status.openvex_action_statement
-        notes = str(status.cyclonedx.get("detail") or "")
+        decided = status.openvex_from_decision
+        notes = str(
+            status.openvex_notes
+            if status.openvex_notes is not None
+            else status.cyclonedx.get("detail") or ""
+        )
         justification = status.cyclonedx.get("justification")
         if (
-            justification
+            not status.openvex_generated
+            and justification
             and status.openvex_justification
             and OPENVEX_JUSTIFICATION.get(justification) == status.openvex_justification
         ):
@@ -183,14 +192,24 @@ def build_openvex_vex(
             # back states what was stated, not the shared mapping's guess.
             line = JUSTIFICATION_NOTE_PREFIX + str(justification)
             notes = f"{notes}; {line}" if notes else line
-        if notes:
-            statement["status_notes"] = (
-                GENERATED_NOTE_PREFIX + notes if not status.from_decision else notes
-            )
-        if status.from_decision and isinstance(decision, TriageEntry) and decision.created:
-            statement["timestamp"] = normalise_timestamp(decision.created)
-        else:
+        if not decided:
+            # Every generated statement carries the marker, notes or not,
+            # so a reader never takes the table's status for a decision.
+            statement["status_notes"] = generated_notes(notes)
+        elif notes:
+            statement["status_notes"] = notes
+        created = (
+            to_utc_timestamp(decision.created)
+            if decided and isinstance(decision, TriageEntry) and decision.created
+            else None
+        )
+        if created:
+            statement["timestamp"] = created
+        elif not decided:
             statement["timestamp"] = timestamp
+        # A decision without a recorded date carries no statement
+        # timestamp: the generation time is not when the person decided,
+        # and a reader would take it back as the decision's date.
         key = tuple(
             sorted(
                 (key, json.dumps(value, sort_keys=True))

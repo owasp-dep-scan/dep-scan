@@ -30,7 +30,7 @@ from analysis_lib.findings.decisions import (
     Decisions,
     DecisionsError,
     TriageEntry,
-    parse_rfc3339,
+    to_utc_timestamp,
 )
 
 from depscan.lib.logger import LOG
@@ -694,51 +694,85 @@ def _is_generated_entry(vuln: Dict[str, Any]) -> bool:
     return False
 
 
+def _cyclonedx_statement(
+    analysis: Dict[str, Any], advisory: Optional[str], ref: str, refs: Dict[str, str]
+) -> Dict[str, Any]:
+    """One statement from a CycloneDX analysis object about one affected
+    component. ``firstIssued`` is when the decision was made, kept as the
+    entry's date so a rewritten statement names the same date; every date
+    is read as RFC 3339 UTC with ``Z``."""
+    justification = analysis.get("justification")
+    detail = analysis.get("detail")
+    return {
+        "state": str(analysis["state"]),
+        "advisory": advisory,
+        "purl": refs.get(ref, ref if str(ref).startswith("pkg:") else None),
+        "justification": justification if justification in decision_lib.JUSTIFICATIONS else None,
+        "responses": [
+            str(value)
+            for value in analysis.get("response") or []
+            if value in decision_lib.RESPONSES
+        ],
+        "detail": str(detail) if detail else None,
+        "created": to_utc_timestamp(analysis.get("firstIssued")),
+        "expires": to_utc_timestamp(analysis.get("expires")),
+    }
+
+
 def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
     """The statements of a CycloneDX VEX document, one per affected
     component. The analysis values are the CycloneDX vocabulary already; the
     component is named by a bom-ref the component tree resolves to a purl.
-    The entries the evidence table generated are skipped and counted: they
-    are statements about the evidence, not decisions a person made."""
+
+    A VDR entry whose components were decided differently carries the
+    evidence table's statement, marked as generated, with each component's
+    decision in its own ``depscan:triage:component:<ref>`` property; those
+    decisions are read back per component, so a mixed entry loses none of
+    them. The entries the evidence table generated are otherwise skipped
+    and counted: they are statements about the evidence, not decisions a
+    person made."""
     refs = _cyclonedx_component_purls(document)
     statements: List[Dict[str, Any]] = []
     generated = 0
     for vuln in document.get("vulnerabilities") or []:
         if not isinstance(vuln, dict):
             continue
+        advisory = str(vuln.get("id") or "").strip() or None
+        per_component = {
+            ref: decision
+            for ref, decision in decision_lib.component_decisions(vuln).items()
+            if decision.get("state") in decision_lib.TRIAGE_STATES
+        }
         analysis = vuln.get("analysis")
-        if (
-            not isinstance(analysis, dict)
-            or analysis.get("state") not in decision_lib.TRIAGE_STATES
-        ):
-            continue
-        if _is_generated_entry(vuln):
+        stated = isinstance(analysis, dict) and analysis.get("state") in (
+            decision_lib.TRIAGE_STATES
+        )
+        is_generated = _is_generated_entry(vuln)
+        if is_generated and stated:
             generated += 1
-            continue
-        justification = analysis.get("justification")
-        detail = analysis.get("detail")
+        if is_generated or not stated:
+            analysis = None
         affects = [
             affect["ref"]
             for affect in vuln.get("affects") or []
             if isinstance(affect, dict) and isinstance(affect.get("ref"), str)
         ]
+        expires = None
+        for prop in vuln.get("properties") or []:
+            if (
+                isinstance(prop, dict)
+                and prop.get("name") == f"{decision_lib.TRIAGE_PROPERTY_PREFIX}expires"
+            ):
+                expires = to_utc_timestamp(prop.get("value"))
         for ref in affects or [""]:
-            statements.append(
-                {
-                    "state": str(analysis["state"]),
-                    "advisory": str(vuln.get("id") or "").strip() or None,
-                    "purl": refs.get(ref, ref if str(ref).startswith("pkg:") else None),
-                    "justification": justification
-                    if justification in decision_lib.JUSTIFICATIONS
-                    else None,
-                    "responses": [
-                        str(value)
-                        for value in analysis.get("response") or []
-                        if value in decision_lib.RESPONSES
-                    ],
-                    "detail": str(detail) if detail else None,
-                }
-            )
+            if ref in per_component:
+                statements.append(
+                    _cyclonedx_statement(per_component[ref], advisory, ref, refs)
+                )
+            elif analysis is not None:
+                statement = _cyclonedx_statement(analysis, advisory, ref, refs)
+                statement["expires"] = statement["expires"] or expires
+                statements.append(statement)
     return statements, generated
 
 
@@ -774,7 +808,7 @@ def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]],
         if not isinstance(statement, dict):
             continue
         notes = str(statement.get("status_notes") or "")
-        if notes.startswith(vex_status_lib.GENERATED_NOTE_PREFIX):
+        if vex_status_lib.is_generated_notes(notes):
             generated += 1
             continue
         state = _OPENVEX_STATUS.get(str(statement.get("status") or ""))
@@ -816,12 +850,11 @@ def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]],
                     else None,
                     "justification": justification,
                     "detail": str(detail) if detail else None,
-                    "created": timestamp
-                    if isinstance(timestamp, str) and parse_rfc3339(timestamp)
-                    else None,
-                    "expires": expires
-                    if isinstance(expires, str) and parse_rfc3339(expires)
-                    else None,
+                    # The statement's own timestamp is when it was made; a
+                    # statement without one has no date of its own, and the
+                    # document's generation time is not when anyone decided.
+                    "created": to_utc_timestamp(timestamp),
+                    "expires": to_utc_timestamp(expires),
                 }
             )
     return statements, generated
