@@ -1,0 +1,33 @@
+documentation/docs/reference/cli.mdx
+  s_519e33c0af3da4::t_26c9ea98a9e623 275
+  s_519e33c0af3da4::t_703dc93081961d 70,99-101
+  s_519e33c0af3da4::t_06274918d1372e 276
+documentation/docs/results/coverage.mdx
+  s_519e33c0af3da4::t_5d9510c333baa7 17
+  s_519e33c0af3da4::t_6d48f8daea9c4e 30
+documentation/docs/reference/configuration.mdx
+  s_519e33c0af3da4::t_26c9ea98a9e623 131
+  s_519e33c0af3da4::t_6d48f8daea9c4e 24
+documentation/docs/start/vulnerability-database.mdx
+  s_519e33c0af3da4::t_a7672f832ecb61 117-127
+documentation/docs/start/offline.mdx
+  s_519e33c0af3da4::t_1499b570c95693 1-75
+documentation/docs/start/installation.mdx
+  s_519e33c0af3da4::t_a7672f832ecb61 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "062a6b43b02fbd4d4f3232e10484d00d49cf3246",
+  "prompts": {},
+  "sessions": {
+    "s_519e33c0af3da4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_df75bb50-7602-49e2-8ff2-d2bb6d5f4f03",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
