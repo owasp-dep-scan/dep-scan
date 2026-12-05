@@ -176,10 +176,11 @@ jobs:
     # repository only, so the alerts attach to the pull request and never
     # reach the default branch's Security tab; a pull request from a fork
     # is not granted security-events: write, so the upload would fail
-    # there anyway. This job is the only one that asks for
+    # there anyway, and neither is a Dependabot pull request, whose token
+    # is read-only. This job is the only one that asks for
     # security-events: write, it runs no CodeQL analysis of this
     # repository, and it needs no secrets.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
