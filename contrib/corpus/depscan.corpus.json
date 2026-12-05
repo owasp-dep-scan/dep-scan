@@ -1053,7 +1053,7 @@
       },
       "subset": "ci",
       "labels": "labels/fp-backlog-bom.json",
-      "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls whose outcome still depends on a database built with the cross-source rejection fix (the withdrawn CVE-2022-3704 on the Debian and github rails rows, the duplicate-rejected CVE-2022-24304 on the npm mongoose row) are deliberately absent from this BOM and stay out of the ci subset until such a database is published."
+      "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls whose outcome still depends on a database built with the cross-source rejection fix (the withdrawn CVE-2022-3704 on the Debian and github rails rows, the duplicate-rejected CVE-2022-24304 on the npm mongoose row) are absent from this BOM; they are labelled in the fp-backlog-needs-db item of depscan.pending.corpus.json, which no CI job scores until such a database is published."
     },
     {
       "name": "fp-backlog-bom-fuzzy",

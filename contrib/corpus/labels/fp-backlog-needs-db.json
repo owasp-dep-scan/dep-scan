@@ -1,0 +1,42 @@
+{
+  "item": "fp-backlog-needs-db",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/mongoose@5.13.14",
+        "rules": [
+          "CVE-2022-2564"
+        ],
+        "citation": "bom.cdx.json:14-20 declares mongoose 5.13.14; CVE-2022-2564 (prototype pollution in Schema.path) affects mongoose before 5.13.15, so a scan of this BOM must report it on 5.13.14, and dropping the rejected duplicate must not drop the CVE it duplicates"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:deb/debian/rails@2:6.1.7.10%2Bdfsg-1~deb12u2?arch=all&distro=debian-12&distro_name=bookworm",
+        "rules": [
+          "CVE-2026-33169"
+        ],
+        "citation": "bom.cdx.json:21-27 declares the bookworm rails package 2:6.1.7.10+dfsg-1~deb12u2; Debian fixed CVE-2026-33169 in the later bookworm security updates deb12u3 and deb12u4, so a scan of this BOM must report it on deb12u2, and dropping a disputed CVE must not empty the Debian rails rows"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/mongoose@5.13.14",
+        "rules": [
+          "CVE-2022-24304"
+        ],
+        "reason": "NVD rejected CVE-2022-24304 as a duplicate of CVE-2022-2564, so a match for it on mongoose reports the same flaw twice under a withdrawn id"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:deb/debian/rails@2:6.1.7.10%2Bdfsg-1~deb12u2?arch=all&distro=debian-12&distro_name=bookworm",
+        "rules": [
+          "CVE-2022-3704"
+        ],
+        "reason": "the Rails maintainers state CVE-2022-3704 was wrongly reported, NVD tags it disputed, and Debian's rows for it name no fixed version, so a match for it on the bookworm rails package is the false positive the report described"
+      }
+    ]
+  }
+}
