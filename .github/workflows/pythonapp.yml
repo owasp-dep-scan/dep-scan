@@ -212,28 +212,32 @@ jobs:
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
       with:
         sarif_file: scan-out/depscan.sarif
-        category: dep-scan-fixture
     - name: Check the alerts the upload made
       # The upload is asynchronous, so the check retries for a few minutes
       # before it fails. The three advisories the fixture leaves undecided
       # must show as open alerts for the tool dep-scan on this pull
-      # request; the fourth, the one the fixture's decisions file
-      # suppresses, is reported as it shows and is not required, because
-      # what GitHub does with a suppressed result is what the run records.
+      # request, each located at the fixture's lockfile or manifest by its
+      # path from the repository root, the form code scanning resolves; the
+      # fourth, the one the fixture's decisions file suppresses, is
+      # reported as it shows and is not required, because what GitHub does
+      # with a suppressed result is what the run records.
       env:
         GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_REF: ${{ github.head_ref }}
       run: |
         expected='["CVE-2026-4800","CVE-2021-23337","CVE-2025-13465"]'
+        paths='["test/data/ci-fixture/package-lock.json","test/data/ci-fixture/package.json"]'
         found=0
+        got='[]'
         for attempt in $(seq 1 30); do
           for ref in "refs/pull/$PR_NUMBER/merge" "refs/heads/$HEAD_REF"; do
-            got=$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&tool_name=dep-scan&ref=$ref&per_page=100" --jq '[.[].rule.id] | unique' 2>/dev/null || echo '[]')
-            missing=$(jq -n --argjson expected "$expected" --argjson got "$got" '$expected - $got')
+            got=$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&tool_name=dep-scan&ref=$ref&per_page=100" --jq '[.[] | {rule: .rule.id, path: .most_recent_instance.location.path}]' 2>/dev/null || echo '[]')
+            missing=$(jq -n --argjson expected "$expected" --argjson paths "$paths" --argjson got "$got" \
+              '$expected - [$got[] | select(.path as $p | $paths | index($p) != null) | .rule]')
             if [ "$missing" = "[]" ]; then
               echo "Open alerts for dep-scan on $ref: $got"
-              echo "The suppressed result (CVE-2020-28500) is among them: $(jq -n --argjson got "$got" '"CVE-2020-28500" as $s | $got | index($s) != null')"
+              echo "The suppressed result (CVE-2020-28500) is among them: $(jq -n --argjson got "$got" '[$got[].rule] | index("CVE-2020-28500") != null')"
               found=1
               break
             fi
@@ -242,6 +246,6 @@ jobs:
           sleep 10
         done
         if [ "$found" != "1" ]; then
-          echo "The expected open alerts never appeared; last answer: $got" >&2
+          echo "The expected open alerts never appeared at the fixture's files; last answer: $got" >&2
           exit 1
         fi

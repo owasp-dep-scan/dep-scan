@@ -331,3 +331,58 @@ def test_saved_documents_count_files_not_runs(scan_dir, monkeypatch):
     documents, files_needed = sarif_lib.saved_scan_documents(_Result(), padded)
     assert files_needed == len(documents)
     assert files_needed >= 2, "the tiny cap forces the size split this test counts"
+
+
+def test_locations_and_ids_follow_the_git_work_tree(tmp_path):
+    """A scan of a subdirectory of a git work tree points at its files by
+    their path from the top of the tree, the root code scanning resolves
+    them against, and names its run by that path. The work tree is found
+    by its .git entry; outside one, the scanned directory is the root."""
+    repo = tmp_path / "repo"
+    fixture = repo / "test" / "data" / "fixture"
+    fixture.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    (fixture / "package.json").write_text("{}")
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    assert sarif_lib.repository_root(str(fixture)) == str(repo)
+    sarif_lib.write_scan_sarif(str(reports), [_finding()], [ADVISORY], source_root=str(fixture))
+    run = json.loads((reports / "depscan.sarif").read_text())["runs"][0]
+    assert run["automationDetails"]["id"] == "dep-scan/test/data/fixture/"
+    location = run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]
+    assert location["uri"] == "test/data/fixture/package.json"
+
+    # The report verb reads sourceRoot relative to the scan directory.
+    class _Result:
+        reports_dir = str(reports)
+        manifest = {"sourceRoot": "../repo/test/data/fixture"}
+        types = [type("T", (), {"vulnerabilities": [ADVISORY]})()]
+
+    documents, _count = sarif_lib.saved_scan_documents(_Result(), [_finding()])
+    location = documents[0]["runs"][0]["results"][0]["locations"][0]
+    assert location["physicalLocation"]["artifactLocation"]["uri"] == (
+        "test/data/fixture/package.json"
+    )
+
+    (repo / ".git").rmdir()
+    assert not sarif_lib.repository_root(str(fixture)).startswith(str(repo))
+
+
+def test_findings_without_an_id_are_counted_in_a_warning(tmp_path, monkeypatch):
+    """The writer skips a finding without an id; the scan says how many
+    it left out instead of dropping them silently."""
+    warnings = []
+    monkeypatch.setattr(
+        sarif_lib.LOG, "warning", lambda message, *args: warnings.append(message % args)
+    )
+    no_id = _finding(rule="CVE-2026-2")
+    no_id["id"] = ""
+    sarif_lib.write_scan_sarif(str(tmp_path), [_finding(), no_id], [ADVISORY])
+    assert len(warnings) == 1 and "leaves out 1 finding" in warnings[0]
+
+
+def test_clear_stale_files_removes_every_earlier_sarif_file(tmp_path):
+    for name in ("depscan.sarif", "depscan-2.sarif", "depscan-3.sarif", "other.sarif"):
+        (tmp_path / name).write_text("{}")
+    sarif_lib.clear_stale_files(str(tmp_path))
+    assert sorted(path.name for path in tmp_path.glob("*.sarif")) == ["other.sarif"]
