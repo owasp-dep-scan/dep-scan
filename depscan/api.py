@@ -601,6 +601,7 @@ def _run_stages(
     doctor_report: Optional[DoctorReport] = None,
     checks_not_assessed: Optional[List[Dict[str, Any]]] = None,
     decisions=None,
+    database_from=None,
 ) -> ScanResult:
     """Run the scan stages; see :func:`scan`.
 
@@ -608,8 +609,12 @@ def _run_stages(
     leaves the scan directory unwritten. Only the server uses these: it
     prepares the database once when it starts, so a request never downloads
     or replaces the database the server is reading, and a request's output is
-    the response rather than a directory. ``doctor_report``,
-    ``checks_not_assessed`` and the decisions keywords see :func:`scan`.
+    the response rather than a directory. ``database_from`` is the context
+    whose database stage prepared the database such a scan reads: its
+    flavor, its shards and its coverage record's database state carry over,
+    so a request's coverage is judged against the database the server
+    actually prepared. ``doctor_report``, ``checks_not_assessed`` and the
+    decisions keywords see :func:`scan`.
     """
     if not render:
         options.no_vuln_table = True
@@ -621,6 +626,12 @@ def _run_stages(
         raise ScanError(f"the tools configuration is unusable: {exc}") from exc
     ctx = pipeline.build_context(options)
     ctx.write_scan_dir = write_scan_dir
+    if database_from is not None:
+        ctx.vdb_flavor = database_from.vdb_flavor
+        ctx.shards_connected = list(database_from.shards_connected or [])
+        ctx.database_coverage.adopt_database_state(
+            getattr(database_from, "database_coverage", None)
+        )
     if doctor_report is not None:
         ctx.doctor_report = doctor_report
     ctx.decisions = decisions if decisions is not None and decisions.active else None

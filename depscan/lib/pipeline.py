@@ -486,7 +486,7 @@ def configure_output(ctx):
         LOG.setLevel(DEBUG)
 
 
-def build_server_bom_scanner():
+def build_server_bom_scanner(database_ctx=None):
     """Build the BOM scanner the depscan server injects into its requests.
 
     The server package cannot import depscan (depscan depends on it), so it
@@ -501,6 +501,8 @@ def build_server_bom_scanner():
     requests. Running it per request would download or replace the database
     inside a request whenever it aged past ``VDB_AGE_HOURS``, or whenever the
     server's database options differed from the defaults the request uses.
+    ``database_ctx`` is the startup context that stage ran on; each request
+    starts from its flavor, shards and database coverage state.
 
     ``depscan.api`` imports this module, so the import is done here at call
     time rather than at module level to keep the import graph acyclic.
@@ -526,7 +528,9 @@ def build_server_bom_scanner():
         )
         recording = console.record
         try:
-            result = api._run_stages(options, render=False, database=False)
+            result = api._run_stages(
+                options, render=False, database=False, database_from=database_ctx
+            )
         finally:
             # The enrichment stage turns on console recording for the text
             # report, which a request never writes. Drop what was recorded so
@@ -695,7 +699,7 @@ def start_server_mode(ctx, started_hook: Optional[Callable[[], None]] = None):
             logger=LOG,
             debug=args.enable_debug or os.environ.get("SCAN_DEBUG_MODE") == "debug",
             create_bom=create_bom,
-            scan_bom=build_server_bom_scanner(),
+            scan_bom=build_server_bom_scanner(ctx),
             max_content_length=max_content_length,
             custom_data_directory=args.custom_data,
         )

@@ -613,6 +613,44 @@ def test_why_names_a_component_the_database_did_not_check(tmp_path):
     assert not any("database" in entry["reason"] for entry in ctx.not_assessed)
 
 
+def test_a_server_request_starts_from_the_prepared_database(monkeypatch):
+    """A request skips the database stage; its coverage record starts from
+    the flavor, shard store and build date the server prepared."""
+    from depscan import api
+    from depscan.lib import pipeline
+
+    startup = SimpleNamespace(
+        vdb_flavor="app-only",
+        shards_connected=["npm"],
+        database_coverage=DatabaseCoverage(
+            flavor="app-only",
+            shards_connected=True,
+            build_date="2026-12-01T00:00:00+00:00",
+            lagging_shards={"npm": 40.0},
+        ),
+    )
+    seen = {}
+
+    def fake_sequence(ctx, options, reporter, **kwargs):
+        seen["ctx"] = ctx
+        return api.ScanResult(reports_dir=str(options.reports_dir))
+
+    monkeypatch.setattr(api, "_run_stage_sequence", fake_sequence)
+    monkeypatch.setattr(pipeline, "configure_output", lambda ctx: None)
+    options = api.scan_options(bom="unused.json", reports_dir="unused", no_banner=True)
+    api._run_stages(options, render=False, database=False, database_from=startup)
+    ctx = seen["ctx"]
+    assert ctx.vdb_flavor == "app-only"
+    assert ctx.shards_connected == ["npm"]
+    assert ctx.database_coverage is not startup.database_coverage
+    assert ctx.database_coverage.flavor == "app-only"
+    assert ctx.database_coverage.shards_connected is True
+    assert ctx.database_coverage.lagging_shards == {"npm": 40.0}
+    assert ctx.database_coverage.build_date == "2026-12-01T00:00:00+00:00"
+    # The request's components land on its own record only.
+    assert startup.database_coverage.uncovered == {}
+
+
 def test_the_record_names_bom_purls_versionless_ones_and_no_empty_types(shard_scan_env):
     """The database stage knew of a cargo type no component carries; it is
     not listed. A mixed-case purl of a type with no data is listed as the
