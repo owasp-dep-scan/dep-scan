@@ -328,7 +328,6 @@ def run_vex_args(args: argparse.Namespace) -> int:
     if fmt == "cyclonedx":
         document, counts = build_cyclonedx_vex(
             findings,
-            spec_version=SPEC_VERSION,
             serial_number=_document_name(digest, fmt),
             timestamp=now,
             tool_version=_driver_version(),

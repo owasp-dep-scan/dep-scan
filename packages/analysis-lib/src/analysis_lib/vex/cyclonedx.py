@@ -10,8 +10,9 @@ without walking a component tree. The findings' properties travel along,
 so the document names the grade, the axes and the evidence ids behind
 every statement.
 
-The document validates against the CycloneDX 1.6 and 1.7 schemas, which
-the vex verb checks offline before it writes one; the committed fixtures
+The document is CycloneDX 1.7, the one version dep-scan writes, and
+validates against the 1.7 schema, which the vex verb checks offline
+before it writes one; the committed fixtures
 are checked with ``cdx-validate`` besides. The shapes are the VDR's, which
 the scan validates the same way.
 """
@@ -67,7 +68,6 @@ def _component(purl: str) -> Dict[str, Any]:
 def build_cyclonedx_vex(
     findings: Iterable[Mapping[str, Any]],
     *,
-    spec_version: str = SPEC_VERSION,
     serial_number: str,
     timestamp: str,
     tool_name: str = "dep-scan",
@@ -146,7 +146,7 @@ def build_cyclonedx_vex(
         vulnerabilities.append(entry)
     document: Dict[str, Any] = {
         "bomFormat": "CycloneDX",
-        "specVersion": spec_version,
+        "specVersion": SPEC_VERSION,
         "serialNumber": serial_number,
         "version": 1,
     }

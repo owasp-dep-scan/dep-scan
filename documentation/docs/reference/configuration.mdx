@@ -48,14 +48,14 @@ dep-scan owns the arguments that decide where a report is written, what is read 
 
 | Tool | Refused arguments |
 | --- | --- |
-| `cdxgen` | `-o`, `--output`, `-t`, `--type`, `--profile`, `--lifecycle`, `--technique`, `--exclude-type`, `--introspect`, `--introspect-json`, `--install-deps`, `--no-install-deps`, `--fail-on-error`, `--no-recurse`, and every `--*-slices-file` option |
+| `cdxgen` | `-o`, `--output`, `-t`, `--type`, `--spec-version`, `--profile`, `--lifecycle`, `--technique`, `--exclude-type`, `--introspect`, `--introspect-json`, `--install-deps`, `--no-install-deps`, `--fail-on-error`, `--no-recurse`, and every `--*-slices-file` option |
 | `cdx-audit` | `--bom`, `--bom-dir`, `--report`, `--report-file`, `--direct-bom-audit`, `--categories`, `--private-namespace`, `--offline` |
 | `dosai` | `--path`, `--o`, `--pattern-packs` |
 | `golem` | `--dir`, `--out`, `--format`, `--include-all-flows`, `--roots`, `--reachable-symbols`, `--max-paths-per-symbol` |
 | `kosi` | `--dir`, `--out`, `--backend`, `--callgraph`, `--dataflow` |
 | `rusi` | `--dir`, `--out`, `--tests` |
 
-The `cdxgen` table also refuses the environment variables `ATOM_TOOLS_WORK_DIR`, `ATOM_TOOLS_OPENAPI_FILENAME` and `CDXGEN_TEMP_DIR`, which place cdxgen's output. dosai runs two commands, `dataflows` and `methods`, and both receive the table's arguments.
+cdxgen's `--spec-version` is refused because dep-scan reads CycloneDX 1.x BOMs and writes its documents at 1.7; convert them with `cdx-convert` when a consumer needs another version. A `spec-version` key left in `depscan.toml` from an older version is ignored with a warning. The `cdxgen` table also refuses the environment variables `ATOM_TOOLS_WORK_DIR`, `ATOM_TOOLS_OPENAPI_FILENAME` and `CDXGEN_TEMP_DIR`, which place cdxgen's output. dosai runs two commands, `dataflows` and `methods`, and both receive the table's arguments.
 
 ### cdxgen arguments
 

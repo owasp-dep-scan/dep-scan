@@ -968,8 +968,6 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args += " ".join(project_type_args).split()
         for excluded_type in self.options.get("exclude_types") or []:
             run_command_args += ["--exclude-type", str(excluded_type)]
-        if self.options.get("spec_version"):
-            run_command_args += ["--spec-version", str(self.options.get("spec_version"))]
         if self.options.get("profile"):
             run_command_args.append("--profile")
             run_command_args.append(self.options.get("profile", ""))
