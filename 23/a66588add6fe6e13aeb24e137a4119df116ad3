@@ -1,0 +1,32 @@
+packages/xbom-lib/src/xbom_lib/tool_settings.py
+  s_7318da1b9edd46::t_d2cd29691a9396 43-44
+depscan/lib/tomlparse.py
+  s_7318da1b9edd46::t_ded459ec2c6084 36-45,174,176-178
+  s_7318da1b9edd46::t_c190250f0bb150 16-17,175
+packages/analysis-lib/tests/test_vex_documents.py
+  s_7318da1b9edd46::t_2732f756937f09 7-8
+  s_7318da1b9edd46::t_99ef2ece7ca8ba 64-66,73-80
+packages/analysis-lib/src/analysis_lib/vex/cyclonedx.py
+  s_7318da1b9edd46::t_6093952b42a9b9 149
+  s_7318da1b9edd46::t_d2cd29691a9396 13-15
+documentation/docs/reference/configuration.mdx
+  s_7318da1b9edd46::t_d2cd29691a9396 51,58
+test/test_tomlparse.py
+  s_7318da1b9edd46::t_c190250f0bb150 96-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "23a66588add6fe6e13aeb24e137a4119df116ad3",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
