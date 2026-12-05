@@ -842,7 +842,7 @@ def _bucket_of(result: Mapping[str, Any]) -> int:
     return int(digest[:8], 16) % SCOPE_BUCKETS
 
 
-def _fits(run: Mapping[str, Any]) -> bool:
+def _fits(run: Dict[str, Any]) -> bool:
     """Whether a run stays under the per-run result and rule caps and,
     alone in a file, under the gzipped upload cap."""
     return (
