@@ -2740,11 +2740,13 @@ def stage_analysis_licenses(ctx, scan) -> bool:
             # The license check was requested, but offline mode left
             # FETCH_LICENSE unset: cdxgen's license fetch reads remote
             # registries. The stage was not skipped as unrequested; it
-            # could not run.
+            # could not run, and the reason is an error line, so the
+            # condition is impossible to miss in a CI log.
             scan.license_not_assessed = (
                 "needs network access; --offline was set, so cdxgen fetched "
                 "no license data and no package's license was assessed"
             )
+            LOG.error("%s", scan.license_not_assessed)
         return False
     licenses_results = bulk_lookup(
         build_license_data(license_data_dir, spdx_license_list),
