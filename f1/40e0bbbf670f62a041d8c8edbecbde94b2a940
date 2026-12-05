@@ -1,0 +1,21 @@
+contrib/corpus/labels/fp-backlog-bom.json
+  s_519e33c0af3da4::t_231e8cf356e78f 12,23,32,40
+contrib/corpus/labels/js-cdxgen.json
+  s_519e33c0af3da4::t_231e8cf356e78f 191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f140e0bbbf670f62a041d8c8edbecbde94b2a940",
+  "prompts": {},
+  "sessions": {
+    "s_519e33c0af3da4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_df75bb50-7602-49e2-8ff2-d2bb6d5f4f03",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
