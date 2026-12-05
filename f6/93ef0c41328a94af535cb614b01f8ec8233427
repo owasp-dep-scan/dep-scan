@@ -1,0 +1,26 @@
+packages/xbom-lib/src/xbom_lib/offline.py
+  s_7318da1b9edd46::t_610eedbc28df35 1-152
+  s_7318da1b9edd46::t_383a35a130d046 153-155
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_7318da1b9edd46::t_eb6307484f9be8 18-23,709-713,891,895-896,943-948,1030-1033
+packages/xbom-lib/src/xbom_lib/golem.py
+  s_7318da1b9edd46::t_da659c937d63c7 404-406,408-409
+test/test_offline_options.py
+  s_7318da1b9edd46::t_ff2353fd008da2 274-340
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f693ef0c41328a94af535cb614b01f8ec8233427",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
