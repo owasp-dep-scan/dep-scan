@@ -704,6 +704,7 @@ def _run_stage_sequence(
                 capabilities=["license"],
                 skipped_reason="license analysis was not requested; add license to --checks, "
                 "or use --profile research",
+                not_assessed_reason=lambda: tscan.license_not_assessed,
                 record_extra=lambda: {
                     "notAssessed": [tscan.license_not_assessed]
                     if tscan.license_not_assessed

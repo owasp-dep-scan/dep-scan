@@ -286,3 +286,74 @@ jobs:
         with:
           name: containertests_${{ matrix.os }}
           path: containertests_${{ matrix.os }}
+  offline_scan_no_network:
+    name: offline scan with networking disabled
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trim CI agent
+        run: |
+          chmod +x contrib/free_disk_space.sh
+          ./contrib/free_disk_space.sh
+      - name: Build the dep-scan image
+        run: docker build -t depscan-offline-test .
+      - name: Fetch the vulnerability database with network
+        # The image runs as a non-root user, so the fresh volume needs its
+        # ownership handed over before vdb can write into it.
+        run: |
+          docker volume create vdb-data
+          docker run --rm -u root -v vdb-data:/data depscan-offline-test chown owasp:owasp /data
+          docker run --rm -v vdb-data:/tmp/vdbstore -e VDB_HOME=/tmp/vdbstore \
+            depscan-offline-test depscan vdb download --image "$VDB_DATABASE_URL"
+      - name: Scan with networking disabled
+        # --network none is the point of the job: the scan must answer from
+        # the mounted database alone. The license check is asked for
+        # explicitly, so the run must record it as not assessed with the
+        # offline reason instead of skipping it in silence.
+        run: |
+          docker run --rm --network none \
+            -v vdb-data:/tmp/vdbstore -e VDB_HOME=/tmp/vdbstore \
+            -v "$GITHUB_WORKSPACE":/app:rw -w /app \
+            depscan-offline-test \
+            depscan scan /app/test/data/ci-fixture -t npm --offline \
+            --checks vulnerabilities,license \
+            --reports-dir /app/offline-scan-out --no-banner
+      - name: Assert the offline scan results
+        run: |
+          python3 - <<'PY'
+          import json
+
+          with open("offline-scan-out/depscan.findings.json") as fh:
+              findings = json.load(fh)
+          rules = {str(f.get("rule")) for f in findings}
+          expected = {"CVE-2021-23337", "CVE-2025-13465", "CVE-2026-4800"}
+          missing = expected - rules
+          assert not missing, f"the offline scan missed {sorted(missing)}"
+          # The fixture's decisions file suppresses CVE-2020-28500; the
+          # suppression is a triage state on the finding, not a removal,
+          # so the file carries it and the verdict excludes it.
+
+          with open("offline-scan-out/depscan.manifest.json") as fh:
+              manifest = json.load(fh)
+          licenses = [s for s in manifest["stages"] if s.get("name") == "licenses"]
+          assert licenses, "the licenses stage is missing from the manifest"
+          stage = licenses[0]
+          assert stage["status"] == "not-assessed", stage
+          reasons = " ".join(stage.get("notAssessed") or [])
+          assert "needs network access" in reasons, reasons
+
+          coverage = manifest["database"]["coverage"]
+          assert coverage["uncoveredTypes"] == [], coverage
+          assert coverage["staleShards"] == [], coverage
+          print("offline scan held: advisories found, license check not assessed, no network")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: offline-scan-out
+          path: offline-scan-out

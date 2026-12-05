@@ -185,6 +185,19 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
         "remote cdxgen). Explicit options win over the profile.",
     )
     parser.add_argument(
+        "--offline",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Guarantee no network access, on top of whatever --profile is "
+        "chosen: no database download or freshness check, no registry "
+        "lookups, cdxgen without installs or remote metadata, golem with "
+        "GOPROXY=off, blintdb only if already present, and no remote image "
+        "pulls or fetches. A requested check that needs the network is "
+        "recorded as not assessed with the reason; a target that cannot be "
+        "read without the network (a git URL, an image reference) stops the "
+        "scan with an error. The offline profile implies this.",
+    )
+    parser.add_argument(
         "--bom-profile",
         choices=SUPPORTED_BOM_PROFILES,
         dest="bom_profile",
@@ -690,6 +703,36 @@ def apply_scan_options(args: argparse.Namespace, internal) -> set:
     return applied
 
 
+def offline_requested(args: argparse.Namespace, internal=None) -> bool:
+    """Whether this invocation asked for the offline guarantee.
+
+    True for ``--offline``, for the ``offline`` key in ``depscan.toml``
+    (which lands on the internal namespace with the other config values),
+    and for the ``offline`` profile, which carries the same options.
+    """
+    if getattr(args, "offline", False):
+        return True
+    if getattr(args, "profile", None) == "offline":
+        return True
+    if internal is not None and getattr(internal, "offline", False):
+        return True
+    return False
+
+
+def apply_offline_options(args: argparse.Namespace, internal, sources: dict) -> None:
+    """Apply the offline profile's options on top of the chosen profile.
+
+    ``--offline`` holds the offline profile's guarantees whatever
+    ``--profile`` says, so its options land after the profile's own and
+    before the explicitly passed ones, which still win.
+    """
+    for dest, value in checks_table.PROFILES["offline"].options:
+        setattr(internal, dest, value)
+        sources[dest] = "checks"
+    internal.offline = True
+    sources["offline"] = "checks"
+
+
 def scan_namespace(args: argparse.Namespace, *, resolution=None) -> argparse.Namespace:
     """Build the internal namespace for the scan these arguments describe.
 
@@ -703,12 +746,15 @@ def scan_namespace(args: argparse.Namespace, *, resolution=None) -> argparse.Nam
     if resolution is None:
         resolution = checks_table.resolve(args)
     internal, _sources = resolved_namespace(args, resolution)
-    if "license" in resolution.checks:
+    if "license" in resolution.checks and not offline_requested(args, internal):
         # The license analysis turns on through this environment variable,
         # exactly as v6's ``-t license`` set it in finalize_setup. Appending
         # the pseudo type alone reaches only source scans: a BOM, BOM
         # directory or purl scan never reads the project types, and the
-        # licenses stage consults this variable directly.
+        # licenses stage consults this variable directly. Offline mode
+        # leaves it unset: cdxgen's license fetch reads remote registries
+        # (the FETCH_LICENSE env var, cdxgen lib/core/env.js), and the
+        # licenses stage records the check as not assessed instead.
         os.environ["FETCH_LICENSE"] = "true"
     return internal
 
@@ -726,6 +772,8 @@ def resolved_namespace(args: argparse.Namespace, resolution):
     for dest, value in resolution.options.items():
         setattr(internal, dest, value)
         sources[dest] = "checks"
+    if offline_requested(args, internal):
+        apply_offline_options(args, internal, sources)
     for dest in apply_scan_options(args, internal):
         sources[dest] = "command line"
     _apply_excluded_types(args, internal)
@@ -844,6 +892,18 @@ def _resolve_targets(args: argparse.Namespace):
             return None, _Refusal(
                 EXIT_REQUIREMENT_NOT_MET, message, {"capability": "mobile", "reason": mobile}
             )
+        if (
+            kind in ("git", "container")
+            and (getattr(args, "offline", False) or getattr(args, "profile", None) == "offline")
+        ):
+            message = (
+                f"The target {target} cannot be read without network access; "
+                "--offline was set. Clone the repository or pull the image first "
+                "and pass the local path."
+            )
+            LOG.error(message)
+            entries.append((target, None, message))
+            continue
         if kind == "source" and not os.path.exists(target):
             message = _missing_source_message(target)
             LOG.error(message)

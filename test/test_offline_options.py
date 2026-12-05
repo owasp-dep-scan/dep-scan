@@ -1,0 +1,308 @@
+"""The ``--offline`` option: what it applies, what it refuses, and the
+checks it records as not assessed.
+
+The offline guarantee is one option that carries the offline profile's
+settings on top of any chosen profile. These tests resolve namespaces the
+way the scan verb does, so the assertions hold for the CLI, the
+``depscan.toml`` key and the MCP input, which all reach this one place.
+"""
+
+import argparse
+from argparse import Namespace
+from types import SimpleNamespace
+
+import pytest
+
+from depscan.commands import checks as checks_table
+from depscan.commands.scan import (
+    _resolve_targets,
+    offline_requested,
+    resolved_namespace,
+    scan_namespace,
+)
+from depscan.lib import pipeline
+
+
+@pytest.fixture(autouse=True)
+def preserve_fetch_license():
+    """The license fetch flag is set by the scan code itself (not through
+    monkeypatch), so it is snapshotted and restored around every test here,
+    whichever branch ran."""
+    import os
+
+    previous = os.environ.get("FETCH_LICENSE")
+    yield
+    if previous is None:
+        os.environ.pop("FETCH_LICENSE", None)
+    else:
+        os.environ["FETCH_LICENSE"] = previous
+
+
+def _cli_args(tmp_path, **kwargs):
+    fields = {"config": str(tmp_path / "none.toml"), "checks": None, "profile": None}
+    fields.update(kwargs)
+    return Namespace(**fields)
+
+
+def test_offline_applies_the_profile_options_over_a_chosen_profile(tmp_path):
+    """--offline with --profile research keeps the research settings the
+    offline options do not name, and adds every offline guarantee."""
+    args = _cli_args(tmp_path, profile="research", offline=True)
+    resolution = checks_table.resolve(args, expand=False)
+    internal, sources = resolved_namespace(args, resolution)
+    assert internal.vdb_offline is True
+    assert internal.risk_audit is False
+    assert internal.cdxgen_server is None
+    assert internal.bom_engine == "CdxgenGenerator"
+    assert internal.go_analyzer_network == "offline"
+    # The chosen profile's own settings stay.
+    assert internal.reachability_analyzer == "SemanticReachability"
+    assert internal.scan_profile == "research"
+    assert internal.offline is True
+
+
+def test_the_offline_profile_keeps_working(tmp_path):
+    """The offline profile alone sets the same options, as before."""
+    args = _cli_args(tmp_path, profile="offline")
+    resolution = checks_table.resolve(args, expand=False)
+    internal, _sources = resolved_namespace(args, resolution)
+    assert internal.vdb_offline is True
+    assert internal.risk_audit is False
+    assert internal.go_analyzer_network == "offline"
+    assert offline_requested(args, internal) is True
+
+
+def test_the_toml_key_applies_the_same_options(tmp_path):
+    """`offline = true` in depscan.toml reaches the same application point
+    as the command line flag."""
+    config = tmp_path / "depscan.toml"
+    config.write_text("offline = true\n", encoding="utf-8")
+    args = _cli_args(tmp_path, config=str(config))
+    resolution = checks_table.resolve(args, expand=False)
+    internal, _sources = resolved_namespace(args, resolution)
+    assert internal.vdb_offline is True
+    assert internal.go_analyzer_network == "offline"
+    assert internal.offline is True
+
+
+def test_offline_does_not_turn_the_license_fetch_on(tmp_path, monkeypatch):
+    """A license check under --offline leaves FETCH_LICENSE unset: cdxgen's
+    license fetch reads remote registries."""
+    monkeypatch.delenv("FETCH_LICENSE", raising=False)
+    args = _cli_args(tmp_path, offline=True, checks="license")
+    internal = scan_namespace(args)
+    import os
+
+    assert os.environ.get("FETCH_LICENSE") != "true"
+    assert internal.vdb_offline is True
+
+
+def test_online_license_check_still_sets_the_fetch(tmp_path, monkeypatch):
+    """Positive control: without --offline the license check turns the fetch
+    on, as before."""
+    monkeypatch.delenv("FETCH_LICENSE", raising=False)
+    args = _cli_args(tmp_path, checks="license")
+    scan_namespace(args)
+    import os
+
+    assert os.environ.get("FETCH_LICENSE") == "true"
+
+
+def test_an_offline_scan_records_the_license_check_as_not_assessed():
+    """A requested license check that offline mode could not fetch says so,
+    instead of reading as skipped because it was unrequested."""
+    ctx = SimpleNamespace(
+        args=Namespace(offline=True, profile="generic"),
+        license_not_fetched_offline=True,
+    )
+    scan = SimpleNamespace(license_not_assessed=None, pkg_list=[])
+    ran = pipeline.stage_analysis_licenses(ctx, scan)
+    assert ran is False
+    assert scan.license_not_assessed == (
+        "needs network access; --offline was set, so cdxgen fetched "
+        "no license data and no package's license was assessed"
+    )
+
+
+def test_finalize_setup_marks_the_offline_license_check(tmp_path):
+    """finalize_setup decides the flag while the license pseudo type is
+    still on the project type list, and still removes the pseudo type so no
+    stage scans a type that names nothing."""
+    import os
+
+    from depscan import api
+
+    args = api.scan_options(
+        project_type=["npm", "license"],
+        reports_dir=str(tmp_path / "reports"),
+        no_banner=True,
+        quiet=True,
+    )
+    args.vdb_offline = True
+    args.offline = True
+    os.makedirs(str(tmp_path / "root"), exist_ok=True)
+    ctx = pipeline.build_context(args)
+    ctx.src_dir = str(tmp_path / "root")
+    ctx.reports_dir = str(tmp_path / "reports")
+    ctx.depscan_options = {**vars(args)}
+    pipeline.finalize_setup(ctx)
+    assert ctx.license_not_fetched_offline is True
+    assert "license" not in ctx.project_types
+    assert os.environ.get("FETCH_LICENSE") != "true"
+
+
+def test_finalize_setup_keeps_the_online_license_fetch(tmp_path, monkeypatch):
+    """Positive control: online, the same scan turns the fetch on as before."""
+    import os
+
+    from depscan import api
+
+    monkeypatch.delenv("FETCH_LICENSE", raising=False)
+    args = api.scan_options(
+        project_type=["npm", "license"],
+        reports_dir=str(tmp_path / "reports"),
+        no_banner=True,
+        quiet=True,
+    )
+    os.makedirs(str(tmp_path / "root"), exist_ok=True)
+    ctx = pipeline.build_context(args)
+    ctx.src_dir = str(tmp_path / "root")
+    ctx.reports_dir = str(tmp_path / "reports")
+    ctx.depscan_options = {**vars(args)}
+    pipeline.finalize_setup(ctx)
+    assert ctx.license_not_fetched_offline is False
+    assert "license" not in ctx.project_types
+    assert os.environ.get("FETCH_LICENSE") == "true"
+
+
+def test_offline_refuses_a_remote_target_in_target_resolution():
+    """A git URL or an image reference cannot be read offline; the target
+    resolution refuses it with the reason before any stage runs."""
+    args = Namespace(
+        offline=True,
+        profile=None,
+        target_kind=None,
+        targets=["https://github.com/example/project.git"],
+    )
+    entries, refusal = _resolve_targets(args)
+    assert entries is not None
+    target, kind, message = entries[0]
+    assert target == "https://github.com/example/project.git"
+    assert kind is None
+    assert "--offline was set" in message
+
+
+def test_offline_refuses_an_image_reference_target():
+    args = Namespace(
+        offline=True,
+        profile=None,
+        target_kind=None,
+        targets=["ghcr.io/example/app:latest"],
+    )
+    entries, _refusal = _resolve_targets(args)
+    assert entries is not None
+    _target, kind, message = entries[0]
+    assert kind is None
+    assert "--offline was set" in message
+
+
+def test_online_target_resolution_still_accepts_an_image_reference():
+    """Positive control: the same image reference scans when offline mode
+    was not requested."""
+    args = Namespace(
+        offline=False,
+        profile=None,
+        target_kind=None,
+        targets=["ghcr.io/example/app:latest"],
+    )
+    entries, _refusal = _resolve_targets(args)
+    assert entries is not None
+    _target, kind, _message = entries[0]
+    assert kind == "container"
+
+
+def test_the_setup_stage_stops_on_a_remote_source_offline(tmp_path):
+    """The input guard also holds for an offline flag set without the verb's
+    target resolution, for example from a config file: stage_setup refuses
+    a git URL before the scan reads it."""
+    from depscan.lib.pipeline import ScanStageError
+
+    args = Namespace(
+        offline=True,
+        vdb_offline=True,
+        scan_profile=None,
+        src_dir_image="https://github.com/example/project",
+        bom=None,
+        bom_dir=None,
+        search_purl=None,
+        no_banner=True,
+        risk_audit=False,
+    )
+    ctx = pipeline.build_context(args)
+    with pytest.raises(ScanStageError, match="--offline was set"):
+        pipeline.stage_setup(ctx)
+
+
+def test_the_setup_stage_accepts_a_local_path_that_looks_like_a_reference(tmp_path):
+    """A path that exists is never remote, whatever it looks like: a local
+    directory whose name carries a slash-shaped prefix must not be refused
+    as an image reference."""
+    from depscan import api
+
+    target = tmp_path / "some-registry" / "ci-fixture"
+    target.mkdir(parents=True)
+    args = api.scan_options(
+        src_dir_image=str(target),
+        reports_dir=str(tmp_path / "reports"),
+        no_banner=True,
+    )
+    args.vdb_offline = True
+    args.offline = True
+    ctx = pipeline.build_context(args)
+    pipeline.stage_setup(ctx)
+    assert ctx.src_dir == str(target)
+
+
+def test_mcp_offline_input_maps_to_the_option():
+    """The run_scan tool's offline input rides the argv as --offline."""
+    from depscan.mcp_server.tools import _scan_argv
+
+    argv = _scan_argv({"target": "/tmp/project", "offline": True})
+    assert "--offline" in argv
+
+
+def test_the_blintdb_layer_stays_off_when_absent_offline():
+    """Offline keeps blintdb only when it is already present; a requested
+    download is dropped with the reason logged."""
+    from xbom_lib.blint import effective_use_blintdb
+
+    reasons = []
+
+    def logger_warning(message, *args):
+        reasons.append(message % args if args else message)
+
+    options = {"offline": True, "use_blintdb": True}
+    # The machine under test may or may not hold a blintdb; the decision is
+    # a function of that presence, so both outcomes are asserted as the
+    # function states them.
+    from xbom_lib import blint as blint_lib
+
+    present = blint_lib._blintdb_present()
+    decided = effective_use_blintdb(options, SimpleNamespace(warning=logger_warning))
+    if present:
+        assert decided is True
+        assert reasons == []
+    else:
+        assert decided is False
+        assert reasons and "--offline was set" in reasons[0]
+
+
+def test_blintdb_stays_requested_when_present_or_online():
+    """Positive controls: online keeps the requested layer whatever the
+    machine holds, and offline keeps it when it is already present."""
+    from xbom_lib import blint as blint_lib
+
+    requested = {"offline": False, "use_blintdb": True}
+    assert blint_lib.effective_use_blintdb(requested) is True
+    if blint_lib._blintdb_present():
+        assert blint_lib.effective_use_blintdb({"offline": True, "use_blintdb": True}) is True

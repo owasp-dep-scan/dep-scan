@@ -48,6 +48,47 @@ def blintdb_requested(options: Dict[str, Any]) -> bool:
     return os.getenv("USE_BLINTDB", "").strip().lower() in ("true", "1")
 
 
+def _offline_requested(options: Dict[str, Any]) -> bool:
+    """Whether the scan this generator runs in asked for the offline
+    guarantee; the offline flag and the internal options of the offline
+    profile ride in the same options mapping."""
+    return bool(
+        options.get("offline")
+        or options.get("vdb_offline")
+        or options.get("scan_profile") == "offline"
+    )
+
+
+def _blintdb_present() -> bool:
+    """Whether blint's local blintdb copy exists, so using it needs no
+    download."""
+    if not BLINT_AVAILABLE:
+        return False
+    from blint.config import BLINTDB_LOC
+
+    return os.path.exists(BLINTDB_LOC)
+
+
+def effective_use_blintdb(options: Dict[str, Any], logger=None) -> bool:
+    """Whether the binary SBOM may match functions against blintdb here.
+
+    An offline run keeps blintdb only if it is already on the machine:
+    blint downloads it on first use, and a download is exactly what the
+    offline guarantee forbids. The caller is told, so the missing layer is
+    a stated condition and never reads as "no match".
+    """
+    use_blintdb = blintdb_requested(options)
+    if use_blintdb and _offline_requested(options) and not _blintdb_present():
+        if logger:
+            logger.warning(
+                "blintdb is not present locally and --offline was set, so the "
+                "binary SBOM is generated without it: needs network access; "
+                "--offline was set."
+            )
+        return False
+    return use_blintdb
+
+
 @dataclass
 class BlintReviewResult:
     """Outcome of one blint security review run.
@@ -148,7 +189,7 @@ class BlintGenerator(XBOMGenerator):
         # dep-scan hands the targets as a list so a path with a comma in it
         # survives; the comma-separated source directory is the older form.
         targets = [str(t) for t in self.options.get("blint_targets") or []] or src_dir.split(",")
-        use_blintdb = blintdb_requested(self.options)
+        use_blintdb = effective_use_blintdb(self.options, self.logger)
         # blint extracts archives under BLINT_TEMP_DIR; the directory is this
         # run's own and goes when the run ends.
         temp_dir = tempfile.mkdtemp(

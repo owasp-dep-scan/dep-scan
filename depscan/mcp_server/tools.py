@@ -1187,6 +1187,8 @@ def _scan_argv(args: Dict[str, Any]) -> List[str]:
         argv += ["--reports-dir", str(args["reports_dir"])]
     if args.get("profile"):
         argv += ["--profile", str(args["profile"])]
+    if args.get("offline"):
+        argv.append("--offline")
     if args.get("checks"):
         argv += ["--checks", ",".join(str(check) for check in args["checks"])]
     if args.get("reachability_analyzer"):

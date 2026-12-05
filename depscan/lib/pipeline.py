@@ -364,6 +364,12 @@ class ScanContext:
     #: fill it, and the manifest's database block and the matching stage's
     #: not-assessed lines read it.
     database_coverage: Optional[Any] = None
+    #: Whether the license check was requested but offline mode left the
+    #: license fetch off. finalize_setup decides this while the pseudo type
+    #: is still on the project type list; the licenses stage reads it,
+    #: because removing the pseudo type there aliases the parsed
+    #: namespace's own list.
+    license_not_fetched_offline: bool = False
     #: The workspace the scanned tree holds (depscan.lib.workspace.Workspace),
     #: or None when the tree is one repository or holds no repository: the
     #: units a multi-repository scan runs, the duplicates it skipped and
@@ -829,6 +835,32 @@ def _check_search_order(args):
         )
 
 
+def _depscan_offline(args) -> bool:
+    """Whether the scan runs under the offline guarantee: the ``--offline``
+    option, the ``offline`` key of ``depscan.toml`` (both land on the
+    internal namespace), or the ``offline`` profile."""
+    profile = getattr(args, "scan_profile", None)
+    return bool(
+        getattr(args, "offline", False)
+        or getattr(args, "vdb_offline", False)
+        or profile == "offline"
+    )
+
+
+def _remote_input(target: Optional[str]) -> bool:
+    """Whether a scan target is something only the network can read: a git
+    URL cdxgen would clone, or a container image reference it would pull.
+
+    A target that exists as a local path is never remote, whatever it looks
+    like: ``test/data/ci-fixture`` carries a slash and is a directory."""
+    from depscan.commands.targets import _image_reference_reason
+    from xbom_lib.cdxgen import is_remote_source
+
+    if not target or os.path.exists(target):
+        return False
+    return is_remote_source(target) or _image_reference_reason(target) is not None
+
+
 def stage_setup(ctx):
     """Validate the inputs and resolve the scan's directories and options."""
     args = ctx.args
@@ -844,6 +876,16 @@ def stage_setup(ctx):
         for input_error in input_errors:
             LOG.error(input_error)
         raise ScanStageError("\n".join(input_errors))
+    # An input only the network can read cannot be scanned offline; stop
+    # here, before any stage touches it.
+    if _depscan_offline(args) and _remote_input(args.src_dir_image):
+        message = (
+            f"The target {args.src_dir_image} cannot be read without network access; "
+            "--offline was set. Clone the repository or pull the image first and "
+            "pass the local path."
+        )
+        LOG.error(message)
+        raise ScanStageError(message)
     _check_search_order(args)
     src_dir = args.src_dir_image
     if not src_dir or src_dir == ".":
@@ -1537,6 +1579,17 @@ def stage_database(ctx):
     # which the offline promise allows, so the local complete database is
     # used as it is.
     ctx.shards_connected = []
+    if args.vdb_offline:
+        # The offline promise: vdb's opt-in auto-fetch (VDB_AUTO_FETCH)
+        # must never reach for the network mid-scan, whatever the
+        # environment says. The config value was captured at import time,
+        # so the module attribute is patched alongside the environment,
+        # the way configure_vdb_readonly patches its own import-time
+        # capture.
+        os.environ["VDB_AUTO_FETCH"] = "false"
+        import vdb.lib.config as vdb_lib_config
+
+        vdb_lib_config.VDB_AUTO_FETCH = False
     if VDB_USE_SHARDS and args.vdb_offline:
         LOG.warning(
             "VDB_USE_SHARDS is set but the offline mode was requested; using "
@@ -1721,13 +1774,23 @@ def finalize_setup(ctx):
         LOG.debug("Multiple project types found: %s", ctx.project_types)
     # Enable license scanning
     if "license" in ctx.project_types or "license" in args.profile:
-        os.environ["FETCH_LICENSE"] = "true"
-        # The license pseudo type names no scan of its own; it only turns the
-        # license analysis on. A profile can name license without the type
-        # having been detected, so remove it only when it is there.
-        if "license" in ctx.project_types:
-            ctx.project_types.remove("license")
-        LOG.info("License audit is enabled for this scan.")
+        if _depscan_offline(args):
+            # cdxgen's license fetch reads remote registries, so the
+            # offline run leaves FETCH_LICENSE unset; the licenses stage
+            # records the requested check as not assessed with the reason.
+            # The pseudo type names no scan of its own and is removed here
+            # exactly as the online path removes it below.
+            ctx.license_not_fetched_offline = True
+            if "license" in ctx.project_types:
+                ctx.project_types.remove("license")
+        else:
+            os.environ["FETCH_LICENSE"] = "true"
+            # The license pseudo type names no scan of its own; it only turns the
+            # license analysis on. A profile can name license without the type
+            # having been detected, so remove it only when it is there.
+            if "license" in ctx.project_types:
+                ctx.project_types.remove("license")
+            LOG.info("License audit is enabled for this scan.")
     _write_sample_config(ctx, run_config_file)
 
 
@@ -2673,6 +2736,15 @@ def stage_analysis_licenses(ctx, scan) -> bool:
     args = ctx.args
     # Is the user interested in seeing license risks? Handle that first before any security-related analysis.
     if os.getenv("FETCH_LICENSE", "") not in (True, "1", "true") and "license" not in args.profile:
+        if getattr(ctx, "license_not_fetched_offline", False):
+            # The license check was requested, but offline mode left
+            # FETCH_LICENSE unset: cdxgen's license fetch reads remote
+            # registries. The stage was not skipped as unrequested; it
+            # could not run.
+            scan.license_not_assessed = (
+                "needs network access; --offline was set, so cdxgen fetched "
+                "no license data and no package's license was assessed"
+            )
         return False
     licenses_results = bulk_lookup(
         build_license_data(license_data_dir, spdx_license_list),

@@ -5,7 +5,9 @@
   "description": "The arguments the run_scan tool of `depscan mcp` accepts: one target and the scan options. The tool is a dry run unless the server was started with --allow-scans and the caller passes execute: true; the arguments alone can never turn a dry run into a real scan. The server validates the arguments against this schema, so an argument outside this set is a tool error rather than a silently ignored one.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["target"],
+  "required": [
+    "target"
+  ],
   "properties": {
     "target": {
       "type": "string",
@@ -24,8 +26,18 @@
     },
     "profile": {
       "type": "string",
-      "enum": ["quick", "ci", "research", "offline"],
+      "enum": [
+        "quick",
+        "ci",
+        "research",
+        "offline"
+      ],
       "description": "The scan profile, one of the values the --profile option of the depscan scan command accepts."
+    },
+    "offline": {
+      "type": "boolean",
+      "default": false,
+      "description": "Guarantee no network access for this scan: no database download or freshness check, no registry lookups, cdxgen without installs or remote metadata, and no remote image pulls. A target that cannot be read without the network is refused. The offline profile implies it."
     },
     "checks": {
       "type": "array",
@@ -51,7 +63,11 @@
     },
     "reachability_analyzer": {
       "type": "string",
-      "enum": ["off", "FrameworkReachability", "SemanticReachability"],
+      "enum": [
+        "off",
+        "FrameworkReachability",
+        "SemanticReachability"
+      ],
       "description": "The reachability analyzer to use, one of the values the --reachability-analyzer option accepts."
     },
     "explain": {
