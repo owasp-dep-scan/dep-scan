@@ -1,0 +1,43 @@
+packages/analysis-lib/src/analysis_lib/vex/openvex.py
+  s_7318da1b9edd46::t_db5e7548b8d8d9 10-12,20-25
+  s_7318da1b9edd46::t_75cbe48c4606c4 40,45,177-182,186,195-208,210-212
+  s_7318da1b9edd46::t_bcea09de03a39b 185
+test/test_vex_command.py
+  s_7318da1b9edd46::t_e353b161887cc1 549,557
+  s_7318da1b9edd46::t_116fefdc507180 429-548,550-556,558-666,668-676
+  s_7318da1b9edd46::t_8724b99b473aa7 667,677-679
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_7318da1b9edd46::t_bcea09de03a39b 415-435
+documentation/docs/results/triage-and-gating.mdx
+  s_7318da1b9edd46::t_db5e7548b8d8d9 167
+  s_7318da1b9edd46::t_3cfc8a4a2ac226 144-145,150-155,246,248-250
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_7318da1b9edd46::t_75cbe48c4606c4 568
+  s_7318da1b9edd46::t_a85e8ed7da5a3f 65-85,123-125,144-148,156-162,331-336,338-342,354-355
+  s_7318da1b9edd46::t_e353b161887cc1 297
+  s_7318da1b9edd46::t_4cc6bec685b081 266-283,288-292,295-296,298-300,315-316,319-322
+packages/analysis-lib/tests/test_vex_status.py
+  s_7318da1b9edd46::t_f3c6141d9f6b6e 463,468-469
+packages/analysis-lib/tests/test_vex.py
+  s_7318da1b9edd46::t_f3c6141d9f6b6e 1347
+depscan/lib/decisions.py
+  s_7318da1b9edd46::t_207c99d51c4e1f 33,697-721,726-733,740-745,747-751,753-754,760-766,768-775,811,853-857
+test/test_decisions_cli.py
+  s_7318da1b9edd46::t_000c29e94122e2 543
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "426c87fbeb6eeb95d38824527eb64b07af693ad0",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
