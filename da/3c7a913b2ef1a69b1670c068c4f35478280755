@@ -1,0 +1,28 @@
+contrib/corpus/inputs.py
+  s_519e33c0af3da4::t_857d841c006bc7 276-280
+contrib/corpus/floors.json
+  s_519e33c0af3da4::t_60f42f1a7c7b0f 155-174
+contrib/corpus/labels/fp-backlog-bom.json
+  s_519e33c0af3da4::t_e988c1ef54fab2 1-8,12-16,23,41-66,70-84,88-92
+  s_519e33c0af3da4::t_1d6c9bce91dcf4 9-11,17-22,24-40,67-69,85-87
+contrib/corpus/depscan.corpus.json
+  s_519e33c0af3da4::t_29a84c907c3081 1035-1056
+contrib/corpus/fixtures/fp-backlog-bom/bom.cdx.json
+  s_519e33c0af3da4::t_e812c23bea1a81 1-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da3c7a913b2ef1a69b1670c068c4f35478280755",
+  "prompts": {},
+  "sessions": {
+    "s_519e33c0af3da4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_df75bb50-7602-49e2-8ff2-d2bb6d5f4f03",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
