@@ -1056,6 +1056,29 @@
       "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls whose outcome still depends on a database built with the cross-source rejection fix (the withdrawn CVE-2022-3704 on the Debian and github rails rows, the duplicate-rejected CVE-2022-24304 on the npm mongoose row) are deliberately absent from this BOM and stay out of the ci subset until such a database is published."
     },
     {
+      "name": "fp-backlog-bom-fuzzy",
+      "description": "The false-positive backlog BOM scanned with --fuzzy-search, which also searches name and vendor variations of every component, the path where most of the reported name mix-ups came from.",
+      "source": "fixture:fp-backlog-bom",
+      "sha256": "0bc41727002726f9c92ed3667895217a0f49dfe527109b17acbb122e4d7aa7bd",
+      "license": "NOASSERTION",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/fp-backlog-bom"
+      },
+      "kind": "bom",
+      "scan": {
+        "types": [],
+        "args": [
+          "--target-kind",
+          "bom-dir",
+          "--fuzzy-search"
+        ]
+      },
+      "subset": "ci",
+      "labels": "labels/fp-backlog-bom-fuzzy.json",
+      "notes": "The exact purl search is the default and no longer reproduces the name mix-ups, so fp-backlog-bom alone would not notice them returning under --fuzzy-search. A fuzzy match is reported on the variation it matched (pkg:generic/npm/lodash@4.17.21 for lodash), not always on the BOM purl, so besides the BOM-purl controls this item forbids the reported advisory ids on every purl and the gitlab and winforms variation spellings."
+    },
+    {
       "name": "tar-reach-fixture",
       "description": "A small JavaScript project that pins tar 7.5.7, inside the range CVE-2026-26960 affects, and calls tar's x(), t() and Parser the way cdxgen unpacks container image layers, with its package-lock committed so the scan needs no install.",
       "source": "fixture:tar-reach-fixture",
