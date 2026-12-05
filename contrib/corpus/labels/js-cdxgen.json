@@ -198,7 +198,7 @@
         "rules": [
           "CVE-2026-26960"
         ],
-        "reason": "CVE-2026-26960 was fixed in tar 7.5.8 and the scanned tree pins 7.5.22, so a match for it is the false positive of a range read wider than the advisory states; tar's own real advisories stay expected"
+        "reason": "CVE-2026-26960 is fixed in tar 7.5.8 and the scanned tree pins 7.5.22, above the fix, so a match for it on 7.5.22 would read the advisory's range wider than it states; the advisory on an affected tar, and its reach, is guarded by the tar-reach-fixture item"
       }
     ]
   },

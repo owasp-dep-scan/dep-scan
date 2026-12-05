@@ -1054,6 +1054,30 @@
       "subset": "ci",
       "labels": "labels/fp-backlog-bom.json",
       "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls whose outcome still depends on a database built with the cross-source rejection fix (the withdrawn CVE-2022-3704 on the Debian and github rails rows, the duplicate-rejected CVE-2022-24304 on the npm mongoose row) are deliberately absent from this BOM and stay out of the ci subset until such a database is published."
+    },
+    {
+      "name": "tar-reach-fixture",
+      "description": "A small JavaScript project that pins tar 7.5.7, inside the range CVE-2026-26960 affects, and calls tar's x(), t() and Parser the way cdxgen unpacks container image layers, with its package-lock committed so the scan needs no install.",
+      "source": "fixture:tar-reach-fixture",
+      "sha256": "42b491e0f72bf830a3e2e47c5d364fa91b1bfbfa16a84854453ef8da9359bca2",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/tar-reach-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "js"
+        ],
+        "args": [
+          "--reachability-analyzer",
+          "SemanticReachability"
+        ]
+      },
+      "labels": "labels/tar-reach-fixture.json",
+      "subset": "ci",
+      "notes": "This item guards the reach of tar's advisories in a project that calls tar the way cdxgen does. The cdxgen repository item pins tar 7.5.22, above the CVE-2026-26960 fix, so it cannot show that advisory reached; this fixture pins 7.5.7. The scan needs no install and no network beyond the database, and runs in seconds."
     }
   ]
 }
