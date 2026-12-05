@@ -14,7 +14,8 @@ since stops applying, and a CI job can gate a scan made earlier. When the
 decisions file the scan recorded cannot be found, the gate result the scan
 saved is kept, with a warning, instead of passing silently. The
 re-evaluation writes nothing into the scan directory unless ``--out`` names
-a file.
+a file, and with ``--format sarif`` it writes nothing at all: there ``--out``
+is where the SARIF goes, and the exit code carries the gate.
 """
 
 import argparse
@@ -163,13 +164,16 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
         "--out",
         "-o",
         dest="out",
-        help="With --format sarif, where the log is written: a file name the "
-        "documents are numbered from when a scan spans several files "
-        "(name.sarif, name-2.sarif), or a directory that takes the scan's "
-        "own names inside. With any other format, the file the re-evaluated "
-        "gate result is written to, as depscan.expectations.json would be. "
-        "Without it the evaluation writes nothing into the scan directory "
-        "and the SARIF prints on stdout.",
+        help="With --format sarif, where the log is written and nothing else: "
+        "a file name ending in .sarif or .sarif.json the documents are "
+        "numbered from when a scan spans several files (name.sarif, "
+        "name-2.sarif), or a directory that takes the scan's own names "
+        "inside, replacing the depscan-N.sarif files an earlier run left "
+        "there; the gate result is then only the exit code. With any other "
+        "format, the file the re-evaluated gate result is written to, as "
+        "depscan.expectations.json would be. Without it the evaluation "
+        "writes nothing into the scan directory and the SARIF prints on "
+        "stdout.",
     )
 
 
@@ -433,7 +437,9 @@ def _reevaluate(args: argparse.Namespace, result) -> Tuple[Optional[dict], int]:
             scan_dir=result.reports_dir,
             placement=lambda: placement_lib.from_store(result.reports_dir),
         )
-    out = getattr(args, "out", None)
+    # With --format sarif, --out names the SARIF destination, not the gate
+    # result's file.
+    out = getattr(args, "out", None) if getattr(args, "format", None) != "sarif" else None
     if out and document is not None:
         from depscan.lib.scan_directory import atomic_write_json
 
@@ -454,7 +460,14 @@ def _run_sarif_report(
     findings span several files counts the documents, not the runs: with
     -o every document is written, numbered from the given name, and
     without one stdout carries the first and stderr says how many files an
-    upload needs."""
+    upload needs.
+
+    A name ending in ``.sarif`` or ``.sarif.json``, or an existing file, is
+    the first file, and its numbered siblings an earlier run left are
+    removed; anything else is a directory, created when missing, that
+    takes the scan's own names after its earlier ``depscan.sarif`` and
+    ``depscan-N.sarif`` files are removed, so no stale file is uploaded
+    beside the new ones."""
     from depscan import get_version
     from depscan.lib import sarif as sarif_lib
 
@@ -464,18 +477,11 @@ def _run_sarif_report(
     if out:
         from depscan.lib.scan_directory import atomic_write_json
 
-        base = str(out)
-        if base.endswith(".sarif"):
-            # Numbered siblings of the given name, in its directory.
-            directory = os.path.dirname(os.path.abspath(base))
-            stem = os.path.basename(base)[: -len(".sarif")]
-        else:
-            # A directory: the scan's own file names inside it.
-            directory = os.path.abspath(base)
-            stem = "depscan"
+        directory, stem, suffix = _sarif_destination(str(out))
         os.makedirs(directory, exist_ok=True)
+        _clear_numbered(directory, stem, suffix)
         for index, document in enumerate(documents):
-            name = f"{stem}.sarif" if index == 0 else f"{stem}-{index + 1}.sarif"
+            name = f"{stem}{suffix}" if index == 0 else f"{stem}-{index + 1}{suffix}"
             atomic_write_json(os.path.join(directory, name), document)
         if files_needed > 1:
             LOG.warning(
@@ -490,6 +496,46 @@ def _run_sarif_report(
         )
     print_json_document(documents[0])
     return gate_exit_code
+
+
+#: The suffixes that make an -o value a SARIF file name rather than a
+#: directory, longest first.
+_SARIF_SUFFIXES = (".sarif.json", ".sarif")
+
+
+def _sarif_destination(out: str) -> Tuple[str, str, str]:
+    """The directory, the stem and the suffix the SARIF files of ``-o`` are
+    written as: a name with a SARIF suffix, or an existing file, is the
+    first file; anything else is a directory that takes the scan's own
+    names."""
+    path = os.path.abspath(out)
+    if not os.path.isdir(path):
+        name = os.path.basename(path)
+        for suffix in _SARIF_SUFFIXES:
+            if name.lower().endswith(suffix) and len(name) > len(suffix):
+                return os.path.dirname(path), name[: -len(suffix)], name[-len(suffix) :]
+        if os.path.exists(path):
+            return os.path.dirname(path), name, ""
+    return path, "depscan", ".sarif"
+
+
+def _clear_numbered(directory: str, stem: str, suffix: str) -> None:
+    """Remove the files an earlier write of the same name left in the
+    directory: the first file and its numbered siblings, nothing else."""
+    import re
+
+    pattern = re.compile(rf"^{re.escape(stem)}(?:-\d+)?{re.escape(suffix)}$")
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(directory, name)
+        if pattern.match(name) and os.path.isfile(path):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
 
 def _saved_expectations(reports_dir: str) -> Optional[dict]:
