@@ -45,27 +45,41 @@ def vdb_home(tmp_path, monkeypatch):
 
 
 def test_depscan_never_enables_vdb_auto_fetch():
-    """Tripwire: no depscan source may touch VDB_AUTO_FETCH, because a scan
+    """Tripwire: no depscan source may turn VDB_AUTO_FETCH on, because a scan
     reaching for the network mid-run is a behaviour users must opt into at
-    the vdb level, never one depscan enables for them. Relaxing this test
-    means changing that decision deliberately."""
+    the vdb level, never one depscan enables for them. The one touch allowed
+    is the offline guarantee, which forces the variable off so an
+    environment value cannot undo the promise; any other mention, and every
+    mention that assigns a truthy value, fails this test. Relaxing that
+    means changing the decision deliberately."""
     import analysis_lib
     import depscan
     import server_lib
 
     offenders = []
+    turned_off = 0
     scanned = 0
     for package in (depscan, analysis_lib, server_lib):
         package_root = Path(package.__file__).parent
         for path in package_root.rglob("*.py"):
             scanned += 1
             for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-                code = line.split("#", 1)[0]
-                if "VDB_AUTO_FETCH" in code:
+                code = line.split("#", 1)[0].strip()
+                if "VDB_AUTO_FETCH" not in code:
+                    continue
+                turns_off = code.endswith('= "false"') or code.endswith("= False")
+                if turns_off:
+                    turned_off += 1
+                else:
                     offenders.append(f"{path.relative_to(package_root.parent)}:{lineno}")
-    # Positive control: the walk found the sources it is meant to check.
+    # Positive controls: the walk found the sources it is meant to check,
+    # and the offline guard itself is among them.
     assert scanned > 20
     assert offenders == []
+    assert turned_off >= 1, (
+        "no source forces VDB_AUTO_FETCH off any more; if the offline guard "
+        "moved or was removed on purpose, update this tripwire to match"
+    )
 
 
 def test_shard_setup_does_not_enable_auto_fetch(vdb_home, monkeypatch):

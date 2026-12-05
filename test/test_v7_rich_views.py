@@ -28,7 +28,7 @@ def test_the_rich_views_are_off_for_a_pipe(clean_run):
 
 def test_the_rich_view_colours_grades_and_wraps_columns():
     stream = io.StringIO()
-    console = Console(file=stream, force_terminal=True, color_system="standard", width=60)
+    console = Console(file=stream, force_terminal=True, color_system="standard", width=60, _environ={})
     sections = [
         Section(
             "Findings",
@@ -59,7 +59,7 @@ def test_the_rich_view_colours_grades_and_wraps_columns():
 
 def test_the_query_view_keeps_the_summary_lines():
     stream = io.StringIO()
-    console = Console(file=stream, force_terminal=True, color_system="standard", width=200)
+    console = Console(file=stream, force_terminal=True, color_system="standard", width=200, _environ={})
     document = {
         "findings": [{"id": "f-1", "grade": "high", "reach": "likely", "components": ["a", "b"]}],
         "total": 3,
@@ -103,7 +103,7 @@ QUERY_ROW = {
 
 def _query_text(width):
     stream = io.StringIO()
-    console = Console(file=stream, force_terminal=True, color_system="standard", width=width)
+    console = Console(file=stream, force_terminal=True, color_system="standard", width=width, _environ={})
     document = {
         "findings": [QUERY_ROW],
         "total": 1,
@@ -136,9 +136,12 @@ def test_a_wide_terminal_draws_one_table_without_the_empty_column():
     assert QUERY_ROW["id"] in lines[2]
 
 
+# rich 15 reads the real terminal size for a forced terminal and ignores the
+# width argument, so the fake consoles pin an empty environment: the width
+# argument is then the only size source, and the output stays deterministic.
 def _render(headers, rows, width):
     stream = io.StringIO()
-    console = Console(file=stream, force_terminal=True, color_system=None, width=width)
+    console = Console(file=stream, force_terminal=True, color_system=None, width=width, _environ={})
     rich_views.print_sections("head", [Section("S", [Table(headers, rows)])], console=console)
     return stream.getvalue()
 
@@ -269,7 +272,7 @@ def test_the_focus_summary_on_a_terminal_fits_100_columns_like_the_plain_text(mo
     doc["clusters"][0]["directParentsTotal"] = 1
     plain = focus_render.render_focus_text(doc, level=1)
     stream = io.StringIO()
-    console = Console(file=stream, width=100, force_terminal=True, color_system="truecolor")
+    console = Console(file=stream, width=100, force_terminal=True, color_system="truecolor", _environ={})
     monkeypatch.setattr(rich_views, "enabled", lambda stream=None: True)
     focus_render.print_focus(doc, level=1, head="dep-scan summary", console=console)
     drawn = ANSI.sub("", stream.getvalue())

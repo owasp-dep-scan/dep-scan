@@ -169,7 +169,7 @@ def test_find_vulns_uses_batched_path_by_default(monkeypatch):
     """With the default search order, the batched path is used."""
     called = []
 
-    def fake_batched(expanded_list, filters=None):
+    def fake_batched(expanded_list, filters=None, coverage_sink=None):
         called.append("batched")
         return []
 
@@ -183,11 +183,11 @@ def test_find_vulns_falls_back_to_serial_for_fuzzy(monkeypatch):
     serial_calls = []
     batched_calls = []
 
-    def fake_search_expanded(pkg, fuzzy_search, search_order, filters=None):
+    def fake_search_expanded(pkg, fuzzy_search, search_order, filters=None, coverage_sink=None):
         serial_calls.append(pkg)
         return []
 
-    def fake_batched(expanded_list, filters=None):
+    def fake_batched(expanded_list, filters=None, coverage_sink=None):
         batched_calls.append(expanded_list)
         return []
 
