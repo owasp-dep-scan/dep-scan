@@ -1,0 +1,307 @@
+name: 'OWASP dep-scan'
+description: >
+  Scan a project with the dep-scan container image and publish what it
+  wrote: the SARIF log to GitHub code scanning, the Markdown summary to the
+  job step summary, and the scan directory (with depscan.html in it) as a
+  workflow artifact. On a pull request it leaves one comment that later runs
+  update in place, and it compares against the baseline of the latest
+  successful run of the same workflow on the base branch when that run
+  stored its scan directory. The action's exit code is dep-scan's gate exit
+  code, raised after the uploads, so a failing gate still leaves its SARIF,
+  summary and artifact behind.
+
+inputs:
+  image:
+    description: 'The dep-scan container image to run, pinned by digest. Pass the image your workflow built to scan with it.'
+    required: false
+    default: 'ghcr.io/owasp-dep-scan/dep-scan@sha256:61c51421ea5233c83068d2efe0ad753dddeb88f783f717f8cdaae96d13b84020'
+  path:
+    description: 'The project to scan, relative to the repository checkout.'
+    required: false
+    default: '.'
+  type:
+    description: 'Project type(s) for the scan (-t), for example npm or python,java. Empty lets dep-scan detect the types.'
+    required: false
+    default: ''
+  profile:
+    description: 'Scan profile for the scan (--profile).'
+    required: false
+    default: ''
+  checks:
+    description: 'Comma-separated checks for the scan (--checks).'
+    required: false
+    default: ''
+  decisions:
+    description: 'The decisions file for the scan gate (--decisions), relative to the repository checkout.'
+    required: false
+    default: ''
+  args:
+    description: 'Further arguments for depscan scan, as shell words (quoted arguments are kept).'
+    required: false
+    default: ''
+  reports-dir:
+    description: 'The scan directory to write, relative to the repository checkout.'
+    required: false
+    default: 'depscan-scan'
+  artifact-name:
+    description: 'The workflow artifact that stores the scan directory. The same name is used to fetch the baseline from the base branch, so keep it stable across the workflow.'
+    required: false
+    default: 'dep-scan-scan'
+  sarif-category:
+    description: 'The code scanning upload category to name when the scan wrote one file for its default scope. The SARIF dep-scan writes carries its own category for every run, so this only names the default scope.'
+    required: false
+    default: 'dep-scan/root/'
+  comment:
+    description: 'Whether to leave the pull request comment (true or false). One comment per pull request; later runs update it in place. Skipped with a note when the token cannot write comments.'
+    required: false
+    default: 'true'
+  report-url:
+    description: 'The link the Markdown summary names as the full report. The default names this workflow run.'
+    required: false
+    default: ''
+  vdb-database-url:
+    description: 'VDB_DATABASE_URL for the scan, for a pinned vulnerability database image or an air-gapped mirror.'
+    required: false
+    default: ''
+  vdb-flavor:
+    description: 'VDB_FLAVOR for the scan, for a flavor other than the database default.'
+    required: false
+    default: ''
+
+outputs:
+  gate-exit-code:
+    description: 'dep-scan gate exit code for the scan: 0 pass, 3 a fail expectation matched, 4 a required capability was not assessed, 1 or 2 the scan could not run.'
+    value: ${{ steps.scan.outputs.exitcode }}
+  reports-dir:
+    description: 'The scan directory, relative to the repository checkout.'
+    value: ${{ inputs.reports-dir }}
+
+runs:
+  using: composite
+  steps:
+    - id: baseline
+      name: Find the base branch baseline
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEPSCAN_REPO: ${{ github.repository }}
+        DEPSCAN_WORKFLOW: ${{ github.workflow }}
+        DEPSCAN_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        DEPSCAN_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        DEPSCAN_BASELINE_DIR: ${{ runner.temp }}/dep-scan-baseline
+      run: |
+        set -euo pipefail
+        if [ -z "${DEPSCAN_BASE_REF:-}" ]; then
+          echo "found=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        run_id="$(gh run list \
+          --repo "$DEPSCAN_REPO" \
+          --workflow "$DEPSCAN_WORKFLOW" \
+          --branch "$DEPSCAN_BASE_REF" \
+          --status success \
+          --limit 1 \
+          --json databaseId \
+          --jq '.[0].databaseId // empty' )" || run_id=""
+        if [ -z "${run_id:-}" ]; then
+          echo "found=false" >> "$GITHUB_OUTPUT"
+          {
+            echo "No baseline: the latest successful run of the workflow on $DEPSCAN_BASE_REF stored no scan yet."
+            echo "The summary and the comment show absolute counts. A workflow that also runs on pushes to"
+            echo "$DEPSCAN_BASE_REF gives the next pull request a baseline."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        rm -rf "$DEPSCAN_BASELINE_DIR"
+        if ! gh run download "$run_id" --repo "$DEPSCAN_REPO" -n "$DEPSCAN_ARTIFACT_NAME" -D "$DEPSCAN_BASELINE_DIR"; then
+          echo "found=false" >> "$GITHUB_OUTPUT"
+          echo "No baseline: run $run_id on $DEPSCAN_BASE_REF has no $DEPSCAN_ARTIFACT_NAME artifact (it may have expired)." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        {
+          echo "found=true"
+          echo "run-id=$run_id"
+          echo "run-url=$DEPSCAN_REPO/actions/runs/$run_id"
+        } >> "$GITHUB_OUTPUT"
+
+    - id: scan
+      name: Run the dep-scan scan
+      shell: bash
+      env:
+        DEPSCAN_IMAGE: ${{ inputs.image }}
+        DEPSCAN_PATH: ${{ inputs.path }}
+        DEPSCAN_TYPE: ${{ inputs.type }}
+        DEPSCAN_PROFILE: ${{ inputs.profile }}
+        DEPSCAN_CHECKS: ${{ inputs.checks }}
+        DEPSCAN_DECISIONS: ${{ inputs.decisions }}
+        DEPSCAN_ARGS: ${{ inputs.args }}
+        DEPSCAN_REPORTS_DIR: ${{ inputs.reports-dir }}
+        DEPSCAN_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        DEPSCAN_REPORT_URL: ${{ inputs.report-url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
+        DEPSCAN_VDB_DATABASE_URL: ${{ inputs.vdb-database-url }}
+        DEPSCAN_VDB_FLAVOR: ${{ inputs.vdb-flavor }}
+        DEPSCAN_BASELINE_FOUND: ${{ steps.baseline.outputs.found }}
+        DEPSCAN_BASELINE_RUN_URL: ${{ steps.baseline.outputs.run-url }}
+        DEPSCAN_BASELINE_DIR: ${{ runner.temp }}/dep-scan-baseline
+      run: |
+        set -uo pipefail
+        reports="$GITHUB_WORKSPACE/$DEPSCAN_REPORTS_DIR"
+        # The database cache and the baseline live under RUNNER_TEMP, outside
+        # the mounted checkout, so a scan of the whole checkout never reads
+        # them as project files.
+        vdb_cache="$RUNNER_TEMP/dep-scan-vdb"
+        mkdir -p "$reports" "$vdb_cache"
+        baseline_note=""
+        if [ "$DEPSCAN_BASELINE_FOUND" = "true" ]; then
+          baseline_note="Compared against the baseline of $DEPSCAN_BASELINE_RUN_URL: new and fixed findings are marked in the summary."
+        fi
+        if [ -n "$baseline_note" ]; then
+          printf '%s\n\n' "$baseline_note" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        # The container runs as this runner user, so the files it writes,
+        # the scan directory and the database cache included, are readable
+        # and removable here without a chown.
+        docker_args=(
+          run --rm
+          --user "$(id -u):$(id -g)"
+          -e HOME=/tmp
+          -e VDB_HOME=/dep-scan-vdb
+          -e DEPSCAN_SCAN_PATH="/work/$DEPSCAN_PATH"
+          -e DEPSCAN_REPORTS_DIR="$DEPSCAN_REPORTS_DIR"
+          -e DEPSCAN_TYPE
+          -e DEPSCAN_PROFILE
+          -e DEPSCAN_CHECKS
+          -e DEPSCAN_ARGS
+          -e DEPSCAN_ARTIFACT_NAME
+          -e DEPSCAN_REPORT_URL
+          -v "$GITHUB_WORKSPACE:/work"
+          -v "$vdb_cache:/dep-scan-vdb"
+          -v "$GITHUB_STEP_SUMMARY:/step-summary"
+          -w /work
+        )
+        [ -n "$DEPSCAN_DECISIONS" ] && docker_args+=(
+          -e DEPSCAN_DECISIONS="/work/$DEPSCAN_DECISIONS"
+        )
+        # The baseline is mounted only when one was found, so a scan without
+        # one cannot read another run's results.
+        if [ "$DEPSCAN_BASELINE_FOUND" = "true" ]; then
+          mkdir -p "$DEPSCAN_BASELINE_DIR"
+          docker_args+=(
+            -v "$DEPSCAN_BASELINE_DIR:/work/.dep-scan-baseline"
+            -e DEPSCAN_BASELINE="/work/.dep-scan-baseline"
+          )
+        fi
+        # The inputs win; a VDB_DATABASE_URL or VDB_FLAVOR set as
+        # environment on the calling step reaches the container when the
+        # inputs are empty, so a workflow can keep its pin at job level.
+        if [ -n "$DEPSCAN_VDB_DATABASE_URL" ]; then
+          docker_args+=(-e VDB_DATABASE_URL="$DEPSCAN_VDB_DATABASE_URL")
+        elif [ -n "${VDB_DATABASE_URL:-}" ]; then
+          docker_args+=(-e VDB_DATABASE_URL="$VDB_DATABASE_URL")
+        fi
+        if [ -n "$DEPSCAN_VDB_FLAVOR" ]; then
+          docker_args+=(-e VDB_FLAVOR="$DEPSCAN_VDB_FLAVOR")
+        elif [ -n "${VDB_FLAVOR:-}" ]; then
+          docker_args+=(-e VDB_FLAVOR="$VDB_FLAVOR")
+        fi
+        # The script the container runs is written to a file and mounted,
+        # so it stays plain shell on the runner side and the container
+        # takes its arguments from the environment the step passed through.
+        inner="$RUNNER_TEMP/dep-scan-container.sh"
+        cat > "$inner" <<'INNER'
+        set -uo pipefail
+        cmd=(depscan scan "$DEPSCAN_SCAN_PATH" --reports-dir "$DEPSCAN_REPORTS_DIR" --no-banner)
+        [ -n "${DEPSCAN_TYPE:-}" ] && cmd+=(-t "$DEPSCAN_TYPE")
+        [ -n "${DEPSCAN_PROFILE:-}" ] && cmd+=(--profile "$DEPSCAN_PROFILE")
+        [ -n "${DEPSCAN_CHECKS:-}" ] && cmd+=(--checks "$DEPSCAN_CHECKS")
+        [ -n "${DEPSCAN_DECISIONS:-}" ] && cmd+=(--decisions "$DEPSCAN_DECISIONS")
+        [ -n "${DEPSCAN_BASELINE:-}" ] && cmd+=(--baseline "$DEPSCAN_BASELINE")
+        if [ -n "${DEPSCAN_ARGS:-}" ]; then
+          # shellcheck disable=SC2206
+          extra=($DEPSCAN_ARGS)
+          cmd+=("${extra[@]}")
+        fi
+        "${cmd[@]}"
+        code=$?
+        if [ -n "${DEPSCAN_BASELINE:-}" ]; then
+          echo "New and fixed findings are marked against the base branch baseline." >> /step-summary
+        fi
+        if ! depscan report "$DEPSCAN_REPORTS_DIR" --format markdown \
+            --report-url "${DEPSCAN_REPORT_URL:-}" >> /step-summary; then
+          echo "(no Markdown summary: this image's dep-scan has no report --format markdown;"
+          echo "pass image: with a build that does, and read the scan directory in the artifact)" \
+            >> /step-summary
+        fi
+        exit $code
+        INNER
+        code=0
+        docker_args+=(-v "$inner:/dep-scan-container.sh:ro")
+        docker "${docker_args[@]}" "$DEPSCAN_IMAGE" bash /dep-scan-container.sh || code=$?
+        echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Upload the SARIF log to code scanning
+      if: always()
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ inputs.reports-dir }}
+        category: ${{ inputs.sarif-category }}
+
+    - name: Store the scan directory as an artifact
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.reports-dir }}
+        if-no-files-found: warn
+        retention-days: 30
+
+    - name: Leave the pull request comment
+      if: always() && inputs.comment == 'true' && github.event.pull_request.number != '' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEPSCAN_REPO: ${{ github.repository }}
+        DEPSCAN_PR: ${{ github.event.pull_request.number }}
+        DEPSCAN_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        marker="<!-- dep-scan report: $DEPSCAN_REPO pull request $DEPSCAN_PR -->"
+        body_file="$RUNNER_TEMP/comment-body.md"
+        { printf '%s\n\n' "$marker"; cat "$GITHUB_STEP_SUMMARY"; } > "$body_file"
+        comment_id="$(gh api "repos/$DEPSCAN_REPO/issues/$DEPSCAN_PR/comments?per_page=100" \
+          --paginate \
+          | jq -r --arg marker "$marker" \
+            '[.[] | select(.body | startswith($marker)) | .id] | first // empty')"
+        if [ -n "$comment_id" ]; then
+          gh api --method PATCH "repos/$DEPSCAN_REPO/issues/comments/$comment_id" \
+            -F body="@$body_file" >/dev/null
+          echo "Updated the dep-scan comment on the pull request." >> "$GITHUB_STEP_SUMMARY"
+        else
+          gh api --method POST "repos/$DEPSCAN_REPO/issues/$DEPSCAN_PR/comments" \
+            -F body="@$body_file" >/dev/null
+          echo "Left the dep-scan comment on the pull request; later runs of this workflow update it in place." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Note the skipped comment
+      if: >-
+        always() && inputs.comment == 'true' && github.event.pull_request.number != ''
+        && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')
+      shell: bash
+      run: |
+        {
+          echo "The pull request comment was skipped: this workflow's token cannot write comments on this"
+          echo "pull request (it is from a fork or from Dependabot). The summary and the artifact carry the"
+          echo "same content; a same-repository pull request with pull-requests: write gets the comment."
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - id: gate
+      name: Exit with the gate exit code
+      if: always()
+      shell: bash
+      env:
+        DEPSCAN_EXIT_CODE: ${{ steps.scan.outputs.exitcode }}
+        DEPSCAN_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        echo "dep-scan gate exit code: ${DEPSCAN_EXIT_CODE:-1}; the summary, the SARIF and the artifact are in place (see $DEPSCAN_RUN_URL)."
+        exit "${DEPSCAN_EXIT_CODE:-1}"

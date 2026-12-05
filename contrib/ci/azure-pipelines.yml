@@ -1,0 +1,55 @@
+# dep-scan on Azure Pipelines.
+#
+# Copy the steps below into your azure-pipelines.yml (the `trigger`, `pr`
+# and `pool` keys keep the shape of a working pipeline; merge what your
+# pipeline already carries). It runs the pinned dep-scan image over the
+# checked-out project, publishes the whole scan directory (depscan.html and
+# depscan.sarif included) as a pipeline artifact that is always collected,
+# and fails the run on the gate's exit code, so a decisions file's
+# [[expect]] or [[require]] entries stop the pull request.
+#
+# The steps run inside the container, so the scan's files are written in
+# the checkout the artifact task publishes. The container runs as root with
+# a writable HOME under /tmp, which is what the image needs when the
+# platform controls the user; the artifact task reads the files as the
+# agent user on the host, which sees the same paths.
+#
+# With Azure DevOps Advanced Security enabled on the project, the SARIF can
+# be published for its code scanning view by adding the
+# AdvancedSecurity-Publish task with depscan.sarif; without it, the SARIF
+# stays in the artifact like every other report dep-scan wrote.
+
+trigger:
+  - main
+
+pr:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+container:
+  image: ghcr.io/owasp-dep-scan/dep-scan@sha256:61c51421ea5233c83068d2efe0ad753dddeb88f783f717f8cdaae96d13b84020
+  options: >-
+    --user 0:0
+    --env HOME=/tmp
+    --env VDB_HOME=$(Agent.TempDirectory)/dep-scan-vdb
+
+variables:
+  VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
+
+steps:
+  - script: |
+      depscan scan "$(Build.SourcesDirectory)" \
+        --reports-dir "$(Build.SourcesDirectory)/depscan-scan" \
+        --no-banner
+    env:
+      VDB_DATABASE_URL: $(VDB_DATABASE_URL)
+    displayName: Scan with dep-scan
+
+  - task: PublishPipelineArtifact@1
+    condition: always()
+    inputs:
+      targetPath: $(Build.SourcesDirectory)/depscan-scan
+      artifactName: dep-scan-scan
+    displayName: Publish the scan directory

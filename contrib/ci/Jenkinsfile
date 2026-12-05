@@ -1,0 +1,83 @@
+// dep-scan on Jenkins.
+//
+// A declarative pipeline that scans the checked-out project with the
+// pinned dep-scan image, archives the whole scan directory (depscan.html
+// and depscan.sarif included) as build artifacts whatever the gate said,
+// publishes depscan.html through the HTML Publisher plugin when that
+// plugin is installed, and fails the build on the gate's exit code, so a
+// decisions file's [[expect]] or [[require]] entries stop the build.
+//
+// The scan runs through `docker run` rather than the docker agent block,
+// so the container runs as the agent's own user and every file it writes
+// into the workspace stays readable by the master's artifact collection
+// without a chown. The agents need Docker and the image's registry access;
+// the environment variables name the image and the database so they can be
+// pinned per folder in Jenkins instead of here.
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+    }
+
+    environment {
+        VDB_DATABASE_URL = 'ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz'
+        DEPSCAN_IMAGE = 'ghcr.io/owasp-dep-scan/dep-scan@sha256:61c51421ea5233c83068d2efe0ad753dddeb88f783f717f8cdaae96d13b84020'
+        DEPSCAN_PATH = '.'
+    }
+
+    stages {
+        stage('dep-scan') {
+            steps {
+                script {
+                    // The scan's exit code is the gate's; the stage keeps
+                    // it in the build environment so the archive below
+                    // still runs, and the gate stage raises it after.
+                    env.DEPSCAN_EXIT_CODE = sh(
+                        label: 'Scan with dep-scan',
+                        returnStatus: true,
+                        script: '''
+                            mkdir -p "$WORKSPACE/depscan-scan"
+                            docker run --rm \
+                              --user "$(id -u):$(id -g)" \
+                              -e HOME=/tmp \
+                              -e VDB_HOME=/tmp/dep-scan-vdb \
+                              -e VDB_DATABASE_URL="$VDB_DATABASE_URL" \
+                              -v "$WORKSPACE:/work" \
+                              -w /work \
+                              "$DEPSCAN_IMAGE" \
+                              depscan scan "/work/$DEPSCAN_PATH" \
+                                --reports-dir "/work/depscan-scan" \
+                                --no-banner
+                        '''
+                    )
+                }
+            }
+        }
+        stage('gate') {
+            steps {
+                script {
+                    def code = (env.DEPSCAN_EXIT_CODE ?: '1') as int
+                    if (code != 0) {
+                        error("The dep-scan gate exited ${code}; the scan directory is in the build artifacts.")
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'depscan-scan/**', allowEmptyArchive: false
+            publishHTML(target: [
+                reportName: 'dep-scan report',
+                reportDir: 'depscan-scan',
+                reportFiles: 'depscan.html',
+                keepAll: true,
+                alwaysLinkToLastBuild: true,
+                allowMissing: false
+            ])
+        }
+    }
+}

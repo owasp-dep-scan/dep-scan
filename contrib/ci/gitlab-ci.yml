@@ -1,0 +1,40 @@
+# dep-scan on GitLab CI.
+#
+# Copy the job below into your repository's .gitlab-ci.yml. It runs the
+# pinned dep-scan image over the checked-out project, keeps the whole scan
+# directory (depscan.html and depscan.sarif included) as a job artifact the
+# pipeline page can serve for download, and fails the job on the gate's
+# exit code, so a decisions file's [[expect]] or [[require]] entries stop
+# the merge request pipeline.
+#
+# GitLab's native `reports:` artifact types have their own schemas; the
+# SAST report GitLab expects is GitLab's own JSON, which dep-scan does not
+# write, and SARIF is not one of the accepted report types. The template
+# therefore publishes the scan directory as a regular artifact instead:
+# every report dep-scan wrote is in it, readable from the pipeline's job
+# page, and nothing pretends to be a GitLab report.
+#
+# The image default here is the same digest the GitHub Action pins. Pass a
+# different image with DEPSCAN_IMAGE, and pin the database with
+# VDB_DATABASE_URL when your runners must not pull the default one.
+
+dep-scan:
+  stage: test
+  image:
+    name: ghcr.io/owasp-dep-scan/dep-scan@sha256:61c51421ea5233c83068d2efe0ad753dddeb88f783f717f8cdaae96d13b84020
+    entrypoint: [""]
+  variables:
+    VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
+    DEPSCAN_PATH: $CI_PROJECT_DIR
+    DEPSCAN_REPORTS_DIR: $CI_PROJECT_DIR/depscan-scan
+  script:
+    - depscan scan "$DEPSCAN_PATH" --reports-dir "$DEPSCAN_REPORTS_DIR" --no-banner
+  artifacts:
+    when: always
+    paths:
+      - depscan-scan/
+    expire_in: 30 days
+  rules:
+    # Merge request pipelines gate the change; remove the rule to scan
+    # every branch push instead.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"

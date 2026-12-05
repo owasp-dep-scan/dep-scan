@@ -60,8 +60,8 @@ scan:
     contents: read
     security-events: write
   steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
         node-version: 24.x
     - run: npm install -g @cdxgen/cdxgen
@@ -76,7 +76,7 @@ Give the job `security-events: write` and nothing more; the action reads no secr
 
 ## Categories
 
-Every run dep-scan writes carries its own `automationDetails.id`, and the upload action sets a run's category from its `category` input only when the run has none, so the input changes nothing for a dep-scan file: leave it out. The categories are the ids described under [runs, rules and results](#runs-rules-and-results), one per scope (or per bucket of a split scope), and a second file's upload lands beside the first instead of replacing it because their runs name different scopes.
+Every run dep-scan writes carries its own `automationDetails.id`, and the upload action sets a run's category from its `category` input only when the run has none, so the input changes nothing for a dep-scan file. This repository's action names `dep-scan/root/` on its upload anyway, so a hand-edited or older file without a category cannot fall under the action's default name; a hand-written workflow can leave the input out. The categories are the ids described under [runs, rules and results](#runs-rules-and-results), one per scope (or per bucket of a split scope), and a second file's upload lands beside the first instead of replacing it because their runs name different scopes.
 
 Two uploads whose runs name the same scope replace each other's alerts, so upload one scan of each scanned directory per commit.
 
