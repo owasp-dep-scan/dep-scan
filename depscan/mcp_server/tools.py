@@ -76,6 +76,7 @@ from depscan.commands.scan import (
     _json_target,
     _resolve_targets,
     add_scan_options,
+    offline_requested,
     resolved_namespace,
     scan_namespace,
 )
@@ -1187,6 +1188,8 @@ def _scan_argv(args: Dict[str, Any]) -> List[str]:
         argv += ["--reports-dir", str(args["reports_dir"])]
     if args.get("profile"):
         argv += ["--profile", str(args["profile"])]
+    if args.get("offline"):
+        argv.append("--offline")
     if args.get("checks"):
         argv += ["--checks", ",".join(str(check) for check in args["checks"])]
     if args.get("reachability_analyzer"):
@@ -1233,19 +1236,23 @@ def _options_document(scan_args: argparse.Namespace) -> Dict[str, Any]:
 
 
 @contextlib.contextmanager
-def _run_environment(license_requested: bool):
+def _run_environment(license_requested: bool, offline: bool = False):
     """The environment of one real run: secure cdxgen, license only if asked.
 
     A real run_scan hands cdxgen a caller-chosen target, so cdxgen runs in
     secure mode for the whole run, the way the depscan server path does for
     untrusted sources. The license check turns on through FETCH_LICENSE,
-    exactly as the scan verb sets it. The server process outlives the run,
-    so both variables are restored afterwards: one run's checks never leak
-    into the next call's options.
+    exactly as the scan verb sets it, except in an offline run: cdxgen's
+    license fetch reads remote registries, so the variable is removed and
+    the licenses stage records the check as not assessed. The server
+    process outlives the run, so both variables are restored afterwards:
+    one run's checks never leak into the next call's options.
     """
     saved = {name: os.environ.get(name) for name in ("CDXGEN_SECURE_MODE", "FETCH_LICENSE")}
     os.environ["CDXGEN_SECURE_MODE"] = "true"
-    if license_requested:
+    if offline:
+        os.environ.pop("FETCH_LICENSE", None)
+    elif license_requested:
         os.environ["FETCH_LICENSE"] = "true"
     try:
         yield
@@ -1331,7 +1338,17 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
         _confined_target(target, roots)
         argv = _scan_argv(args)
         scan_args = _parsed_scan_args(argv)
-        entries, refusal = _resolve_targets(scan_args)
+        # The offline input and depscan.toml decide together whether the run
+        # is offline; an option that would reach the network refuses it
+        # before anything runs, as the scan verb does.
+        conflicts: List[str] = []
+        offline_internal, _set_by = resolved_namespace(
+            scan_args, checks_table.resolve(scan_args, expand=False), conflicts
+        )
+        if conflicts:
+            raise ToolError(" ".join(conflicts))
+        offline = offline_requested(scan_args, offline_internal)
+        entries, refusal = _resolve_targets(scan_args, offline=offline)
         if refusal is not None:
             raise ToolError(refusal.message)
         if not entries:
@@ -1352,7 +1369,7 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
         # included; the environment the builder and the scan touch is
         # restored afterwards, so one run's flags never leak into the next
         # call. The dry run below stops before any of this.
-        with _run_environment("license" in resolution.checks):
+        with _run_environment("license" in resolution.checks, offline=offline):
             internal = scan_namespace(scan_args, resolution=resolution)
             _apply_target_options(internal, given_target, kind, scan_args, resolution)
             # The scan directory the run will write must resolve inside the

@@ -401,8 +401,12 @@ def _build_hardened_go_env(
     env.update(extra_env or {})
     if network_mode == "offline":
         # GOPROXY=off forbids all module downloads. golem will fail rather
-        # than silently fetch code from the network.
+        # than silently fetch code from the network. GOVCS=*:off stops the
+        # direct version-control fetches GOPRIVATE modules would still make,
+        # and GOTOOLCHAIN=local stops a toolchain download a go.mod asks for.
         env["GOPROXY"] = "off"
+        env["GOVCS"] = "*:off"
+        env["GOTOOLCHAIN"] = "local"
     return apply_cgo_env(env, allow_cgo)
 
 

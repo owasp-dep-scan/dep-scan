@@ -273,6 +273,11 @@ def resolve_payload(item: dict, args):
     if kind == "repository":
         return resolve_repository(item, args.corpus_root, args.fetch)
     if kind == "bom":
+        if str(item.get("source") or "").startswith("fixture:"):
+            # A hand-written BOM committed under contrib/corpus/fixtures:
+            # resolved and digest-checked like a fixture, scanned from the
+            # copy so the repository tree is never the scan input.
+            return resolve_fixture(item, args.scans_root)
         return resolve_testdata(item, args.testdata_root)
     if kind in ("fixture", "binary"):
         return resolve_fixture(item, args.scans_root)

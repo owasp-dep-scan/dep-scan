@@ -1,0 +1,120 @@
+{
+  "item": "fp-backlog-bom",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "malware",
+        "purl": "pkg:npm/eslint-config-prettier@9.1.1",
+        "rules": [
+          "MAL-2025-6022"
+        ],
+        "citation": "bom.cdx.json:21-27 declares eslint-config-prettier 9.1.1, one of the compromised releases the OpenSSF malicious-packages report names, so a scan of this BOM must report the advisory on 9.1.1; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
+          "RUSTSEC-2019-0033"
+        ],
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; RUSTSEC-2019-0033 (an integer overflow in HeaderMap::reserve()) affects every release before 0.1.20, so a scan of this BOM must report RUSTSEC-2019-0033 on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
+          "CVE-2020-25574"
+        ],
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; CVE-2020-25574, the CVE id of RUSTSEC-2019-0033 (the HeaderMap::reserve() overflow), affects every release before 0.1.20, so a scan of this BOM must report CVE-2020-25574 on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
+          "RUSTSEC-2019-0034"
+        ],
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; RUSTSEC-2019-0034 (the unsound HeaderMap::Drain API) affects every release before 0.1.20, so a scan of this BOM must report RUSTSEC-2019-0034 on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.1.0",
+        "rules": [
+          "CVE-2019-25009"
+        ],
+        "citation": "bom.cdx.json:49-55 declares the http crate 0.1.0; CVE-2019-25009, the CVE id of RUSTSEC-2019-0034 (the HeaderMap::Drain double free), affects every release before 0.1.20, so a scan of this BOM must report CVE-2019-25009 on 0.1.0; an empty database cannot pass this control"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
+          "CVE-2025-13465"
+        ],
+        "citation": "bom.cdx.json:35-41 declares lodash 4.17.21, which the affected range of CVE-2025-13465 covers, so it is a real advisory on 4.17.21 and an expected finding; the negative control on this purl names only CVE-2019-1010266, whose range ends before 4.17.11"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
+          "CVE-2026-4800"
+        ],
+        "citation": "bom.cdx.json:35-41 declares lodash 4.17.21, which the affected range of CVE-2026-4800 covers, so it is a real advisory on 4.17.21 and an expected finding; the negative control on this purl names only CVE-2019-1010266, whose range ends before 4.17.11"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:gem/rails@7.0.8",
+        "rules": [
+          "CVE-2024-26143"
+        ],
+        "citation": "bom.cdx.json:63-69 declares the rails gem 7.0.8; CVE-2024-26143 is a real rails advisory whose affected range covers it, so it stays an expected finding, while the negative control on this purl names only CVE-2022-3704, which the Rails maintainers state was wrongly reported"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "malware",
+        "purl": "pkg:npm/eslint-config-prettier@9.1.0",
+        "reason": "the compromised releases the malicious-packages report names do not include 9.1.0, so a malware match on 9.1.0 is the false positive where the advisory was matched to every release of the package"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/eslint-config-prettier@9.1.0",
+        "reason": "no advisory covers eslint-config-prettier 9.1.0, so any vulnerability finding on it is noise beside the real one on 9.1.1"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:nuget/Microsoft.Web.WebView2.WinForms@1.0.2957.106",
+        "reason": "the advisory the report described was filed for pkg:nuget/winforms, a different package from a different publisher, so a vulnerability match on the WebView2.WinForms distribution is the package mix-up the report described"
+      },
+      {
+        "category": "malware",
+        "purl": "pkg:nuget/Microsoft.Web.WebView2.WinForms@1.0.2957.106",
+        "reason": "the advisory the report described carries a MAL identifier but describes pkg:nuget/winforms, not the WebView2.WinForms distribution, so a malware match on this purl is the same package mix-up"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
+          "CVE-2019-1010266"
+        ],
+        "reason": "CVE-2019-1010266 is a real lodash advisory for >=4.7.0 <4.17.11, and 4.17.21 is above the 4.17.11 fix, so a match for it on 4.17.21 reads the advisory's range wider than it states; the lodash advisories whose ranges do cover 4.17.21 stay expected findings"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:cargo/http@0.2.12",
+        "reason": "the http crate's advisories were fixed before the 0.2.x line, and the report's matches came from other ecosystems sharing the name http, so any vulnerability finding on the crate at 0.2.12 is a cross-ecosystem mix-up"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:pypi/gitlab@1.0.2",
+        "reason": "the GitLab CVEs describe the GitLab application, whose CPE vendor is gitlab, not a PyPI package named gitlab, so any vulnerability match on this purl is the CPE-to-purl mix-up the report described"
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:gem/rails@7.0.8",
+        "rules": [
+          "CVE-2022-3704"
+        ],
+        "reason": "the Rails maintainers state CVE-2022-3704 was wrongly reported and NVD tags it disputed, so a match on the rails gem is the false positive the report described"
+      }
+    ]
+  }
+}

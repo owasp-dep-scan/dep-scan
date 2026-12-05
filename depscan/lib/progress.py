@@ -454,6 +454,7 @@ class RunReporter:
             if isinstance(focus_doc, dict) and self.decision.code != "json"
             else ""
         )
+        database_lines = self._database_summary_lines()
         if self.decision.live:
             from rich.text import Text
 
@@ -465,6 +466,8 @@ class RunReporter:
                 line.append(f"{status:<12}", style=_STATUS_STYLE.get(status, ""))
                 line.append(text)
                 log_console.print(line)
+            for db_line in database_lines:
+                log_console.print(Text(db_line), soft_wrap=True)
             if verdict_text:
                 log_console.print(Text(f"Verdict: {verdict_text}"), soft_wrap=True)
             if reports_dir:
@@ -485,6 +488,7 @@ class RunReporter:
             lines.append("Stages")
         for label, status, text in rows:
             lines.append(f"  {label:<{width}}  {status:<12}{text}")
+        lines.extend(database_lines)
         if verdict_text:
             lines.append(f"Verdict: {verdict_text}")
         if reports_dir:
@@ -495,6 +499,17 @@ class RunReporter:
         stream = sys.stderr
         stream.write("\n".join(lines) + "\n")
         stream.flush()
+
+    def _database_summary_lines(self) -> List[str]:
+        """The coverage conditions of the vulnerability database, one line
+        per condition, each naming its count and the command that fixes it.
+
+        Missing data and old data are different conditions and get separate
+        lines, so neither can read as the other or as clean."""
+        coverage = getattr(self.ctx, "database_coverage", None)
+        if coverage is None:
+            return []
+        return coverage.summary_lines()
 
 
 # -- tools outside the stages' own runners -----------------------------------------

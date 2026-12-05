@@ -1713,7 +1713,12 @@ def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> Ex
     A stage that failed, was skipped or was recorded as not assessed fails
     the requirement, and a requirement naming a project type no stage ran
     for is not evaluated rather than failed, because nothing was scanned to
-    assess.
+    assess. A stage that runs once for the whole scan (the database stage
+    has no project type) is relevant to a requirement that names a project
+    type only when its ``projectTypes`` list names that type, or when it
+    carries no such list; the database stage is recorded as not assessed,
+    with the project types whose components the database had no data for,
+    when such components were in the scan.
     """
     result = ExpectationResult(
         kind="require",
@@ -1727,7 +1732,17 @@ def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> Ex
         stage
         for stage in stages
         if entry.capability in (stage.get("capabilities") or [])
-        and (entry.project_type is None or stage.get("projectType") == entry.project_type)
+        and (
+            entry.project_type is None
+            or stage.get("projectType") == entry.project_type
+            or (
+                not stage.get("projectType")
+                and (
+                    stage.get("projectTypes") is None
+                    or entry.project_type in stage.get("projectTypes")
+                )
+            )
+        )
     ]
     if entry.project_type is not None and not any(
         stage.get("projectType") == entry.project_type for stage in stages

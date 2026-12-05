@@ -45,27 +45,58 @@ def vdb_home(tmp_path, monkeypatch):
 
 
 def test_depscan_never_enables_vdb_auto_fetch():
-    """Tripwire: no depscan source may touch VDB_AUTO_FETCH, because a scan
+    """Tripwire: no depscan source may turn VDB_AUTO_FETCH on, because a scan
     reaching for the network mid-run is a behaviour users must opt into at
-    the vdb level, never one depscan enables for them. Relaxing this test
-    means changing that decision deliberately."""
+    the vdb level, never one depscan enables for them. The one touch allowed
+    is the offline guarantee, which forces the variable off so an
+    environment value cannot undo the promise; any other mention, and every
+    mention that assigns a truthy value, fails this test. The other
+    allowed place is the pair of functions that keep the settings an
+    offline scan replaces and put them back when it ends: they restore the
+    user's own value, whatever it was, and never set one of their own.
+    Relaxing that means changing the decision deliberately."""
+    import inspect
+
     import analysis_lib
     import depscan
     import server_lib
+    from depscan.lib import pipeline
+
+    restoring = {}
+    for function in (pipeline.save_auto_fetch, pipeline.restore_auto_fetch):
+        lines, start = inspect.getsourcelines(function)
+        source = inspect.getsourcefile(function)
+        assert source is not None
+        restoring.setdefault(Path(source).resolve(), set()).update(
+            range(start, start + len(lines))
+        )
 
     offenders = []
+    turned_off = 0
     scanned = 0
     for package in (depscan, analysis_lib, server_lib):
         package_root = Path(package.__file__).parent
         for path in package_root.rglob("*.py"):
             scanned += 1
             for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-                code = line.split("#", 1)[0]
-                if "VDB_AUTO_FETCH" in code:
+                code = line.split("#", 1)[0].strip()
+                if "VDB_AUTO_FETCH" not in code:
+                    continue
+                if lineno in restoring.get(path.resolve(), ()):
+                    continue
+                turns_off = code.endswith('= "false"') or code.endswith("= False")
+                if turns_off:
+                    turned_off += 1
+                else:
                     offenders.append(f"{path.relative_to(package_root.parent)}:{lineno}")
-    # Positive control: the walk found the sources it is meant to check.
+    # Positive controls: the walk found the sources it is meant to check,
+    # and the offline guard itself is among them.
     assert scanned > 20
     assert offenders == []
+    assert turned_off >= 1, (
+        "no source forces VDB_AUTO_FETCH off any more; if the offline guard "
+        "moved or was removed on purpose, update this tripwire to match"
+    )
 
 
 def test_shard_setup_does_not_enable_auto_fetch(vdb_home, monkeypatch):
@@ -76,7 +107,7 @@ def test_shard_setup_does_not_enable_auto_fetch(vdb_home, monkeypatch):
     monkeypatch.setattr(
         vdb_setup,
         "report_shard_coverage",
-        lambda types, store_dir=None: SimpleNamespace(
+        lambda types, store_dir=None, coverage_sink=None: SimpleNamespace(
             uncovered_types=frozenset(), stale_shards=()
         ),
     )
@@ -165,7 +196,7 @@ def test_setup_shards_refreshes_canonical_shards(vdb_home, monkeypatch):
     def fake_connect(shard_dir, store_dir):
         connect_calls.append((shard_dir, store_dir))
 
-    def fake_coverage(purl_types, store_dir=None):
+    def fake_coverage(purl_types, store_dir=None, coverage_sink=None):
         coverage_calls.append((sorted(purl_types), store_dir))
         return SimpleNamespace(uncovered_types=frozenset(), stale_shards=())
 
@@ -204,7 +235,7 @@ def test_setup_shards_skips_refresh_when_fresh(vdb_home, monkeypatch):
     monkeypatch.setattr(
         vdb_setup,
         "report_shard_coverage",
-        lambda types, store_dir=None: SimpleNamespace(
+        lambda types, store_dir=None, coverage_sink=None: SimpleNamespace(
             uncovered_types=frozenset(), stale_shards=()
         ),
     )
@@ -237,7 +268,7 @@ def test_unknown_purl_type_maps_to_the_cpe_shard(vdb_home, monkeypatch):
     monkeypatch.setattr(
         vdb_setup,
         "report_shard_coverage",
-        lambda types, store_dir=None: SimpleNamespace(
+        lambda types, store_dir=None, coverage_sink=None: SimpleNamespace(
             uncovered_types=frozenset(), stale_shards=()
         ),
     )
@@ -302,7 +333,8 @@ def test_shards_refresh_needed_policy(vdb_home, monkeypatch):
 
 def test_report_shard_coverage_warns_for_uncovered_types(vdb_home, monkeypatch, caplog):
     """The warning names the uncovered types; the answer comes from vdb's
-    coverage_for_types, never a local table."""
+    coverage_for_types, never a local table. A lagging shard is warned
+    about only when it answers a requested type."""
     from vdb.lib import shard_store
 
     calls = []
@@ -310,20 +342,28 @@ def test_report_shard_coverage_warns_for_uncovered_types(vdb_home, monkeypatch, 
     def fake_coverage(purl_types, store_dir=None):
         calls.append((sorted(purl_types), store_dir))
         return (
-            SimpleNamespace(uncovered_types=frozenset({"swift", "pub"}), stale_shards=("deb",)),
+            SimpleNamespace(
+                uncovered_types=frozenset({"swift", "pub"}),
+                covered_types=frozenset({"pypi"}),
+                stale_shards=("deb",),
+            ),
             [],
         )
 
     monkeypatch.setattr(shard_store, "coverage_for_types", fake_coverage)
     with caplog.at_level("WARNING"):
-        coverage = vdb_setup.report_shard_coverage(["swift", "pub", "pypi"], store_dir="store-x")
+        coverage, _records = vdb_setup.report_shard_coverage(
+            ["swift", "pub", "pypi"], store_dir="store-x"
+        )
     assert coverage.uncovered_types == frozenset({"swift", "pub"})
     # Positive control: vdb's coverage was asked about exactly these types.
     assert calls == [(["pub", "pypi", "swift"], "store-x")]
     messages = " ".join(record.getMessage() for record in caplog.records)
     assert "pub, swift" in messages
     assert "NOT assessed" in messages
-    assert "shard deb is much older than its siblings" in messages
+    # The lagging deb shard answers none of the requested types, so the
+    # scan has nothing to say about it.
+    assert "shard deb" not in messages
 
 
 # ---------------------------------------------------------------------------

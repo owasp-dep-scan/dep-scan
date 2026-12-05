@@ -93,5 +93,6 @@ Two limits of the binaries are worth knowing before choosing them. The vulnerabi
 | scan binaries and apps | the `ext` extra or the container image | blint and atom-tools |
 | drive dep-scan from an agent | the `mcp` extra | only `depscan mcp` needs it |
 | serve scans over HTTP | the `server` extra or the container image | [server mode](../integrate/server) |
+| scan without a network | base + a copied database directory | [offline and air-gapped scans](offline) |
 
 The analyzers a scan may call are checked, not assumed: `depscan doctor` reports, per capability, whether it can run on the machine it stands on and what is missing ([the doctor page](../reference/doctor)).

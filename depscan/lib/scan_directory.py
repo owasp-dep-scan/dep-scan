@@ -965,11 +965,15 @@ class ScanDirectory:
         options: Dict[str, Any],
         database_flavor: Optional[str],
         shards_used: List[str],
+        database_coverage=None,
     ) -> Dict[str, Any]:
         """Assemble the manifest document.
 
         The file walk happens here, at write time, so the ``files`` list
-        names exactly the files that exist.
+        names exactly the files that exist. ``database_coverage`` is the
+        scan's analysis_lib.dbcoverage.DatabaseCoverage record; its two
+        lists, the uncovered purl types and the stale shards, are separate
+        conditions and stay separate keys.
         """
         manifest: Dict[str, Any] = {
             "layoutVersion": LAYOUT_VERSION,
@@ -986,6 +990,8 @@ class ScanDirectory:
                 "shardsUsed": list(shards_used or []),
             },
         }
+        if database_coverage is not None:
+            manifest["database"]["coverage"] = database_coverage.to_manifest()
         if self.doctor_report is not None:
             report_doc = self.doctor_report.to_dict()
             manifest["tools"] = [_sanitize_doctor_entry(tool) for tool in report_doc["tools"]]

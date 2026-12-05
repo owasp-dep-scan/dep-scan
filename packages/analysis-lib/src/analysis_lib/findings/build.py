@@ -37,6 +37,10 @@ from analysis_lib.helpers import is_malware_vuln
 #: presence axis reads was not assessed.
 PRESENCE_USAGE_CAPABILITY = "presence:usage"
 
+#: The capability a finding's coverage names when the vulnerability database
+#: could not answer for the component, or answers for it from stale data.
+DATABASE_MATCHING_CAPABILITY = "vulnerabilities"
+
 #: The property that carries an entry's plain insights, joined into one
 #: value by the backslash-n the writers keep.
 INSIGHTS_PROPERTY = "depscan:insights"
@@ -172,6 +176,7 @@ def finding_from_entry(
     exploitability: Optional[Exploitability] = None,
     evidence: Optional[List[str]] = None,
     usage_not_assessed: Optional[str] = None,
+    database_coverage=None,
 ) -> Finding:
     """One finding for one advisory of a matched entry hitting one
     component.
@@ -190,6 +195,15 @@ def finding_from_entry(
     or ``unlikely`` presence never reads as usage measured and not found.
     The finding itself stays assessed: the database match ran.
 
+    ``database_coverage`` is the scan's
+    analysis_lib.dbcoverage.DatabaseCoverage record. When the component's
+    purl type has no local data, the finding's coverage state is
+    ``not_assessed`` with the ``data-missing`` reason. When a shard whose
+    build lags its siblings answered the type, the match is real and the
+    finding stays assessed, in the results and in focus; the ``data-stale``
+    reason beside it names the shard, so the freshness caveat is shown
+    without hiding the finding.
+
     :raises ValueError: when ``component_ref`` is not a valid package URL.
     """
     rule = str(vuln.get("id") or "").strip()
@@ -198,14 +212,33 @@ def finding_from_entry(
     category = finding_category(vuln)
     finding_id = finding_fingerprint(category, rule, [component_ref])
     coverage = Coverage(state="assessed")
+    coverage_reasons: List[CoverageReason] = []
+    if database_coverage is not None:
+        from analysis_lib.dbcoverage import DATA_MISSING
+        from vdb.lib.shard_store import purl_type_of
+
+        database_gap = database_coverage.coverage_for_type(purl_type_of(component_ref))
+        if database_gap is not None:
+            token, detail = database_gap
+            if token == DATA_MISSING:
+                coverage = Coverage(state="not_assessed")
+            coverage_reasons.append(
+                CoverageReason(
+                    capability=DATABASE_MATCHING_CAPABILITY,
+                    reason=token,
+                    detail=detail,
+                )
+            )
     if usage_not_assessed and exploitability is not None:
-        coverage.reasons = [
+        coverage_reasons.append(
             CoverageReason(
                 capability=PRESENCE_USAGE_CAPABILITY,
                 reason="report-not-assessed",
                 detail=usage_not_assessed,
             )
-        ]
+        )
+    if coverage_reasons:
+        coverage.reasons = coverage_reasons
     return Finding(
         id=finding_id,
         category=category,
@@ -233,6 +266,7 @@ def findings_from_entries(
     evidence: Optional[Dict[str, List[str]]] = None,
     usage_not_assessed: Optional[Dict[str, str]] = None,
     skipped: Optional[List[str]] = None,
+    database_coverage=None,
 ) -> List[Finding]:
     """One finding per advisory and component of the given matched entries.
 
@@ -289,6 +323,7 @@ def findings_from_entries(
                         if usage_not_assessed
                         else None
                     ),
+                    database_coverage=database_coverage,
                 )
             except ValueError:
                 if skipped is not None:
@@ -336,6 +371,7 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
             evidence=per_ref,
             usage_not_assessed=getattr(options, "usage_not_assessed", None),
             skipped=skipped,
+            database_coverage=getattr(options, "database_coverage", None),
         )
     ]
     if skipped and getattr(options, "logger", None):

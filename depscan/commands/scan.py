@@ -185,6 +185,21 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
         "remote cdxgen). Explicit options win over the profile.",
     )
     parser.add_argument(
+        "--offline",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Guarantee no network access, on top of whatever --profile is "
+        "chosen: no database download or freshness check, no registry "
+        "lookups, cdxgen without installs or remote metadata, golem with "
+        "GOPROXY=off, blintdb only if already present, and no remote image "
+        "pulls or fetches. A requested check that needs the network is "
+        "recorded as not assessed with the reason; a target that cannot be "
+        "read without the network (a git URL, an image reference) stops the "
+        "scan with an error, and so does an option that would reach the "
+        "network (--cdxgen-server, --install-deps, the server and image BOM "
+        "engines). The offline profile implies this.",
+    )
+    parser.add_argument(
         "--bom-profile",
         choices=SUPPORTED_BOM_PROFILES,
         dest="bom_profile",
@@ -690,6 +705,91 @@ def apply_scan_options(args: argparse.Namespace, internal) -> set:
     return applied
 
 
+def offline_requested(args: argparse.Namespace, internal=None) -> bool:
+    """Whether this invocation asked for the offline guarantee.
+
+    True for ``--offline``, for the ``offline`` key in ``depscan.toml``
+    (which lands on the internal namespace with the other config values),
+    and for the ``offline`` profile, which carries the same options.
+    """
+    if getattr(args, "offline", False):
+        return True
+    if getattr(args, "profile", None) == "offline":
+        return True
+    if internal is not None and getattr(internal, "offline", False):
+        return True
+    return False
+
+
+def apply_offline_options(
+    args: argparse.Namespace, internal, sources: dict, resolution=None
+) -> None:
+    """Apply the offline profile's options on top of the chosen profile.
+
+    ``--offline`` holds the offline profile's guarantees whatever
+    ``--profile`` says, so its options land after the profile's own and
+    before the explicitly passed ones, which :func:`offline_conflicts`
+    then checks. A supply-chain check the user asked for keeps its audit:
+    cdx-audit runs with its own ``--offline`` option and makes no request,
+    and the stage records what that audit could not assess.
+    """
+    keep_audit = resolution is not None and "supply-chain" in resolution.checks
+    for dest, value in checks_table.PROFILES["offline"].options:
+        if dest == "risk_audit" and keep_audit:
+            continue
+        setattr(internal, dest, value)
+        sources[dest] = "checks"
+    internal.offline = True
+    sources["offline"] = "checks"
+
+
+#: The option values that reach the network whatever ``--offline`` says:
+#: ``(dest, test, what the option is, why it needs the network)``.
+_OFFLINE_CONFLICTS = (
+    (
+        "cdxgen_server",
+        bool,
+        "--cdxgen-server",
+        "it sends the project to a cdxgen server",
+    ),
+    (
+        "bom_engine",
+        lambda value: value == "CdxgenServerGenerator",
+        "--bom-engine CdxgenServerGenerator",
+        "it sends the project to a cdxgen server",
+    ),
+    (
+        "bom_engine",
+        lambda value: value == "CdxgenImageBasedGenerator",
+        "--bom-engine CdxgenImageBasedGenerator",
+        "it runs cdxgen from a container image, which the container engine "
+        "pulls when it is not present",
+    ),
+    (
+        "install_deps",
+        bool,
+        "--install-deps",
+        "the installs download the project's packages from their registries",
+    ),
+)
+
+
+def offline_conflicts(internal) -> List[str]:
+    """Why the options on ``internal`` break the offline guarantee.
+
+    One message per option value that would reach the network, whether it
+    came from the command line, ``depscan.toml`` or the environment. Empty
+    when nothing conflicts.
+    """
+    messages = []
+    for dest, test, what, why in _OFFLINE_CONFLICTS:
+        if test(getattr(internal, dest, None)):
+            messages.append(
+                f"--offline cannot be combined with {what}: {why}. Drop one of the two."
+            )
+    return messages
+
+
 def scan_namespace(args: argparse.Namespace, *, resolution=None) -> argparse.Namespace:
     """Build the internal namespace for the scan these arguments describe.
 
@@ -703,31 +803,48 @@ def scan_namespace(args: argparse.Namespace, *, resolution=None) -> argparse.Nam
     if resolution is None:
         resolution = checks_table.resolve(args)
     internal, _sources = resolved_namespace(args, resolution)
-    if "license" in resolution.checks:
+    if "license" in resolution.checks and not offline_requested(args, internal):
         # The license analysis turns on through this environment variable,
         # exactly as v6's ``-t license`` set it in finalize_setup. Appending
         # the pseudo type alone reaches only source scans: a BOM, BOM
         # directory or purl scan never reads the project types, and the
-        # licenses stage consults this variable directly.
+        # licenses stage consults this variable directly. Offline mode
+        # leaves it unset: cdxgen's license fetch reads remote registries
+        # (the FETCH_LICENSE env var, cdxgen lib/core/env.js), and the
+        # licenses stage records the check as not assessed instead.
         os.environ["FETCH_LICENSE"] = "true"
     return internal
 
 
-def resolved_namespace(args: argparse.Namespace, resolution):
+def resolved_namespace(args: argparse.Namespace, resolution, conflicts: Optional[list] = None):
     """The internal namespace and the dests the resolution and command line set.
 
     Returns ``(internal, sources)`` where ``sources`` maps each dest the
     checks, the profile or the command line set to ``"checks"`` or
     ``"command line"``. ``config show`` reports these sources; the scan verb
     uses only the namespace. Nothing here touches the environment.
+
+    ``conflicts``, when given, receives the :func:`offline_conflicts`
+    messages of an offline scan. The values ``depscan.toml`` and the
+    environment set are checked before the offline options replace them,
+    and the command line's after, so a conflict from any of them is named.
     """
     internal = build_parser().parse_args(internal_argv(args))
     sources = {}
     for dest, value in resolution.options.items():
         setattr(internal, dest, value)
         sources[dest] = "checks"
+    offline = offline_requested(args, internal)
+    if offline:
+        if conflicts is not None:
+            conflicts.extend(offline_conflicts(internal))
+        apply_offline_options(args, internal, sources, resolution)
     for dest in apply_scan_options(args, internal):
         sources[dest] = "command line"
+    if offline and conflicts is not None:
+        for message in offline_conflicts(internal):
+            if message not in conflicts:
+                conflicts.append(message)
     _apply_excluded_types(args, internal)
     if getattr(args, "exclude_types", None) is not None:
         sources["exclude_types"] = "command line"
@@ -807,7 +924,7 @@ def _forced_kind_refusal(kind: str) -> _Refusal:
     return _Refusal(EXIT_REQUIREMENT_NOT_MET, message, {"capability": "mobile", "reason": mobile})
 
 
-def _resolve_targets(args: argparse.Namespace):
+def _resolve_targets(args: argparse.Namespace, offline: Optional[bool] = None):
     """Detect every target's kind; returns ``(entries, refusal)``.
 
     ``entries`` holds one ``(target, kind, refusal)`` triple per given
@@ -819,7 +936,16 @@ def _resolve_targets(args: argparse.Namespace):
     for a kind this version cannot scan). Each detection is logged with its
     reason; a whole-run refusal is logged by the caller, in the format the
     caller writes.
+
+    ``offline`` says whether the scan runs offline; None reads it from the
+    command line alone. An offline scan refuses a git or container target
+    that only the network can read; a docker-save archive or an OCI layout
+    directory on disk is scanned.
     """
+    from depscan.lib.pipeline import _remote_input
+
+    if offline is None:
+        offline = offline_requested(args)
     forced = getattr(args, "target_kind", None)
     if forced in _UNSCANNABLE_FORCED_KINDS:
         return None, _forced_kind_refusal(forced)
@@ -844,6 +970,15 @@ def _resolve_targets(args: argparse.Namespace):
             return None, _Refusal(
                 EXIT_REQUIREMENT_NOT_MET, message, {"capability": "mobile", "reason": mobile}
             )
+        if offline and kind in ("git", "container") and _remote_input(target):
+            message = (
+                f"The target {target} cannot be read without network access; "
+                "--offline was set. Clone the repository or pull the image first "
+                "and pass the local path."
+            )
+            LOG.error(message)
+            entries.append((target, None, message))
+            continue
         if kind == "source" and not os.path.exists(target):
             message = _missing_source_message(target)
             LOG.error(message)
@@ -1052,7 +1187,21 @@ def run(args: argparse.Namespace) -> int:
         else:
             LOG.error(refusal.message)
         return refusal.exit_code
-    entries, refusal = _resolve_targets(args)
+    # An offline scan whose options would reach the network is refused
+    # before any target resolves or any stage runs, whichever of the
+    # command line, depscan.toml or the environment set the option.
+    try:
+        offline, conflicts = _offline_state(args)
+    except Exception as exc:
+        return _unexpected_failure(json_output, exc)
+    if conflicts:
+        message = "depscan scan: " + " ".join(conflicts)
+        if json_output:
+            print_error_document(EXIT_USAGE, "scan", message, {"offlineConflicts": conflicts})
+        else:
+            print(message, file=sys.stderr)
+        return EXIT_USAGE
+    entries, refusal = _resolve_targets(args, offline=offline)
     if entries is None:
         # The pair contract: a None entries always carries its refusal.
         assert refusal is not None
@@ -1130,6 +1279,16 @@ def tools_error(internal, verb: str = "scan") -> Optional[str]:
     except tool_settings.ToolSettingsError as exc:
         return f"depscan {verb}: the tools configuration in depscan.toml is unusable: {exc}"
     return None
+
+
+def _offline_state(args) -> Tuple[bool, List[str]]:
+    """Whether the scan runs offline, from any source, and the options
+    that conflict with it (see :func:`offline_conflicts`)."""
+    conflicts: List[str] = []
+    internal, _sources = resolved_namespace(
+        args, checks_table.resolve(args, expand=False), conflicts
+    )
+    return offline_requested(args, internal), conflicts
 
 
 def _tools_error(args) -> Optional[str]:

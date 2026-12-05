@@ -601,6 +601,7 @@ def _run_stages(
     doctor_report: Optional[DoctorReport] = None,
     checks_not_assessed: Optional[List[Dict[str, Any]]] = None,
     decisions=None,
+    database_from=None,
 ) -> ScanResult:
     """Run the scan stages; see :func:`scan`.
 
@@ -608,8 +609,12 @@ def _run_stages(
     leaves the scan directory unwritten. Only the server uses these: it
     prepares the database once when it starts, so a request never downloads
     or replaces the database the server is reading, and a request's output is
-    the response rather than a directory. ``doctor_report``,
-    ``checks_not_assessed`` and the decisions keywords see :func:`scan`.
+    the response rather than a directory. ``database_from`` is the context
+    whose database stage prepared the database such a scan reads: its
+    flavor, its shards and its coverage record's database state carry over,
+    so a request's coverage is judged against the database the server
+    actually prepared. ``doctor_report``, ``checks_not_assessed`` and the
+    decisions keywords see :func:`scan`.
     """
     if not render:
         options.no_vuln_table = True
@@ -621,24 +626,39 @@ def _run_stages(
         raise ScanError(f"the tools configuration is unusable: {exc}") from exc
     ctx = pipeline.build_context(options)
     ctx.write_scan_dir = write_scan_dir
+    if database_from is not None:
+        ctx.vdb_flavor = database_from.vdb_flavor
+        ctx.shards_connected = list(database_from.shards_connected or [])
+        if ctx.database_coverage is not None:
+            ctx.database_coverage.adopt_database_state(
+                getattr(database_from, "database_coverage", None)
+            )
     if doctor_report is not None:
         ctx.doctor_report = doctor_report
     ctx.decisions = decisions if decisions is not None and decisions.active else None
     pipeline.configure_output(ctx)
     reporter = progress.RunReporter(ctx, report=write_scan_dir)
     reporter.start()
+    # Every tool the stages start inherits this process's environment, so an
+    # offline scan runs with the fetch switches removed and the offline
+    # settings in place (xbom_lib.offline), and the caller's environment
+    # comes back when the scan ends.
+    from xbom_lib.offline import offline_process_env
+
     try:
-        return _run_stage_sequence(
-            ctx,
-            options,
-            reporter,
-            render=render,
-            database=database,
-            write_scan_dir=write_scan_dir,
-            checks_not_assessed=checks_not_assessed,
-        )
+        with offline_process_env(pipeline._depscan_offline(options)):
+            return _run_stage_sequence(
+                ctx,
+                options,
+                reporter,
+                render=render,
+                database=database,
+                write_scan_dir=write_scan_dir,
+                checks_not_assessed=checks_not_assessed,
+            )
     finally:
         reporter.finish()
+        pipeline.restore_auto_fetch(ctx)
 
 
 def _run_stage_sequence(
@@ -704,6 +724,7 @@ def _run_stage_sequence(
                 capabilities=["license"],
                 skipped_reason="license analysis was not requested; add license to --checks, "
                 "or use --profile research",
+                not_assessed_reason=lambda: tscan.license_not_assessed,
                 record_extra=lambda: {
                     "notAssessed": [tscan.license_not_assessed]
                     if tscan.license_not_assessed
@@ -786,6 +807,9 @@ def _run_stage_sequence(
                         else []
                     },
                 )
+        # The database coverage is complete once every type's matching has
+        # run; the gate below reads it from the database stage's entry.
+        pipeline.record_database_coverage(ctx)
         # The decisions stage builds the findings, applies the triage
         # decisions and the baseline, and evaluates the gate, before the
         # reports render, so the saved reports carry its result.
@@ -953,10 +977,12 @@ def _analyzer_entries(ctx, tscan):
 def _matching_not_assessed(tscan):
     """The not-assessed lines the matching stage's manifest entry carries.
 
-    The usage records whose components the scan did not load graded
+    The usage records whose components the scan did not load grade
     nothing, and the database rows that name no component are left out of
     the VDR and the findings; the counts say so on the entry, so neither is
-    dropped silently."""
+    dropped silently. The database's own coverage is scan-wide and lands
+    once, on the database stage's entry (see
+    ``pipeline.record_database_coverage``)."""
     lines = []
     if tscan.ungraded_usage_records:
         lines.append(

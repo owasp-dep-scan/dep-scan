@@ -1,0 +1,90 @@
+---
+sidebar_position: 5
+title: Offline and air-gapped scans
+---
+
+# Offline and air-gapped scans
+
+`--offline` guarantees that a scan makes no network request. It applies the settings of the [offline profile](../reference/cli#the-profiles) on top of whatever `--profile` you chose, so a research scan can run without a network, and the `offline` profile implies it. The same guarantee is reachable as the `offline = true` key in `depscan.toml` and as the `offline` input of the MCP `run_scan` tool.
+
+```bash
+depscan scan . --profile research --offline
+```
+
+## What --offline turns off
+
+- The vulnerability database download and the freshness check: the scan reads the local database as it is. A missing or empty database still stops the scan instead of reporting zero findings.
+- vdb's opt-in shard auto-fetch (`VDB_AUTO_FETCH`), whatever the environment says, so an uncovered purl type stays a coverage gap to report rather than a download to trigger.
+- cdxgen's own lookups. The scan removes `FETCH_LICENSE`, `CDXGEN_FETCH_PKG_METADATA`, `GO_FETCH_VCS` and `CDXGEN_HUGGINGFACE_REMOTE` from the environment of every tool it starts, even when your shell sets them, and sets `SEARCH_MAVEN_ORG=false`, so cdxgen fetches no license, registry, VCS or model metadata and does not ask search.maven.org about unidentified jars. `CDXGEN_ALLOWED_HOSTS` is set to a name no host has, so cdxgen refuses any other request of its own before sending it. Installs stay off (`--no-install-deps`).
+- The toolchains cdxgen and the language analyzers run. Go gets `GOPROXY=off`, `GOVCS=*:off` and `GOTOOLCHAIN=local`, so `go list`, `go mod graph` and golem neither download modules nor fetch private modules from version control nor download a toolchain. Cargo gets `CARGO_NET_OFFLINE=true`, pip `PIP_NO_INDEX=1`, uv `UV_OFFLINE=1`, npm `npm_config_offline=true` and Composer `COMPOSER_DISABLE_NETWORK=1`. `--offline` is appended to `MVN_ARGS` and `GRADLE_ARGS`, and `-Dsbt.offline=true` to `SBT_OPTS`, keeping whatever those variables already held. A tool that needs something it has not cached fails, and cdxgen falls back to reading the manifest and lock files.
+- The registry lookups of the supply-chain audit. When `--checks` names `supply-chain`, cdx-audit still runs, with its own `--offline` option: it evaluates the BOM alone, makes no registry request, and the manifest's `risk` stage says first among its `notAssessed` reasons that the registry rules assessed no package because the audit `needs network access; --offline was set`. The predictive audit of the research profile does not run, and the same reason says so. Without `supply-chain` in `--checks`, no audit runs.
+- The license check's fetch: a license check that was asked for is recorded as not assessed with the reason `needs network access; --offline was set`, in the manifest's `licenses` stage and on the console, never skipped in silence. This holds for BOM, BOM directory and purl scans too.
+- blintdb downloads. blintdb is used only when a complete copy is already present and no refresh is asked for. blint downloads the database when there is no copy, when the copy is truncated (an interrupted download), when `BLINTDB_REFRESH` is set, or when a database image other than its default is named; an offline scan names no image, and in the other three cases it generates the binary SBOM without blintdb and records the reason on the inventory stage, ending in `needs network access; --offline was set`.
+- Remote container image pulls: the local cdxgen CLI generates the BOM, so no image is pulled.
+
+The environment changes last only for the scan: the variables come back as they were when it ends, so a later scan in the same process, such as a second call through the Python API, starts from the environment it was given.
+
+A target that cannot be read without the network is not scanned at all: a git URL or a container image reference stops the scan with an error before any stage runs. Clone the repository or pull the image first and pass the local path. A target that exists as a local path is never refused, whatever its name looks like, so a `docker save` archive or an OCI layout directory on disk is scanned.
+
+## Options that cannot be combined with --offline
+
+An option that would reach the network stops the scan with a usage error (exit code 2) before any stage runs, rather than being dropped in silence or turning the network back on. These are:
+
+- `--cdxgen-server` and `--bom-engine CdxgenServerGenerator`, which send the project to a cdxgen server;
+- `--bom-engine CdxgenImageBasedGenerator`, which runs cdxgen from a container image that the container engine pulls when it is not present;
+- `--install-deps`, whose installs download the project's packages from their registries.
+
+The same holds when the option comes from `depscan.toml` (`cdxgen_server`, `bom_engine`, `install_deps`), from the environment, or from the MCP `run_scan` tool, which refuses the run with the same message. The database options (`--vdb-flavor`, `--vdb-image`) are not conflicts: offline, they only say which database the local copy is, and nothing is downloaded.
+
+## Preparing an offline bundle
+
+An air-gapped machine needs four artifacts, all refreshed on a connected machine of the same architecture and copied over.
+
+### The vulnerability database
+
+The database is an OCI image. Refresh it on a connected machine with `depscan vdb download`, then copy the data directory it lands in (`VDB_HOME`, by default `~/.vdb` on Linux) to the air-gapped machine, or copy the image itself through the registry and let the air-gapped side download it from the mirror:
+
+```bash
+# connected machine
+depscan vdb download --image ghcr.io/appthreat/vdb7-full:v7.0.x-xz
+# copy the directory ~/.vdb (or $VDB_HOME) across
+```
+
+A shard store is copied the same way: the `$VDB_HOME/shards` directory holds one directory per shard, and `depscan vdb download --shards ...` refreshes individual ones. To refresh, run the same download again on the connected machine and copy the directory across; the scan never refreshes it itself while `--offline` is set.
+
+### blintdb
+
+The binary review's blintdb layer is a download into `$BLINTDB_HOME/blint.db`. On the connected machine, run one binary review with `USE_BLINTDB=true`, then copy the blint.db file across. An offline scan uses it when a complete copy is present and `BLINTDB_REFRESH` is not set, and otherwise generates the binary SBOM without it and records the reason.
+
+### The container image
+
+```bash
+docker pull ghcr.io/owasp-dep-scan/dep-scan
+docker save ghcr.io/owasp-dep-scan/dep-scan -o dep-scan.tar
+# on the air-gapped machine
+docker load -i dep-scan.tar
+```
+
+### The tools
+
+The image carries cdxgen, atom and the plugins. For a pip install, copy the Python wheels and the npm packages (`@cdxgen/cdxgen`, `@appthreat/atom`, the `@cdxgen/cdxgen-plugins-bin-*` package for the platform) across and install them from the local copies. `depscan doctor` on the air-gapped machine names anything still missing.
+
+## Testing the guarantee
+
+The repository's `offline scan` workflow builds the image and runs two scans under `docker run --network none` with `--offline`: the `test/data/ci-fixture` npm project with the license check, and the `test/data/offline-fixture` Go module, whose module is in no module cache, with the supply-chain check. Every process of both scans runs under `strace`, and the job fails on any connect, sendto or sendmsg to a non-loopback address or to a DNS port. It also fails unless the known advisories are found from the mounted database, no manifest stage failed, the manifest names the database flavor, and both network-needing checks are recorded with the offline reason. A control run of cdxgen without the offline settings must show network attempts in its trace, so the trace check is known to be able to fail. The same scan locally, without the trace:
+
+```bash
+docker build -t depscan-offline-test .
+docker volume create vdb-data
+docker run --rm -u root -v vdb-data:/data depscan-offline-test chown owasp:owasp /data
+docker run --rm -v vdb-data:/tmp/vdbstore -e VDB_HOME=/tmp/vdbstore \
+  depscan-offline-test depscan vdb download --flavor app-2y
+mkdir -p offline-scan-out && chmod 0777 offline-scan-out
+docker run --rm --network none \
+  -v vdb-data:/tmp/vdbstore:ro -e VDB_HOME=/tmp/vdbstore \
+  -v "$PWD":/app:ro -v "$PWD/offline-scan-out":/reports:rw depscan-offline-test \
+  depscan scan /app/test/data/ci-fixture -t npm --offline \
+  --checks vulnerabilities,license --vdb-flavor app-2y --reports-dir /reports/ci-fixture --no-banner
+```
+
+`contrib/offline_trace.py` reads an `strace -f -e trace=connect,sendto,sendmsg` log and lists the network attempts in it, for a run made with `strace` installed.

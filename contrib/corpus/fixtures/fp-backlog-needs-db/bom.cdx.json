@@ -1,0 +1,29 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:8c4f1b2e-6d3a-4e7f-9a51-2b7c0e9d4f63",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "fp-backlog-needs-db",
+      "bom-ref": "pkg:generic/fp-backlog-needs-db"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/mongoose@5.13.14",
+      "name": "mongoose",
+      "version": "5.13.14",
+      "purl": "pkg:npm/mongoose@5.13.14"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:deb/debian/rails@2:6.1.7.10%2Bdfsg-1~deb12u2?arch=all&distro=debian-12&distro_name=bookworm",
+      "name": "rails",
+      "version": "2:6.1.7.10+dfsg-1~deb12u2",
+      "purl": "pkg:deb/debian/rails@2:6.1.7.10%2Bdfsg-1~deb12u2?arch=all&distro=debian-12&distro_name=bookworm"
+    }
+  ]
+}

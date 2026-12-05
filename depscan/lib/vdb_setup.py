@@ -358,7 +358,7 @@ def collect_purl_types(args, src_dir):
     return purl_types
 
 
-def report_shard_coverage(purl_types, store_dir=None):
+def report_shard_coverage(purl_types, store_dir=None, coverage_sink=None):
     """Record and print the purl types no local shard covers.
 
     A type with no shard is NOT assessed; it must never read as clean. The
@@ -367,11 +367,31 @@ def report_shard_coverage(purl_types, store_dir=None):
     table. Stale shards warn separately: "no data for X" and "old data for X"
     are different conditions. Everything a later task needs for the scan
     manifest is collected here, in this one function.
+
+    When *coverage_sink* is given, the shard store lands on it: vdb's shard
+    records and the shards whose build lags their siblings. The matching
+    stage resolves each component it searches to the one shard that answers
+    its type, so a lagging shard that answers nothing in the scan, or whose
+    types a more specific fresh shard answers, is never recorded. The
+    warnings below name only the lagging shards that answer a requested
+    type, for the same reason.
     """
     from vdb.lib import shard_store
 
-    coverage, _records = shard_store.coverage_for_types(purl_types, store_dir=store_dir)
+    coverage, records = shard_store.coverage_for_types(purl_types, store_dir=store_dir)
     uncovered = sorted(coverage.uncovered_types)
+    lagging = shard_store.stale_shards(records)
+    if coverage_sink is not None:
+        coverage_sink.note_shard_store(records, lagging)
+    ordered = sorted(records, key=lambda r: (len(r.types), r.name))
+    answering = {
+        record.name
+        for record in (
+            shard_store.resolve_shard_for_type(ptype, ordered) for ptype in coverage.covered_types
+        )
+        if record is not None
+    }
+    stale_answering = sorted(name for name in coverage.stale_shards if name in answering)
     if uncovered:
         # The searches that later hit these types log at debug level only.
         from analysis_lib.search import mark_uncovered_types_reported
@@ -384,7 +404,7 @@ def report_shard_coverage(purl_types, store_dir=None):
             ", ".join(uncovered),
             ", ".join(uncovered),
         )
-    for shard_name in coverage.stale_shards:
+    for shard_name in stale_answering:
         LOG.warning(
             "shard %s is much older than its siblings; answers for the types it "
             "serves may be out of date. Refresh it with `depscan vdb download "
@@ -392,7 +412,7 @@ def report_shard_coverage(purl_types, store_dir=None):
             shard_name,
             shard_name,
         )
-    return coverage
+    return coverage, records
 
 
 def shards_refresh_needed(shard_names, store_dir=None):
@@ -472,7 +492,7 @@ def connect_shard_as_main(shard_dir, store_dir):
     shard_store.reset()
 
 
-def setup_shards_for_scan(purl_types):
+def setup_shards_for_scan(purl_types, coverage_sink=None):
     """Opt-in shard mode: refresh and connect the shards serving *purl_types*.
 
     Returns the connected shard names, or an empty list when the store cannot
@@ -504,7 +524,7 @@ def setup_shards_for_scan(purl_types):
             raise VdbUnusableError(message)
         write_vdb_image_marker(vdb_shards_marker(shard_names), marker_data_dir)
     connect_shard_as_main(os.path.join(store_dir, shard_names[0]), store_dir)
-    report_shard_coverage(purl_types, store_dir=store_dir)
+    report_shard_coverage(purl_types, store_dir=store_dir, coverage_sink=coverage_sink)
     return shard_names
 
 

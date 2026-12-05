@@ -143,6 +143,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `vulnerabilityDatabase` | The doctor report's read-only database inspection. |
 | `flavorUsed` | The database flavor the matching stage actually used for this scan. |
 | `shardsUsed` | The shard names the matching stage actually connected, empty when shard mode was off. |
+| `coverage` | What this scan's database could and could not check. The two lists are separate conditions: missing data, whose components were not assessed, and old data, whose components were matched and keep their findings with a freshness caveat. |
 
 ### stage fields
 
@@ -150,6 +151,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | --- | --- |
 | `name` | The stage name, for example setup, database, inventory, enrichment, matching, analysis or render. |
 | `projectType` | The project type the stage ran for, for stages that run once per type. |
+| `projectTypes` | On the database stage when it is not assessed: the project types whose components the database had no data for. A requirement that names a project type fails on this stage only when this list names it. |
 | `status` | completed when the stage ran to completion. failed when it stopped the scan, or when it degraded and the scan went on, with the reason it logged. skipped when nothing needed doing, with the reason. not-assessed when the stage could not assess what it was asked to, with the reason. |
 | `reason` | Why the status is failed, skipped or not-assessed. Absent for completed. |
 | `capabilities` | The capability names the stage needed or assessed, named the way depscan doctor names them. |

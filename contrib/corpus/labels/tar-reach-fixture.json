@@ -1,0 +1,31 @@
+{
+  "item": "tar-reach-fixture",
+  "reachability": {
+    "source": "hand",
+    "used": [
+      {
+        "purl": "pkg:npm/tar",
+        "citation": "index.js:7 imports x, t and Parser from tar, and extractLayer (index.js:16), listWhiteouts (index.js:33) and readCrateEntries (index.js:49) call them"
+      }
+    ]
+  },
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/tar@7.5.7",
+        "rules": [
+          "CVE-2026-26960"
+        ],
+        "citation": "package.json:10 pins tar 7.5.7 (package-lock.json:12 resolves the same version), inside the range CVE-2026-26960 affects (fixed in 7.5.8), and index.js extracts archives with it, so the scan must report the advisory on 7.5.7 and reach it"
+      }
+    ]
+  },
+  "joins": {
+    "advisory-usage-reach": {
+      "source": "hand",
+      "notes": "tar is the only declared dependency and the code calls it, so every tar advisory, CVE-2026-26960 among them, must be a reached finding on a used package"
+    }
+  }
+}

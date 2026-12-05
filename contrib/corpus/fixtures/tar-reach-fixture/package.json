@@ -1,0 +1,12 @@
+{
+  "name": "tar-reach-fixture",
+  "version": "1.0.0",
+  "description": "Extracts and lists tar archives with node-tar the way cdxgen unpacks container image layers.",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "tar": "7.5.7"
+  }
+}

@@ -161,5 +161,51 @@
       "local": 0,
       "certainUses": 828
     }
+  },
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/tar@7.5.22",
+        "rules": [
+          "CVE-2026-140234",
+          "CVE-2026-140235",
+          "CVE-2026-140236",
+          "CVE-2026-140237",
+          "CVE-2026-140238",
+          "CVE-2026-140239",
+          "CVE-2026-140240",
+          "CVE-2026-140241",
+          "CVE-2026-140242",
+          "CVE-2026-140244",
+          "CVE-2026-140245",
+          "CVE-2026-140246",
+          "CVE-2026-140247",
+          "CVE-2026-140248",
+          "CVE-2026-140249",
+          "CVE-2026-140250",
+          "CVE-2026-140251",
+          "CVE-2026-140252"
+        ],
+        "citation": "package.json:166 declares tar 7.5.22, the version the scanned cdxgen tree pins, and the scan reaches it through the BOM's usage records (the reachability labels list pkg:npm/tar as used with 10 occurrences), so every advisory of the database whose range covers 7.5.22 is an expected finding with the reach axis graded likely"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "vulnerability",
+        "purl": "pkg:npm/tar@7.5.22",
+        "rules": [
+          "CVE-2026-26960"
+        ],
+        "reason": "CVE-2026-26960 is fixed in tar 7.5.8 and the scanned tree pins 7.5.22, above the fix, so a match for it on 7.5.22 would read the advisory's range wider than it states; the advisory on an affected tar, and its reach, is guarded by the tar-reach-fixture item"
+      }
+    ]
+  },
+  "joins": {
+    "advisory-usage-reach": {
+      "source": "hand",
+      "notes": "the advisory-usage-reach join is the answer to the tar reachability report: the reached findings must sit on used packages, tar among them"
+    }
   }
 }

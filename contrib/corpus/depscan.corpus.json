@@ -1032,6 +1032,75 @@
       },
       "labels": "labels/workspace-questions.json",
       "notes": "Full run only, on the machine that holds the workspace copy the digest pins: the item reads the recorded scan directory named by scan.scanDir and never runs a scan. The floors pin the question pass rate, the BOM completeness share, the evidence precision shares of the languages the scan locates occurrences for, and the recall share of the cdxgen unit's js and python projects."
+    },
+    {
+      "name": "fp-backlog-bom",
+      "description": "A hand-written CycloneDX 1.7 BOM of the false-positive and data-quality backlog: one component per reported false positive, beside the two positive controls (the compromised eslint-config-prettier release and the http crate's vulnerable 0.1.0) so an empty database cannot pass. Scanned as a BOM directory, the way a pre-generated BOM is scanned.",
+      "source": "fixture:fp-backlog-bom",
+      "sha256": "0bc41727002726f9c92ed3667895217a0f49dfe527109b17acbb122e4d7aa7bd",
+      "license": "NOASSERTION",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/fp-backlog-bom"
+      },
+      "kind": "bom",
+      "scan": {
+        "types": [],
+        "args": [
+          "--target-kind",
+          "bom-dir"
+        ]
+      },
+      "subset": "ci",
+      "labels": "labels/fp-backlog-bom.json",
+      "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls whose outcome still depends on a database built with the cross-source rejection fix (the withdrawn CVE-2022-3704 on the Debian and github rails rows, the duplicate-rejected CVE-2022-24304 on the npm mongoose row) are absent from this BOM; they are labelled in the fp-backlog-needs-db item of depscan.pending.corpus.json, which no CI job scores until such a database is published."
+    },
+    {
+      "name": "fp-backlog-bom-fuzzy",
+      "description": "The false-positive backlog BOM scanned with --fuzzy-search, which also searches name and vendor variations of every component, the path where most of the reported name mix-ups came from.",
+      "source": "fixture:fp-backlog-bom",
+      "sha256": "0bc41727002726f9c92ed3667895217a0f49dfe527109b17acbb122e4d7aa7bd",
+      "license": "NOASSERTION",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/fp-backlog-bom"
+      },
+      "kind": "bom",
+      "scan": {
+        "types": [],
+        "args": [
+          "--target-kind",
+          "bom-dir",
+          "--fuzzy-search"
+        ]
+      },
+      "subset": "ci",
+      "labels": "labels/fp-backlog-bom-fuzzy.json",
+      "notes": "The exact purl search is the default and no longer reproduces the name mix-ups, so fp-backlog-bom alone would not notice them returning under --fuzzy-search. A fuzzy match is reported on the variation it matched (pkg:generic/npm/lodash@4.17.21 for lodash), not always on the BOM purl, so besides the BOM-purl controls this item forbids the reported advisory ids on every purl and the gitlab and winforms variation spellings."
+    },
+    {
+      "name": "tar-reach-fixture",
+      "description": "A small JavaScript project that pins tar 7.5.7, inside the range CVE-2026-26960 affects, and calls tar's x(), t() and Parser the way cdxgen unpacks container image layers, with its package-lock committed so the scan needs no install.",
+      "source": "fixture:tar-reach-fixture",
+      "sha256": "42b491e0f72bf830a3e2e47c5d364fa91b1bfbfa16a84854453ef8da9359bca2",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/tar-reach-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "js"
+        ],
+        "args": [
+          "--reachability-analyzer",
+          "SemanticReachability"
+        ]
+      },
+      "labels": "labels/tar-reach-fixture.json",
+      "subset": "ci",
+      "notes": "This item guards the reach of tar's advisories in a project that calls tar the way cdxgen does. The cdxgen repository item pins tar 7.5.22, above the CVE-2026-26960 fix, so it cannot show that advisory reached; this fixture pins 7.5.7. The scan needs no install and no network beyond the database, and runs in seconds."
     }
   ]
 }

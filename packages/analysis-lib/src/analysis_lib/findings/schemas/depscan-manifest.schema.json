@@ -23,7 +23,7 @@
     "layoutVersion": {
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+$",
-          "description": "The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store; 3.1 added the scan's handle; 3.2 added the focus file role. A reader accepts any minor version of a major it knows and refuses any other major."
+      "description": "The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store; 3.1 added the scan's handle; 3.2 added the focus file role. A reader accepts any minor version of a major it knows and refuses any other major."
     },
     "handle": {
       "type": "string",
@@ -172,11 +172,17 @@
     "focusRules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source", "sha256"],
+      "required": [
+        "source",
+        "sha256"
+      ],
       "properties": {
         "source": {
           "type": "string",
-          "enum": ["bundled", "override"],
+          "enum": [
+            "bundled",
+            "override"
+          ],
           "description": "bundled for the table dep-scan ships, override for a table named by --focus-rules or the depscan.toml key focus_rules."
         },
         "file": {
@@ -384,6 +390,134 @@
             "type": "string"
           },
           "description": "The shard names the matching stage actually connected, empty when shard mode was off."
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uncoveredTypes",
+            "staleShards"
+          ],
+          "description": "What this scan's database could and could not check. The two lists are separate conditions: missing data, whose components were not assessed, and old data, whose components were matched and keep their findings with a freshness caveat.",
+          "properties": {
+            "uncoveredTypes": {
+              "type": "array",
+              "description": "The purl types no local data covers, with the components of each the scan carried, versionless ones included; every one of them was not assessed. A type no component of the scan carried is not listed.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "components"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "description": "The purl type with no local data."
+                  },
+                  "components": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The purls of this type, as the BOM spells them, that the scan carried and could not check."
+                  }
+                }
+              }
+            },
+            "staleShards": {
+              "type": "array",
+              "description": "The shards whose build lags the newest shard of the store by more than vdb's staleness threshold and that answered components of this scan; a lagging shard whose types a more specific fresh shard answers, or that answered nothing in the scan, is not listed. Their matches are kept, in the findings and in focus, and their components are not assessed for freshness.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "lagDays",
+                  "types",
+                  "components"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The shard name."
+                  },
+                  "lagDays": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How many days the shard's build lags the newest shard of the store, to one decimal place; null when the build time is unknown."
+                  },
+                  "builtUtc": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The build time the shard's metadata records."
+                  },
+                  "buildId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The build the shard came from."
+                  },
+                  "types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The purl types of this scan the shard answered."
+                  },
+                  "components": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The purls of this scan, as the BOM spells them, the shard answered."
+                  }
+                }
+              }
+            },
+            "shardsConnected": {
+              "type": "boolean",
+              "description": "Whether the scan read a shard store rather than a complete database. The flavor's documented scope applies only to a complete database."
+            },
+            "flavor": {
+              "type": "string",
+              "description": "The database flavor the scan resolved, when it resolved one; absent for a pinned image. The application-only flavors carry no OS data (the deb, rpm, apk and alpm purl types), so an OS component scanned against one is listed under uncoveredTypes."
+            },
+            "buildDate": {
+              "type": "string",
+              "description": "The build time the connected database's metadata records; absent when the metadata file is missing."
+            },
+            "metadataTablesPresent": {
+              "type": "boolean",
+              "description": "Whether the database's search metadata tables are present, as this scan observed them; absent when the scan never looked."
+            },
+            "metadataGated": {
+              "type": "array",
+              "description": "The features the database's metadata tables gate, which this scan could not run.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "feature"
+                ],
+                "properties": {
+                  "feature": {
+                    "type": "string",
+                    "description": "The feature that needs the metadata tables."
+                  },
+                  "detail": {
+                    "type": "string",
+                    "description": "What happens instead when the feature cannot run."
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -404,6 +538,13 @@
         "projectType": {
           "type": "string",
           "description": "The project type the stage ran for, for stages that run once per type."
+        },
+        "projectTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "On the database stage when it is not assessed: the project types whose components the database had no data for. A requirement that names a project type fails on this stage only when this list names it."
         },
         "status": {
           "type": "string",

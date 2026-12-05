@@ -75,12 +75,19 @@ class VDRAnalyzer(XBOMAnalyzer):
             if options.logger:
                 options.logger.debug("The package list was empty.")
             return VDRResult(success=False, pkg_vulnerabilities=None)
+        if options.database_coverage is not None:
+            # Every component the search is about to look up, versionless
+            # ones included, is recorded against the database first: one of
+            # a type no data covers is not assessed, and one a lagging shard
+            # answers carries the freshness caveat whether it matches or not.
+            options.database_coverage.record_components(pkg_list)
         vdb_results, pkg_aliases, purl_aliases = find_vulns(
             options.project_type,
             pkg_list,
             options.fuzzy_search,
             options.search_order,
             build_search_filters(options),
+            coverage_sink=options.database_coverage,
         )
         options.pkg_aliases = pkg_aliases
         options.purl_aliases = purl_aliases

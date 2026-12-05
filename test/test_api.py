@@ -418,21 +418,25 @@ def test_diff_no_longer_keys_on_the_advisory_and_ref_pair(tmp_path):
 def test_build_server_bom_scanner_scans_through_the_api(monkeypatch, tmp_path):
     recorded = {}
 
-    def fake_run_stages(options, *, render, database):
+    def fake_run_stages(options, *, render, database, database_from=None):
         recorded["options"] = vars(options).copy()
         recorded["render"] = render
         recorded["database"] = database
+        recorded["database_from"] = database_from
         return _result_with_vulns(tmp_path, [VULN_REQUESTS])
 
     monkeypatch.setattr(api, "_run_stages", fake_run_stages)
-    scanner = pipeline.build_server_bom_scanner()
+    startup_ctx = object()
+    scanner = pipeline.build_server_bom_scanner(startup_ctx)
     vulns = scanner("bom.json", str(tmp_path / "req-reports"), "js", suggest_mode=True)
 
     # Positive control: the scan went through the API, not around it.
     assert recorded, "depscan.api.scan was never called"
     assert recorded["render"] is False
-    # The server prepares the database once at start; a request never does.
+    # The server prepares the database once at start; a request never does,
+    # and starts from the state that preparation left.
     assert recorded["database"] is False
+    assert recorded["database_from"] is startup_ctx
     options = recorded["options"]
     assert options["bom"] == "bom.json"
     assert options["reports_dir"] == str(tmp_path / "req-reports")
@@ -524,7 +528,7 @@ def test_vdr_file_is_none_when_no_vdr_was_written(scan_calls, monkeypatch, tmp_p
 
 
 def test_server_scanner_drops_the_console_recording(monkeypatch, tmp_path):
-    def records(options, *, render, database):
+    def records(options, *, render, database, database_from=None):
         pipeline.console.record = True
         pipeline.console.print("recorded during a request")
         recorded.append(len(pipeline.console._record_buffer))

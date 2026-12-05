@@ -356,6 +356,24 @@ class ScanContext:
     #: so a finding that graded on another BOM's records still names the BOM
     #: that was not read.
     usage_not_assessed: Dict[str, str] = field(default_factory=dict)
+    #: What the vulnerability database could and could not check for this
+    #: scan (analysis_lib.dbcoverage.DatabaseCoverage): the purl types no
+    #: local data covers and their components, the lagging shards that
+    #: answered components of the scan, and the features the metadata
+    #: tables gate. The database stage starts it, the matching stage and the
+    #: search path fill it, and the manifest's database block and the
+    #: database stage's not-assessed lines read it.
+    database_coverage: Optional[Any] = None
+    #: The ``VDB_AUTO_FETCH`` environment value and vdb's config value an
+    #: offline database stage replaced, put back by restore_auto_fetch when
+    #: the scan ends; None when nothing was replaced.
+    saved_auto_fetch: Optional[Tuple[Optional[str], Any]] = None
+    #: Whether the license check was requested but offline mode left the
+    #: license fetch off. finalize_setup decides this while the pseudo type
+    #: is still on the project type list; the licenses stage reads it,
+    #: because removing the pseudo type there aliases the parsed
+    #: namespace's own list.
+    license_not_fetched_offline: bool = False
     #: The workspace the scanned tree holds (depscan.lib.workspace.Workspace),
     #: or None when the tree is one repository or holds no repository: the
     #: units a multi-repository scan runs, the duplicates it skipped and
@@ -424,7 +442,13 @@ class ScanContext:
 
 def build_context(args) -> ScanContext:
     """Create the scan context from the parsed CLI options."""
+    from analysis_lib.dbcoverage import DatabaseCoverage
+
     ctx = ScanContext(args=args)
+    # Every scan carries one coverage record, whatever stage resolves the
+    # database: the server prepares the database once for all requests, so
+    # the record cannot start in the database stage alone.
+    ctx.database_coverage = DatabaseCoverage()
     ctx.perform_risk_audit = args.risk_audit
     return ctx
 
@@ -466,7 +490,7 @@ def configure_output(ctx):
         LOG.setLevel(DEBUG)
 
 
-def build_server_bom_scanner():
+def build_server_bom_scanner(database_ctx=None):
     """Build the BOM scanner the depscan server injects into its requests.
 
     The server package cannot import depscan (depscan depends on it), so it
@@ -481,6 +505,8 @@ def build_server_bom_scanner():
     requests. Running it per request would download or replace the database
     inside a request whenever it aged past ``VDB_AGE_HOURS``, or whenever the
     server's database options differed from the defaults the request uses.
+    ``database_ctx`` is the startup context that stage ran on; each request
+    starts from its flavor, shards and database coverage state.
 
     ``depscan.api`` imports this module, so the import is done here at call
     time rather than at module level to keep the import graph acyclic.
@@ -506,7 +532,9 @@ def build_server_bom_scanner():
         )
         recording = console.record
         try:
-            result = api._run_stages(options, render=False, database=False)
+            result = api._run_stages(
+                options, render=False, database=False, database_from=database_ctx
+            )
         finally:
             # The enrichment stage turns on console recording for the text
             # report, which a request never writes. Drop what was recorded so
@@ -675,7 +703,7 @@ def start_server_mode(ctx, started_hook: Optional[Callable[[], None]] = None):
             logger=LOG,
             debug=args.enable_debug or os.environ.get("SCAN_DEBUG_MODE") == "debug",
             create_bom=create_bom,
-            scan_bom=build_server_bom_scanner(),
+            scan_bom=build_server_bom_scanner(ctx),
             max_content_length=max_content_length,
             custom_data_directory=args.custom_data,
         )
@@ -815,6 +843,32 @@ def _check_search_order(args):
         )
 
 
+def _depscan_offline(args) -> bool:
+    """Whether the scan runs under the offline guarantee: the ``--offline``
+    option, the ``offline`` key of ``depscan.toml`` (both land on the
+    internal namespace), or the ``offline`` profile."""
+    profile = getattr(args, "scan_profile", None)
+    return bool(
+        getattr(args, "offline", False)
+        or getattr(args, "vdb_offline", False)
+        or profile == "offline"
+    )
+
+
+def _remote_input(target: Optional[str]) -> bool:
+    """Whether a scan target is something only the network can read: a git
+    URL cdxgen would clone, or a container image reference it would pull.
+
+    A target that exists as a local path is never remote, whatever it looks
+    like: ``test/data/ci-fixture`` carries a slash and is a directory."""
+    from depscan.commands.targets import _image_reference_reason
+    from xbom_lib.cdxgen import is_remote_source
+
+    if not target or os.path.exists(target):
+        return False
+    return is_remote_source(target) or _image_reference_reason(target) is not None
+
+
 def stage_setup(ctx):
     """Validate the inputs and resolve the scan's directories and options."""
     args = ctx.args
@@ -830,6 +884,27 @@ def stage_setup(ctx):
         for input_error in input_errors:
             LOG.error(input_error)
         raise ScanStageError("\n".join(input_errors))
+    # An input only the network can read cannot be scanned offline; stop
+    # here, before any stage touches it.
+    if _depscan_offline(args) and _remote_input(args.src_dir_image):
+        message = (
+            f"The target {args.src_dir_image} cannot be read without network access; "
+            "--offline was set. Clone the repository or pull the image first and "
+            "pass the local path."
+        )
+        LOG.error(message)
+        raise ScanStageError(message)
+    # Options that reach the network break the offline guarantee. The scan
+    # verb refuses them before it gets here; this stops any other caller of
+    # the stages, such as the API, the same way.
+    if _depscan_offline(args):
+        from depscan.commands.scan import offline_conflicts
+
+        conflicts = offline_conflicts(args)
+        if conflicts:
+            for message in conflicts:
+                LOG.error(message)
+            raise ScanStageError(" ".join(conflicts))
     _check_search_order(args)
     src_dir = args.src_dir_image
     if not src_dir or src_dir == ".":
@@ -1234,6 +1309,9 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     scan_dir = ctx.scan_dir
     if scan_dir is None:
         return None
+    # A scan that stopped before the decisions stage records its database
+    # coverage here; a finished one already did, and this call repeats it.
+    record_database_coverage(ctx)
     findings: List = getattr(ctx, "findings_list", [])
     decisions = getattr(ctx, "decisions", None)
     if decisions is not None:
@@ -1346,6 +1424,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         options=ctx.depscan_options,
         database_flavor=ctx.vdb_flavor,
         shards_used=ctx.shards_connected,
+        database_coverage=getattr(ctx, "database_coverage", None),
     )
     scan_directory.write_manifest(scan_dir, manifest)
     return {
@@ -1508,6 +1587,13 @@ def stage_database(ctx):
         user_pinned,
         flavor,
     )
+    if ctx.database_coverage is None:
+        # A context built without build_context (a direct stage call in a
+        # test) still carries a record.
+        from analysis_lib.dbcoverage import DatabaseCoverage
+
+        ctx.database_coverage = DatabaseCoverage()
+    ctx.database_coverage.flavor = flavor
     # Opt-in shard mode replaces the complete database with the type shards
     # serving the scan's purl types, but only when those types are known
     # before matching. Offline mode never sets shards up: the setup does a
@@ -1515,6 +1601,21 @@ def stage_database(ctx):
     # which the offline promise allows, so the local complete database is
     # used as it is.
     ctx.shards_connected = []
+    if args.vdb_offline:
+        # The offline promise: vdb's opt-in auto-fetch (VDB_AUTO_FETCH)
+        # must never reach for the network mid-scan, whatever the
+        # environment says. The config value was captured at import time,
+        # so the module attribute is patched alongside the environment,
+        # the way configure_vdb_readonly patches its own import-time
+        # capture.
+        import vdb.lib.config as vdb_lib_config
+
+        # The previous values come back when the scan ends, so a later scan
+        # in the same process, an MCP or API caller's, sees its own
+        # environment again.
+        save_auto_fetch(ctx)
+        os.environ["VDB_AUTO_FETCH"] = "false"
+        vdb_lib_config.VDB_AUTO_FETCH = False
     if VDB_USE_SHARDS and args.vdb_offline:
         LOG.warning(
             "VDB_USE_SHARDS is set but the offline mode was requested; using "
@@ -1524,7 +1625,9 @@ def stage_database(ctx):
         shard_types = vdb_setup.collect_purl_types(args, ctx.src_dir)
         if shard_types:
             try:
-                ctx.shards_connected = vdb_setup.setup_shards_for_scan(shard_types)
+                ctx.shards_connected = vdb_setup.setup_shards_for_scan(
+                    shard_types, coverage_sink=ctx.database_coverage
+                )
             except vdb_setup.VdbUnusableError as e:
                 raise ScanStageError(str(e)) from e
         else:
@@ -1575,6 +1678,130 @@ def stage_database(ctx):
         vdb_setup.ensure_vdb_usable()
     except vdb_setup.VdbUnusableError as e:
         raise ScanStageError(str(e)) from e
+    ctx.database_coverage.build_date = _database_build_date()
+
+
+def save_auto_fetch(ctx) -> None:
+    """Keep the auto-fetch settings an offline scan is about to turn off,
+    once per scan, for :func:`restore_auto_fetch`."""
+    if ctx.saved_auto_fetch is not None:
+        return
+    import vdb.lib.config as vdb_lib_config
+
+    ctx.saved_auto_fetch = (os.environ.get("VDB_AUTO_FETCH"), vdb_lib_config.VDB_AUTO_FETCH)
+
+
+def restore_auto_fetch(ctx) -> None:
+    """Put back the auto-fetch settings an offline scan turned off.
+
+    The offline database stage sets ``VDB_AUTO_FETCH`` and vdb's import-time
+    copy of it for the process; a process that runs several scans (the MCP
+    server, an API caller) must not carry one scan's offline promise into
+    the next scan's settings.
+    """
+    saved = getattr(ctx, "saved_auto_fetch", None)
+    if saved is None:
+        return
+    import vdb.lib.config as vdb_lib_config
+
+    env_value, config_value = saved
+    if env_value is None:
+        os.environ.pop("VDB_AUTO_FETCH", None)
+    else:
+        os.environ["VDB_AUTO_FETCH"] = env_value
+    vdb_lib_config.VDB_AUTO_FETCH = config_value
+    ctx.saved_auto_fetch = None
+
+
+def _database_build_date() -> Optional[str]:
+    """The build time the connected database's metadata records, or None
+    when the metadata file is absent or unreadable."""
+    from vdb.lib import db as vdb_db
+
+    try:
+        metadata = vdb_db.get_db_file_metadata() or {}
+    except (OSError, ValueError):
+        return None
+    created = metadata.get("created_utc")
+    return str(created) if created else None
+
+
+def record_database_coverage(ctx) -> None:
+    """Write the scan's database coverage onto the database stage's
+    manifest entry, once the matching of every project type has run.
+
+    The conditions are scan-wide, so they are attached once, one line per
+    condition: a purl type with no data, a lagging shard that answered
+    components of the scan, a feature the metadata tables gate. Missing data
+    marks the stage not assessed, which a ``[[require]]`` entry for the
+    vulnerabilities capability fails on; old data is a caveat on a
+    completed stage, because the stale shard's matches are kept. A scan
+    whose database stage ran elsewhere (a server request) gets an entry of
+    its own. Calling this again replaces what an earlier call wrote.
+    """
+    from analysis_lib.dbcoverage import MATCHING_CAPABILITY
+
+    coverage = getattr(ctx, "database_coverage", None)
+    scan_dir = getattr(ctx, "scan_dir", None)
+    if coverage is None or scan_dir is None:
+        return
+    missing = coverage.missing_lines()
+    caveats = coverage.stale_lines() + coverage.metadata_lines()
+    entry = next(
+        (
+            stage
+            for stage in scan_dir.stages
+            if stage.get("name") == "database" and not stage.get("projectType")
+        ),
+        None,
+    )
+    if entry is None:
+        if not (missing or caveats):
+            return
+        scan_dir.record_stage("database", "completed", capabilities=[MATCHING_CAPABILITY])
+        entry = scan_dir.stages[-1]
+    if missing and entry.get("status") in ("completed", "not-assessed"):
+        entry["status"] = "not-assessed"
+        entry["reason"] = "; ".join(missing)
+        # Without a type to name, every requirement stays relevant.
+        project_types = _project_types_with_uncovered(ctx, coverage)
+        if project_types:
+            entry["projectTypes"] = project_types
+        else:
+            entry.pop("projectTypes", None)
+    else:
+        entry.pop("projectTypes", None)
+    if caveats:
+        entry["notAssessed"] = caveats
+    else:
+        entry.pop("notAssessed", None)
+
+
+def _project_types_with_uncovered(ctx, coverage) -> List[str]:
+    """The project types whose packages include a component the database
+    had no data for, so a requirement naming another type is not failed by
+    a gap that is not its own."""
+    uncovered = set()
+    for entry in coverage.to_manifest().get("uncoveredTypes") or []:
+        uncovered.update(entry.get("components") or [])
+    found = set()
+    for tscan in getattr(ctx, "scans", None) or []:
+        purls = {pkg.get("purl") for pkg in (getattr(tscan, "pkg_list", None) or [])}
+        if purls & uncovered:
+            found.add(tscan.project_type)
+    return sorted(found)
+
+
+def _search_metadata_available() -> bool:
+    """Whether the database's search metadata tables are present.
+
+    The severity push-down reads the same signal
+    ``analysis_lib.search.build_search_filters`` uses, so the manifest's
+    statement about the feature agrees with what the search actually did.
+    """
+    from analysis_lib.search import _extended_metadata_available
+
+    return _extended_metadata_available()
 
 
 def _excluded_types(args) -> Set[str]:
@@ -1684,7 +1911,23 @@ def finalize_setup(ctx):
     if len(ctx.project_types) > 1:
         LOG.debug("Multiple project types found: %s", ctx.project_types)
     # Enable license scanning
-    if "license" in ctx.project_types or "license" in args.profile:
+    license_asked = "license" in ctx.project_types or "license" in args.profile
+    # A BOM, BOM directory or purl scan never detects project types, so the
+    # check's pseudo type is read from the options as well: the online path
+    # turns the check on through FETCH_LICENSE in the scan verb, and the
+    # offline path must still record it.
+    if _depscan_offline(args) and (
+        license_asked or "license" in (getattr(args, "project_type", None) or [])
+    ):
+        # cdxgen's license fetch reads remote registries, so the offline
+        # run leaves FETCH_LICENSE unset; the licenses stage records the
+        # requested check as not assessed with the reason. The pseudo type
+        # names no scan of its own and is removed here exactly as the
+        # online path removes it below.
+        ctx.license_not_fetched_offline = True
+        if "license" in ctx.project_types:
+            ctx.project_types.remove("license")
+    elif license_asked:
         os.environ["FETCH_LICENSE"] = "true"
         # The license pseudo type names no scan of its own; it only turns the
         # license analysis on. A profile can name license without the type
@@ -2637,6 +2880,17 @@ def stage_analysis_licenses(ctx, scan) -> bool:
     args = ctx.args
     # Is the user interested in seeing license risks? Handle that first before any security-related analysis.
     if os.getenv("FETCH_LICENSE", "") not in (True, "1", "true") and "license" not in args.profile:
+        if getattr(ctx, "license_not_fetched_offline", False):
+            # The license check was requested, but offline mode left
+            # FETCH_LICENSE unset: cdxgen's license fetch reads remote
+            # registries. The stage was not skipped as unrequested; it
+            # could not run, and the reason is an error line, so the
+            # condition is impossible to miss in a CI log.
+            scan.license_not_assessed = (
+                "needs network access; --offline was set, so cdxgen fetched "
+                "no license data and no package's license was assessed"
+            )
+            LOG.error("%s", scan.license_not_assessed)
         return False
     licenses_results = bulk_lookup(
         build_license_data(license_data_dir, spdx_license_list),
@@ -3175,6 +3429,21 @@ def stage_analysis_risk(ctx, scan) -> bool:
     # Kept in the order the reports stated them, so a rescan of the same
     # tree writes the same list.
     scan.audit_caveats = list(dict.fromkeys(caveat.detail for caveat in caveats))
+    if offline:
+        # The audit ran, but only the part of it that reads the BOM alone.
+        # What it left out is said first, in the words every offline gap
+        # uses, and at error level, so the run never reads as a full audit.
+        offline_gap = (
+            "needs network access; --offline was set, so cdx-audit looked up no "
+            "registry metadata and its rules that read it assessed no package"
+            + (
+                ", and the predictive audit of upstream sources did not run"
+                if scan_profile in PREDICTIVE_PROFILES
+                else ""
+            )
+        )
+        scan.audit_caveats.insert(0, offline_gap)
+        LOG.error("Supply-chain audit (%s): %s", scan.project_type, offline_gap)
     if records or caveats:
         from analysis_lib.evidence.adapters import AdapterResult, STATUS_COMPLETED
 
@@ -4356,6 +4625,18 @@ def _level2_console(ctx):
 def stage_matching(ctx, scan):
     """Search the vulnerability database for this type's packages."""
     args = ctx.args
+    # The severity push-down filter is the one dep-scan feature the
+    # database's metadata tables gate (see build_search_filters); without
+    # the tables it degrades to the Python-side floor, which the scan
+    # states here.
+    if ctx.database_coverage is not None:
+        metadata_available = _search_metadata_available()
+        ctx.database_coverage.metadata_tables_present = metadata_available
+        if ctx.depscan_options.get("severity") and not metadata_available:
+            ctx.database_coverage.note_metadata_gap(
+                "the --severity search filter push-down",
+                "the severity floor still applies to the final VDR instead",
+            )
     options = VdrAnalysisKV(
         scan.project_type,
         scan.results,
@@ -4385,6 +4666,7 @@ def stage_matching(ctx, scan):
         focus_rules=ctx.focus_rules,
         producer_version=get_version(),
         usage_not_assessed=dict(ctx.usage_not_assessed or {}),
+        database_coverage=ctx.database_coverage,
     )
     scan.vdr_result = VDRAnalyzer(vdr_options=options).process()
     # The analyzer builds the findings; a result that arrives without them
