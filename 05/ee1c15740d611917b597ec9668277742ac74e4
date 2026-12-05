@@ -1,0 +1,164 @@
+documentation/docs/Develop/development-setup.mdx
+  s_7619db3ac41f7e::t_f243a2611e6796 8
+depscan/lib/report.py
+  s_7619db3ac41f7e::t_bf5e38c882d64a 189
+  s_7619db3ac41f7e::t_d7b880e2fbefd2 445-451
+  s_7619db3ac41f7e::t_1eaeea7e3b0b25 10-15
+  s_7619db3ac41f7e::t_4d9333f0bbb6f8 574,585-589,592
+  s_7619db3ac41f7e::t_0aa5dd0ea9aad2 697-714
+  s_7619db3ac41f7e::t_b14f9ba4757713 76,80-81
+  s_7619db3ac41f7e::t_e809761ec6a9c9 175-181
+documentation/docs/results/html-report.mdx
+  s_7619db3ac41f7e::t_b0eeb8a60f2263 1-43
+test/data/report-html/depscan.focus.json
+  s_7619db3ac41f7e::t_01ec61e9a5f9d3 1-144
+depscan/lib/supply_chain_review.py
+  s_7619db3ac41f7e::t_e76555dea71034 7-8,97
+test/data/report-html/sbom-npm.cdx.json.introspection.md
+  s_7619db3ac41f7e::t_bff5be20f21073 1-54
+test/test_binary_report.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 28,62
+test/test_readonly_scan.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 26,119
+.github/workflows/sea-linux.yml
+  s_7619db3ac41f7e::t_d6a009d696bc82 121,166-167,194-197
+MANIFEST.in
+  s_7619db3ac41f7e::t_cf3f233ef52d19 2
+depscan/lib/html_report_templates/report.html.j2
+  s_7619db3ac41f7e::t_eb53ebd5830b7e 268
+  s_7619db3ac41f7e::t_56c4823b52f9f2 1-267,269-432,434-606
+  s_7619db3ac41f7e::t_9587a2fb6bf32b 433
+test/test_diff.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 25,1313
+test/data/report-html/depscan.sarif
+  s_7619db3ac41f7e::t_bff5be20f21073 1
+test/data/report-html/depscan.expectations.json
+  s_7619db3ac41f7e::t_76e9744cbff1af 6
+  s_7619db3ac41f7e::t_01ec61e9a5f9d3 1-5,7-43
+test/data/report-html/depscan.findings.json
+  s_7619db3ac41f7e::t_01ec61e9a5f9d3 1-872
+test/test_evidence_wiring.py
+  s_7619db3ac41f7e::t_e077e33097dd12 353
+  s_7619db3ac41f7e::t_a3360ffe0cd070 29
+test/test_mcp_resources.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 32,119
+test/test_scan_directory.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 39,125
+pyproject.toml
+  s_7619db3ac41f7e::t_cf3f233ef52d19 73-75
+documentation/docs/lessons/06-supply-chain-licence.mdx
+  s_7619db3ac41f7e::t_4df6f1af0115f3 105
+.github/workflows/sea-alpine.yml
+  s_7619db3ac41f7e::t_689ba290c6e2fb 224
+  s_7619db3ac41f7e::t_d6a009d696bc82 173,225
+documentation/docs/reference/cli.mdx
+  s_7619db3ac41f7e::t_bff5be20f21073 17,44,397,403
+depscan/lib/pipeline.py
+  s_7619db3ac41f7e::t_e76555dea71034 25-26,419,4603-4606,5188-5189
+  s_7619db3ac41f7e::t_80765269eddd01 77
+  s_7619db3ac41f7e::t_5f90d8828ea018 5236-5314,5316,5325-5327,5334-5343
+  s_7619db3ac41f7e::t_72d7dcc27d9a35 5346
+README.md
+  s_7619db3ac41f7e::t_d9956ad33863d6 130
+test/test_scan_internals.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 26,104
+test/data/report-html/sbom-npm.cdx.json.introspection.json
+  s_7619db3ac41f7e::t_bff5be20f21073 1-101
+test/data/report-html/sbom-npm.vdr.json
+  s_7619db3ac41f7e::t_bff5be20f21073 1
+documentation/docs/targets/supply-chain.mdx
+  s_7619db3ac41f7e::t_4df6f1af0115f3 18
+test/test_mcp_tools.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 43,177
+test/test_report_levels.py
+  s_7619db3ac41f7e::t_7a01d343e00e7a 1
+  s_7619db3ac41f7e::t_b525686524775b 173-177
+  s_7619db3ac41f7e::t_14db1235108f71 40-41,43
+  s_7619db3ac41f7e::t_22dd9a3a2e6f46 238
+.github/workflows/sea-mac.yml
+  s_7619db3ac41f7e::t_d6a009d696bc82 182,233-234,261-264
+SKILL.md
+  s_7619db3ac41f7e::t_f243a2611e6796 27
+test/data/report-html/sbom-npm.cdx.json
+  s_7619db3ac41f7e::t_bff5be20f21073 1
+THREAT_MODEL.md
+  s_7619db3ac41f7e::t_f243a2611e6796 41
+test/test_decisions_scan.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 22,82
+test/test_v7_scan.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 32,130
+depscan/commands/report.py
+  s_7619db3ac41f7e::t_d12dcf49e076f7 13
+test/data/report-html/depscan.manifest.json
+  s_7619db3ac41f7e::t_76e9744cbff1af 638,640
+  s_7619db3ac41f7e::t_01ec61e9a5f9d3 1-200,202-216,282-637,639,641-647,649
+  s_7619db3ac41f7e::t_00f08ca386fe4b 201,648
+  s_7619db3ac41f7e::t_fe9bc7548059b6 217-281
+test/test_v7_console.py
+  s_7619db3ac41f7e::t_3b8fea08d28ad7 319-320,324,349-351
+  s_7619db3ac41f7e::t_42d6f4a3613f05 14,22-23,28
+  s_7619db3ac41f7e::t_5daa5e3b84e45f 24
+test/test_api.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 17,107
+test/test_v7_output_contract.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 200,401
+depscan/lib/html_report.py
+  s_7619db3ac41f7e::t_45aeeabca7e6f3 294
+  s_7619db3ac41f7e::t_2f60f6c16ce809 644-646
+  s_7619db3ac41f7e::t_386938fb0404c2 1-23,25-293,295-643,647-708
+  s_7619db3ac41f7e::t_1f4cbf9b124c0e 24
+test/test_decisions_cli.py
+  s_7619db3ac41f7e::t_f8d90523dc1ad4 21,97
+test/test_cli_inputs.py
+  s_7619db3ac41f7e::t_e077e33097dd12 22,219
+.github/workflows/sea-win.yml
+  s_7619db3ac41f7e::t_bb09fabff7e693 231-235
+  s_7619db3ac41f7e::t_d6a009d696bc82 152,204-205
+test/test_html_report.py
+  s_7619db3ac41f7e::t_14cafd6fc03cd2 317
+  s_7619db3ac41f7e::t_fce093b9416213 1-22,25,31-47,52,54-55,57-253,255,258-301,304-311,313-316,319-323,326,334-350,352-411
+  s_7619db3ac41f7e::t_6a0ace85c33d0a 28,30
+  s_7619db3ac41f7e::t_ca65af799f0e49 23,26-27,29
+  s_7619db3ac41f7e::t_384f6aa900cf02 312
+  s_7619db3ac41f7e::t_6a979344a5d5c4 302-303
+  s_7619db3ac41f7e::t_5cae3495ed8b77 318
+  s_7619db3ac41f7e::t_5c95cab839c7c6 324-325
+  s_7619db3ac41f7e::t_77416cef296d7f 327-333
+  s_7619db3ac41f7e::t_9171e46b0dd01d 24
+  s_7619db3ac41f7e::t_8a3fbdbe9f4258 351
+  s_7619db3ac41f7e::t_4dd64da367ad49 48-51,53,56
+  s_7619db3ac41f7e::t_a6de64fea45d09 254,256-257
+test/test_supply_chain_report.py
+  s_7619db3ac41f7e::t_69ec1c3eea5194 1,7-9
+  s_7619db3ac41f7e::t_8c9bd9d1028a24 145,185
+.gitignore
+  s_7619db3ac41f7e::t_5c6d8440017c0f 186
+depscan/lib/binary_review.py
+  s_7619db3ac41f7e::t_e76555dea71034 8
+documentation/docs/results/scan-directory.mdx
+  s_7619db3ac41f7e::t_2fb5f3e89e1903 29,67
+test/data/report-html/depscan.txt
+  s_7619db3ac41f7e::t_bff5be20f21073 1-31
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7619db3ac41f7e::t_2bc2a300c2ebce 148,151,153,158
+documentation/sidebars.ts
+  s_7619db3ac41f7e::t_2fb5f3e89e1903 37
+test/data/report-html/depscan.toml.sample
+  s_7619db3ac41f7e::t_bff5be20f21073 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05ee1c15740d611917b597ec9668277742ac74e4",
+  "prompts": {},
+  "sessions": {
+    "s_7619db3ac41f7e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_3e63d95e-8549-41c8-a00c-1bd29d148aa5",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
