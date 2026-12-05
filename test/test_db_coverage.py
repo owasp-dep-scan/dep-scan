@@ -528,6 +528,37 @@ def test_a_scan_without_a_database_stage_gets_one_entry(tmp_path):
     ]
 
 
+def test_a_vulnerabilities_requirement_fails_when_a_type_has_no_data(tmp_path):
+    """A ``[[require]]`` entry for the vulnerabilities capability fails when
+    components of a type the database has no data for were in the scan,
+    for the whole scan and for a named project type, the way it fails on
+    any stage recorded as not assessed. Old data alone does not fail it."""
+    from analysis_lib.findings.decisions import RequireEntry, _require_result
+    from depscan.lib import pipeline
+
+    coverage = DatabaseCoverage(flavor="app-only")
+    coverage.record_components([{"purl": NPM_PURL}, {"purl": "pkg:deb/debian/zlib@1.2"}])
+    scan_dir = _scan_dir_with_stages(tmp_path)
+    pipeline.record_database_coverage(
+        SimpleNamespace(database_coverage=coverage, scan_dir=scan_dir)
+    )
+    for entry in (
+        RequireEntry(capability="vulnerabilities"),
+        RequireEntry(capability="vulnerabilities", project_type="javascript"),
+    ):
+        result = _require_result(entry, scan_dir.stages)
+        assert result.status == "fail", entry
+        assert "database (not-assessed)" in result.reason
+    # Positive control: the same scan with every type covered passes.
+    clean_dir = _scan_dir_with_stages(tmp_path / "clean")
+    clean = DatabaseCoverage(flavor="app-only")
+    clean.record_components([{"purl": NPM_PURL}])
+    pipeline.record_database_coverage(SimpleNamespace(database_coverage=clean, scan_dir=clean_dir))
+    assert _require_result(
+        RequireEntry(capability="vulnerabilities"), clean_dir.stages
+    ).status == ("pass")
+
+
 def test_the_record_names_bom_purls_versionless_ones_and_no_empty_types(shard_scan_env):
     """The database stage knew of a cargo type no component carries; it is
     not listed. A mixed-case purl of a type with no data is listed as the
