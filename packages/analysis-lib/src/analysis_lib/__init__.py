@@ -107,6 +107,12 @@ class VdrAnalysisKV:
     #: Maps a comparable purl to the reason usage evidence of it in a BOM
     #: of the scan was not assessed; the finding's coverage names it.
     usage_not_assessed: Optional[Dict] = None
+    #: The analysis_lib.dbcoverage.DatabaseCoverage record of what the
+    #: vulnerability database could and could not check. The search path
+    #: records the components a partial or stale database could not answer
+    #: for on it, and the findings of those components carry the reason in
+    #: their coverage.
+    database_coverage: Optional[Any] = None
 
 
 @dataclass

@@ -358,7 +358,7 @@ def collect_purl_types(args, src_dir):
     return purl_types
 
 
-def report_shard_coverage(purl_types, store_dir=None):
+def report_shard_coverage(purl_types, store_dir=None, coverage_sink=None):
     """Record and print the purl types no local shard covers.
 
     A type with no shard is NOT assessed; it must never read as clean. The
@@ -367,11 +367,28 @@ def report_shard_coverage(purl_types, store_dir=None):
     table. Stale shards warn separately: "no data for X" and "old data for X"
     are different conditions. Everything a later task needs for the scan
     manifest is collected here, in this one function.
+
+    When *coverage_sink* is given, the coverage lands on it as well: the
+    uncovered types, and every stale shard with the age of its build and the
+    purl types it serves, read from vdb's own shard records.
     """
     from vdb.lib import shard_store
 
-    coverage, _records = shard_store.coverage_for_types(purl_types, store_dir=store_dir)
+    coverage, records = shard_store.coverage_for_types(purl_types, store_dir=store_dir)
     uncovered = sorted(coverage.uncovered_types)
+    if coverage_sink is not None:
+        for ptype in uncovered:
+            coverage_sink.note_uncovered(ptype)
+        stale_names = set(coverage.stale_shards)
+        for record in records:
+            if record.name not in stale_names:
+                continue
+            coverage_sink.note_stale_shard(
+                record.name,
+                shard_store.shard_age_days(record),
+                sorted(record.types),
+                record.build_id,
+            )
     if uncovered:
         # The searches that later hit these types log at debug level only.
         from analysis_lib.search import mark_uncovered_types_reported
@@ -392,7 +409,7 @@ def report_shard_coverage(purl_types, store_dir=None):
             shard_name,
             shard_name,
         )
-    return coverage
+    return coverage, records
 
 
 def shards_refresh_needed(shard_names, store_dir=None):
@@ -472,7 +489,7 @@ def connect_shard_as_main(shard_dir, store_dir):
     shard_store.reset()
 
 
-def setup_shards_for_scan(purl_types):
+def setup_shards_for_scan(purl_types, coverage_sink=None):
     """Opt-in shard mode: refresh and connect the shards serving *purl_types*.
 
     Returns the connected shard names, or an empty list when the store cannot
@@ -504,7 +521,7 @@ def setup_shards_for_scan(purl_types):
             raise VdbUnusableError(message)
         write_vdb_image_marker(vdb_shards_marker(shard_names), marker_data_dir)
     connect_shard_as_main(os.path.join(store_dir, shard_names[0]), store_dir)
-    report_shard_coverage(purl_types, store_dir=store_dir)
+    report_shard_coverage(purl_types, store_dir=store_dir, coverage_sink=coverage_sink)
     return shard_names
 
 

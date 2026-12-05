@@ -30,7 +30,7 @@ def mark_uncovered_types_reported(purl_types) -> None:
     _WARNED_UNCOVERED_TYPES.update(purl_types)
 
 
-def search_guarding_coverage(search_logic, term, **kwargs):
+def search_guarding_coverage(search_logic, term, coverage_sink=None, **kwargs):
     """Run a single-term vdb search, turning a shard coverage gap into a
     warning instead of an abort.
 
@@ -38,12 +38,16 @@ def search_guarding_coverage(search_logic, term, **kwargs):
     searches whose purl type no local shard serves, because a bare empty
     answer cannot say "not checked". The component is left out of the
     results and the gap is warned with the type named; treating it as clean
-    is exactly what must not happen.
+    is exactly what must not happen. When *coverage_sink* is given, the gap
+    is also recorded on it, so the scan can report the component as not
+    assessed instead of clean.
     """
     try:
         return search_logic(term, **kwargs)
     except ShardCoverageError as e:
         purl_type = term.split("pkg:", 1)[-1].split("/", 1)[0] if term.startswith("pkg:") else term
+        if coverage_sink is not None:
+            coverage_sink.note_uncovered(purl_type, term if term.startswith("pkg:") else None)
         # One warning per type: a BOM with hundreds of components of an
         # uncovered type would otherwise repeat the same line for each, and a
         # type the shard coverage report named is not warned about again.
@@ -269,6 +273,7 @@ def find_vulns(
     fuzzy_search: bool = False,
     search_order: Optional[str] = None,
     filters: Optional[Dict[str, Any]] = None,
+    coverage_sink=None,
 ):
     """
     Method to search packages in our vulnerability database
@@ -279,6 +284,10 @@ def find_vulns(
     :param search_order: Search order such as purl, cpe, url, cpu.
     :param filters: Optional vdb push-down filters (see build_search_filters).
         When None or empty, behaviour is identical to the unfiltered path.
+    :param coverage_sink: Optional analysis_lib.dbcoverage.DatabaseCoverage
+        the search records the database's coverage gaps on: the components a
+        shard store could not answer for, and the ones a ShardCoverageError
+        turned away.
 
     :returns: raw_results, pkg_aliases, purl_aliases
     """
@@ -303,11 +312,11 @@ def find_vulns(
     # search order; fuzzy search and a custom search_order fall back to the
     # serial path (which preserves their variation/ordering semantics).
     if not fuzzy_search and not search_order:
-        raw_results = find_vulns_batched(expanded_list, filters)
+        raw_results = find_vulns_batched(expanded_list, filters, coverage_sink=coverage_sink)
     else:
         raw_results = []
         for pkg in expanded_list:
-            if res := search_expanded(pkg, fuzzy_search, search_order, filters):
+            if res := search_expanded(pkg, fuzzy_search, search_order, filters, coverage_sink):
                 raw_results.extend(res)
     raw_results = dedup(project_type, raw_results)
     pkg_aliases = dealias_packages(raw_results, pkg_aliases=pkg_aliases, purl_aliases=purl_aliases)
@@ -334,7 +343,9 @@ def _pkg_to_locator(pkg: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]
 
 
 def find_vulns_batched(
-    expanded_list: List[Dict[str, Any]], filters: Optional[Dict[str, Any]] = None
+    expanded_list: List[Dict[str, Any]],
+    filters: Optional[Dict[str, Any]] = None,
+    coverage_sink=None,
 ) -> List:
     """Batched vulnerability search using vdb's search_packages_batched.
 
@@ -387,6 +398,16 @@ def find_vulns_batched(
         locators, batch_size=50, with_data=False, filters=filters
     ):
         for summary in batch:
+            # In shard mode, vdb marks every component its store cannot
+            # answer for with ``coverage_gap`` instead of an exception; the
+            # sink is what turns that mark into a not-assessed record.
+            if coverage_sink is not None and summary.get("coverage_gap"):
+                locator = summary.get("locator") or {}
+                purl = locator.get("purl") or ""
+                if purl:
+                    from vdb.lib.shard_store import purl_type_of
+
+                    coverage_sink.note_uncovered(purl_type_of(purl), purl)
             if summary.get("result_count", 0) > 0:
                 term = summary["locator"].get("purl") or summary["locator"].get("cpe") or ""
                 if term:
@@ -433,6 +454,7 @@ def search_expanded(
     fuzzy_search,
     search_order,
     filters: Optional[Dict[str, Any]] = None,
+    coverage_sink=None,
 ) -> List:
     """Searches packages and variations"""
     raw_results = []
@@ -467,7 +489,9 @@ def search_expanded(
         return raw_results
     # Give preference to our search logic
     if search_term and (
-        res := search_guarding_coverage(search_logic, search_term, with_data=True, filters=filters)
+        res := search_guarding_coverage(
+            search_logic, search_term, coverage_sink=coverage_sink, with_data=True, filters=filters
+        )
     ):
         _restore_matched_by(res, search_term, original_purl)
         raw_results.extend(res)

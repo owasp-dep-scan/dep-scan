@@ -356,6 +356,14 @@ class ScanContext:
     #: so a finding that graded on another BOM's records still names the BOM
     #: that was not read.
     usage_not_assessed: Dict[str, str] = field(default_factory=dict)
+    #: What the vulnerability database could and could not check for this
+    #: scan (analysis_lib.dbcoverage.DatabaseCoverage): the purl types no
+    #: local data covers and their components, the stale shards with their
+    #: ages and served types, and the features the metadata tables gate.
+    #: The database stage starts it, the search path and the matching stage
+    #: fill it, and the manifest's database block and the matching stage's
+    #: not-assessed lines read it.
+    database_coverage: Optional[Any] = None
     #: The workspace the scanned tree holds (depscan.lib.workspace.Workspace),
     #: or None when the tree is one repository or holds no repository: the
     #: units a multi-repository scan runs, the duplicates it skipped and
@@ -424,7 +432,13 @@ class ScanContext:
 
 def build_context(args) -> ScanContext:
     """Create the scan context from the parsed CLI options."""
+    from analysis_lib.dbcoverage import DatabaseCoverage
+
     ctx = ScanContext(args=args)
+    # Every scan carries one coverage record, whatever stage resolves the
+    # database: the server prepares the database once for all requests, so
+    # the record cannot start in the database stage alone.
+    ctx.database_coverage = DatabaseCoverage()
     ctx.perform_risk_audit = args.risk_audit
     return ctx
 
@@ -1346,6 +1360,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         options=ctx.depscan_options,
         database_flavor=ctx.vdb_flavor,
         shards_used=ctx.shards_connected,
+        database_coverage=getattr(ctx, "database_coverage", None),
     )
     scan_directory.write_manifest(scan_dir, manifest)
     return {
@@ -1508,6 +1523,13 @@ def stage_database(ctx):
         user_pinned,
         flavor,
     )
+    if ctx.database_coverage is None:
+        # A context built without build_context (a direct stage call in a
+        # test) still carries a record.
+        from analysis_lib.dbcoverage import DatabaseCoverage
+
+        ctx.database_coverage = DatabaseCoverage()
+    ctx.database_coverage.flavor = flavor
     # Opt-in shard mode replaces the complete database with the type shards
     # serving the scan's purl types, but only when those types are known
     # before matching. Offline mode never sets shards up: the setup does a
@@ -1524,7 +1546,9 @@ def stage_database(ctx):
         shard_types = vdb_setup.collect_purl_types(args, ctx.src_dir)
         if shard_types:
             try:
-                ctx.shards_connected = vdb_setup.setup_shards_for_scan(shard_types)
+                ctx.shards_connected = vdb_setup.setup_shards_for_scan(
+                    shard_types, coverage_sink=ctx.database_coverage
+                )
             except vdb_setup.VdbUnusableError as e:
                 raise ScanStageError(str(e)) from e
         else:
@@ -1575,6 +1599,18 @@ def stage_database(ctx):
         vdb_setup.ensure_vdb_usable()
     except vdb_setup.VdbUnusableError as e:
         raise ScanStageError(str(e)) from e
+
+
+def _search_metadata_available() -> bool:
+    """Whether the database's search metadata tables are present.
+
+    The severity push-down reads the same signal
+    ``analysis_lib.search.build_search_filters`` uses, so the manifest's
+    statement about the feature agrees with what the search actually did.
+    """
+    from analysis_lib.search import _extended_metadata_available
+
+    return _extended_metadata_available()
 
 
 def _excluded_types(args) -> Set[str]:
@@ -4356,6 +4392,26 @@ def _level2_console(ctx):
 def stage_matching(ctx, scan):
     """Search the vulnerability database for this type's packages."""
     args = ctx.args
+    # A complete database of an application-only flavor carries no OS data,
+    # and vdb reports no coverage outside shard mode; record the components
+    # outside the flavor's documented scope before the search runs, so the
+    # scan says "not assessed" instead of clean for them.
+    if ctx.database_coverage is not None and scan.pkg_list:
+        from analysis_lib.dbcoverage import record_scan_components
+
+        record_scan_components(ctx.database_coverage, scan.pkg_list)
+    # The severity push-down filter is the one dep-scan feature the
+    # database's metadata tables gate (see build_search_filters); without
+    # the tables it degrades to the Python-side floor, which the scan
+    # states here.
+    if ctx.database_coverage is not None:
+        metadata_available = _search_metadata_available()
+        ctx.database_coverage.metadata_tables_present = metadata_available
+        if ctx.depscan_options.get("severity") and not metadata_available:
+            ctx.database_coverage.note_metadata_gap(
+                "the --severity search filter push-down",
+                "the severity floor still applies to the final VDR instead",
+            )
     options = VdrAnalysisKV(
         scan.project_type,
         scan.results,
@@ -4385,6 +4441,7 @@ def stage_matching(ctx, scan):
         focus_rules=ctx.focus_rules,
         producer_version=get_version(),
         usage_not_assessed=dict(ctx.usage_not_assessed or {}),
+        database_coverage=ctx.database_coverage,
     )
     scan.vdr_result = VDRAnalyzer(vdr_options=options).process()
     # The analyzer builds the findings; a result that arrives without them

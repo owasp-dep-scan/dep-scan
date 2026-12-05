@@ -81,6 +81,7 @@ class VDRAnalyzer(XBOMAnalyzer):
             options.fuzzy_search,
             options.search_order,
             build_search_filters(options),
+            coverage_sink=options.database_coverage,
         )
         options.pkg_aliases = pkg_aliases
         options.purl_aliases = purl_aliases

@@ -143,6 +143,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `vulnerabilityDatabase` | The doctor report's read-only database inspection. |
 | `flavorUsed` | The database flavor the matching stage actually used for this scan. |
 | `shardsUsed` | The shard names the matching stage actually connected, empty when shard mode was off. |
+| `coverage` | What this scan's database could and could not check. The two lists are separate conditions: missing data and old data. |
 
 ### stage fields
 

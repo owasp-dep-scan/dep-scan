@@ -23,7 +23,7 @@
     "layoutVersion": {
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+$",
-          "description": "The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store; 3.1 added the scan's handle; 3.2 added the focus file role. A reader accepts any minor version of a major it knows and refuses any other major."
+      "description": "The scan directory layout version as major.minor. Layout 2.0 introduced the evidence store; 3.1 added the scan's handle; 3.2 added the focus file role. A reader accepts any minor version of a major it knows and refuses any other major."
     },
     "handle": {
       "type": "string",
@@ -172,11 +172,17 @@
     "focusRules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source", "sha256"],
+      "required": [
+        "source",
+        "sha256"
+      ],
       "properties": {
         "source": {
           "type": "string",
-          "enum": ["bundled", "override"],
+          "enum": [
+            "bundled",
+            "override"
+          ],
           "description": "bundled for the table dep-scan ships, override for a table named by --focus-rules or the depscan.toml key focus_rules."
         },
         "file": {
@@ -384,6 +390,111 @@
             "type": "string"
           },
           "description": "The shard names the matching stage actually connected, empty when shard mode was off."
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uncoveredTypes",
+            "staleShards"
+          ],
+          "description": "What this scan's database could and could not check. The two lists are separate conditions: missing data and old data.",
+          "properties": {
+            "uncoveredTypes": {
+              "type": "array",
+              "description": "The purl types no local data covers, with the components of each; every one of them was not assessed.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "components"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "description": "The purl type with no local data."
+                  },
+                  "components": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The purls of this type the scan carried and could not check."
+                  }
+                }
+              }
+            },
+            "staleShards": {
+              "type": "array",
+              "description": "The shards much older than their siblings, with the age of their build and the purl types they serve; findings matched from them are kept but not assessed for freshness.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "ageDays",
+                  "types"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The shard name."
+                  },
+                  "ageDays": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "The age of the shard's build in days, null when the build time is unknown."
+                  },
+                  "types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The purl types the shard serves."
+                  },
+                  "buildId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The build the shard came from."
+                  }
+                }
+              }
+            },
+            "flavor": {
+              "type": "string",
+              "description": "The database flavor the scan resolved, when it resolved one; absent for a pinned image."
+            },
+            "metadataTablesPresent": {
+              "type": "boolean",
+              "description": "Whether the database's search metadata tables are present, as this scan observed them; absent when the scan never looked."
+            },
+            "metadataGated": {
+              "type": "array",
+              "description": "The features the database's metadata tables gate, which this scan could not run.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "feature"
+                ],
+                "properties": {
+                  "feature": {
+                    "type": "string",
+                    "description": "The feature that needs the metadata tables."
+                  },
+                  "detail": {
+                    "type": "string",
+                    "description": "What happens instead when the feature cannot run."
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

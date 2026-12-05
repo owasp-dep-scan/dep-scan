@@ -76,7 +76,7 @@ def test_shard_setup_does_not_enable_auto_fetch(vdb_home, monkeypatch):
     monkeypatch.setattr(
         vdb_setup,
         "report_shard_coverage",
-        lambda types, store_dir=None: SimpleNamespace(
+        lambda types, store_dir=None, coverage_sink=None: SimpleNamespace(
             uncovered_types=frozenset(), stale_shards=()
         ),
     )
@@ -165,7 +165,7 @@ def test_setup_shards_refreshes_canonical_shards(vdb_home, monkeypatch):
     def fake_connect(shard_dir, store_dir):
         connect_calls.append((shard_dir, store_dir))
 
-    def fake_coverage(purl_types, store_dir=None):
+    def fake_coverage(purl_types, store_dir=None, coverage_sink=None):
         coverage_calls.append((sorted(purl_types), store_dir))
         return SimpleNamespace(uncovered_types=frozenset(), stale_shards=())
 
@@ -204,7 +204,7 @@ def test_setup_shards_skips_refresh_when_fresh(vdb_home, monkeypatch):
     monkeypatch.setattr(
         vdb_setup,
         "report_shard_coverage",
-        lambda types, store_dir=None: SimpleNamespace(
+        lambda types, store_dir=None, coverage_sink=None: SimpleNamespace(
             uncovered_types=frozenset(), stale_shards=()
         ),
     )
@@ -237,7 +237,7 @@ def test_unknown_purl_type_maps_to_the_cpe_shard(vdb_home, monkeypatch):
     monkeypatch.setattr(
         vdb_setup,
         "report_shard_coverage",
-        lambda types, store_dir=None: SimpleNamespace(
+        lambda types, store_dir=None, coverage_sink=None: SimpleNamespace(
             uncovered_types=frozenset(), stale_shards=()
         ),
     )
@@ -316,7 +316,9 @@ def test_report_shard_coverage_warns_for_uncovered_types(vdb_home, monkeypatch, 
 
     monkeypatch.setattr(shard_store, "coverage_for_types", fake_coverage)
     with caplog.at_level("WARNING"):
-        coverage = vdb_setup.report_shard_coverage(["swift", "pub", "pypi"], store_dir="store-x")
+        coverage, _records = vdb_setup.report_shard_coverage(
+            ["swift", "pub", "pypi"], store_dir="store-x"
+        )
     assert coverage.uncovered_types == frozenset({"swift", "pub"})
     # Positive control: vdb's coverage was asked about exactly these types.
     assert calls == [(["pub", "pypi", "swift"], "store-x")]
