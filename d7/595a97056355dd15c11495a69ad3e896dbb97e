@@ -1,0 +1,22 @@
+depscan/lib/report.py
+  s_7318da1b9edd46::t_ecaba5d9face68 17-18,167-176,440-442,463-470,480,482,484,501-538
+  s_7318da1b9edd46::t_f9b7580beb4137 539-540
+test/test_sarif_report.py
+  s_7318da1b9edd46::t_83285ef7606d43 1-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7595a97056355dd15c11495a69ad3e896dbb97e",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
