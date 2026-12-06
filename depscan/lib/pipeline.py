@@ -1579,9 +1579,7 @@ def annotate_type_decisions(ctx, tscan) -> None:
         # The analysis built no findings for these entries (every affects
         # ref was skipped on the way in), so no finding carries a decision
         # and there is nothing to annotate.
-        LOG.debug(
-            "No findings to apply the triage decisions of %s to", tscan.project_type
-        )
+        LOG.debug("No findings to apply the triage decisions of %s to", tscan.project_type)
         return
     application = decision_lib.apply_triage(findings, triage, alias_map=alias_map)
     annotated = decision_lib.annotate_vdr_analysis(vulns, application)

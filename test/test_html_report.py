@@ -18,6 +18,7 @@ import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -111,26 +112,56 @@ def _hostile_documents():
             "notAssessedByReason": {},
             "notAssessedStages": [],
             "notAssessedStagesTotal": 0,
-            "gate": {"ran": True, "status": "pass", "exitCode": 0, "failed": 0, "warned": 0, "requireFailed": 0},
+            "gate": {
+                "ran": True,
+                "status": "pass",
+                "exitCode": 0,
+                "failed": 0,
+                "warned": 0,
+                "requireFailed": 0,
+            },
             "baseline": {"used": False, "new": 0, "existing": 0},
             "sentence": f"1 finding needs review, and {HOSTILE['reason']} is the verdict reason",
         },
         "items": [
-            {"position": 1, "id": HOSTILE["author"], "rule": HOSTILE["title"],
-             "title": HOSTILE["title"], "severity": '"><img src=x onerror=alert(7)>'}
+            {
+                "position": 1,
+                "id": HOSTILE["author"],
+                "rule": HOSTILE["title"],
+                "title": HOSTILE["title"],
+                "severity": '"><img src=x onerror=alert(7)>',
+            }
         ],
         "excluded": [
-            {"reason": "no-matching-rule", "rule": "CVE-2026-1234", "count": 1, "sample": [HOSTILE["reason"]], "omitted": 0}
+            {
+                "reason": "no-matching-rule",
+                "rule": "CVE-2026-1234",
+                "count": 1,
+                "sample": [HOSTILE["reason"]],
+                "omitted": 0,
+            }
         ],
         "clusters": [
-            {"id": HOSTILE["purl"], "package": HOSTILE["purl"], "dependencyType": HOSTILE["author"],
-             "resolves": [finding["id"]], "resolvesCount": 1, "recommendation": HOSTILE["reason"],
-             "highestGrade": '"><svg onload=alert(8)>',
-             "directParents": [{"purl": HOSTILE["purl"]}],
-             "versionsInUse": [{"purl": HOSTILE["purl"], "version": HOSTILE["title"]}],
-             "targets": [{"fromVersions": [HOSTILE["title"]], "targetVersion": HOSTILE["author"],
-                          "targetCheck": HOSTILE["reason"], "upgradeCommand": HOSTILE["title"],
-                          "upgradeNote": HOSTILE["reason"]}]},
+            {
+                "id": HOSTILE["purl"],
+                "package": HOSTILE["purl"],
+                "dependencyType": HOSTILE["author"],
+                "resolves": [finding["id"]],
+                "resolvesCount": 1,
+                "recommendation": HOSTILE["reason"],
+                "highestGrade": '"><svg onload=alert(8)>',
+                "directParents": [{"purl": HOSTILE["purl"]}],
+                "versionsInUse": [{"purl": HOSTILE["purl"], "version": HOSTILE["title"]}],
+                "targets": [
+                    {
+                        "fromVersions": [HOSTILE["title"]],
+                        "targetVersion": HOSTILE["author"],
+                        "targetCheck": HOSTILE["reason"],
+                        "upgradeCommand": HOSTILE["title"],
+                        "upgradeNote": HOSTILE["reason"],
+                    }
+                ],
+            },
         ],
         "clustersTotal": 1,
         "clustersOmitted": 0,
@@ -139,18 +170,53 @@ def _hostile_documents():
         "schemaVersion": "1",
         "evaluatedUtc": "2026-12-05T00:00:00Z",
         "source": "scan",
-        "summary": {"expect": 1, "require": 0, "fail": 0, "warn": 0, "notEvaluated": 0,
-                    "requireNotAssessed": 0, "suppressed": 1, "new": 0, "existing": 0},
+        "summary": {
+            "expect": 1,
+            "require": 0,
+            "fail": 0,
+            "warn": 0,
+            "notEvaluated": 0,
+            "requireNotAssessed": 0,
+            "suppressed": 1,
+            "new": 0,
+            "existing": 0,
+        },
         "results": [
-            {"kind": "expect", "id": "no-reached-high", "status": "pass", "findings": [],
-             "evidence": [], "reason": HOSTILE["reason"]},
-            {"kind": HOSTILE["title"], "id": HOSTILE["author"], "status": '"><img src=x>',
-             "action": HOSTILE["title"], "findings": [], "description": HOSTILE["reason"],
-             "capability": HOSTILE["author"], "projectType": HOSTILE["purl"],
-             "stages": [{"name": HOSTILE["title"], "status": HOSTILE["author"], "projectType": HOSTILE["path"]}]},
+            {
+                "kind": "expect",
+                "id": "no-reached-high",
+                "status": "pass",
+                "findings": [],
+                "evidence": [],
+                "reason": HOSTILE["reason"],
+            },
+            {
+                "kind": HOSTILE["title"],
+                "id": HOSTILE["author"],
+                "status": '"><img src=x>',
+                "action": HOSTILE["title"],
+                "findings": [],
+                "description": HOSTILE["reason"],
+                "capability": HOSTILE["author"],
+                "projectType": HOSTILE["purl"],
+                "stages": [
+                    {
+                        "name": HOSTILE["title"],
+                        "status": HOSTILE["author"],
+                        "projectType": HOSTILE["path"],
+                    }
+                ],
+            },
         ],
         "warnings": [HOSTILE["reason"]],
-        "triage": {"applied": 1, "suppressed": 1, "expired": [], "stale": [], "proposals": [], "shadowed": []},
+        "triage": {
+            "applied": 1,
+            "suppressed": 1,
+            "expired": [],
+            "stale": [],
+            "proposals": [],
+            "shadowed": [],
+        },
     }
     manifest = {
         "layoutVersion": HOSTILE["title"],
@@ -159,16 +225,26 @@ def _hostile_documents():
         "endUtc": HOSTILE["title"],
         "focusRules": {"source": HOSTILE["author"]},
         "stages": [
-            {"name": "matching", "status": "completed", "projectType": "npm",
-             "reason": HOSTILE["reason"]},
+            {
+                "name": "matching",
+                "status": "completed",
+                "projectType": "npm",
+                "reason": HOSTILE["reason"],
+            },
         ],
         "database": {
             "flavorUsed": HOSTILE["title"],
             "shardsUsed": [HOSTILE["author"]],
             "coverage": {
                 "uncoveredTypes": [{"type": HOSTILE["path"], "components": [HOSTILE["purl"]]}],
-                "staleShards": [{"name": HOSTILE["author"], "builtUtc": HOSTILE["title"],
-                                 "types": [HOSTILE["path"]], "components": [HOSTILE["purl"]]}],
+                "staleShards": [
+                    {
+                        "name": HOSTILE["author"],
+                        "builtUtc": HOSTILE["title"],
+                        "types": [HOSTILE["path"]],
+                        "components": [HOSTILE["purl"]],
+                    }
+                ],
                 "shardsConnected": True,
                 "flavor": HOSTILE["title"],
                 "buildDate": HOSTILE["author"],
@@ -184,9 +260,15 @@ def _hostile_documents():
 #: Declaration facts whose purls and paths carry markup, for the evidence
 #: path tree.
 HOSTILE_DEPENDENCY_FACTS = [
-    {"handle": HOSTILE["author"], "bom": HOSTILE["path"], "direct": False,
-     "root": HOSTILE["purl"], "dependencyPath": [HOSTILE["title"], HOSTILE["purl"]],
-     "directParents": [{"purl": HOSTILE["purl"]}], "directParentsTotal": 1},
+    {
+        "handle": HOSTILE["author"],
+        "bom": HOSTILE["path"],
+        "direct": False,
+        "root": HOSTILE["purl"],
+        "dependencyPath": [HOSTILE["title"], HOSTILE["purl"]],
+        "directParents": [{"purl": HOSTILE["purl"]}],
+        "directParentsTotal": 1,
+    },
 ]
 
 
@@ -286,9 +368,13 @@ def test_markup_values_are_shown_as_text(tmp_path):
     sections = {
         "meta": html[html.index('<p class="meta">') : html.index('<nav id="toc">')],
         "focus": html[html.index('<ol class="focus-list">') : html.index("</ol>")],
-        "clusters": html[html.index('<section id="clusters">') : html.index('<section id="policy">')],
+        "clusters": html[
+            html.index('<section id="clusters">') : html.index('<section id="policy">')
+        ],
         "policy": html[html.index('<section id="policy">') : html.index("<footer>")],
-        "coverage": html[html.index('<section id="coverage">') : html.index('<section id="findings">')],
+        "coverage": html[
+            html.index('<section id="coverage">') : html.index('<section id="findings">')
+        ],
         "footer": html[html.index("<footer>") :],
     }
     assert escaped_author in sections["meta"]
@@ -322,7 +408,9 @@ def test_no_external_requests(tmp_path):
     assert "link" not in page.tags
 
 
-def render_saved_scan(tmp_path: Path, *extra: str, scan_dir: Path = SAVED_SCAN, code: int = 0) -> str:
+def render_saved_scan(
+    tmp_path: Path, *extra: str, scan_dir: Path = SAVED_SCAN, code: int = 0
+) -> str:
     """The page ``depscan report --format html`` writes for ``scan_dir``.
 
     The verb re-evaluates the decisions and rebuilds the focus document
@@ -395,7 +483,15 @@ def test_scan_writes_the_rendered_html(scan_stubs, monkeypatch, tmp_path):  # no
     decisions = tmp_path / "decisions.toml"
     decisions.write_text(DECISIONS_TOML, encoding="utf-8")
     reports = tmp_path / "reports"
-    argv = ["scan", str(bom), "--reports-dir", str(reports), "--no-banner", "--decisions", str(decisions)]
+    argv = [
+        "scan",
+        str(bom),
+        "--reports-dir",
+        str(reports),
+        "--no-banner",
+        "--decisions",
+        str(decisions),
+    ]
     assert run_main(monkeypatch, argv) == 0
     html = (reports / "depscan.html").read_text(encoding="utf-8")
     assert "<details" in html
@@ -419,7 +515,7 @@ def test_scan_writes_the_rendered_html(scan_stubs, monkeypatch, tmp_path):  # no
 REQUIRE_VNU = os.getenv("DEPSCAN_REQUIRE_VNU") == "1"
 
 
-def _vnu_unavailable(reason: str) -> None:
+def _vnu_unavailable(reason: str) -> NoReturn:
     if REQUIRE_VNU:
         pytest.fail(f"DEPSCAN_REQUIRE_VNU=1 but {reason}")
     pytest.skip(reason)
@@ -430,18 +526,25 @@ def find_vnu_jar() -> str | None:
     if named and os.path.isfile(named):
         return named
     root = Path(__file__).parent.parent
-    for pattern in ("node_modules/vnu-jar/build/dist/vnu.jar", "node_modules/vnu-jar/dist/vnu.jar"):
+    for pattern in (
+        "node_modules/vnu-jar/build/dist/vnu.jar",
+        "node_modules/vnu-jar/dist/vnu.jar",
+    ):
         candidate = root / pattern
         if candidate.is_file():
             return str(candidate)
-    found = sorted(glob.glob(str(root / "node_modules" / "vnu-jar" / "**" / "vnu.jar"), recursive=True))
+    found = sorted(
+        glob.glob(str(root / "node_modules" / "vnu-jar" / "**" / "vnu.jar"), recursive=True)
+    )
     return found[0] if found else None
 
 
 def validate_with_vnu(path: Path) -> None:
     jar = find_vnu_jar()
     if not jar:
-        _vnu_unavailable("the Nu HTML Checker jar is not installed (npm install --no-save vnu-jar)")
+        _vnu_unavailable(
+            "the Nu HTML Checker jar is not installed (npm install --no-save vnu-jar)"
+        )
     java = shutil.which("java")
     if not java:
         _vnu_unavailable("java is not installed, so the Nu HTML Checker cannot run")
@@ -538,7 +641,9 @@ def test_report_verb_names_a_page_it_cannot_write(tmp_path, capsys):
     folder = tmp_path / "a-directory"
     folder.mkdir()
     capsys.readouterr()
-    assert report_lib.run_report_command([str(scan_dir), "--format", "html", "-o", str(folder)]) == 1
+    assert (
+        report_lib.run_report_command([str(scan_dir), "--format", "html", "-o", str(folder)]) == 1
+    )
     err = capsys.readouterr().err
     assert f"depscan report: cannot write the HTML report to {folder}: " in err
     assert "Traceback" not in err
@@ -636,7 +741,9 @@ def _baseline_of(scan_dir: Path, target: Path) -> tuple:
     path = target / "depscan.findings.json"
     document = json.loads(path.read_text(encoding="utf-8"))
     first = document["findings"][0]
-    gone = dict(first, id="dsf1:" + "e" * 64, rule="CVE-2020-0001", components=["pkg:npm/gone@1.0.0"])
+    gone = dict(
+        first, id="dsf1:" + "e" * 64, rule="CVE-2020-0001", components=["pkg:npm/gone@1.0.0"]
+    )
     document["findings"][0] = gone
     path.write_text(json.dumps(document), encoding="utf-8")
     return first["id"], gone["id"]
@@ -682,7 +789,9 @@ def test_a_scan_with_a_baseline_shows_the_comparison(scan_stubs, monkeypatch, tm
     new_id, fixed_id = _baseline_of(first, tmp_path / "base")
     reports = tmp_path / "reports"
     baseline = str(tmp_path / "base")
-    assert run_main(monkeypatch, [*argv, "--reports-dir", str(reports), "--baseline", baseline]) == 0
+    assert (
+        run_main(monkeypatch, [*argv, "--reports-dir", str(reports), "--baseline", baseline]) == 0
+    )
     scanned = (reports / "depscan.html").read_text(encoding="utf-8")
     assert _baseline_ids(scanned, "new") == [new_id]
     assert _baseline_ids(scanned, "fixed") == [fixed_id]
@@ -837,7 +946,9 @@ def test_filter_script_filters_by_component_and_restores_the_order(tmp_path):
     if not node:
         pytest.skip("node is not installed")
     low_first = dict(SUPPLY_CHAIN_FINDING, id="dsf1:" + "1" * 64, components=["pkg:npm/one@1.0.0"])
-    html = render_saved_scan(tmp_path, scan_dir=scan_with(tmp_path, SUPPLY_CHAIN_FINDING, low_first))
+    html = render_saved_scan(
+        tmp_path, scan_dir=scan_with(tmp_path, SUPPLY_CHAIN_FINDING, low_first)
+    )
     page = _ScriptPage()
     page.feed(html)
     harness = tmp_path / "harness.js"
@@ -850,7 +961,9 @@ def test_filter_script_filters_by_component_and_restores_the_order(tmp_path):
         + DOM_ACTIONS,
         encoding="utf-8",
     )
-    proc = subprocess.run([node, str(harness)], capture_output=True, text=True, timeout=60, check=True)
+    proc = subprocess.run(
+        [node, str(harness)], capture_output=True, text=True, timeout=60, check=True
+    )
     out = json.loads(proc.stdout)
     ids = [f"finding-{n}" for n in range(len(page.findings))]
     assert out["revealed"]
@@ -887,7 +1000,12 @@ def test_vulnerability_findings_show_their_dependency_path(tmp_path):
     assert '<pre class="dependency-tree">' not in html
     # The three clustered findings keep the cluster's account of the
     # dependency; the triaged one, in no cluster, says no place was recorded.
-    assert html.count("From the remedy cluster: unknown dependency; versions in use <code>lodash@4.17.20</code>.") == 3
+    assert (
+        html.count(
+            "From the remedy cluster: unknown dependency; versions in use <code>lodash@4.17.20</code>."
+        )
+        == 3
+    )
     validate_with_vnu(tmp_path / "b" / "depscan.html")
 
 
@@ -897,25 +1015,57 @@ def test_policy_and_cluster_tables_keep_every_detail(tmp_path):
     stages; the remedy table names each target's own check."""
     finding, focus, expectations, manifest = _hostile_documents()
     expectations["results"] = [
-        {"kind": "expect", "id": "warn-high", "status": "warn", "action": "warn",
-         "findings": [finding["id"]], "description": "High findings warn",
-         "reason": "1 finding matched"},
-        {"kind": "require", "id": "require-reachability-npm", "status": "fail",
-         "action": "fail", "findings": [], "capability": "reachability", "projectType": "npm",
-         "stages": [{"name": "enrichment", "status": "not-assessed", "projectType": "npm"}],
-         "reason": "the reachability capability was not assessed"},
+        {
+            "kind": "expect",
+            "id": "warn-high",
+            "status": "warn",
+            "action": "warn",
+            "findings": [finding["id"]],
+            "description": "High findings warn",
+            "reason": "1 finding matched",
+        },
+        {
+            "kind": "require",
+            "id": "require-reachability-npm",
+            "status": "fail",
+            "action": "fail",
+            "findings": [],
+            "capability": "reachability",
+            "projectType": "npm",
+            "stages": [{"name": "enrichment", "status": "not-assessed", "projectType": "npm"}],
+            "reason": "the reachability capability was not assessed",
+        },
     ]
     focus["clusters"] = [
-        {"id": "cl-1", "package": "pkg:npm/lodash", "dependencyType": "direct", "crossesMajor": "no",
-         "resolves": [finding["id"]], "resolvesCount": 1, "targetCheck": "cluster-level",
-         "targets": [
-             {"fromVersions": ["4.17.20"], "targetVersion": "4.18.0", "targetCheck": "verified"},
-             {"fromVersions": ["3.0.0"], "targetVersion": "4.18.0", "targetCheck": "unverified"},
-         ]},
+        {
+            "id": "cl-1",
+            "package": "pkg:npm/lodash",
+            "dependencyType": "direct",
+            "crossesMajor": "no",
+            "resolves": [finding["id"]],
+            "resolvesCount": 1,
+            "targetCheck": "cluster-level",
+            "targets": [
+                {
+                    "fromVersions": ["4.17.20"],
+                    "targetVersion": "4.18.0",
+                    "targetCheck": "verified",
+                },
+                {
+                    "fromVersions": ["3.0.0"],
+                    "targetVersion": "4.18.0",
+                    "targetCheck": "unverified",
+                },
+            ],
+        },
     ]
     out = tmp_path / "depscan.html"
     html = html_report.render_documents(
-        findings=[finding], focus=focus, expectations=expectations, manifest=manifest, out_path=str(out)
+        findings=[finding],
+        focus=focus,
+        expectations=expectations,
+        manifest=manifest,
+        out_path=str(out),
     )
     entries = _table_after(html, "<h3>Entries</h3>")
     assert "<td>warn</td>" in entries and "<td>fail</td>" in entries
@@ -954,7 +1104,11 @@ def test_cluster_ids_with_spaces_and_repeats_keep_the_page_valid(tmp_path):
     ]
     out = tmp_path / "depscan.html"
     html = html_report.render_documents(
-        findings=[finding], focus=focus, expectations=expectations, manifest=manifest, out_path=str(out)
+        findings=[finding],
+        focus=focus,
+        expectations=expectations,
+        manifest=manifest,
+        out_path=str(out),
     )
     page = audit(html)
     ids = [attrs["id"] for _, attrs in page.attrs if attrs.get("id")]
@@ -989,10 +1143,18 @@ def test_refused_reference_urls_stay_text_with_their_reason(tmp_path):
     ]
     out = tmp_path / "depscan.html"
     html = html_report.render_documents(
-        findings=[finding], focus=focus, expectations=expectations, manifest=manifest, out_path=str(out)
+        findings=[finding],
+        focus=focus,
+        expectations=expectations,
+        manifest=manifest,
+        out_path=str(out),
     )
     page = audit(html)
-    hrefs = [attrs["href"] for tag, attrs in page.attrs if tag == "a" and not attrs["href"].startswith("#")]
+    hrefs = [
+        attrs["href"]
+        for tag, attrs in page.attrs
+        if tag == "a" and not attrs["href"].startswith("#")
+    ]
     assert hrefs == ["https://example.test/ok"]
     references = html[html.index("<h3>References</h3>") :]
     references = references[: references.index("</section>")]

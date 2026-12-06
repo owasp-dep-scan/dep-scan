@@ -132,9 +132,7 @@ def validate_report_url(url: Any) -> str:
     """
     raw = str(url or "")
     if len(raw) > MAX_REPORT_URL_CHARS:
-        raise ReportUrlError(
-            f"--report-url is longer than {MAX_REPORT_URL_CHARS} characters"
-        )
+        raise ReportUrlError(f"--report-url is longer than {MAX_REPORT_URL_CHARS} characters")
     text = html.unescape(raw)
     text = re.sub(r"[\x00-\x20\x7f\u200b-\u200d\u2060\ufeff]+", "", text)
     if not text:
@@ -204,10 +202,14 @@ def resolve_baseline_path(
                 os.path.join(os.path.abspath(str(result.reports_dir)), *dec_file.split("/"))
             )
         )
-        candidates.append(os.path.normpath(os.path.join(os.path.dirname(dec_abs), *raw.split("/"))))
+        candidates.append(
+            os.path.normpath(os.path.join(os.path.dirname(dec_abs), *raw.split("/")))
+        )
     if getattr(result, "reports_dir", None):
         candidates.append(
-            os.path.normpath(os.path.join(os.path.abspath(str(result.reports_dir)), *raw.split("/")))
+            os.path.normpath(
+                os.path.join(os.path.abspath(str(result.reports_dir)), *raw.split("/"))
+            )
         )
     candidates.append(os.path.normpath(raw))
     for candidate in candidates:
@@ -387,11 +389,14 @@ def _section_clusters(
     rows: List[List[str]] = []
     for cluster in shown:
         targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
-        upgrades = "; ".join(
-            f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} -> "
-            f"{t['targetVersion']}"
-            for t in targets
-        ) or f"none ({int(cluster.get('unresolvedCount') or 0)} unresolved)"
+        upgrades = (
+            "; ".join(
+                f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} -> "
+                f"{t['targetVersion']}"
+                for t in targets
+            )
+            or f"none ({int(cluster.get('unresolvedCount') or 0)} unresolved)"
+        )
         dep_cell = str(cluster.get("dependencyType") or "unknown")
         if cluster.get("directParents"):
             parent = _short_purl(str(cluster["directParents"][0]["purl"]))
@@ -407,10 +412,13 @@ def _section_clusters(
         ]
         notes = [str(t["upgradeNote"]) for t in targets if t.get("upgradeNote")]
         # Commands are never shortened: a shortened command is a wrong one.
-        command_cell = "<br>".join(
-            [escape_code(c) for c in dict.fromkeys(commands)]
-            + [escape_md(n, cell) for n in dict.fromkeys(notes)]
-        ) or "-"
+        command_cell = (
+            "<br>".join(
+                [escape_code(c) for c in dict.fromkeys(commands)]
+                + [escape_md(n, cell) for n in dict.fromkeys(notes)]
+            )
+            or "-"
+        )
         rows.append(
             [
                 escape_code(cluster["id"]),
@@ -673,12 +681,19 @@ def _left_out(
             parts.append(f"{lost} {name}")
 
     if "clusters" in order:
-        rows("remedy cluster row(s)", len(focus_doc.get("clusters") or []), full.clusters, caps.clusters)
+        rows(
+            "remedy cluster row(s)",
+            len(focus_doc.get("clusters") or []),
+            full.clusters,
+            caps.clusters,
+        )
     if "coverage" in order:
         gaps = (focus_doc.get("verdict") or {}).get("notAssessedStages") or []
         rows("coverage gap line(s)", len(gaps), full.gaps, caps.gaps)
     if "excluded" in order:
-        rows("exclusion row(s)", len(focus_doc.get("excluded") or []), full.excluded, caps.excluded)
+        rows(
+            "exclusion row(s)", len(focus_doc.get("excluded") or []), full.excluded, caps.excluded
+        )
     results = (expectations or {}).get("results") if isinstance(expectations, Mapping) else None
     if isinstance(results, list) and (focus_doc.get("verdict") or {}).get("gate", {}).get("ran"):
         rows("gate entry row(s)", len(results), full.gate, caps.gate)

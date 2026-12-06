@@ -664,9 +664,7 @@ def run_report_args(args: argparse.Namespace) -> int:
     except Exception as exc:
         return _unexpected_failure(json_output, exc)
     if args.format == "sarif":
-        return _run_sarif_report(
-            result, expectations, gate_exit_code, getattr(args, "out", None)
-        )
+        return _run_sarif_report(result, expectations, gate_exit_code, getattr(args, "out", None))
     effective_level = focus_render.resolve_level(
         getattr(args, "level", None), getattr(args, "audience", None), default=2
     )

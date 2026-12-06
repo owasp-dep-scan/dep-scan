@@ -2383,8 +2383,7 @@ def _finding_doc(rule, component, *, finding_id=None, axes=None, triage=None):
     """A minimal finding document, the shape the analysis builds."""
     axes = axes or {}
     return {
-        "id": finding_id
-        or "dsf1:" + hashlib.sha256(f"{rule}|{component}".encode()).hexdigest(),
+        "id": finding_id or "dsf1:" + hashlib.sha256(f"{rule}|{component}".encode()).hexdigest(),
         "category": "vulnerability",
         "rule": rule,
         "components": [component],
@@ -2402,9 +2401,7 @@ def test_two_types_matching_one_package_collect_one_finding():
     ctx = SimpleNamespace(all_findings=[])
     shared = _finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")
     pipeline._collect_findings(ctx, [shared])
-    pipeline._collect_findings(
-        ctx, [_finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")]
-    )
+    pipeline._collect_findings(ctx, [_finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")])
     assert len(ctx.all_findings) == 1
 
 
@@ -2475,9 +2472,7 @@ def test_the_cross_type_fold_keeps_the_union_and_the_worst(high_first):
         "app/package.json",
     }
     # A better-assessed low copy still wins on the axes.
-    better = _graded_copy(
-        "low", "low", dict(axes, exposure="refuted"), ["ev-d"], {"file": "x"}
-    )
+    better = _graded_copy("low", "low", dict(axes, exposure="refuted"), ["ev-d"], {"file": "x"})
     pipeline._collect_findings(ctx, [better])
     merged = ctx.all_findings[0]
     assert merged["exploitability"]["grade"] == "low"

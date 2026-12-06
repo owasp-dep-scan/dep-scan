@@ -1,8 +1,10 @@
 """The self-contained HTML report of a scan directory.
 
 The renderer reads the four documents a scan writes, the findings file, the
-manifest, ``depscan.focus.json`` and ``depscan.expectations.json``, and
-writes one ``depscan.html`` that needs nothing from the network: the styles
+manifest, ``depscan.focus.json`` and ``depscan.expectations.json``, with
+the dependency paths of :func:`dependency_facts` and, when the run has a
+baseline, the comparison the Markdown summary makes, and writes one
+``depscan.html`` that needs nothing from the network: the styles
 and the small filter script are inline, there are no images, fonts or
 scripts to load, and the only links are the http and https references the
 findings themselves carry. Every value that comes from the scanned project
@@ -241,7 +243,9 @@ def _dependency_views(
                         bool(fact.get("dependencyPathTruncated")),
                     ),
                     "parents": parents[:8],
-                    "parents_more": max(0, (total if isinstance(total, int) else len(parents)) - 8),
+                    "parents_more": max(
+                        0, (total if isinstance(total, int) else len(parents)) - 8
+                    ),
                 }
             )
     parents = [
@@ -260,8 +264,6 @@ def _dependency_views(
         "cluster_dependency_type": _s(cluster.get("dependencyType")) if not trees else "",
         "cluster_versions": versions[:8] if not trees else [],
     }
-
-
 
 
 def _finding_view(
@@ -539,7 +541,9 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
         stale.append(
             {
                 "name": _s(doc.get("name")) or "-",
-                "lag_days": doc.get("lagDays") if isinstance(doc.get("lagDays"), (int, float)) else None,
+                "lag_days": doc.get("lagDays")
+                if isinstance(doc.get("lagDays"), (int, float))
+                else None,
                 "built_utc": _s(doc.get("builtUtc")),
                 "types": [_s(t) for t in _l(doc.get("types")) if _s(t)],
                 "components": len(components),
@@ -688,7 +692,9 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
             {
                 "reason": _s(_d(bucket).get("reason")) or "-",
                 "rule": _s(_d(bucket).get("rule")) or "-",
-                "count": _d(bucket).get("count") if isinstance(_d(bucket).get("count"), int) else 0,
+                "count": _d(bucket).get("count")
+                if isinstance(_d(bucket).get("count"), int)
+                else 0,
                 "omitted": _d(bucket).get("omitted")
                 if isinstance(_d(bucket).get("omitted"), int)
                 else 0,
