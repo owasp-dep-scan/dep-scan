@@ -1,0 +1,20 @@
+.github/workflows/code-scanning.yml
+  s_7318da1b9edd46::t_78741b5cdf0dea 1-229
+  s_7318da1b9edd46::t_c3d2e140d5aa3a 230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4996fe0e15d0d766511a7938837b67957da73797",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
