@@ -159,7 +159,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
 <section id="summary">
 <h2>Summary counts</h2>
 {% if skipped_findings %}
-<p class="caveat">{{ skipped_findings }} findings-file entr{{ 'y is' if skipped_findings == 1 else 'ies are' }} not a JSON object and {{ 'is shown' if skipped_findings == 1 else 'are shown' }} without parsed fields.</p>
+<p class="caveat">{{ skipped_findings }} findings-file entr{{ 'y is' if skipped_findings == 1 else 'ies are' }} not a JSON object. {{ 'It is' if skipped_findings == 1 else 'They are' }} listed among the findings as written, without parsed fields, and counted below as category and severity unknown.</p>
 {% endif %}
 <div class="counts">
   <div><h3>By category</h3>
@@ -315,6 +315,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
     {% if finding.caveats %}
     <p class="caveat">{% for caveat in finding.caveats %}{{ caveat }}{% if not loop.last %} {% endif %}{% endfor %}</p>
     {% endif %}
+    {% if finding.raw %}<p>The entry as written: <code>{{ finding.raw }}</code></p>{% endif %}
     <section>
       <h3>{{ finding.title }}</h3>
       <p><span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span>

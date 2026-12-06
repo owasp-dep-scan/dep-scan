@@ -431,3 +431,22 @@ def test_saved_scan_shows_the_recorded_facts(tmp_path):
     assert 'grade-moderate">moderate</span></td><td>4</td>' in grades
     assert "{}" not in grades
     validate_with_vnu(out)
+
+
+def test_a_non_object_findings_entry_is_listed_with_a_caveat(tmp_path):
+    """An entry of the findings file that is not an object renders as a
+    finding with every field at its default, the raw value shown, and the
+    summary names how many such entries there are."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(SAVED_SCAN, scan_dir)
+    path = scan_dir / "depscan.findings.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["findings"].extend(["<b>oops</b>", 7])
+    path.write_text(json.dumps(document), encoding="utf-8")
+    html = render_saved_scan(tmp_path, scan_dir=scan_dir)
+    assert html.count('<details class="finding"') == RECORDED_FIXTURE_FACTS["findings"] + 2
+    assert "2 findings-file entries are not a JSON object" in html
+    assert html.count("none of its fields are read") == 2
+    assert "<code>&#34;&lt;b&gt;oops&lt;/b&gt;&#34;</code>" in html
+    assert "<b>oops" not in html
+    validate_with_vnu(tmp_path / "depscan.html")

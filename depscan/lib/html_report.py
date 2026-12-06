@@ -142,11 +142,17 @@ def _finding_view(finding: Any, index: int, cluster_of: Dict[str, str]) -> Dict[
         "baseline": _s(doc.get("baseline")),
         "cluster_id": cluster_of.get(_s(doc.get("id")), ""),
         "caveats": [],
+        "raw": "",
     }
     if not isinstance(finding, dict):
-        view["caveats"].append("the entry is not a JSON object; it is shown with its raw fields")
-        view["id"] = "-"
-        return view
+        # Every other key still gets its empty default below, so the
+        # template reads the same fields for this entry as for any other.
+        view["caveats"].append("the entry is not a JSON object, so none of its fields are read")
+        try:
+            raw = json.dumps(finding, ensure_ascii=False)
+        except (TypeError, ValueError):
+            raw = repr(finding)
+        view["raw"] = raw[:200] + (" ..." if len(raw) > 200 else "")
 
     components = _l(doc.get("components"))
     handles = _l(doc.get("component_handles"))
