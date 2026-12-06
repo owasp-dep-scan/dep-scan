@@ -450,3 +450,28 @@ def test_a_non_object_findings_entry_is_listed_with_a_caveat(tmp_path):
     assert "<code>&#34;&lt;b&gt;oops&lt;/b&gt;&#34;</code>" in html
     assert "<b>oops" not in html
     validate_with_vnu(tmp_path / "depscan.html")
+
+
+def test_report_verb_names_a_page_it_cannot_write(tmp_path, capsys):
+    """A destination that is a directory, or a read-only scan directory as
+    the default destination, ends the run with exit 1 and one line naming
+    the file, never a traceback."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(SAVED_SCAN, scan_dir)
+    folder = tmp_path / "a-directory"
+    folder.mkdir()
+    capsys.readouterr()
+    assert report_lib.run_report_command([str(scan_dir), "--format", "html", "-o", str(folder)]) == 1
+    err = capsys.readouterr().err
+    assert f"depscan report: cannot write the HTML report to {folder}: " in err
+    assert "Traceback" not in err
+    if os.name != "nt" and os.geteuid() != 0:
+        os.chmod(scan_dir, 0o555)
+        try:
+            assert report_lib.run_report_command([str(scan_dir), "--format", "html"]) == 1
+        finally:
+            os.chmod(scan_dir, 0o755)
+        err = capsys.readouterr().err
+        target = os.path.join(str(scan_dir), "depscan.html")
+        assert f"depscan report: cannot write the HTML report to {target}: " in err
+        assert "Traceback" not in err

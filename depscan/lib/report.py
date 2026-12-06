@@ -703,13 +703,22 @@ def run_report_args(args: argparse.Namespace) -> int:
         target = getattr(args, "out", None) or os.path.join(
             str(result.reports_dir), "depscan.html"
         )
-        html_report.render_documents(
-            findings=result.findings,
-            focus=focus_document,
-            expectations=expectations,
-            manifest=result.manifest,
-            out_path=target,
-        )
+        from jinja2 import TemplateError
+
+        try:
+            html_report.render_documents(
+                findings=result.findings,
+                focus=focus_document,
+                expectations=expectations,
+                manifest=result.manifest,
+                out_path=target,
+            )
+        except (OSError, TemplateError) as exc:
+            print(
+                f"depscan report: cannot write the HTML report to {target}: {exc}",
+                file=sys.stderr,
+            )
+            return EXIT_FAILURE
         LOG.info("The HTML report is written to %s", target)
         return gate_exit_code
     if args.format == "markdown":
