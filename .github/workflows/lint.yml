@@ -1,8 +1,9 @@
 name: Lint the workflows and composite actions
 
 # actionlint, zizmor and the composite action checker, so a workflow or the
-# action metadata cannot merge with a schema error, an unpinned action or a
-# shell mistake in a run script. zizmor fails at medium severity and above:
+# action metadata cannot merge with a schema error, an unpinned action, an
+# expression in a run script or a shell mistake. The checker's own tests
+# (test/test_check_action.py) run with the rest of the suite. zizmor fails at medium severity and above:
 # the findings below that line (ad-hoc npm installs in test steps and the
 # like) are tracked by hand, not by this gate.
 
@@ -11,8 +12,9 @@ on:
     paths:
       - '.github/workflows/**'
       - '.github/actions/**'
+      - '.github/actionlint.yaml'
       - 'action.yml'
-      - 'contrib/ci/check_action.py'
+      - 'contrib/ci/**'
   push:
     branches:
       - master
