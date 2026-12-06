@@ -21,7 +21,7 @@
 dep-scan:
   stage: test
   image:
-    name: ghcr.io/owasp-dep-scan/dep-scan@sha256:61c51421ea5233c83068d2efe0ad753dddeb88f783f717f8cdaae96d13b84020
+    name: ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4
     entrypoint: [""]
   variables:
     VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz

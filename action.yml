@@ -14,7 +14,10 @@ inputs:
   image:
     description: 'The dep-scan container image to run, pinned by digest. Pass the image your workflow built to scan with it.'
     required: false
-    default: 'ghcr.io/owasp-dep-scan/dep-scan@sha256:61c51421ea5233c83068d2efe0ad753dddeb88f783f717f8cdaae96d13b84020'
+    # The master build of commit df7b272a, the first image with
+    # `depscan report --format markdown` and the SARIF writer. The pin
+    # moves to the v7.0.0b1 release digest once that release is published.
+    default: 'ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4'
   path:
     description: 'The project to scan, relative to the repository checkout.'
     required: false
