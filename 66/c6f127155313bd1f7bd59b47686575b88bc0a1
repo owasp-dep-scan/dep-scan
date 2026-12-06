@@ -1,0 +1,21 @@
+action.yml
+  s_7318da1b9edd46::t_abbe67833c5455 42,283-285
+test/test_action_steps.py
+  s_7318da1b9edd46::t_78d9303e0b2d33 438-464
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66c6f127155313bd1f7bd59b47686575b88bc0a1",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
