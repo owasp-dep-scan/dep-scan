@@ -388,7 +388,6 @@ runs:
         name: ${{ steps.baseline.outputs.artifact-name }}
         path: ${{ inputs.reports-dir }}
         if-no-files-found: warn
-        retention-days: 30
 
     - id: comment
       name: Leave the pull request comment
