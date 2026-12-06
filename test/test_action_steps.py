@@ -478,3 +478,37 @@ def test_sarif_upload_needs_a_file_and_a_writable_token():
     assert "inputs.upload-sarif == 'true'" in upload
     note = steps["Note the skipped SARIF upload"]["if"]
     assert "hashFiles(format('{0}/*.sarif', inputs.reports-dir)) == ''" in note
+
+
+def test_scan_keeps_the_summary_of_a_failing_gate(runner):
+    proc, out, step_summary = runner.run(
+        "scan", scan_env(), {"FAKE_SCAN_EXIT": "3", "FAKE_REPORT": "gate"}
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert out["exitcode"] == "3"
+    assert out["summary-ok"] == "true"
+    assert "Gate: fail" in step_summary
+    assert "no Markdown summary" not in step_summary
+    gate, _, _ = runner.run("gate", {"DEPSCAN_EXIT_CODE": "3", "DEPSCAN_SUMMARY_OK": "true"})
+    assert gate.returncode == 3
+
+
+def test_report_gets_the_scan_decisions_and_baseline(runner):
+    baseline = runner.tmp / "baseline"
+    baseline.mkdir()
+    proc, _, _ = runner.run(
+        "scan",
+        scan_env(
+            DEPSCAN_DECISIONS="app/.depscan/decisions.toml",
+            DEPSCAN_BASELINE_FOUND="true",
+            DEPSCAN_BASELINE_RUN_URL="https://github.com/o/r/actions/runs/7",
+            DEPSCAN_BASELINE_DIR=str(baseline),
+        ),
+    )
+    assert proc.returncode == 0, proc.stderr
+    report = runner.log("depscan")[1]
+    assert report[0] == "report"
+    assert report[report.index("--baseline") + 1] == str(baseline)
+    assert report[report.index("--decisions") + 1] == str(
+        runner.workspace / "app/.depscan/decisions.toml"
+    )

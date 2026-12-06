@@ -291,23 +291,28 @@ runs:
         fi
         "${cmd[@]}"
         code=$?
+        # The report evaluates the gate again, so it takes the scan's own
+        # decisions file and baseline; without the baseline the summary
+        # would leave out the new and fixed findings.
+        report=(depscan report "$DEPSCAN_REPORTS_DIR" --format markdown --report-url "${DEPSCAN_REPORT_URL:-}")
+        [ -n "${DEPSCAN_DECISIONS:-}" ] && report+=(--decisions "$DEPSCAN_DECISIONS")
+        [ -n "${DEPSCAN_BASELINE:-}" ] && report+=(--baseline "$DEPSCAN_BASELINE")
         status=0
-        depscan report "$DEPSCAN_REPORTS_DIR" --format markdown \
-          --report-url "${DEPSCAN_REPORT_URL:-}" \
-          >> "$DEPSCAN_OUT/summary.md" 2> "$DEPSCAN_OUT/report.err" || status=$?
+        "${report[@]}" >> "$DEPSCAN_OUT/summary.md" 2> "$DEPSCAN_OUT/report.err" || status=$?
         echo "$status" > "$DEPSCAN_OUT/report.status"
         exit "$code"
         INNER
         code=0
         docker "${docker_args[@]}" "$DEPSCAN_IMAGE" bash /dep-scan-out/container.sh || code=$?
-        # A missing summary is reported in the summary itself, with the
-        # cause: the container never reached the report, the image's
-        # dep-scan rejects --format markdown, or the report failed for
-        # another reason (a scan that could not run leaves nothing to
-        # summarise).
+        # depscan report exits with the gate's code, so 3 and 4 still mean
+        # the summary was written. A missing summary is reported in the
+        # summary itself, with the cause: the container never reached the
+        # report, the image's dep-scan rejects --format markdown, or the
+        # report failed for another reason (a scan that could not run
+        # leaves nothing to summarise).
         status="$(cat "$out/report.status" 2>/dev/null || echo missing)"
         summary_ok=true
-        if [ "$status" != "0" ]; then
+        if [ "$status" != "0" ] && [ "$status" != "3" ] && [ "$status" != "4" ]; then
           summary_ok=false
           if [ "$status" = "missing" ]; then
             reason="the container exited $code before depscan report ran, for example because the image could not be pulled or started."
