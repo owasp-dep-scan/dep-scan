@@ -54,6 +54,10 @@ inputs:
     description: 'The code scanning upload category to name when the scan wrote one file for its default scope. The SARIF dep-scan writes carries its own category for every run, so this only names the default scope.'
     required: false
     default: 'dep-scan/root/'
+  upload-sarif:
+    description: 'Whether to upload the SARIF log to code scanning (true or false). Skipped with a note when the scan wrote no SARIF file or the token cannot write security events (a fork or Dependabot pull request).'
+    required: false
+    default: 'true'
   comment:
     description: 'Whether to leave the pull request comment (true or false). One comment per pull request; later runs update it in place. Skipped with a note when the token cannot write comments.'
     required: false
@@ -337,12 +341,37 @@ runs:
         } >> "$GITHUB_OUTPUT"
         exit 0
 
+    # The upload needs a SARIF file (a scan that could not run writes
+    # none) and a token that may write security events, which a fork's or
+    # Dependabot's pull request token is not; either way the upload would
+    # fail the job, so it is skipped and the next step says why.
     - name: Upload the SARIF log to code scanning
-      if: always()
+      if: >-
+        always() && inputs.upload-sarif == 'true'
+        && hashFiles(format('{0}/*.sarif', inputs.reports-dir)) != ''
+        && !(github.event.pull_request.number != ''
+             && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'))
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: ${{ inputs.reports-dir }}
         category: ${{ inputs.sarif-category }}
+
+    - name: Note the skipped SARIF upload
+      if: >-
+        always() && inputs.upload-sarif == 'true'
+        && (hashFiles(format('{0}/*.sarif', inputs.reports-dir)) == ''
+            || (github.event.pull_request.number != ''
+                && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')))
+      shell: bash
+      env:
+        DEPSCAN_SARIF_FOUND: ${{ hashFiles(format('{0}/*.sarif', inputs.reports-dir)) != '' }}
+        DEPSCAN_REPORTS_DIR: ${{ inputs.reports-dir }}
+      run: |
+        if [ "$DEPSCAN_SARIF_FOUND" != "true" ]; then
+          echo "The SARIF upload was skipped: the scan wrote no SARIF file in $DEPSCAN_REPORTS_DIR." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "The SARIF upload was skipped: this pull request's token (from a fork or from Dependabot) cannot write security events. The SARIF is in the artifact." >> "$GITHUB_STEP_SUMMARY"
+        fi
 
     - name: Store the scan directory as an artifact
       if: always()

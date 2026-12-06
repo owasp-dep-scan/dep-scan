@@ -462,3 +462,17 @@ def test_args_do_not_expand_globs(runner):
     proc, _, _ = runner.run("scan", scan_env(DEPSCAN_ARGS="*.txt"))
     assert proc.returncode == 0, proc.stderr
     assert runner.log("depscan")[0][-1] == "*.txt"
+
+
+def test_sarif_upload_needs_a_file_and_a_writable_token():
+    # The upload step's condition runs on the runner, so the test reads it:
+    # without a SARIF file, or on a fork or Dependabot pull request whose
+    # token cannot write security events, the upload would fail the job.
+    steps = action_steps()
+    upload = steps["Upload the SARIF log to code scanning"]["if"]
+    assert "hashFiles(format('{0}/*.sarif', inputs.reports-dir)) != ''" in upload
+    assert "github.event.pull_request.head.repo.full_name != github.repository" in upload
+    assert "github.actor == 'dependabot[bot]'" in upload
+    assert "inputs.upload-sarif == 'true'" in upload
+    note = steps["Note the skipped SARIF upload"]["if"]
+    assert "hashFiles(format('{0}/*.sarif', inputs.reports-dir)) == ''" in note
