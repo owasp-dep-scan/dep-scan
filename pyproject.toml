@@ -18,7 +18,6 @@ dependencies = [
     "tomlkit~=0.13.3",
     "ds-xbom-lib~=7.0.0b1",
     "ds-analysis-lib~=7.0.0b1",
-    "ds-reporting-lib~=7.0.0b1"
 ]
 
 requires-python = ">=3.11"
@@ -71,6 +70,9 @@ build-backend = "setuptools.build_meta"
 include-package-data = true
 packages = ["depscan", "depscan.commands", "depscan.lib", "depscan.mcp_server", "vendor", "vendor.spdx.json"]
 
+[tool.setuptools.package-data]
+"depscan.lib" = ["html_report_templates/*.j2"]
+
 [tool.pytest.ini_options]
 minversion = "6.0"
 addopts = "-q -s --verbose --cov-append --cov-report term --cov depscan --cov packages/analysis-lib --cov packages/xbom-lib --cov packages/server-lib"
@@ -92,7 +94,6 @@ search-path = [
     ".",
     "packages/analysis-lib/src",
     "packages/xbom-lib/src",
-    "packages/reporting-lib/src",
     "packages/server-lib/src",
 ]
 project-includes = [
@@ -119,7 +120,6 @@ constraint-dependencies = [
 [tool.uv.sources]
 ds-xbom-lib = { workspace = true }
 ds-analysis-lib = { workspace = true }
-ds-reporting-lib = { workspace = true }
 ds-server-lib = { workspace = true }
 
 [tool.uv.workspace]

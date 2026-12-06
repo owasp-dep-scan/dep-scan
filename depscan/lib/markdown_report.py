@@ -132,9 +132,7 @@ def validate_report_url(url: Any) -> str:
     """
     raw = str(url or "")
     if len(raw) > MAX_REPORT_URL_CHARS:
-        raise ReportUrlError(
-            f"--report-url is longer than {MAX_REPORT_URL_CHARS} characters"
-        )
+        raise ReportUrlError(f"--report-url is longer than {MAX_REPORT_URL_CHARS} characters")
     text = html.unescape(raw)
     text = re.sub(r"[\x00-\x20\x7f\u200b-\u200d\u2060\ufeff]+", "", text)
     if not text:
@@ -204,10 +202,14 @@ def resolve_baseline_path(
                 os.path.join(os.path.abspath(str(result.reports_dir)), *dec_file.split("/"))
             )
         )
-        candidates.append(os.path.normpath(os.path.join(os.path.dirname(dec_abs), *raw.split("/"))))
+        candidates.append(
+            os.path.normpath(os.path.join(os.path.dirname(dec_abs), *raw.split("/")))
+        )
     if getattr(result, "reports_dir", None):
         candidates.append(
-            os.path.normpath(os.path.join(os.path.abspath(str(result.reports_dir)), *raw.split("/")))
+            os.path.normpath(
+                os.path.join(os.path.abspath(str(result.reports_dir)), *raw.split("/"))
+            )
         )
     candidates.append(os.path.normpath(raw))
     for candidate in candidates:
@@ -387,11 +389,14 @@ def _section_clusters(
     rows: List[List[str]] = []
     for cluster in shown:
         targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
-        upgrades = "; ".join(
-            f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} -> "
-            f"{t['targetVersion']}"
-            for t in targets
-        ) or f"none ({int(cluster.get('unresolvedCount') or 0)} unresolved)"
+        upgrades = (
+            "; ".join(
+                f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} -> "
+                f"{t['targetVersion']}"
+                for t in targets
+            )
+            or f"none ({int(cluster.get('unresolvedCount') or 0)} unresolved)"
+        )
         dep_cell = str(cluster.get("dependencyType") or "unknown")
         if cluster.get("directParents"):
             parent = _short_purl(str(cluster["directParents"][0]["purl"]))
@@ -407,10 +412,13 @@ def _section_clusters(
         ]
         notes = [str(t["upgradeNote"]) for t in targets if t.get("upgradeNote")]
         # Commands are never shortened: a shortened command is a wrong one.
-        command_cell = "<br>".join(
-            [escape_code(c) for c in dict.fromkeys(commands)]
-            + [escape_md(n, cell) for n in dict.fromkeys(notes)]
-        ) or "-"
+        command_cell = (
+            "<br>".join(
+                [escape_code(c) for c in dict.fromkeys(commands)]
+                + [escape_md(n, cell) for n in dict.fromkeys(notes)]
+            )
+            or "-"
+        )
         rows.append(
             [
                 escape_code(cluster["id"]),
@@ -437,6 +445,72 @@ def _section_clusters(
     return "\n".join(lines)
 
 
+def baseline_section_data(
+    diff_doc: Optional[Mapping[str, Any]],
+    focus_doc: Any,
+    *,
+    max_rows: int = MAX_MD_DIFF_ROWS,
+) -> Optional[Dict[str, Any]]:
+    """The baseline comparison as plain values, for the Markdown summary and
+    the HTML report alike, or None when the scan used no baseline.
+
+    With the ``depscan-diff`` document of :func:`compute_baseline_diff`,
+    the value carries its summary counts and up to ``max_rows`` new and
+    fixed findings each, with the number left out. Without it, only the
+    marks the focus document's verdict recorded are known.
+    """
+    verdict = focus_doc.get("verdict") if isinstance(focus_doc, Mapping) else None
+    baseline = (verdict.get("baseline") if isinstance(verdict, Mapping) else None) or {}
+    if not isinstance(baseline, Mapping):
+        baseline = {}
+    if diff_doc is None and not baseline.get("used"):
+        return None
+    if diff_doc is None:
+        return {
+            "diff": False,
+            "marks": {"new": baseline.get("new", 0), "existing": baseline.get("existing", 0)},
+        }
+    summary = diff_doc.get("summary") or {}
+    groups = []
+    for key, heading in (("new", "New findings"), ("fixed", "Fixed findings")):
+        section = diff_doc.get(key) or {}
+        findings = [item for item in section.get("findings") or [] if isinstance(item, Mapping)]
+        total = int(section.get("count") or len(findings))
+        if not total:
+            continue
+        shown = findings[:max_rows]
+        rows = []
+        for item in shown:
+            components = [str(c) for c in item.get("components") or [] if c]
+            rows.append(
+                {
+                    "id": item.get("id"),
+                    "rule": item.get("rule"),
+                    "severity": item.get("severity"),
+                    "grade": item.get("grade") or "-",
+                    "component": _short_purl(components[0]) if components else None,
+                    "components": [_short_purl(c) for c in components],
+                    "reason": item.get("reason") or "-",
+                }
+            )
+        groups.append(
+            {
+                "key": key,
+                "heading": heading,
+                "total": total,
+                "rows": rows,
+                "omitted": total - len(shown),
+            }
+        )
+    return {
+        "diff": True,
+        "summary": {
+            name: summary.get(name, 0) for name in ("new", "fixed", "changed", "unchanged")
+        },
+        "groups": groups,
+    }
+
+
 def _section_baseline(
     diff_doc: Optional[Mapping[str, Any]],
     focus_doc: Mapping[str, Any],
@@ -447,51 +521,43 @@ def _section_baseline(
     caps = caps or _Caps()
     cell = caps.cell
     max_rows = caps.diff if max_rows is None else max_rows
-    baseline = (focus_doc.get("verdict") or {}).get("baseline") or {}
-    if diff_doc is None and not baseline.get("used"):
+    data = baseline_section_data(diff_doc, focus_doc, max_rows=max_rows)
+    if data is None:
         return None
     lines = ["## Baseline comparison", ""]
-    if diff_doc is None:
+    if not data["diff"]:
+        marks = data["marks"]
         lines.append(
-            f"Baseline marks: {baseline['new']} new, {baseline['existing']} existing "
+            f"Baseline marks: {marks['new']} new, {marks['existing']} existing "
             "(baseline scan directory was not available for a full diff)."
         )
         return "\n".join(lines)
-    summary = diff_doc.get("summary") or {}
+    summary = data["summary"]
     lines.append(
-        f"Compared with baseline: **{summary.get('new', 0)}** new, "
-        f"**{summary.get('fixed', 0)}** fixed, "
-        f"**{summary.get('changed', 0)}** changed, "
-        f"**{summary.get('unchanged', 0)}** unchanged."
+        f"Compared with baseline: **{summary['new']}** new, "
+        f"**{summary['fixed']}** fixed, "
+        f"**{summary['changed']}** changed, "
+        f"**{summary['unchanged']}** unchanged."
     )
-    for key, heading in (("new", "New findings"), ("fixed", "Fixed findings")):
-        section = diff_doc.get(key) or {}
-        findings = section.get("findings") or []
-        total = int(section.get("count") or len(findings))
-        if not total:
-            continue
-        shown = findings[:max_rows]
-        lines.extend(["", f"### {heading} ({total})", ""])
+    for group in data["groups"]:
+        lines.extend(["", f"### {group['heading']} ({group['total']})", ""])
         rows = [
             [
-                escape_code(item.get("id")),
-                escape_code(item.get("rule"), cell),
-                escape_md(item.get("severity")),
-                escape_md(item.get("grade") or "-"),
-                escape_code(
-                    _short_purl(str(item["components"][0])) if item.get("components") else None,
-                    cell,
-                ),
-                escape_md(item.get("reason") or "-", cell),
+                escape_code(row["id"]),
+                escape_code(row["rule"], cell),
+                escape_md(row["severity"]),
+                escape_md(row["grade"]),
+                escape_code(row["component"], cell),
+                escape_md(row["reason"], cell),
             ]
-            for item in shown
+            for row in group["rows"]
         ]
         if rows:
             lines.append(
                 _table(["Finding", "Rule", "Severity", "Grade", "Component", "Reason"], rows)
             )
-        if total > len(shown):
-            lines.append(f"\n... and {total - len(shown)} more {key} finding(s) omitted.")
+        if group["omitted"]:
+            lines.append(f"\n... and {group['omitted']} more {group['key']} finding(s) omitted.")
     return "\n".join(lines)
 
 
@@ -615,12 +681,19 @@ def _left_out(
             parts.append(f"{lost} {name}")
 
     if "clusters" in order:
-        rows("remedy cluster row(s)", len(focus_doc.get("clusters") or []), full.clusters, caps.clusters)
+        rows(
+            "remedy cluster row(s)",
+            len(focus_doc.get("clusters") or []),
+            full.clusters,
+            caps.clusters,
+        )
     if "coverage" in order:
         gaps = (focus_doc.get("verdict") or {}).get("notAssessedStages") or []
         rows("coverage gap line(s)", len(gaps), full.gaps, caps.gaps)
     if "excluded" in order:
-        rows("exclusion row(s)", len(focus_doc.get("excluded") or []), full.excluded, caps.excluded)
+        rows(
+            "exclusion row(s)", len(focus_doc.get("excluded") or []), full.excluded, caps.excluded
+        )
     results = (expectations or {}).get("results") if isinstance(expectations, Mapping) else None
     if isinstance(results, list) and (focus_doc.get("verdict") or {}).get("gate", {}).get("ran"):
         rows("gate entry row(s)", len(results), full.gate, caps.gate)

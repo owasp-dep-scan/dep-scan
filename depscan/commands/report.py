@@ -10,7 +10,7 @@ from depscan.lib import report as report_lib
 def register(subparsers) -> None:
     parser = subparsers.add_parser(
         "report",
-        help="Render the console tables and explanations of a saved scan.",
+        help="Render the reports of a saved scan directory.",
     )
     report_lib.register_arguments(parser)
 

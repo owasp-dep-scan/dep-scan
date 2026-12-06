@@ -19,6 +19,7 @@ from depscan import api
 from depscan.lib import doctor as doctor_mod
 from depscan.lib import decisions as decisions_lib
 from depscan.lib import pipeline, scan_directory, vdb_setup
+from depscan.lib import html_report
 
 VULN_REQUESTS = {
     "id": "CVE-2024-1111",
@@ -78,8 +79,7 @@ def scan_stubs(monkeypatch):
         "get_pkg_list",
         lambda f: ([{"purl": "pkg:pypi/requests@2.32.1", "name": "requests"}], []),
     )
-    monkeypatch.setattr(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
 
     class StubVDRAnalyzer:

@@ -170,7 +170,7 @@ jobs:
                 --collect-submodules depscan \
                 --collect-submodules xbom_lib \
                 --collect-all analysis_lib \
-                --collect-data reporting_lib \
+                --add-data="depscan/lib/html_report_templates:depscan/lib/html_report_templates" \
                 --collect-submodules server_lib \
                 --collect-all apsw \
                 --collect-all lief \
@@ -221,8 +221,8 @@ jobs:
                 echo "::error::No CSAF VEX document produced; VEX schema data not bundled."
                 exit 1
               fi
-              if ! ls /tmp/sea-reports/*.html >/dev/null 2>&1; then
-                echo "::error::No HTML report produced; reporting_lib templates not bundled."
+              if ! grep -q "id=\"policy\"" /tmp/sea-reports/depscan.html >/dev/null 2>&1; then
+                echo "::error::No rendered HTML report produced; the report templates are not bundled."
                 exit 1
               fi
               echo "Smoke test passed: BOM/VDR, CSAF VEX and HTML report all produced."

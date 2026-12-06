@@ -14,6 +14,7 @@ import pytest
 
 from depscan import api
 from depscan.lib import pipeline, vdb_setup
+from depscan.lib import html_report
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -103,8 +104,7 @@ def scan_calls(monkeypatch):
         "get_pkg_list",
         lambda f: ([{"purl": "pkg:pypi/requests@2.32.1", "name": "requests"}], []),
     )
-    monkeypatch.setattr(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    monkeypatch.setattr(pipeline.console, "save_html", lambda *a, **k: None)
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
 
     class StubVDRAnalyzer:

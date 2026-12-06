@@ -1,0 +1,111 @@
+// dep-scan on Jenkins.
+//
+// A declarative pipeline that scans the checked-out project with the
+// pinned dep-scan image, archives the whole scan directory (depscan.html,
+// depscan.sarif and every other report) as build artifacts whatever the
+// gate said, publishes depscan.html on the build page through the HTML
+// Publisher plugin, and fails the build on the gate's exit code, so a
+// decisions file's [[expect]] or [[require]] entries stop the build. The
+// build log tells a failed gate (exit 3 or 4) from a scan that could not
+// run (exit 1, 2 or any other code).
+//
+// Requirements:
+//
+// - the Pipeline plugins with Declarative Pipeline
+//   (pipeline-model-definition), which run this file;
+// - the HTML Publisher plugin (htmlpublisher), which provides publishHTML;
+//   without it the pipeline stops with an unknown step;
+// - Docker on the agent, with access to the image's registry. The scan runs
+//   through `docker run` rather than the docker agent block, so the
+//   container runs as the agent's own user and every file it writes into
+//   the workspace stays readable by the artifact collection without a
+//   chown.
+//
+// The HTML report uses inline styles and scripts, which Jenkins' default
+// Content-Security-Policy for archived files blocks, so the published page
+// shows unstyled. Set a resource root URL (Manage Jenkins, System,
+// "Resource Root URL"): Jenkins then serves archived files from that
+// separate host without the restrictive policy, and the report renders.
+// Relaxing hudson.model.DirectoryBrowserSupport.CSP instead loosens the
+// policy for every archived file on the controller's own host.
+//
+// With the Warnings Next Generation plugin (warnings-ng) installed, the
+// recordIssues step commented out below shows the SARIF findings on the
+// build page as well.
+//
+// The image default is the same digest the GitHub Action pins: the master
+// build of commit df7b272a, moving to the v7.0.0b1 release digest once
+// that release is published. The environment variables name the image and
+// the database so they can be pinned per folder in Jenkins instead of here.
+// The database is downloaded by every build into the container's /tmp; a
+// directory on the agent mounted as VDB_HOME keeps it between builds.
+
+pipeline {
+    agent any
+
+    environment {
+        VDB_DATABASE_URL = 'ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz'
+        DEPSCAN_IMAGE = 'ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4'
+        DEPSCAN_PATH = '.'
+    }
+
+    stages {
+        stage('dep-scan') {
+            steps {
+                script {
+                    // The scan's exit code is the gate's; the stage keeps
+                    // it in the build environment so the archive below
+                    // still runs, and the gate stage raises it after.
+                    env.DEPSCAN_EXIT_CODE = sh(
+                        label: 'Scan with dep-scan',
+                        returnStatus: true,
+                        script: '''
+                            mkdir -p "$WORKSPACE/depscan-scan"
+                            docker run --rm \
+                              --user "$(id -u):$(id -g)" \
+                              -e HOME=/tmp \
+                              -e VDB_HOME=/tmp/dep-scan-vdb \
+                              -e VDB_DATABASE_URL="$VDB_DATABASE_URL" \
+                              -v "$WORKSPACE:/work" \
+                              -w /work \
+                              "$DEPSCAN_IMAGE" \
+                              depscan scan "/work/$DEPSCAN_PATH" \
+                                --reports-dir "/work/depscan-scan" \
+                                --no-banner
+                        '''
+                    )
+                }
+            }
+        }
+        stage('gate') {
+            steps {
+                script {
+                    def code = (env.DEPSCAN_EXIT_CODE ?: '1') as int
+                    if (code == 3 || code == 4) {
+                        error("The dep-scan gate failed (exit ${code}); depscan.expectations.json in the build artifacts lists what it matched.")
+                    } else if (code != 0) {
+                        error("The dep-scan scan could not run (exit ${code}); the scan step's log says why.")
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            // A scan that could not run leaves an empty or missing scan
+            // directory; the archive and the report then pass with a
+            // warning, so the first error in the log stays the scan's.
+            archiveArtifacts artifacts: 'depscan-scan/**', allowEmptyArchive: true
+            publishHTML(target: [
+                reportName: 'dep-scan report',
+                reportDir: 'depscan-scan',
+                reportFiles: 'depscan.html',
+                keepAll: true,
+                alwaysLinkToLastBuild: true,
+                allowMissing: true
+            ])
+            // recordIssues(tools: [sarif(pattern: 'depscan-scan/*.sarif', id: 'dep-scan', name: 'dep-scan')])
+        }
+    }
+}

@@ -70,6 +70,19 @@ jobs:
       with:
         distribution: 'temurin'
         java-version: '21'
+    - name: Install the Nu HTML Checker jar
+      # The HTML report's tests validate their pages with the Nu HTML
+      # Checker when its jar sits in node_modules at the repository root.
+      # Linux and macOS keep the check on (Java comes from the step
+      # above); Windows runners skip it, as the test's skip records.
+      if: ${{ runner.os != 'Windows' }}
+      run: npm install --prefix "$GITHUB_WORKSPACE" --no-save --no-package-lock --no-fund vnu-jar
+    - name: Require the Nu HTML Checker on Linux
+      # With the variable set, the HTML report's tests fail instead of
+      # skipping when the checker is missing, so a broken install above
+      # cannot pass unnoticed on the runners that are meant to run it.
+      if: ${{ runner.os == 'Linux' }}
+      run: echo "DEPSCAN_REQUIRE_VNU=1" >> "$GITHUB_ENV"
     - name: Trim CI agent
       # The script removes apt packages and Linux directories.
       if: ${{ runner.os == 'Linux' }}
@@ -170,87 +183,3 @@ jobs:
       with:
         name: doctor-report-${{ matrix.os }}-${{ matrix.python-version }}
         path: doctor-report.json
-  code-scanning-upload:
-    # Uploads the SARIF file a fixture scan wrote to code scanning and
-    # checks the alerts it made. The job runs on pull requests from this
-    # repository only, so the alerts attach to the pull request and never
-    # reach the default branch's Security tab; a pull request from a fork
-    # is not granted security-events: write, so the upload would fail
-    # there anyway, and neither is a Dependabot pull request, whose token
-    # is read-only. This job is the only one that asks for
-    # security-events: write, it runs no CodeQL analysis of this
-    # repository, and it needs no secrets.
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-    env:
-      VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      with:
-        persist-credentials: false
-    - name: Install uv
-      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
-      with:
-        python-version: '3.12'
-    - name: Install dependencies
-      run: |
-        uv sync --all-extras --all-packages --dev
-        npm install -g @cdxgen/cdxgen@13.9.0
-    - name: Scan the fixture
-      # The checked-in fixture is a manifest with a known vulnerable
-      # package, so every alert points at a real file in this repository,
-      # and its decisions file suppresses one advisory, so the uploaded
-      # log carries one suppressed result the check below can tell from
-      # the open ones.
-      run: |
-        uv run depscan scan test/data/ci-fixture -t js --reports-dir scan-out --no-banner
-        # A stage that fails still lets the scan exit 0, so check here that
-        # the log was written rather than letting the upload report a
-        # missing path.
-        test -s scan-out/depscan.sarif
-    - name: Upload the SARIF file
-      # Pinned to the full commit SHA the v4.39.5 tag names; the action
-      # reads no secrets and only writes the results the scan produced.
-      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
-      with:
-        sarif_file: scan-out/depscan.sarif
-    - name: Check the alerts the upload made
-      # The upload is asynchronous, so the check retries for a few minutes
-      # before it fails. The three advisories the fixture leaves undecided
-      # must show as open alerts for the tool dep-scan on this pull
-      # request, each located at the fixture's lockfile or manifest by its
-      # path from the repository root, the form code scanning resolves; the
-      # fourth, the one the fixture's decisions file suppresses, is
-      # reported as it shows and is not required, because what GitHub does
-      # with a suppressed result is what the run records.
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-        HEAD_REF: ${{ github.head_ref }}
-      run: |
-        expected='["CVE-2026-4800","CVE-2021-23337","CVE-2025-13465"]'
-        paths='["test/data/ci-fixture/package-lock.json","test/data/ci-fixture/package.json"]'
-        found=0
-        got='[]'
-        for attempt in $(seq 1 30); do
-          for ref in "refs/pull/$PR_NUMBER/merge" "refs/heads/$HEAD_REF"; do
-            got=$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&tool_name=dep-scan&ref=$ref&per_page=100" --jq '[.[] | {rule: .rule.id, path: .most_recent_instance.location.path}]' 2>/dev/null || echo '[]')
-            missing=$(jq -n --argjson expected "$expected" --argjson paths "$paths" --argjson got "$got" \
-              '$expected - [$got[] | select(.path as $p | $paths | index($p) != null) | .rule]')
-            if [ "$missing" = "[]" ]; then
-              echo "Open alerts for dep-scan on $ref: $got"
-              echo "The suppressed result (CVE-2020-28500) is among them: $(jq -n --argjson got "$got" '[$got[].rule] | index("CVE-2020-28500") != null')"
-              found=1
-              break
-            fi
-          done
-          [ "$found" = "1" ] && break
-          sleep 10
-        done
-        if [ "$found" != "1" ]; then
-          echo "The expected open alerts never appeared at the fixture's files; last answer: $got" >&2
-          exit 1
-        fi

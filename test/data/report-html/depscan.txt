@@ -1,0 +1,31 @@
+
+Vulnerability Disclosure Report                                                                                                                       
+
+The table below lists all vulnerabilities identified in this project. Review and triage the information to identify any critical vulnerabilities.     
+
+                                                            Dependency Scan Results (NPM)                                                             
+╔═════════════════════════════════════════════════════╤══════════════════════════════════╤═══════════════════╤══════════════╤══════════╤═════════════╗
+║ Dependency Tree                                     │ Insights                         │ Fix Version       │ Severity     │    Score │ Grade       ║
+╟─────────────────────────────────────────────────────┼──────────────────────────────────┼───────────────────┼──────────────┼──────────┼─────────────╢
+║ depscan-ci-fixture@1.0.0                            │ 📓 Indirect dependency           │ 4.18.0            │ HIGH         │      8.1 │ moderate    ║
+║ └── lodash@4.17.20 ⬅ CVE-2026-4800                  │                                  │                   │              │          │ assessed    ║
+║ depscan-ci-fixture@1.0.0                            │                                  │                   │ MEDIUM       │      6.9 │ moderate    ║
+║ └── lodash@4.17.20 ⬅ CVE-2025-13465                 │                                  │                   │              │          │ assessed    ║
+║ depscan-ci-fixture@1.0.0                            │                                  │                   │ HIGH         │      7.2 │ moderate    ║
+║ └── lodash@4.17.20 ⬅ CVE-2021-23337                 │                                  │                   │              │          │ assessed    ║
+║ depscan-ci-fixture@1.0.0                            │                                  │                   │ MEDIUM       │      5.3 │ moderate    ║
+║ └── lodash@4.17.20 ⬅ CVE-2020-28500                 │                                  │                   │              │          │ assessed    ║
+╚═════════════════════════════════════════════════════╧══════════════════════════════════╧═══════════════════╧══════════════╧══════════╧═════════════╝
+                                                               Vulnerabilities count: 4                                                               
+
+╭────────────── Recommendation ───────────────╮
+│ ✅ No package requires immediate attention. │
+╰─────────────────────────────────────────────╯
+Exploitability grades for project type 'npm': moderate: 4
+
+───────────────────────────────────────────────────────────────── Decisions and gate ─────────────────────────────────────────────────────────────────
+Decisions file: ../../Users/prabhu/work/owasp/dep-scan-p28/test/data/ci-fixture/.depscan/decisions.toml, relative to the scan directory (selected by 
+default)
+Findings: 4, suppressed by decisions: 1
+Gate pass: no-reached-high (The fixture scan reaches nothing, so the gate passes)
+Gate exit code: 0 (no fail-action expectation matched and no requirement failed)

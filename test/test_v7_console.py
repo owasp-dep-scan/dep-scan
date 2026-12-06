@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from rich.console import Console
 
-from depscan.lib import logger, pipeline, progress, rich_views
+from depscan.lib import html_report, logger, pipeline, progress, rich_views
 from test.test_bom_per_root import _CreateBomSpy, _make_roots, _options
 from test.test_v7_scan import _write_bom, run_main, scan_stubs  # noqa: F401
 from xbom_lib import events
@@ -19,13 +19,13 @@ from xbom_lib import events
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
+#: Timestamps a rendered report carries but the property under test does
+#: not care about.
+REPORT_TIME = re.compile(rb"\d{4}-\d{2}-\d{2}T[0-9:.+-]+Z?")
 
 # The reports the scan stage writes, captured before the stubs of the scan
 # fixture replace them.
-REAL_REPORT_GENERATOR = pipeline.ReportGenerator.parse_and_generate_report
-
-
-REAL_SAVE_HTML = pipeline.console.save_html
+REAL_HTML_RENDERER = html_report.render_documents
 
 
 REAL_SAVE_TEXT = pipeline.console.save_text
@@ -316,14 +316,12 @@ def test_recorded_reports_do_not_depend_on_the_live_display(
     scan_stubs, monkeypatch, tmp_path, stub_live
 ):
     """A scan run with the live display forced on writes depscan.txt and
-    depscan.html with the bytes of the same scan without it."""
+    depscan.html with the bytes of the same scan without it. The HTML is
+    rendered from the scan's documents, so only its timestamps may differ."""
     monkeypatch.setattr(logger.console, "quiet", False)
     monkeypatch.setattr(logger.log_console, "quiet", False)
     monkeypatch.setattr(logger.LOG, "disabled", False)
-    monkeypatch.setattr(
-        pipeline.ReportGenerator, "parse_and_generate_report", REAL_REPORT_GENERATOR
-    )
-    monkeypatch.setattr(pipeline.console, "save_html", REAL_SAVE_HTML)
+    monkeypatch.setattr(html_report, "render_documents", REAL_HTML_RENDERER)
     monkeypatch.setattr(pipeline.console, "save_text", REAL_SAVE_TEXT)
     monkeypatch.setenv("COLUMNS", "120")
     _stage_table_printer(monkeypatch)
@@ -348,8 +346,10 @@ def test_recorded_reports_do_not_depend_on_the_live_display(
     assert _counts(stub_live) == 1, "the live run started one display and the plain run none"
     text_plain, html_plain = exports["run-plain"]
     assert b"requests" in text_plain and b"critical" in text_plain, "the table was recorded"
-    assert exports["run-live"] == exports["run-plain"]
-    assert html_plain
+    assert b"<details" in html_plain, "the html is the rendered report"
+    assert exports["run-live"][0] == text_plain, "depscan.txt has the same bytes"
+    html_live = REPORT_TIME.sub(b"TS", exports["run-live"][1])
+    assert html_live == REPORT_TIME.sub(b"TS", html_plain)
 
 
 def test_parallel_roots_share_one_live_display(clean_run, tmp_path_factory):

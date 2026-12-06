@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1",
+  "rules": {
+    "source": "bundled",
+    "path": "analysis_lib/data/focus_rules.yaml",
+    "sha256": "e33473b38199044d0718e4d692313b1160d4f90a65ce9ab446ef8e0e3cb4f08d",
+    "limit": 10,
+    "notAssessed": [
+      {
+        "rule": "endpoint-reached-high",
+        "selector": "endpoint_reached",
+        "findings": 2,
+        "reason": "the scan found no endpoint-reached package for these findings"
+      }
+    ]
+  },
+  "cache": {
+    "findingsSha256": "04a348cdd6da90f2c5bf7581d922e598189a9427b3598ca5b9c5ffa8b1ae6e71",
+    "decisionsSha256": "7db5c22c4884669cb8f1a8a3c9bd07ebe60e54ea89fc7489699c3429fb80001b",
+    "expectationsSha256": "6d0a225f9d50f249910fc56e0e14ecbc9fe8aad478dca8c93c7e71771d21b2a7",
+    "focusRulesSha256": "e33473b38199044d0718e4d692313b1160d4f90a65ce9ab446ef8e0e3cb4f08d",
+    "baselineSha256": null,
+    "limit": 10
+  },
+  "verdict": {
+    "total": 4,
+    "candidates": 0,
+    "focusCount": 0,
+    "excludedTotal": 4,
+    "excludedByReason": {
+      "triaged": 1,
+      "no-matching-rule": 3
+    },
+    "notAssessedFindings": 0,
+    "notAssessedByReason": {},
+    "notAssessedStages": [
+      {
+        "stage": "enrichment",
+        "reason": "no atom slices were found, so there was nothing to read",
+        "projectType": "npm",
+        "capability": "reachability",
+        "analyzer": "atom"
+      }
+    ],
+    "notAssessedStagesTotal": 1,
+    "gate": {
+      "ran": true,
+      "status": "pass",
+      "exitCode": 0,
+      "failed": 0,
+      "warned": 0,
+      "requireFailed": 0
+    },
+    "baseline": {
+      "used": false,
+      "new": 0,
+      "existing": 0
+    },
+    "sentence": "0 findings need action out of 4 total (4 excluded). Gate pass (exit 0). Not assessed: 0 findings, 1 stage/analyzer gap."
+  },
+  "items": [],
+  "excluded": [
+    {
+      "reason": "triaged",
+      "rule": "triaged",
+      "count": 1,
+      "sample": [
+        "dsf1:6c49fab5568ee744a257ae5c7140c147a10a64f9d845a53dec95e78cd4d05c73"
+      ],
+      "omitted": 0
+    },
+    {
+      "reason": "no-matching-rule",
+      "rule": "no-matching-rule",
+      "count": 3,
+      "sample": [
+        "dsf1:1fd113185f831f3dac92f0ca466207e6fd72272a89af9747c7a5e5b639da2883",
+        "dsf1:6f5eee372b715fbdd1f480ff371ec43d239a397bc815e2c38b9c271de7032dae",
+        "dsf1:f23237d0822bfd2d6dcff89d5c80f8c2747df73448d82420b38c7d1871c587bb"
+      ],
+      "omitted": 0
+    }
+  ],
+  "clusters": [
+    {
+      "id": "cl-692895694a37",
+      "package": "pkg:npm/lodash",
+      "ecosystem": "npm",
+      "componentHandle": "cmp-a10f46bab360",
+      "componentHandles": [
+        "cmp-a10f46bab360"
+      ],
+      "versionsInUse": [
+        {
+          "version": "4.17.20",
+          "purl": "pkg:npm/lodash@4.17.20",
+          "componentHandle": "cmp-a10f46bab360",
+          "units": [],
+          "projects": [
+            "project:npm/root"
+          ]
+        }
+      ],
+      "targetVersion": "4.18.0",
+      "targets": [
+        {
+          "fromVersions": [
+            "4.17.20"
+          ],
+          "targetVersion": "4.18.0",
+          "resolvesCount": 3,
+          "otherAdvisoriesAtTarget": [
+            "CVE-2026-2950"
+          ]
+        }
+      ],
+      "crossesMajor": "no",
+      "dependencyType": "direct",
+      "directParents": [],
+      "directParentsTotal": 0,
+      "resolves": [
+        "dsf1:1fd113185f831f3dac92f0ca466207e6fd72272a89af9747c7a5e5b639da2883",
+        "dsf1:6f5eee372b715fbdd1f480ff371ec43d239a397bc815e2c38b9c271de7032dae",
+        "dsf1:f23237d0822bfd2d6dcff89d5c80f8c2747df73448d82420b38c7d1871c587bb"
+      ],
+      "resolvedRules": [
+        "CVE-2021-23337",
+        "CVE-2025-13465",
+        "CVE-2026-4800"
+      ],
+      "resolvesCount": 3,
+      "unresolved": [],
+      "unresolvedCount": 0,
+      "highestGrade": "moderate",
+      "inFocus": false,
+      "bestFocusPosition": null,
+      "upgradeCommand": "npm install lodash@4.18.0",
+      "recommendation": "Upgrade npm/lodash from 4.17.20 to 4.18.0 to resolve 3 findings.",
+      "targetCheck": "verified"
+    }
+  ],
+  "clustersTotal": 1,
+  "clustersOmitted": 0
+}

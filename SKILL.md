@@ -24,7 +24,7 @@ At the top level, `depscan/cli.py` orchestrates scans, report generation, and se
 
 BOM generation is delegated to code in `depscan/lib/bom.py` and `packages/xbom-lib/src/xbom_lib/cdxgen.py`. That means scan behavior is shaped by local tools, HTTP calls to cdxgen server mode, and container-image based execution.
 
-Analysis and explanation logic lives in the Python workspace packages, especially `analysis-lib`, `reporting-lib`, and the reachability and explanation code.
+Analysis and explanation logic lives in the Python workspace packages, especially `analysis-lib` and the reachability and explanation code.
 
 Server mode lives in `packages/server-lib/src/server_lib/simple.py`, which is a separate attack surface with request parsing, file uploads, path handling, URL validation, and optional authentication.
 

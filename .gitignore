@@ -183,3 +183,4 @@ local.properties
 # and Codex (mcp.json). The user-level global ignore that hides local
 # .mcp.json files must not hide the plugin's copy.
 !agent-plugin/.mcp.json
+node_modules/

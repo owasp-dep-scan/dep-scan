@@ -14,7 +14,7 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 | Verb | What it does |
 | --- | --- |
 | `scan` | Scan a project, BOM, purl or container image for vulnerabilities. |
-| `report` | Render the console tables and explanations of a saved scan. |
+| `report` | Render the reports of a saved scan directory. |
 | `why` | Explain one finding, component, file, project or unit of a saved scan. |
 | `query` | Filter the findings of a saved scan, for scripts and agents. |
 | `diff` | Compare two saved scans: what is new, fixed and changed. |
@@ -41,7 +41,7 @@ Fully open-source security and license audit for application dependencies and co
 positional arguments:
   {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
-    report              Render the console tables and explanations of a saved scan.
+    report              Render the reports of a saved scan directory.
     why                 Explain one finding, component, file, project or unit of a saved scan.
     query               Filter the findings of a saved scan, for scripts and agents.
     diff                Compare two saved scans: what is new, fixed and changed.
@@ -323,7 +323,7 @@ file and its grammar; the options are:
 | `--baseline SCAN` | `scan`, `report` | Mark every finding new or existing against this scan directory or findings file, relative to the working directory, replacing the file's `[baseline]` for the run. On its own it marks findings and gates nothing. |
 | `--fail-on SELECTORS` | `scan`, `report` | Add one fail-action expectation for the run, as `key=value` pairs joined by commas (`category=vulnerability,reach=reached`); list selectors take ids joined by a pipe (`rule=CVE-1|CVE-2`). Repeatable; the entries take the ids `fail-on:1`, `fail-on:2` and so on. |
 | `--vex FILE` | `scan`, `report` | Load a CycloneDX VEX or OpenVEX document whose statements apply at once as live triage decisions, with `VEX document <file name>` as their author and no `proposed_by`. Repeatable. |
-| `--out FILE` | `report` | Write the re-evaluated gate result there; without it the evaluation writes nothing into the scan directory. |
+| `--out FILE` | `report` | Write the re-evaluated gate result there; without it the evaluation writes nothing into the scan directory. With `--format sarif` it names where the SARIF log goes, and with `--format html` where the page goes; `--format html` without it writes `depscan.html` into the scan directory. |
 
 A decisions file that breaks its schema is a usage error (exit 2), naming
 the key, the line and the valid values. The exit codes the gate adds are in
@@ -394,12 +394,13 @@ depscan report reports --level 0
 depscan report reports --audience developer
 depscan report reports --audience release
 depscan report reports --format markdown --report-url https://ci.example.com/runs/42
+depscan report reports --format html -o /tmp/report.html
 depscan report reports --focus-rules focus.yaml --focus-limit 8 --format json
 ```
 
 - `--level 0|1|2|3`: `0` prints the verdict and counts (with the gate result); `1` adds the focus set, remedy clusters and coverage panel (and, in Markdown, the baseline comparison); `2` adds the excluded findings and, in text, the full per-category tables; `3` adds evidence ids and focus rule rows behind each focus item. Without `--level` or `--audience`, `report` uses level 2 for text and level 1 for Markdown, while `depscan scan` prints level 1. An explicit `--level` bounds the sections whatever the audience: `--audience analyst --level 0` prints the verdict alone.
 - `--audience developer|analyst|release`: picks a default level and the section order. `developer` uses level 1 led by remedy clusters; `analyst` uses level 2 led by excluded counts and coverage; `release` uses level 0 with the gate result and the coverage panel. With an explicit `--level`, the audience only orders the sections that level contains.
-- `--format text|json|markdown|sarif`: `text` renders for people (plain 100-column text without colour on pipes and in CI, and on an interactive terminal the same lines drawn by Rich within the terminal width, up to 100 columns); `json` prints the `depscan-report-output` document including `focus`; `markdown` writes a pull-request summary under 65,000 characters (see [the CI page](../integrate/ci)); `sarif` prints the SARIF 2.1.0 log of the findings with the decisions of this run applied, counting the documents the scan spans rather than the runs: a saved scan whose findings need more than one file says so on stderr and, with `-o`, writes every document numbered from the given name, a file name giving `name.sarif`, `name-2.sarif` beside it and a directory giving the scan's own names inside (see [SARIF and code scanning](../integrate/sarif-code-scanning)). The JSON document always carries the whole scan and focus document, so `--level` and `--audience` with `--format json` are a usage error (exit 2) rather than being ignored.
+- `--format text|json|markdown|sarif|html`: `text` renders for people (plain 100-column text without colour on pipes and in CI, and on an interactive terminal the same lines drawn by Rich within the terminal width, up to 100 columns); `json` prints the `depscan-report-output` document including `focus`; `markdown` writes a pull-request summary under 65,000 characters (see [the CI page](../integrate/ci)); `sarif` prints the SARIF 2.1.0 log of the findings with the decisions of this run applied, counting the documents the scan spans rather than the runs: a saved scan whose findings need more than one file says so on stderr and, with `-o`, writes every document numbered from the given name, a file name giving `name.sarif`, `name-2.sarif` beside it and a directory giving the scan's own names inside (see [SARIF and code scanning](../integrate/sarif-code-scanning)). The JSON document always carries the whole scan and focus document, so `--level` and `--audience` with `--format json` are a usage error (exit 2) rather than being ignored. `html` writes the self-contained [HTML report](../results/html-report) rendered from the saved scan's documents with the decisions of this run applied: the default destination is `depscan.html` inside the scan directory, the place the scan itself writes it, and `-o` names another file; `--level` and `--audience` are refused with it as with `json`. Every format returns the gate's exit code.
 - `--focus-rules <file>` and `--focus-limit <5..12>`: override the focus rule table and cap for this rendering. Without them, `report` uses the table and the limit the scan recorded in its manifest, as `why`, `query` and `depscan mcp` do.
 - `--report-url <url>`: adds a link to the full report artifact in `--format markdown` output, the only link the summary contains. Only an `http` or `https` URL with a host is accepted, checked without regard to case after removing whitespace and decoding HTML entities; any other value, such as a `javascript:` or `data:` URL or a URL without a host, is a usage error (exit 2).
 

@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+:root {
+  --text: #1f2430;
+  --muted: #5b6472;
+  --line: #d9dde3;
+  --panel: #f6f7f9;
+  --accent: #0b5cad;
+  --ok: #1a7f37;
+  --warn: #9a6700;
+  --bad: #cf222e;
+}
+* { box-sizing: border-box; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  margin: 0;
+  padding: 0 1rem 3rem;
+  line-height: 1.45;
+  background: #fff;
+}
+main { max-width: 72rem; margin: 0 auto; }
+h1 { font-size: 1.4rem; margin: 1.2rem 0 0.2rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--line); padding-bottom: 0.25rem; }
+h3 { font-size: 1rem; margin: 0.8rem 0 0.3rem; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+code { background: var(--panel); padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
+pre { background: var(--panel); padding: 0.5rem; border-radius: 4px; overflow-x: auto; }
+a { color: var(--accent); overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.meta { color: var(--muted); font-size: 0.9rem; }
+nav#toc { margin: 0.6rem 0 0; font-size: 0.92rem; }
+nav#toc a { margin-right: 0.9rem; text-decoration: none; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.7rem 0.9rem; margin: 0.6rem 0; }
+.verdict-sentence { font-size: 1.05rem; margin: 0.4rem 0; }
+.badge {
+  display: inline-block; border-radius: 999px; padding: 0.05rem 0.55rem;
+  font-size: 0.78rem; font-weight: 600; border: 1px solid var(--line); background: #fff;
+}
+.badge.sev-critical { background: #67060c; color: #fff; border-color: #67060c; }
+.badge.sev-high { background: #cf222e; color: #fff; border-color: #cf222e; }
+.badge.sev-medium { background: #bc4c00; color: #fff; border-color: #bc4c00; }
+.badge.sev-low { background: #9a6700; color: #fff; border-color: #9a6700; }
+.badge.sev-info { background: #0969da; color: #fff; border-color: #0969da; }
+.badge.sev-unknown { background: #eaeef2; color: #1f2430; }
+.badge.grade-critical { background: #67060c; color: #fff; }
+.badge.grade-high { background: #cf222e; color: #fff; }
+.badge.grade-moderate { background: #bc4c00; color: #fff; }
+.badge.grade-low { background: #9a6700; color: #fff; }
+.badge.grade-shielded { background: #1a7f37; color: #fff; }
+.badge.grade-unassessed { background: #eaeef2; color: #1f2430; }
+.badge.tri-in_triage { background: #fff8c5; border-color: #d4a72c; }
+.badge.tri-exploitable { background: #ffebe9; border-color: #cf222e; }
+.badge.tri-not_affected, .badge.tri-false_positive, .badge.tri-resolved, .badge.tri-resolved_with_pedigree { background: #dafbe1; border-color: #1a7f37; }
+.badge.gate-pass { background: #dafbe1; border-color: #1a7f37; color: #1a7f37; }
+.badge.gate-warn { background: #fff8c5; border-color: #d4a72c; color: #6a5300; }
+.badge.gate-fail, .badge.gate-not-assessed { background: #ffebe9; border-color: #cf222e; color: #cf222e; }
+.counts { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.counts table { border-collapse: collapse; }
+.counts th, .counts td { text-align: left; padding: 0.1rem 0.8rem 0.1rem 0; }
+.counts th { color: var(--muted); font-weight: 600; }
+.counts td:last-child, .counts th:last-child { text-align: right; }
+.finding { border: 1px solid var(--line); border-radius: 6px; margin: 0.3rem 0; background: #fff; }
+.finding > summary {
+  cursor: pointer; padding: 0.35rem 0.6rem; list-style-position: outside;
+  display: flex; flex-wrap: wrap; gap: 0.4rem 0.7rem; align-items: baseline;
+}
+.finding > summary:hover { background: var(--panel); }
+.finding[open] > summary { border-bottom: 1px solid var(--line); }
+.finding .f-rule { font-weight: 600; }
+.finding .f-title { color: var(--muted); flex: 1 1 14rem; min-width: 10rem; overflow-wrap: anywhere; }
+.finding .f-id { color: var(--muted); font-size: 0.78rem; }
+.finding .detail { padding: 0.6rem 0.9rem 0.9rem; }
+.finding .detail > section { margin: 0.4rem 0; }
+.legend { color: var(--muted); font-size: 0.85rem; margin: 0.2rem 0 0.5rem; }
+table.plain { border-collapse: collapse; margin: 0.4rem 0; max-width: 100%; }
+table.plain th, table.plain td { border: 1px solid var(--line); padding: 0.25rem 0.55rem; text-align: left; vertical-align: top; }
+table.plain th { background: var(--panel); }
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center;
+  border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.7rem; margin: 0.4rem 0 0.6rem;
+  background: var(--panel);
+}
+.toolbar label { font-size: 0.85rem; color: var(--muted); }
+.toolbar select, .toolbar input { font: inherit; padding: 0.15rem 0.3rem; }
+.toolbar button { font: inherit; padding: 0.15rem 0.6rem; cursor: pointer; }
+.hidden-controls { display: none; }
+.axis-grid { display: inline-grid; grid-template-columns: auto auto; gap: 0.1rem 1rem; }
+.axis-name { color: var(--muted); }
+ol.focus-list, ul.plain-list { padding-left: 1.3rem; }
+.caveat { color: var(--bad); font-size: 0.85rem; }
+footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>{{ title }}</h1>
+<p class="meta">
+  dep-scan {{ depscan_version }}, scan-directory layout {{ layout_version }}
+  {%- if start_utc %}, started {{ start_utc }}{% endif %}
+  {%- if generated_utc %}, finished {{ generated_utc }}{% endif %}
+  {%- if source_root %}, source {{ source_root }}{% endif %}
+</p>
+<nav id="toc">
+  <a href="#verdict">Verdict</a>
+  {%- if baseline %}
+  <a href="#baseline">Baseline</a>
+  {%- endif %}
+  <a href="#summary">Summary</a>
+  <a href="#coverage">Coverage</a>
+  <a href="#findings">Findings</a>
+  <a href="#clusters">Remedy clusters</a>
+  <a href="#policy">Policy result</a>
+</nav>
+
+<section id="verdict">
+<h2>Verdict</h2>
+{% if verdict.present %}
+  <p class="verdict-sentence">{{ verdict.sentence }}</p>
+  <table class="plain">
+    <tr><th scope="row">Findings in the findings file</th><td>{{ counts.total }}</td></tr>
+    <tr><th scope="row">Focus candidates</th><td>{{ verdict.candidates }}</td></tr>
+    <tr><th scope="row">In focus</th><td>{{ verdict.focus_count }}</td></tr>
+    <tr><th scope="row">Excluded from focus</th><td>{{ verdict.excluded_total }}</td></tr>
+    <tr><th scope="row">Not-assessed findings</th><td>{{ verdict.not_assessed_findings }}</td></tr>
+    <tr><th scope="row">Stage and analyzer gaps</th><td>{{ verdict.not_assessed_stages_total }}</td></tr>
+  </table>
+  {% if verdict.focus_items %}
+  <h3>Focus set</h3>
+  <ol class="focus-list">
+    {% for item in verdict.focus_items %}
+    <li><code>{{ item.id }}</code> <span class="f-rule">{{ item.rule }}</span>
+      <span class="badge sev-{{ item.severity }}">{{ item.severity }}</span>
+      <span class="f-title">{{ item.title }}</span></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% if verdict.excluded %}
+  <h3>Excluded from focus</h3>
+  <table class="plain">
+    <thead><tr><th>Reason</th><th>Rule</th><th>Count</th><th>Sample</th></tr></thead>
+    <tbody>
+    {% for bucket in verdict.excluded %}
+      <tr><td>{{ bucket.reason }}</td><td><code>{{ bucket.rule }}</code></td><td>{{ bucket.count }}</td>
+          <td>{% for s in bucket.sample %}<code>{{ s }}</code> {% endfor %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+{% else %}
+  <p class="muted">The scan directory holds no <code>depscan.focus.json</code>, so the verdict, the
+  focus set and the remedy clusters are not available here. Everything below still comes from the
+  findings file{{ " and the manifest" if stages }}.</p>
+{% endif %}
+</section>
+
+{% if baseline %}
+<section id="baseline">
+<h2>Baseline comparison</h2>
+{% if not baseline.diff %}
+  <p>Baseline marks: {{ baseline.marks.new }} new, {{ baseline.marks.existing }} existing. The baseline
+  scan directory was not available for a full comparison.</p>
+{% else %}
+  <p>Compared with the baseline: <strong>{{ baseline.summary.new }}</strong> new,
+  <strong>{{ baseline.summary.fixed }}</strong> fixed, <strong>{{ baseline.summary.changed }}</strong> changed,
+  <strong>{{ baseline.summary.unchanged }}</strong> unchanged.</p>
+  {% for group in baseline.groups %}
+  <h3>{{ group.heading }} ({{ group.total }})</h3>
+  <table class="plain baseline-{{ group.key }}">
+    <thead><tr><th>Finding</th><th>Rule</th><th>Severity</th><th>Grade</th><th>Components</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for row in group.rows %}
+      <tr><td><code>{{ row.id }}</code></td><td><code>{{ row.rule }}</code></td>
+      <td>{{ row.severity }}</td><td>{{ row.grade }}</td>
+      <td>{% for c in row.components %}<code>{{ c }}</code>{% if not loop.last %}<br>{% endif %}{% else %}-{% endfor %}</td>
+      <td>{{ row.reason }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if group.omitted %}<p class="muted">And {{ group.omitted }} more {{ group.key }} finding(s) not listed.</p>{% endif %}
+  {% endfor %}
+{% endif %}
+</section>
+{% endif %}
+
+<section id="summary">
+<h2>Summary counts</h2>
+{% if skipped_findings %}
+<p class="caveat">{{ skipped_findings }} findings-file entr{{ 'y is' if skipped_findings == 1 else 'ies are' }} not a JSON object. {{ 'It is' if skipped_findings == 1 else 'They are' }} listed among the findings as written, without parsed fields, and counted below as category and severity unknown.</p>
+{% endif %}
+<div class="counts">
+  <div><h3>By category</h3>
+  <table><thead><tr><th>Category</th><th>Count</th></tr></thead>
+  <tbody>{% for name, count in counts.category.items() %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}</tbody></table></div>
+  <div><h3>By severity</h3>
+  <table><thead><tr><th>Severity</th><th>Count</th></tr></thead>
+  <tbody>{% for name, count in counts.severity.items() %}<tr><td><span class="badge sev-{{ name }}">{{ name }}</span></td><td>{{ count }}</td></tr>{% endfor %}</tbody></table></div>
+  <div><h3>By exploitability grade</h3>
+  <table><thead><tr><th>Grade</th><th>Count</th></tr></thead>
+  <tbody>{% for name, count in grade_counts.items() %}<tr><td><span class="badge grade-{{ name }}">{{ name }}</span></td><td>{{ count }}</td></tr>{% endfor %}</tbody></table></div>
+  <div><h3>By triage state</h3>
+  <table><thead><tr><th>State</th><th>Count</th></tr></thead>
+  <tbody>{% for name, count in triage_counts.items() %}<tr><td><span class="badge tri-{{ name }}">{{ name }}</span></td><td>{{ count }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if baseline_counts %}
+  <div><h3>Against the baseline</h3>
+  <table><thead><tr><th>Mark</th><th>Count</th></tr></thead>
+  <tbody>{% for name, count in baseline_counts.items() %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+</div>
+</section>
+
+<section id="coverage">
+<h2>Coverage and what was not assessed</h2>
+{% if verdict.present %}
+  <p>Not assessed: {{ verdict.not_assessed_findings }} finding(s), {{ verdict.not_assessed_stages_total }} stage or analyzer gap(s).</p>
+  {% if verdict.not_assessed_by_reason %}
+  <table class="plain">
+    <thead><tr><th>Finding coverage reason</th><th>Findings</th></tr></thead>
+    <tbody>{% for name, count in verdict.not_assessed_by_reason.items() %}<tr><td><code>{{ name }}</code></td><td>{{ count }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if verdict.not_assessed_stages %}
+  <h3>Stage and analyzer gaps</h3>
+  <ul class="plain-list">
+    {% for gap in verdict.not_assessed_stages %}
+    <li><strong>{{ gap.label }}</strong>: {{ gap.reason }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+{% endif %}
+<h3>Stages of the scan</h3>
+{% if stages %}
+<table class="plain">
+  <thead><tr><th>Stage</th><th>Project type</th><th>Status</th><th>Reason</th><th>Not assessed</th></tr></thead>
+  <tbody>
+  {% for stage in stages %}
+    <tr>
+      <td>{{ stage.name }}</td>
+      <td>{{ stage.project_type or "-" }}</td>
+      <td>{{ stage.status }}</td>
+      <td>{{ stage.reason or "-" }}</td>
+      <td>{% for line in stage.not_assessed %}{{ line }}<br>{% endfor %}
+        {% for analyzer in stage.analyzers %}{% if analyzer.status == "not-assessed" %}{{ analyzer.name }}: {{ analyzer.reason or "not assessed" }}<br>{% endif %}{% endfor %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">The scan directory holds no manifest, so the stage list is not available.</p>
+{% endif %}
+<h3>Database coverage</h3>
+{% if database.coverage_present %}
+  <ul class="plain-list">
+    <li>Database flavor used: {{ database.flavor or "unrecorded" }}{% if database.coverage_flavor %} (coverage recorded for flavor {{ database.coverage_flavor }}){% endif %}</li>
+    <li>Shards connected: {{ "yes" if database.shards_connected else "no" }}{% if database.shards_used %} ({{ database.shards_used | join(", ") }}){% endif %}</li>
+    {% if database.build_date %}<li>Database build date: {{ database.build_date }}</li>{% endif %}
+  </ul>
+  {% if database.uncovered_types %}
+  <p>The local database holds no data for these package-url types, so their components were not assessed:</p>
+  <table class="plain">
+    <thead><tr><th>Purl type</th><th>Components</th><th>First components</th></tr></thead>
+    <tbody>
+    {% for entry in database.uncovered_types %}
+      <tr><td><code>{{ entry.type }}</code></td><td>{{ entry.components }}</td>
+      <td>{% for c in entry.shown %}<code>{{ c }}</code> {% endfor %}{% if entry.more %}and {{ entry.more }} more{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>The local database carried data for every package-url type of this scan.</p>
+  {% endif %}
+  {% if database.stale_shards %}
+  <p>Shards whose data answered this scan but lag behind the build date; their findings are kept and their freshness is not assessed:</p>
+  <table class="plain">
+    <thead><tr><th>Shard</th><th>Lag (days)</th><th>Built</th><th>Types</th><th>Components answered</th></tr></thead>
+    <tbody>
+    {% for shard in database.stale_shards %}
+      <tr><td><code>{{ shard.name }}</code></td><td>{{ shard.lag_days if shard.lag_days is not none else "-" }}</td>
+      <td>{{ shard.built_utc or "-" }}</td><td>{{ shard.types | join(", ") }}</td><td>{{ shard.components }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if database.metadata_gated %}
+  <p>Search features the database's metadata tables do not support here: {{ database.metadata_gated | join("; ") }}.</p>
+  {% endif %}
+{% else %}
+  <p class="muted">The manifest records no database coverage block, so the database coverage is not available.</p>
+{% endif %}
+</section>
+
+<section id="findings">
+<h2>Findings</h2>
+<p class="legend">{{ counts.total }} finding(s) in <code>depscan.findings.json</code>. Every finding is in
+the page; the filters and sorting only hide and reorder. Each detail names its evidence path, the
+exploitability axes, the rule, the fix and remedy cluster, and the triage decision with its author.</p>
+<div class="toolbar hidden-controls" id="finding-controls">
+  <label for="filter-category">Category</label>
+  <select id="filter-category"><option value="">all</option></select>
+  <label for="filter-severity">Severity</label>
+  <select id="filter-severity"><option value="">all</option></select>
+  <label for="filter-grade">Grade</label>
+  <select id="filter-grade"><option value="">all</option></select>
+  <label for="filter-triage">Triage state</label>
+  <select id="filter-triage"><option value="">all</option></select>
+  <label for="filter-component">Component</label>
+  <select id="filter-component"><option value="">all</option></select>
+  <label for="filter-text">Text</label>
+  <input type="search" id="filter-text" aria-label="Filter findings by text" placeholder="any text in a finding">
+  <button type="button" id="filter-reset">Reset</button>
+  <label for="sort-key">Sort</label>
+  <select id="sort-key">
+    <option value="">document order</option>
+    <option value="sev-rank">severity</option>
+    <option value="grade-rank">grade</option>
+    <option value="category-rank">category</option>
+    <option value="triage-rank">triage state</option>
+    <option value="purl">component</option>
+  </select>
+  <select id="sort-dir" aria-label="Sort direction">
+    <option value="1">ascending</option>
+    <option value="-1">descending</option>
+  </select>
+  <span id="shown-count" class="muted" aria-live="polite">{{ counts.total }} shown</span>
+</div>
+<div id="finding-list">
+{%- for finding in findings %}
+<details class="finding" id="{{ finding.dom_id }}"
+  data-category="{{ finding.category }}" data-sev-rank="{{ finding.sev_rank }}"
+  data-severity="{{ finding.severity }}" data-grade="{{ finding.grade }}"
+  data-grade-rank="{{ finding.grade_rank }}" data-triage="{{ finding.triage.state or 'none' }}"
+  data-triage-rank="{{ finding.triage_rank }}" data-category-rank="{{ finding.category_rank }}"
+  data-purl="{{ finding.purl }}" data-index="{{ finding.index }}"
+  data-components="{{ finding.components | join('\n') }}">
+  <summary>
+    <span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span>
+    <span class="badge grade-{{ finding.grade }}">{{ finding.grade }}</span>
+    {% if finding.triage.state %}<span class="badge tri-{{ finding.triage.state }}">{{ finding.triage.state }}</span>{% endif %}
+    <span class="f-rule">{{ finding.rule }}</span>
+    <span class="f-title">{{ finding.title }}</span>
+    <span class="f-id"><code>{{ finding.id }}</code>{% if finding.purl %} {{ finding.purl }}{% if finding.components | length > 1 %} and {{ finding.components | length - 1 }} more{% endif %}{% endif %}</span>
+  </summary>
+  <div class="detail">
+    {% if finding.caveats %}
+    <p class="caveat">{% for caveat in finding.caveats %}{{ caveat }}{% if not loop.last %} {% endif %}{% endfor %}</p>
+    {% endif %}
+    {% if finding.raw %}<p>The entry as written: <code>{{ finding.raw }}</code></p>{% endif %}
+    <section>
+      <h3>{{ finding.title }}</h3>
+      <p><span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span>
+      {% if finding.confidence %} confidence {{ finding.confidence }}{% endif %}
+      category <strong>{{ finding.category }}</strong>, rule <code>{{ finding.rule }}</code>
+      {% if finding.cwes %}, CWEs {{ finding.cwes | join(", ") }}{% endif %}.
+      Produced by {{ finding.producer.get('name', 'unknown') }} {{ finding.producer.get('version', '') }}.
+      Finding id <code>{{ finding.id }}</code>{% if finding.baseline %}, baseline mark {{ finding.baseline }}{% endif %}.</p>
+      {% if finding.components %}
+      <p>Component{{ "s" if finding.components | length > 1 }}:</p>
+      <ul class="plain-list components">
+        {% for component in finding.components %}<li><code>{{ component }}</code></li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% if finding.cluster_dom_id %}<p>Remedy cluster <a href="#{{ finding.cluster_dom_id }}"><code>{{ finding.cluster_id }}</code></a>.</p>{% endif %}
+    </section>
+    <section>
+      <h3>Evidence path</h3>
+      {% if finding.locations %}
+      <ul class="plain-list">
+        {% for location in finding.locations %}
+        <li><code>{{ location.where }}</code>{% if location.function %} in <code>{{ location.function }}</code>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% elif not finding.dependency_trees %}
+      <p class="muted">No location was recorded for this finding.</p>
+      {% endif %}
+      {% for path in finding.dependency_trees %}
+      <p>{% if path.direct is sameas true %}Direct dependency{% elif path.direct is sameas false %}Transitive dependency{% else %}Dependency{% endif %}
+      {%- if path.project %} of <code>{{ path.project }}</code>{% endif %}{% if path.bom %}, from <code>{{ path.bom }}</code>{% endif %}:</p>
+      <pre class="dependency-tree">{{ path.tree }}</pre>
+      {% if path.parents %}<p>Direct parents: {% for p in path.parents %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if path.parents_more %} and {{ path.parents_more }} more{% endif %}.</p>{% endif %}
+      {% endfor %}
+      {% if finding.cluster_dependency_type or finding.cluster_parents or finding.cluster_versions %}
+      <p>From the remedy cluster: {{ finding.cluster_dependency_type or "unknown" }} dependency
+      {%- if finding.cluster_parents %}, reached through {% for p in finding.cluster_parents %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+      {%- if finding.cluster_versions %}; versions in use {% for v in finding.cluster_versions %}<code>{{ v }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</p>
+      {% endif %}
+      {% if finding.evidence_ids %}<p>Evidence records: {% for e in finding.evidence_ids %}<code>{{ e }}</code> {% endfor %}{% if finding.evidence_count > finding.evidence_ids | length %} and {{ finding.evidence_count - (finding.evidence_ids | length) }} more{% endif %}.</p>{% endif %}
+    </section>
+    <section>
+      <h3>Exploitability</h3>
+      <div class="axis-grid">
+        {% for axis in finding.axes %}
+        <span class="axis-name">{{ axis.name }}</span><span><span class="badge grade-{{ 'high' if axis.value in ('proven', 'likely') else 'unassessed' if axis.value in ('unknown', 'not_assessed') else 'shielded' }}">{{ axis.value }}</span>{% if axis.sources %} <span class="muted">by {{ axis.sources | join(", ") }}</span>{% endif %}</span>
+        {% endfor %}
+        <span class="axis-name">grade</span><span><span class="badge grade-{{ finding.grade }}">{{ finding.grade }}</span>{% if finding.grade_rule %} by rule <code>{{ finding.grade_rule }}</code>{% endif %}</span>
+        {% if finding.grade_unassessed %}<span class="axis-name">unassessed axes</span><span>{{ finding.grade_unassessed | join(", ") }}</span>{% endif %}
+        {% if finding.witness %}<span class="axis-name">witness</span><span><code>{{ finding.witness }}</code></span>{% endif %}
+      </div>
+      {% if finding.coverage_state == "not_assessed" and finding.coverage_reasons %}
+      <p>The analysis behind this finding did not run:</p>
+      <ul class="plain-list">
+        {% for reason in finding.coverage_reasons %}
+        <li><code>{{ reason.capability }}</code>: <code>{{ reason.reason }}</code>{% if reason.detail %} {{ reason.detail }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% if finding.fix_recommendation or finding.fix_versions or finding.upgrade_path %}
+    <section>
+      <h3>Fix</h3>
+      {% if finding.fix_recommendation %}<p>{{ finding.fix_recommendation }}</p>{% endif %}
+      {% if finding.fix_versions %}<p>Fixed versions: {% for v in finding.fix_versions %}<code>{{ v }}</code> {% endfor %}</p>{% endif %}
+      {% if finding.upgrade_path %}<p>Upgrade path: {% for v in finding.upgrade_path %}<code>{{ v }}</code>{% if not loop.last %} &rarr; {% endif %}{% endfor %}</p>{% endif %}
+    </section>
+    {% endif %}
+    <section>
+      <h3>Triage</h3>
+      {% if finding.triage.state %}
+      <p>State <span class="badge tri-{{ finding.triage.state }}">{{ finding.triage.state }}</span>{% if finding.triage.justification %}, justification <code>{{ finding.triage.justification }}</code>{% endif %}{% if finding.triage.responses %}, responses {{ finding.triage.responses | join(", ") }}{% endif %}.</p>
+      {% if finding.triage.detail %}<p>{{ finding.triage.detail }}</p>{% endif %}
+      <p class="muted">
+        {% set who = finding.triage.author or finding.triage.proposed_by %}
+        {% if who %}Decided by {{ who }}{% if finding.triage.approver %}, approved by {{ finding.triage.approver }}{% endif %}.{% endif %}
+        {% if finding.triage.created %} Created {{ finding.triage.created }}.{% endif %}
+        {% if finding.triage.expires %} Expires {{ finding.triage.expires }}.{% endif %}
+        {% if not who and not finding.triage.created %}No triage decision beyond the state above.{% endif %}
+      </p>
+      {% else %}
+      <p class="muted">No triage decision. The finding stands as the scan graded it.</p>
+      {% endif %}
+    </section>
+    {% if finding.references %}
+    <section>
+      <h3>References</h3>
+      <ul class="plain-list">
+        {% for reference in finding.references %}
+        <li>{% if reference.href %}<a href="{{ reference.href }}" rel="noopener">{{ reference.url }}</a>{% else %}<span class="muted">{{ reference.url }}</span> (not linked: {{ reference.refused }}){% endif %}
+        {% if reference.type %} <span class="muted">({{ reference.type }})</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    {% if finding.properties %}
+    <section>
+      <h3>Properties</h3>
+      <table class="plain">
+        <thead><tr><th>Name</th><th>Value</th></tr></thead>
+        <tbody>{% for prop in finding.properties %}<tr><td><code>{{ prop.name }}</code></td><td>{{ prop.value }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </section>
+    {% endif %}
+  </div>
+</details>
+{%- endfor %}
+</div>
+</section>
+
+<section id="clusters">
+<h2>Remedy clusters</h2>
+{% if verdict.present and clusters %}
+  {% if verdict.clusters_total is not none and verdict.clusters_omitted %}
+  <p class="muted">{{ verdict.clusters_total }} cluster(s) existed at scan time; this page shows the
+  {{ clusters | length }} the focus document kept.</p>
+  {% endif %}
+  {% for cluster in clusters %}
+  <div class="panel" id="{{ cluster.dom_id }}">
+    <h3><code>{{ cluster.id }}</code> {{ cluster.package }}</h3>
+    <p>{{ cluster.dependency_type }} dependency, resolves {{ cluster.resolves_count }} finding(s),
+    crosses major: {{ cluster.crosses_major }}{% if cluster.highest_grade %}, highest grade
+    <span class="badge grade-{{ cluster.highest_grade }}">{{ cluster.highest_grade }}</span>{% endif %}.</p>
+    {% if cluster.targets %}
+    <table class="plain">
+      <thead><tr><th>From versions</th><th>Target</th><th>Major</th><th>Command or note</th><th>Check</th></tr></thead>
+      <tbody>
+      {% for target in cluster.targets %}
+        <tr>
+          <td>{% for v in target.from_versions %}<code>{{ v }}</code> {% endfor %}</td>
+          <td><code>{{ target.target_version }}</code></td>
+          <td>{{ target.crosses_major or cluster.crosses_major }}</td>
+          <td><code>{{ target.upgrade_command or cluster.upgrade_command }}</code>{% if target.upgrade_note %} {{ target.upgrade_note }}{% endif %}</td>
+          <td>{{ target.target_check or cluster.target_check or "-" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p>No fixing upgrade: {{ cluster.unresolved_count }} finding(s) unresolved.</p>
+    {% endif %}
+    {% if cluster.target_check_note %}<p class="muted">{{ cluster.target_check_note }}</p>{% endif %}
+    {% if cluster.recommendation %}<p>{{ cluster.recommendation }}</p>{% endif %}
+  </div>
+  {% endfor %}
+{% else %}
+  <p class="muted">No remedy clusters are available{% if not verdict.present %} (no focus document){% else %}: the focus set holds none{% endif %}.</p>
+{% endif %}
+</section>
+
+<section id="policy">
+<h2>Policy result</h2>
+{% if gate.present %}
+  <p><span class="badge gate-{{ gate.verdict_gate.status or 'not-assessed' }}">{{ gate.verdict_gate.status or "no gate" }}</span>
+  Gate status {{ gate.verdict_gate.status or "did not run" }}{% if gate.verdict_gate.exit_code is not none %}, exit code {{ gate.verdict_gate.exit_code }}{% endif %}.
+  {% if gate.evaluated_utc %}Evaluated {{ gate.evaluated_utc }} by the {{ gate.source }} run.{% endif %}</p>
+  {% if gate.decisions_file %}<p>Decisions file: <code>{{ gate.decisions_file }}</code>.</p>{% endif %}
+  {% if gate.baseline_scan %}<p>Baseline scan: <code>{{ gate.baseline_scan }}</code>.</p>{% endif %}
+  {% if gate.summary_present %}
+  <div class="counts">
+    <div><h3>Gate counts</h3>
+    <table class="plain">
+      <tr><th scope="row">Expect entries evaluated</th><td>{{ gate.summary.expect }}</td></tr>
+      <tr><th scope="row">Require entries evaluated</th><td>{{ gate.summary.require }}</td></tr>
+      <tr><th scope="row">Fail-action matches</th><td>{{ gate.summary.fail }}</td></tr>
+      <tr><th scope="row">Warn-action matches</th><td>{{ gate.summary.warn }}</td></tr>
+      <tr><th scope="row">Not evaluated</th><td>{{ gate.summary.notEvaluated }}</td></tr>
+      <tr><th scope="row">Requires held back by unassessed capabilities</th><td>{{ gate.summary.requireNotAssessed }}</td></tr>
+      <tr><th scope="row">Findings suppressed by decisions</th><td>{{ gate.summary.suppressed }}</td></tr>
+      <tr><th scope="row">New against the baseline</th><td>{{ gate.summary.new }}</td></tr>
+      <tr><th scope="row">Existing against the baseline</th><td>{{ gate.summary.existing }}</td></tr>
+    </table></div>
+    {% if gate.triage_present %}
+    <div><h3>Triage decisions</h3>
+    <table class="plain">
+      <tr><th scope="row">Applied</th><td>{{ gate.triage.applied }}</td></tr>
+      <tr><th scope="row">Findings suppressed</th><td>{{ gate.triage.suppressed }}</td></tr>
+      <tr><th scope="row">Expired entries</th><td>{{ gate.triage.expired }}</td></tr>
+      <tr><th scope="row">Entries matching nothing</th><td>{{ gate.triage.stale }}</td></tr>
+      <tr><th scope="row">Proposals waiting for approval</th><td>{{ gate.triage.proposals }}</td></tr>
+      <tr><th scope="row">Entries shadowed by another</th><td>{{ gate.triage.shadowed }}</td></tr>
+    </table></div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if gate.results %}
+  <h3>Entries</h3>
+  <table class="plain">
+    <thead><tr><th>Kind</th><th>Entry</th><th>Status</th><th>Action</th><th>Matched</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for entry in gate.results %}
+      <tr><td>{{ entry.kind }}</td><td><code>{{ entry.id }}</code></td>
+      <td><span class="badge gate-{{ entry.status }}">{{ entry.status }}</span></td>
+      <td>{{ entry.action or "-" }}</td>
+      <td>{{ entry.matched }}</td>
+      <td>{% if entry.description %}{{ entry.description }}{% endif %}
+        {%- if entry.description and entry.reason %}<br>{% endif %}
+        {%- if entry.reason %}{{ entry.reason }}{% endif %}
+        {%- if not entry.description and not entry.reason %}-{% endif %}
+        {%- if entry.capability %}<br>Capability <code>{{ entry.capability }}</code>{% if entry.project_type %} for project type <code>{{ entry.project_type }}</code>{% endif %}{% endif %}
+        {%- if entry.stages %}<br>Stages: {% for stage in entry.stages %}{{ stage.name }}{% if stage.project_type %}/{{ stage.project_type }}{% endif %} {{ stage.status }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% for warning in gate.warnings %}
+  <p class="caveat">{{ warning }}</p>
+  {% endfor %}
+{% else %}
+  <p class="muted">The scan directory holds no <code>depscan.expectations.json</code>, so the gate
+  result is not available. This is normal for a scan that ran without a decisions file.</p>
+{% endif %}
+</section>
+
+<footer>
+<p>Written by dep-scan {{ depscan_version }} from the scan directory's findings file, manifest,
+<code>depscan.focus.json</code> and <code>depscan.expectations.json</code>. The page is
+self-contained: it loads nothing from the network. Decisions file recorded by the scan:
+{{ decisions_file or "none" }}. Focus rules: {{ focus_rules_source or "unrecorded" }}.</p>
+</footer>
+</main>
+<script>
+(function () {
+  "use strict";
+  var list = document.getElementById("finding-list");
+  if (!list) return;
+  var rows = Array.prototype.slice.call(list.querySelectorAll("details.finding"));
+  var category = document.getElementById("filter-category");
+  var severity = document.getElementById("filter-severity");
+  var grade = document.getElementById("filter-grade");
+  var triage = document.getElementById("filter-triage");
+  var component = document.getElementById("filter-component");
+  var text = document.getElementById("filter-text");
+  var sortKey = document.getElementById("sort-key");
+  var sortDir = document.getElementById("sort-dir");
+  var shown = document.getElementById("shown-count");
+
+  function fill(select, values) {
+    values.forEach(function (value) {
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    });
+  }
+  function components(row) {
+    var value = row.getAttribute("data-components") || "";
+    return value ? value.split("\n") : [];
+  }
+  function distinct(attribute) {
+    var seen = {};
+    rows.forEach(function (row) {
+      var values = attribute === "data-components" ? components(row) : [row.getAttribute(attribute)];
+      values.forEach(function (value) { if (value) seen[value] = true; });
+    });
+    return Object.keys(seen).sort();
+  }
+  fill(category, distinct("data-category"));
+  fill(severity, distinct("data-severity"));
+  fill(grade, distinct("data-grade"));
+  fill(triage, distinct("data-triage"));
+  fill(component, distinct("data-components"));
+  // The controls only work with the script; without it the page lists
+  // every finding and shows no controls.
+  document.getElementById("finding-controls").classList.remove("hidden-controls");
+
+  var timer = null;
+  function apply() {
+    var wanted = {
+      "data-category": category.value,
+      "data-severity": severity.value,
+      "data-grade": grade.value,
+      "data-triage": triage.value
+    };
+    var query = text.value.trim().toLowerCase();
+    var count = 0;
+    rows.forEach(function (row) {
+      var keep = true;
+      for (var attribute in wanted) {
+        if (wanted[attribute] && row.getAttribute(attribute) !== wanted[attribute]) {
+          keep = false;
+          break;
+        }
+      }
+      if (keep && component.value && components(row).indexOf(component.value) === -1) keep = false;
+      if (keep && query && (row.textContent || "").toLowerCase().indexOf(query) === -1) keep = false;
+      row.hidden = !keep;
+      if (keep) count += 1;
+    });
+    shown.textContent = count + " shown";
+  }
+  function index(row) { return Number(row.getAttribute("data-index")); }
+  function numeric(value) { return value !== "" && isFinite(Number(value)); }
+  function sortRows() {
+    // An empty key is the document order, which data-index records, so
+    // choosing it again or pressing Reset puts the findings back.
+    var key = sortKey.value || "index";
+    var direction = key === "index" ? 1 : Number(sortDir.value) || 1;
+    rows.sort(function (a, b) {
+      var left = a.getAttribute("data-" + key) || "";
+      var right = b.getAttribute("data-" + key) || "";
+      var order = numeric(left) && numeric(right)
+        ? Number(left) - Number(right)
+        : left.localeCompare(right);
+      return direction * order || index(a) - index(b);
+    });
+    rows.forEach(function (row) { list.appendChild(row); });
+  }
+  function rerun() { sortRows(); apply(); }
+  [category, severity, grade, triage, component].forEach(function (select) {
+    select.addEventListener("change", apply);
+  });
+  sortKey.addEventListener("change", rerun);
+  sortDir.addEventListener("change", rerun);
+  text.addEventListener("input", function () {
+    if (timer) window.clearTimeout(timer);
+    timer = window.setTimeout(apply, 200);
+  });
+  document.getElementById("filter-reset").addEventListener("click", function () {
+    category.value = ""; severity.value = ""; grade.value = ""; triage.value = "";
+    component.value = ""; text.value = ""; sortKey.value = ""; sortDir.value = "1";
+    rerun();
+  });
+})();
+</script>
+</body>
+</html>

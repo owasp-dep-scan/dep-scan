@@ -1,0 +1,872 @@
+{
+  "schemaVersion": "2.1",
+  "findings": [
+    {
+      "id": "dsf1:1fd113185f831f3dac92f0ca466207e6fd72272a89af9747c7a5e5b639da2883",
+      "category": "vulnerability",
+      "rule": "CVE-2026-4800",
+      "title": "CVE-2026-4800 affects pkg:npm/lodash@4.17.20",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b1"
+      },
+      "cwes": [
+        94
+      ],
+      "components": [
+        "pkg:npm/lodash@4.17.20"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "4.18.0"
+        ],
+        "recommendation": "Upgrade npm/lodash from 4.17.20 to 4.18.0 to resolve 3 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/lodash/lodash/security/advisories/GHSA-r5fr-rjxr-66jc",
+          "type": "advisory"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-4800",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-r5fr-rjxr-66jc",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Indirect dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-a10f46bab360"
+      ]
+    },
+    {
+      "id": "dsf1:6f5eee372b715fbdd1f480ff371ec43d239a397bc815e2c38b9c271de7032dae",
+      "category": "vulnerability",
+      "rule": "CVE-2025-13465",
+      "title": "CVE-2025-13465 affects pkg:npm/lodash@4.17.20",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b1"
+      },
+      "cwes": [
+        1321
+      ],
+      "components": [
+        "pkg:npm/lodash@4.17.20"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "4.18.0",
+          "4.17.23"
+        ],
+        "recommendation": "Upgrade npm/lodash from 4.17.20 to 4.18.0 to resolve 3 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/lodash/lodash/security/advisories/GHSA-xxjr-mmjv-4gpg",
+          "type": "advisory"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2025-13465",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41941",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41928",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41064",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40984",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40945",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40138",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40118",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3962",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3960",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3958",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3884",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3874",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3870",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3869",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3825",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3782",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3710",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:36882",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:36651",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:34608",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3422",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:34100",
+          "type": "advisory"
+        },
+        {
+          "url": "https://security.access.redhat.com/data/csaf/v2/vex/2025/cve-2025-13465.json",
+          "type": "advisory"
+        },
+        {
+          "url": "https://cert-portal.siemens.com/productcert/html/ssa-253495.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/security/cve/CVE-2025-13465",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:9848",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:8229",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:8218",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6567",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6497",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6288",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6192",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:57487",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:5636",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:5633",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4782",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4630",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4467",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4466",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4423",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41944",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:24331",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:21658",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2149",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2148",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2147",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2145",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2119",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2078",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:20088",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:20042",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:19712",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:18868",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:18480",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:1845",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:17469",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:15091",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:14871",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:14870",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:14774",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:13829",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:13548",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:13542",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:11414",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:33371",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:33154",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3087",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2990",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2984",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2926",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2900",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2819",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2818",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2817",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2816",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2694",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2675",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2672",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2661",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2651",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:25089",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2484",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2469",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2465",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2462",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2452",
+          "type": "advisory"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2438",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-xxjr-mmjv-4gpg",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Indirect dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-a10f46bab360"
+      ]
+    },
+    {
+      "id": "dsf1:f23237d0822bfd2d6dcff89d5c80f8c2747df73448d82420b38c7d1871c587bb",
+      "category": "vulnerability",
+      "rule": "CVE-2021-23337",
+      "title": "CVE-2021-23337 affects pkg:npm/lodash@4.17.20",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b1"
+      },
+      "cwes": [
+        77,
+        94
+      ],
+      "components": [
+        "pkg:npm/lodash@4.17.20"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "4.18.0",
+          "4.17.21"
+        ],
+        "recommendation": "Upgrade npm/lodash from 4.17.20 to 4.18.0 to resolve 3 findings."
+      },
+      "references": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpuoct2021.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujul2022.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujan2022.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com//security-alerts/cpujul2021.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JS-LODASH-1040724",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSNPM-1074929",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWERGITHUBLODASH-1074931",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWER-1074928",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARS-1074930",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGFUJIONWEBJARS-1074932",
+          "type": "advisory"
+        },
+        {
+          "url": "https://security.netapp.com/advisory/ntap-20210312-0006",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/rubysec/ruby-advisory-db/blob/master/gems/lodash-rails/CVE-2021-23337.yml",
+          "type": "advisory"
+        },
+        {
+          "url": "https://cert-portal.siemens.com/productcert/pdf/ssa-637483.pdf",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Indirect dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-a10f46bab360"
+      ]
+    },
+    {
+      "id": "dsf1:6c49fab5568ee744a257ae5c7140c147a10a64f9d845a53dec95e78cd4d05c73",
+      "category": "vulnerability",
+      "rule": "CVE-2020-28500",
+      "title": "CVE-2020-28500 affects pkg:npm/lodash@4.17.20",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b1"
+      },
+      "cwes": [
+        1333,
+        400
+      ],
+      "components": [
+        "pkg:npm/lodash@4.17.20"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "4.18.0",
+          "4.17.21"
+        ]
+      },
+      "references": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-28500",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpuoct2021.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujul2022.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujan2022.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://www.oracle.com//security-alerts/cpujul2021.html",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JS-LODASH-1018905",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSNPM-1074893",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWERGITHUBLODASH-1074895",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWER-1074892",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARS-1074894",
+          "type": "advisory"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGFUJIONWEBJARS-1074896",
+          "type": "advisory"
+        },
+        {
+          "url": "https://security.netapp.com/advisory/ntap-20210312-0006",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/rubysec/ruby-advisory-db/blob/master/gems/lodash-rails/CVE-2020-28500.yml",
+          "type": "advisory"
+        },
+        {
+          "url": "https://cert-portal.siemens.com/productcert/pdf/ssa-637483.pdf",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-29mw-wpgm-hmr9",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Indirect dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-a10f46bab360"
+      ],
+      "triage": {
+        "state": "not_affected",
+        "justification": "code_not_reachable",
+        "detail": "The checked-in fixture marks one advisory decided, so the uploaded log carries a suppression and the alert check can tell it from the open ones.",
+        "author": "release-team",
+        "created": "2026-12-04T00:00:00Z"
+      }
+    }
+  ]
+}

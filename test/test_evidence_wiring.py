@@ -26,6 +26,7 @@ import pytest
 from depscan import api
 from depscan.lib import doctor as doctor_mod
 from depscan.lib import pipeline, vdb_setup
+from depscan.lib import html_report
 
 DATA_DIR = Path(__file__).parent / "data"
 FIXTURES = DATA_DIR / "repotests"
@@ -349,8 +350,7 @@ def install_scan_stubs(patch):
             return result
 
     patch(pipeline, "VDRAnalyzer", StubVDRAnalyzer)
-    patch(pipeline.ReportGenerator, "parse_and_generate_report", lambda self: None)
-    patch(pipeline.console, "save_html", lambda *a, **k: None)
+    patch(html_report, "render_documents", lambda *a, **k: None)
     patch(pipeline.console, "save_text", lambda *a, **k: None)
     patch(doctor_mod, "_vdb_status", lambda: dict(_FULL_VDB_DATA))
 

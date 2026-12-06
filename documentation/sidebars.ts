@@ -34,6 +34,7 @@ const sidebars: SidebarsConfig = {
         'results/prioritization',
         'results/triage-and-gating',
         'results/scan-directory',
+        'results/html-report',
       ],
     },
     {

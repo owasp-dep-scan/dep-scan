@@ -33,7 +33,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Use Node.js ${{ matrix.node-version }}
+      - name: Use Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '24.x'
@@ -53,9 +53,9 @@ jobs:
       # LifeCycleAnalyzer tests
       - name: lifecycle-test java-sec-code
         run: |
-          mkdir -p ${GITHUB_WORKSPACE}/depscan_reports/java-sec-code-lifecycle
-          uv run depscan scan ${GITHUB_WORKSPACE}/repotests/java-sec-code\
-                          --reports-dir ${GITHUB_WORKSPACE}/depscan_reports/java-sec-code-lifecycle\
+          mkdir -p "${GITHUB_WORKSPACE}/depscan_reports/java-sec-code-lifecycle"
+          uv run depscan scan "${GITHUB_WORKSPACE}/repotests/java-sec-code"\
+                          --reports-dir "${GITHUB_WORKSPACE}/depscan_reports/java-sec-code-lifecycle"\
                           -t java\
                           --vulnerability-analyzer LifecycleAnalyzer
         shell: bash

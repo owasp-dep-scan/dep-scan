@@ -1,4 +1,4 @@
-"""Tests for report levels 0-3, --audience, 100-column output, depscan.txt/html
+"""Tests for report levels 0-3, --audience, 100-column output, depscan.txt
 level-2 preservation, why/query focus integration, and end-of-run verdict."""
 
 import io
@@ -14,7 +14,6 @@ from depscan import api
 from depscan.lib import focus as focus_lib
 from depscan.lib import focus_render, progress, report as report_lib
 from depscan.lib import why_render
-from reporting_lib.htmlgen import ReportGenerator
 from test.scan_fixtures import monorepo_scan
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -38,10 +37,10 @@ def _fixture_with_focus_item(tmp_path: Path) -> Path:
 
 
 def test_level_is_refused_with_the_format_it_cannot_shape(tmp_path, capsys):
-    # json and sarif print the whole scan, so --level cannot shape them;
-    # the message names the format that was asked for, not always json.
+    # json, sarif and html render the whole scan, so --level cannot shape
+    # them; the message names the format that was asked for, not always json.
     scan_dir = _fixture_with_focus_item(tmp_path)
-    for fmt in ("json", "sarif"):
+    for fmt in ("json", "sarif", "html"):
         assert report_lib.run_report_command([str(scan_dir), "--format", fmt, "--level", "1"]) == 2
         assert f"cannot be used with --format {fmt}" in capsys.readouterr().err
 
@@ -171,9 +170,11 @@ def test_query_focus_selector_works_and_gate_refuses_it(tmp_path):
         parse_fail_on("focus=in")
 
 
-def test_recorded_txt_and_html_keep_prioritized_section_at_default_level(tmp_path):
-    """Recording level-2 output keeps Prioritized Vulnerabilities in depscan.txt
-    and depscan.html for htmlgen.py even when the terminal defaults to level 1."""
+def test_recorded_txt_keeps_level2_tables_at_default_level(tmp_path):
+    """Recording level-2 output keeps Prioritized Vulnerabilities in
+    depscan.txt even when the terminal defaults to level 1. The HTML report
+    reads the scan directory's documents instead of the console, so it
+    needs no recording; its content has its own tests."""
     from rich.console import Console
 
     from analysis_lib import Counts, VdrAnalysisKV
@@ -229,20 +230,12 @@ def test_recorded_txt_and_html_keep_prioritized_section_at_default_level(tmp_pat
         table,
     )
     txt_file = tmp_path / "depscan.txt"
-    html_file = tmp_path / "depscan.html"
     rec.save_text(str(txt_file), clear=False)
-    rec.save_html(str(html_file), clear=False)
-    ReportGenerator(
-        input_rich_html_path=str(html_file),
-        report_output_path=str(html_file),
-        raw_content=False,
-    ).parse_and_generate_report()
 
     txt = txt_file.read_text(encoding="utf-8")
-    html = html_file.read_text(encoding="utf-8")
     assert "Prioritized Vulnerabilities" in txt
     assert "Vulnerability Disclosure Report" in txt
-    assert "CVE-2024-47081" in html
+    assert "CVE-2024-47081" in txt
 
 
 def test_end_of_run_summary_prints_verdict_sentence(tmp_path, capsys):

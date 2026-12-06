@@ -11,7 +11,6 @@ resolution-markers = [
 [manifest]
 members = [
     "ds-analysis-lib",
-    "ds-reporting-lib",
     "ds-server-lib",
     "ds-xbom-lib",
     "owasp-depscan",
@@ -832,11 +831,6 @@ requires-dist = [
 ]
 
 [[package]]
-name = "ds-reporting-lib"
-version = "7.0.0b1"
-source = { editable = "packages/reporting-lib" }
-
-[[package]]
 name = "ds-server-lib"
 version = "7.0.0b1"
 source = { editable = "packages/server-lib" }
@@ -1529,7 +1523,6 @@ dependencies = [
     { name = "cvss" },
     { name = "defusedxml" },
     { name = "ds-analysis-lib" },
-    { name = "ds-reporting-lib" },
     { name = "ds-xbom-lib" },
     { name = "httpx" },
     { name = "jinja2" },
@@ -1581,7 +1574,6 @@ requires-dist = [
     { name = "cvss", specifier = "~=3.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },
     { name = "ds-analysis-lib", editable = "packages/analysis-lib" },
-    { name = "ds-reporting-lib", editable = "packages/reporting-lib" },
     { name = "ds-server-lib", marker = "extra == 'all'", editable = "packages/server-lib" },
     { name = "ds-server-lib", marker = "extra == 'server'", editable = "packages/server-lib" },
     { name = "ds-xbom-lib", editable = "packages/xbom-lib" },

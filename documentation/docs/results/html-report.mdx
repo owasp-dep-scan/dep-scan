@@ -1,0 +1,55 @@
+---
+sidebar_position: 8
+title: The HTML report
+description: What depscan.html shows, where each section's data comes from, and how to render it again.
+---
+
+# The HTML report
+
+Every scan writes `depscan.html` into the scan directory, and `depscan report --format html` renders the same page again from a saved scan, with the decisions re-applied. The page is one self-contained file: the styles and the small filter script are inline, it loads nothing from the network (no fonts, no scripts, no images), and the only links it makes clickable are the `http` and `https` references the findings themselves carry. Every value that comes from the scanned project or an advisory is shown as escaped text, so a title or a package name that contains markup reads as markup, never runs as it. The page works with JavaScript turned off: every finding is in the document, and the filters and sorting only hide and reorder what is already there.
+
+The page is a view of the [scan directory](scan-directory). The scan writes it last, after the manifest, the findings file, the focus document and the gate result are final, so the page lists every stage the manifest records (the render and SARIF stages included) and the time the scan finished. `depscan report --format html` renders the same page from those files, so a re-render of an unchanged scan differs only in its timestamps and in naming the report run as the one that evaluated the gate, and it can re-render a scan directory copied to another machine without rescanning.
+
+## The sections
+
+| Section | What it shows | Read from |
+| --- | --- | --- |
+| Verdict | The verdict sentence, the counts behind it, the focus set and the excluded findings with their reasons | The focus document: the one the scan wrote to `depscan.focus.json`, or, for `depscan report`, the one the verb builds again from the findings with the decisions applied now |
+| Baseline comparison | Shown only when the run has a baseline: the new, fixed, changed and unchanged counts and the new and fixed findings, up to 15 of each, with the number left out | The comparison the Markdown summary makes, between the scan and the baseline named by `--baseline` or the decisions file's `[baseline]` |
+| Summary counts | Findings by category, severity, exploitability grade and triage state, and the baseline marks when a baseline ran | `depscan.findings.json` |
+| Coverage and what was not assessed | The not-assessed findings by reason, every stage and analyzer gap with its reason, the full stage list, and the database coverage block (package-url types the local database holds no data for, stale shards with their lag, the flavor and build date) | The focus document and `depscan.manifest.json` |
+| Findings | One entry per finding of the findings file, collapsed by default, with filters and sorting | `depscan.findings.json`, with the dependency paths from `evidence.db` (or the BOMs the manifest lists) and the remedy clusters from the focus document |
+| Remedy clusters | The clusters the focus document kept, with each target's versions, upgrade command and target check | The focus document |
+| Policy result | The gate status and exit code, every expect and require entry with its outcome and action (fail or warn), its description and reason, and for a require entry the capability, project type and stages it judged; the triage decision counts (applied, suppressed, expired, stale, proposals, shadowed), and the gate's warnings | The gate result: the one the scan wrote to `depscan.expectations.json`, or, for `depscan report`, the one the verb evaluates again with the current decisions file and options |
+
+A section whose file the directory does not hold says so instead of showing an empty result: a scan that ran no gate has no `depscan.expectations.json`, and its page says the policy result is not available rather than implying a passed gate.
+
+## The finding detail
+
+Each finding opens to every component it names, its evidence path, the four exploitability axes with the producers that set them and the grade with its rule, the rule id and CWEs, the fix and the remedy cluster it belongs to, its references, and the triage decision with who made it, who approved it, when it was made and when it expires. The evidence path is the file and line, or the binary and offset, where the finding has one; for a vulnerability it is also the dependency path from the project's root to the component, drawn as a tree:
+
+```text
+depscan-ci-fixture@1.0.0
+└── lodash@4.17.20
+```
+
+The tree comes from `evidence.db`, or from the BOMs the manifest lists when the scan has no store. When neither is left, the finding names its remedy cluster's dependency type, direct parents and versions in use instead. Coverage reasons a finding carries (why the analysis behind it did not run) are listed under the axes.
+
+A reference URL is a link only when it is an `http` or `https` URL with a host and the address is exactly the text shown; any other is shown as text with the reason it is not linked (another scheme, longer than 2,048 characters, or whitespace, control characters or HTML entities that would make the address differ from the text).
+
+A malformed findings file is shown rather than hidden. An entry of the findings array that is not a JSON object is still listed as a finding, with its raw value and every field at its default, the summary counts it under category and severity `unknown`, and a caveat above the counts says how many such entries there are. A field of a finding that has the wrong shape (a location or reference that is not an object, a component count that does not match its handles) is named on the finding's own caveat line instead of being dropped silently.
+
+## Filtering and sorting
+
+The filter bar selects on category, severity, exploitability grade, triage state and component, and searches the text of every finding. The component filter offers every component the findings name and keeps the findings that name the chosen one, whichever of its components it is. Sorting reorders the findings by severity, grade, category, triage state or first component; choosing "document order" again, or Reset, puts them back in the order of the findings file. Both are plain DOM operations on the entries already in the page; nothing is fetched and no value is interpreted, so the filters can never change what a finding says. The filter bar needs the script, so with JavaScript off it is not shown and the page lists every finding.
+
+## Rendering it again
+
+```bash
+# Into the scan directory, replacing the page the scan wrote:
+depscan report reports --format html
+# Anywhere else:
+depscan report reports --format html -o /tmp/report.html
+```
+
+Without `-o` the page goes to `depscan.html` in the scan directory; that is the one file `depscan report` writes into the scan directory by default, and a scan directory that is read-only, or an `-o` that names a directory, ends the run with exit 1 and a line naming the file it could not write. The re-render applies the current decisions file and re-runs the gate, so a page rendered after a triage decision shows the decision and the new gate result; the exit code is the gate's, like every other format (3 when a fail-action entry matched). With `--baseline` the page carries the baseline comparison against that scan. `--level` and `--audience` do not apply: the page always carries the whole scan.

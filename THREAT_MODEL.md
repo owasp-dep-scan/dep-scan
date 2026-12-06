@@ -38,7 +38,7 @@ The architecture is easier to reason about when shown as a flow.
                +-----------+--+   +--+------------------+
                | BOM generation |   | Analysis + VDR     |
                | depscan/lib/   |   | analysis-lib,      |
-               | bom.py         |   | reporting-lib      |
+               | bom.py         |   | html report        |
                +-----+----------+   +---------+----------+
                      |                            |
                      | delegates to               | fetches external data

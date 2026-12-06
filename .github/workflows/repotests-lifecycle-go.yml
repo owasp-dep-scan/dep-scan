@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: '1.23'
-      - name: Use Node.js ${{ matrix.node-version }}
+      - name: Use Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '24.x'
@@ -52,12 +52,12 @@ jobs:
       # LifeCycleAnalyzer tests
       - name: lifecycle-test damn-vulnerable-golang
         run: |
-          mkdir -p ${GITHUB_WORKSPACE}/depscan_reports/damn-vulnerable-golang
-          cd ${GITHUB_WORKSPACE}/repotests/damn-vulnerable-golang
+          mkdir -p "${GITHUB_WORKSPACE}/depscan_reports/damn-vulnerable-golang"
+          cd "${GITHUB_WORKSPACE}/repotests/damn-vulnerable-golang"
           go build main.go
-          cd ${GITHUB_WORKSPACE}
-          uv run depscan scan ${GITHUB_WORKSPACE}/repotests/damn-vulnerable-golang\
-                          --reports-dir ${GITHUB_WORKSPACE}/depscan_reports/damn-vulnerable-golang\
+          cd "${GITHUB_WORKSPACE}"
+          uv run depscan scan "${GITHUB_WORKSPACE}/repotests/damn-vulnerable-golang"\
+                          --reports-dir "${GITHUB_WORKSPACE}/depscan_reports/damn-vulnerable-golang"\
                           -t go\
                           --vulnerability-analyzer LifecycleAnalyzer
         shell: bash

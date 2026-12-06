@@ -26,7 +26,7 @@ reports/
 ├── depscan-universal.vdr.json       the VDR, one per universal BOM or BOM directory
 ├── sbom-python.cdx.json             the BOM of a scan with a single project per type,
 │                                    with its introspection report beside it
-├── depscan.html, depscan.txt        the rendered reports
+├── depscan.html, depscan.txt        the rendered reports ([the HTML report](html-report))
 ├── depscan.sarif                    the SARIF 2.1.0 log of the findings
 ├── depscan.vex.json                 the VEX document a `depscan vex --write` left,
 │                                    or depscan.vex.openvex.json for --format openvex
@@ -64,7 +64,7 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 | `openapi` | `openapi.json` under `slices/<type>/<token>/` | cdxgen |
 | `raw-report` | everything under `analysis/<producer>/<type>/<token>/` | the tool named by the directory |
 | `csaf` | `*.csaf.json` | dep-scan |
-| `report` | `depscan.html`, `depscan.txt`, `depscan.sarif`, the sample toml files, a template report, and `depscan-projects.json` | dep-scan |
+| `report` | `depscan.html` ([the HTML report](html-report)), `depscan.txt`, `depscan.sarif`, the sample toml files, a template report, and `depscan-projects.json` | dep-scan |
 | `other` | everything else | varies |
 
 The top-level names of the earlier layouts (a `python-usages.slices.json` beside the BOM, the license and audit reports at the top) still classify and read: a directory is read by what it contains, never by the layout version its manifest names.

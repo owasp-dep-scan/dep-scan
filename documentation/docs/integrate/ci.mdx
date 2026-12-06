@@ -7,6 +7,55 @@ title: CI
 
 A CI job asks a scan three questions: did the scan actually run, what is new against last time, and does this pull request cross the line. dep-scan answers all three from files, which is what makes it scriptable: the JSON output is one document, the exit codes are documented, and the scan directory carries everything a later step or a human needs. The gate is the decisions file: it fails the build on the findings that matter and passes on the rest, with the decisions reviewed in the pull request itself. [The triage and gating page](../results/triage-and-gating) documents the file; this page shows the workflow shapes and says plainly what a gate does and does not prove.
 
+## The GitHub Action
+
+The repository ships a composite GitHub Action, `action.yml` at the top of this repository, that runs the whole job: it scans a path of the checkout with the container image, writes the Markdown summary to the job step summary, uploads the SARIF log to code scanning, stores the scan directory (with `depscan.html` in it) as a workflow artifact, and on a pull request leaves one comment that later runs update in place. Its exit code is dep-scan's gate exit code, raised after the uploads, so a failing gate still leaves its SARIF, summary and artifact behind. A run on a push to the base branch stores the scan directory that later pull requests compare against:
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  depscan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: owasp-dep-scan/dep-scan@<full-commit-sha>  # v7.0.0b1
+        with:
+          path: src
+          profile: research
+          decisions: .depscan/decisions.toml
+```
+
+Pin the action to the full commit SHA of a release tag, the same way the other actions above are pinned; a branch name such as `master` moves with every merge. The first release that carries the action is `v7.0.0b1`, and `git ls-remote https://github.com/owasp-dep-scan/dep-scan refs/tags/v7.0.0b1` prints the commit to put in place of `<full-commit-sha>`.
+
+The inputs are `image` (the container image to run, pinned by digest by default; pass the image your workflow built to scan with it, the way this repository's own `code-scanning-upload` job does), `path`, `type`, `profile`, `checks`, `decisions`, `args`, `reports-dir` (default `depscan-scan`), `artifact-name`, `sarif-category` (default `dep-scan/root/`, the category a single-scope scan names), `upload-sarif` (default `true`), `comment` (default `true`), `report-url`, and `vdb-database-url` and `vdb-flavor` for a pinned or mirrored database, which the job can also set as `VDB_DATABASE_URL` and `VDB_FLAVOR` environment. The outputs are `gate-exit-code`, `reports-dir`, `artifact-name`, `baseline-found` and `baseline-run-id`, `summary-file` (the path of the Markdown summary the action wrote), `summary-ok` and `comment-id`.
+
+`args` takes further arguments for `depscan scan`, split on spaces, tabs and newlines and on nothing else: quotes and backslashes reach dep-scan as literal characters and globs are not expanded, so `args: --fail-on category=vulnerability,reach=reached --vdb-flavor app-only` passes four arguments, and an argument cannot contain a space. A value that needs one belongs in the decisions file or a config file.
+
+`artifact-name` is the workflow artifact that stores the scan directory, and the same name fetches the baseline, so keep it stable from run to run. Left empty it is `dep-scan-<job id>`, which keeps two jobs of one workflow apart. Any other second use in the same workflow run, a matrix leg or a second use in one job, needs a name of its own, for example `artifact-name: dep-scan-${{ matrix.project }}`; two uses with one name fail at the artifact upload.
+
+Every input reaches the scan through the step's environment, never through text substitution into the shell script, so a value that carries shell punctuation stays an argument. The container runs as the job's own user with its home on a writable temporary directory, so the files it writes, the scan directory and the database cache included, are readable and removable by the later steps without a `chown`. The database cache, the downloaded baseline (mounted read-only at `/dep-scan-baseline` in the container) and the summary file live under the runner's temporary directory, outside the mounted checkout, so a scan of the whole checkout never reads them as project files.
+
+The permissions the job asks for are `contents: read`, `security-events: write` for the SARIF upload, `actions: read` for the baseline lookup, and `pull-requests: write` only when the comment is wanted. On a fork pull request or a Dependabot pull request the token can write neither comments nor security events: the action skips the comment and the SARIF upload and says so in the step summary, and the rest of the job runs. The upload is also skipped, with a note, when the scan wrote no SARIF file because it could not run. A comment the token is refused, or a baseline lookup without `actions: read`, is reported in the summary with GitHub's error and never fails the job on its own; the gate exit code decides that.
+
+On a pull request the action looks for a baseline from the target branch: the latest completed run of the same workflow file on the base branch that was started by a push, a schedule or by hand in this repository, and that still holds the scan-directory artifact. The run's gate result does not matter, because the artifact is stored even when the gate fails; pull request runs are never used, so a fork's branch that happens to be called `master` cannot supply the baseline. Found, the scan runs with `--baseline` and the summary and the comment mark what is new and what the pull request fixed. Not found, the summary says why and the scan runs without one. This needs the workflow to also run on pushes to the base branch (or on a schedule, or on demand), as in the example above; a workflow that runs only on pull requests stores no base-branch artifact and every run reports the no-baseline line. A push run's summary says that it stores the baseline.
+
+The summary is written by `depscan report --format markdown` inside the container, so the image must carry it (dep-scan 7.0.0b1 and the default image do). When the report cannot be written, the summary says why: the image's dep-scan has no `--format markdown`, the scan could not run, or the container never started. A passing gate without its summary fails the action, so a run that wrote no summary is never mistaken for a clean one.
+
+The comment carries the summary behind a hidden marker line that names the repository and the pull request, and a second hidden line with the run id and attempt that wrote it. A later run finds the comment by the marker among the comments `github-actions[bot]` wrote, so a marker someone else pastes is never edited, and updates it in place, so a pull request never collects one comment per push. A summary over GitHub's 65,536-character comment limit is cut, with a line pointing at the job summary and the artifact.
+
+This repository's own workflow `.github/workflows/code-scanning.yml` is the worked example. Its `code-scanning-baseline` job runs on pushes to `master`, builds the image, scans the fixture `test/data/ci-fixture` and stores the scan directory with `upload-sarif: 'false'` and `comment: 'false'`, so the fixture's alerts never reach the default branch. Its `code-scanning-upload` job runs on pull requests from this repository: it builds the image from the pull request, passes it to the action as `image:`, scans the fixture with the fixture's decisions file against the master baseline, and then checks the summary file, the artifact's `depscan.html`, the pull request comment (one comment, holding the summary and this run's id), that a stored master baseline was used, and the alerts the upload made.
+
 ## The image and the cache
 
 The published image carries the toolchain, so the runner installs nothing. The image runs as the unprivileged user `owasp`, so run it as the runner's user to let it write into the mounted checkout, with `HOME` pointed at a writable directory for the tools' caches:
@@ -16,11 +65,11 @@ The published image carries the toolchain, so the runner installs nothing. The i
   run: |
     mkdir -p reports
     docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" \
-      ghcr.io/owasp-dep-scan/dep-scan:v7.0.0b1 \
+      ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4 \
       depscan scan /app --reports-dir /app/reports --profile ci
 ```
 
-Pin the image to a dep-scan 7 tag such as `v7.0.0b1`. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
+Pin the image by digest. The examples on this page, the action and the templates under `contrib/ci/` all name the same digest: the `master` build of commit `df7b272a`, the first image with `depscan report --format markdown` and the SARIF writer. That pin moves to the digest of the `v7.0.0b1` release once that release is published; `docker buildx imagetools inspect` on a digest shows the commit it was built from in its `org.opencontainers.image.revision` label. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
 
 Mount or cache a directory as `VDB_HOME` and the database survives between jobs; without it, every job downloads the flavor again. Pin the database flavor for the job (`depscan vdb download --flavor app-only` as a step, or `vdb_flavor` in the config file), because a job that resolves a different flavor than the cache holds re-downloads.
 
@@ -105,7 +154,7 @@ Each list holds entries keyed by the finding's `dsf1` id, and `changed` carries 
 Upload the scan directory, not only the console output. Everything a reviewer, an agent or the next job needs is in it:
 
 ```yaml
-- uses: actions/upload-artifact@v4
+- uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
   with:
     name: depscan-results
     path: reports/
@@ -124,12 +173,12 @@ jobs:
   depscan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Pick a weekly cache key
         id: week
         run: echo "key=vdb-app-only-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - name: Restore the vulnerability database
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: vdb-home
           key: ${{ steps.week.outputs.key }}
@@ -139,7 +188,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e VDB_HOME=/db -v "$PWD/vdb-home:/db" \
             -v "$PWD:/app" \
-            ghcr.io/owasp-dep-scan/dep-scan:v7.0.0b1 \
+            ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4 \
             depscan scan /app -t js --profile research \
               --vdb-flavor app-only --reports-dir /app/reports --fail-on-error \
               --fail-on "category=vulnerability,reach=reached"
@@ -150,7 +199,7 @@ jobs:
               {id, action, findings}' reports/depscan.expectations.json
       - name: Upload the scan directory
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: depscan-results
           path: reports/
@@ -158,9 +207,19 @@ jobs:
 
 The cache key carries the ISO year and week, so the job starts from a fresh database at least once a week instead of reusing the first download forever, and the scan passes `--vdb-flavor app-only` so it reads the same flavor the key names (the default flavor is `full`). The `mkdir` line and the `--user` option matter because the image runs as the user `owasp`: without them the container cannot write into the directories Docker creates for the bind mounts, and `HOME=/tmp` gives the runner's user a writable home inside the container.
 
+## GitLab CI, Azure Pipelines and Jenkins
+
+Worked templates for the same scan live under `contrib/ci/`: `gitlab-ci.yml` for GitLab CI, `azure-pipelines.yml` for Azure Pipelines and `Jenkinsfile` for Jenkins. Each runs the same pinned image as the action, keeps the scan directory as the platform's artifact whatever the gate said, and fails the build on the gate's exit code, with a log line that tells a failed gate (exit 3 or 4) from a scan that could not run (exit 1, 2 or any other code). None of them caches the vulnerability database, so each run downloads it; each header says where a cache can go on that platform. None of them compares against a baseline or writes a pull request comment; those parts are the GitHub Action's.
+
+The GitLab template exposes the scan directory on the merge request as "dep-scan report" and hands `depscan.sarif` to `artifacts:reports:sarif`. That report type needs GitLab Ultimate: GitLab 18.11 has it behind the `sarif_ingestion` feature flag, 19.1 turns the flag on by default and 19.2 makes it generally available, and an older GitLab rejects the key, so delete it there. GitLab ingests the report only from a job that succeeds, so a merge request whose gate fails shows no SARIF findings in its security widget, while the SARIF stays in the artifact. `DEPSCAN_IMAGE` picks the image, and the artifact path must name the same directory as `DEPSCAN_REPORTS_DIR`, because GitLab expands no variables in artifact paths when `expose_as` is set. The job runs in merge request pipelines; a project that also runs branch pipelines should add the `workflow:rules` the header shows, or every push to a branch with an open merge request starts two pipelines.
+
+The Azure template publishes the scan directory as the `dep-scan-scan` pipeline artifact and the SARIF files as the `CodeAnalysisLogs` artifact, which the SARIF SAST Scans Tab extension reads to add a Scans tab to the run. With GitHub Advanced Security for Azure DevOps enabled, the `AdvancedSecurity-Publish@1` task, commented out at the end of the template, publishes every `.sarif` file in its `SarifsInputDirectory` to the repository's alerts.
+
+The Jenkinsfile needs the Declarative Pipeline plugin (`pipeline-model-definition`), the HTML Publisher plugin (`htmlpublisher`) and Docker on the agent. It archives the scan directory and serves `depscan.html` from the build page. Jenkins' default Content-Security-Policy for archived files blocks the report's inline styles and scripts, so set a resource root URL (Manage Jenkins, System, "Resource Root URL"), which serves archived files from a separate host without that policy; relaxing `hudson.model.DirectoryBrowserSupport.CSP` instead loosens the policy for every archived file on the controller's own host. With the Warnings Next Generation plugin installed, the commented `recordIssues(tools: [sarif(...)])` line shows the SARIF findings on the build page.
+
 ## Pull request summaries
 
-`depscan report --format markdown` writes a pull-request summary from a saved scan directory sized for GitHub comments and job step summaries (capped at 65,000 characters, below GitHub's 65,536-character limit):
+The action writes this summary for you, and the comment carries it. `depscan report --format markdown` writes a pull-request summary from a saved scan directory sized for GitHub comments and job step summaries (capped at 65,000 characters, below GitHub's 65,536-character limit):
 
 ```yaml
 - name: Write job summary
