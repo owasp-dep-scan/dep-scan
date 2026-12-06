@@ -584,7 +584,7 @@ RECORDED_FIXTURE_FACTS = {
     "gate_entry": "no-reached-high",
     "gate_status": "pass",
     # The verdict sentence the scan printed, shown in the verdict section.
-    "sentence_fragment": "0 findings need action out of 4 total",
+    "sentence_fragment": "No findings need your attention, out of 4 found.",
 }
 
 
@@ -768,10 +768,14 @@ def test_report_verb_html_and_markdown_list_the_same_baseline_changes(tmp_path, 
     argv = [str(SAVED_SCAN), "--format", "markdown", "--baseline", str(tmp_path / "base")]
     assert report_lib.run_report_command(argv) == 0
     markdown = capsys.readouterr().out
-    new_md = markdown.split("### New findings")[1].split("###")[0]
-    fixed_md = markdown.split("### Fixed findings")[1].split("##")[0]
-    assert re.findall(r"dsf1:[0-9a-f]+", new_md) == [new_id]
-    assert re.findall(r"dsf1:[0-9a-f]+", fixed_md) == [fixed_id]
+    # The summary names findings by rule and package rather than by id.
+    findings = json.loads((SAVED_SCAN / "depscan.findings.json").read_text(encoding="utf-8"))
+    new_rule = next(f["rule"] for f in findings["findings"] if f["id"] == new_id)
+    new_md = markdown.split("New findings (1):")[1].split("Fixed findings")[0]
+    fixed_md = markdown.split("Fixed findings (1):")[1].split("\n\n**")[0]
+    assert re.findall(r"^\| `([^`]+)`", new_md, re.M) == [new_rule]
+    assert re.findall(r"^\| `([^`]+)`", fixed_md, re.M) == ["CVE-2020-0001"]
+    assert "| gone 1.0.0 |" in fixed_md
     validate_with_vnu(tmp_path / "depscan.html")
 
 

@@ -167,7 +167,7 @@ runs:
           fi
         done
         if [ -z "$run_id" ]; then
-          none "No baseline: none of the latest completed push, schedule or workflow_dispatch runs of $workflow on $DEPSCAN_BASE_REF holds a \`$name\` artifact. The summary shows absolute counts; a workflow that also runs on pushes to $DEPSCAN_BASE_REF gives the next pull request a baseline."
+          none "No earlier scan of $DEPSCAN_BASE_REF to compare with: no recent push, schedule or workflow_dispatch run of $workflow holds a \`$name\` artifact, so new and fixed findings are not marked. Running the workflow on pushes to $DEPSCAN_BASE_REF gives later pull requests one."
         fi
         if ! gh run download "$run_id" --repo "$DEPSCAN_REPO" -n "$name" -D "$dir" 2> "$err"; then
           echo "::warning title=dep-scan baseline::The $name artifact of run $run_id could not be downloaded: $(head -n 1 "$err")"
@@ -216,11 +216,13 @@ runs:
         # Each composite step gets its own GITHUB_STEP_SUMMARY file, so the
         # summary is written to a file of its own first: this step appends
         # it to the job summary, and the comment step reads it from the
-        # summary-file output.
+        # summary-file output. The line on the baseline goes under the
+        # summary in small print, so the summary's heading comes first.
+        footer=""
         if [ "${DEPSCAN_BASELINE_FOUND:-}" = "true" ]; then
-          printf '%s\n\n' "Compared against the baseline of $DEPSCAN_BASELINE_RUN_URL: new and fixed findings are marked in the summary." >> "$summary"
+          footer="Compared with [the latest scan of the base branch]($DEPSCAN_BASELINE_RUN_URL)."
         elif [ -n "${DEPSCAN_BASELINE_NOTE:-}" ]; then
-          printf '%s\n\n' "$DEPSCAN_BASELINE_NOTE" >> "$summary"
+          footer="$DEPSCAN_BASELINE_NOTE"
         fi
         # The container runs as this runner user, so the files it writes,
         # the scan directory and the database cache included, are readable
@@ -336,6 +338,9 @@ runs:
           } >> "$summary"
           echo "::error title=dep-scan summary::dep-scan wrote no Markdown summary: $reason"
         fi
+        if [ -n "$footer" ]; then
+          printf '\n<sub>%s</sub>\n' "$footer" >> "$summary"
+        fi
         cat "$summary" >> "$GITHUB_STEP_SUMMARY"
         {
           echo "exitcode=$code"
@@ -383,7 +388,6 @@ runs:
         name: ${{ steps.baseline.outputs.artifact-name }}
         path: ${{ inputs.reports-dir }}
         if-no-files-found: warn
-        retention-days: 30
 
     - id: comment
       name: Leave the pull request comment
@@ -419,13 +423,21 @@ runs:
         err_file="$RUNNER_TEMP/dep-scan-comment-$DEPSCAN_ARTIFACT_NAME.err"
         # GitHub refuses a comment body over 65,536 characters. A byte count
         # bounds the character count, and iconv drops a character the cut
-        # splits.
+        # splits; it still exits 1 for a split character at the very end,
+        # after writing everything before it. A cut inside the collapsed
+        # details block closes the block, so the note below stays visible.
         limit=64000
         {
           printf '%s\n' "$marker"
           printf '<!-- dep-scan run: %s attempt %s -->\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
           if [ "$(wc -c < "$DEPSCAN_SUMMARY_FILE")" -gt "$limit" ]; then
-            head -c "$limit" "$DEPSCAN_SUMMARY_FILE" | iconv -c -f UTF-8 -t UTF-8
+            cut_text="$(head -c "$limit" "$DEPSCAN_SUMMARY_FILE" | iconv -c -f UTF-8 -t UTF-8 2> /dev/null || true)"
+            printf '%s' "$cut_text"
+            opened="$(grep -c '^<details>' <<< "$cut_text" || true)"
+            closed="$(grep -c '^</details>' <<< "$cut_text" || true)"
+            if [ "$opened" -gt "$closed" ]; then
+              printf '\n\n</details>'
+            fi
             printf '\n\n%s\n' "The summary was cut to fit GitHub's comment size limit. The whole summary is in the job summary and the \`$DEPSCAN_ARTIFACT_NAME\` artifact of $DEPSCAN_RUN_URL."
           else
             cat "$DEPSCAN_SUMMARY_FILE"

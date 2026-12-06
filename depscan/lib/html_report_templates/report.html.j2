@@ -122,14 +122,9 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
 <h2>Verdict</h2>
 {% if verdict.present %}
   <p class="verdict-sentence">{{ verdict.sentence }}</p>
-  <table class="plain">
-    <tr><th scope="row">Findings in the findings file</th><td>{{ counts.total }}</td></tr>
-    <tr><th scope="row">Focus candidates</th><td>{{ verdict.candidates }}</td></tr>
-    <tr><th scope="row">In focus</th><td>{{ verdict.focus_count }}</td></tr>
-    <tr><th scope="row">Excluded from focus</th><td>{{ verdict.excluded_total }}</td></tr>
-    <tr><th scope="row">Not-assessed findings</th><td>{{ verdict.not_assessed_findings }}</td></tr>
-    <tr><th scope="row">Stage and analyzer gaps</th><td>{{ verdict.not_assessed_stages_total }}</td></tr>
-  </table>
+  {% if verdict.excluded_summary %}
+  <p>Not in focus: {{ verdict.excluded_summary }}.</p>
+  {% endif %}
   {% if verdict.focus_items %}
   <h3>Focus set</h3>
   <ol class="focus-list">
@@ -217,7 +212,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
 <section id="coverage">
 <h2>Coverage and what was not assessed</h2>
 {% if verdict.present %}
-  <p>Not assessed: {{ verdict.not_assessed_findings }} finding(s), {{ verdict.not_assessed_stages_total }} stage or analyzer gap(s).</p>
+  <p>{{ verdict.coverage_sentence or "Every component was assessed and every analysis step ran." }}</p>
   {% if verdict.not_assessed_by_reason %}
   <table class="plain">
     <thead><tr><th>Finding coverage reason</th><th>Findings</th></tr></thead>

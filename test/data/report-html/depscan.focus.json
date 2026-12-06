@@ -56,7 +56,7 @@
       "new": 0,
       "existing": 0
     },
-    "sentence": "0 findings need action out of 4 total (4 excluded). Gate pass (exit 0). Not assessed: 0 findings, 1 stage/analyzer gap."
+    "sentence": "No findings need your attention, out of 4 found. The policy gate passed. 1 analysis step could not run."
   },
   "items": [],
   "excluded": [

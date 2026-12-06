@@ -28,8 +28,7 @@ def test_pre_p25_scan_directory_computes_focus_without_writing_back(tmp_path):
     assert not focus_path.exists()
     assert doc["verdict"]["total"] == 1
     assert doc["verdict"]["focusCount"] == 0
-    assert "0 findings need action" in doc["verdict"]["sentence"]
-    assert "Not assessed:" in doc["verdict"]["sentence"]
+    assert doc["verdict"]["sentence"].startswith("No findings need your attention, out of 1 found.")
 
 
 def test_cached_and_recomputed_focus_are_equal_and_triage_invalidates_cache(tmp_path):

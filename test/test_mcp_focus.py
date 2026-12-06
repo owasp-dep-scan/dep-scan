@@ -27,7 +27,8 @@ def _seeded_scan(path: Path, *, workspace: bool = False) -> Path:
         f
         for f in doc["findings"]
         if f.get("category") == "vulnerability"
-        and (f.get("triage") or {}).get("state") not in ("not_affected", "false_positive", "resolved")
+        and (f.get("triage") or {}).get("state")
+        not in ("not_affected", "false_positive", "resolved")
     ]
     if len(vulns) < 2 and vulns:
         clone = dict(vulns[0])
@@ -106,9 +107,11 @@ def test_four_way_focus_id_order_matches_across_text_markdown_json_and_mcp(tmp_p
     text_ids = DSF_RE.findall(focus_section)
 
     # 2. Markdown
-    assert report_lib.run_report_command([str(scan_dir), "--format", "markdown", "--level", "1"]) == 0
+    assert (
+        report_lib.run_report_command([str(scan_dir), "--format", "markdown", "--level", "1"]) == 0
+    )
     md_out = capsys.readouterr().out
-    md_focus = md_out.split("## Focus set", 1)[1].split("## Remedy clusters", 1)[0]
+    md_focus = md_out.split("**Finding ids**", 1)[1].split("</details>", 1)[0]
     md_ids = DSF_RE.findall(md_focus)
 
     # 3. JSON
@@ -162,8 +165,7 @@ def test_get_focus_stays_under_32kb_on_workspace_copy(tmp_path):
 
     async def scenario(session):
         return [
-            await call(session, "get_focus", {"scan_dir": str(copy_dir), **args})
-            for args in calls
+            await call(session, "get_focus", {"scan_dir": str(copy_dir), **args}) for args in calls
         ]
 
     # The linked store must be readable, so its directory is a root too.
