@@ -483,7 +483,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
           <td><code>{{ target.target_version }}</code></td>
           <td>{{ target.crosses_major or cluster.crosses_major }}</td>
           <td><code>{{ target.upgrade_command or cluster.upgrade_command }}</code>{% if target.upgrade_note %} {{ target.upgrade_note }}{% endif %}</td>
-          <td>{{ cluster.target_check or "-" }}</td>
+          <td>{{ target.target_check or cluster.target_check or "-" }}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -538,13 +538,19 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
   {% if gate.results %}
   <h3>Entries</h3>
   <table class="plain">
-    <thead><tr><th>Kind</th><th>Entry</th><th>Status</th><th>Matched</th><th>Detail</th></tr></thead>
+    <thead><tr><th>Kind</th><th>Entry</th><th>Status</th><th>Action</th><th>Matched</th><th>Detail</th></tr></thead>
     <tbody>
     {% for entry in gate.results %}
       <tr><td>{{ entry.kind }}</td><td><code>{{ entry.id }}</code></td>
       <td><span class="badge gate-{{ entry.status }}">{{ entry.status }}</span></td>
+      <td>{{ entry.action or "-" }}</td>
       <td>{{ entry.matched }}</td>
-      <td>{{ entry.reason or entry.description or "-" }}</td></tr>
+      <td>{% if entry.description %}{{ entry.description }}{% endif %}
+        {%- if entry.description and entry.reason %}<br>{% endif %}
+        {%- if entry.reason %}{{ entry.reason }}{% endif %}
+        {%- if not entry.description and not entry.reason %}-{% endif %}
+        {%- if entry.capability %}<br>Capability <code>{{ entry.capability }}</code>{% if entry.project_type %} for project type <code>{{ entry.project_type }}</code>{% endif %}{% endif %}
+        {%- if entry.stages %}<br>Stages: {% for stage in entry.stages %}{{ stage.name }}{% if stage.project_type %}/{{ stage.project_type }}{% endif %} {{ stage.status }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

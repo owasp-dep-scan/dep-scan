@@ -563,9 +563,27 @@ def _gate_view(expectations: Any, focus: Any) -> Dict[str, Any]:
                 "matched": len(_l(item.get("findings"))),
                 "reason": _s(item.get("reason")),
                 "description": _s(item.get("description")),
+                "capability": _s(item.get("capability")),
+                "project_type": _s(item.get("projectType")),
+                "stages": [
+                    {
+                        "name": _s(_d(stage).get("name")) or "-",
+                        "status": _s(_d(stage).get("status")) or "-",
+                        "project_type": _s(_d(stage).get("projectType")),
+                    }
+                    for stage in _l(item.get("stages"))
+                    if isinstance(stage, dict)
+                ],
             }
         )
-    verdict_gate = _d(_d(_d(focus).get("verdict")).get("gate"))
+    # The gate status comes from the gate result itself, the way the focus
+    # document's verdict derives it, so a scan directory whose focus
+    # document is missing still shows the gate that ran.
+    from depscan.lib import focus as focus_lib
+
+    verdict_gate = (
+        _d(focus_lib._gate_summary(doc)) if doc else _d(_d(_d(focus).get("verdict")).get("gate"))
+    )
     decisions = _d(doc.get("decisions"))
     return {
         "present": bool(doc),

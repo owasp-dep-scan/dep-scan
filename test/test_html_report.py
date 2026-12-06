@@ -813,3 +813,54 @@ def test_vulnerability_findings_show_their_dependency_path(tmp_path):
     # dependency; the triaged one, in no cluster, says no place was recorded.
     assert html.count("From the remedy cluster: unknown dependency; versions in use <code>lodash@4.17.20</code>.") == 3
     validate_with_vnu(tmp_path / "b" / "depscan.html")
+
+
+def test_policy_and_cluster_tables_keep_every_detail(tmp_path):
+    """The policy table names each entry's action, its description and
+    its reason, and a require entry's capability, project type and
+    stages; the remedy table names each target's own check."""
+    finding, focus, expectations, manifest = _hostile_documents()
+    expectations["results"] = [
+        {"kind": "expect", "id": "warn-high", "status": "warn", "action": "warn",
+         "findings": [finding["id"]], "description": "High findings warn",
+         "reason": "1 finding matched"},
+        {"kind": "require", "id": "require-reachability-npm", "status": "fail",
+         "action": "fail", "findings": [], "capability": "reachability", "projectType": "npm",
+         "stages": [{"name": "enrichment", "status": "not-assessed", "projectType": "npm"}],
+         "reason": "the reachability capability was not assessed"},
+    ]
+    focus["clusters"] = [
+        {"id": "cl-1", "package": "pkg:npm/lodash", "dependencyType": "direct", "crossesMajor": "no",
+         "resolves": [finding["id"]], "resolvesCount": 1, "targetCheck": "cluster-level",
+         "targets": [
+             {"fromVersions": ["4.17.20"], "targetVersion": "4.18.0", "targetCheck": "verified"},
+             {"fromVersions": ["3.0.0"], "targetVersion": "4.18.0", "targetCheck": "unverified"},
+         ]},
+    ]
+    out = tmp_path / "depscan.html"
+    html = html_report.render_documents(
+        findings=[finding], focus=focus, expectations=expectations, manifest=manifest, out_path=str(out)
+    )
+    entries = _table_after(html, "<h3>Entries</h3>")
+    assert "<td>warn</td>" in entries and "<td>fail</td>" in entries
+    assert "High findings warn<br>1 finding matched" in entries
+    assert "Capability <code>reachability</code> for project type <code>npm</code>" in entries
+    assert "Stages: enrichment/npm not-assessed" in entries
+    clusters = html[html.index('<section id="clusters">') :]
+    assert "<td>verified</td>" in clusters and "<td>unverified</td>" in clusters
+    assert "<td>cluster-level</td>" not in clusters
+    validate_with_vnu(out)
+
+
+def test_gate_status_without_a_focus_document(tmp_path):
+    """A scan directory holding a gate result but no focus document shows
+    the gate's status from the gate result, not "did not run"."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(SAVED_SCAN, scan_dir)
+    _, _, expectations, manifest = _hostile_documents()
+    out = tmp_path / "depscan.html"
+    html = html_report.render_documents(
+        findings=[], focus=None, expectations=expectations, manifest=manifest, out_path=str(out)
+    )
+    assert "Gate status pass, exit code 0." in html
+    assert "did not run" not in html
