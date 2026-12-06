@@ -2,37 +2,76 @@
 #
 # Copy the job below into your repository's .gitlab-ci.yml. It runs the
 # pinned dep-scan image over the checked-out project, keeps the whole scan
-# directory (depscan.html and depscan.sarif included) as a job artifact the
-# pipeline page can serve for download, and fails the job on the gate's
-# exit code, so a decisions file's [[expect]] or [[require]] entries stop
-# the merge request pipeline.
+# directory (depscan.html, depscan.sarif and every other report) as a job
+# artifact that the merge request links as "dep-scan report", hands the
+# SARIF to GitLab's SARIF report type, and fails the job on the gate's exit
+# code, so a decisions file's [[expect]] or [[require]] entries stop the
+# merge request pipeline. The job log tells a failed gate (exit 3 or 4)
+# from a scan that could not run (exit 1, 2 or any other code).
 #
-# GitLab's native `reports:` artifact types have their own schemas; the
-# SAST report GitLab expects is GitLab's own JSON, which dep-scan does not
-# write, and SARIF is not one of the accepted report types. The template
-# therefore publishes the scan directory as a regular artifact instead:
-# every report dep-scan wrote is in it, readable from the pipeline's job
-# page, and nothing pretends to be a GitLab report.
+# SARIF: artifacts:reports:sarif needs GitLab Ultimate. GitLab 18.11 has it
+# behind the sarif_ingestion feature flag, 19.1 turns the flag on by
+# default and 19.2 makes it generally available; on an older GitLab the
+# pipeline editor rejects the key, so delete the `sarif:` lines there. GitLab
+# ingests the report only from a job that succeeds, so a merge request
+# whose gate fails shows no SARIF findings in its security widget; the
+# SARIF is still in the job artifact. A scan too large for one SARIF file
+# also writes depscan-2.sarif and so on; list those too when your project
+# needs them.
 #
-# The image default here is the same digest the GitHub Action pins. Pass a
-# different image with DEPSCAN_IMAGE, and pin the database with
-# VDB_DATABASE_URL when your runners must not pull the default one.
+# The image default is the same digest the GitHub Action pins: the master
+# build of commit df7b272a, moving to the v7.0.0b1 release digest once
+# that release is published. Set DEPSCAN_IMAGE to run another image, and
+# pin the database with VDB_DATABASE_URL when your runners must not pull
+# the default one.
+#
+# The database is downloaded by every job. GitLab's cache: only keeps
+# paths inside the project directory, which a scan of the whole checkout
+# would read as project files, so the template does not cache it; a
+# runner with a persistent volume can point VDB_HOME at that volume.
+#
+# The rule below runs the job in merge request pipelines. A project that
+# also runs branch pipelines gets two pipelines for every push to a branch
+# with an open merge request unless workflow:rules picks one, for example:
+#
+#   workflow:
+#     rules:
+#       - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#       - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#         when: never
+#       - if: $CI_COMMIT_BRANCH
 
 dep-scan:
   stage: test
-  image:
-    name: ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4
-    entrypoint: [""]
   variables:
+    DEPSCAN_IMAGE: ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4
     VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
     DEPSCAN_PATH: $CI_PROJECT_DIR
+    # The artifact paths below name this directory again: GitLab does not
+    # expand variables in artifact paths when expose_as is set, so keep the
+    # two in step.
     DEPSCAN_REPORTS_DIR: $CI_PROJECT_DIR/depscan-scan
+  image:
+    name: $DEPSCAN_IMAGE
+    entrypoint: [""]
   script:
-    - depscan scan "$DEPSCAN_PATH" --reports-dir "$DEPSCAN_REPORTS_DIR" --no-banner
+    - |
+      code=0
+      depscan scan "$DEPSCAN_PATH" --reports-dir "$DEPSCAN_REPORTS_DIR" --no-banner || code=$?
+      case "$code" in
+        0) echo "dep-scan: the gate passed." ;;
+        3|4) echo "dep-scan: the gate failed (exit $code); depscan.expectations.json in the dep-scan report artifact lists what it matched." ;;
+        *) echo "dep-scan: the scan could not run (exit $code); the log above says why." ;;
+      esac
+      exit "$code"
   artifacts:
     when: always
+    expose_as: 'dep-scan report'
     paths:
       - depscan-scan/
+    reports:
+      sarif:
+        - depscan-scan/depscan.sarif
     expire_in: 30 days
   rules:
     # Merge request pipelines gate the change; remove the rule to scan
