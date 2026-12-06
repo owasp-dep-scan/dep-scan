@@ -1,0 +1,25 @@
+test/action_fakes/depscan
+  s_7318da1b9edd46::t_b7d77b93343546 29-33
+test/action_fakes/docker
+  s_7318da1b9edd46::t_0336e6f45da100 49,53
+test/action_fakes/gh
+  s_7318da1b9edd46::t_9455175c2bc2e4 22
+test/test_action_steps.py
+  s_7318da1b9edd46::t_4cfa6a5b3085cf 296,425-427,435-438
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71775c8dfde97bf0e817938a7107f23240aba836",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
