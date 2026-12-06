@@ -1,0 +1,20 @@
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_6d18955e867df3 1056,1081-1100
+  s_7318da1b9edd46::t_b2375072616d88 1101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "109f69cd7f7d63d7437cbdd3f3fd837b2e36dc64",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
