@@ -300,7 +300,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
 <p class="legend">{{ counts.total }} finding(s) in <code>depscan.findings.json</code>. Every finding is in
 the page; the filters and sorting only hide and reorder. Each detail names its evidence path, the
 exploitability axes, the rule, the fix and remedy cluster, and the triage decision with its author.</p>
-<div class="toolbar">
+<div class="toolbar hidden-controls" id="finding-controls">
   <label for="filter-category">Category</label>
   <select id="filter-category"><option value="">all</option></select>
   <label for="filter-severity">Severity</label>
@@ -309,6 +309,8 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
   <select id="filter-grade"><option value="">all</option></select>
   <label for="filter-triage">Triage state</label>
   <select id="filter-triage"><option value="">all</option></select>
+  <label for="filter-component">Component</label>
+  <select id="filter-component"><option value="">all</option></select>
   <label for="filter-text">Text</label>
   <input type="search" id="filter-text" aria-label="Filter findings by text" placeholder="any text in a finding">
   <button type="button" id="filter-reset">Reset</button>
@@ -334,14 +336,15 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
   data-severity="{{ finding.severity }}" data-grade="{{ finding.grade }}"
   data-grade-rank="{{ finding.grade_rank }}" data-triage="{{ finding.triage.state or 'none' }}"
   data-triage-rank="{{ finding.triage_rank }}" data-category-rank="{{ finding.category_rank }}"
-  data-purl="{{ finding.purl }}">
+  data-purl="{{ finding.purl }}" data-index="{{ finding.index }}"
+  data-components="{{ finding.components | join('\n') }}">
   <summary>
     <span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span>
     <span class="badge grade-{{ finding.grade }}">{{ finding.grade }}</span>
     {% if finding.triage.state %}<span class="badge tri-{{ finding.triage.state }}">{{ finding.triage.state }}</span>{% endif %}
     <span class="f-rule">{{ finding.rule }}</span>
     <span class="f-title">{{ finding.title }}</span>
-    <span class="f-id"><code>{{ finding.id }}</code>{% if finding.purl %} {{ finding.purl }}{% endif %}</span>
+    <span class="f-id"><code>{{ finding.id }}</code>{% if finding.purl %} {{ finding.purl }}{% if finding.components | length > 1 %} and {{ finding.components | length - 1 }} more{% endif %}{% endif %}</span>
   </summary>
   <div class="detail">
     {% if finding.caveats %}
@@ -356,6 +359,12 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
       {% if finding.cwes %}, CWEs {{ finding.cwes | join(", ") }}{% endif %}.
       Produced by {{ finding.producer.get('name', 'unknown') }} {{ finding.producer.get('version', '') }}.
       Finding id <code>{{ finding.id }}</code>{% if finding.baseline %}, baseline mark {{ finding.baseline }}{% endif %}.</p>
+      {% if finding.components %}
+      <p>Component{{ "s" if finding.components | length > 1 }}:</p>
+      <ul class="plain-list components">
+        {% for component in finding.components %}<li><code>{{ component }}</code></li>{% endfor %}
+      </ul>
+      {% endif %}
       {% if finding.cluster_id %}<p>Remedy cluster <a href="#cluster-{{ finding.cluster_id }}"><code>{{ finding.cluster_id }}</code></a>.</p>{% endif %}
     </section>
     <section>
@@ -555,6 +564,7 @@ self-contained: it loads nothing from the network. Decisions file recorded by th
   var severity = document.getElementById("filter-severity");
   var grade = document.getElementById("filter-grade");
   var triage = document.getElementById("filter-triage");
+  var component = document.getElementById("filter-component");
   var text = document.getElementById("filter-text");
   var sortKey = document.getElementById("sort-key");
   var sortDir = document.getElementById("sort-dir");
@@ -568,11 +578,15 @@ self-contained: it loads nothing from the network. Decisions file recorded by th
       select.appendChild(option);
     });
   }
+  function components(row) {
+    var value = row.getAttribute("data-components") || "";
+    return value ? value.split("\n") : [];
+  }
   function distinct(attribute) {
     var seen = {};
     rows.forEach(function (row) {
-      var value = row.getAttribute(attribute);
-      if (value) seen[value] = true;
+      var values = attribute === "data-components" ? components(row) : [row.getAttribute(attribute)];
+      values.forEach(function (value) { if (value) seen[value] = true; });
     });
     return Object.keys(seen).sort();
   }
@@ -580,6 +594,10 @@ self-contained: it loads nothing from the network. Decisions file recorded by th
   fill(severity, distinct("data-severity"));
   fill(grade, distinct("data-grade"));
   fill(triage, distinct("data-triage"));
+  fill(component, distinct("data-components"));
+  // The controls only work with the script; without it the page lists
+  // every finding and shows no controls.
+  document.getElementById("finding-controls").classList.remove("hidden-controls");
 
   var timer = null;
   function apply() {
@@ -599,27 +617,32 @@ self-contained: it loads nothing from the network. Decisions file recorded by th
           break;
         }
       }
+      if (keep && component.value && components(row).indexOf(component.value) === -1) keep = false;
       if (keep && query && (row.textContent || "").toLowerCase().indexOf(query) === -1) keep = false;
       row.hidden = !keep;
       if (keep) count += 1;
     });
     shown.textContent = count + " shown";
   }
+  function index(row) { return Number(row.getAttribute("data-index")); }
+  function numeric(value) { return value !== "" && isFinite(Number(value)); }
   function sortRows() {
-    var key = sortKey.value;
-    if (!key) return;
-    var direction = Number(sortDir.value) || 1;
+    // An empty key is the document order, which data-index records, so
+    // choosing it again or pressing Reset puts the findings back.
+    var key = sortKey.value || "index";
+    var direction = key === "index" ? 1 : Number(sortDir.value) || 1;
     rows.sort(function (a, b) {
       var left = a.getAttribute("data-" + key) || "";
       var right = b.getAttribute("data-" + key) || "";
-      var numeric = Number(left) && Number(right);
-      if (numeric) return direction * (Number(left) - Number(right));
-      return direction * left.localeCompare(right);
+      var order = numeric(left) && numeric(right)
+        ? Number(left) - Number(right)
+        : left.localeCompare(right);
+      return direction * order || index(a) - index(b);
     });
     rows.forEach(function (row) { list.appendChild(row); });
   }
   function rerun() { sortRows(); apply(); }
-  [category, severity, grade, triage].forEach(function (select) {
+  [category, severity, grade, triage, component].forEach(function (select) {
     select.addEventListener("change", apply);
   });
   sortKey.addEventListener("change", rerun);
@@ -630,7 +653,7 @@ self-contained: it loads nothing from the network. Decisions file recorded by th
   });
   document.getElementById("filter-reset").addEventListener("click", function () {
     category.value = ""; severity.value = ""; grade.value = ""; triage.value = "";
-    text.value = ""; sortKey.value = "";
+    component.value = ""; text.value = ""; sortKey.value = ""; sortDir.value = "1";
     rerun();
   });
 })();

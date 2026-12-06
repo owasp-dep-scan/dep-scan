@@ -613,3 +613,177 @@ def test_a_scan_with_a_baseline_shows_the_comparison(scan_stubs, monkeypatch, tm
     rerendered = render_saved_scan(tmp_path / "again", "--baseline", baseline, scan_dir=reports)
     assert _masked(scanned) == _masked(rerendered)
     validate_with_vnu(reports / "depscan.html")
+
+
+#: A supply-chain finding of a real scan (cdx-audit's INT-026 on a lockfile
+#: that pins two versions of one package), so a finding with several
+#: components is in the page.
+SUPPLY_CHAIN_FINDING = {
+    "id": "dsf1:7a1d66dd3044e4985212ca1056725fe8477b45f9de12a71b35979c4de94a8542",
+    "category": "supply-chain",
+    "rule": "INT-026",
+    "title": "npm package without any release in six years",
+    "severity": "low",
+    "coverage": {"state": "assessed"},
+    "producer": {"name": "cdx-audit", "version": "13.9.0"},
+    "components": ["pkg:npm/safe-buffer@5.1.2", "pkg:npm/safe-buffer@5.2.1"],
+    "locations": [{"file": "caxa/package-lock.json"}],
+    "evidence": [
+        '{"lastModifiedTime": "2023-07-10T23:16:22.564Z", "latestPublishTime": "2020-05-10T16:37:30.776Z"}'
+    ],
+}
+
+
+def scan_with(tmp_path: Path, *extra_findings) -> Path:
+    """A copy of the fixture scan with ``extra_findings`` appended to its
+    findings file."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(SAVED_SCAN, scan_dir)
+    path = scan_dir / "depscan.findings.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["findings"].extend(extra_findings)
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return scan_dir
+
+
+def test_a_finding_lists_every_component(tmp_path):
+    """A supply-chain finding with two components names both in its
+    detail and offers both in the component filter's data."""
+    html = render_saved_scan(tmp_path, scan_dir=scan_with(tmp_path, SUPPLY_CHAIN_FINDING))
+    section = html[html.index('<details class="finding" id="finding-4"') :]
+    section = section[: section.index("</details>")]
+    assert SUPPLY_CHAIN_FINDING["id"] in section
+    assert "<li><code>pkg:npm/safe-buffer@5.1.2</code></li>" in section
+    assert "<li><code>pkg:npm/safe-buffer@5.2.1</code></li>" in section
+    assert "pkg:npm/safe-buffer@5.1.2 and 1 more" in html
+    assert 'data-components="pkg:npm/safe-buffer@5.1.2\npkg:npm/safe-buffer@5.2.1"' in html
+    assert "INT-026" in html and "supply-chain" in html
+    # Without the script the controls stay hidden: every finding is listed
+    # and no select that cannot work is shown.
+    assert 'class="toolbar hidden-controls" id="finding-controls"' in html
+    assert '<select id="filter-component">' in html
+    validate_with_vnu(tmp_path / "depscan.html")
+
+
+class _ScriptPage(HTMLParser):
+    """The finding elements' attributes and the page script, for the
+    filter-script test."""
+
+    def __init__(self):
+        super().__init__()
+        self.findings = []
+        self.script = []
+        self._in_script = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "details" and attributes.get("class") == "finding":
+            self.findings.append(attributes)
+        self._in_script = tag == "script"
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._in_script = False
+
+    def handle_data(self, data):
+        if self._in_script:
+            self.script.append(data)
+
+
+#: A small stand-in for the DOM the filter script uses, enough to run it in
+#: node: elements with attributes, values, listeners and a child order.
+DOM_SHIM = r"""
+function El(attrs) {
+  this.attrs = attrs || {};
+  this.hidden = false;
+  this.value = "";
+  this.listeners = {};
+  this.children = [];
+  this.textContent = this.attrs.id || "";
+  var classes = new Set((this.attrs["class"] || "").split(" ").filter(Boolean));
+  this.classList = { remove: function (c) { classes.delete(c); }, contains: function (c) { return classes.has(c); } };
+}
+El.prototype.getAttribute = function (name) { return name in this.attrs ? this.attrs[name] : null; };
+El.prototype.addEventListener = function (type, fn) { this.listeners[type] = fn; };
+El.prototype.appendChild = function (child) {
+  var at = this.children.indexOf(child);
+  if (at >= 0) this.children.splice(at, 1);
+  this.children.push(child);
+};
+El.prototype.querySelectorAll = function () { return this.children.slice(); };
+El.prototype.fire = function (type) { this.listeners[type](); };
+var elements = {};
+var list = new El({id: "finding-list"});
+FINDINGS.forEach(function (attrs) { list.appendChild(new El(attrs)); });
+elements["finding-list"] = list;
+["filter-category", "filter-severity", "filter-grade", "filter-triage", "filter-component",
+ "filter-text", "filter-reset", "sort-key", "sort-dir", "shown-count"].forEach(function (id) {
+  elements[id] = new El({id: id});
+});
+elements["sort-dir"].value = "1";
+elements["finding-controls"] = new El({id: "finding-controls", "class": "toolbar hidden-controls"});
+var document = {
+  getElementById: function (id) { return elements[id]; },
+  createElement: function () { return new El({}); }
+};
+var window = { setTimeout: function (fn) { fn(); return 1; }, clearTimeout: function () {} };
+"""
+
+DOM_ACTIONS = r"""
+function order() { return list.children.map(function (row) { return row.getAttribute("id"); }); }
+function visible() { return list.children.filter(function (row) { return !row.hidden; }).map(function (row) { return row.getAttribute("id"); }); }
+var out = {};
+out.revealed = !elements["finding-controls"].classList.contains("hidden-controls");
+out.components = elements["filter-component"].children.map(function (o) { return o.value; });
+out.start = order();
+elements["sort-key"].value = "sev-rank"; elements["sort-dir"].value = "-1";
+elements["sort-key"].fire("change");
+out.sorted = order();
+elements["sort-key"].value = ""; elements["sort-key"].fire("change");
+out.document_order = order();
+elements["sort-key"].value = "sev-rank"; elements["sort-key"].fire("change");
+elements["filter-component"].value = "pkg:npm/safe-buffer@5.2.1";
+elements["filter-component"].fire("change");
+out.component_filter = visible();
+elements["filter-reset"].fire("click");
+out.after_reset = order();
+out.visible_after_reset = visible();
+console.log(JSON.stringify(out));
+"""
+
+
+def test_filter_script_filters_by_component_and_restores_the_order(tmp_path):
+    """The page script, run in node over a stand-in DOM: the controls are
+    revealed, the component filter offers every component and keeps the
+    findings that carry it, and choosing document order or Reset after a
+    sort puts the findings back in the order of the findings file."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    low_first = dict(SUPPLY_CHAIN_FINDING, id="dsf1:" + "1" * 64, components=["pkg:npm/one@1.0.0"])
+    html = render_saved_scan(tmp_path, scan_dir=scan_with(tmp_path, SUPPLY_CHAIN_FINDING, low_first))
+    page = _ScriptPage()
+    page.feed(html)
+    harness = tmp_path / "harness.js"
+    harness.write_text(
+        "var FINDINGS = "
+        + json.dumps(page.findings)
+        + ";\n"
+        + DOM_SHIM
+        + "".join(page.script)
+        + DOM_ACTIONS,
+        encoding="utf-8",
+    )
+    proc = subprocess.run([node, str(harness)], capture_output=True, text=True, timeout=60, check=True)
+    out = json.loads(proc.stdout)
+    ids = [f"finding-{n}" for n in range(len(page.findings))]
+    assert out["revealed"]
+    assert "pkg:npm/safe-buffer@5.1.2" in out["components"]
+    assert "pkg:npm/safe-buffer@5.2.1" in out["components"]
+    assert "pkg:npm/lodash@4.17.20" in out["components"]
+    assert out["start"] == ids
+    assert out["sorted"] != ids, "the sort moved the findings"
+    assert out["document_order"] == ids
+    assert out["component_filter"] == [f"finding-{ids.index('finding-4')}"]
+    assert out["after_reset"] == ids
+    assert out["visible_after_reset"] == ids
