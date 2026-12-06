@@ -81,6 +81,9 @@ class Runner:
             "GITHUB_RUN_ATTEMPT": "2",
             "GITHUB_EVENT_NAME": "pull_request",
             "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_JOB": "depscan",
+            "GITHUB_REF_NAME": "7/merge",
+            "GITHUB_WORKFLOW_REF": "o/r/.github/workflows/ci.yml@refs/pull/7/merge",
             "RUNNER_TEMP": str(self.temp),
             "FAKE_LOG_DIR": str(self.logs),
             "FAKE_GH_RESPONSES": str(rules),
@@ -124,6 +127,7 @@ def scan_env(**overrides):
         "DEPSCAN_BASELINE_FOUND": "false",
         "DEPSCAN_BASELINE_RUN_URL": "",
         "DEPSCAN_BASELINE_NOTE": "",
+        "DEPSCAN_BASELINE_DIR": "",
     }
     env.update(overrides)
     return env
@@ -295,3 +299,139 @@ def test_comment_skips_a_missing_summary(runner):
     assert proc.returncode == 0
     assert "wrote no summary" in step_summary
     assert runner.log("gh") == []
+
+
+def baseline_env(**overrides):
+    env = {
+        "GH_TOKEN": "token",
+        "DEPSCAN_REPO": "o/r",
+        "DEPSCAN_BASE_REF": "master",
+        "DEPSCAN_ARTIFACT_NAME": "",
+    }
+    env.update(overrides)
+    return env
+
+
+def workflow_run(run_id, event, repo="o/r", conclusion="success"):
+    return {
+        "id": run_id,
+        "event": event,
+        "conclusion": conclusion,
+        "head_repository": {"full_name": repo},
+    }
+
+
+def artifacts(expired=None):
+    if expired is None:
+        return json.dumps({"artifacts": []})
+    return json.dumps({"artifacts": [{"name": "dep-scan-depscan", "expired": expired}]})
+
+
+def test_baseline_takes_the_latest_same_repository_push_run_with_the_artifact(runner):
+    stored = runner.tmp / "stored"
+    stored.mkdir()
+    (stored / "depscan.sarif").write_text("{}")
+    runs = {
+        "workflow_runs": [
+            # A fork's pull request from a branch named master.
+            workflow_run(10, "pull_request", repo="fork/r"),
+            # A same-repository pull request run is no baseline either.
+            workflow_run(9, "pull_request"),
+            # The latest push run, whose artifact has expired.
+            workflow_run(8, "push"),
+            # A push run whose gate failed still stored its artifact.
+            workflow_run(7, "push", conclusion="failure"),
+            workflow_run(6, "push"),
+        ]
+    }
+    runner.gh_rules = [
+        {"match": "repos/o/r/actions/workflows/ci.yml/runs", "stdout": json.dumps(runs)},
+        {"match": "actions/runs/8/artifacts", "stdout": artifacts(expired=True)},
+        {"match": "actions/runs/7/artifacts", "stdout": artifacts(expired=False)},
+        {"match": "run download 7", "copy": str(stored)},
+    ]
+    proc, out, _ = runner.run("baseline", baseline_env())
+    assert proc.returncode == 0, proc.stderr
+    assert out["found"] == "true"
+    assert out["run-id"] == "7"
+    assert out["run-url"] == "https://github.com/o/r/actions/runs/7"
+    assert out["artifact-name"] == "dep-scan-depscan"
+    assert (Path(out["dir"]) / "depscan.sarif").is_file()
+    calls = [" ".join(call["argv"]) for call in runner.log("gh")]
+    listing = calls[0]
+    assert "branch=master" in listing and "status=completed" in listing
+    assert "status=success" not in listing
+    assert not any("runs/10" in call or "runs/9/" in call for call in calls)
+    assert any("name=dep-scan-depscan" in call for call in calls)
+
+
+def test_baseline_reports_a_listing_the_token_may_not_read(runner):
+    runner.gh_rules = [
+        {
+            "match": "actions/workflows/ci.yml/runs",
+            "stderr": "HTTP 403: Resource not accessible by integration\n",
+            "exit": 1,
+        }
+    ]
+    proc, out, _ = runner.run("baseline", baseline_env())
+    assert proc.returncode == 0, proc.stderr
+    assert out["found"] == "false"
+    assert "HTTP 403" in out["note"] and "actions: read" in out["note"]
+    assert "::warning title=dep-scan baseline::" in proc.stdout
+
+
+def test_baseline_reports_no_run_with_the_artifact(runner):
+    runs = {"workflow_runs": [workflow_run(5, "push")]}
+    runner.gh_rules = [
+        {"match": "actions/workflows/ci.yml/runs", "stdout": json.dumps(runs)},
+        {"match": "actions/runs/5/artifacts", "stdout": artifacts()},
+    ]
+    proc, out, _ = runner.run("baseline", baseline_env(DEPSCAN_ARTIFACT_NAME="mine"))
+    assert proc.returncode == 0, proc.stderr
+    assert out["found"] == "false"
+    assert out["artifact-name"] == "mine"
+    assert "holds a `mine` artifact" in out["note"]
+
+
+def test_baseline_notes_a_push_run_stores_the_baseline(runner):
+    proc, out, _ = runner.run(
+        "baseline",
+        baseline_env(DEPSCAN_BASE_REF=""),
+        {"GITHUB_EVENT_NAME": "push", "GITHUB_REF_NAME": "master"},
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert out["found"] == "false"
+    assert "push run on master stores its scan directory" in out["note"]
+    assert runner.log("gh") == []
+
+
+def test_scan_mounts_the_baseline_outside_the_checkout(runner):
+    baseline = runner.tmp / "baseline"
+    baseline.mkdir()
+    proc, out, _ = runner.run(
+        "scan",
+        scan_env(
+            DEPSCAN_BASELINE_FOUND="true",
+            DEPSCAN_BASELINE_RUN_URL="https://github.com/o/r/actions/runs/7",
+            DEPSCAN_BASELINE_DIR=str(baseline),
+        ),
+    )
+    assert proc.returncode == 0, proc.stderr
+    docker_args = runner.log("docker")[0]
+    assert f"{baseline}:/dep-scan-baseline:ro" in docker_args
+    assert "DEPSCAN_BASELINE=/dep-scan-baseline" in docker_args
+    assert not any(".dep-scan-baseline" in arg for arg in docker_args)
+    scan_args = runner.log("depscan")[0]
+    assert scan_args[scan_args.index("--baseline") + 1] == str(baseline)
+    summary = Path(out["summary-file"]).read_text(encoding="utf-8")
+    assert summary.startswith("Compared against the baseline of https://github.com/o/r/actions/runs/7")
+
+
+def test_scan_puts_the_baseline_note_in_the_summary_file(runner):
+    proc, out, _ = runner.run(
+        "scan", scan_env(DEPSCAN_BASELINE_NOTE="No baseline: none of the runs.")
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert Path(out["summary-file"]).read_text(encoding="utf-8").startswith(
+        "No baseline: none of the runs."
+    )

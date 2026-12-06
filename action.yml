@@ -4,9 +4,9 @@ description: >
   wrote: the SARIF log to GitHub code scanning, the Markdown summary to the
   job step summary, and the scan directory (with depscan.html in it) as a
   workflow artifact. On a pull request it leaves one comment that later runs
-  update in place, and it compares against the baseline of the latest
-  successful run of the same workflow on the base branch when that run
-  stored its scan directory. The action's exit code is dep-scan's gate exit
+  update in place, and it compares against the scan directory the latest
+  completed push, schedule or workflow_dispatch run of the same workflow on
+  the base branch stored. The action's exit code is dep-scan's gate exit
   code, raised after the uploads, so a failing gate still leaves its SARIF,
   summary and artifact behind.
 
@@ -47,9 +47,9 @@ inputs:
     required: false
     default: 'depscan-scan'
   artifact-name:
-    description: 'The workflow artifact that stores the scan directory. The same name is used to fetch the baseline from the base branch, so keep it stable across the workflow.'
+    description: 'The workflow artifact that stores the scan directory. The same name fetches the baseline from the base branch, so keep it stable across runs. Empty means dep-scan-<job id>, so two jobs of one workflow keep apart; every other use in the same workflow run (a matrix leg, a second use in one job) needs a name of its own, for example one that carries the matrix values.'
     required: false
-    default: 'dep-scan-scan'
+    default: ''
   sarif-category:
     description: 'The code scanning upload category to name when the scan wrote one file for its default scope. The SARIF dep-scan writes carries its own category for every run, so this only names the default scope.'
     required: false
@@ -78,6 +78,15 @@ outputs:
   reports-dir:
     description: 'The scan directory, relative to the repository checkout.'
     value: ${{ inputs.reports-dir }}
+  artifact-name:
+    description: 'The name of the workflow artifact that stores the scan directory.'
+    value: ${{ steps.baseline.outputs.artifact-name }}
+  baseline-found:
+    description: 'true when the scan compared against a base branch baseline, false otherwise.'
+    value: ${{ steps.baseline.outputs.found }}
+  baseline-run-id:
+    description: 'The id of the workflow run whose scan directory was the baseline, empty without one.'
+    value: ${{ steps.baseline.outputs.run-id }}
   summary-file:
     description: 'Absolute path of the Markdown summary this use of the action wrote (the same text it appended to the job step summary and put in the pull request comment). When depscan report could not write it, the file says why.'
     value: ${{ steps.scan.outputs.summary-file }}
@@ -97,43 +106,75 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         DEPSCAN_REPO: ${{ github.repository }}
-        DEPSCAN_WORKFLOW: ${{ github.workflow }}
         DEPSCAN_BASE_REF: ${{ github.event.pull_request.base.ref }}
         DEPSCAN_ARTIFACT_NAME: ${{ inputs.artifact-name }}
-        DEPSCAN_BASELINE_DIR: ${{ runner.temp }}/dep-scan-baseline
       run: |
-        set -euo pipefail
+        set -uo pipefail
+        name="${DEPSCAN_ARTIFACT_NAME:-dep-scan-$GITHUB_JOB}"
+        dir="$RUNNER_TEMP/dep-scan-baseline-$name"
+        err="$RUNNER_TEMP/dep-scan-baseline-$name.err"
+        rm -rf "$dir"
+        {
+          echo "artifact-name=$name"
+          echo "dir=$dir"
+        } >> "$GITHUB_OUTPUT"
+        none() {
+          {
+            echo "found=false"
+            echo "note=$1"
+          } >> "$GITHUB_OUTPUT"
+          exit 0
+        }
         if [ -z "${DEPSCAN_BASE_REF:-}" ]; then
-          echo "found=false" >> "$GITHUB_OUTPUT"
-          exit 0
+          case "$GITHUB_EVENT_NAME" in
+            push|schedule|workflow_dispatch)
+              none "This $GITHUB_EVENT_NAME run on $GITHUB_REF_NAME stores its scan directory as the \`$name\` artifact, the baseline later pull requests into $GITHUB_REF_NAME compare against." ;;
+            *)
+              none "" ;;
+          esac
         fi
-        run_id="$(gh run list \
-          --repo "$DEPSCAN_REPO" \
-          --workflow "$DEPSCAN_WORKFLOW" \
-          --branch "$DEPSCAN_BASE_REF" \
-          --status success \
-          --limit 1 \
-          --json databaseId \
-          --jq '.[0].databaseId // empty' )" || run_id=""
-        if [ -z "${run_id:-}" ]; then
-          {
-            echo "found=false"
-            echo "note=No baseline: the latest successful run of the workflow on $DEPSCAN_BASE_REF stored no scan yet. The summary shows absolute counts; a workflow that also runs on pushes to $DEPSCAN_BASE_REF gives the next pull request a baseline."
-          } >> "$GITHUB_OUTPUT"
-          exit 0
+        # The baseline comes from this repository's own runs of this
+        # workflow file on the base branch, started by a push, a schedule or
+        # by hand. A pull request run is never a candidate: a fork's pull
+        # request from a branch that happens to share the base branch's
+        # name would otherwise supply the baseline. The latest completed
+        # run that still holds the artifact wins, whatever its gate said,
+        # because the artifact is stored even when the gate fails.
+        workflow="${GITHUB_WORKFLOW_REF%@*}"
+        workflow="${workflow##*/}"
+        if ! runs="$(gh api -X GET "repos/$DEPSCAN_REPO/actions/workflows/$workflow/runs" \
+            -f branch="$DEPSCAN_BASE_REF" -f status=completed -f per_page=50 2> "$err")"; then
+          echo "::warning title=dep-scan baseline::The runs of $workflow could not be listed: $(head -n 1 "$err")"
+          none "No baseline: the runs of $workflow on $DEPSCAN_BASE_REF could not be listed ($(head -n 1 "$err")). The job needs actions: read."
         fi
-        rm -rf "$DEPSCAN_BASELINE_DIR"
-        if ! gh run download "$run_id" --repo "$DEPSCAN_REPO" -n "$DEPSCAN_ARTIFACT_NAME" -D "$DEPSCAN_BASELINE_DIR"; then
-          {
-            echo "found=false"
-            echo "note=No baseline: run $run_id on $DEPSCAN_BASE_REF has no $DEPSCAN_ARTIFACT_NAME artifact (it may have expired)."
-          } >> "$GITHUB_OUTPUT"
-          exit 0
+        candidates="$(jq -r --arg repo "$DEPSCAN_REPO" \
+          '.workflow_runs[]
+           | select(.head_repository.full_name == $repo
+                    and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch"))
+           | .id' <<< "$runs" | head -n 10)"
+        run_id=""
+        for candidate in $candidates; do
+          if ! artifacts="$(gh api -X GET "repos/$DEPSCAN_REPO/actions/runs/$candidate/artifacts" \
+              -f name="$name" 2> "$err")"; then
+            echo "::warning title=dep-scan baseline::The artifacts of run $candidate could not be listed: $(head -n 1 "$err")"
+            none "No baseline: the artifacts of run $candidate could not be listed ($(head -n 1 "$err")). The job needs actions: read."
+          fi
+          if jq -e '[.artifacts[] | select(.expired | not)] | length > 0' <<< "$artifacts" > /dev/null; then
+            run_id="$candidate"
+            break
+          fi
+        done
+        if [ -z "$run_id" ]; then
+          none "No baseline: none of the latest completed push, schedule or workflow_dispatch runs of $workflow on $DEPSCAN_BASE_REF holds a \`$name\` artifact. The summary shows absolute counts; a workflow that also runs on pushes to $DEPSCAN_BASE_REF gives the next pull request a baseline."
+        fi
+        if ! gh run download "$run_id" --repo "$DEPSCAN_REPO" -n "$name" -D "$dir" 2> "$err"; then
+          echo "::warning title=dep-scan baseline::The $name artifact of run $run_id could not be downloaded: $(head -n 1 "$err")"
+          none "No baseline: the \`$name\` artifact of run $run_id could not be downloaded ($(head -n 1 "$err"))."
         fi
         {
           echo "found=true"
           echo "run-id=$run_id"
-          echo "run-url=$DEPSCAN_REPO/actions/runs/$run_id"
+          echo "run-url=$GITHUB_SERVER_URL/$DEPSCAN_REPO/actions/runs/$run_id"
         } >> "$GITHUB_OUTPUT"
 
     - id: scan
@@ -148,14 +189,14 @@ runs:
         DEPSCAN_DECISIONS: ${{ inputs.decisions }}
         DEPSCAN_ARGS: ${{ inputs.args }}
         DEPSCAN_REPORTS_DIR: ${{ inputs.reports-dir }}
-        DEPSCAN_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        DEPSCAN_ARTIFACT_NAME: ${{ steps.baseline.outputs.artifact-name }}
         DEPSCAN_REPORT_URL: ${{ inputs.report-url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
         DEPSCAN_VDB_DATABASE_URL: ${{ inputs.vdb-database-url }}
         DEPSCAN_VDB_FLAVOR: ${{ inputs.vdb-flavor }}
         DEPSCAN_BASELINE_FOUND: ${{ steps.baseline.outputs.found }}
         DEPSCAN_BASELINE_RUN_URL: ${{ steps.baseline.outputs.run-url }}
         DEPSCAN_BASELINE_NOTE: ${{ steps.baseline.outputs.note }}
-        DEPSCAN_BASELINE_DIR: ${{ runner.temp }}/dep-scan-baseline
+        DEPSCAN_BASELINE_DIR: ${{ steps.baseline.outputs.dir }}
       run: |
         set -uo pipefail
         reports="$GITHUB_WORKSPACE/$DEPSCAN_REPORTS_DIR"
@@ -204,12 +245,12 @@ runs:
           -e DEPSCAN_DECISIONS="/work/$DEPSCAN_DECISIONS"
         )
         # The baseline is mounted only when one was found, so a scan without
-        # one cannot read another run's results.
+        # one cannot read another run's results, and outside /work, so a
+        # scan of the whole checkout never reads it as project files.
         if [ "${DEPSCAN_BASELINE_FOUND:-}" = "true" ]; then
-          mkdir -p "$DEPSCAN_BASELINE_DIR"
           docker_args+=(
-            -v "$DEPSCAN_BASELINE_DIR:/work/.dep-scan-baseline"
-            -e DEPSCAN_BASELINE="/work/.dep-scan-baseline"
+            -v "$DEPSCAN_BASELINE_DIR:/dep-scan-baseline:ro"
+            -e DEPSCAN_BASELINE=/dep-scan-baseline
           )
         fi
         # The inputs win; a VDB_DATABASE_URL or VDB_FLAVOR set as
@@ -306,7 +347,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: ${{ inputs.artifact-name }}
+        name: ${{ steps.baseline.outputs.artifact-name }}
         path: ${{ inputs.reports-dir }}
         if-no-files-found: warn
         retention-days: 30
@@ -320,7 +361,7 @@ runs:
         DEPSCAN_REPO: ${{ github.repository }}
         DEPSCAN_PR: ${{ github.event.pull_request.number }}
         DEPSCAN_SUMMARY_FILE: ${{ steps.scan.outputs.summary-file }}
-        DEPSCAN_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        DEPSCAN_ARTIFACT_NAME: ${{ steps.baseline.outputs.artifact-name }}
         DEPSCAN_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         set -uo pipefail
