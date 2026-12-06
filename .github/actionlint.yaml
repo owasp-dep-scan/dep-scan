@@ -1,0 +1,7 @@
+# actionlint configuration for this repository's workflows.
+self-hosted-runner:
+  # The labels of the self-hosted runner os-semantics-tests in
+  # repotests.yml runs on.
+  labels:
+    - ubuntu
+    - amd64

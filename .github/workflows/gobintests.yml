@@ -36,7 +36,7 @@ jobs:
         npm install -g @cdxgen/cdxgen@13.9.0
     - name: Test binaries
       run: |
-        mkdir -p ${RUNNER_TEMP}/bintests ${RUNNER_TEMP}/blintdb
+        mkdir -p "${RUNNER_TEMP}/bintests" "${RUNNER_TEMP}/blintdb"
         uv pip install blake3
         curl -LO https://github.com/pkgforge/soar/releases/download/v0.5.13/soar-x86_64-linux
         chmod +x soar-x86_64-linux
@@ -44,9 +44,9 @@ jobs:
         soar install altair
         soar install rclone
         soar install rustscan
-        uv run depscan scan --no-banner ${HOME}/.local/share/soar/bin --reports-dir ${GITHUB_WORKSPACE}/bintests -t binary
-        ls -lh ${GITHUB_WORKSPACE}/bintests
-        rm -rf ${HOME}/.local/share/soar ${VDB_HOME} ${RUNNER_TEMP}/cdxgen-temp
+        uv run depscan scan --no-banner "${HOME}/.local/share/soar/bin" --reports-dir "${GITHUB_WORKSPACE}/bintests" -t binary
+        ls -lh "${GITHUB_WORKSPACE}/bintests"
+        rm -rf "${HOME}/.local/share/soar" "${VDB_HOME}" "${RUNNER_TEMP}/cdxgen-temp"
       env:
         BLINTDB_IMAGE_URL: "ghcr.io/appthreat/blintdb-meson:v1"
         BLINTDB_HOME: ${{ runner.temp }}/blintdb

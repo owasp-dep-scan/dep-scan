@@ -28,7 +28,7 @@ jobs:
           repository: 'microsoft/Attestation-Client-Samples'
           path: 'repotests/attestation-client-samples'
           persist-credentials: false
-      - name: Use Node.js ${{ matrix.node-version }}
+      - name: Use Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '24.x'
@@ -54,9 +54,9 @@ jobs:
       # LifeCycleAnalyzer tests
       - name: lifecycle-test attestation-client-samples
         run: |
-          mkdir -p ${GITHUB_WORKSPACE}/depscan_reports/attestation-client-samples
-          uv run depscan scan ${GITHUB_WORKSPACE}/repotests/attestation-client-samples\
-                          --reports-dir ${GITHUB_WORKSPACE}/depscan_reports/attestation-client-samples\
+          mkdir -p "${GITHUB_WORKSPACE}/depscan_reports/attestation-client-samples"
+          uv run depscan scan "${GITHUB_WORKSPACE}/repotests/attestation-client-samples"\
+                          --reports-dir "${GITHUB_WORKSPACE}/depscan_reports/attestation-client-samples"\
                           -t cpp\
                           --vulnerability-analyzer LifecycleAnalyzer
         shell: bash
