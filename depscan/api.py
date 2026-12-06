@@ -835,8 +835,13 @@ def _run_stage_sequence(
             raise ScanError(str(exc) or "The scan stopped early.") from exc
         raise
     # Without a scan directory the finisher writes nothing, but it still
-    # removes what the run's tools wrote into the scanned tree.
-    written = pipeline.finish_scan_directory(ctx)
+    # removes what the run's tools wrote into the scanned tree. The HTML
+    # report is written there too, and a page that cannot be written stops
+    # the scan like a failed stage.
+    try:
+        written = pipeline.finish_scan_directory(ctx)
+    except pipeline.ScanStageError as exc:
+        raise ScanError(str(exc) or "The scan stopped early.") from exc
     result = _result_from_context(ctx)
     if written is not None:
         result.manifest = written.get("manifest")

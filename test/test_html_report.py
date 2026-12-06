@@ -13,6 +13,7 @@ down copy of a real scan (see its README), through the same function
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 from html.parser import HTMLParser
@@ -475,3 +476,74 @@ def test_report_verb_names_a_page_it_cannot_write(tmp_path, capsys):
         target = os.path.join(str(scan_dir), "depscan.html")
         assert f"depscan report: cannot write the HTML report to {target}: " in err
         assert "Traceback" not in err
+
+
+#: Timestamps a page carries; a scan's page and its re-render differ only
+#: in these and in which run evaluated the gate.
+PAGE_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T[0-9:.+-]+Z?")
+PAGE_SOURCE = re.compile(r"by the (scan|report) run")
+
+DECISIONS_TOML = "\n".join(
+    [
+        "[[triage]]",
+        'advisory = "CVE-2024-1111"',
+        'purl = "pkg:pypi/requests"',
+        'state = "not_affected"',
+        'justification = "code_not_reachable"',
+        'detail = "The client never calls the affected route"',
+        'author = "alice"',
+        "",
+        "[[expect]]",
+        'id = "no-critical"',
+        'description = "Nothing critical may stand"',
+        'severity = "critical"',
+        'action = "warn"',
+    ]
+)
+
+
+def _masked(html: str) -> str:
+    return PAGE_SOURCE.sub("by the RUN run", PAGE_TIME.sub("TS", html))
+
+
+def test_scan_page_matches_its_rerender(scan_stubs, monkeypatch, tmp_path):  # noqa: F811
+    """The page a scan writes shows the finished scan: the manifest's
+    stage list with the render and SARIF stages, the finish time, and the
+    decisions file the policy section names. ``depscan report --format
+    html`` of the same directory writes the same page, apart from the
+    timestamps and the run that evaluated the gate."""
+    from test.test_v7_scan import _write_bom, run_main
+
+    from depscan.lib import focus as focus_lib
+
+    monkeypatch.setattr(html_report, "render_documents", REAL_HTML_RENDERER)
+    real_build_focus = focus_lib.build_focus
+    focus_builds = []
+
+    def counting_build_focus(*args, **kwargs):
+        focus_builds.append(kwargs.get("verify_with_db"))
+        return real_build_focus(*args, **kwargs)
+
+    monkeypatch.setattr(focus_lib, "build_focus", counting_build_focus)
+    bom = _write_bom(tmp_path / "sbom-python.cdx.json")
+    decisions = tmp_path / "decisions.toml"
+    decisions.write_text(DECISIONS_TOML, encoding="utf-8")
+    reports = tmp_path / "reports"
+    argv = ["scan", str(bom), "--reports-dir", str(reports), "--no-banner"]
+    assert run_main(monkeypatch, [*argv, "--decisions", str(decisions)]) == 0
+    # The page, depscan.focus.json and the console verdict share one focus
+    # document, checked against the database once.
+    assert focus_builds == [True]
+    monkeypatch.setattr(focus_lib, "build_focus", real_build_focus)
+    scanned = (reports / "depscan.html").read_text(encoding="utf-8")
+    manifest = json.loads((reports / "depscan.manifest.json").read_text(encoding="utf-8"))
+    assert "depscan.html" in [entry["path"] for entry in manifest["files"]]
+    assert f", finished {manifest['endUtc']}" in scanned
+    stage_rows = _table_after(scanned, "Stages of the scan")
+    for stage in ("decisions", "render", "sarif"):
+        assert f"<td>{stage}</td>" in stage_rows, stage
+    assert "Decisions file recorded by the scan:\nnone" not in scanned
+    assert str(decisions.name) in scanned.split("<footer>")[1]
+    rerendered = render_saved_scan(tmp_path / "again", scan_dir=reports, code=0)
+    assert _masked(scanned) == _masked(rerendered)
+    validate_with_vnu(reports / "depscan.html")

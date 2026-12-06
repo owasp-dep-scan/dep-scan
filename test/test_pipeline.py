@@ -1241,7 +1241,10 @@ def test_stage_analysis_vdr_reports_no_vulnerabilities(tmp_path, capfd, caplog):
 # ---------------------------------------------------------------------------
 
 
-def test_stage_render_reports_writes_every_report_file(tmp_path):
+def test_stage_render_reports_writes_the_text_and_template_reports(tmp_path):
+    """The render stage writes depscan.txt, the template report and the VDR
+    annotation, and leaves depscan.html to finish_scan_directory, which
+    renders it from the finished documents (see test_html_report)."""
     bom = _write_bom(tmp_path / "sbom.cdx.json")
     ctx = _ctx(tmp_path, ["--bom", bom])
     scan = pipeline.TypeScan(project_type="bom")
@@ -1267,7 +1270,8 @@ def test_stage_render_reports_writes_every_report_file(tmp_path):
 
     pipeline.stage_render_reports(ctx)
 
-    assert ctx.html_report_file and Path(ctx.html_report_file).is_file()
+    assert ctx.render_pending
+    assert ctx.html_report_file and not Path(ctx.html_report_file).exists()
     assert ctx.txt_report_file and Path(ctx.txt_report_file).is_file()
     rendered = Path(ctx.reports_dir) / ctx.args.report_name
     assert rendered.is_file()
