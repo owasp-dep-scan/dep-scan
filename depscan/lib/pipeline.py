@@ -22,8 +22,9 @@ Stage order, which reproduces the order the previous single function used:
    ``stage_enrichment`` (reachability), ``stage_matching`` (the vulnerability
    lookup), ``stage_analysis_vdr`` (the VDR file and summary),
    ``stage_render_explain`` (explanation and CSAF export)
-7. ``stage_render_reports`` - the HTML report, the text export, template
-   reports and VDR annotations
+7. ``stage_render_reports`` - the text export, template reports and VDR
+   annotations; ``finish_scan_directory`` then writes the HTML report from
+   the finished documents
 
 A stage that must stop the scan logs the message the scan always printed and
 raises :class:`ScanStageError` with the same message; the caller turns that
@@ -412,6 +413,9 @@ class ScanContext:
     focus_limit: Optional[int] = None
     #: The built depscan-focus document, written to depscan.focus.json.
     focus_document: Optional[Dict[str, Any]] = None
+    #: Set by the render stage: finish_scan_directory writes depscan.html
+    #: and prints the verdict once the scan's documents are final.
+    render_pending: bool = False
     #: BOM declaration facts the remedy clusters use, loaded once so the
     #: recommendations written on findings and the focus document agree.
     focus_declarations: Optional[Dict[str, Any]] = None
@@ -1288,7 +1292,10 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     exist and after every raw file sits in its place. The manifest is
     written last, through a temporary file and a rename, so it lists only
     files that exist, the store included. A scan that stopped partway still
-    gets one, carrying the failed stage and its reason.
+    gets one, carrying the failed stage and its reason. When the render
+    stage ran, depscan.html is rendered from the manifest just built, the
+    findings, the focus document and the gate result, then the manifest is
+    written listing it, and the verdict prints from the same focus document.
 
     A scan where no project type produced a result (every type's inventory
     failed or listed no packages) and no blint review ran writes no findings
@@ -1425,13 +1432,107 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         shards_used=ctx.shards_connected,
         database_coverage=getattr(ctx, "database_coverage", None),
     )
+    render = bool(getattr(ctx, "render_pending", False))
+    if render:
+        _write_html_report(ctx, manifest, findings, focus_doc)
     scan_directory.write_manifest(scan_dir, manifest)
+    if render and prints_focus_summary() and focus_doc is not None:
+        # The verdict and focus set (levels 0 and 1 by default) print once
+        # the focus document is final, from the same document the page and
+        # depscan.focus.json carry.
+        from depscan.lib import focus_render
+
+        level = _report_level(ctx)
+        focus_render.print_focus(focus_doc, level=level, console=console)
+        if level < 2 and ctx.expectations:
+            decisions_mod.print_block(ctx.expectations, len(findings), target=console)
     return {
         "manifest": manifest,
         "findings": findings,
         "expectations": getattr(ctx, "expectations", None),
         "focus": focus_doc,
     }
+
+
+def _baseline_diff(ctx, manifest, findings) -> Optional[Dict[str, Any]]:
+    """The comparison with the baseline this scan used, for the HTML page,
+    or None when it used none.
+
+    The baseline resolves the way the decisions stage read it (a
+    ``--baseline`` against the working directory, a decisions file's
+    against that file's directory), and the comparison is the one
+    ``depscan report --format html`` and the Markdown summary compute.
+    """
+    run = getattr(ctx, "decisions", None)
+    spec = getattr(run, "baseline", None)
+    if spec is None or not getattr(spec, "scan", None):
+        return None
+    from depscan import api
+    from depscan.lib import markdown_report
+
+    path = str(spec.scan)
+    if not os.path.isabs(path):
+        path = os.path.join(getattr(run, "baseline_dir", None) or os.getcwd(), path)
+    result = api.ScanResult(
+        reports_dir=str(ctx.reports_dir),
+        project_types=list(ctx.project_types),
+        manifest=manifest,
+        findings=list(findings or []),
+        expectations=getattr(ctx, "expectations", None),
+    )
+    return markdown_report.compute_baseline_diff(
+        result, getattr(ctx, "expectations", None), cli_baseline=path
+    )
+
+
+def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
+    """Render depscan.html from the finished scan's documents.
+
+    The page reads the manifest just built, so its stage list and finish
+    time are the ones the manifest file records. The manifest's file list
+    then names the page as it was written. A page that cannot be written
+    marks the render stage failed, writes the manifest with that reason and
+    stops the scan, rather than leaving an earlier scan's page in place.
+    """
+    target = ctx.html_report_file
+    if not target:
+        return
+    try:
+        html_report.render_documents(
+            findings=findings,
+            focus=focus_doc,
+            expectations=getattr(ctx, "expectations", None),
+            manifest=manifest,
+            out_path=target,
+            diff=_baseline_diff(ctx, manifest, findings),
+            dependencies=html_report.dependency_facts(
+                str(ctx.reports_dir), findings, manifest=manifest
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
+        reason = f"the HTML report could not be written to {target}: {exc}"
+        for stage in reversed(ctx.scan_dir.stages):
+            if stage.get("name") == "render":
+                stage["status"] = "failed"
+                stage["reason"] = reason
+                break
+        scan_directory.write_manifest(ctx.scan_dir, manifest)
+        LOG.error("The %s", reason)
+        raise ScanStageError(f"The {reason}") from exc
+    reports_dir = os.path.abspath(str(ctx.reports_dir))
+    if os.path.dirname(os.path.abspath(target)) != reports_dir:
+        return
+    name = os.path.basename(target)
+    entry = scan_directory.classify_file(name)
+    try:
+        entry["sha256"] = scan_directory.sha256_file(target)
+        entry["size"] = os.path.getsize(target)
+    except OSError:
+        return
+    files = [item for item in manifest.get("files") or [] if item.get("path") != name]
+    files.append(entry)
+    files.sort(key=lambda item: item["path"])
+    manifest["files"] = files
 
 
 def _focus_declarations(ctx, findings) -> Dict[str, Any]:
@@ -1478,9 +1579,7 @@ def annotate_type_decisions(ctx, tscan) -> None:
         # The analysis built no findings for these entries (every affects
         # ref was skipped on the way in), so no finding carries a decision
         # and there is nothing to annotate.
-        LOG.debug(
-            "No findings to apply the triage decisions of %s to", tscan.project_type
-        )
+        LOG.debug("No findings to apply the triage decisions of %s to", tscan.project_type)
         return
     application = decision_lib.apply_triage(findings, triage, alias_map=alias_map)
     annotated = decision_lib.annotate_vdr_analysis(vulns, application)
@@ -5233,89 +5332,10 @@ def prints_focus_summary() -> bool:
     return not console.quiet and logger_lib.interactive().code != "json"
 
 
-def _manifest_for_reports(ctx) -> Dict[str, Any]:
-    """The manifest content the HTML report reads, before the manifest file
-    itself is written.
-
-    The renderer reads a manifest of the saved scan through
-    ``depscan report``; while a scan runs, the same fields are handed over
-    from the context: the versions, the stages with their not-assessed
-    reasons, the database block with the coverage record, the source root
-    and the recorded decisions and focus rules. ``inputs`` and ``files``
-    are the fields only :func:`ScanDirectory.build` knows, and the report
-    reads neither of them.
-    """
-    scan_dir = ctx.scan_dir
-    database: Dict[str, Any] = {
-        "vulnerabilityDatabase": {},
-        "flavorUsed": getattr(ctx, "vdb_flavor", None),
-        "shardsUsed": list(getattr(ctx, "shards_connected", None) or []),
-    }
-    coverage = getattr(ctx, "database_coverage", None)
-    if coverage is not None:
-        database["coverage"] = coverage.to_manifest()
-    doctor_report = getattr(scan_dir, "doctor_report", None)
-    if doctor_report is not None:
-        report_doc = doctor_report.to_dict()
-        database["vulnerabilityDatabase"] = dict(
-            report_doc.get("data", {}).get("vulnerabilityDatabase") or {}
-        )
-    manifest: Dict[str, Any] = {
-        "layoutVersion": scan_directory.LAYOUT_VERSION,
-        "depscanVersion": get_version(),
-        "startUtc": getattr(scan_dir, "started_utc", None),
-        "stages": list(getattr(scan_dir, "stages", None) or []),
-        "database": database,
-    }
-    if ctx.reports_dir:
-        source_root = scan_directory.source_root_entry(ctx.depscan_options, str(ctx.reports_dir))
-        if source_root is not None:
-            manifest["sourceRoot"] = source_root
-    if scan_dir is not None:
-        manifest["decisions"] = getattr(scan_dir, "decisions_record", None)
-        if getattr(scan_dir, "focus_rules_record", None) is not None:
-            manifest["focusRules"] = scan_dir.focus_rules_record
-    return manifest
-
-
-def _render_findings_and_focus(ctx):
-    """The findings list and focus document every report file and the
-    console summary of the render stage share."""
-    findings = ctx.findings_list
-    if not findings and (ctx.scans or ctx.blint_review_ran):
-        findings = scan_directory.build_findings(
-            ctx.all_findings,
-            blint_reviews=_scan_requested_blint_reviews(ctx),
-            supply_chain=ctx.perform_risk_audit,
-            evidence_records=ctx.evidence_records,
-        )
-    focus_doc = None
-    if ctx.scans or ctx.blint_review_ran or findings:
-        from depscan.lib import focus as focus_lib
-
-        focus_doc = focus_lib.build_focus(
-            findings,
-            manifest={
-                "stages": list(ctx.scan_dir.stages) if ctx.scan_dir is not None else [],
-                "decisions": ctx.scan_dir.decisions_record if ctx.scan_dir is not None else None,
-            },
-            expectations=getattr(ctx, "expectations", None),
-            vulns=ctx.all_pkg_vulnerabilities,
-            rules=ctx.focus_rules,
-            limit=ctx.focus_limit,
-            reports_dir=str(ctx.reports_dir) if ctx.reports_dir else None,
-            placement=_scan_placement(ctx) if ctx.reports_dir else None,
-            declarations=_focus_declarations(ctx, findings),
-            verify_with_db=True,
-        )
-        ctx.focus_document = focus_doc
-    return findings, focus_doc
-
-
 def stage_render_reports(ctx):
-    """Write the HTML and text report files and print the focus summary."""
+    """Write the text report and the template reports, and mark the HTML
+    report and the focus summary for :func:`finish_scan_directory`."""
     args = ctx.args
-    level = _report_level(ctx)
     rec = _level2_console(ctx)
     rec.record = True
     _render_binary_review(ctx, target=rec)
@@ -5331,24 +5351,11 @@ def stage_render_reports(ctx):
             console._record_buffer.extend(rec._record_buffer)
         rec._record_buffer.clear()
     console.save_text(ctx.txt_report_file, clear=False)
-    # depscan.html renders from the scan directory's documents, the same
-    # four files `depscan report --format html` reads back, so the page and
-    # the saved scan always agree.
-    findings, focus_doc = _render_findings_and_focus(ctx)
-    html_report.render_documents(
-        findings=findings,
-        focus=focus_doc,
-        expectations=getattr(ctx, "expectations", None),
-        manifest=_manifest_for_reports(ctx),
-        out_path=ctx.html_report_file,
-    )
-    # Print the verdict and focus set (levels 0 and 1 by default) to stdout.
-    if prints_focus_summary() and focus_doc is not None:
-        from depscan.lib import focus_render
-
-        focus_render.print_focus(focus_doc, level=level, console=console)
-        if level < 2 and ctx.expectations:
-            decisions_mod.print_block(ctx.expectations, len(findings), target=console)
+    # depscan.html and the verdict summary wait for finish_scan_directory:
+    # the page renders from the finished manifest, findings, focus document
+    # and gate result, the documents `depscan report --format html` reads
+    # back, so the scan's page and a later re-render show the same scan.
+    ctx.render_pending = True
     # This logic needs refactoring
     # render report into template if wished
     if args.report_template and os.path.isfile(args.report_template):

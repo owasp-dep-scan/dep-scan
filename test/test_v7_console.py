@@ -347,6 +347,7 @@ def test_recorded_reports_do_not_depend_on_the_live_display(
     text_plain, html_plain = exports["run-plain"]
     assert b"requests" in text_plain and b"critical" in text_plain, "the table was recorded"
     assert b"<details" in html_plain, "the html is the rendered report"
+    assert exports["run-live"][0] == text_plain, "depscan.txt has the same bytes"
     html_live = REPORT_TIME.sub(b"TS", exports["run-live"][1])
     assert html_live == REPORT_TIME.sub(b"TS", html_plain)
 

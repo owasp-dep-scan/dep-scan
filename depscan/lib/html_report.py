@@ -1,8 +1,10 @@
 """The self-contained HTML report of a scan directory.
 
 The renderer reads the four documents a scan writes, the findings file, the
-manifest, ``depscan.focus.json`` and ``depscan.expectations.json``, and
-writes one ``depscan.html`` that needs nothing from the network: the styles
+manifest, ``depscan.focus.json`` and ``depscan.expectations.json``, with
+the dependency paths of :func:`dependency_facts` and, when the run has a
+baseline, the comparison the Markdown summary makes, and writes one
+``depscan.html`` that needs nothing from the network: the styles
 and the small filter script are inline, there are no images, fonts or
 scripts to load, and the only links are the http and https references the
 findings themselves carry. Every value that comes from the scanned project
@@ -19,15 +21,12 @@ way; helpers are shared rather than copied.
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import unquote
 
 from jinja2 import Environment, FileSystemLoader
 
 from depscan.lib import markdown_report
-from depscan.lib.scan_directory import (
-    EXPECTATIONS_FILE,
-    FINDINGS_FILE,
-)
 
 #: Template directory of this module, and the one page template.
 _TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "html_report_templates")
@@ -93,32 +92,187 @@ def _count_by(findings: List[Dict[str, Any]], key: str) -> Dict[str, int]:
     return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
 
 
-def safe_href(url: Any) -> Optional[str]:
-    """The reference URL as a link target, or None when it must stay text.
+def reference_link(url: Any) -> Tuple[Optional[str], str]:
+    """The reference URL as a link target, or None with the reason it stays
+    text.
 
-    Only an http or https URL with a host is accepted, judged by
+    Only an http or https URL with a host is linked, judged by
     :func:`depscan.lib.markdown_report.validate_report_url`, which strips
     whitespace, control characters and HTML entities first, so
     ``javascript:`` and ``data:`` schemes and their encoded spellings are
-    refused.
+    refused. A URL that only passes after that clean-up is not linked
+    either: the link would open an address other than the text the page
+    shows.
     """
     text = _s(url)
     if not text:
-        return None
+        return None, "empty"
+    if len(text) > markdown_report.MAX_REPORT_URL_CHARS:
+        return None, f"longer than {markdown_report.MAX_REPORT_URL_CHARS} characters"
     try:
         checked = markdown_report.validate_report_url(text)
     except markdown_report.ReportUrlError:
-        return None
-    return markdown_report._safe_url(checked)
+        return None, "only http and https URLs with a host are linked"
+    if checked != text:
+        return None, (
+            "it holds whitespace, control characters or HTML entities, so the "
+            "address would differ from the text shown"
+        )
+    href = markdown_report._safe_url(checked)
+    if href is None:
+        return None, "only http and https URLs with a host are linked"
+    return href, ""
+
+
+def safe_href(url: Any) -> Optional[str]:
+    """The reference URL as a link target, or None when it must stay text;
+    see :func:`reference_link`."""
+    return reference_link(url)[0]
 
 
 def _rank(name: str, value: str) -> int:
     return _ORDER_RANK.get(name, {}).get(value, len(_ORDER_RANK.get(name, ())))
 
 
+def _tree_label(ref: Any) -> str:
+    """A purl as the dependency tree names it: ``name@version`` with its
+    namespace, without the ``pkg:type/`` prefix and the qualifiers."""
+    text = _s(ref)
+    if not text.startswith("pkg:") or "/" not in text:
+        return text
+    body = text[len("pkg:") :].split("/", 1)[1]
+    body = body.split("?", 1)[0].split("#", 1)[0]
+    return unquote(body)
 
 
-def _finding_view(finding: Any, index: int, cluster_of: Dict[str, str]) -> Dict[str, Any]:
+def _tree_text(root: str, path: List[str], truncated: bool) -> str:
+    """The dependency path as an indented tree, the root first."""
+    lines = [root] if root else []
+    depth = 0
+    for step in path:
+        if not lines:
+            lines.append(step)
+            continue
+        lines.append("    " * depth + "\u2514\u2500\u2500 " + step)
+        depth += 1
+    if truncated:
+        lines.append("    " * depth + "\u2514\u2500\u2500 ...")
+    return "\n".join(lines)
+
+
+def dependency_facts(
+    reports_dir: Optional[str],
+    findings: Any,
+    *,
+    manifest: Any = None,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """How each vulnerable component sits in its project's dependency
+    graph, keyed by comparable purl, for the findings' evidence paths.
+
+    The facts are the BOM declarations the remedy clusters use
+    (:func:`depscan.lib.focus.declarations_for_scan`: ``evidence.db`` when
+    the scan has one, else the BOMs the manifest lists), each with the
+    project's root component added from its BOM, so the tree starts at the
+    project the way the console report's tree does. Nothing here is fatal:
+    a scan directory without either source gives no facts, and the page
+    falls back to the remedy cluster's parents.
+    """
+    from depscan.lib import focus as focus_lib
+    from depscan.lib import scan_directory, scan_facts
+
+    if not reports_dir or not os.path.isdir(str(reports_dir)):
+        return {}
+    try:
+        declarations = focus_lib.declarations_for_scan(
+            str(reports_dir),
+            [finding for finding in _l(findings) if isinstance(finding, dict)],
+            manifest=_d(manifest),
+        )
+    except Exception:  # noqa: BLE001 - the evidence path is optional context
+        return {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for key, facts in _d(declarations).items():
+        enriched = []
+        for fact in _l(facts):
+            if not isinstance(fact, dict):
+                continue
+            item = dict(fact)
+            bom = _s(item.get("bom"))
+            if bom and "root" not in item:
+                try:
+                    index = scan_facts.bom_index(scan_directory.output_path(str(reports_dir), bom))
+                except ValueError:
+                    index = None
+                item["root"] = index.root_ref if index is not None else None
+            enriched.append(item)
+        if enriched:
+            out[_s(key)] = enriched
+    return out
+
+
+def _dependency_views(
+    components: List[str],
+    dependencies: Dict[str, List[Dict[str, Any]]],
+    cluster: Dict[str, Any],
+) -> Dict[str, Any]:
+    """The evidence path lines of one finding: a tree per project the
+    component is declared in, or the remedy cluster's direct parents and
+    versions in use when the scan holds no declaration facts."""
+    from analysis_lib.purls import comparable_purl
+
+    trees = []
+    for component in components:
+        for fact in dependencies.get(comparable_purl(component), [])[:5]:
+            path = [_tree_label(step) for step in _l(fact.get("dependencyPath")) if _s(step)]
+            if not path:
+                continue
+            parents = [
+                _tree_label(_d(parent).get("purl"))
+                for parent in _l(fact.get("directParents"))
+                if _s(_d(parent).get("purl"))
+            ]
+            total = fact.get("directParentsTotal")
+            trees.append(
+                {
+                    "project": _s(fact.get("handle")),
+                    "bom": _s(fact.get("bom")),
+                    "direct": fact.get("direct"),
+                    "tree": _tree_text(
+                        _tree_label(fact.get("root")),
+                        path,
+                        bool(fact.get("dependencyPathTruncated")),
+                    ),
+                    "parents": parents[:8],
+                    "parents_more": max(
+                        0, (total if isinstance(total, int) else len(parents)) - 8
+                    ),
+                }
+            )
+    parents = [
+        _tree_label(_d(parent).get("purl"))
+        for parent in _l(cluster.get("directParents"))
+        if _s(_d(parent).get("purl"))
+    ]
+    versions = [
+        _tree_label(_d(entry).get("purl")) or _s(_d(entry).get("version"))
+        for entry in _l(cluster.get("versionsInUse"))
+        if _s(_d(entry).get("purl")) or _s(_d(entry).get("version"))
+    ]
+    return {
+        "dependency_trees": trees,
+        "cluster_parents": parents[:8] if not trees else [],
+        "cluster_dependency_type": _s(cluster.get("dependencyType")) if not trees else "",
+        "cluster_versions": versions[:8] if not trees else [],
+    }
+
+
+def _finding_view(
+    finding: Any,
+    index: int,
+    cluster_of: Dict[str, str],
+    clusters_by_id: Optional[Dict[str, Dict[str, Any]]] = None,
+    dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+) -> Dict[str, Any]:
     """One finding as the template reads it, tolerating any wrong type.
 
     Fields the schema promises but the document does not carry correctly
@@ -142,11 +296,17 @@ def _finding_view(finding: Any, index: int, cluster_of: Dict[str, str]) -> Dict[
         "baseline": _s(doc.get("baseline")),
         "cluster_id": cluster_of.get(_s(doc.get("id")), ""),
         "caveats": [],
+        "raw": "",
     }
     if not isinstance(finding, dict):
-        view["caveats"].append("the entry is not a JSON object; it is shown with its raw fields")
-        view["id"] = "-"
-        return view
+        # Every other key still gets its empty default below, so the
+        # template reads the same fields for this entry as for any other.
+        view["caveats"].append("the entry is not a JSON object, so none of its fields are read")
+        try:
+            raw = json.dumps(finding, ensure_ascii=False)
+        except (TypeError, ValueError):
+            raw = repr(finding)
+        view["raw"] = raw[:200] + (" ..." if len(raw) > 200 else "")
 
     components = _l(doc.get("components"))
     handles = _l(doc.get("component_handles"))
@@ -251,7 +411,10 @@ def _finding_view(finding: Any, index: int, cluster_of: Dict[str, str]) -> Dict[
             view["caveats"].append("one reference entry is not a JSON object and is left out")
             continue
         url = _s(ref.get("url"))
-        references.append({"url": url, "href": safe_href(url), "type": _s(ref.get("type"))})
+        href, refused = reference_link(url)
+        references.append(
+            {"url": url, "href": href, "refused": refused, "type": _s(ref.get("type"))}
+        )
     view["references"] = references
 
     properties = []
@@ -272,6 +435,13 @@ def _finding_view(finding: Any, index: int, cluster_of: Dict[str, str]) -> Dict[
         if key in doc and not _s(value):
             view["caveats"].append(f"the {key} is empty")
 
+    view.update(
+        _dependency_views(
+            view["components"],
+            dependencies or {},
+            (clusters_by_id or {}).get(view["cluster_id"], {}),
+        )
+    )
     view["sev_rank"] = _rank("severity", view["severity"])
     view["grade_rank"] = _rank("grade", view["grade"])
     view["category_rank"] = _rank("category", view["category"])
@@ -371,7 +541,9 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
         stale.append(
             {
                 "name": _s(doc.get("name")) or "-",
-                "lag_days": doc.get("lagDays") if isinstance(doc.get("lagDays"), (int, float)) else None,
+                "lag_days": doc.get("lagDays")
+                if isinstance(doc.get("lagDays"), (int, float))
+                else None,
                 "built_utc": _s(doc.get("builtUtc")),
                 "types": [_s(t) for t in _l(doc.get("types")) if _s(t)],
                 "components": len(components),
@@ -413,9 +585,27 @@ def _gate_view(expectations: Any, focus: Any) -> Dict[str, Any]:
                 "matched": len(_l(item.get("findings"))),
                 "reason": _s(item.get("reason")),
                 "description": _s(item.get("description")),
+                "capability": _s(item.get("capability")),
+                "project_type": _s(item.get("projectType")),
+                "stages": [
+                    {
+                        "name": _s(_d(stage).get("name")) or "-",
+                        "status": _s(_d(stage).get("status")) or "-",
+                        "project_type": _s(_d(stage).get("projectType")),
+                    }
+                    for stage in _l(item.get("stages"))
+                    if isinstance(stage, dict)
+                ],
             }
         )
-    verdict_gate = _d(_d(_d(focus).get("verdict")).get("gate"))
+    # The gate status comes from the gate result itself, the way the focus
+    # document's verdict derives it, so a scan directory whose focus
+    # document is missing still shows the gate that ran.
+    from depscan.lib import focus as focus_lib
+
+    verdict_gate = (
+        _d(focus_lib._gate_summary(doc)) if doc else _d(_d(_d(focus).get("verdict")).get("gate"))
+    )
     decisions = _d(doc.get("decisions"))
     return {
         "present": bool(doc),
@@ -502,7 +692,9 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
             {
                 "reason": _s(_d(bucket).get("reason")) or "-",
                 "rule": _s(_d(bucket).get("rule")) or "-",
-                "count": _d(bucket).get("count") if isinstance(_d(bucket).get("count"), int) else 0,
+                "count": _d(bucket).get("count")
+                if isinstance(_d(bucket).get("count"), int)
+                else 0,
                 "omitted": _d(bucket).get("omitted")
                 if isinstance(_d(bucket).get("omitted"), int)
                 else 0,
@@ -537,9 +729,18 @@ def build_context(
     focus: Any = None,
     expectations: Any = None,
     manifest: Any = None,
+    diff: Optional[Dict[str, Any]] = None,
+    dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     generated_utc: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The template context for one report, from the four documents.
+
+    ``diff`` is the ``depscan-diff`` document of
+    :func:`depscan.lib.markdown_report.compute_baseline_diff` when the run
+    has a baseline; the baseline section is prepared by the function the
+    Markdown summary uses, so both list the same new and fixed findings.
+    ``dependencies`` are the facts of :func:`dependency_facts`, which the
+    findings' evidence paths show.
 
     Every document is optional and tolerated in any wrong shape: a section
     whose document is missing renders its own not-available line, and a
@@ -549,12 +750,30 @@ def build_context(
     manifest_doc = _d(manifest)
     finding_list = _l(findings)
     cluster_of: Dict[str, str] = {}
+    clusters_by_id: Dict[str, Dict[str, Any]] = {}
     for cluster in _l(_d(focus).get("clusters")):
         cid = _s(_d(cluster).get("id"))
+        if cid:
+            clusters_by_id.setdefault(cid, _d(cluster))
         for finding_id in _l(_d(cluster).get("resolves")):
             if cid and _s(finding_id):
                 cluster_of.setdefault(_s(finding_id), cid)
-    views = [_finding_view(finding, index, cluster_of) for index, finding in enumerate(finding_list)]
+    views = [
+        _finding_view(finding, index, cluster_of, clusters_by_id, _d(dependencies))
+        for index, finding in enumerate(finding_list)
+    ]
+    # Cluster ids come from the focus document and may hold spaces or
+    # repeat, so the page's element ids are generated, and a finding links
+    # to the first cluster carrying its id.
+    cluster_views = []
+    dom_of: Dict[str, str] = {}
+    for position, cluster in enumerate(_l(_d(focus).get("clusters")), start=1):
+        view = _cluster_view(cluster)
+        view["dom_id"] = f"cluster-{position}"
+        dom_of.setdefault(view["id"], view["dom_id"])
+        cluster_views.append(view)
+    for view in views:
+        view["cluster_dom_id"] = dom_of.get(view["cluster_id"], "")
     skipped = sum(1 for finding in finding_list if not isinstance(finding, dict))
     decisions = _d(manifest_doc.get("decisions"))
     focus_rules = _d(manifest_doc.get("focusRules"))
@@ -578,10 +797,11 @@ def build_context(
         "skipped_findings": skipped,
         "findings": views,
         "verdict": _verdict_view(focus),
-        "clusters": [_cluster_view(cluster) for cluster in _l(_d(focus).get("clusters"))],
+        "clusters": cluster_views,
         "stages": _stage_views(manifest_doc),
         "database": _database_view(manifest_doc),
         "gate": _gate_view(expectations, focus),
+        "baseline": markdown_report.baseline_section_data(diff, focus),
         "orders": {
             "severity": list(SEVERITY_ORDER),
             "grade": list(GRADE_ORDER),
@@ -594,7 +814,7 @@ def build_context(
 def _grade_counts(findings: List[Dict[str, Any]]) -> Dict[str, int]:
     counts: Dict[str, int] = {}
     for finding in findings:
-        grade = _s(_d(_d(_d(finding).get("exploitability")).get("grade"))) or "unassessed"
+        grade = _s(_d(_d(finding).get("exploitability")).get("grade")) or "unassessed"
         counts[grade] = counts.get(grade, 0) + 1
     return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
 
@@ -624,6 +844,8 @@ def render_documents(
     expectations: Any = None,
     manifest: Any = None,
     out_path: str,
+    diff: Optional[Dict[str, Any]] = None,
+    dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     generated_utc: Optional[str] = None,
 ) -> str:
     """Render the page from the four documents and write ``out_path``.
@@ -637,6 +859,8 @@ def render_documents(
         focus=focus,
         expectations=expectations,
         manifest=manifest,
+        diff=diff,
+        dependencies=dependencies,
         generated_utc=generated_utc,
     )
     environment = Environment(
@@ -651,58 +875,3 @@ def render_documents(
     with open(out_path, "w", encoding="utf-8") as handle:
         handle.write(page)
     return page
-
-
-def read_saved_documents(reports_dir: str) -> Dict[str, Any]:
-    """The four report documents of a saved scan directory.
-
-    Each is read defensively: a file that is absent, or present but not the
-    shape the renderer reads, comes back as None and its section renders
-    its not-available form. A findings file that is not valid JSON is the
-    one hard error, because a report over a corrupt findings file must not
-    read as a scan with no findings.
-    """
-    from depscan.lib import focus as focus_lib
-    from depscan.lib.scan_directory import read_findings, read_manifest
-
-    findings_document = read_findings(reports_dir)
-    if findings_document is None:
-        raise ValueError(
-            f"The scan directory '{reports_dir}' holds no readable "
-            f"{FINDINGS_FILE}; the HTML report needs it."
-        )
-    findings = findings_document.get("findings")
-    if not isinstance(findings, list):
-        findings = []
-    manifest = read_manifest(reports_dir)
-    expectations: Optional[Dict[str, Any]]
-    try:
-        with open(os.path.join(reports_dir, EXPECTATIONS_FILE), encoding="utf-8") as handle:
-            loaded = json.load(handle)
-        expectations = loaded if isinstance(loaded, dict) else None
-    except (OSError, ValueError):
-        expectations = None
-    return {
-        "findings": findings,
-        "manifest": manifest,
-        "focus": focus_lib.read_cached_focus(reports_dir),
-        "expectations": expectations,
-    }
-
-
-def write_saved_html(reports_dir: str, out_path: Optional[str] = None) -> str:
-    """Render the saved scan directory's HTML report; the file written.
-
-    ``out_path`` defaults to ``depscan.html`` inside the scan directory,
-    the place the scan itself writes it.
-    """
-    documents = read_saved_documents(reports_dir)
-    target = out_path or os.path.join(str(reports_dir), "depscan.html")
-    render_documents(
-        findings=documents["findings"],
-        focus=documents["focus"],
-        expectations=documents["expectations"],
-        manifest=documents["manifest"],
-        out_path=target,
-    )
-    return target

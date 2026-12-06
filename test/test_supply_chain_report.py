@@ -5,8 +5,8 @@ findings conversion; the table is built from the findings dep-scan writes,
 so its count agrees with ``depscan.findings.json``. The scan test stubs
 only cdx-audit itself, with the reports of real runs under
 ``test/data/cdx-audit/``. The HTML report reads the findings file rather
-than the console, and its rendering of these findings has its own tests
-in ``test_html_report.py``.
+than the console; ``test_html_report.test_a_finding_lists_every_component``
+renders a supply-chain finding of a real scan there.
 """
 
 import io
@@ -30,7 +30,9 @@ CONTAINER_REPORT = json.loads((DATA_DIR / "cdx-audit" / "container-report.json")
 
 def _findings(name):
     report = json.loads((DATA_DIR / "cdx-audit" / name).read_text())
-    records = extract(report, source="a.json", producer_version="13.9.0", source_root="/src").records
+    records = extract(
+        report, source="a.json", producer_version="13.9.0", source_root="/src"
+    ).records
     return [finding.to_dict() for finding in findings_from_cdx_audit_records(records)]
 
 
@@ -59,12 +61,17 @@ def test_the_table_names_rule_severity_packages_and_message():
 
 def test_rows_are_cdx_audits_findings_only():
     blint = {"category": "binary-hardening", "rule": "CHECK_PIE", "producer": {"name": "blint"}}
-    rows = supply_chain_review.supply_chain_rows([blint, None, *_findings("container-report.json")])
+    rows = supply_chain_review.supply_chain_rows(
+        [blint, None, *_findings("container-report.json")]
+    )
     assert {row["rule"] for row in rows} == {"CBS-001", "RFS-001"}
 
 
 def test_report_verb_keeps_rootfs_findings_out_of_the_binary_table(
-    scan_stubs, tmp_path, capsys, monkeypatch  # noqa: F811
+    scan_stubs,  # noqa: F811
+    tmp_path,
+    capsys,
+    monkeypatch,
 ):
     """A saved container scan whose findings file holds cdx-audit's RFS
     findings renders them in the supply-chain table, not in the blint
@@ -98,7 +105,12 @@ def _container_bom(tmp_path):
                 "specVersion": "1.6",
                 "metadata": {"component": {"name": "img", "type": "container"}},
                 "components": [
-                    {"name": "left-pad", "version": "1.3.0", "purl": "pkg:npm/left-pad@1.3.0", "type": "library"}
+                    {
+                        "name": "left-pad",
+                        "version": "1.3.0",
+                        "purl": "pkg:npm/left-pad@1.3.0",
+                        "type": "library",
+                    }
                 ],
             }
         )
@@ -107,7 +119,9 @@ def _container_bom(tmp_path):
 
 
 def test_a_scan_prints_the_table_unless_tables_are_off(
-    scan_stubs, tmp_path, monkeypatch  # noqa: F811
+    scan_stubs,  # noqa: F811
+    tmp_path,
+    monkeypatch,
 ):
     """The scan's console, and so depscan.txt, carries the table with the
     count of the findings the scan wrote; --no-vuln-table leaves it out."""

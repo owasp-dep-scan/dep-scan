@@ -1241,7 +1241,10 @@ def test_stage_analysis_vdr_reports_no_vulnerabilities(tmp_path, capfd, caplog):
 # ---------------------------------------------------------------------------
 
 
-def test_stage_render_reports_writes_every_report_file(tmp_path):
+def test_stage_render_reports_writes_the_text_and_template_reports(tmp_path):
+    """The render stage writes depscan.txt, the template report and the VDR
+    annotation, and leaves depscan.html to finish_scan_directory, which
+    renders it from the finished documents (see test_html_report)."""
     bom = _write_bom(tmp_path / "sbom.cdx.json")
     ctx = _ctx(tmp_path, ["--bom", bom])
     scan = pipeline.TypeScan(project_type="bom")
@@ -1267,7 +1270,8 @@ def test_stage_render_reports_writes_every_report_file(tmp_path):
 
     pipeline.stage_render_reports(ctx)
 
-    assert ctx.html_report_file and Path(ctx.html_report_file).is_file()
+    assert ctx.render_pending
+    assert ctx.html_report_file and not Path(ctx.html_report_file).exists()
     assert ctx.txt_report_file and Path(ctx.txt_report_file).is_file()
     rendered = Path(ctx.reports_dir) / ctx.args.report_name
     assert rendered.is_file()
@@ -2379,8 +2383,7 @@ def _finding_doc(rule, component, *, finding_id=None, axes=None, triage=None):
     """A minimal finding document, the shape the analysis builds."""
     axes = axes or {}
     return {
-        "id": finding_id
-        or "dsf1:" + hashlib.sha256(f"{rule}|{component}".encode()).hexdigest(),
+        "id": finding_id or "dsf1:" + hashlib.sha256(f"{rule}|{component}".encode()).hexdigest(),
         "category": "vulnerability",
         "rule": rule,
         "components": [component],
@@ -2398,9 +2401,7 @@ def test_two_types_matching_one_package_collect_one_finding():
     ctx = SimpleNamespace(all_findings=[])
     shared = _finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")
     pipeline._collect_findings(ctx, [shared])
-    pipeline._collect_findings(
-        ctx, [_finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")]
-    )
+    pipeline._collect_findings(ctx, [_finding_doc("CVE-2021-23337", "pkg:npm/lodash@4.17.20")])
     assert len(ctx.all_findings) == 1
 
 
@@ -2471,9 +2472,7 @@ def test_the_cross_type_fold_keeps_the_union_and_the_worst(high_first):
         "app/package.json",
     }
     # A better-assessed low copy still wins on the axes.
-    better = _graded_copy(
-        "low", "low", dict(axes, exposure="refuted"), ["ev-d"], {"file": "x"}
-    )
+    better = _graded_copy("low", "low", dict(axes, exposure="refuted"), ["ev-d"], {"file": "x"})
     pipeline._collect_findings(ctx, [better])
     merged = ctx.all_findings[0]
     assert merged["exploitability"]["grade"] == "low"
