@@ -26,8 +26,11 @@ if argv[0] == "report":
     mode = os.environ.get("FAKE_REPORT", "ok")
     if mode == "old":
         print("usage: depscan report [-h] [--format {text,json}] scan_dir", file=sys.stderr)
-        print("depscan report: error: argument --format: invalid choice: 'markdown' "
-              "(choose from 'text', 'json')", file=sys.stderr)
+        print(
+            "depscan report: error: argument --format: invalid choice: 'markdown' "
+            "(choose from 'text', 'json')",
+            file=sys.stderr,
+        )
         sys.exit(2)
     if mode == "fail":
         print("No scan directory at the given path: `nothing here`", file=sys.stderr)

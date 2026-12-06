@@ -293,9 +293,7 @@ def test_comment_cuts_a_summary_over_the_comment_limit(runner):
 
 
 def test_comment_skips_a_missing_summary(runner):
-    proc, out, step_summary = runner.run(
-        "comment", comment_env(runner.tmp / "missing.md")
-    )
+    proc, out, step_summary = runner.run("comment", comment_env(runner.tmp / "missing.md"))
     assert proc.returncode == 0
     assert "wrote no summary" in step_summary
     assert runner.log("gh") == []
@@ -424,7 +422,9 @@ def test_scan_mounts_the_baseline_outside_the_checkout(runner):
     scan_args = runner.log("depscan")[0]
     assert scan_args[scan_args.index("--baseline") + 1] == str(baseline)
     summary = Path(out["summary-file"]).read_text(encoding="utf-8")
-    assert summary.startswith("Compared against the baseline of https://github.com/o/r/actions/runs/7")
+    assert summary.startswith(
+        "Compared against the baseline of https://github.com/o/r/actions/runs/7"
+    )
 
 
 def test_scan_puts_the_baseline_note_in_the_summary_file(runner):
@@ -432,8 +432,10 @@ def test_scan_puts_the_baseline_note_in_the_summary_file(runner):
         "scan", scan_env(DEPSCAN_BASELINE_NOTE="No baseline: none of the runs.")
     )
     assert proc.returncode == 0, proc.stderr
-    assert Path(out["summary-file"]).read_text(encoding="utf-8").startswith(
-        "No baseline: none of the runs."
+    assert (
+        Path(out["summary-file"])
+        .read_text(encoding="utf-8")
+        .startswith("No baseline: none of the runs.")
     )
 
 

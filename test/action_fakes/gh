@@ -19,7 +19,7 @@ joined = " ".join(argv)
 record = {"argv": argv}
 for arg in argv:
     if arg.startswith("body=@"):
-        with open(arg[len("body=@"):], encoding="utf-8") as fp:
+        with open(arg[len("body=@") :], encoding="utf-8") as fp:
             record["body"] = fp.read()
 with open(os.path.join(os.environ["FAKE_LOG_DIR"], "gh.jsonl"), "a", encoding="utf-8") as fp:
     fp.write(json.dumps(record) + "\n")

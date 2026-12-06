@@ -46,11 +46,11 @@ mounts.sort(key=lambda m: len(m[0]), reverse=True)
 def host(value):
     for dst, src in mounts:
         if value == dst or value.startswith(dst + "/"):
-            return src + value[len(dst):]
+            return src + value[len(dst) :]
     return value
 
 
-command = [host(arg) for arg in argv[i + 1:]]
+command = [host(arg) for arg in argv[i + 1 :]]
 run_env = {key: host(val) for key, val in env.items()}
 for key, val in os.environ.items():
     if key.startswith("FAKE_") or key == "PATH":
