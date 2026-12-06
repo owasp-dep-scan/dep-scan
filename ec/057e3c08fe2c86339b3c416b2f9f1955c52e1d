@@ -1,0 +1,54 @@
+documentation/docs/integrate/ci.mdx
+  s_7318da1b9edd46::t_20688b8e680e74 51,233-259
+test/test_markdown_report.py
+  s_7318da1b9edd46::t_b6d63cad0edc22 31-34,47-48,67,75-78,89,102,129-131,143,145,162,186,188-189,237-239,279-285,306,321,324-325,340-341,343-350
+  s_7318da1b9edd46::t_f3f8e8cfe5e09f 147
+  s_7318da1b9edd46::t_a498433eab98f3 148-149,479-481
+  s_7318da1b9edd46::t_dcbbabe9b72613 127-128,408-458,460-476,478,482-514
+  s_7318da1b9edd46::t_bb85cce6eb2f10 187
+  s_7318da1b9edd46::t_b37d2b3fefc02c 132,351-357,459,477
+  s_7318da1b9edd46::t_227661c304b19c 191
+depscan/lib/markdown_report.py
+  s_7318da1b9edd46::t_dcbbabe9b72613 859,862,868-869,871-874,876-885
+  s_7318da1b9edd46::t_9babd028c0014f 14-18,21-23
+  s_7318da1b9edd46::t_082a79053f5d6c 526-534,590-592
+  s_7318da1b9edd46::t_5d150bcc8549c8 30,226-291,298-304,311-314,342-354,357-413,415-449,452-453,455-456,458-459,461-462,464-471,478,570-573,579,612,614,616-617,622-623,626-627,629,633-656,658-683,688-690,693-702,704,708,710-713,717,719,721,725-742,745-758,762,764-765,769,771,775,777,781-783,786-787,790-792,794-806,811-812,833-846,850-858,860-861,863-866,875,887-888,891-892,895
+  s_7318da1b9edd46::t_33e3a5a819d4cc 475-477,479-489,491-497,500-504,511-513,515-518,520-523,535-539,553-555,558-563,565-568,574-576,580-589,593-602,605-608,611
+  s_7318da1b9edd46::t_7275640d370a6b 505-507,509,540,624
+  s_7318da1b9edd46::t_35607ce166c405 541-543,545-551,556-557
+  s_7318da1b9edd46::t_8e2ac1dc78dc52 569,577-578,613
+test/test_action_steps.py
+  s_7318da1b9edd46::t_2b30ad2c57b3e9 147,228
+  s_7318da1b9edd46::t_b5b055f8f39e13 209-211,288-311,315-316
+  s_7318da1b9edd46::t_ecf70cdd992565 449-451,460-463
+test/test_html_report.py
+  s_7318da1b9edd46::t_b6d63cad0edc22 771-778
+action.yml
+  s_7318da1b9edd46::t_ecf70cdd992565 170,219-221,223,225,341-342
+  s_7318da1b9edd46::t_b5b055f8f39e13 427-429,436,439-441
+  s_7318da1b9edd46::t_c8a682ee67db90 435,437-438
+  s_7318da1b9edd46::t_9e58fa91a99233 343
+test/action_fakes/depscan
+  s_7318da1b9edd46::t_2b30ad2c57b3e9 39
+test/test_mcp_focus.py
+  s_7318da1b9edd46::t_b6d63cad0edc22 30-31,110-112,114,168
+.github/workflows/code-scanning.yml
+  s_7318da1b9edd46::t_ecf70cdd992565 190
+  s_7318da1b9edd46::t_7ca0baf20230de 112,149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec057e3c08fe2c86339b3c416b2f9f1955c52e1d",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
