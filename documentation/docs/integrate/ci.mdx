@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: owasp-dep-scan/dep-scan@d5c9800ca495ac7718892dcc7b1b7d6199587f3e  # v7.0.0b1
+      - uses: owasp-dep-scan/dep-scan@24e7ec20ab7868261842cf7ec85453ed23163e46  # v7.0.0b2
         with:
           path: src
           profile: research
@@ -65,11 +65,11 @@ The published image carries the toolchain, so the runner installs nothing. The i
   run: |
     mkdir -p reports
     docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" \
-      ghcr.io/owasp-dep-scan/dep-scan@sha256:1272b68d825c07fcaefd93d93d611e3b51b8f6a96648c7612fca6e29afee7737 \
+      ghcr.io/owasp-dep-scan/dep-scan@sha256:3c6a948a4630bbe4394341e2be706c4ec96397cce9b8344ce44849529c7c7de2 \
       depscan scan /app --reports-dir /app/reports --profile ci
 ```
 
-Pin the image by digest. The examples on this page, the action and the templates under `contrib/ci/` all name the same digest: the `v7.0.0b1` release image, built from commit `d5c9800c`; `docker buildx imagetools inspect` on a digest shows the commit it was built from in its `org.opencontainers.image.revision` label. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
+Pin the image by digest. The examples on this page, the action and the templates under `contrib/ci/` all name the same digest: the `v7.0.0b2` release image, built from commit `24e7ec20`; `docker buildx imagetools inspect` on a digest shows the commit it was built from in its `org.opencontainers.image.revision` label. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
 
 Mount or cache a directory as `VDB_HOME` and the database survives between jobs; without it, every job downloads the flavor again. Pin the database flavor for the job (`depscan vdb download --flavor app-only` as a step, or `vdb_flavor` in the config file), because a job that resolves a different flavor than the cache holds re-downloads.
 
@@ -188,7 +188,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e VDB_HOME=/db -v "$PWD/vdb-home:/db" \
             -v "$PWD:/app" \
-            ghcr.io/owasp-dep-scan/dep-scan@sha256:1272b68d825c07fcaefd93d93d611e3b51b8f6a96648c7612fca6e29afee7737 \
+            ghcr.io/owasp-dep-scan/dep-scan@sha256:3c6a948a4630bbe4394341e2be706c4ec96397cce9b8344ce44849529c7c7de2 \
             depscan scan /app -t js --profile research \
               --vdb-flavor app-only --reports-dir /app/reports --fail-on-error \
               --fail-on "category=vulnerability,reach=reached"
