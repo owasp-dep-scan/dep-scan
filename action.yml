@@ -39,7 +39,7 @@ inputs:
     required: false
     default: ''
   args:
-    description: 'Further arguments for depscan scan, as shell words (quoted arguments are kept).'
+    description: 'Further arguments for depscan scan, split on spaces, tabs and newlines only. Quotes and backslashes are passed as literal characters and globs are not expanded, so an argument cannot contain whitespace; use the other inputs, or a decisions or config file, for values that need it.'
     required: false
     default: ''
   reports-dir:
@@ -280,8 +280,9 @@ runs:
         [ -n "${DEPSCAN_DECISIONS:-}" ] && cmd+=(--decisions "$DEPSCAN_DECISIONS")
         [ -n "${DEPSCAN_BASELINE:-}" ] && cmd+=(--baseline "$DEPSCAN_BASELINE")
         if [ -n "${DEPSCAN_ARGS:-}" ]; then
-          # shellcheck disable=SC2206
-          extra=($DEPSCAN_ARGS)
+          # Split on spaces, tabs and newlines only: read expands no globs
+          # and keeps quotes and backslashes as literal characters.
+          read -r -d '' -a extra <<< "$DEPSCAN_ARGS" || true
           cmd+=("${extra[@]}")
         fi
         "${cmd[@]}"

@@ -435,3 +435,30 @@ def test_scan_puts_the_baseline_note_in_the_summary_file(runner):
     assert Path(out["summary-file"]).read_text(encoding="utf-8").startswith(
         "No baseline: none of the runs."
     )
+
+
+def test_args_split_on_whitespace_only(runner):
+    # A file the glob would match if the scan step expanded it.
+    (runner.workspace / "match-me.txt").write_text("")
+    args = "--fail-on category=vulnerability,reach=reached\n  --vdb-flavor\tapp-only '*.txt' \"two words\" a\\\\b"
+    proc, _, _ = runner.run("scan", scan_env(DEPSCAN_ARGS=args))
+    assert proc.returncode == 0, proc.stderr
+    scan_args = runner.log("depscan")[0]
+    extra = scan_args[scan_args.index("js") + 1 :]
+    assert extra == [
+        "--fail-on",
+        "category=vulnerability,reach=reached",
+        "--vdb-flavor",
+        "app-only",
+        "'*.txt'",
+        '"two',
+        'words"',
+        "a\\\\b",
+    ]
+
+
+def test_args_do_not_expand_globs(runner):
+    (runner.workspace / "match-me.txt").write_text("")
+    proc, _, _ = runner.run("scan", scan_env(DEPSCAN_ARGS="*.txt"))
+    assert proc.returncode == 0, proc.stderr
+    assert runner.log("depscan")[0][-1] == "*.txt"
