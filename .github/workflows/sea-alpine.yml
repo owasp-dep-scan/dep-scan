@@ -221,7 +221,7 @@ jobs:
                 echo "::error::No CSAF VEX document produced; VEX schema data not bundled."
                 exit 1
               fi
-              if ! grep -q 'id="policy"' /tmp/sea-reports/depscan.html >/dev/null 2>&1; then
+              if ! grep -q "id=\"policy\"" /tmp/sea-reports/depscan.html >/dev/null 2>&1; then
                 echo "::error::No rendered HTML report produced; the report templates are not bundled."
                 exit 1
               fi
