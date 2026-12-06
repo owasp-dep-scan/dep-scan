@@ -375,8 +375,19 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
         <li><code>{{ location.where }}</code>{% if location.function %} in <code>{{ location.function }}</code>{% endif %}</li>
         {% endfor %}
       </ul>
-      {% else %}
+      {% elif not finding.dependency_trees %}
       <p class="muted">No location was recorded for this finding.</p>
+      {% endif %}
+      {% for path in finding.dependency_trees %}
+      <p>{% if path.direct is sameas true %}Direct dependency{% elif path.direct is sameas false %}Transitive dependency{% else %}Dependency{% endif %}
+      {%- if path.project %} of <code>{{ path.project }}</code>{% endif %}{% if path.bom %}, from <code>{{ path.bom }}</code>{% endif %}:</p>
+      <pre class="dependency-tree">{{ path.tree }}</pre>
+      {% if path.parents %}<p>Direct parents: {% for p in path.parents %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if path.parents_more %} and {{ path.parents_more }} more{% endif %}.</p>{% endif %}
+      {% endfor %}
+      {% if finding.cluster_dependency_type or finding.cluster_parents or finding.cluster_versions %}
+      <p>From the remedy cluster: {{ finding.cluster_dependency_type or "unknown" }} dependency
+      {%- if finding.cluster_parents %}, reached through {% for p in finding.cluster_parents %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+      {%- if finding.cluster_versions %}; versions in use {% for v in finding.cluster_versions %}<code>{{ v }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</p>
       {% endif %}
       {% if finding.evidence_ids %}<p>Evidence records: {% for e in finding.evidence_ids %}<code>{{ e }}</code> {% endfor %}{% if finding.evidence_count > finding.evidence_ids | length %} and {{ finding.evidence_count - (finding.evidence_ids | length) }} more{% endif %}.</p>{% endif %}
     </section>

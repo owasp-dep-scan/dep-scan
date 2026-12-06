@@ -787,3 +787,29 @@ def test_filter_script_filters_by_component_and_restores_the_order(tmp_path):
     assert out["component_filter"] == [f"finding-{ids.index('finding-4')}"]
     assert out["after_reset"] == ids
     assert out["visible_after_reset"] == ids
+
+
+FIXTURE_TREE = '<pre class="dependency-tree">depscan-ci-fixture@1.0.0\n└── lodash@4.17.20</pre>'
+
+
+def test_vulnerability_findings_show_their_dependency_path(tmp_path):
+    """Each vulnerability finding's evidence path is the tree from the
+    project's root to the component, read from evidence.db, from the BOM
+    the manifest lists when the store is gone, and from the remedy cluster
+    when neither is left."""
+    html = render_saved_scan(tmp_path)
+    assert html.count(FIXTURE_TREE) == RECORDED_FIXTURE_FACTS["findings"]
+    assert "Direct dependency of <code>project:npm/root</code>" in html
+    no_store = tmp_path / "no-store"
+    shutil.copytree(SAVED_SCAN, no_store)
+    (no_store / "evidence.db").unlink()
+    html = render_saved_scan(tmp_path / "a", scan_dir=no_store)
+    assert html.count('<pre class="dependency-tree">') == RECORDED_FIXTURE_FACTS["findings"]
+    assert "lodash@4.17.20</pre>" in html
+    (no_store / "sbom-npm.cdx.json").unlink()
+    html = render_saved_scan(tmp_path / "b", scan_dir=no_store)
+    assert '<pre class="dependency-tree">' not in html
+    # The three clustered findings keep the cluster's account of the
+    # dependency; the triaged one, in no cluster, says no place was recorded.
+    assert html.count("From the remedy cluster: unknown dependency; versions in use <code>lodash@4.17.20</code>.") == 3
+    validate_with_vnu(tmp_path / "b" / "depscan.html")

@@ -716,6 +716,9 @@ def run_report_args(args: argparse.Namespace) -> int:
                 manifest=result.manifest,
                 out_path=target,
                 diff=diff_doc,
+                dependencies=html_report.dependency_facts(
+                    str(result.reports_dir), result.findings, manifest=result.manifest
+                ),
             )
         except (OSError, TemplateError) as exc:
             print(

@@ -20,6 +20,7 @@ way; helpers are shared rather than copied.
 import json
 import os
 from typing import Any, Dict, List, Optional
+from urllib.parse import unquote
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -116,9 +117,145 @@ def _rank(name: str, value: str) -> int:
     return _ORDER_RANK.get(name, {}).get(value, len(_ORDER_RANK.get(name, ())))
 
 
+def _tree_label(ref: Any) -> str:
+    """A purl as the dependency tree names it: ``name@version`` with its
+    namespace, without the ``pkg:type/`` prefix and the qualifiers."""
+    text = _s(ref)
+    if not text.startswith("pkg:") or "/" not in text:
+        return text
+    body = text[len("pkg:") :].split("/", 1)[1]
+    body = body.split("?", 1)[0].split("#", 1)[0]
+    return unquote(body)
 
 
-def _finding_view(finding: Any, index: int, cluster_of: Dict[str, str]) -> Dict[str, Any]:
+def _tree_text(root: str, path: List[str], truncated: bool) -> str:
+    """The dependency path as an indented tree, the root first."""
+    lines = [root] if root else []
+    depth = 0
+    for step in path:
+        if not lines:
+            lines.append(step)
+            continue
+        lines.append("    " * depth + "\u2514\u2500\u2500 " + step)
+        depth += 1
+    if truncated:
+        lines.append("    " * depth + "\u2514\u2500\u2500 ...")
+    return "\n".join(lines)
+
+
+def dependency_facts(
+    reports_dir: Optional[str],
+    findings: Any,
+    *,
+    manifest: Any = None,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """How each vulnerable component sits in its project's dependency
+    graph, keyed by comparable purl, for the findings' evidence paths.
+
+    The facts are the BOM declarations the remedy clusters use
+    (:func:`depscan.lib.focus.declarations_for_scan`: ``evidence.db`` when
+    the scan has one, else the BOMs the manifest lists), each with the
+    project's root component added from its BOM, so the tree starts at the
+    project the way the console report's tree does. Nothing here is fatal:
+    a scan directory without either source gives no facts, and the page
+    falls back to the remedy cluster's parents.
+    """
+    from depscan.lib import focus as focus_lib
+    from depscan.lib import scan_directory, scan_facts
+
+    if not reports_dir or not os.path.isdir(str(reports_dir)):
+        return {}
+    try:
+        declarations = focus_lib.declarations_for_scan(
+            str(reports_dir),
+            [finding for finding in _l(findings) if isinstance(finding, dict)],
+            manifest=_d(manifest),
+        )
+    except Exception:  # noqa: BLE001 - the evidence path is optional context
+        return {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for key, facts in _d(declarations).items():
+        enriched = []
+        for fact in _l(facts):
+            if not isinstance(fact, dict):
+                continue
+            item = dict(fact)
+            bom = _s(item.get("bom"))
+            if bom and "root" not in item:
+                try:
+                    index = scan_facts.bom_index(scan_directory.output_path(str(reports_dir), bom))
+                except ValueError:
+                    index = None
+                item["root"] = index.root_ref if index is not None else None
+            enriched.append(item)
+        if enriched:
+            out[_s(key)] = enriched
+    return out
+
+
+def _dependency_views(
+    components: List[str],
+    dependencies: Dict[str, List[Dict[str, Any]]],
+    cluster: Dict[str, Any],
+) -> Dict[str, Any]:
+    """The evidence path lines of one finding: a tree per project the
+    component is declared in, or the remedy cluster's direct parents and
+    versions in use when the scan holds no declaration facts."""
+    from analysis_lib.purls import comparable_purl
+
+    trees = []
+    for component in components:
+        for fact in dependencies.get(comparable_purl(component), [])[:5]:
+            path = [_tree_label(step) for step in _l(fact.get("dependencyPath")) if _s(step)]
+            if not path:
+                continue
+            parents = [
+                _tree_label(_d(parent).get("purl"))
+                for parent in _l(fact.get("directParents"))
+                if _s(_d(parent).get("purl"))
+            ]
+            total = fact.get("directParentsTotal")
+            trees.append(
+                {
+                    "project": _s(fact.get("handle")),
+                    "bom": _s(fact.get("bom")),
+                    "direct": fact.get("direct"),
+                    "tree": _tree_text(
+                        _tree_label(fact.get("root")),
+                        path,
+                        bool(fact.get("dependencyPathTruncated")),
+                    ),
+                    "parents": parents[:8],
+                    "parents_more": max(0, (total if isinstance(total, int) else len(parents)) - 8),
+                }
+            )
+    parents = [
+        _tree_label(_d(parent).get("purl"))
+        for parent in _l(cluster.get("directParents"))
+        if _s(_d(parent).get("purl"))
+    ]
+    versions = [
+        _tree_label(_d(entry).get("purl")) or _s(_d(entry).get("version"))
+        for entry in _l(cluster.get("versionsInUse"))
+        if _s(_d(entry).get("purl")) or _s(_d(entry).get("version"))
+    ]
+    return {
+        "dependency_trees": trees,
+        "cluster_parents": parents[:8] if not trees else [],
+        "cluster_dependency_type": _s(cluster.get("dependencyType")) if not trees else "",
+        "cluster_versions": versions[:8] if not trees else [],
+    }
+
+
+
+
+def _finding_view(
+    finding: Any,
+    index: int,
+    cluster_of: Dict[str, str],
+    clusters_by_id: Optional[Dict[str, Dict[str, Any]]] = None,
+    dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+) -> Dict[str, Any]:
     """One finding as the template reads it, tolerating any wrong type.
 
     Fields the schema promises but the document does not carry correctly
@@ -278,6 +415,13 @@ def _finding_view(finding: Any, index: int, cluster_of: Dict[str, str]) -> Dict[
         if key in doc and not _s(value):
             view["caveats"].append(f"the {key} is empty")
 
+    view.update(
+        _dependency_views(
+            view["components"],
+            dependencies or {},
+            (clusters_by_id or {}).get(view["cluster_id"], {}),
+        )
+    )
     view["sev_rank"] = _rank("severity", view["severity"])
     view["grade_rank"] = _rank("grade", view["grade"])
     view["category_rank"] = _rank("category", view["category"])
@@ -544,6 +688,7 @@ def build_context(
     expectations: Any = None,
     manifest: Any = None,
     diff: Optional[Dict[str, Any]] = None,
+    dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     generated_utc: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The template context for one report, from the four documents.
@@ -552,6 +697,8 @@ def build_context(
     :func:`depscan.lib.markdown_report.compute_baseline_diff` when the run
     has a baseline; the baseline section is prepared by the function the
     Markdown summary uses, so both list the same new and fixed findings.
+    ``dependencies`` are the facts of :func:`dependency_facts`, which the
+    findings' evidence paths show.
 
     Every document is optional and tolerated in any wrong shape: a section
     whose document is missing renders its own not-available line, and a
@@ -561,12 +708,18 @@ def build_context(
     manifest_doc = _d(manifest)
     finding_list = _l(findings)
     cluster_of: Dict[str, str] = {}
+    clusters_by_id: Dict[str, Dict[str, Any]] = {}
     for cluster in _l(_d(focus).get("clusters")):
         cid = _s(_d(cluster).get("id"))
+        if cid:
+            clusters_by_id.setdefault(cid, _d(cluster))
         for finding_id in _l(_d(cluster).get("resolves")):
             if cid and _s(finding_id):
                 cluster_of.setdefault(_s(finding_id), cid)
-    views = [_finding_view(finding, index, cluster_of) for index, finding in enumerate(finding_list)]
+    views = [
+        _finding_view(finding, index, cluster_of, clusters_by_id, _d(dependencies))
+        for index, finding in enumerate(finding_list)
+    ]
     skipped = sum(1 for finding in finding_list if not isinstance(finding, dict))
     decisions = _d(manifest_doc.get("decisions"))
     focus_rules = _d(manifest_doc.get("focusRules"))
@@ -638,6 +791,7 @@ def render_documents(
     manifest: Any = None,
     out_path: str,
     diff: Optional[Dict[str, Any]] = None,
+    dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     generated_utc: Optional[str] = None,
 ) -> str:
     """Render the page from the four documents and write ``out_path``.
@@ -652,6 +806,7 @@ def render_documents(
         expectations=expectations,
         manifest=manifest,
         diff=diff,
+        dependencies=dependencies,
         generated_utc=generated_utc,
     )
     environment = Environment(

@@ -1505,6 +1505,9 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             manifest=manifest,
             out_path=target,
             diff=_baseline_diff(ctx, manifest, findings),
+            dependencies=html_report.dependency_facts(
+                str(ctx.reports_dir), findings, manifest=manifest
+            ),
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
