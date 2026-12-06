@@ -33,9 +33,8 @@
 // recordIssues step commented out below shows the SARIF findings on the
 // build page as well.
 //
-// The image default is the same digest the GitHub Action pins: the master
-// build of commit df7b272a, moving to the v7.0.0b1 release digest once
-// that release is published. The environment variables name the image and
+// The image default is the same digest the GitHub Action pins: the v7.0.0b1
+// release image (commit d5c9800c). The environment variables name the image and
 // the database so they can be pinned per folder in Jenkins instead of here.
 // The database is downloaded by every build into the container's /tmp; a
 // directory on the agent mounted as VDB_HOME keeps it between builds.
@@ -45,7 +44,7 @@ pipeline {
 
     environment {
         VDB_DATABASE_URL = 'ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz'
-        DEPSCAN_IMAGE = 'ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4'
+        DEPSCAN_IMAGE = 'ghcr.io/owasp-dep-scan/dep-scan@sha256:1272b68d825c07fcaefd93d93d611e3b51b8f6a96648c7612fca6e29afee7737'
         DEPSCAN_PATH = '.'
     }
 

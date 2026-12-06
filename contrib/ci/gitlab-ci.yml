@@ -19,9 +19,8 @@
 # also writes depscan-2.sarif and so on; list those too when your project
 # needs them.
 #
-# The image default is the same digest the GitHub Action pins: the master
-# build of commit df7b272a, moving to the v7.0.0b1 release digest once
-# that release is published. Set DEPSCAN_IMAGE to run another image, and
+# The image default is the same digest the GitHub Action pins: the v7.0.0b1
+# release image (commit d5c9800c). Set DEPSCAN_IMAGE to run another image, and
 # pin the database with VDB_DATABASE_URL when your runners must not pull
 # the default one.
 #
@@ -44,7 +43,7 @@
 dep-scan:
   stage: test
   variables:
-    DEPSCAN_IMAGE: ghcr.io/owasp-dep-scan/dep-scan@sha256:5d0172cfca30798130b6a8f79d1b71a7f4870bda0851b2cb3c940b86254ebfd4
+    DEPSCAN_IMAGE: ghcr.io/owasp-dep-scan/dep-scan@sha256:1272b68d825c07fcaefd93d93d611e3b51b8f6a96648c7612fca6e29afee7737
     VDB_DATABASE_URL: ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz
     DEPSCAN_PATH: $CI_PROJECT_DIR
     # The artifact paths below name this directory again: GitLab does not
