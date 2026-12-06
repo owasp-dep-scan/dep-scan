@@ -77,6 +77,12 @@ jobs:
       # above); Windows runners skip it, as the test's skip records.
       if: ${{ runner.os != 'Windows' }}
       run: npm install --prefix "$GITHUB_WORKSPACE" --no-save --no-package-lock --no-fund vnu-jar
+    - name: Require the Nu HTML Checker on Linux
+      # With the variable set, the HTML report's tests fail instead of
+      # skipping when the checker is missing, so a broken install above
+      # cannot pass unnoticed on the runners that are meant to run it.
+      if: ${{ runner.os == 'Linux' }}
+      run: echo "DEPSCAN_REQUIRE_VNU=1" >> "$GITHUB_ENV"
     - name: Trim CI agent
       # The script removes apt packages and Linux directories.
       if: ${{ runner.os == 'Linux' }}
