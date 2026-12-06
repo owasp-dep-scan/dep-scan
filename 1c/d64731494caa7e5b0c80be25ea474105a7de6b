@@ -1,0 +1,27 @@
+test/test_action_steps.py
+  s_7318da1b9edd46::t_c935b82e9e3362 1-297
+test/action_fakes/docker
+  s_7318da1b9edd46::t_b734e8a0a571de 1-58
+test/action_fakes/depscan
+  s_7318da1b9edd46::t_b92bdc78a5c170 1-42
+test/action_fakes/gh
+  s_7318da1b9edd46::t_56f9a38c72ddc4 1-36
+action.yml
+  s_7318da1b9edd46::t_81f67ceff5d474 81-89,120-122,127-130,157,162-166,168-180,192,200,208,231-233,248-253,256-295,314-315,322-323,326-342,344-365,367-370,373-376,379,399,402-411
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cd64731494caa7e5b0c80be25ea474105a7de6b",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
