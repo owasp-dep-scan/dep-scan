@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""A stand-in for ``docker run`` in the action step tests.
+
+It records its arguments, maps every bind mount's container path back to the
+host path in the environment and the command, and runs the command on the
+host with the ``-e`` environment, so the action's container script runs
+against the test's fake ``depscan``.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+argv = sys.argv[1:]
+log_dir = os.environ["FAKE_LOG_DIR"]
+with open(os.path.join(log_dir, "docker.jsonl"), "a", encoding="utf-8") as fp:
+    fp.write(json.dumps(argv) + "\n")
+if os.environ.get("FAKE_DOCKER_EXIT"):
+    print("docker: cannot pull the image", file=sys.stderr)
+    sys.exit(int(os.environ["FAKE_DOCKER_EXIT"]))
+assert argv[0] == "run", argv
+mounts, env, workdir = [], {}, None
+i = 1
+while argv[i].startswith("-"):
+    opt = argv[i]
+    if opt == "--rm":
+        i += 1
+        continue
+    value = argv[i + 1]
+    i += 2
+    if opt == "-v":
+        src, dst = value.split(":")[:2]
+        mounts.append((dst, src))
+    elif opt == "-e":
+        if "=" in value:
+            key, val = value.split("=", 1)
+        else:
+            key, val = value, os.environ.get(value, "")
+        env[key] = val
+    elif opt == "-w":
+        workdir = value
+mounts.sort(key=lambda m: len(m[0]), reverse=True)
+
+
+def host(value):
+    for dst, src in mounts:
+        if value == dst or value.startswith(dst + "/"):
+            return src + value[len(dst):]
+    return value
+
+
+command = [host(arg) for arg in argv[i + 1:]]
+run_env = {key: host(val) for key, val in env.items()}
+for key, val in os.environ.items():
+    if key.startswith("FAKE_") or key == "PATH":
+        run_env[key] = val
+sys.exit(subprocess.run(command, env=run_env, cwd=host(workdir) if workdir else None).returncode)

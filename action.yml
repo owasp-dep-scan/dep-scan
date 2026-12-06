@@ -78,6 +78,15 @@ outputs:
   reports-dir:
     description: 'The scan directory, relative to the repository checkout.'
     value: ${{ inputs.reports-dir }}
+  summary-file:
+    description: 'Absolute path of the Markdown summary this use of the action wrote (the same text it appended to the job step summary and put in the pull request comment). When depscan report could not write it, the file says why.'
+    value: ${{ steps.scan.outputs.summary-file }}
+  summary-ok:
+    description: 'true when depscan report --format markdown wrote the summary, false when it failed (the summary file then says why and the action fails).'
+    value: ${{ steps.scan.outputs.summary-ok }}
+  comment-id:
+    description: 'The id of the pull request comment this run created or updated, empty when no comment was written.'
+    value: ${{ steps.comment.outputs.comment-id }}
 
 runs:
   using: composite
@@ -107,18 +116,18 @@ runs:
           --json databaseId \
           --jq '.[0].databaseId // empty' )" || run_id=""
         if [ -z "${run_id:-}" ]; then
-          echo "found=false" >> "$GITHUB_OUTPUT"
           {
-            echo "No baseline: the latest successful run of the workflow on $DEPSCAN_BASE_REF stored no scan yet."
-            echo "The summary and the comment show absolute counts. A workflow that also runs on pushes to"
-            echo "$DEPSCAN_BASE_REF gives the next pull request a baseline."
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "found=false"
+            echo "note=No baseline: the latest successful run of the workflow on $DEPSCAN_BASE_REF stored no scan yet. The summary shows absolute counts; a workflow that also runs on pushes to $DEPSCAN_BASE_REF gives the next pull request a baseline."
+          } >> "$GITHUB_OUTPUT"
           exit 0
         fi
         rm -rf "$DEPSCAN_BASELINE_DIR"
         if ! gh run download "$run_id" --repo "$DEPSCAN_REPO" -n "$DEPSCAN_ARTIFACT_NAME" -D "$DEPSCAN_BASELINE_DIR"; then
-          echo "found=false" >> "$GITHUB_OUTPUT"
-          echo "No baseline: run $run_id on $DEPSCAN_BASE_REF has no $DEPSCAN_ARTIFACT_NAME artifact (it may have expired)." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "found=false"
+            echo "note=No baseline: run $run_id on $DEPSCAN_BASE_REF has no $DEPSCAN_ARTIFACT_NAME artifact (it may have expired)."
+          } >> "$GITHUB_OUTPUT"
           exit 0
         fi
         {
@@ -145,21 +154,30 @@ runs:
         DEPSCAN_VDB_FLAVOR: ${{ inputs.vdb-flavor }}
         DEPSCAN_BASELINE_FOUND: ${{ steps.baseline.outputs.found }}
         DEPSCAN_BASELINE_RUN_URL: ${{ steps.baseline.outputs.run-url }}
+        DEPSCAN_BASELINE_NOTE: ${{ steps.baseline.outputs.note }}
         DEPSCAN_BASELINE_DIR: ${{ runner.temp }}/dep-scan-baseline
       run: |
         set -uo pipefail
         reports="$GITHUB_WORKSPACE/$DEPSCAN_REPORTS_DIR"
-        # The database cache and the baseline live under RUNNER_TEMP, outside
-        # the mounted checkout, so a scan of the whole checkout never reads
-        # them as project files.
+        # The database cache, the baseline and this use's own files (the
+        # summary, the container script, the report's stderr) live under
+        # RUNNER_TEMP, outside the mounted checkout, so a scan of the whole
+        # checkout never reads them as project files. The per-use directory
+        # is named after the artifact, so two uses in one job keep apart.
         vdb_cache="$RUNNER_TEMP/dep-scan-vdb"
-        mkdir -p "$reports" "$vdb_cache"
-        baseline_note=""
-        if [ "$DEPSCAN_BASELINE_FOUND" = "true" ]; then
-          baseline_note="Compared against the baseline of $DEPSCAN_BASELINE_RUN_URL: new and fixed findings are marked in the summary."
-        fi
-        if [ -n "$baseline_note" ]; then
-          printf '%s\n\n' "$baseline_note" >> "$GITHUB_STEP_SUMMARY"
+        out="$RUNNER_TEMP/dep-scan-out-$DEPSCAN_ARTIFACT_NAME"
+        summary="$out/summary.md"
+        rm -rf "$out"
+        mkdir -p "$reports" "$vdb_cache" "$out"
+        : > "$summary"
+        # Each composite step gets its own GITHUB_STEP_SUMMARY file, so the
+        # summary is written to a file of its own first: this step appends
+        # it to the job summary, and the comment step reads it from the
+        # summary-file output.
+        if [ "${DEPSCAN_BASELINE_FOUND:-}" = "true" ]; then
+          printf '%s\n\n' "Compared against the baseline of $DEPSCAN_BASELINE_RUN_URL: new and fixed findings are marked in the summary." >> "$summary"
+        elif [ -n "${DEPSCAN_BASELINE_NOTE:-}" ]; then
+          printf '%s\n\n' "$DEPSCAN_BASELINE_NOTE" >> "$summary"
         fi
         # The container runs as this runner user, so the files it writes,
         # the scan directory and the database cache included, are readable
@@ -171,15 +189,15 @@ runs:
           -e VDB_HOME=/dep-scan-vdb
           -e DEPSCAN_SCAN_PATH="/work/$DEPSCAN_PATH"
           -e DEPSCAN_REPORTS_DIR="$DEPSCAN_REPORTS_DIR"
+          -e DEPSCAN_OUT=/dep-scan-out
           -e DEPSCAN_TYPE
           -e DEPSCAN_PROFILE
           -e DEPSCAN_CHECKS
           -e DEPSCAN_ARGS
-          -e DEPSCAN_ARTIFACT_NAME
           -e DEPSCAN_REPORT_URL
           -v "$GITHUB_WORKSPACE:/work"
           -v "$vdb_cache:/dep-scan-vdb"
-          -v "$GITHUB_STEP_SUMMARY:/step-summary"
+          -v "$out:/dep-scan-out"
           -w /work
         )
         [ -n "$DEPSCAN_DECISIONS" ] && docker_args+=(
@@ -187,7 +205,7 @@ runs:
         )
         # The baseline is mounted only when one was found, so a scan without
         # one cannot read another run's results.
-        if [ "$DEPSCAN_BASELINE_FOUND" = "true" ]; then
+        if [ "${DEPSCAN_BASELINE_FOUND:-}" = "true" ]; then
           mkdir -p "$DEPSCAN_BASELINE_DIR"
           docker_args+=(
             -v "$DEPSCAN_BASELINE_DIR:/work/.dep-scan-baseline"
@@ -210,8 +228,9 @@ runs:
         # The script the container runs is written to a file and mounted,
         # so it stays plain shell on the runner side and the container
         # takes its arguments from the environment the step passed through.
-        inner="$RUNNER_TEMP/dep-scan-container.sh"
-        cat > "$inner" <<'INNER'
+        # It records the report's exit status and stderr for this step to
+        # explain a missing summary.
+        cat > "$out/container.sh" <<'INNER'
         set -uo pipefail
         cmd=(depscan scan "$DEPSCAN_SCAN_PATH" --reports-dir "$DEPSCAN_REPORTS_DIR" --no-banner)
         [ -n "${DEPSCAN_TYPE:-}" ] && cmd+=(-t "$DEPSCAN_TYPE")
@@ -226,21 +245,54 @@ runs:
         fi
         "${cmd[@]}"
         code=$?
-        if [ -n "${DEPSCAN_BASELINE:-}" ]; then
-          echo "New and fixed findings are marked against the base branch baseline." >> /step-summary
-        fi
-        if ! depscan report "$DEPSCAN_REPORTS_DIR" --format markdown \
-            --report-url "${DEPSCAN_REPORT_URL:-}" >> /step-summary; then
-          echo "(no Markdown summary: this image's dep-scan has no report --format markdown;"
-          echo "pass image: with a build that does, and read the scan directory in the artifact)" \
-            >> /step-summary
-        fi
-        exit $code
+        status=0
+        depscan report "$DEPSCAN_REPORTS_DIR" --format markdown \
+          --report-url "${DEPSCAN_REPORT_URL:-}" \
+          >> "$DEPSCAN_OUT/summary.md" 2> "$DEPSCAN_OUT/report.err" || status=$?
+        echo "$status" > "$DEPSCAN_OUT/report.status"
+        exit "$code"
         INNER
         code=0
-        docker_args+=(-v "$inner:/dep-scan-container.sh:ro")
-        docker "${docker_args[@]}" "$DEPSCAN_IMAGE" bash /dep-scan-container.sh || code=$?
-        echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+        docker "${docker_args[@]}" "$DEPSCAN_IMAGE" bash /dep-scan-out/container.sh || code=$?
+        # A missing summary is reported in the summary itself, with the
+        # cause: the container never reached the report, the image's
+        # dep-scan rejects --format markdown, or the report failed for
+        # another reason (a scan that could not run leaves nothing to
+        # summarise).
+        status="$(cat "$out/report.status" 2>/dev/null || echo missing)"
+        summary_ok=true
+        if [ "$status" != "0" ]; then
+          summary_ok=false
+          if [ "$status" = "missing" ]; then
+            reason="the container exited $code before depscan report ran, for example because the image could not be pulled or started."
+          elif grep -q "invalid choice: 'markdown'" "$out/report.err"; then
+            reason="the image's dep-scan has no report --format markdown. Pass an image with dep-scan 7.0.0b1 or later as image:."
+          else
+            case "$code" in
+              0|3|4) reason="depscan report --format markdown exited $status." ;;
+              *) reason="the scan could not run (exit $code), so depscan report --format markdown had nothing to summarise (exit $status)." ;;
+            esac
+          fi
+          {
+            echo "**dep-scan wrote no Markdown summary**: $reason"
+            echo "The scan directory is in the \`$DEPSCAN_ARTIFACT_NAME\` artifact of $DEPSCAN_REPORT_URL."
+            if [ -s "$out/report.err" ]; then
+              echo
+              echo "The last lines depscan report wrote to stderr:"
+              echo
+              echo '~~~text'
+              tail -n 20 "$out/report.err" | tr -d '`~'
+              echo '~~~'
+            fi
+          } >> "$summary"
+          echo "::error title=dep-scan summary::dep-scan wrote no Markdown summary: $reason"
+        fi
+        cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+        {
+          echo "exitcode=$code"
+          echo "summary-file=$summary"
+          echo "summary-ok=$summary_ok"
+        } >> "$GITHUB_OUTPUT"
         exit 0
 
     - name: Upload the SARIF log to code scanning
@@ -259,32 +311,72 @@ runs:
         if-no-files-found: warn
         retention-days: 30
 
-    - name: Leave the pull request comment
+    - id: comment
+      name: Leave the pull request comment
       if: always() && inputs.comment == 'true' && github.event.pull_request.number != '' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         DEPSCAN_REPO: ${{ github.repository }}
         DEPSCAN_PR: ${{ github.event.pull_request.number }}
+        DEPSCAN_SUMMARY_FILE: ${{ steps.scan.outputs.summary-file }}
+        DEPSCAN_ARTIFACT_NAME: ${{ inputs.artifact-name }}
         DEPSCAN_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
-        set -euo pipefail
+        set -uo pipefail
+        # A comment that cannot be written never fails the job: the gate
+        # step decides the exit code, and the reason is noted here.
+        skip() {
+          echo "The pull request comment was not written: $1" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=dep-scan comment::The pull request comment was not written: $1"
+          exit 0
+        }
+        if [ -z "${DEPSCAN_SUMMARY_FILE:-}" ] || [ ! -s "$DEPSCAN_SUMMARY_FILE" ]; then
+          skip "the scan step wrote no summary."
+        fi
+        # The comment is found again by this marker, and only among the
+        # comments the workflow token's own account (github-actions[bot])
+        # wrote, so a marker someone else pastes is never edited. The run
+        # line tells a reader, and the workflow's own check, which run
+        # wrote the comment last.
+        author="github-actions[bot]"
         marker="<!-- dep-scan report: $DEPSCAN_REPO pull request $DEPSCAN_PR -->"
-        body_file="$RUNNER_TEMP/comment-body.md"
-        { printf '%s\n\n' "$marker"; cat "$GITHUB_STEP_SUMMARY"; } > "$body_file"
-        comment_id="$(gh api "repos/$DEPSCAN_REPO/issues/$DEPSCAN_PR/comments?per_page=100" \
-          --paginate \
-          | jq -r --arg marker "$marker" \
-            '[.[] | select(.body | startswith($marker)) | .id] | first // empty')"
+        body_file="$RUNNER_TEMP/dep-scan-comment-$DEPSCAN_ARTIFACT_NAME.md"
+        err_file="$RUNNER_TEMP/dep-scan-comment-$DEPSCAN_ARTIFACT_NAME.err"
+        # GitHub refuses a comment body over 65,536 characters. A byte count
+        # bounds the character count, and iconv drops a character the cut
+        # splits.
+        limit=64000
+        {
+          printf '%s\n' "$marker"
+          printf '<!-- dep-scan run: %s attempt %s -->\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          if [ "$(wc -c < "$DEPSCAN_SUMMARY_FILE")" -gt "$limit" ]; then
+            head -c "$limit" "$DEPSCAN_SUMMARY_FILE" | iconv -c -f UTF-8 -t UTF-8
+            printf '\n\n%s\n' "The summary was cut to fit GitHub's comment size limit. The whole summary is in the job summary and the \`$DEPSCAN_ARTIFACT_NAME\` artifact of $DEPSCAN_RUN_URL."
+          else
+            cat "$DEPSCAN_SUMMARY_FILE"
+          fi
+        } > "$body_file"
+        if ! comments="$(gh api --paginate "repos/$DEPSCAN_REPO/issues/$DEPSCAN_PR/comments?per_page=100" 2> "$err_file")"; then
+          skip "the comments could not be listed ($(head -n 1 "$err_file")). The job needs pull-requests: write."
+        fi
+        comment_id="$(jq -rs --arg marker "$marker" --arg author "$author" \
+          '[add // [] | .[] | select(.user.login == $author and (.body | startswith($marker))) | .id] | first // empty' \
+          <<< "$comments")"
         if [ -n "$comment_id" ]; then
-          gh api --method PATCH "repos/$DEPSCAN_REPO/issues/comments/$comment_id" \
-            -F body="@$body_file" >/dev/null
+          if ! gh api --method PATCH "repos/$DEPSCAN_REPO/issues/comments/$comment_id" \
+              -F body="@$body_file" > /dev/null 2> "$err_file"; then
+            skip "the comment could not be updated ($(head -n 1 "$err_file")). The job needs pull-requests: write."
+          fi
           echo "Updated the dep-scan comment on the pull request." >> "$GITHUB_STEP_SUMMARY"
         else
-          gh api --method POST "repos/$DEPSCAN_REPO/issues/$DEPSCAN_PR/comments" \
-            -F body="@$body_file" >/dev/null
+          if ! comment_id="$(gh api --method POST "repos/$DEPSCAN_REPO/issues/$DEPSCAN_PR/comments" \
+              -F body="@$body_file" --jq .id 2> "$err_file")"; then
+            skip "the comment could not be created ($(head -n 1 "$err_file")). The job needs pull-requests: write."
+          fi
           echo "Left the dep-scan comment on the pull request; later runs of this workflow update it in place." >> "$GITHUB_STEP_SUMMARY"
         fi
+        echo "comment-id=$comment_id" >> "$GITHUB_OUTPUT"
 
     - name: Note the skipped comment
       if: >-
@@ -304,7 +396,16 @@ runs:
       shell: bash
       env:
         DEPSCAN_EXIT_CODE: ${{ steps.scan.outputs.exitcode }}
+        DEPSCAN_SUMMARY_OK: ${{ steps.scan.outputs.summary-ok }}
         DEPSCAN_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
-        echo "dep-scan gate exit code: ${DEPSCAN_EXIT_CODE:-1}; the summary, the SARIF and the artifact are in place (see $DEPSCAN_RUN_URL)."
-        exit "${DEPSCAN_EXIT_CODE:-1}"
+        code="${DEPSCAN_EXIT_CODE:-1}"
+        echo "dep-scan gate exit code: $code; the summary, the SARIF and the artifact are in place (see $DEPSCAN_RUN_URL)."
+        # A passing gate without its summary still fails the action, so an
+        # image that cannot write the summary is never mistaken for a clean
+        # run; the summary says why it is missing.
+        if [ "$code" = "0" ] && [ "${DEPSCAN_SUMMARY_OK:-false}" != "true" ]; then
+          echo "dep-scan wrote no Markdown summary, so the action fails; the job summary says why." >&2
+          exit 1
+        fi
+        exit "$code"

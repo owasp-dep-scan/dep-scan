@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""A stand-in for ``depscan`` in the action step tests.
+
+``scan`` records its arguments, writes a SARIF file into the reports
+directory and exits with FAKE_SCAN_EXIT. ``report`` behaves as FAKE_REPORT
+says: ``ok`` prints a summary, ``old`` rejects --format markdown the way an
+image without the Markdown writer does, ``fail`` fails for another reason,
+and ``big`` prints a summary larger than a pull request comment can hold.
+"""
+
+import json
+import os
+import sys
+
+argv = sys.argv[1:]
+log_dir = os.environ["FAKE_LOG_DIR"]
+with open(os.path.join(log_dir, "depscan.jsonl"), "a", encoding="utf-8") as fp:
+    fp.write(json.dumps(argv) + "\n")
+if argv[0] == "scan":
+    reports = argv[argv.index("--reports-dir") + 1]
+    os.makedirs(reports, exist_ok=True)
+    with open(os.path.join(reports, "depscan.sarif"), "w", encoding="utf-8") as fp:
+        fp.write("{}")
+    sys.exit(int(os.environ.get("FAKE_SCAN_EXIT", "0")))
+if argv[0] == "report":
+    mode = os.environ.get("FAKE_REPORT", "ok")
+    if mode == "old":
+        print("usage: depscan report [-h] [--format {text,json}] scan_dir", file=sys.stderr)
+        print("depscan report: error: argument --format: invalid choice: 'markdown' "
+              "(choose from 'text', 'json')", file=sys.stderr)
+        sys.exit(2)
+    if mode == "fail":
+        print("No scan directory at the given path: `nothing here`", file=sys.stderr)
+        sys.exit(1)
+    print("# OWASP dep-scan summary")
+    print()
+    if mode == "big":
+        print("é" * 40000)
+    else:
+        print("Verdict: pass")
+    sys.exit(0)
+sys.exit(2)
