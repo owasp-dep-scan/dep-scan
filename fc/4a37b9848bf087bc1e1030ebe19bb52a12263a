@@ -1,0 +1,25 @@
+depscan/api.py
+  s_7318da1b9edd46::t_f8fa1e9a046bae 838-844
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_589eb7a900a79f 25-27,416-418,1295-1298,1435-1437,1439-1448,1457-1502,5303-5304,5321-5325
+test/test_html_report.py
+  s_7318da1b9edd46::t_07c5cb67f895bf 16,479-549
+test/test_pipeline.py
+  s_7318da1b9edd46::t_460b51757aec96 1244-1247,1273-1274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc4a37b9848bf087bc1e1030ebe19bb52a12263a",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
