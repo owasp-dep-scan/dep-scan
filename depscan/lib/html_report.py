@@ -594,7 +594,7 @@ def build_context(
 def _grade_counts(findings: List[Dict[str, Any]]) -> Dict[str, int]:
     counts: Dict[str, int] = {}
     for finding in findings:
-        grade = _s(_d(_d(_d(finding).get("exploitability")).get("grade"))) or "unassessed"
+        grade = _s(_d(_d(finding).get("exploitability")).get("grade")) or "unassessed"
         counts[grade] = counts.get(grade, 0) + 1
     return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
 

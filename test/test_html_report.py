@@ -262,13 +262,25 @@ def test_no_external_requests(tmp_path):
     assert "link" not in page.tags
 
 
+def render_saved_scan(tmp_path: Path, *extra: str, scan_dir: Path = SAVED_SCAN, code: int = 0) -> str:
+    """The page ``depscan report --format html`` writes for ``scan_dir``.
+
+    The verb re-evaluates the decisions and rebuilds the focus document
+    before it renders, so the tests read the page a user gets, not one
+    rendered from the saved files by a helper of their own.
+    """
+    out = tmp_path / "depscan.html"
+    argv = [str(scan_dir), "--format", "html", "-o", str(out), *extra]
+    assert report_lib.run_report_command(argv) == code
+    return out.read_text(encoding="utf-8")
+
+
 def test_saved_scan_render_passes_every_check(tmp_path):
     """The committed cut of a real scan renders whole: every finding of the
     findings file is in the page, and the page passes the escaping and
     external-request checks."""
+    html = render_saved_scan(tmp_path)
     out = tmp_path / "depscan.html"
-    html_report.write_saved_html(str(SAVED_SCAN), str(out))
-    html = out.read_text(encoding="utf-8")
     page = audit(html)
     findings = json.loads((SAVED_SCAN / "depscan.findings.json").read_text(encoding="utf-8"))
     ids = [f["id"] for f in findings["findings"]]
@@ -396,10 +408,15 @@ RECORDED_FIXTURE_FACTS = {
 }
 
 
+def _table_after(html: str, heading: str) -> str:
+    """The first table body after ``heading``, for a count check."""
+    start = html.index(heading)
+    return html[html.index("<tbody>", start) : html.index("</tbody>", start)]
+
+
 def test_saved_scan_shows_the_recorded_facts(tmp_path):
+    html = render_saved_scan(tmp_path)
     out = tmp_path / "depscan.html"
-    html_report.write_saved_html(str(SAVED_SCAN), str(out))
-    html = out.read_text(encoding="utf-8")
     assert html.count('<details class="finding"') == RECORDED_FIXTURE_FACTS["findings"]
     assert RECORDED_FIXTURE_FACTS["gate_entry"] in html
     assert RECORDED_FIXTURE_FACTS["sentence_fragment"] in html
@@ -408,4 +425,9 @@ def test_saved_scan_shows_the_recorded_facts(tmp_path):
     # The suppressed decision names its author in the finding's triage
     # section.
     assert "code_not_reachable" in html
+    # Every fixture finding is graded moderate, and the grade table counts
+    # them under that grade.
+    grades = _table_after(html, "By exploitability grade")
+    assert 'grade-moderate">moderate</span></td><td>4</td>' in grades
+    assert "{}" not in grades
     validate_with_vnu(out)
