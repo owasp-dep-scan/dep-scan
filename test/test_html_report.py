@@ -864,3 +864,26 @@ def test_gate_status_without_a_focus_document(tmp_path):
     )
     assert "Gate status pass, exit code 0." in html
     assert "did not run" not in html
+
+
+def test_cluster_ids_with_spaces_and_repeats_keep_the_page_valid(tmp_path):
+    """Cluster ids are focus-document values; the element ids and links are
+    generated, so an id with a space or one used twice cannot break the
+    page, and the finding links to its cluster."""
+    finding, focus, expectations, manifest = _hostile_documents()
+    focus["clusters"] = [
+        {"id": "cl one", "package": "pkg:npm/a", "resolves": [finding["id"]], "resolvesCount": 1},
+        {"id": "cl one", "package": "pkg:npm/b", "resolves": [], "resolvesCount": 0},
+        {"id": '"><b>x</b>', "package": "pkg:npm/c", "resolves": [], "resolvesCount": 0},
+    ]
+    out = tmp_path / "depscan.html"
+    html = html_report.render_documents(
+        findings=[finding], focus=focus, expectations=expectations, manifest=manifest, out_path=str(out)
+    )
+    page = audit(html)
+    ids = [attrs["id"] for _, attrs in page.attrs if attrs.get("id")]
+    assert len(ids) == len(set(ids)), "every element id is unique"
+    assert {"cluster-1", "cluster-2", "cluster-3"} <= set(ids)
+    assert '<a href="#cluster-1"><code>cl one</code></a>' in html
+    assert "&lt;b&gt;x&lt;/b&gt;" in html and "<b>x</b>" not in html
+    validate_with_vnu(out)

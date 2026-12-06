@@ -365,7 +365,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
         {% for component in finding.components %}<li><code>{{ component }}</code></li>{% endfor %}
       </ul>
       {% endif %}
-      {% if finding.cluster_id %}<p>Remedy cluster <a href="#cluster-{{ finding.cluster_id }}"><code>{{ finding.cluster_id }}</code></a>.</p>{% endif %}
+      {% if finding.cluster_dom_id %}<p>Remedy cluster <a href="#{{ finding.cluster_dom_id }}"><code>{{ finding.cluster_id }}</code></a>.</p>{% endif %}
     </section>
     <section>
       <h3>Evidence path</h3>
@@ -468,7 +468,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
   {{ clusters | length }} the focus document kept.</p>
   {% endif %}
   {% for cluster in clusters %}
-  <div class="panel" id="cluster-{{ cluster.id }}">
+  <div class="panel" id="{{ cluster.dom_id }}">
     <h3><code>{{ cluster.id }}</code> {{ cluster.package }}</h3>
     <p>{{ cluster.dependency_type }} dependency, resolves {{ cluster.resolves_count }} finding(s),
     crosses major: {{ cluster.crosses_major }}{% if cluster.highest_grade %}, highest grade

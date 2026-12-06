@@ -738,6 +738,18 @@ def build_context(
         _finding_view(finding, index, cluster_of, clusters_by_id, _d(dependencies))
         for index, finding in enumerate(finding_list)
     ]
+    # Cluster ids come from the focus document and may hold spaces or
+    # repeat, so the page's element ids are generated, and a finding links
+    # to the first cluster carrying its id.
+    cluster_views = []
+    dom_of: Dict[str, str] = {}
+    for position, cluster in enumerate(_l(_d(focus).get("clusters")), start=1):
+        view = _cluster_view(cluster)
+        view["dom_id"] = f"cluster-{position}"
+        dom_of.setdefault(view["id"], view["dom_id"])
+        cluster_views.append(view)
+    for view in views:
+        view["cluster_dom_id"] = dom_of.get(view["cluster_id"], "")
     skipped = sum(1 for finding in finding_list if not isinstance(finding, dict))
     decisions = _d(manifest_doc.get("decisions"))
     focus_rules = _d(manifest_doc.get("focusRules"))
@@ -761,7 +773,7 @@ def build_context(
         "skipped_findings": skipped,
         "findings": views,
         "verdict": _verdict_view(focus),
-        "clusters": [_cluster_view(cluster) for cluster in _l(_d(focus).get("clusters"))],
+        "clusters": cluster_views,
         "stages": _stage_views(manifest_doc),
         "database": _database_view(manifest_doc),
         "gate": _gate_view(expectations, focus),
