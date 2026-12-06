@@ -1,0 +1,42 @@
+depscan/lib/html_report_templates/report.html.j2
+  s_7318da1b9edd46::t_5fe8fd1fbaca1f 125-127,215
+test/data/report-html/depscan.focus.json
+  s_7318da1b9edd46::t_6033c2946ca1ef 59
+depscan/lib/focus_render.py
+  s_7318da1b9edd46::t_2c2edaf4c04fa3 20,163-164,168-170,180-181,226,337-340,344,513-516
+depscan/lib/verdict_words.py
+  s_7318da1b9edd46::t_a062d264d44f0e 1-128
+test/test_verdict_words.py
+  s_7318da1b9edd46::t_f551e82e9453d8 1-89
+depscan/lib/focus.py
+  s_7318da1b9edd46::t_a062d264d44f0e 51
+test/test_html_report.py
+  s_7318da1b9edd46::t_6033c2946ca1ef 587
+depscan/lib/markdown_report.py
+  s_7318da1b9edd46::t_2c2edaf4c04fa3 33
+  s_7318da1b9edd46::t_1a701f123b239d 636,759
+depscan/lib/why_render.py
+  s_7318da1b9edd46::t_2c2edaf4c04fa3 615-619
+depscan/lib/html_report.py
+  s_7318da1b9edd46::t_5fe8fd1fbaca1f 30,676-688,707-709
+test/test_focus_document.py
+  s_7318da1b9edd46::t_6033c2946ca1ef 31
+documentation/docs/results/prioritization.mdx
+  s_7318da1b9edd46::t_6033c2946ca1ef 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "214f31afe04d26ba5fa812ea7354b5aa8e7a761b",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
