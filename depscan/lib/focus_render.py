@@ -17,6 +17,7 @@ import textwrap
 from typing import Any, List, Mapping, Optional
 
 from depscan.lib import rich_views
+from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 from depscan.lib.why_render import Section, Table
 
 #: Valid report detail levels.
@@ -159,35 +160,14 @@ def _command_lines(command: str, *, indent: str, width: int = MAX_LINE_WIDTH) ->
 
 
 def _verdict_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List[str]:
+    """The verdict sentence, then the reasons the other findings are not in
+    focus and the failed gate checks; nothing is printed for a count of zero."""
     verdict = doc["verdict"]
     lines: List[str] = []
     lines.extend(_wrap_indent(str(verdict["sentence"]), indent="  ", width=width))
-    counts_line = (
-        f"Findings: {verdict['total']} total, {verdict['focusCount']} in focus "
-        f"({verdict['candidates']} candidates), {verdict['excludedTotal']} excluded"
-    )
-    lines.extend(_wrap_indent(counts_line, indent="  ", width=width))
-    excluded_by_reason = verdict.get("excludedByReason") or {}
-    if excluded_by_reason:
-        summary = ", ".join(f"{reason} {count}" for reason, count in excluded_by_reason.items())
-        lines.extend(_wrap_indent(f"Excluded: {summary}", indent="  ", width=width))
-    gate = verdict.get("gate") or {}
-    if gate.get("ran"):
-        gate_line = (
-            f"Gate: {gate['status']} (exit {gate['exitCode']}, "
-            f"{gate['failed']} fail, {gate['warned']} warn, "
-            f"{gate['requireFailed']} require-not-assessed)"
-        )
-        lines.extend(_wrap_indent(gate_line, indent="  ", width=width))
-    baseline = verdict.get("baseline") or {}
-    if baseline.get("used"):
-        lines.extend(
-            _wrap_indent(
-                f"Baseline: {baseline['new']} new, {baseline['existing']} existing",
-                indent="  ",
-                width=width,
-            )
-        )
+    excluded = exclusion_summary(verdict.get("excludedByReason") or {})
+    if excluded:
+        lines.extend(_wrap_indent(f"Not in focus: {excluded}.", indent="  ", width=width))
     return lines
 
 
@@ -197,7 +177,8 @@ def _excluded_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> L
         return ["  No findings excluded."]
     lines: List[str] = []
     for bucket in buckets:
-        line = f"{bucket['reason']} ({bucket['rule']}): {bucket['count']}"
+        reason = EXCLUSION_WORDS.get(str(bucket["reason"]), str(bucket["reason"]))
+        line = f"{reason} ({bucket['rule']}): {bucket['count']}"
         lines.extend(_wrap_indent(line, indent="  ", width=width))
     return lines
 
@@ -242,7 +223,7 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
     if verdict["candidates"] > verdict["focusCount"]:
         omitted = verdict["candidates"] - verdict["focusCount"]
         lines.append(
-            f"  ... and {omitted} more candidate(s) below cap ({verdict['focusCount']} of "
+            f"  ... and {omitted} more that match the focus rules ({verdict['focusCount']} of "
             f"{verdict['candidates']} shown)"
         )
     return lines
@@ -352,15 +333,15 @@ def _coverage_lines(
     max_gaps: int = MAX_TEXT_GAPS,
 ) -> List[str]:
     verdict = doc["verdict"]
-    na_findings = int(verdict["notAssessedFindings"])
     na_stages_total = int(verdict["notAssessedStagesTotal"])
-    lines: List[str] = [
-        f"  Not assessed: {na_findings} finding(s), {na_stages_total} stage/analyzer gap(s)"
-    ]
+    sentence = coverage_sentence(verdict)
+    if not sentence:
+        return ["  Every component was assessed and every analysis step ran."]
+    lines: List[str] = _wrap_indent(sentence, indent="  ", width=width)
     na_by_reason = verdict.get("notAssessedByReason") or {}
     if na_by_reason:
         summary = ", ".join(f"{k} {v}" for k, v in na_by_reason.items())
-        lines.extend(_wrap_indent(f"Finding gaps: {summary}", indent="  ", width=width))
+        lines.extend(_wrap_indent(f"Not assessed because: {summary}", indent="  ", width=width))
     gaps = verdict.get("notAssessedStages") or []
     for gap in gaps[:max_gaps]:
         label = str(gap.get("stage") or "stage")
@@ -529,7 +510,10 @@ def _rich_sections(
             if buckets:
                 table = Table(
                     ["reason", "rule", "count"],
-                    [[b["reason"], b["rule"], b["count"]] for b in buckets],
+                    [
+                        [EXCLUSION_WORDS.get(str(b["reason"]), b["reason"]), b["rule"], b["count"]]
+                        for b in buckets
+                    ],
                 )
                 sections.append(Section("Excluded", [table]))
             else:

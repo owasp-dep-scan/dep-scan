@@ -584,7 +584,7 @@ RECORDED_FIXTURE_FACTS = {
     "gate_entry": "no-reached-high",
     "gate_status": "pass",
     # The verdict sentence the scan printed, shown in the verdict section.
-    "sentence_fragment": "0 findings need action out of 4 total",
+    "sentence_fragment": "No findings need your attention, out of 4 found.",
 }
 
 

@@ -27,6 +27,7 @@ from urllib.parse import unquote
 from jinja2 import Environment, FileSystemLoader
 
 from depscan.lib import markdown_report
+from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 
 #: Template directory of this module, and the one page template.
 _TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "html_report_templates")
@@ -672,6 +673,19 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
     return {
         "present": bool(doc),
         "sentence": _s(verdict.get("sentence")),
+        "coverage_sentence": coverage_sentence(
+            {
+                "notAssessedFindings": _int("notAssessedFindings"),
+                "notAssessedStagesTotal": _int("notAssessedStagesTotal"),
+            }
+        ),
+        "excluded_summary": exclusion_summary(
+            {
+                _s(k): v
+                for k, v in _d(verdict.get("excludedByReason")).items()
+                if isinstance(v, int)
+            }
+        ),
         "total": _int("total"),
         "candidates": _int("candidates"),
         "focus_count": _int("focusCount"),
@@ -690,7 +704,9 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
         "baseline": _d(verdict.get("baseline")),
         "excluded": [
             {
-                "reason": _s(_d(bucket).get("reason")) or "-",
+                "reason": EXCLUSION_WORDS.get(_s(_d(bucket).get("reason")), "")
+                or _s(_d(bucket).get("reason"))
+                or "-",
                 "rule": _s(_d(bucket).get("rule")) or "-",
                 "count": _d(bucket).get("count")
                 if isinstance(_d(bucket).get("count"), int)

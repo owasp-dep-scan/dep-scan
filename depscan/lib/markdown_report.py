@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
 from depscan.lib import focus_render
+from depscan.lib.verdict_words import EXCLUSION_WORDS
 
 #: Hard character limit for GitHub PR comments (65,536 minus safety headroom).
 MAX_MARKDOWN_CHARS = 65_000
@@ -339,17 +340,6 @@ class _Caps:
         self.cell = cell
 
 
-#: Plain words for the focus document's exclusion reasons.
-_EXCLUDED_WORDS = {
-    "triaged": "triaged",
-    "not-assessed": "not assessed",
-    "below-cap": "beyond the focus limit",
-    "unreachable": "not reachable",
-    "shielded": "behind a proven barrier",
-    "informational": "informational",
-    "no-matching-rule": "low priority",
-}
-
 #: Plain words for intelligence signals that moved a finding into focus.
 _INTEL_WORDS = {"kev": "known exploited", "poc": "public exploit", "bounty": "bug bounty"}
 
@@ -643,7 +633,7 @@ def _detail_counts(focus_doc: Mapping[str, Any]) -> Optional[str]:
         parts.append(
             _and_join(
                 [
-                    f"{int(n):,} {escape_md(_EXCLUDED_WORDS.get(str(k), str(k)))}"
+                    f"{int(n):,} {escape_md(EXCLUSION_WORDS.get(str(k), str(k)))}"
                     for k, n in list(excluded.items())[:MAX_MD_REASON_KEYS]
                     if int(n)
                 ]
@@ -766,7 +756,7 @@ def _detail_excluded(focus_doc: Mapping[str, Any], caps: _Caps) -> Optional[str]
     shown = buckets[: caps.excluded]
     rows = [
         [
-            escape_md(_EXCLUDED_WORDS.get(str(b["reason"]), b["reason"]), caps.cell),
+            escape_md(EXCLUSION_WORDS.get(str(b["reason"]), b["reason"]), caps.cell),
             escape_code(b["rule"], caps.cell),
             f"{int(b['count']):,}",
         ]

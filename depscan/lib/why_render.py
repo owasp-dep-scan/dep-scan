@@ -612,7 +612,11 @@ def _scan(document: Dict[str, Any]) -> List[Section]:
         verdict_lines: List[Line] = [str(verdict["sentence"])]
         excluded = verdict.get("excludedByReason") or {}
         if excluded:
-            verdict_lines.append("excluded: " + ", ".join(f"{k} {v}" for k, v in excluded.items()))
+            from depscan.lib.verdict_words import exclusion_summary
+
+            summary = exclusion_summary(excluded)
+            if summary:
+                verdict_lines.append(f"not in focus: {summary}")
         sections.insert(0, Section("Verdict", verdict_lines))
     return sections
 

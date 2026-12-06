@@ -48,6 +48,7 @@ from analysis_lib.purls import comparable_purl
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib
 from depscan.lib import scan_directory, scan_facts
+from depscan.lib.verdict_words import verdict_sentence
 
 SCHEMA_VERSION = "1"
 
@@ -329,47 +330,6 @@ def _not_assessed_finding_counts(
             label = "not-assessed"
         by_reason[label] = by_reason.get(label, 0) + 1
     return count, dict(sorted(by_reason.items()))
-
-
-def verdict_sentence(verdict: Mapping[str, Any]) -> str:
-    """Build the deterministic verdict sentence from counts alone."""
-    total = int(verdict["total"])
-    candidates = int(verdict["candidates"])
-    focus_count = int(verdict["focusCount"])
-    excluded_total = int(verdict["excludedTotal"])
-    na_findings = int(verdict["notAssessedFindings"])
-    na_stages = int(verdict["notAssessedStagesTotal"])
-    gate = verdict["gate"]
-    baseline = verdict["baseline"]
-
-    parts: List[str] = []
-    if focus_count == 0:
-        if total == 0:
-            parts.append("0 findings need action (0 findings in total).")
-        else:
-            parts.append(
-                f"0 findings need action out of {total} total ({excluded_total} excluded)."
-            )
-    elif candidates > focus_count:
-        parts.append(
-            f"{focus_count} of {candidates} prioritized findings shown in focus "
-            f"(out of {total} total, {excluded_total} excluded)."
-        )
-    else:
-        verb = "finding needs" if focus_count == 1 else "findings need"
-        parts.append(
-            f"{focus_count} {verb} action out of {total} total ({excluded_total} excluded)."
-        )
-
-    if gate.get("ran"):
-        parts.append(f"Gate {gate['status']} (exit {gate['exitCode']}).")
-    if baseline.get("used"):
-        parts.append(f"Baseline: {baseline['new']} new, {baseline['existing']} existing.")
-
-    f_word = "finding" if na_findings == 1 else "findings"
-    g_word = "gap" if na_stages == 1 else "gaps"
-    parts.append(f"Not assessed: {na_findings} {f_word}, {na_stages} stage/analyzer {g_word}.")
-    return " ".join(parts)
 
 
 def declarations_for_scan(
