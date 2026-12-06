@@ -1,0 +1,33 @@
+.github/actionlint.yaml
+  s_7318da1b9edd46::t_0239f06684e8af 1-7
+.github/workflows/csafdemo.yml
+  s_7318da1b9edd46::t_57016a55aadde4 23
+.github/workflows/dockertests.yml
+  s_7318da1b9edd46::t_a8604c982e0fcb 42-43,104-105,107-108,163-166,222-223,277-279
+.github/workflows/gobintests.yml
+  s_7318da1b9edd46::t_fdf29feb6e0046 39,47-49
+.github/workflows/repotests-lifecycle-c.yml
+  s_7318da1b9edd46::t_2e0c15eaa646a7 31,57-59
+.github/workflows/repotests-lifecycle-dotnet.yml
+  s_7318da1b9edd46::t_f87c2f84a9c4d8 31,55-58
+.github/workflows/repotests-lifecycle-go.yml
+  s_7318da1b9edd46::t_ba9894aa75d7fc 35,55-56,58-60
+.github/workflows/repotests-lifecycle-java.yml
+  s_7318da1b9edd46::t_02abf66862d50a 36,56-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b27ec97b63a9067c6308cb317858982c3242c60f",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
