@@ -5,8 +5,8 @@ findings conversion; the table is built from the findings dep-scan writes,
 so its count agrees with ``depscan.findings.json``. The scan test stubs
 only cdx-audit itself, with the reports of real runs under
 ``test/data/cdx-audit/``. The HTML report reads the findings file rather
-than the console, and its rendering of these findings has its own tests
-in ``test_html_report.py``.
+than the console; ``test_html_report.test_a_finding_lists_every_component``
+renders a supply-chain finding of a real scan there.
 """
 
 import io

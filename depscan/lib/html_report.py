@@ -25,10 +25,6 @@ from urllib.parse import unquote
 from jinja2 import Environment, FileSystemLoader
 
 from depscan.lib import markdown_report
-from depscan.lib.scan_directory import (
-    EXPECTATIONS_FILE,
-    FINDINGS_FILE,
-)
 
 #: Template directory of this module, and the one page template.
 _TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "html_report_templates")
@@ -873,58 +869,3 @@ def render_documents(
     with open(out_path, "w", encoding="utf-8") as handle:
         handle.write(page)
     return page
-
-
-def read_saved_documents(reports_dir: str) -> Dict[str, Any]:
-    """The four report documents of a saved scan directory.
-
-    Each is read defensively: a file that is absent, or present but not the
-    shape the renderer reads, comes back as None and its section renders
-    its not-available form. A findings file that is not valid JSON is the
-    one hard error, because a report over a corrupt findings file must not
-    read as a scan with no findings.
-    """
-    from depscan.lib import focus as focus_lib
-    from depscan.lib.scan_directory import read_findings, read_manifest
-
-    findings_document = read_findings(reports_dir)
-    if findings_document is None:
-        raise ValueError(
-            f"The scan directory '{reports_dir}' holds no readable "
-            f"{FINDINGS_FILE}; the HTML report needs it."
-        )
-    findings = findings_document.get("findings")
-    if not isinstance(findings, list):
-        findings = []
-    manifest = read_manifest(reports_dir)
-    expectations: Optional[Dict[str, Any]]
-    try:
-        with open(os.path.join(reports_dir, EXPECTATIONS_FILE), encoding="utf-8") as handle:
-            loaded = json.load(handle)
-        expectations = loaded if isinstance(loaded, dict) else None
-    except (OSError, ValueError):
-        expectations = None
-    return {
-        "findings": findings,
-        "manifest": manifest,
-        "focus": focus_lib.read_cached_focus(reports_dir),
-        "expectations": expectations,
-    }
-
-
-def write_saved_html(reports_dir: str, out_path: Optional[str] = None) -> str:
-    """Render the saved scan directory's HTML report; the file written.
-
-    ``out_path`` defaults to ``depscan.html`` inside the scan directory,
-    the place the scan itself writes it.
-    """
-    documents = read_saved_documents(reports_dir)
-    target = out_path or os.path.join(str(reports_dir), "depscan.html")
-    render_documents(
-        findings=documents["findings"],
-        focus=documents["focus"],
-        expectations=documents["expectations"],
-        manifest=documents["manifest"],
-        out_path=target,
-    )
-    return target

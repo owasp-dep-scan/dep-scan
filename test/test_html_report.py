@@ -89,7 +89,9 @@ def _hostile_finding():
         "references": [
             {"url": HOSTILE["url"], "type": "advisory"},
             {"url": HOSTILE["https_url"], "type": "advisory"},
-        ],
+        ]
+        + [{"url": url, "type": HOSTILE["title"]} for url in REFUSED_URLS],
+        "properties": [{"name": HOSTILE["title"], "value": HOSTILE["author"]}],
     }
 
 
@@ -113,12 +115,24 @@ def _hostile_documents():
             "baseline": {"used": False, "new": 0, "existing": 0},
             "sentence": f"1 finding needs review, and {HOSTILE['reason']} is the verdict reason",
         },
-        "items": [],
+        "items": [
+            {"position": 1, "id": HOSTILE["author"], "rule": HOSTILE["title"],
+             "title": HOSTILE["title"], "severity": '"><img src=x onerror=alert(7)>'}
+        ],
         "excluded": [
             {"reason": "no-matching-rule", "rule": "CVE-2026-1234", "count": 1, "sample": [HOSTILE["reason"]], "omitted": 0}
         ],
-        "clusters": [],
-        "clustersTotal": 0,
+        "clusters": [
+            {"id": HOSTILE["purl"], "package": HOSTILE["purl"], "dependencyType": HOSTILE["author"],
+             "resolves": [finding["id"]], "resolvesCount": 1, "recommendation": HOSTILE["reason"],
+             "highestGrade": '"><svg onload=alert(8)>',
+             "directParents": [{"purl": HOSTILE["purl"]}],
+             "versionsInUse": [{"purl": HOSTILE["purl"], "version": HOSTILE["title"]}],
+             "targets": [{"fromVersions": [HOSTILE["title"]], "targetVersion": HOSTILE["author"],
+                          "targetCheck": HOSTILE["reason"], "upgradeCommand": HOSTILE["title"],
+                          "upgradeNote": HOSTILE["reason"]}]},
+        ],
+        "clustersTotal": 1,
         "clustersOmitted": 0,
     }
     expectations = {
@@ -130,24 +144,35 @@ def _hostile_documents():
         "results": [
             {"kind": "expect", "id": "no-reached-high", "status": "pass", "findings": [],
              "evidence": [], "reason": HOSTILE["reason"]},
+            {"kind": HOSTILE["title"], "id": HOSTILE["author"], "status": '"><img src=x>',
+             "action": HOSTILE["title"], "findings": [], "description": HOSTILE["reason"],
+             "capability": HOSTILE["author"], "projectType": HOSTILE["purl"],
+             "stages": [{"name": HOSTILE["title"], "status": HOSTILE["author"], "projectType": HOSTILE["path"]}]},
         ],
+        "warnings": [HOSTILE["reason"]],
         "triage": {"applied": 1, "suppressed": 1, "expired": [], "stale": [], "proposals": [], "shadowed": []},
     }
     manifest = {
-        "layoutVersion": "3.2",
-        "depscanVersion": "7.0.0",
-        "startUtc": "2026-12-05T00:00:00Z",
+        "layoutVersion": HOSTILE["title"],
+        "depscanVersion": HOSTILE["author"],
+        "startUtc": HOSTILE["reason"],
+        "endUtc": HOSTILE["title"],
+        "focusRules": {"source": HOSTILE["author"]},
         "stages": [
             {"name": "matching", "status": "completed", "projectType": "npm",
              "reason": HOSTILE["reason"]},
         ],
         "database": {
-            "flavorUsed": "full",
-            "shardsUsed": [],
+            "flavorUsed": HOSTILE["title"],
+            "shardsUsed": [HOSTILE["author"]],
             "coverage": {
                 "uncoveredTypes": [{"type": HOSTILE["path"], "components": [HOSTILE["purl"]]}],
-                "staleShards": [],
-                "shardsConnected": False,
+                "staleShards": [{"name": HOSTILE["author"], "builtUtc": HOSTILE["title"],
+                                 "types": [HOSTILE["path"]], "components": [HOSTILE["purl"]]}],
+                "shardsConnected": True,
+                "flavor": HOSTILE["title"],
+                "buildDate": HOSTILE["author"],
+                "metadataGated": [{"feature": HOSTILE["title"]}],
             },
         },
         "sourceRoot": HOSTILE["path"],
@@ -156,7 +181,18 @@ def _hostile_documents():
     return finding, focus, expectations, manifest
 
 
+#: Declaration facts whose purls and paths carry markup, for the evidence
+#: path tree.
+HOSTILE_DEPENDENCY_FACTS = [
+    {"handle": HOSTILE["author"], "bom": HOSTILE["path"], "direct": False,
+     "root": HOSTILE["purl"], "dependencyPath": [HOSTILE["title"], HOSTILE["purl"]],
+     "directParents": [{"purl": HOSTILE["purl"]}], "directParentsTotal": 1},
+]
+
+
 def render_hostile(tmp_path: Path) -> str:
+    from analysis_lib.purls import comparable_purl
+
     finding, focus, expectations, manifest = _hostile_documents()
     out = tmp_path / "depscan.html"
     html_report.render_documents(
@@ -165,6 +201,7 @@ def render_hostile(tmp_path: Path) -> str:
         expectations=expectations,
         manifest=manifest,
         out_path=str(out),
+        dependencies={comparable_purl(HOSTILE["purl"]): HOSTILE_DEPENDENCY_FACTS},
     )
     return out.read_text(encoding="utf-8")
 
@@ -241,6 +278,28 @@ def test_markup_values_are_shown_as_text(tmp_path):
     assert "https://example.test/advisory" in hrefs
     assert not any(h and "javascript:" in h.lower() for h in hrefs)
     assert HOSTILE["url"] in html, "the refused URL is still shown, as text"
+    # Positive controls: the hostile values reached every section that
+    # shows one, escaped, so the checks above judged rendered values.
+    escaped_author = "&lt;img src=x onerror=&#34;alert(5)&#34;&gt;"
+    tree = html[html.index('<pre class="dependency-tree">') :]
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in tree[: tree.index("</pre>")]
+    sections = {
+        "meta": html[html.index('<p class="meta">') : html.index('<nav id="toc">')],
+        "focus": html[html.index('<ol class="focus-list">') : html.index("</ol>")],
+        "clusters": html[html.index('<section id="clusters">') : html.index('<section id="policy">')],
+        "policy": html[html.index('<section id="policy">') : html.index("<footer>")],
+        "coverage": html[html.index('<section id="coverage">') : html.index('<section id="findings">')],
+        "footer": html[html.index("<footer>") :],
+    }
+    assert escaped_author in sections["meta"]
+    assert escaped_author in sections["focus"]
+    assert "&lt;svg onload=alert(3)&gt;" in sections["clusters"]
+    assert escaped_author in sections["policy"]
+    assert "&lt;svg&gt;/evil.js" in sections["policy"], "the gate entry's stage project type"
+    assert escaped_author in sections["coverage"], "the stale shard name"
+    assert escaped_author in sections["footer"], "the focus rules source"
+    for url in REFUSED_URLS:
+        assert f'href="{url}' not in html
 
 
 def test_no_external_requests(tmp_path):
@@ -323,27 +382,31 @@ def test_report_verb_writes_the_html(tmp_path, capsys):
 
 
 def test_scan_writes_the_rendered_html(scan_stubs, monkeypatch, tmp_path):  # noqa: F811
-    """The render stage writes depscan.html from the scan's documents, with
-    the finding in it, while depscan.txt keeps the console rendering."""
+    """A scan writes depscan.html from its documents, with the finding in
+    it, and depscan.txt with the console's level-2 rendering, here the
+    decisions and gate block the render stage records."""
     from test.test_v7_scan import _write_bom, run_main
 
     monkeypatch.setattr(html_report, "render_documents", REAL_HTML_RENDERER)
     monkeypatch.setattr(pipeline.console, "save_text", REAL_SAVE_TEXT)
+    pipeline.console.record = True
+    pipeline.console.export_text(clear=True)
     bom = _write_bom(tmp_path / "sbom-python.cdx.json")
+    decisions = tmp_path / "decisions.toml"
+    decisions.write_text(DECISIONS_TOML, encoding="utf-8")
     reports = tmp_path / "reports"
-    assert run_main(monkeypatch, ["scan", str(bom), "--reports-dir", str(reports), "--no-banner"]) == 0
+    argv = ["scan", str(bom), "--reports-dir", str(reports), "--no-banner", "--decisions", str(decisions)]
+    assert run_main(monkeypatch, argv) == 0
     html = (reports / "depscan.html").read_text(encoding="utf-8")
     assert "<details" in html
     assert "CVE-2024-1111" in html, "the stub's advisory is in the page"
     assert "pkg:pypi/requests@2.32.1" in html
     assert "Policy result" in html
-    txt = (reports / "depscan.txt")
-    assert txt.exists(), "the text report is still written"
-    # The stub fixture's fake analyzer prints no level-2 tables, so the
-    # content of depscan.txt is covered by test_report_levels and
-    # test_pipeline instead; this test is about both files existing and the
-    # HTML carrying the scan's documents.
-    validate_with_vnu(reports / "depscan.html")
+    txt = (reports / "depscan.txt").read_text(encoding="utf-8")
+    assert "Decisions and gate" in txt
+    assert "Gate pass: no-critical (Nothing critical may stand)" in txt
+    assert "suppressed by decisions: 1" in txt
+    assert "<" not in txt, "the text report carries no markup"
     validate_with_vnu(reports / "depscan.html")
 
 
@@ -351,7 +414,17 @@ def test_scan_writes_the_rendered_html(scan_stubs, monkeypatch, tmp_path):  # no
 #: looks beside the checkout (``npm install --no-save vnu-jar`` at the
 #: repository root, which the CI job does) or at ``DEPSCAN_VNU_JAR``, and
 #: skips with the reason when neither is present, so a machine without the
-#: jar is not a pass.
+#: jar is not a pass. With ``DEPSCAN_REQUIRE_VNU=1`` (the CI job that
+#: installs the jar sets it) a missing or broken checker fails the test.
+REQUIRE_VNU = os.getenv("DEPSCAN_REQUIRE_VNU") == "1"
+
+
+def _vnu_unavailable(reason: str) -> None:
+    if REQUIRE_VNU:
+        pytest.fail(f"DEPSCAN_REQUIRE_VNU=1 but {reason}")
+    pytest.skip(reason)
+
+
 def find_vnu_jar() -> str | None:
     named = os.getenv("DEPSCAN_VNU_JAR")
     if named and os.path.isfile(named):
@@ -368,9 +441,12 @@ def find_vnu_jar() -> str | None:
 def validate_with_vnu(path: Path) -> None:
     jar = find_vnu_jar()
     if not jar:
-        pytest.skip("the Nu HTML Checker jar is not installed (npm install --no-save vnu-jar)")
+        _vnu_unavailable("the Nu HTML Checker jar is not installed (npm install --no-save vnu-jar)")
+    java = shutil.which("java")
+    if not java:
+        _vnu_unavailable("java is not installed, so the Nu HTML Checker cannot run")
     proc = subprocess.run(
-        ["java", "-jar", jar, "--format", "json", str(path)],
+        [str(java), "-jar", jar, "--format", "json", str(path)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -379,10 +455,10 @@ def validate_with_vnu(path: Path) -> None:
     )
     payload = proc.stderr.strip() or proc.stdout.strip()
     if not payload.startswith("{"):
-        # The jar could not run (no Java, a corrupt download). The check
-        # never passes by accident: this is a skip with the reason, and CI
-        # installs the jar so the check runs there.
-        pytest.skip(f"the Nu HTML Checker did not run: {payload[:200] or proc.returncode}")
+        # The jar could not run (a corrupt download, an old Java). The
+        # check never passes by accident: this is a skip with the reason,
+        # or a failure where DEPSCAN_REQUIRE_VNU=1 says the checker is there.
+        _vnu_unavailable(f"the Nu HTML Checker did not run: {payload[:200] or proc.returncode}")
     messages = json.loads(payload).get("messages") or []
     errors = [m for m in messages if m.get("type") == "error"]
     assert not errors, "\n".join(f"{e.get('lastLine')}: {e.get('message')}" for e in errors[:10])
@@ -925,3 +1001,17 @@ def test_refused_reference_urls_stay_text_with_their_reason(tmp_path):
     assert references.count("(not linked:") == len(REFUSED_URLS)
     assert "<script>alert" not in html
     validate_with_vnu(out)
+
+
+def test_report_verb_exits_with_the_gate_and_the_page_shows_it(tmp_path):
+    """A --fail-on that matches the saved findings fails the gate: the
+    verb exits 3 and the page it wrote shows the failed entry."""
+    decisions = Path(__file__).parent / "data" / "ci-fixture" / ".depscan" / "decisions.toml"
+    html = render_saved_scan(
+        tmp_path, "--decisions", str(decisions), "--fail-on", "category=vulnerability", code=3
+    )
+    assert "Gate status fail, exit code 3." in html
+    entries = _table_after(html, "<h3>Entries</h3>")
+    assert 'gate-fail">fail</span>' in entries
+    assert "<td>fail</td>" in entries, "the entry's action"
+    validate_with_vnu(tmp_path / "depscan.html")
