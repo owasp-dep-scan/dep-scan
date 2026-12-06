@@ -1,0 +1,29 @@
+depscan/lib/html_report.py
+  s_7318da1b9edd46::t_4919713aeef33a 546,551-555,597,640,654
+depscan/lib/html_report_templates/report.html.j2
+  s_7318da1b9edd46::t_7603fbb9473769 111-113,162-190
+depscan/lib/markdown_report.py
+  s_7318da1b9edd46::t_02384346cf3269 440-505,516-517,520-521,523,527,529-532,534-535,538-543,545,551-552
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_e93cc7fd29786d 1457-1487,1507
+depscan/lib/report.py
+  s_7318da1b9edd46::t_16f0385a9f608c 701,703-705,718
+test/test_html_report.py
+  s_7318da1b9edd46::t_5470c461547881 550-615
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2497e1a1c5c35b3f0c17e9a1910d126e94fb8135",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
