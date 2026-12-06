@@ -19,7 +19,7 @@ way; helpers are shared rather than copied.
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
 from jinja2 import Environment, FileSystemLoader
@@ -94,23 +94,42 @@ def _count_by(findings: List[Dict[str, Any]], key: str) -> Dict[str, int]:
     return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
 
 
-def safe_href(url: Any) -> Optional[str]:
-    """The reference URL as a link target, or None when it must stay text.
+def reference_link(url: Any) -> Tuple[Optional[str], str]:
+    """The reference URL as a link target, or None with the reason it stays
+    text.
 
-    Only an http or https URL with a host is accepted, judged by
+    Only an http or https URL with a host is linked, judged by
     :func:`depscan.lib.markdown_report.validate_report_url`, which strips
     whitespace, control characters and HTML entities first, so
     ``javascript:`` and ``data:`` schemes and their encoded spellings are
-    refused.
+    refused. A URL that only passes after that clean-up is not linked
+    either: the link would open an address other than the text the page
+    shows.
     """
     text = _s(url)
     if not text:
-        return None
+        return None, "empty"
+    if len(text) > markdown_report.MAX_REPORT_URL_CHARS:
+        return None, f"longer than {markdown_report.MAX_REPORT_URL_CHARS} characters"
     try:
         checked = markdown_report.validate_report_url(text)
     except markdown_report.ReportUrlError:
-        return None
-    return markdown_report._safe_url(checked)
+        return None, "only http and https URLs with a host are linked"
+    if checked != text:
+        return None, (
+            "it holds whitespace, control characters or HTML entities, so the "
+            "address would differ from the text shown"
+        )
+    href = markdown_report._safe_url(checked)
+    if href is None:
+        return None, "only http and https URLs with a host are linked"
+    return href, ""
+
+
+def safe_href(url: Any) -> Optional[str]:
+    """The reference URL as a link target, or None when it must stay text;
+    see :func:`reference_link`."""
+    return reference_link(url)[0]
 
 
 def _rank(name: str, value: str) -> int:
@@ -394,7 +413,10 @@ def _finding_view(
             view["caveats"].append("one reference entry is not a JSON object and is left out")
             continue
         url = _s(ref.get("url"))
-        references.append({"url": url, "href": safe_href(url), "type": _s(ref.get("type"))})
+        href, refused = reference_link(url)
+        references.append(
+            {"url": url, "href": href, "refused": refused, "type": _s(ref.get("type"))}
+        )
     view["references"] = references
 
     properties = []

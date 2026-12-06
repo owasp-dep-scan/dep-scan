@@ -439,7 +439,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
       <h3>References</h3>
       <ul class="plain-list">
         {% for reference in finding.references %}
-        <li>{% if reference.href %}<a href="{{ reference.href }}" rel="noopener">{{ reference.url }}</a>{% else %}<span class="muted">{{ reference.url }}</span> (not linked: only http and https links are clickable){% endif %}
+        <li>{% if reference.href %}<a href="{{ reference.href }}" rel="noopener">{{ reference.url }}</a>{% else %}<span class="muted">{{ reference.url }}</span> (not linked: {{ reference.refused }}){% endif %}
         {% if reference.type %} <span class="muted">({{ reference.type }})</span>{% endif %}</li>
         {% endfor %}
       </ul>

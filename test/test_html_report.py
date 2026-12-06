@@ -887,3 +887,41 @@ def test_cluster_ids_with_spaces_and_repeats_keep_the_page_valid(tmp_path):
     assert '<a href="#cluster-1"><code>cl one</code></a>' in html
     assert "&lt;b&gt;x&lt;/b&gt;" in html and "<b>x</b>" not in html
     validate_with_vnu(out)
+
+
+#: Reference URLs that must stay text, each with the reason the page gives.
+REFUSED_URLS = {
+    "javascript:alert(1)": "only http and https URLs with a host are linked",
+    "JaVaScRiPt:alert(1)": "only http and https URLs with a host are linked",
+    "data:text/html,<script>alert(1)</script>": "only http and https URLs with a host are linked",
+    "vbscript:msgbox(1)": "only http and https URLs with a host are linked",
+    "//evil.test/x": "only http and https URLs with a host are linked",
+    "https:evil": "only http and https URLs with a host are linked",
+    "java&#09;script:alert(1)": "only http and https URLs with a host are linked",
+    "java\tscript:alert(1)": "only http and https URLs with a host are linked",
+    "&#x6A;avascript:alert(1)": "only http and https URLs with a host are linked",
+    "https://exa mple.test/x": "the address would differ from the text shown",
+    "https://example&#46;test/x": "the address would differ from the text shown",
+    "https://example.test/" + "a" * 2100: "longer than 2048 characters",
+}
+
+
+def test_refused_reference_urls_stay_text_with_their_reason(tmp_path):
+    finding, focus, expectations, manifest = _hostile_documents()
+    finding["references"] = [{"url": url, "type": "advisory"} for url in REFUSED_URLS] + [
+        {"url": "https://example.test/ok", "type": "advisory"}
+    ]
+    out = tmp_path / "depscan.html"
+    html = html_report.render_documents(
+        findings=[finding], focus=focus, expectations=expectations, manifest=manifest, out_path=str(out)
+    )
+    page = audit(html)
+    hrefs = [attrs["href"] for tag, attrs in page.attrs if tag == "a" and not attrs["href"].startswith("#")]
+    assert hrefs == ["https://example.test/ok"]
+    references = html[html.index("<h3>References</h3>") :]
+    references = references[: references.index("</section>")]
+    for reason in set(REFUSED_URLS.values()):
+        assert reason in references, reason
+    assert references.count("(not linked:") == len(REFUSED_URLS)
+    assert "<script>alert" not in html
+    validate_with_vnu(out)
