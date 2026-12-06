@@ -543,9 +543,15 @@ def build_context(
     focus: Any = None,
     expectations: Any = None,
     manifest: Any = None,
+    diff: Optional[Dict[str, Any]] = None,
     generated_utc: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The template context for one report, from the four documents.
+
+    ``diff`` is the ``depscan-diff`` document of
+    :func:`depscan.lib.markdown_report.compute_baseline_diff` when the run
+    has a baseline; the baseline section is prepared by the function the
+    Markdown summary uses, so both list the same new and fixed findings.
 
     Every document is optional and tolerated in any wrong shape: a section
     whose document is missing renders its own not-available line, and a
@@ -588,6 +594,7 @@ def build_context(
         "stages": _stage_views(manifest_doc),
         "database": _database_view(manifest_doc),
         "gate": _gate_view(expectations, focus),
+        "baseline": markdown_report.baseline_section_data(diff, focus),
         "orders": {
             "severity": list(SEVERITY_ORDER),
             "grade": list(GRADE_ORDER),
@@ -630,6 +637,7 @@ def render_documents(
     expectations: Any = None,
     manifest: Any = None,
     out_path: str,
+    diff: Optional[Dict[str, Any]] = None,
     generated_utc: Optional[str] = None,
 ) -> str:
     """Render the page from the four documents and write ``out_path``.
@@ -643,6 +651,7 @@ def render_documents(
         focus=focus,
         expectations=expectations,
         manifest=manifest,
+        diff=diff,
         generated_utc=generated_utc,
     )
     environment = Environment(

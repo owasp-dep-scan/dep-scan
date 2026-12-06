@@ -698,8 +698,11 @@ def run_report_args(args: argparse.Namespace) -> int:
         # The findings carry the decisions this run applied (they were
         # changed in place), so the page shows the gate as it stands now,
         # the way the markdown summary does.
-        from depscan.lib import html_report
+        from depscan.lib import html_report, markdown_report
 
+        diff_doc = markdown_report.compute_baseline_diff(
+            result, expectations, cli_baseline=getattr(args, "baseline", None)
+        )
         target = getattr(args, "out", None) or os.path.join(
             str(result.reports_dir), "depscan.html"
         )
@@ -712,6 +715,7 @@ def run_report_args(args: argparse.Namespace) -> int:
                 expectations=expectations,
                 manifest=result.manifest,
                 out_path=target,
+                diff=diff_doc,
             )
         except (OSError, TemplateError) as exc:
             print(

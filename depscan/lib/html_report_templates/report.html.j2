@@ -108,6 +108,9 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
 </p>
 <nav id="toc">
   <a href="#verdict">Verdict</a>
+  {%- if baseline %}
+  <a href="#baseline">Baseline</a>
+  {%- endif %}
   <a href="#summary">Summary</a>
   <a href="#coverage">Coverage</a>
   <a href="#findings">Findings</a>
@@ -155,6 +158,35 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
   findings file{{ " and the manifest" if stages }}.</p>
 {% endif %}
 </section>
+
+{% if baseline %}
+<section id="baseline">
+<h2>Baseline comparison</h2>
+{% if not baseline.diff %}
+  <p>Baseline marks: {{ baseline.marks.new }} new, {{ baseline.marks.existing }} existing. The baseline
+  scan directory was not available for a full comparison.</p>
+{% else %}
+  <p>Compared with the baseline: <strong>{{ baseline.summary.new }}</strong> new,
+  <strong>{{ baseline.summary.fixed }}</strong> fixed, <strong>{{ baseline.summary.changed }}</strong> changed,
+  <strong>{{ baseline.summary.unchanged }}</strong> unchanged.</p>
+  {% for group in baseline.groups %}
+  <h3>{{ group.heading }} ({{ group.total }})</h3>
+  <table class="plain baseline-{{ group.key }}">
+    <thead><tr><th>Finding</th><th>Rule</th><th>Severity</th><th>Grade</th><th>Components</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for row in group.rows %}
+      <tr><td><code>{{ row.id }}</code></td><td><code>{{ row.rule }}</code></td>
+      <td>{{ row.severity }}</td><td>{{ row.grade }}</td>
+      <td>{% for c in row.components %}<code>{{ c }}</code>{% if not loop.last %}<br>{% endif %}{% else %}-{% endfor %}</td>
+      <td>{{ row.reason }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if group.omitted %}<p class="muted">And {{ group.omitted }} more {{ group.key }} finding(s) not listed.</p>{% endif %}
+  {% endfor %}
+{% endif %}
+</section>
+{% endif %}
 
 <section id="summary">
 <h2>Summary counts</h2>

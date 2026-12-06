@@ -547,3 +547,69 @@ def test_scan_page_matches_its_rerender(scan_stubs, monkeypatch, tmp_path):  # n
     rerendered = render_saved_scan(tmp_path / "again", scan_dir=reports, code=0)
     assert _masked(scanned) == _masked(rerendered)
     validate_with_vnu(reports / "depscan.html")
+
+
+def _baseline_of(scan_dir: Path, target: Path) -> tuple:
+    """A baseline scan directory made from ``scan_dir``: its first finding
+    is replaced by one the scan does not have, so against it the scan has
+    one new finding and one fixed. Returns the two ids."""
+    shutil.copytree(scan_dir, target)
+    for name in ("depscan.html", "evidence.db"):
+        if (target / name).exists():
+            (target / name).unlink()
+    path = target / "depscan.findings.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    first = document["findings"][0]
+    gone = dict(first, id="dsf1:" + "e" * 64, rule="CVE-2020-0001", components=["pkg:npm/gone@1.0.0"])
+    document["findings"][0] = gone
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return first["id"], gone["id"]
+
+
+def _baseline_ids(html: str, key: str) -> list:
+    start = html.index(f'class="plain baseline-{key}"')
+    body = html[start : html.index("</table>", start)]
+    return re.findall(r"<tr><td><code>(dsf1:[0-9a-f]+)</code>", body)
+
+
+def test_report_verb_html_and_markdown_list_the_same_baseline_changes(tmp_path, capsys):
+    """With --baseline, the HTML page carries a baseline section listing
+    the same new and fixed findings the Markdown summary lists."""
+    new_id, fixed_id = _baseline_of(SAVED_SCAN, tmp_path / "base")
+    html = render_saved_scan(tmp_path, "--baseline", str(tmp_path / "base"))
+    assert '<a href="#baseline">Baseline</a>' in html
+    assert _baseline_ids(html, "new") == [new_id]
+    assert _baseline_ids(html, "fixed") == [fixed_id]
+    assert "<code>npm/gone@1.0.0</code>" in html
+    capsys.readouterr()
+    argv = [str(SAVED_SCAN), "--format", "markdown", "--baseline", str(tmp_path / "base")]
+    assert report_lib.run_report_command(argv) == 0
+    markdown = capsys.readouterr().out
+    new_md = markdown.split("### New findings")[1].split("###")[0]
+    fixed_md = markdown.split("### Fixed findings")[1].split("##")[0]
+    assert re.findall(r"dsf1:[0-9a-f]+", new_md) == [new_id]
+    assert re.findall(r"dsf1:[0-9a-f]+", fixed_md) == [fixed_id]
+    validate_with_vnu(tmp_path / "depscan.html")
+
+
+def test_a_scan_with_a_baseline_shows_the_comparison(scan_stubs, monkeypatch, tmp_path):  # noqa: F811
+    """A scan run with --baseline writes the baseline section into its
+    page, the same section ``depscan report --format html --baseline``
+    renders."""
+    from test.test_v7_scan import _write_bom, run_main
+
+    monkeypatch.setattr(html_report, "render_documents", REAL_HTML_RENDERER)
+    bom = _write_bom(tmp_path / "sbom-python.cdx.json")
+    first = tmp_path / "first"
+    argv = ["scan", str(bom), "--no-banner"]
+    assert run_main(monkeypatch, [*argv, "--reports-dir", str(first)]) == 0
+    new_id, fixed_id = _baseline_of(first, tmp_path / "base")
+    reports = tmp_path / "reports"
+    baseline = str(tmp_path / "base")
+    assert run_main(monkeypatch, [*argv, "--reports-dir", str(reports), "--baseline", baseline]) == 0
+    scanned = (reports / "depscan.html").read_text(encoding="utf-8")
+    assert _baseline_ids(scanned, "new") == [new_id]
+    assert _baseline_ids(scanned, "fixed") == [fixed_id]
+    rerendered = render_saved_scan(tmp_path / "again", "--baseline", baseline, scan_dir=reports)
+    assert _masked(scanned) == _masked(rerendered)
+    validate_with_vnu(reports / "depscan.html")

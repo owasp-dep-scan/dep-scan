@@ -1454,6 +1454,37 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     }
 
 
+def _baseline_diff(ctx, manifest, findings) -> Optional[Dict[str, Any]]:
+    """The comparison with the baseline this scan used, for the HTML page,
+    or None when it used none.
+
+    The baseline resolves the way the decisions stage read it (a
+    ``--baseline`` against the working directory, a decisions file's
+    against that file's directory), and the comparison is the one
+    ``depscan report --format html`` and the Markdown summary compute.
+    """
+    run = getattr(ctx, "decisions", None)
+    spec = getattr(run, "baseline", None)
+    if spec is None or not getattr(spec, "scan", None):
+        return None
+    from depscan import api
+    from depscan.lib import markdown_report
+
+    path = str(spec.scan)
+    if not os.path.isabs(path):
+        path = os.path.join(getattr(run, "baseline_dir", None) or os.getcwd(), path)
+    result = api.ScanResult(
+        reports_dir=str(ctx.reports_dir),
+        project_types=list(ctx.project_types),
+        manifest=manifest,
+        findings=list(findings or []),
+        expectations=getattr(ctx, "expectations", None),
+    )
+    return markdown_report.compute_baseline_diff(
+        result, getattr(ctx, "expectations", None), cli_baseline=path
+    )
+
+
 def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
     """Render depscan.html from the finished scan's documents.
 
@@ -1473,6 +1504,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             expectations=getattr(ctx, "expectations", None),
             manifest=manifest,
             out_path=target,
+            diff=_baseline_diff(ctx, manifest, findings),
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
