@@ -323,7 +323,7 @@ file and its grammar; the options are:
 | `--baseline SCAN` | `scan`, `report` | Mark every finding new or existing against this scan directory or findings file, relative to the working directory, replacing the file's `[baseline]` for the run. On its own it marks findings and gates nothing. |
 | `--fail-on SELECTORS` | `scan`, `report` | Add one fail-action expectation for the run, as `key=value` pairs joined by commas (`category=vulnerability,reach=reached`); list selectors take ids joined by a pipe (`rule=CVE-1|CVE-2`). Repeatable; the entries take the ids `fail-on:1`, `fail-on:2` and so on. |
 | `--vex FILE` | `scan`, `report` | Load a CycloneDX VEX or OpenVEX document whose statements apply at once as live triage decisions, with `VEX document <file name>` as their author and no `proposed_by`. Repeatable. |
-| `--out FILE` | `report` | Write the re-evaluated gate result there; without it the evaluation writes nothing into the scan directory. |
+| `--out FILE` | `report` | Write the re-evaluated gate result there; without it the evaluation writes nothing into the scan directory. With `--format sarif` it names where the SARIF log goes, and with `--format html` where the page goes; `--format html` without it writes `depscan.html` into the scan directory. |
 
 A decisions file that breaks its schema is a usage error (exit 2), naming
 the key, the line and the valid values. The exit codes the gate adds are in

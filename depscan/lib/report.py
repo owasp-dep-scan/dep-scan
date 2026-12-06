@@ -15,9 +15,11 @@ one removed or expired since stops applying, and a CI job can gate a scan
 made earlier. When the
 decisions file the scan recorded cannot be found, the gate result the scan
 saved is kept, with a warning, instead of passing silently. The
-re-evaluation writes nothing into the scan directory unless ``--out`` names
-a file, and with ``--format sarif`` it writes nothing at all: there ``--out``
-is where the SARIF goes, and the exit code carries the gate.
+re-evaluation writes no gate result into the scan directory unless ``--out``
+names a file. With ``--format sarif`` it writes no gate result at all:
+there ``--out`` is where the SARIF goes, and the exit code carries the gate.
+``--format html`` writes only the page, to ``--out`` or by default to
+``depscan.html`` in the scan directory.
 """
 
 import argparse
@@ -177,8 +179,9 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
         "depscan.html inside the scan directory, the place the scan itself "
         "writes it. With any other format, the file the re-evaluated gate "
         "result is written to, as depscan.expectations.json would be. "
-        "Without it the evaluation writes nothing into the scan directory "
-        "and the SARIF prints on stdout.",
+        "Without it the evaluation writes no gate result, the SARIF prints "
+        "on stdout and --format html writes depscan.html into the scan "
+        "directory.",
     )
 
 
