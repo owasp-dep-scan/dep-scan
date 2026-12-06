@@ -1053,7 +1053,7 @@
       },
       "subset": "ci",
       "labels": "labels/fp-backlog-bom.json",
-      "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls whose outcome still depends on a database built with the cross-source rejection fix (the withdrawn CVE-2022-3704 on the Debian and github rails rows, the duplicate-rejected CVE-2022-24304 on the npm mongoose row) are absent from this BOM; they are labelled in the fp-backlog-needs-db item of depscan.pending.corpus.json, which no CI job scores until such a database is published."
+      "notes": "The negative controls are the components of the reported false positives; their reasons name what was wrong, not where it was reported. The controls for the rejected CVE-2022-24304 on npm mongoose and the disputed CVE-2022-3704 on the Debian rails package need a full (app+OS) database and are in the fp-backlog-needs-db item."
     },
     {
       "name": "fp-backlog-bom-fuzzy",
@@ -1077,6 +1077,27 @@
       "subset": "ci",
       "labels": "labels/fp-backlog-bom-fuzzy.json",
       "notes": "The exact purl search is the default and no longer reproduces the name mix-ups, so fp-backlog-bom alone would not notice them returning under --fuzzy-search. A fuzzy match is reported on the variation it matched (pkg:generic/npm/lodash@4.17.21 for lodash), not always on the BOM purl, so besides the BOM-purl controls this item forbids the reported advisory ids on every purl and the gitlab and winforms variation spellings."
+    },
+    {
+      "name": "fp-backlog-needs-db",
+      "description": "A hand-written CycloneDX 1.7 BOM with the two false-positive backlog components whose controls depend on the vulnerability database dropping rejected and disputed CVEs across sources: npm mongoose 5.13.14 (CVE-2022-24304, rejected as a duplicate of CVE-2022-2564) and the bookworm rails package (the disputed CVE-2022-3704). Each component also carries a real advisory as a positive control, so an empty database cannot pass. Scanned as a BOM directory.",
+      "source": "fixture:fp-backlog-needs-db",
+      "sha256": "f8300457b298ed586812fd671c45f72ae5cffaa334999ca1cb3bac1a880a74aa",
+      "license": "NOASSERTION",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/fp-backlog-needs-db"
+      },
+      "kind": "bom",
+      "scan": {
+        "types": [],
+        "args": [
+          "--target-kind",
+          "bom-dir"
+        ]
+      },
+      "labels": "labels/fp-backlog-needs-db.json",
+      "notes": "Scored against a full (app+OS) database: the CI subset reads the app-2y flavor, which has no Debian rows, so this item runs only in the scheduled full run. It passes from the v7 database built on 2026-12-06 onwards, the first built by vulnerability-db 7.0.8 from a vuln-list mirror that keeps NVD's cveTags (AppThreat/vuln-list-update#9); on earlier databases the CVE-2022-24304 and CVE-2022-3704 controls fire."
     },
     {
       "name": "tar-reach-fixture",
