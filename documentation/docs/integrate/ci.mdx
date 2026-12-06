@@ -48,7 +48,7 @@ Every input reaches the scan through the step's environment, never through text 
 
 The permissions the job asks for are `contents: read`, `security-events: write` for the SARIF upload, `actions: read` for the baseline lookup, and `pull-requests: write` only when the comment is wanted. On a fork pull request or a Dependabot pull request the token can write neither comments nor security events: the action skips the comment and the SARIF upload and says so in the step summary, and the rest of the job runs. The upload is also skipped, with a note, when the scan wrote no SARIF file because it could not run. A comment the token is refused, or a baseline lookup without `actions: read`, is reported in the summary with GitHub's error and never fails the job on its own; the gate exit code decides that.
 
-On a pull request the action looks for a baseline from the target branch: the latest completed run of the same workflow file on the base branch that was started by a push, a schedule or by hand in this repository, and that still holds the scan-directory artifact. The run's gate result does not matter, because the artifact is stored even when the gate fails; pull request runs are never used, so a fork's branch that happens to be called `master` cannot supply the baseline. Found, the scan runs with `--baseline` and the summary and the comment mark what is new and what the pull request fixed. Not found, the summary says why and the scan runs without one. This needs the workflow to also run on pushes to the base branch (or on a schedule, or on demand), as in the example above; a workflow that runs only on pull requests stores no base-branch artifact and every run reports the no-baseline line. A push run's summary says that it stores the baseline.
+On a pull request the action looks for a baseline from the target branch: the latest completed run of the same workflow file on the base branch that was started by a push, a schedule or by hand in this repository, and that still holds the scan-directory artifact. The run's gate result does not matter, because the artifact is stored even when the gate fails; pull request runs are never used, so a fork's branch that happens to be called `master` cannot supply the baseline. Found, the scan runs with `--baseline`, the summary and the comment mark what is new and what the pull request fixed, and a small line under the summary links the run it was compared with. Not found, that line says why and the scan runs without one. This needs the workflow to also run on pushes to the base branch (or on a schedule, or on demand), as in the example above; a workflow that runs only on pull requests stores no base-branch artifact and every run reports the no-baseline line. A push run's summary says that it stores the baseline.
 
 The summary is written by `depscan report --format markdown` inside the container, so the image must carry it (dep-scan 7.0.0b1 and the default image do). When the report cannot be written, the summary says why: the image's dep-scan has no `--format markdown`, the scan could not run, or the container never started. A passing gate without its summary fails the action, so a run that wrote no summary is never mistaken for a clean one.
 
@@ -230,6 +230,32 @@ The action writes this summary for you, and the comment carries it. `depscan rep
       >> "$GITHUB_STEP_SUMMARY"
 ```
 
-The summary includes the verdict, the gate status and exit code, the focus set table in the same order as text, JSON and MCP, the remedy clusters with text-only upgrade commands, new and fixed findings against the baseline (reusing `depscan diff` when the decisions file or `--baseline` names one), the not-assessed lines and the optional link from `--report-url`. Every value coming from the scanned project or an advisory is escaped for Markdown tables so pipes, backticks, HTML tags, tildes and newlines stay literal text. Package names, rule ids and commands are printed as code spans, and in the remaining text a zero-width joiner after `@` and `#` and inside `://` and `www.` keeps GitHub from turning an advisory title such as "in @babel/traverse" into a mention, `#123` into an issue reference or a bare address into a link, so the `--report-url` link is the only link in the summary. Long lists are cut with a count of omitted rows, and long titles and reasons are shortened. When a summary would still pass 65,000 characters, whole rows of clusters, gate entries, baseline findings, coverage gaps and exclusions are left out, then the focus details, and a line names what was left out with counts; the verdict, every focus item and the report link are always kept, and upgrade commands are never shortened. `--level` bounds the sections as it does for text (level 2 adds the excluded findings), and the summary defaults to level 1.
+The summary is written to be read in a pull request. It opens with one heading that answers the reviewer's question, "OWASP dep-scan: no findings need your attention" or "OWASP dep-scan: 2 findings need your attention", followed by one sentence on what this pull request changed when a baseline was used ("Nothing new in this pull request", "1 of them is new in this pull request") and on findings that could not be assessed. A failed policy gate is a red alert naming the entries that failed. The findings that need attention follow as one table row per package, in focus order: the rule ids with the facts worth knowing about each (new, known exploited, public exploit, reachable), the severity, and the upgrade that fixes them with its command. Everything else is in one collapsed "Scan details" block: the finding counts by reason, the gate entries, the comparison with the base branch with its new and fixed findings, other available upgrades, analysis that could not run, and the finding ids for `depscan why`. Counts that are zero are left out rather than printed. A clean pull request therefore reads as a heading and a line:
+
+```markdown
+### OWASP dep-scan: no findings need your attention
+
+Nothing new in this pull request.
+
+<details>
+<summary>Scan details</summary>
+...
+</details>
+```
+
+and one with findings as a heading and a short table:
+
+```markdown
+### OWASP dep-scan: 3 findings need your attention
+
+1 of them is new in this pull request.
+
+| Package | Findings | Severity | Fix |
+| --- | --- | --- | --- |
+| mongoose 5.13.14 | `CVE-2023-3696` (new, public exploit), `CVE-2025-23061` | critical | Upgrade to 6.13.13 (major version, fixes 11 findings in all): `npm install mongoose@6.13.13` |
+| rails 2:6.1.7.10+dfsg-1~deb12u2 | `CVE-2026-33195` | critical | Upgrade to 2:6.1.7.10+dfsg-1~deb12u4 |
+```
+
+Every value coming from the scanned project or an advisory is escaped for Markdown tables so pipes, backticks, HTML tags, tildes and newlines stay literal text. Rule ids and commands are printed as code spans, and in the remaining text a zero-width joiner after `@` and `#` and inside `://` and `www.` keeps GitHub from turning a package such as `@babel/traverse` into a mention, `#123` into an issue reference or a bare address into a link, so the `--report-url` link is the only link in the summary. When a summary would pass 65,000 characters, long text is shortened and rows of the details block are left out, with a line saying so; the heading, every package with a finding in focus and the report link are always kept, and upgrade commands are never shortened. `--level` bounds what is shown as it does for text: level 0 is the heading, the change line and a failed gate, level 1 (the default) adds the table and the details block, level 2 adds the findings left out of focus, and level 3 adds each focus item's rule, grade and reachability.
 
 The server mode is the other shape of CI integration, a long-running service that many pipelines post scans to; it keeps every check of the command line and adds API key authentication, host and path allowlists, and request size limits ([the server page](server)).

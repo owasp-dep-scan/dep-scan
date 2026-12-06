@@ -36,7 +36,7 @@ if argv[0] == "report":
     if mode == "fail":
         print("No scan directory at the given path: `nothing here`", file=sys.stderr)
         sys.exit(1)
-    print("# OWASP dep-scan summary")
+    print("### OWASP dep-scan: no findings need your attention")
     print()
     if mode == "gate":
         # depscan report exits with the gate's code after it rendered.

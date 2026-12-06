@@ -109,7 +109,7 @@ jobs:
         grep -q '<details' scan-out/depscan.html
         test "$SUMMARY_OK" = "true"
         test -s "$SUMMARY_FILE"
-        grep -q '^# OWASP dep-scan summary' "$SUMMARY_FILE"
+        grep -qx '### OWASP dep-scan: no findings need your attention' "$SUMMARY_FILE"
         test "$GATE_EXIT_CODE" = "0"
     - name: Check the artifact holds the HTML report
       if: ${{ !cancelled() }}
@@ -146,7 +146,7 @@ jobs:
           echo "The comment is $id, but the action reported comment-id '$COMMENT_ID'." >&2
           exit 1
         fi
-        if ! grep -q '^# OWASP dep-scan summary' <<< "$body"; then
+        if ! grep -qx '### OWASP dep-scan: no findings need your attention' <<< "$body"; then
           echo "The comment does not hold the summary heading." >&2
           exit 1
         fi
@@ -187,7 +187,7 @@ jobs:
           echo "Run $stored on $BASE_REF holds the code-scanning-fixture artifact, but the scan used no baseline." >&2
           exit 1
         fi
-        grep -q '^Compared against the baseline of ' "$SUMMARY_FILE"
+        grep -q 'Compared with \[the latest scan of the base branch\](' "$SUMMARY_FILE"
         echo "The scan compared against run $BASELINE_RUN_ID (the latest push run with the artifact is $stored)."
     - name: Check the alerts the upload made
       # The upload is asynchronous, so the check retries for a few minutes

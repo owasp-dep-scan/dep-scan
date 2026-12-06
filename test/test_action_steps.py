@@ -144,7 +144,7 @@ def test_scan_writes_the_summary_file_and_appends_it(runner):
     assert out["exitcode"] == "0"
     assert out["summary-ok"] == "true"
     summary = Path(out["summary-file"]).read_text(encoding="utf-8")
-    assert "# OWASP dep-scan summary" in summary
+    assert "### OWASP dep-scan: no findings need your attention" in summary
     # The step's own summary file gets the same text; the comment step
     # reads the summary-file output, never its own GITHUB_STEP_SUMMARY.
     assert step_summary == summary
@@ -206,7 +206,9 @@ def comment_env(summary_file, **overrides):
 MARKER = "<!-- dep-scan report: o/r pull request 7 -->"
 
 
-def write_summary(runner, text="# OWASP dep-scan summary\n\nVerdict: pass\n"):
+def write_summary(
+    runner, text="### OWASP dep-scan: no findings need your attention\n\nVerdict: pass\n"
+):
     path = runner.tmp / "summary.md"
     path.write_text(text, encoding="utf-8")
     return path
@@ -223,7 +225,7 @@ def test_comment_posts_the_summary_with_marker_and_run(runner):
     body = runner.log("gh")[-1]["body"]
     assert body.startswith(MARKER + "\n")
     assert "<!-- dep-scan run: 1001 attempt 2 -->" in body
-    assert "# OWASP dep-scan summary" in body
+    assert "### OWASP dep-scan: no findings need your attention" in body
     assert "Left the dep-scan comment" in step_summary
 
 
@@ -283,13 +285,35 @@ def test_comment_cuts_a_summary_over_the_comment_limit(runner):
         {"match": "api --paginate repos/o/r/issues/7/comments", "stdout": "[]"},
         {"match": "--method POST", "stdout": "557\n"},
     ]
-    summary = write_summary(runner, "# OWASP dep-scan summary\n\n" + "é" * 40000 + "\n")
+    heading = "### OWASP dep-scan: no findings need your attention\n\n"
+    # Both parities of the heading's length, so the 64,000-byte cut lands
+    # once on a character boundary and once inside a two-byte character.
+    for pad in ("", "x"):
+        summary = write_summary(runner, heading + pad + "é" * 40000 + "\n")
+        proc, _, _ = runner.run("comment", comment_env(summary))
+        assert proc.returncode == 0, proc.stderr
+        body = runner.log("gh")[-1]["body"]
+        assert len(body) <= 65536
+        assert "\ufffd" not in body
+        assert "cut to fit GitHub's comment size limit" in body
+        assert "dep-scan-test" in body
+
+
+def test_comment_cut_inside_the_details_block_closes_it(runner):
+    runner.gh_rules = [
+        {"match": "api --paginate repos/o/r/issues/7/comments", "stdout": "[]"},
+        {"match": "--method POST", "stdout": "557\n"},
+    ]
+    text = (
+        "### OWASP dep-scan: no findings need your attention\n\n"
+        "<details>\n<summary>Scan details</summary>\n\n" + "row\n" * 20000 + "\n</details>\n"
+    )
+    summary = write_summary(runner, text)
     proc, _, _ = runner.run("comment", comment_env(summary))
     assert proc.returncode == 0, proc.stderr
     body = runner.log("gh")[-1]["body"]
-    assert len(body) <= 65536
-    assert "cut to fit GitHub's comment size limit" in body
-    assert "dep-scan-test" in body
+    note = body.index("cut to fit GitHub's comment size limit")
+    assert body.rindex("</details>") < note
 
 
 def test_comment_skips_a_missing_summary(runner):
@@ -422,8 +446,9 @@ def test_scan_mounts_the_baseline_outside_the_checkout(runner):
     scan_args = runner.log("depscan")[0]
     assert scan_args[scan_args.index("--baseline") + 1] == str(baseline)
     summary = Path(out["summary-file"]).read_text(encoding="utf-8")
-    assert summary.startswith(
-        "Compared against the baseline of https://github.com/o/r/actions/runs/7"
+    assert summary.endswith(
+        "<sub>Compared with [the latest scan of the base branch]"
+        "(https://github.com/o/r/actions/runs/7).</sub>\n"
     )
 
 
@@ -432,11 +457,10 @@ def test_scan_puts_the_baseline_note_in_the_summary_file(runner):
         "scan", scan_env(DEPSCAN_BASELINE_NOTE="No baseline: none of the runs.")
     )
     assert proc.returncode == 0, proc.stderr
-    assert (
-        Path(out["summary-file"])
-        .read_text(encoding="utf-8")
-        .startswith("No baseline: none of the runs.")
-    )
+    summary = Path(out["summary-file"]).read_text(encoding="utf-8")
+    assert summary.endswith("\n<sub>No baseline: none of the runs.</sub>\n")
+    # The summary's own heading comes first, the note after it.
+    assert not summary.startswith("<sub>")
 
 
 def test_args_split_on_whitespace_only(runner):

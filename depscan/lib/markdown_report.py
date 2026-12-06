@@ -11,18 +11,23 @@ backticks, HTML tags and newlines stay literal text inside table cells, and
 summary posted as a comment notifies nobody and links nowhere. The only link
 is the ``--report-url`` one.
 
+The summary leads with one heading that says whether anything needs
+attention, lists the findings in focus as one row per package with the
+upgrade that fixes them, and keeps everything else in one collapsed block.
+Counts that are zero are left out rather than printed.
+
 The complete output stays under 65,000 characters (below GitHub's
 65,536-character comment limit): free-text cells are shortened, and when the
-summary is still too long whole rows and then the focus details are left
-out, with a line naming what was left out. The verdict, every focus item and
-the report link are always kept, and the output is never cut mid-row.
+summary is still too long rows of the collapsed block are left out, with a
+line saying so. The heading, every package with a finding in focus and the
+report link are always kept, and the output is never cut mid-row.
 """
 
 import html
 import os
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from depscan.lib import focus_render
 
@@ -218,233 +223,6 @@ def resolve_baseline_path(
     return None
 
 
-def compute_baseline_diff(
-    result: Any,
-    expectations: Optional[Mapping[str, Any]],
-    *,
-    cli_baseline: Optional[str] = None,
-) -> Optional[Dict[str, Any]]:
-    """Reuse :func:`depscan.api.diff` to compare ``result`` against its baseline."""
-    from depscan import api
-
-    baseline_path = resolve_baseline_path(result, expectations, cli_baseline=cli_baseline)
-    if not baseline_path:
-        return None
-    try:
-        return api.diff(baseline_path, result).document(limit=MAX_MD_DIFF_ROWS)
-    except Exception:  # noqa: BLE001 - a missing/corrupt baseline diff never breaks rendering
-        return None
-
-
-class _Caps:
-    """Row and cell limits for one rendering attempt."""
-
-    def __init__(
-        self,
-        *,
-        clusters: int = MAX_MD_CLUSTERS,
-        diff: int = MAX_MD_DIFF_ROWS,
-        gaps: int = MAX_MD_GAPS,
-        gate: int = MAX_MD_GATE_ROWS,
-        excluded: int = MAX_MD_EXCLUDED_ROWS,
-        details: bool = True,
-        cell: int = MAX_MD_CELL,
-    ):
-        self.clusters = clusters
-        self.diff = diff
-        self.gaps = gaps
-        self.gate = gate
-        self.excluded = excluded
-        self.details = details
-        self.cell = cell
-
-
-def _reason_summary(counts: Mapping[str, Any], cell: int) -> str:
-    keys = list(counts.items())
-    shown = keys[:MAX_MD_REASON_KEYS]
-    text = ", ".join(f"{escape_md(k, cell)}: {v}" for k, v in shown)
-    if len(keys) > len(shown):
-        text += f", and {len(keys) - len(shown)} more reason(s)"
-    return text
-
-
-def _section_verdict(focus_doc: Mapping[str, Any], caps: Optional[_Caps] = None) -> str:
-    caps = caps or _Caps()
-    verdict = focus_doc["verdict"]
-    lines = ["## Verdict", "", escape_md(verdict["sentence"]), ""]
-    counts_rows = [
-        ["Total findings", str(verdict["total"])],
-        ["In focus", f"{verdict['focusCount']} (of {verdict['candidates']} candidates)"],
-        ["Excluded", str(verdict["excludedTotal"])],
-        ["Not assessed findings", str(verdict["notAssessedFindings"])],
-        ["Stage/analyzer gaps", str(verdict["notAssessedStagesTotal"])],
-    ]
-    lines.append(_table(["Metric", "Count"], counts_rows))
-    excluded_by_reason = verdict.get("excludedByReason") or {}
-    if excluded_by_reason:
-        lines.extend(["", f"Excluded by reason: {_reason_summary(excluded_by_reason, caps.cell)}"])
-    return "\n".join(lines)
-
-
-def _section_gate(
-    focus_doc: Mapping[str, Any],
-    expectations: Optional[Mapping[str, Any]],
-    caps: Optional[_Caps] = None,
-) -> Optional[str]:
-    caps = caps or _Caps()
-    gate = (focus_doc.get("verdict") or {}).get("gate") or {}
-    if not gate.get("ran"):
-        return None
-    lines = [
-        "## Gate",
-        "",
-        f"Status: **{escape_md(gate['status'])}** (exit code `{gate['exitCode']}`)",
-    ]
-    results = (expectations or {}).get("results") if isinstance(expectations, Mapping) else None
-    if isinstance(results, list) and results:
-        entries = [r for r in results if isinstance(r, Mapping)]
-        shown = entries[: caps.gate]
-        rows = [
-            [
-                escape_code(r.get("id"), caps.cell),
-                escape_md(r.get("kind"), caps.cell),
-                escape_md(r.get("status"), caps.cell),
-                str(len(r.get("findings") or [])),
-                escape_md(r.get("reason") or r.get("description") or "-", caps.cell),
-            ]
-            for r in shown
-        ]
-        if rows:
-            lines.extend(["", _table(["Entry", "Kind", "Status", "Matched", "Detail"], rows)])
-        if len(entries) > len(shown):
-            lines.append(f"\n... and {len(entries) - len(shown)} more gate entry(ies) omitted.")
-    return "\n".join(lines)
-
-
-def _section_focus(focus_doc: Mapping[str, Any], caps: Optional[_Caps] = None) -> str:
-    """The focus table. Every item is listed whatever the budget; only the
-    free-text cells get shorter."""
-    caps = caps or _Caps()
-    cell = caps.cell
-    items = focus_doc.get("items") or []
-    lines = ["## Focus set", ""]
-    if not items:
-        lines.append("No findings in focus.")
-        return "\n".join(lines)
-    rows: List[List[str]] = []
-    for item in items:
-        reasons = item.get("reasons") or {}
-        comps = item.get("components") or []
-        pkg = _short_purl(str(comps[0])) if comps else None
-        fix_target = (reasons.get("fix") or {}).get("targetVersion")
-        reason_bits = [str(reasons.get("focusRule") or "-")]
-        if reasons.get("movedByIntelligence"):
-            reason_bits.append(f"intel: {reasons['movedByIntelligence']}")
-        if fix_target:
-            reason_bits.append(f"fix -> {fix_target}")
-        rows.append(
-            [
-                str(item["position"]),
-                escape_code(item["id"]),
-                escape_code(item["rule"], cell),
-                escape_md(item["severity"]),
-                escape_md(reasons.get("grade") or "-"),
-                escape_md(reasons.get("reach") or "-"),
-                escape_code(pkg, cell),
-                escape_md(item.get("title") or "-", cell),
-                escape_md("; ".join(reason_bits), cell),
-            ]
-        )
-    lines.append(
-        _table(
-            ["#", "Finding", "Rule", "Severity", "Grade", "Reach", "Component", "Title", "Reason"],
-            rows,
-        )
-    )
-    verdict = focus_doc["verdict"]
-    if verdict["candidates"] > verdict["focusCount"]:
-        omitted = verdict["candidates"] - verdict["focusCount"]
-        lines.append(
-            f"\n... and {omitted} more candidate finding(s) below the focus cap "
-            f"({verdict['focusCount']} of {verdict['candidates']} shown)."
-        )
-    return "\n".join(lines)
-
-
-def _section_clusters(
-    focus_doc: Mapping[str, Any],
-    *,
-    max_rows: Optional[int] = None,
-    caps: Optional[_Caps] = None,
-) -> str:
-    caps = caps or _Caps()
-    cell = caps.cell
-    max_rows = caps.clusters if max_rows is None else max_rows
-    clusters = focus_doc.get("clusters") or []
-    lines = ["## Remedy clusters", ""]
-    if not clusters:
-        lines.append("No fixable vulnerability clusters.")
-        return "\n".join(lines)
-    shown = clusters[:max_rows]
-    rows: List[List[str]] = []
-    for cluster in shown:
-        targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
-        upgrades = (
-            "; ".join(
-                f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} -> "
-                f"{t['targetVersion']}"
-                for t in targets
-            )
-            or f"none ({int(cluster.get('unresolvedCount') or 0)} unresolved)"
-        )
-        dep_cell = str(cluster.get("dependencyType") or "unknown")
-        if cluster.get("directParents"):
-            parent = _short_purl(str(cluster["directParents"][0]["purl"]))
-            more = int(cluster.get("directParentsTotal") or 0) - 1
-            dep_cell += f" (via {parent}" + (f" and {more} more" if more > 0 else "") + ")"
-        commands = [
-            str(command)
-            for t in targets
-            if (
-                command := t.get("upgradeCommand")
-                or (cluster.get("upgradeCommand") if len(targets) == 1 else None)
-            )
-        ]
-        notes = [str(t["upgradeNote"]) for t in targets if t.get("upgradeNote")]
-        # Commands are never shortened: a shortened command is a wrong one.
-        command_cell = (
-            "<br>".join(
-                [escape_code(c) for c in dict.fromkeys(commands)]
-                + [escape_md(n, cell) for n in dict.fromkeys(notes)]
-            )
-            or "-"
-        )
-        rows.append(
-            [
-                escape_code(cluster["id"]),
-                escape_code(_short_purl(str(cluster["package"])), cell),
-                escape_md(upgrades, cell),
-                escape_md(cluster["crossesMajor"]),
-                escape_md(dep_cell, cell),
-                str(cluster["resolvesCount"]),
-                command_cell,
-            ]
-        )
-    if rows:
-        lines.append(
-            _table(
-                ["Cluster", "Package", "Upgrade", "Major", "Dependency", "Resolves", "Command"],
-                rows,
-            )
-        )
-    total = int(focus_doc.get("clustersTotal") or len(clusters))
-    if total > len(shown):
-        lines.append(
-            f"\n... and {total - len(shown)} more cluster(s) omitted ({len(shown)} of {total} shown)."
-        )
-    return "\n".join(lines)
-
-
 def baseline_section_data(
     diff_doc: Optional[Mapping[str, Any]],
     focus_doc: Any,
@@ -511,150 +289,527 @@ def baseline_section_data(
     }
 
 
-def _section_baseline(
-    diff_doc: Optional[Mapping[str, Any]],
-    focus_doc: Mapping[str, Any],
+def compute_baseline_diff(
+    result: Any,
+    expectations: Optional[Mapping[str, Any]],
     *,
-    max_rows: Optional[int] = None,
-    caps: Optional[_Caps] = None,
-) -> Optional[str]:
-    caps = caps or _Caps()
-    cell = caps.cell
-    max_rows = caps.diff if max_rows is None else max_rows
-    data = baseline_section_data(diff_doc, focus_doc, max_rows=max_rows)
-    if data is None:
+    cli_baseline: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Reuse :func:`depscan.api.diff` to compare ``result`` against its baseline.
+
+    Besides the ``depscan-diff`` document (lists capped at
+    ``MAX_MD_DIFF_ROWS``), the value carries ``newFindingIds``: every new
+    finding's id, uncapped, so the summary can mark which focus items the
+    pull request introduced.
+    """
+    from depscan import api
+
+    baseline_path = resolve_baseline_path(result, expectations, cli_baseline=cli_baseline)
+    if not baseline_path:
         return None
-    lines = ["## Baseline comparison", ""]
-    if not data["diff"]:
-        marks = data["marks"]
-        lines.append(
-            f"Baseline marks: {marks['new']} new, {marks['existing']} existing "
-            "(baseline scan directory was not available for a full diff)."
+    try:
+        scan_diff = api.diff(baseline_path, result)
+        document = scan_diff.document(limit=MAX_MD_DIFF_ROWS)
+        document["newFindingIds"] = [entry.id for entry in scan_diff.new]
+        return document
+    except Exception:  # noqa: BLE001 - a missing/corrupt baseline diff never breaks rendering
+        return None
+
+
+class _Caps:
+    """Row and cell limits for one rendering attempt."""
+
+    def __init__(
+        self,
+        *,
+        clusters: int = MAX_MD_CLUSTERS,
+        diff: int = MAX_MD_DIFF_ROWS,
+        gaps: int = MAX_MD_GAPS,
+        gate: int = MAX_MD_GATE_ROWS,
+        excluded: int = MAX_MD_EXCLUDED_ROWS,
+        details: bool = True,
+        cell: int = MAX_MD_CELL,
+    ):
+        self.clusters = clusters
+        self.diff = diff
+        self.gaps = gaps
+        self.gate = gate
+        self.excluded = excluded
+        self.details = details
+        self.cell = cell
+
+
+#: Plain words for the focus document's exclusion reasons.
+_EXCLUDED_WORDS = {
+    "triaged": "triaged",
+    "not-assessed": "not assessed",
+    "below-cap": "beyond the focus limit",
+    "unreachable": "not reachable",
+    "shielded": "behind a proven barrier",
+    "informational": "informational",
+    "no-matching-rule": "low priority",
+}
+
+#: Plain words for intelligence signals that moved a finding into focus.
+_INTEL_WORDS = {"kev": "known exploited", "poc": "public exploit", "bounty": "bug bounty"}
+
+
+def _count(n: int, one: str, many: Optional[str] = None) -> str:
+    return f"{n:,} {one if n == 1 else (many or one + 's')}"
+
+
+def _and_join(parts: Sequence[str]) -> str:
+    parts = [p for p in parts if p]
+    if len(parts) <= 1:
+        return "".join(parts)
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def package_label(purl: Any) -> str:
+    """A package as people write it, ``name version``, from its purl.
+
+    Qualifiers and subpaths go, percent-escapes are decoded, and a distro
+    package loses its distro namespace (``rails 2:6.1.7.10+dfsg-1~deb12u2``
+    rather than ``deb/debian/rails@...``). Unparseable values come back as
+    the purl without its ``pkg:`` prefix.
+    """
+    text = _short_purl(str(purl or "")).split("?", 1)[0].split("#", 1)[0]
+    ptype, slash, rest = text.partition("/")
+    if not slash:
+        return text
+    name, at, version = rest.rpartition("@")
+    if not at or not name:
+        name, version = rest, ""
+    name, version = unquote(name), unquote(version)
+    if ptype in ("deb", "rpm", "apk", "alpm") and "/" in name:
+        name = name.rsplit("/", 1)[1]
+    return f"{name} {version}".strip()
+
+
+def _gate_failed(focus_doc: Mapping[str, Any]) -> bool:
+    gate = (focus_doc.get("verdict") or {}).get("gate") or {}
+    return bool(gate.get("ran")) and int(gate.get("exitCode") or 0) != 0
+
+
+def _gate_entries(expectations: Optional[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
+    results = expectations.get("results") if isinstance(expectations, Mapping) else None
+    return [r for r in results or [] if isinstance(r, Mapping)]
+
+
+def _headline(focus_doc: Mapping[str, Any]) -> str:
+    focus_count = int(focus_doc["verdict"]["focusCount"])
+    if focus_count:
+        verb = "needs" if focus_count == 1 else "need"
+        title = f"{_count(focus_count, 'finding')} {verb} your attention"
+    elif _gate_failed(focus_doc):
+        title = "the policy gate failed"
+    else:
+        title = "no findings need your attention"
+    return f"### OWASP dep-scan: {title}"
+
+
+def _context_line(focus_doc: Mapping[str, Any], new_ids: Optional[set]) -> Optional[str]:
+    """One sentence on what changed in this pull request, when a baseline
+    was used, and on findings that could not be assessed."""
+    verdict = focus_doc["verdict"]
+    sentences: List[str] = []
+    baseline = verdict.get("baseline") or {}
+    if baseline.get("used") or new_ids is not None:
+        new_total = len(new_ids) if new_ids is not None else int(baseline.get("new") or 0)
+        new_in_focus = (
+            sum(1 for item in focus_doc.get("items") or [] if item.get("id") in new_ids)
+            if new_ids
+            else 0
         )
-        return "\n".join(lines)
-    summary = data["summary"]
-    lines.append(
-        f"Compared with baseline: **{summary['new']}** new, "
-        f"**{summary['fixed']}** fixed, "
-        f"**{summary['changed']}** changed, "
-        f"**{summary['unchanged']}** unchanged."
+        if not new_total:
+            sentences.append("Nothing new in this pull request.")
+        elif not new_in_focus:
+            sentences.append(
+                f"This pull request adds {_count(new_total, 'finding')}, "
+                "none that needs attention."
+            )
+        elif new_in_focus == int(verdict["focusCount"]):
+            sentences.append(
+                "It is new in this pull request."
+                if new_in_focus == 1
+                else "All of them are new in this pull request."
+            )
+        else:
+            verb = "is" if new_in_focus == 1 else "are"
+            sentences.append(f"{new_in_focus:,} of them {verb} new in this pull request.")
+    not_assessed = int(verdict.get("notAssessedFindings") or 0)
+    if not_assessed:
+        reasons = verdict.get("notAssessedByReason") or {}
+        why = _and_join([escape_md(k, 80) for k in list(reasons)[:3]])
+        sentences.append(
+            f"{_count(not_assessed, 'finding')} could not be assessed"
+            + (f" ({why})" if why else "")
+            + "."
+        )
+    return " ".join(sentences) or None
+
+
+def _gate_alert(
+    focus_doc: Mapping[str, Any], expectations: Optional[Mapping[str, Any]], caps: _Caps
+) -> Optional[str]:
+    """A GitHub alert naming the policy entries that failed the gate."""
+    if not _gate_failed(focus_doc):
+        return None
+    gate = focus_doc["verdict"]["gate"]
+    failed = [r for r in _gate_entries(expectations) if str(r.get("status")) != "pass"]
+    lines = [
+        "> [!CAUTION]",
+        f"> The policy gate failed (exit code {int(gate.get('exitCode') or 0)}).",
+    ]
+    for entry in failed[: max(caps.gate, 3)]:
+        detail = entry.get("reason") or entry.get("description")
+        lines.append(
+            f"> - {escape_code(entry.get('id'), caps.cell)}"
+            + (f": {escape_md(detail, caps.cell)}" if detail else "")
+        )
+    if len(failed) > max(caps.gate, 3):
+        lines.append(f"> - and {len(failed) - max(caps.gate, 3)} more")
+    return "\n".join(lines)
+
+
+def _signals(item: Mapping[str, Any]) -> List[str]:
+    """The facts about one finding worth reading in a pull request: known
+    exploitation, a public exploit and proven or likely reachability."""
+    reasons = item.get("reasons") or {}
+    words = [_INTEL_WORDS[i] for i in reasons.get("intelligence") or [] if i in _INTEL_WORDS]
+    reach = reasons.get("reach")
+    if reach == "proven":
+        words.append("reachable")
+    elif reach == "likely":
+        words.append("likely reachable")
+    return list(dict.fromkeys(words))
+
+
+def _severity_summary(items: Sequence[Mapping[str, Any]]) -> str:
+    counts: Dict[str, int] = {}
+    for item in items:
+        sev = str(item.get("severity") or "unknown")
+        counts[sev] = counts.get(sev, 0) + 1
+    if len(counts) == 1:
+        return escape_md(next(iter(counts)))
+    order = ("critical", "high", "medium", "low", "info", "unknown")
+    keys = sorted(counts, key=lambda k: order.index(k) if k in order else len(order))
+    return ", ".join(f"{counts[k]} {escape_md(k)}" for k in keys)
+
+
+#: Most findings listed by rule in one package's row.
+MAX_MD_RULES_PER_ROW = 6
+
+
+def _upgrade_cell(
+    cluster: Optional[Mapping[str, Any]],
+    items: Sequence[Mapping[str, Any]],
+    cell: int,
+    *,
+    verb: str = "Upgrade",
+) -> str:
+    """How to fix one package's findings: the remedy cluster's upgrade and
+    command, or the fixed version the findings name."""
+    if cluster:
+        targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
+        versions = list(dict.fromkeys(str(t.get("targetVersion")) for t in targets))
+        commands = list(
+            dict.fromkeys(
+                str(c)
+                for t in targets
+                if (
+                    c := t.get("upgradeCommand")
+                    or (cluster.get("upgradeCommand") if len(targets) == 1 else None)
+                )
+            )
+        )
+        if len(targets) > 1:
+            moves = [
+                f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} to "
+                f"{t.get('targetVersion')}"
+                for t in targets
+            ]
+            text = f"{verb} " + _and_join([escape_md(m, cell) for m in moves])
+        else:
+            text = f"{verb} to " + _and_join([escape_md(v, cell) for v in versions])
+        notes = []
+        if cluster.get("crossesMajor") in (True, "yes"):
+            notes.append("major version")
+        resolves = int(cluster.get("resolvesCount") or 0)
+        if resolves > len(items):
+            notes.append(f"fixes {_count(resolves, 'finding')}" + (" in all" if items else ""))
+        advice = list(
+            dict.fromkeys(
+                str(t["upgradeNote"]).strip().rstrip(".") for t in targets if t.get("upgradeNote")
+            )
+        )
+        if advice and not commands:
+            # The ecosystem's own advice ("Upgrade OS package rails to ...
+            # or rebuild from an updated base image") says it better.
+            text = "; ".join(escape_md(a, cell) for a in advice)
+            text = (
+                text[:1].upper() + text[1:] if verb == "Upgrade" else text[:1].lower() + text[1:]
+            )
+        if notes:
+            text += f" ({', '.join(notes)})"
+        # Commands are never shortened: a shortened command is a wrong one.
+        if commands:
+            text += ": " + ", ".join(escape_code(c) for c in commands)
+        return text
+    versions = list(
+        dict.fromkeys(
+            str(v)
+            for item in items
+            if (v := ((item.get("reasons") or {}).get("fix") or {}).get("targetVersion"))
+        )
     )
-    for group in data["groups"]:
-        lines.extend(["", f"### {group['heading']} ({group['total']})", ""])
+    if not versions:
+        return "No fixed version yet"
+    return "Upgrade to " + _and_join([escape_md(v, cell) for v in versions])
+
+
+def _section_focus(
+    focus_doc: Mapping[str, Any], new_ids: Optional[set], caps: _Caps
+) -> Optional[str]:
+    """The findings that need attention, one row per package in focus
+    order, with the upgrade that fixes them. Every package is listed
+    whatever the budget; only the text cells get shorter."""
+    items = focus_doc.get("items") or []
+    if not items:
+        return None
+    clusters = {c.get("id"): c for c in focus_doc.get("clusters") or [] if c.get("id")}
+    groups: Dict[str, List[Mapping[str, Any]]] = {}
+    for item in items:
+        comps = item.get("components") or []
+        groups.setdefault(str(comps[0]) if comps else "", []).append(item)
+    rows: List[List[str]] = []
+    for purl, group in groups.items():
+        named = []
+        for item in group[:MAX_MD_RULES_PER_ROW]:
+            text = escape_code(item.get("rule"), caps.cell)
+            if item.get("category") != "vulnerability" and item.get("title"):
+                # A supply-chain or license rule id alone says nothing.
+                text = f"{escape_md(item['title'], min(caps.cell, 100))} {text}"
+            notes = _signals(item)
+            if new_ids and item.get("id") in new_ids:
+                notes.insert(0, "new")
+            if notes:
+                text += f" ({', '.join(notes)})"
+            named.append(text)
+        if len(group) > len(named):
+            named.append(f"and {len(group) - len(named)} more")
+        cluster_ids = {item.get("clusterId") for item in group if item.get("clusterId")}
+        cluster = clusters.get(next(iter(cluster_ids))) if len(cluster_ids) == 1 else None
+        rows.append(
+            [
+                escape_md(package_label(purl), caps.cell) if purl else "-",
+                ", ".join(named),
+                _severity_summary(group),
+                _upgrade_cell(cluster, group, caps.cell),
+            ]
+        )
+    lines = [_table(["Package", "Findings", "Severity", "Fix"], rows)]
+    verdict = focus_doc["verdict"]
+    if verdict["candidates"] > verdict["focusCount"]:
+        more = int(verdict["candidates"]) - int(verdict["focusCount"])
+        lines.append(
+            f"\n{_count(more, 'more finding')} also match the focus rules; "
+            "the full report lists them."
+        )
+    return "\n".join(lines)
+
+
+def _upgrade_line(cluster: Mapping[str, Any], cell: int) -> str:
+    package = package_label(cluster.get("package")).split(" ")[0]
+    return f"- {escape_md(package, cell)}: " + _upgrade_cell(cluster, [], cell, verb="upgrade")
+
+
+def _focus_cluster_ids(focus_doc: Mapping[str, Any]) -> set:
+    return {
+        item.get("clusterId") for item in focus_doc.get("items") or [] if item.get("clusterId")
+    }
+
+
+def _detail_counts(focus_doc: Mapping[str, Any]) -> Optional[str]:
+    verdict = focus_doc["verdict"]
+    total = int(verdict["total"])
+    if not total:
+        return "The scan found no findings."
+    parts = []
+    if verdict["focusCount"]:
+        parts.append(f"{verdict['focusCount']:,} need attention")
+    excluded = verdict.get("excludedByReason") or {}
+    if excluded:
+        parts.append(
+            _and_join(
+                [
+                    f"{int(n):,} {escape_md(_EXCLUDED_WORDS.get(str(k), str(k)))}"
+                    for k, n in list(excluded.items())[:MAX_MD_REASON_KEYS]
+                    if int(n)
+                ]
+            )
+        )
+    return f"{_count(total, 'finding')} in total: {_and_join(parts)}."
+
+
+def _detail_gate(
+    focus_doc: Mapping[str, Any], expectations: Optional[Mapping[str, Any]], caps: _Caps
+) -> Optional[str]:
+    gate = (focus_doc.get("verdict") or {}).get("gate") or {}
+    if not gate.get("ran"):
+        return None
+    entries = _gate_entries(expectations)
+    status = "passed" if not _gate_failed(focus_doc) else "failed"
+    lines = [f"**Policy gate** {status}."]
+    shown = entries[: caps.gate]
+    if shown:
         rows = [
             [
-                escape_code(row["id"]),
-                escape_code(row["rule"], cell),
+                escape_code(r.get("id"), caps.cell),
+                escape_md(r.get("status"), caps.cell),
+                escape_md(r.get("reason") or r.get("description") or "-", caps.cell),
+            ]
+            for r in shown
+        ]
+        lines.extend(["", _table(["Entry", "Result", "Detail"], rows)])
+    if len(entries) > len(shown):
+        lines.append(f"\nand {_count(len(entries) - len(shown), 'more entry', 'more entries')}.")
+    return "\n".join(lines)
+
+
+def _detail_baseline(
+    diff_doc: Optional[Mapping[str, Any]], focus_doc: Mapping[str, Any], caps: _Caps
+) -> Optional[str]:
+    data = baseline_section_data(diff_doc, focus_doc, max_rows=caps.diff)
+    if data is None:
+        return None
+    if not data["diff"]:
+        marks = data["marks"]
+        return (
+            f"**Compared with the base branch:** {int(marks['new']):,} new, "
+            f"{int(marks['existing']):,} already there."
+        )
+    summary = data["summary"]
+    parts = [
+        f"{int(summary[k]):,} {word}"
+        for k, word in (("new", "new"), ("fixed", "fixed"), ("changed", "changed"))
+        if int(summary[k] or 0)
+    ]
+    head = (
+        f"**Compared with the base branch:** {_and_join(parts)}, "
+        f"{int(summary['unchanged']):,} unchanged."
+        if parts
+        else "**Compared with the base branch:** no new, fixed or changed findings."
+    )
+    lines = [head]
+    for group in data["groups"]:
+        rows = [
+            [
+                escape_code(row["rule"], caps.cell),
                 escape_md(row["severity"]),
-                escape_md(row["grade"]),
-                escape_code(row["component"], cell),
-                escape_md(row["reason"], cell),
+                escape_md(package_label(row["components"][0]), caps.cell)
+                if row["components"]
+                else "-",
+                escape_md(row["reason"], caps.cell),
             ]
             for row in group["rows"]
         ]
+        lines.extend(["", f"{group['heading']} ({group['total']:,}):", ""])
         if rows:
-            lines.append(
-                _table(["Finding", "Rule", "Severity", "Grade", "Component", "Reason"], rows)
-            )
+            lines.append(_table(["Finding", "Severity", "Package", "Detail"], rows))
         if group["omitted"]:
-            lines.append(f"\n... and {group['omitted']} more {group['key']} finding(s) omitted.")
+            lines.append(f"\nand {group['omitted']:,} more.")
     return "\n".join(lines)
 
 
-def _section_coverage(
-    focus_doc: Mapping[str, Any],
-    *,
-    max_gaps: Optional[int] = None,
-    caps: Optional[_Caps] = None,
-) -> str:
-    caps = caps or _Caps()
-    cell = caps.cell
-    max_gaps = caps.gaps if max_gaps is None else max_gaps
-    verdict = focus_doc["verdict"]
-    lines = [
-        "## Coverage and not assessed",
-        "",
-        f"Not assessed: **{verdict['notAssessedFindings']}** finding(s), "
-        f"**{verdict['notAssessedStagesTotal']}** stage/analyzer gap(s).",
-    ]
-    na_by_reason = verdict.get("notAssessedByReason") or {}
-    if na_by_reason:
-        lines.append(f"\nFinding coverage gaps: {_reason_summary(na_by_reason, cell)}")
-    gaps = verdict.get("notAssessedStages") or []
-    shown = gaps[:max_gaps]
-    if shown:
-        lines.append("")
-        for gap in shown:
-            label = str(gap.get("stage") or "stage")
-            if gap.get("projectType"):
-                label += f"/{gap['projectType']}"
-            if gap.get("analyzer"):
-                label += f" ({gap['analyzer']})"
-            lines.append(f"- **{escape_md(label, cell)}**: {escape_md(gap.get('reason'), cell)}")
-    total = int(verdict["notAssessedStagesTotal"])
+def _detail_clusters(focus_doc: Mapping[str, Any], caps: _Caps) -> Optional[str]:
+    """Upgrades that fix only findings outside the focus set."""
+    wanted = _focus_cluster_ids(focus_doc)
+    others = [c for c in focus_doc.get("clusters") or [] if c.get("id") not in wanted]
+    if not others or not caps.clusters:
+        return None
+    shown = others[: caps.clusters]
+    lines = ["**Other available upgrades**", ""]
+    lines.extend(_upgrade_line(c, caps.cell) for c in shown)
+    total = int(focus_doc.get("clustersTotal") or len(focus_doc.get("clusters") or [])) - (
+        len(focus_doc.get("clusters") or []) - len(others)
+    )
     if total > len(shown):
-        lines.append(f"\n... and {total - len(shown)} more gap(s) omitted.")
+        lines.append(f"- and {total - len(shown):,} more")
     return "\n".join(lines)
 
 
-def _section_excluded(focus_doc: Mapping[str, Any], caps: Optional[_Caps] = None) -> str:
-    caps = caps or _Caps()
+def _detail_coverage(focus_doc: Mapping[str, Any], caps: _Caps) -> Optional[str]:
+    verdict = focus_doc["verdict"]
+    gaps = verdict.get("notAssessedStages") or []
+    total = int(verdict.get("notAssessedStagesTotal") or 0)
+    if not total or not caps.gaps:
+        return None
+    lines = ["**Analysis that could not run**", ""]
+    for gap in gaps[: caps.gaps]:
+        label = str(gap.get("stage") or "stage")
+        if gap.get("projectType"):
+            label += f"/{gap['projectType']}"
+        if gap.get("analyzer"):
+            label += f" ({gap['analyzer']})"
+        lines.append(f"- {escape_md(label, caps.cell)}: {escape_md(gap.get('reason'), caps.cell)}")
+    shown = min(len(gaps), caps.gaps)
+    if total > shown:
+        lines.append(f"- and {total - shown:,} more")
+    return "\n".join(lines)
+
+
+def _detail_excluded(focus_doc: Mapping[str, Any], caps: _Caps) -> Optional[str]:
     buckets = focus_doc.get("excluded") or []
-    lines = ["## Excluded findings", ""]
-    if not buckets:
-        lines.append("No findings excluded.")
-        return "\n".join(lines)
+    if not buckets or not caps.excluded:
+        return None
     shown = buckets[: caps.excluded]
     rows = [
         [
-            escape_md(b["reason"], caps.cell),
+            escape_md(_EXCLUDED_WORDS.get(str(b["reason"]), b["reason"]), caps.cell),
             escape_code(b["rule"], caps.cell),
-            str(b["count"]),
-            str(b["omitted"]),
+            f"{int(b['count']):,}",
         ]
         for b in shown
     ]
-    if rows:
-        lines.append(_table(["Reason", "Rule", "Count", "Omitted from sample"], rows))
+    lines = ["**Not in focus**", "", _table(["Reason", "Rule", "Findings"], rows)]
     if len(buckets) > len(shown):
-        lines.append(f"\n... and {len(buckets) - len(shown)} more exclusion row(s) omitted.")
+        lines.append(f"\nand {len(buckets) - len(shown):,} more rows.")
     return "\n".join(lines)
 
 
-def _section_details(focus_doc: Mapping[str, Any], caps: Optional[_Caps] = None) -> str:
-    caps = caps or _Caps()
-    cell = caps.cell
+def _detail_ids(focus_doc: Mapping[str, Any], caps: _Caps, *, full: bool) -> Optional[str]:
+    """The focus items' finding ids in focus order, for ``depscan why``;
+    ``full`` adds the rule, grade and reachability behind each."""
     items = focus_doc.get("items") or []
-    lines = ["## Focus details", ""]
     if not items:
-        lines.append("No focus items to detail.")
-        return "\n".join(lines)
+        return None
+    lines = ["**Finding ids**, for `depscan why <id>`", ""]
     for item in items:
         reasons = item.get("reasons") or {}
-        lines.append(
-            f"- **Item {item['position']}** {escape_code(item['id'])}: "
-            f"rule {escape_code(reasons.get('focusRule'), cell)} "
-            f"(row {reasons.get('focusRulePosition')}), "
-            f"grade {escape_code(reasons.get('grade') or '-', cell)} "
-            f"(rule {escape_code(reasons.get('gradeRule') or '-', cell)}), "
-            f"reach {escape_code(reasons.get('reach') or '-', cell)}"
-            + (
-                f", witnesses: {', '.join(escape_code(w) for w in reasons.get('witnessIds') or [])}"
-                if reasons.get("witnessIds")
-                else ""
-            )
-            + (
-                f", intelligence: {escape_md(', '.join(reasons.get('intelligence') or []), cell)}"
-                if reasons.get("intelligence")
-                else ""
-            )
+        line = (
+            f"{item['position']}. {escape_code(item.get('rule'), caps.cell)} "
+            f"{escape_code(item['id'])}"
         )
+        if full:
+            line += (
+                f": focus rule {escape_code(reasons.get('focusRule'), caps.cell)}, "
+                f"grade {escape_md(reasons.get('grade') or '-')}, "
+                f"reach {escape_md(reasons.get('reach') or '-')}"
+            )
+            if reasons.get("witnessIds"):
+                line += ", witnesses " + ", ".join(escape_code(w) for w in reasons["witnessIds"])
+            if reasons.get("intelligence"):
+                line += ", intelligence " + escape_md(
+                    ", ".join(reasons["intelligence"]), caps.cell
+                )
+        lines.append(line)
     return "\n".join(lines)
 
 
 #: Rendering attempts, from the full summary to the smallest one. Each later
-#: attempt shortens free-text cells and leaves out whole rows; none drops
-#: the verdict, a focus item or the report link.
+#: attempt shortens text cells and leaves out rows of the collapsed details;
+#: none drops the headline, a finding in focus or the report link.
 _ATTEMPTS: Tuple[_Caps, ...] = (
     _Caps(),
     _Caps(clusters=8, diff=8, gaps=8, gate=8, excluded=15, details=False, cell=100),
@@ -662,54 +817,6 @@ _ATTEMPTS: Tuple[_Caps, ...] = (
     _Caps(clusters=3, diff=3, gaps=3, gate=3, excluded=3, details=False, cell=40),
     _Caps(clusters=0, diff=0, gaps=0, gate=0, excluded=0, details=False, cell=24),
 )
-
-
-def _left_out(
-    focus_doc: Mapping[str, Any],
-    expectations: Optional[Mapping[str, Any]],
-    diff_doc: Optional[Mapping[str, Any]],
-    order: Sequence[str],
-    caps: _Caps,
-) -> str:
-    """The line naming what an attempt after the first left out, with counts."""
-    full = _ATTEMPTS[0]
-    parts: List[str] = []
-
-    def rows(name: str, available: int, full_cap: int, cap: int) -> None:
-        lost = min(available, full_cap) - min(available, cap)
-        if lost > 0:
-            parts.append(f"{lost} {name}")
-
-    if "clusters" in order:
-        rows(
-            "remedy cluster row(s)",
-            len(focus_doc.get("clusters") or []),
-            full.clusters,
-            caps.clusters,
-        )
-    if "coverage" in order:
-        gaps = (focus_doc.get("verdict") or {}).get("notAssessedStages") or []
-        rows("coverage gap line(s)", len(gaps), full.gaps, caps.gaps)
-    if "excluded" in order:
-        rows(
-            "exclusion row(s)", len(focus_doc.get("excluded") or []), full.excluded, caps.excluded
-        )
-    results = (expectations or {}).get("results") if isinstance(expectations, Mapping) else None
-    if isinstance(results, list) and (focus_doc.get("verdict") or {}).get("gate", {}).get("ran"):
-        rows("gate entry row(s)", len(results), full.gate, caps.gate)
-    if diff_doc is not None:
-        for key in ("new", "fixed"):
-            found = len((diff_doc.get(key) or {}).get("findings") or [])
-            rows(f"{key} finding row(s)", found, full.diff, caps.diff)
-    if "details" in order and full.details and not caps.details:
-        parts.append(f"the focus details ({len(focus_doc.get('items') or [])} item(s))")
-    limit = f"{MAX_MARKDOWN_CHARS:,} characters"
-    if parts:
-        return (
-            f"Left out to stay under {limit}: {', '.join(parts)}. "
-            f"Text cells are cut to {caps.cell} characters."
-        )
-    return f"Text cells are cut to {caps.cell} characters to stay under {limit}."
 
 
 def render_markdown_report(
@@ -723,56 +830,69 @@ def render_markdown_report(
     max_chars: int = MAX_MARKDOWN_CHARS,
     preset: bool = False,
 ) -> str:
-    """Render the PR / CI Markdown summary, kept under ``max_chars``.
+    """Render the pull request / CI summary, kept under ``max_chars``.
 
-    ``level`` bounds the sections as it does for text: 0 is the verdict
-    (with the gate result), 1 adds the focus set, the remedy clusters, the
-    baseline comparison and the coverage lines, 2 adds the excluded
-    findings, and 3 adds the focus details. ``audience`` orders them, and
-    ``preset`` says the level is the audience's default.
+    The summary leads with one heading that says whether anything needs
+    attention, then a line on what this pull request changed, the policy
+    gate when it failed, the findings in focus with their fixes, and
+    everything else in one collapsed "Scan details" block. Counts that are
+    zero are left out rather than printed.
+
+    ``level`` bounds what is shown as it does for text: 0 is the heading,
+    the change line and a failed gate; 1 adds the findings, the upgrades
+    and the details block (counts, gate, baseline, other upgrades,
+    coverage, finding ids); 2 adds the excluded findings; 3 adds each focus
+    item's rule, grade and reachability. ``audience`` orders the details,
+    and ``preset`` says the level is the audience's default.
     """
     safe_link = _safe_url(report_url) if report_url else None
     order = focus_render._section_order(level, audience, preset=preset)
+    raw_new = diff_doc.get("newFindingIds") if isinstance(diff_doc, Mapping) else None
+    new_ids = set(raw_new) if isinstance(raw_new, list) else None
 
-    def assemble(caps: _Caps, note: Optional[str]) -> str:
-        sections: List[str] = ["# OWASP dep-scan summary"]
-        gate_block = _section_gate(focus_doc, expectations, caps)
-        baseline_block = (
-            _section_baseline(diff_doc, focus_doc, caps=caps) if "focus" in order else None
-        )
+    def assemble(caps: _Caps) -> str:
+        sections: List[Optional[str]] = [
+            _headline(focus_doc),
+            _context_line(focus_doc, new_ids),
+            _gate_alert(focus_doc, expectations, caps),
+        ]
+        details: List[Optional[str]] = []
+        if "focus" in order:
+            sections.append(_section_focus(focus_doc, new_ids, caps))
+            details += [
+                _detail_counts(focus_doc),
+                _detail_gate(focus_doc, expectations, caps),
+                _detail_baseline(diff_doc, focus_doc, caps),
+            ]
         for key in order:
-            if key == "verdict":
-                sections.append(_section_verdict(focus_doc, caps))
-                if gate_block:
-                    sections.append(gate_block)
-            elif key == "focus":
-                sections.append(_section_focus(focus_doc, caps))
-            elif key == "clusters":
-                sections.append(_section_clusters(focus_doc, caps=caps))
-                if baseline_block:
-                    sections.append(baseline_block)
-                    baseline_block = None
-            elif key == "excluded":
-                sections.append(_section_excluded(focus_doc, caps))
+            if key == "clusters":
+                details.append(_detail_clusters(focus_doc, caps))
             elif key == "coverage":
-                sections.append(_section_coverage(focus_doc, caps=caps))
-            elif key == "details" and caps.details:
-                sections.append(_section_details(focus_doc, caps))
-        if baseline_block:
-            sections.append(baseline_block)
-        if note:
-            sections.append(note)
+                details.append(_detail_coverage(focus_doc, caps))
+            elif key == "excluded":
+                details.append(_detail_excluded(focus_doc, caps))
+        if "focus" in order:
+            details.append(_detail_ids(focus_doc, caps, full="details" in order and caps.details))
+        if any(details) and caps is not _ATTEMPTS[0]:
+            details.append(
+                "Some rows were left out and long text was shortened to fit "
+                "GitHub's comment size limit; the full report has everything."
+            )
+        body = "\n\n".join(d for d in details if d)
+        if body:
+            sections.append(
+                "<details>\n<summary>Scan details</summary>\n\n" + body + "\n\n</details>"
+            )
         if safe_link:
-            sections.append(f"Full report: [View full report]({safe_link})")
-        return "\n\n".join(sections) + "\n"
+            sections.append(f"[View full report]({safe_link})")
+        return "\n\n".join(s for s in sections if s) + "\n"
 
     rendered = ""
-    for index, caps in enumerate(_ATTEMPTS):
-        note = _left_out(focus_doc, expectations, diff_doc, order, caps) if index else None
-        rendered = assemble(caps, note)
+    for caps in _ATTEMPTS:
+        rendered = assemble(caps)
         if len(rendered) <= max_chars:
             return rendered
-    # The smallest attempt holds the verdict, a bounded focus table and
+    # The smallest attempt holds the heading, the focus table and a few
     # count lines only, so this is reached only by a focus document far
     # outside its schema; still never cut the string mid-row.
     return rendered

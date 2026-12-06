@@ -28,6 +28,10 @@ def test_markdown_escaping_neutralises_pipes_backticks_script_and_newlines():
         "properties": [{"name": "depscan:intel:kev", "value": "true"}],
     }
     doc = focus_lib.build_focus([finding])
+    # A supply-chain finding's row shows its title, so the hostile text
+    # reaches a table cell.
+    doc["items"][0]["category"] = "supply-chain"
+    doc["items"][0]["title"] = hostile_title
     md = markdown_report.render_markdown_report(
         doc,
         level=1,
@@ -40,7 +44,8 @@ def test_markdown_escaping_neutralises_pipes_backticks_script_and_newlines():
     assert fid in md
     assert "[View full report](https://ci.example.com/runs/42/report.html)" in md
     # Ensure no newline broke the focus table row.
-    focus_row = next(line for line in md.splitlines() if fid in line)
+    focus_row = next(line for line in md.splitlines() if "CVE-2026-12345" in line)
+    assert focus_row.startswith("| evil-pkg\\|name 1.0.0 |")
     assert "second line" in focus_row
 
 
@@ -59,9 +64,7 @@ def test_markdown_summary_stays_under_65000_chars_on_huge_scan():
                 "producer": {"name": "dep-scan", "version": "7.0.0"},
                 "components": [f"pkg:npm/pkg-{i % 40}@1.0.0"],
                 "fix": {"fixed_versions": ["2.0.0"]} if i < 100 else None,
-                "properties": (
-                    [{"name": "depscan:intel:kev", "value": "true"}] if i < 20 else []
-                ),
+                "properties": ([{"name": "depscan:intel:kev", "value": "true"}] if i < 20 else []),
             }
         )
         findings[-1] = {k: v for k, v in findings[-1].items() if v is not None}
@@ -69,11 +72,10 @@ def test_markdown_summary_stays_under_65000_chars_on_huge_scan():
     doc = focus_lib.build_focus(findings)
     md = markdown_report.render_markdown_report(doc, level=3)
     assert len(md) <= markdown_report.MAX_MARKDOWN_CHARS
-    assert "## Verdict" in md
-    assert "## Focus set" in md
-    assert "## Remedy clusters" in md
-    assert "## Coverage and not assessed" in md
-    assert "omitted" in md or "below the focus cap" in md
+    assert md.startswith("### OWASP dep-scan: ")
+    assert "| Package | Findings | Severity | Fix |" in md
+    assert "<summary>Scan details</summary>" in md
+    assert "also match the focus rules" in md
 
 
 def test_markdown_summary_on_workspace_copy_stays_under_65000_chars():
@@ -84,7 +86,7 @@ def test_markdown_summary_on_workspace_copy_stays_under_65000_chars():
     doc = api.focus(result, use_cache=False)
     md = markdown_report.render_markdown_report(doc, level=1)
     assert len(md) <= markdown_report.MAX_MARKDOWN_CHARS
-    assert "## Verdict" in md
+    assert md.startswith("### OWASP dep-scan: ")
 
 
 def test_report_markdown_cli_with_baseline_diff_and_levels(tmp_path, capsys):
@@ -97,6 +99,7 @@ def test_report_markdown_cli_with_baseline_diff_and_levels(tmp_path, capsys):
     base_fp = base_dir / "depscan.findings.json"
     base_doc = json.loads(base_fp.read_text(encoding="utf-8"))
     removed_id = base_doc["findings"][0]["id"]
+    removed_rule = base_doc["findings"][0]["rule"]
     base_doc["findings"] = base_doc["findings"][1:]
     base_fp.write_text(json.dumps(base_doc), encoding="utf-8")
 
@@ -121,12 +124,12 @@ def test_report_markdown_cli_with_baseline_diff_and_levels(tmp_path, capsys):
     )
     assert exit_code == 0
     md = capsys.readouterr().out
-    assert "# OWASP dep-scan summary" in md
-    assert "## Verdict" in md
-    assert "## Focus set" in md
-    assert "## Baseline comparison" in md
-    assert "**1** new" in md
-    assert removed_id in md
+    assert md.startswith("### OWASP dep-scan: ")
+    assert "This pull request adds 1 finding, none that needs attention." in md
+    assert "**Compared with the base branch:** 1 new," in md
+    new_rows = md.split("New findings (1):", 1)[1].split("\n\n", 2)[1]
+    assert f"`{removed_rule}`" in new_rows
+    assert removed_id not in md
     assert "[View full report](https://example.org/scan/1)" in md
     assert len(md) <= markdown_report.MAX_MARKDOWN_CHARS
 
@@ -137,13 +140,13 @@ def test_report_markdown_cli_with_baseline_diff_and_levels(tmp_path, capsys):
             == 0
         )
         out = capsys.readouterr().out
-        assert "## Verdict" in out
+        assert out.startswith("### OWASP dep-scan: ")
         if lvl == "0":
-            assert "## Focus set" not in out
+            assert "| Package |" not in out and "<details>" not in out
         else:
-            assert "## Focus set" in out
-        if lvl == "3":
-            assert "## Focus details" in out
+            assert "<summary>Scan details</summary>" in out
+        if lvl != "3":
+            assert "focus rule `" not in out
 
 
 def test_javascript_url_is_dropped_from_report_url():
@@ -156,7 +159,7 @@ def test_javascript_url_is_dropped_from_report_url():
 def test_cluster_rows_show_each_target_and_no_placeholder_command():
     from analysis_lib.findings.clusters import build_remedy_clusters
     from depscan.lib import focus as focus_lib
-    from depscan.lib.markdown_report import _section_clusters
+    from depscan.lib.markdown_report import _Caps, _detail_clusters
 
     def finding(fid, comp, fixed):
         return {
@@ -180,11 +183,12 @@ def test_cluster_rows_show_each_target_and_no_placeholder_command():
         "clusters": [focus_lib._serialize_cluster(c) for c in build_remedy_clusters(findings)],
         "clustersTotal": 2,
     }
-    text = _section_clusters(doc)
-    assert "7.4.6 -&gt; 7.5.10; 8.18.0 -&gt; 8.20.1" in text
-    assert "`npm install ws@7.5.10`<br>`npm install ws@8.20.1`" in text
+    text = _detail_clusters(doc, _Caps())
+    assert text is not None
+    assert "- ws: upgrade 7.4.6 to 7.5.10 and 8.18.0 to 8.20.1" in text
+    assert "`npm install ws@7.5.10`, `npm install ws@8.20.1`" in text
     assert "None" not in text
-    assert "Update org.a:b to 1.2 in pom.xml" in text
+    assert "- org.a/b: update org.a:b to 1.2 in pom.xml (or build.gradle) (fixes 1 finding)" in text
 
 
 def _outside_code_spans(md: str) -> str:
@@ -230,8 +234,9 @@ def test_markdown_neutralises_mentions_issue_references_links_and_tildes():
     assert "http://" not in outside and "https://evil" not in outside
     assert "www.evil" not in outside
     assert not re.search(r"(?<!\\)~", outside)
-    # The component is a code span, and the report link is the only link.
-    assert "`npm/@babel/traverse@7.22.0`" in md
+    # The package keeps its scope, defanged, and the report link is the
+    # only link.
+    assert "@\u200dbabel/traverse 7.22.0" in md
     assert re.findall(r"\]\(", md) == ["]("]
     assert "[View full report](https://ci.example.com/runs/42)" in md
     assert fid in md
@@ -271,7 +276,13 @@ def _huge_focus_doc():
     }
     expectations = {
         "results": [
-            {"id": f"e{i}", "kind": "expect", "status": "fail", "findings": [], "description": "D" * 3000}
+            {
+                "id": f"e{i}",
+                "kind": "expect",
+                "status": "fail",
+                "findings": [],
+                "description": "D" * 3000,
+            }
             for i in range(40)
         ]
     }
@@ -292,7 +303,7 @@ def test_markdown_budget_shortens_cells_and_drops_whole_rows_never_items():
     )
     assert len(md) <= markdown_report.MAX_MARKDOWN_CHARS
     assert all(fid in md for fid in ids)
-    assert "## Remedy clusters" in md and "## Coverage and not assessed" in md
+    assert "**Analysis that could not run**" in md and "**Policy gate** failed." in md
     assert "[View full report](https://ci.example.com/r/1)" in md
     assert "T|" * 100 not in md
     _assert_whole_rows(md)
@@ -307,12 +318,11 @@ def test_markdown_budget_shortens_cells_and_drops_whole_rows_never_items():
         max_chars=9000,
     )
     assert len(small) <= 9000
-    assert "## Verdict" in small and "## Focus set" in small
+    assert small.startswith("### OWASP dep-scan: 10 findings need your attention")
     assert all(fid in small for fid in ids)
     assert "[View full report](https://ci.example.com/r/1)" in small
-    assert "Left out to stay under" in small
-    assert "remedy cluster row(s)" in small and "gate entry row(s)" in small
-    assert "the focus details" in small
+    assert "fit GitHub's comment size limit" in small
+    assert "focus rule `" not in small
     assert "truncated" not in small
     _assert_whole_rows(small)
 
@@ -327,15 +337,24 @@ def test_markdown_levels_bound_the_sections(tmp_path, capsys):
         return capsys.readouterr().out
 
     level1, level2 = md("--level", "1"), md("--level", "2")
-    assert "## Excluded findings" not in level1
-    assert "## Excluded findings" in level2
-    assert level1 != level2
+    assert "**Not in focus**" not in level1
+    assert "**Not in focus**" in level2
     analyst0 = md("--audience", "analyst", "--level", "0")
-    assert "## Verdict" in analyst0
-    for heading in ("## Excluded", "## Coverage", "## Focus set", "## Remedy clusters"):
-        assert heading not in analyst0
-    # Without --level the release preset keeps its coverage panel.
-    assert "## Coverage and not assessed" in md("--audience", "release")
+    assert analyst0.startswith("### OWASP dep-scan: ")
+    for part in (
+        "<details>",
+        "| Package |",
+        "**Not in focus**",
+        "**Analysis that could not run**",
+    ):
+        assert part not in analyst0
+    # The release preset adds the coverage lines to level 0.
+    doc = _focus_doc_of([])
+    doc["verdict"]["notAssessedStages"] = [{"stage": "enrichment", "reason": "no slices"}]
+    doc["verdict"]["notAssessedStagesTotal"] = 1
+    release = markdown_report.render_markdown_report(doc, level=0, audience="release", preset=True)
+    assert "- enrichment: no slices" in release
+    assert "| Package |" not in release
 
 
 def test_report_json_refuses_level_and_audience(tmp_path, capsys):
@@ -386,3 +405,110 @@ def test_report_url_accepts_http_and_https_in_any_case(tmp_path, capsys):
     )
     assert code == 0
     assert "[View full report](HTTPS://ci.example.com/a%28b%29)" in capsys.readouterr().out
+
+
+def _focus_doc_of(findings):
+    return focus_lib.build_focus(
+        [
+            {
+                "category": "vulnerability",
+                "title": "t",
+                "coverage": {"state": "assessed"},
+                "producer": {"name": "dep-scan", "version": "7.0.0"},
+                "properties": [{"name": "depscan:intel:kev", "value": "true"}],
+                **f,
+            }
+            for f in findings
+        ]
+    )
+
+
+def test_clean_scan_is_one_line_with_no_zero_counts():
+    doc = _focus_doc_of([])
+    md = markdown_report.render_markdown_report(doc, report_url="https://ci.example.com/r/1")
+    assert md == (
+        "### OWASP dep-scan: no findings need your attention\n\n"
+        "<details>\n<summary>Scan details</summary>\n\n"
+        "The scan found no findings.\n\n</details>\n\n"
+        "[View full report](https://ci.example.com/r/1)\n"
+    )
+    with_baseline = markdown_report.render_markdown_report(
+        doc,
+        diff_doc={
+            "summary": {"new": 0, "fixed": 0, "changed": 0, "unchanged": 0},
+            "newFindingIds": [],
+        },
+    )
+    assert "Nothing new in this pull request." in with_baseline
+    assert "no new, fixed or changed findings" in with_baseline
+
+
+def test_focus_rows_group_by_package_and_mark_new_findings():
+    doc = _focus_doc_of(
+        [
+            {
+                "id": "dsf1:" + "a" * 64,
+                "rule": "CVE-2026-0001",
+                "severity": "critical",
+                "components": ["pkg:npm/%40scope/lib@1.0.0"],
+                "fix": {"fixed_versions": ["1.2.0"]},
+            },
+            {
+                "id": "dsf1:" + "b" * 64,
+                "rule": "CVE-2026-0002",
+                "severity": "critical",
+                "components": ["pkg:npm/%40scope/lib@1.0.0"],
+                "fix": {"fixed_versions": ["1.2.0"]},
+            },
+        ]
+    )
+    diff = {
+        "summary": {"new": 1, "fixed": 0, "changed": 0, "unchanged": 1},
+        "new": {"count": 1, "findings": []},
+        "newFindingIds": ["dsf1:" + "a" * 64],
+    }
+    md = markdown_report.render_markdown_report(doc, diff_doc=diff)
+    assert md.startswith("### OWASP dep-scan: 2 findings need your attention\n\n")
+    assert "1 of them is new in this pull request." in md
+    rows = [line for line in md.splitlines() if line.startswith("| @")]
+    assert len(rows) == 1
+    assert "`CVE-2026-0001` (new, known exploited)" in rows[0]
+    assert "`CVE-2026-0002` (known exploited)" in rows[0]
+    assert "| critical |" in rows[0]
+    assert "Upgrade to 1.2.0" in rows[0] and "`npm install @scope/lib@1.2.0`" in rows[0]
+    assert "focus rule `" not in md
+    detailed = markdown_report.render_markdown_report(doc, diff_doc=diff, level=3)
+    assert "focus rule `" in detailed and "grade " in detailed
+
+
+def test_failed_gate_is_an_alert_naming_the_failed_entries():
+    doc = _focus_doc_of([])
+    doc["verdict"]["gate"] = {"ran": True, "status": "fail", "exitCode": 3}
+    expectations = {
+        "results": [
+            {"id": "no-critical", "kind": "expect", "status": "fail", "reason": "2 matched"},
+            {"id": "licenses", "kind": "require", "status": "pass"},
+        ]
+    }
+    md = markdown_report.render_markdown_report(doc, expectations=expectations)
+    assert md.startswith("### OWASP dep-scan: the policy gate failed\n\n> [!CAUTION]\n")
+    assert "> - `no-critical`: 2 matched" in md
+    assert "> - `licenses`" not in md
+
+
+@pytest.mark.parametrize(
+    "purl, label",
+    [
+        ("pkg:npm/%40babel/traverse@7.22.0", "@babel/traverse 7.22.0"),
+        (
+            "pkg:deb/debian/rails@2:6.1.7%2Bdfsg-1?arch=all&distro=debian-12",
+            "rails 2:6.1.7+dfsg-1",
+        ),
+        ("pkg:maven/org.a/b@1.0?type=jar", "org.a/b 1.0"),
+        ("pkg:golang/github.com/x/y@v1.2.3", "github.com/x/y v1.2.3"),
+        ("pkg:generic/thing", "thing"),
+        ("not a purl", "not a purl"),
+    ],
+)
+def test_package_label(purl, label):
+    assert markdown_report.package_label(purl) == label
