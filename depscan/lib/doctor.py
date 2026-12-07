@@ -8,8 +8,10 @@ under a ten-second timeout, and the vulnerability database is inspected
 read-only. A missing tool or a missing database is a reported state, not an
 error, and the command exits 0 whenever it produced a report.
 
-:data:`CAPABILITIES` is the only place that knows which capability needs
-which tool or data. Analysis steps that want to check a requirement ask
+:func:`capabilities` is the only place that knows which capability needs
+which tool or data: it derives the table from the analyzer registry when it
+is called, and :data:`CAPABILITIES` is the same table for the shipped
+registry. Analysis steps that want to check a requirement ask
 :func:`requirement_missing` instead of re-deriving the mapping, so the table
 stays the single source.
 """
@@ -49,6 +51,7 @@ from xbom_lib.cdxgen import (
     resource_path,
 )
 from xbom_lib.plugins import (
+    _shim_script_dirs,
     discover_plugins_dir,
     get_plugins_bin_target,
     is_in_plugins_dir,
@@ -600,13 +603,53 @@ _PLUGIN_BINARY_NAMES = {
 }
 
 
+#: The environment variables that name a plugin binary directly, as
+#: cdxgen's ``PLUGIN_ENV_COMMAND_NAMES`` spells them. cdxgen runs the
+#: binary such a variable names instead of the plugins directory's copy, so
+#: the doctor reports the same one, with the version the binary prints.
+_PLUGIN_ENV_COMMANDS = {
+    "trustinspector": "TRUSTINSPECTOR_CMD",
+}
+
+
+def _env_command(env_name: str) -> Optional[str]:
+    """The file ``env_name`` names, or None when it is unset or names no
+    file (the lookup then goes on, as the language plugins' lookup does)."""
+    value = os.environ.get(env_name, "").strip()
+    return value if value and os.path.isfile(value) else None
+
+
+def _env_plugin_status(tool: str, env_name: str, path: str, target: Dict[str, str]) -> ToolStatus:
+    """A plugin binary an environment variable names, with the version its
+    own ``--version`` option prints (``trustinspector-cdxgen 1.2.3``)."""
+    status = ToolStatus(
+        name=tool,
+        path=path,
+        source="env",
+        source_env=env_name,
+        plugin_platform=f"{target['platform']}-{target['arch']}",
+    )
+    output = _run_version_probe(path, ["--version"])
+    status.version = _parse_first_number(output) if output else None
+    return status
+
+
 def _plugins_status(cdxgen_path: Optional[str], target: Dict[str, str]) -> List[ToolStatus]:
     """The plugins directory entry plus one entry per binary it ships.
 
-    Versions come from ``plugins-manifest.json``, the record the plugins
-    package writes when it builds; these binaries are cdxgen's to run, so
-    this report never starts them.
+    A binary whose environment variable (:data:`_PLUGIN_ENV_COMMANDS`)
+    names a file is reported from there, with the version it prints, the
+    way cdxgen picks it first; it is reported even when no plugins
+    directory exists. Every other version comes from
+    ``plugins-manifest.json``, the record the plugins package writes when
+    it builds; these binaries are cdxgen's to run, so this report starts
+    only one an environment variable names.
     """
+    env_paths = {
+        tool: (env_name, path)
+        for tool, env_name in _PLUGIN_ENV_COMMANDS.items()
+        if (path := _env_command(env_name))
+    }
     discovered = discover_plugins_dir(cdxgen_path, target)
     plugins_dir = discovered.path if discovered else None
     source = discovered.source if discovered else None
@@ -626,10 +669,16 @@ def _plugins_status(cdxgen_path: Optional[str], target: Dict[str, str]) -> List[
             "install the @cdxgen/cdxgen-plugins-bin package next to cdxgen "
             "(a bundled cdxgen binary carries its own plugins inside itself)"
         )
+        for tool, (env_name, path) in env_paths.items():
+            entries.append(_env_plugin_status(tool, env_name, path, target))
         return entries
     entries[0].version = _manifest_package_version(plugins_dir)
     manifest_by_name = _manifest_plugins(plugins_dir)
     for tool, pattern in _PLUGIN_BINARY_NAMES.items():
+        if tool in env_paths:
+            env_name, path = env_paths[tool]
+            entries.append(_env_plugin_status(tool, env_name, path, target))
+            continue
         status = ToolStatus(
             name=tool,
             path=os.path.join(plugins_dir, tool, pattern.format(**target)),
@@ -654,6 +703,75 @@ def _plugins_status(cdxgen_path: Optional[str], target: Dict[str, str]) -> List[
             status.version = str(manifest_entry["version"])
         entries.append(status)
     return entries
+
+
+#: The atom-parsetools package that ships scalasem, cdxgen's Scala semantic
+#: analyzer, and the entry point cdxgen runs from it.
+_PARSETOOLS_PACKAGE = ("@appthreat", "atom-parsetools")
+_SCALASEM_ENTRY = "scalasem.js"
+
+
+def _parsetools_version(directory: str) -> Optional[str]:
+    """The atom-parsetools version from the ``package.json`` in
+    ``directory``, or None when it is not that package's directory."""
+    try:
+        with open(os.path.join(directory, "package.json"), encoding="utf-8") as fp:
+            package = json.load(fp)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(package, dict) or package.get("name") != "/".join(_PARSETOOLS_PACKAGE):
+        return None
+    version = str(package.get("version") or "")
+    return version or None
+
+
+def _cdxgen_package_roots(cdxgen_path: Optional[str]) -> List[str]:
+    """The cdxgen package directories a cdxgen command starts from: the
+    package above the real ``bin`` script, and the one a Windows shim
+    names."""
+    if not cdxgen_path:
+        return []
+    roots = [os.path.dirname(os.path.dirname(os.path.realpath(cdxgen_path)))]
+    for root in _shim_script_dirs(cdxgen_path):
+        if root not in roots:
+            roots.append(root)
+    return roots
+
+
+def _scalasem_status(cdxgen_path: Optional[str]) -> ToolStatus:
+    """scalasem, the Scala semantic analyzer cdxgen runs from atom-parsetools.
+
+    The lookup is cdxgen's: ``SCALASEM_CMD`` first, then ``scalasem.js`` in
+    the atom-parsetools package installed inside the cdxgen package, then
+    under the directory above ``GLOBAL_NODE_MODULES_PATH``. scalasem has no
+    version option, so the version is the atom-parsetools ``package.json``
+    beside the entry point, and this report never starts it.
+    """
+    status = ToolStatus(name="scalasem")
+    env_path = _env_command("SCALASEM_CMD")
+    if env_path:
+        status.path = env_path
+        status.source = "env"
+        status.source_env = "SCALASEM_CMD"
+        status.version = _parsetools_version(os.path.dirname(os.path.abspath(env_path)))
+        return status
+    roots = _cdxgen_package_roots(cdxgen_path)
+    global_modules = os.environ.get("GLOBAL_NODE_MODULES_PATH", "").strip()
+    if global_modules:
+        roots.append(os.path.dirname(global_modules))
+    for root in roots:
+        package_dir = os.path.join(root, "node_modules", *_PARSETOOLS_PACKAGE)
+        entry = os.path.join(package_dir, _SCALASEM_ENTRY)
+        if os.path.isfile(entry):
+            status.path = entry
+            status.source = "cdxgen-install"
+            status.version = _parsetools_version(package_dir)
+            return status
+    status.reason = (
+        "scalasem was not found; set SCALASEM_CMD or install @appthreat/atom-parsetools "
+        "with cdxgen, which then adds Scala semantic evidence to the BOM"
+    )
+    return status
 
 
 def _manifest_package_version(plugins_dir: str) -> Optional[str]:
@@ -781,7 +899,7 @@ def issue_url(number: int) -> str:
 #: the doctor's reason.
 ANALYZER_CAPABILITIES = {
     spec.name: spec.capability
-    for spec in analyzers_lib.default().reachability_analyzers()
+    for spec in analyzers_lib.REGISTRY.reachability_analyzers()
     if spec.capability
 }
 
@@ -820,10 +938,11 @@ def capability_unavailable_reason(
     tools: Dict[str, ToolStatus],
     data: Dict[str, Any],
     skip_requirements: Tuple[str, ...] = (),
+    registry: Optional[analyzers_lib.Registry] = None,
 ) -> Optional[str]:
     """Why a capability cannot run here, or None when it can.
 
-    Reads :data:`CAPABILITIES`, the single source of what each capability
+    Reads :func:`capabilities` for ``registry``, the single source of what each capability
     needs; callers never keep their own copy of the requirements. The reason
     names the capability and, for every unsatisfied requirement, the same
     message the doctor report prints for the tool or data behind it. An
@@ -833,10 +952,10 @@ def capability_unavailable_reason(
     ``skip_requirements`` names requirements the caller's scan cannot fail
     on. The capability gate passes :data:`BOM_PRODUCER_REQUIREMENTS` for a
     run whose every target is a BOM file or BOM directory. The requirements
-    stay in :data:`CAPABILITIES`; this argument only scopes them to the
+    stay in the capability table; this argument only scopes them to the
     caller's targets.
     """
-    spec = next((spec for spec in CAPABILITIES if spec.name == name), None)
+    spec = next((spec for spec in capabilities(registry) if spec.name == name), None)
     if spec is None:
         return f"{name} is not a capability this version knows"
     if not spec.implemented:
@@ -854,12 +973,14 @@ def capability_unavailable_reason(
 
 @dataclass(frozen=True)
 class CapabilitySpec:
-    """One capability row of :data:`CAPABILITIES`.
+    """One capability row of the capability table.
 
     A capability this dep-scan version does not implement carries no
     requirements: it cannot run here whatever tools are installed, and
     inventing requirements for it would promise checks that do not exist.
     ``issue`` is the dep-scan issue that designs or tracks the capability.
+    ``caveats`` are facts about the analysis behind the row a reader must
+    see beside it, from the analyzer registry.
     """
 
     name: str
@@ -867,6 +988,7 @@ class CapabilitySpec:
     issue: int
     requirements: Tuple[str, ...] = ()
     implemented: bool = False
+    caveats: Tuple[str, ...] = ()
 
 
 #: The requirements on the tools that run only while dep-scan produces a
@@ -897,22 +1019,20 @@ def _capability_rows(
     The registry's non-analyzer declarations (the MCP server and the
     sub-capabilities of analyzers still to come) are inserted where the
     doctor's order puts them. A registry caveat, such as a finding category
-    an analyzer emits while its capability is not implemented, is stated in
-    the row's description.
+    an analyzer emits while its capability is not implemented, is the row's
+    ``caveats``; the description stays the analyzer's own sentence.
     """
     rows: Tuple[CapabilitySpec, ...] = ()
     for name, source, implemented in analyzers_lib.capability_rows(registry):
         if isinstance(source, analyzers_lib.AnalyzerSpec):
-            description = source.docs.doctor
-            if source.docs.caveat:
-                description = f"{description} Note: {source.docs.caveat}."
             rows = rows + (
                 CapabilitySpec(
                     name=name,
-                    description=description,
+                    description=source.docs.doctor,
                     issue=source.issue or 0,
                     requirements=source.requirements,
                     implemented=implemented,
+                    caveats=(source.docs.caveat,) if source.docs.caveat else (),
                 ),
             )
         else:
@@ -928,13 +1048,25 @@ def _capability_rows(
     return rows
 
 
-#: The single source for what each capability needs, derived from the
-#: analyzer registry. Requirement names are ``tool:<name>`` matching a
-#: tools entry, ``data:vdb`` for the vulnerability database, or
-#: ``python:<module>`` for an importable Python module this interpreter
-#: must have. Later analysis steps read this table through
-#: :func:`requirement_missing` rather than keeping their own copy.
-CAPABILITIES: Tuple[CapabilitySpec, ...] = _capability_rows()
+def capabilities(
+    registry: Optional[analyzers_lib.Registry] = None,
+) -> Tuple[CapabilitySpec, ...]:
+    """The single source for what each capability needs: the capability
+    table of ``registry``, or of the registry
+    :func:`analysis_lib.analyzers.default` returns now when None.
+
+    Requirement names are ``tool:<name>`` matching a tools entry,
+    ``data:vdb`` for the vulnerability database, or ``python:<module>`` for
+    an importable Python module this interpreter must have. Later analysis
+    steps read this table through :func:`capability_unavailable_reason` and
+    :func:`requirement_missing` rather than keeping their own copy.
+    """
+    return _capability_rows(registry if registry is not None else analyzers_lib.default())
+
+
+#: The capability table of the shipped registry, as :func:`capabilities`
+#: derives it, for callers that read the shipped rows.
+CAPABILITIES: Tuple[CapabilitySpec, ...] = capabilities(analyzers_lib.REGISTRY)
 
 
 @dataclass
@@ -947,6 +1079,7 @@ class CapabilityStatus:
     issue: int
     description: str
     missing: List[str] = field(default_factory=list)
+    caveats: Tuple[str, ...] = ()
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -956,6 +1089,7 @@ class CapabilityStatus:
             "requirements": list(self.requirements),
             "issue": issue_url(self.issue),
             "description": self.description,
+            "caveats": list(self.caveats),
         }
 
 
@@ -994,10 +1128,12 @@ def requirement_missing(
 
 
 def _evaluate_capabilities(
-    tools: Dict[str, ToolStatus], data: Dict[str, Any]
+    tools: Dict[str, ToolStatus],
+    data: Dict[str, Any],
+    registry: Optional[analyzers_lib.Registry] = None,
 ) -> List[CapabilityStatus]:
     statuses = []
-    for spec in CAPABILITIES:
+    for spec in capabilities(registry):
         if not spec.implemented:
             statuses.append(
                 CapabilityStatus(
@@ -1006,6 +1142,7 @@ def _evaluate_capabilities(
                     requirements=spec.requirements,
                     issue=spec.issue,
                     description=spec.description,
+                    caveats=spec.caveats,
                 )
             )
             continue
@@ -1022,6 +1159,7 @@ def _evaluate_capabilities(
                 issue=spec.issue,
                 description=spec.description,
                 missing=missing,
+                caveats=spec.caveats,
             )
         )
     return statuses
@@ -1108,6 +1246,7 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
         cdx_audit_probe = pool.submit(_cdx_audit_status)
         cdxgen_status = cdxgen.result()
         plugins = pool.submit(_plugins_status, cdxgen_status.path, get_plugins_bin_target())
+        scalasem = pool.submit(_scalasem_status, cdxgen_status.path)
         dosai_status = dosai.result()
         dotnet = pool.submit(_dotnet_status, dosai_status.path)
         entries = [
@@ -1118,6 +1257,7 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
             node.result(),
             _python_status(),
             *plugins.result(),
+            scalasem.result(),
             golem.result(),
             go.result(),
             rusi.result(),
@@ -1234,11 +1374,15 @@ class DoctorReport:
             else:
                 note = f"not implemented yet ({issue_url(capability.issue)})"
             lines.append(f"  {capability.name:<{capability_width}}  {note}")
+            for caveat in capability.caveats:
+                lines.append(f"    note: {caveat}")
         return "\n".join(lines)
 
 
-def doctor() -> DoctorReport:
-    """Collect the report: locate the tools, read the data, evaluate the table."""
+def doctor(registry: Optional[analyzers_lib.Registry] = None) -> DoctorReport:
+    """Collect the report: locate the tools, read the data, evaluate the
+    capability table of ``registry`` (the registry
+    :func:`analysis_lib.analyzers.default` returns now when None)."""
     target = get_plugins_bin_target()
     tools, tools_by_name = build_tools()
     data = {"vulnerabilityDatabase": _vdb_status()}
@@ -1248,12 +1392,13 @@ def doctor() -> DoctorReport:
         platform=_platform_status(target),
         tools=tools,
         data=data,
-        capabilities=_evaluate_capabilities(tools_by_name, data),
+        capabilities=_evaluate_capabilities(tools_by_name, data, registry),
     )
 
 
 def capability_table_markdown() -> str:
-    """:data:`CAPABILITIES` as the markdown table the documentation embeds.
+    """The capability table as the markdown table the documentation embeds,
+    with each row's caveats after its description.
 
     The documentation page carries the output of this function, so the
     published table cannot drift from the code.
@@ -1262,14 +1407,15 @@ def capability_table_markdown() -> str:
         "| Capability | What it is | What it needs in this version |",
         "| --- | --- | --- |",
     ]
-    for spec in CAPABILITIES:
+    for spec in capabilities():
         if spec.implemented:
             needs = ", ".join(f"`{requirement}`" for requirement in spec.requirements)
             if not needs:
                 needs = "nothing external"
         else:
             needs = f"not implemented yet ([dep-scan#{spec.issue}]({issue_url(spec.issue)}))"
-        lines.append(f"| `{spec.name}` | {spec.description} | {needs} |")
+        what = " ".join([spec.description, *(f"Note: {caveat}." for caveat in spec.caveats)])
+        lines.append(f"| `{spec.name}` | {what} | {needs} |")
     return "\n".join(lines)
 
 
@@ -1351,7 +1497,7 @@ def run_doctor_command(argv: List[str]) -> int:
     )
 
     args = parse_doctor_args(argv)
-    known = {spec.name for spec in CAPABILITIES}
+    known = {spec.name for spec in capabilities()}
     unknown = [name for name in args.require if name not in known]
     if unknown:
         message = (
