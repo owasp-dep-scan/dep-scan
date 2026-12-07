@@ -42,7 +42,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 if TYPE_CHECKING:
     from analysis_lib.evidence.adapters import AdapterResult
@@ -3039,11 +3039,17 @@ def stage_analysis_licenses(ctx, scan) -> bool:
     return True
 
 
+def _cdx_audit_packs() -> Mapping[str, Tuple[str, ...]]:
+    """The cdx-audit analyzer's audit packs, from its registry entry."""
+    spec = analyzers_lib.default().by_name("cdx-audit")
+    return spec.run.audit_packs if spec else {}
+
+
 #: The direct-audit categories a supply-chain check runs, from the
 #: cdx-audit registry entry's pack table. Source and BOM scans audit the
 #: package-level packs that replace the retired registry audit; container
 #: scans add the image hardening packs to them.
-_AUDIT_PACKS = analyzers_lib.default().by_name("cdx-audit").run.audit_packs
+_AUDIT_PACKS = _cdx_audit_packs()
 DIRECT_AUDIT_CATEGORIES = _AUDIT_PACKS["direct"]
 CONTAINER_AUDIT_CATEGORIES = (
     *DIRECT_AUDIT_CATEGORIES,

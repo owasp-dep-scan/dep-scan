@@ -94,7 +94,8 @@ def _profile_options() -> Dict[str, Tuple[Tuple[str, Any], ...]]:
     stay literal beside the profiles that use them.
     """
     atom = analyzers_registry.default().by_name("atom")
-    research_analyzer = (atom.profiles.get("research").analyzer if atom else None) or "SemanticReachability"
+    research = atom.profiles.get("research") if atom else None
+    research_analyzer = (research.analyzer if research else None) or "SemanticReachability"
     return {
         "research": (("reachability_analyzer", research_analyzer), ("profile", "research")),
     }

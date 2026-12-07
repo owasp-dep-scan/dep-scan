@@ -63,8 +63,9 @@ def test_a_check_may_be_served_by_several_analyzers():
 
 def test_a_spec_is_frozen():
     spec = default().by_name("atom")
+    assert spec is not None
     with pytest.raises(Exception):
-        spec.name = "other"
+        setattr(spec, "name", "other")
 
 
 def test_the_shipped_registry_lists_every_analyzer_in_order():
@@ -163,11 +164,16 @@ def test_the_generated_enum_follows_the_registry():
 
 
 def test_findings_converters_resolve_from_the_named_modules():
-    convert = analyzers.import_findings_converter(default().by_name("blint"))
-    assert convert.__name__ == "findings_from_blint_records"
-    convert = analyzers.import_findings_converter(default().by_name("cdx-audit"))
-    assert convert.__name__ == "findings_from_cdx_audit_records"
-    assert analyzers.import_findings_converter(default().by_name("cdxgen")) is None
+    registry = default()
+    blint = registry.by_name("blint")
+    cdx_audit = registry.by_name("cdx-audit")
+    cdxgen = registry.by_name("cdxgen")
+    assert blint is not None and cdx_audit is not None and cdxgen is not None
+    convert = analyzers.import_findings_converter(blint)
+    assert convert is not None and convert.__name__ == "findings_from_blint_records"
+    convert = analyzers.import_findings_converter(cdx_audit)
+    assert convert is not None and convert.__name__ == "findings_from_cdx_audit_records"
+    assert analyzers.import_findings_converter(cdxgen) is None
     with pytest.raises(ValueError, match="no findings converter module"):
         analyzers.import_findings_converter(
             AnalyzerSpec(

@@ -40,6 +40,7 @@ def test_check_names_and_gates():
 
 def test_the_research_profile_option_comes_from_the_registry():
     atom = analyzers.default().by_name("atom")
+    assert atom is not None
     analyzer = atom.profiles["research"].analyzer
     assert analyzer == "SemanticReachability"
     assert ("reachability_analyzer", analyzer) in checks_table.PROFILES["research"].options
@@ -98,7 +99,9 @@ def test_the_store_rebuild_readers_cover_the_rebuild_specs():
 
 
 def test_the_audit_packs_match_the_registry():
-    packs = analyzers.default().by_name("cdx-audit").run.audit_packs
+    cdx_audit = analyzers.default().by_name("cdx-audit")
+    assert cdx_audit is not None
+    packs = cdx_audit.run.audit_packs
     assert pipeline.DIRECT_AUDIT_CATEGORIES == packs["direct"]
     assert pipeline.CONTAINER_AUDIT_CATEGORIES == (*packs["direct"], *packs["container"])
     assert pipeline.CARGO_AUDIT_CATEGORIES == packs["cargo"]
@@ -110,6 +113,7 @@ def test_the_scorer_stage_map_matches_the_registry():
     spec = importlib.util.spec_from_file_location(
         "corpus_score", "contrib/corpus/score.py"
     )
+    assert spec is not None and spec.loader is not None
     scorer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scorer)
     assert scorer.STAGE_CATEGORIES == scorer.stage_categories()
@@ -261,7 +265,9 @@ def test_the_test_analyzer_is_picked_up_everywhere(
     with open(schema_path, encoding="utf-8") as fp:
         schema_text = fp.read()
     generated = analyzers.decisions_schema_text(schema_text, registry)
-    block = analyzers._ENUM_LINE_PATTERN.search(generated).group(0)
+    match = analyzers._ENUM_LINE_PATTERN.search(generated)
+    assert match is not None
+    block = match.group(0)
     assert '"probe"' in block.split('"enum": [', 1)[1].split(']', 1)[0]
 
     # 7 (checked early, before the scan): the scorer's stage map.
@@ -270,6 +276,7 @@ def test_the_test_analyzer_is_picked_up_everywhere(
     scorer_spec = importlib.util.spec_from_file_location(
         "corpus_score", "contrib/corpus/score.py"
     )
+    assert scorer_spec is not None and scorer_spec.loader is not None
     scorer = importlib.util.module_from_spec(scorer_spec)
     scorer_spec.loader.exec_module(scorer)
     assert "probe-stage" in scorer.stage_categories(registry)
@@ -363,6 +370,7 @@ def test_the_test_analyzer_is_picked_up_everywhere(
     result = api.scan(options, render=False)
     scan_dir = result.reports_dir
     manifest = result.manifest
+    assert manifest is not None
 
     # 4. the manifest carries the probe's entry, and the adapter ran.
     assert ran["adapter"] > 0, "the probe adapter never ran"
@@ -374,6 +382,7 @@ def test_the_test_analyzer_is_picked_up_everywhere(
 
     # 6. the findings file carries the probe's findings.
     findings_document = scan_directory.read_findings(scan_dir)
+    assert findings_document is not None
     rules = [finding.get("rule") for finding in findings_document.get("findings") or []]
     assert "PROBE-001" in rules
 

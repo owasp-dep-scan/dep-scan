@@ -23,7 +23,7 @@ which targets they apply to, and decides what to do from its own state.
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 #: The dep-scan target kinds an analyzer can run for, as
 #: ``depscan.commands.targets`` names them. The registry keeps the tuple so
@@ -677,19 +677,15 @@ def capability_rows(
     lands in the doctor's table without doctor.py changing.
     """
     registry = registry if registry is not None else default()
-    rows: Tuple[Tuple[str, Any, bool], ...] = ()
+    rows: List[Tuple[Any, Any, bool]] = []
     for spec in registry.with_capability():
-        rows = rows + ((spec.capability, spec, spec.implemented),)
+        rows.append((spec.capability, spec, spec.implemented))
         for declaration in CAPABILITY_DECLARATIONS:
             if declaration.after == spec.capability:
-                rows = rows + (
-                    (
-                        declaration.capability,
-                        declaration,
-                        declaration.implemented,
-                    ),
+                rows.append(
+                    (declaration.capability, declaration, declaration.implemented)
                 )
-    return rows
+    return tuple(rows)
 
 
 #: The modules of the findings converters the shipped analyzers name, by
