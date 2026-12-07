@@ -1,0 +1,20 @@
+contrib/corpus/dump_scan_dir.py
+  s_41d81c2bdce1d2::t_98bf3611d7ffe0 108-117
+  s_41d81c2bdce1d2::t_caa17922341624 89-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "117aa1ed514e0723e2288159850e1acde4c8778d",
+  "prompts": {},
+  "sessions": {
+    "s_41d81c2bdce1d2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_895444f4-c14d-412e-b569-8e6124143735",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
