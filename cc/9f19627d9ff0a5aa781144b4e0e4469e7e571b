@@ -1,0 +1,20 @@
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_7318da1b9edd46::t_a591fae39d3663 28,36-41,83,201,208
+  s_7318da1b9edd46::t_d46d12ca6784fa 202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc9f19627d9ff0a5aa781144b4e0e4469e7e571b",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
