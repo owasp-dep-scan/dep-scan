@@ -1,0 +1,19 @@
+test/test_check_registry.py
+  s_7318da1b9edd46::t_82a7e3e4655d9a 225-226,229,235,237-238,386-389,392-398,400-401,403,405-408,412-434
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60e7a45e9b00214899bb88545ade179c7cdb6f09",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
