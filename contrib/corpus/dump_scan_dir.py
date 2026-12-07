@@ -85,9 +85,20 @@ _TIMESTAMP_IN_TEXT = re.compile(
     r"\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})?"
 )
 
+#: A BOM serial number used as a reference (an annotation's subject).
+_URN_UUID = re.compile(r"urn:uuid:[0-9a-fA-F-]{36}")
+
+#: A date written out in prose, as cdxgen's SBOM annotation writes it.
+_PROSE_DATE = re.compile(
+    r"\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), "
+    r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+    r" \d{1,2}, \d{4}\b"
+)
+
 #: The files whose bytes carry the run and that are not JSON documents
-#: whose normalised content could stand in: their digests are dropped.
-_VOLATILE_SUFFIXES = (".db", ".html", ".txt", ".log")
+#: whose normalised content could stand in (an atom CPG is rebuilt with new
+#: internal ids on every run): their digests are dropped.
+_VOLATILE_SUFFIXES = (".db", ".atom", ".html", ".txt", ".log")
 
 
 def _is_absolute(value: str) -> bool:
@@ -123,6 +134,8 @@ def scrub(value, strips):
                 return "<path>"
         value = _BUILD_ID.sub("+<build>", value)
         value = _TIMESTAMP_IN_TEXT.sub("<timestamp>", value)
+        value = _URN_UUID.sub("urn:uuid:<serial>", value)
+        value = _PROSE_DATE.sub("<date>", value)
         value = _WIN_PATH_IN_TEXT.sub("<path>", value)
         return _ABS_PATH_IN_TEXT.sub("<path>", value)
     return value
