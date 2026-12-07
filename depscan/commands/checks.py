@@ -1,15 +1,19 @@
 """The check and profile tables behind ``--checks`` and ``--profile``.
 
-:data:`CHECKS` maps every check name to the doctor capability it consults and
-the internal options it sets; :data:`PROFILES` maps every profile name to its
-checks and its other analyzer settings. Both derive from the analyzer
-registry (:mod:`analysis_lib.analyzers`): every check is the check an
-analyzer serves, its capability and its run behaviors are the analyzer's,
-and a profile's analyzer settings are the analyzer's own per-profile
-configuration. :func:`resolve` turns a parsed scan command line into a
-:class:`Resolution`: the enabled checks, the internal options they and the
-profile set, the project types and techniques they append, and the
-not-assessed entries of the checks ``all`` had to leave off.
+:func:`check_table` maps every check name to the doctor capability it
+consults and the internal options it sets; :func:`profiles` maps every
+profile name to its checks and its other analyzer settings. Both derive
+from the analyzer registry (:mod:`analysis_lib.analyzers`): every check is
+the check an analyzer serves, its capability and its run behaviors are the
+analyzer's, and a profile's analyzer settings are the analyzer's own
+per-profile configuration. Each function reads the registry it is given, or
+the one :func:`analysis_lib.analyzers.default` returns when the call runs;
+:data:`CHECKS`, :data:`CHECK_NAMES` and :data:`PROFILES` are the same
+tables for the shipped registry, kept for callers that read them.
+:func:`resolve` turns a parsed scan command line into a :class:`Resolution`:
+the enabled checks, the internal options they and the profile set, the
+project types and techniques they append, and the not-assessed entries of
+the checks ``all`` had to leave off.
 
 The resolution rules, weakest setting first: a profile sets its checks and
 its analyzer settings; an explicit ``--checks`` list defines the whole
@@ -63,19 +67,26 @@ def _check_spec(registry: analyzers_registry.Registry, check: str) -> CheckSpec:
     )
 
 
-def build_checks(registry: Optional[analyzers_registry.Registry] = None) -> Dict[str, CheckSpec]:
+def check_table(registry: Optional[analyzers_registry.Registry] = None) -> Dict[str, CheckSpec]:
     """The check table for ``registry``: one row per check, in the order the
-    registry registers the analyzers that serve them."""
+    registry registers the analyzers that serve them. Without a registry it
+    reads the one :func:`analysis_lib.analyzers.default` returns now."""
     registry = registry if registry is not None else analyzers_registry.default()
     return {check: _check_spec(registry, check) for check in registry.checks()}
 
 
-#: Every check, in the order the registry registers the analyzers that
-#: serve them; ``--checks`` help and the ``all`` expansion list this order.
-CHECKS: Dict[str, CheckSpec] = build_checks()
+def check_names(registry: Optional[analyzers_registry.Registry] = None) -> Tuple[str, ...]:
+    """The check names as the usage error and the help text list them:
+    ``all``, then every check of ``registry`` in table order."""
+    return (ALL_CHECKS, *check_table(registry))
 
-#: The check names as the usage error and the help text list them.
-CHECK_NAMES: Tuple[str, ...] = (ALL_CHECKS, *CHECKS)
+
+#: Every check of the shipped registry, in the order it registers the
+#: analyzers that serve them.
+CHECKS: Dict[str, CheckSpec] = check_table(analyzers_registry.REGISTRY)
+
+#: The shipped registry's check names as :func:`check_names` lists them.
+CHECK_NAMES: Tuple[str, ...] = check_names(analyzers_registry.REGISTRY)
 
 
 @dataclass(frozen=True)
@@ -86,55 +97,59 @@ class ProfileSpec:
     options: Tuple[Tuple[str, Any], ...] = ()
 
 
-def _profile_options() -> Dict[str, Tuple[Tuple[str, Any], ...]]:
-    """The analyzer options of each profile, from the registry.
+def _reachability_analyzer(
+    registry: analyzers_registry.Registry, profile: str
+) -> Tuple[Tuple[str, Any], ...]:
+    """The ``reachability_analyzer`` option ``profile`` sets: the engine the
+    first reachability analyzer configures for the profile, or no option
+    when none does."""
+    for spec in registry.reachability_analyzers():
+        config = spec.profiles.get(profile)
+        if config is not None and config.analyzer:
+            return (("reachability_analyzer", config.analyzer),)
+    return ()
 
-    The reachability analyzer a profile selects is the atom spec's own
-    per-profile configuration; the plumbing options that name no analyzer
-    stay literal beside the profiles that use them.
-    """
-    atom = analyzers_registry.default().by_name("atom")
-    research = atom.profiles.get("research") if atom else None
-    research_analyzer = (research.analyzer if research else None) or "SemanticReachability"
+
+def profiles(registry: Optional[analyzers_registry.Registry] = None) -> Dict[str, ProfileSpec]:
+    """Every profile, with the analyzer options ``registry`` configures (the
+    one :func:`analysis_lib.analyzers.default` returns now when None). The
+    plumbing options that name no analyzer stay literal beside the profiles
+    that use them. The options land on the internal namespace only when the
+    user passed no explicit option for the same dest."""
+    registry = registry if registry is not None else analyzers_registry.default()
     return {
-        "research": (("reachability_analyzer", research_analyzer), ("profile", "research")),
+        # Vulnerabilities only; the checks set alone turns reachability off.
+        "quick": ProfileSpec(checks=("vulnerabilities",)),
+        # Framework reachability (the default analyzer) and no explanations, so
+        # no LLM prompt file is ever written.
+        "ci": ProfileSpec(
+            checks=("vulnerabilities", "reachability"),
+            options=(("explain", False),),
+        ),
+        # Semantic reachability and license with cdxgen's research BOM profile.
+        # The supply-chain check is left out: its predictive audit can take up
+        # to half an hour per type and is not needed for reachability work.
+        # Name it in --checks to add it, with the predictive audit.
+        "research": ProfileSpec(
+            checks=("vulnerabilities", "reachability", "license"),
+            options=(*_reachability_analyzer(registry, "research"), ("profile", "research")),
+        ),
+        # No database download, no remote cdxgen, no image pulls.
+        "offline": ProfileSpec(
+            checks=("vulnerabilities", "reachability"),
+            options=(
+                ("vdb_offline", True),
+                ("risk_audit", False),
+                ("cdxgen_server", None),
+                ("bom_engine", "CdxgenGenerator"),
+                ("go_analyzer_network", "offline"),
+            ),
+        ),
     }
 
 
-_PROFILE_ANALYZER_OPTIONS = _profile_options()
-
-
-#: Every profile. The options land on the internal namespace only when the
-#: user passed no explicit option for the same dest.
-PROFILES: Dict[str, ProfileSpec] = {
-    # Vulnerabilities only; the checks set alone turns reachability off.
-    "quick": ProfileSpec(checks=("vulnerabilities",)),
-    # Framework reachability (the default analyzer) and no explanations, so
-    # no LLM prompt file is ever written.
-    "ci": ProfileSpec(
-        checks=("vulnerabilities", "reachability"),
-        options=(("explain", False),),
-    ),
-    # Semantic reachability and license with cdxgen's research BOM profile.
-    # The supply-chain check is left out: its predictive audit can take up
-    # to half an hour per type and is not needed for reachability work.
-    # Name it in --checks to add it, with the predictive audit.
-    "research": ProfileSpec(
-        checks=("vulnerabilities", "reachability", "license"),
-        options=_PROFILE_ANALYZER_OPTIONS["research"],
-    ),
-    # No database download, no remote cdxgen, no image pulls.
-    "offline": ProfileSpec(
-        checks=("vulnerabilities", "reachability"),
-        options=(
-            ("vdb_offline", True),
-            ("risk_audit", False),
-            ("cdxgen_server", None),
-            ("bom_engine", "CdxgenGenerator"),
-            ("go_analyzer_network", "offline"),
-        ),
-    ),
-}
+#: Every profile of the shipped registry, as :func:`profiles` builds them.
+PROFILES: Dict[str, ProfileSpec] = profiles(analyzers_registry.REGISTRY)
 
 #: The profile names, in the order the help text lists them.
 PROFILE_NAMES: Tuple[str, ...] = tuple(PROFILES)
@@ -171,13 +186,21 @@ def parse_checks(value) -> List[str]:
     return [name.strip() for item in value for name in str(item).split(",") if name.strip()]
 
 
-def unknown_checks(names: List[str]) -> List[str]:
-    """The names that are neither a check nor the ``all`` expansion word."""
-    return [name for name in names if name != ALL_CHECKS and name not in CHECKS]
+def unknown_checks(
+    names: List[str], registry: Optional[analyzers_registry.Registry] = None
+) -> List[str]:
+    """The names that are neither a check of ``registry`` nor the ``all``
+    expansion word."""
+    table = check_table(registry)
+    return [name for name in names if name != ALL_CHECKS and name not in table]
 
 
 def resolve(
-    args, doctor_report=None, skip_requirements: Tuple[str, ...] = (), expand: bool = True
+    args,
+    doctor_report=None,
+    skip_requirements: Tuple[str, ...] = (),
+    expand: bool = True,
+    registry: Optional[analyzers_registry.Registry] = None,
 ) -> Resolution:
     """Resolve the checks and profile of a parsed scan command line.
 
@@ -188,7 +211,11 @@ def resolve(
     reads only the resolved options passes ``expand=False``, which leaves the
     ``all`` expansion out and so never probes the tools. Validation of the
     names is the caller's job (the usage error needs the verb's context).
+    ``registry`` is the analyzer registry the check and profile tables come
+    from, the one :func:`analysis_lib.analyzers.default` returns when None.
     """
+    registry = registry if registry is not None else analyzers_registry.default()
+    table = check_table(registry)
     names = parse_checks(getattr(args, "checks", None))
     profile_name = getattr(args, "profile", None)
     checks_defined = bool(names) or profile_name is not None
@@ -196,11 +223,11 @@ def resolve(
     options: Dict[str, Any] = {}
     if ALL_CHECKS in names and expand:
         report = doctor_report if doctor_report is not None else doctor_lib.doctor()
-        expanded, not_assessed = expand_all(report, skip_requirements)
+        expanded, not_assessed = expand_all(report, skip_requirements, registry)
         named = [name for name in names if name != ALL_CHECKS]
         names = list(dict.fromkeys([*expanded, *named]))
     if profile_name is not None:
-        profile = PROFILES[profile_name]
+        profile = profiles(registry)[profile_name]
         options.update(dict(profile.options))
         if not names:
             names = list(profile.checks)
@@ -223,16 +250,15 @@ def resolve(
         options["risk_audit"] = True
     append_project_types: List[str] = []
     append_techniques: List[str] = []
-    for name in CHECKS:
+    for name, spec in table.items():
         if name not in enabled:
             continue
-        spec = CHECKS[name]
         if spec.project_type:
             append_project_types.append(spec.project_type)
         if spec.technique:
             append_techniques.append(spec.technique)
     return Resolution(
-        checks=tuple(name for name in CHECKS if name in enabled),
+        checks=tuple(name for name in table if name in enabled),
         options=options,
         append_project_types=tuple(append_project_types),
         append_techniques=tuple(append_techniques),
@@ -242,7 +268,9 @@ def resolve(
 
 
 def expand_all(
-    report, skip_requirements: Tuple[str, ...] = ()
+    report,
+    skip_requirements: Tuple[str, ...] = (),
+    registry: Optional[analyzers_registry.Registry] = None,
 ) -> Tuple[List[str], List[Dict[str, str]]]:
     """Split the checks into the enabled and the not-assessed for one report.
 
@@ -250,17 +278,19 @@ def expand_all(
     not-implemented or unavailable capability yields a not-assessed entry
     carrying the doctor's reason, and its check stays off.
     ``skip_requirements`` are requirements the scan's targets cannot fail on
-    (see :func:`doctor_lib.capability_unavailable_reason`).
+    (see :func:`doctor_lib.capability_unavailable_reason`). ``registry``
+    is the analyzer registry the checks and capabilities come from.
     """
+    registry = registry if registry is not None else analyzers_registry.default()
     tools = report.tools_by_name()
     enabled: List[str] = []
     not_assessed: List[Dict[str, str]] = []
-    for name, spec in CHECKS.items():
+    for name, spec in check_table(registry).items():
         if spec.capability is None:
             enabled.append(name)
             continue
         reason = doctor_lib.capability_unavailable_reason(
-            spec.capability, tools, report.data, skip_requirements
+            spec.capability, tools, report.data, skip_requirements, registry
         )
         if reason is None:
             enabled.append(name)

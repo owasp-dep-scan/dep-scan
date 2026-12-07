@@ -50,9 +50,6 @@ from depscan.lib import decisions as decisions_lib
 from depscan.lib import doctor as doctor_lib
 from depscan.lib.logger import LOG
 
-#: The checks a scan can run, as the ``--checks`` help lists them.
-CHECK_NAMES = checks_table.CHECK_NAMES
-
 #: The scan profiles, as the ``--profile`` help lists them.
 PROFILE_NAMES = checks_table.PROFILE_NAMES
 
@@ -170,7 +167,9 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
         "--checks",
         default=argparse.SUPPRESS,
         metavar="CHECKS",
-        help="Comma-separated list of checks to run: " + ", ".join(CHECK_NAMES) + ". "
+        help="Comma-separated list of checks to run: "
+        + ", ".join(checks_table.check_names())
+        + ". "
         "An explicit list defines the whole optional set; vulnerabilities "
         "always runs.",
     )
@@ -1044,8 +1043,9 @@ def _capability_gate(args: argparse.Namespace, names, skip_requirements: Tuple[s
         # Only the all expansion was requested.
         return report, None
     tools = report.tools_by_name()
+    table = checks_table.check_table()
     for name in requested:
-        capability = checks_table.CHECKS[name].capability
+        capability = table[name].capability
         if capability is None:
             continue
         reason = doctor_lib.capability_unavailable_reason(
@@ -1131,7 +1131,7 @@ def run(args: argparse.Namespace) -> int:
     if unknown:
         message = (
             f"depscan scan: unknown check {', '.join(unknown)}; known checks: "
-            f"{', '.join(checks_table.CHECK_NAMES)}"
+            f"{', '.join(checks_table.check_names())}"
         )
         if json_output:
             print_error_document(EXIT_USAGE, "scan", message, {"unknownChecks": list(unknown)})
