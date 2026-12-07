@@ -203,7 +203,9 @@ or digit, and is unique across the expect and require entries.
 `[[require]]` entries name a capability that must have been assessed:
 `vulnerabilities`, `reachability`, `license`, `supply-chain` (the risk stage
 records it when the cdx-audit supply-chain audit ran) or `binary` (the
-`binary-review` stage records it when blint's review ran). `memory-safety`,
+`blint` analyzer entry records it when blint's review ran). Only an analyzer
+entry with status `completed` meets a requirement; `not-applicable` and
+`not-assessed` do not. `memory-safety`,
 `mobile`, `code` and `crypto` are refused, because dep-scan does not assess
 them yet. `project_type` restricts a requirement to the project type the
 manifest's stages record: `js` for a scan run with `-t js`, `java` for one

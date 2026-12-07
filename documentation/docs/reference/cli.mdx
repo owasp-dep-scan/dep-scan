@@ -260,7 +260,7 @@ An explicit `--checks` list defines the whole optional set: checks not named are
 
 Without `--checks` and without `--profile` the set is `vulnerabilities,reachability`, and it is never gated.
 
-The binary check on a source scan never replaces the scan's own inventory: the cdxgen BOM keeps every source component and its vulnerability findings, and blint's review reports land under `analysis/blint/<type>/<token>/` with each review result in `depscan.findings.json` as a `binary-hardening` finding. A review that fails is recorded as a failed `binary-review` stage on the manifest, with blint's reason.
+The binary check on a source scan never replaces the scan's own inventory: the cdxgen BOM keeps every source component and its vulnerability findings, and blint's review reports land under `analysis/blint/<type>/<token>/` with each review result in `depscan.findings.json` as a `binary-hardening` finding. A review that fails is recorded as a failed `blint` entry in the manifest's `analyzers` array, with blint's reason.
 
 ## The profiles
 
