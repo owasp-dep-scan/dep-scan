@@ -11,14 +11,14 @@ The most dangerous sentence in a security report is "no findings". It is only me
 
 | State | Meaning | Where it shows |
 | --- | --- | --- |
-| `assessed` | The analysis that owns the finding ran to completion. `assessed` with no findings is a clean result. | The finding's `coverage` block; the manifest's stage entries. |
+| `assessed` | The analysis that owns the finding ran to completion. `assessed` with no findings is a clean result. | The finding's `coverage` block; the manifest's analyzer and stage entries. |
 | `not_assessed` | The analysis did not run, failed, hit a budget or lacked data, and the reason is recorded. | The manifest's stage and analyzer entries; the console and the coverage view; on a finding, the `not_assessed` exploitability axes and the `exploitability.unassessed` list. |
 
 The states exist at three levels. A finding's `coverage` block has a `not_assessed` state in the schema, and in this version exactly one producer sets it: a vulnerability finding on a component whose purl type the database has no data for reads `not_assessed` with the reason `data-missing`. A vulnerability finding a lagging database shard matched reads `assessed`, because the match is real, and carries the `data-stale` reason beside it with the detail `database shard <name> is <n> days behind its siblings`, so it stays in focus with its freshness caveat. Every other finding the scan writes reads `assessed`, because a finding only exists when the matching or review that produced it ran; a blint finding may still list `coverage.reasons` for units blint failed or skipped. What a finding cannot claim shows on its exploitability axes instead, as `not_assessed`. A stage in the manifest carries `completed`, `failed`, `skipped` or `not-assessed`, each with its reason. A capability (a check a scan could run) is `available` or carries the reason it is not, in the `depscan doctor` report and in the manifest's copy of it. A policy gate, a VEX statement or a summary must never turn the first state into the second; in this version, where findings change the exit code only when the run carries a decisions gate, the equivalent discipline is yours to keep: a gate that counts findings should read the coverage block or the manifest stages first.
 
 ## The signals a scan leaves
 
-Four signals say what did not run, and reading them together answers the question on any scan. Stages carry `skipped` with the reason when nothing needed doing (a licence or risk check that was not requested, an explanation that was not asked for). Analyzer entries under the enrichment stage carry `not-assessed` when a reachability report was missing or unreadable. Checks `all` had to leave off are recorded as `check-<name>` stages with status `not-assessed`. And the one check with no stage of its own: the binary review only runs when it was requested (the `binary` check, a binary or apk target, or the `BlintGenerator` engine), so a scan that did not ask for it shows no `binary-review` stage at all, which is the record of it not running.
+Four signals say what did not run, and reading them together answers the question on any scan. Stages carry `skipped` with the reason when nothing needed doing (a licence or risk check that was not requested, an explanation that was not asked for). The manifest's `analyzers` list has one entry per analyzer the scan ran or asked for, per project type: `completed`, `not-assessed` when the analyzer applied but read nothing (a missing or unreadable report, a tool that is not installed, an inventory that produced nothing), `not-applicable` when it does not apply to the target (reachability of a container image), or `failed`, each with its reason and caveats. The `licenses`, `risk` and `matching` stages restate the `license`, `cdx-audit` and `vdb` entries and name them in their `analyzer` key, and blint's binary review has an entry only, no stage; a scan that did not ask for the review has no `blint` entry, which is the record of it not running. Checks `all` had to leave off are recorded as `check-<name>` stages with status `not-assessed`.
 
 ## What makes an analysis not assessed
 
@@ -29,7 +29,7 @@ Every reason names the thing that stopped it, so the fix is usually one install 
 - A budget was hit: atom or golem was stopped by its timeout, or a slice cap cut paths. The caveat names the budget.
 - The database lacks the data: a shard is missing or stale, or the metadata tables a feature needs are absent from the chosen flavor. Missing data and old data are different conditions with different reasons. A component of a purl type no local data covers is not assessed with `no database coverage for <type>`. A component a lagging shard answers is assessed against old data: its findings are kept, stay in focus and carry the `data-stale` reason `database shard <name> is <n> days behind its siblings`. The components of each uncovered type are listed under `database.coverage.uncoveredTypes` in the manifest, and the lagging shards under `database.coverage.staleShards` with their lag, the types they answered and the components they answered, so neither kind of component can read as clean, whether or not it has a finding. The database stage's manifest entry carries one line per condition: it is recorded as not assessed when a type had no data, and lists each stale shard among its `notAssessed` lines. The end-of-run summary gives one line per condition with the command that fixes it. A complete database of an application-only flavor records the components of the OS types its build drops (`deb`, `rpm`, `apk` and `alpm`) the same way, since vdb reports no coverage outside shard mode.
 
-A finding on a component the skipped analysis would have covered is still written, but it makes no claim the analysis would have backed. Its coverage block still reads `{"state": "assessed"}`, because the matching that produced it ran; the skipped axis reads `not_assessed` and is listed in the finding's `exploitability.unassessed` (for example `reach`), and the reason itself is in the manifest, on the enrichment stage's `analyzers[].reason`. Nothing disappears: when matching produces rows that name no component, or records that grade nothing, the manifest's `notAssessed` lines count them.
+A finding on a component the skipped analysis would have covered is still written, but it makes no claim the analysis would have backed. Its coverage block still reads `{"state": "assessed"}`, because the matching that produced it ran; the skipped axis reads `not_assessed` and is listed in the finding's `exploitability.unassessed` (for example `reach`), and the reason itself is in the manifest, on the analyzer's entry in the `analyzers` list. Nothing disappears: when matching produces rows that name no component, or records that grade nothing, the `vdb` entry's caveats count them.
 
 ## Reading coverage on a scan
 
@@ -39,10 +39,17 @@ Two views answer "what did not run?". The manifest is the record of the scan:
 python3 -c "
 import json
 m = json.load(open('reports/depscan.manifest.json'))
+entries = m.get('analyzers') or []
 for stage in m['stages']:
+    if entries and stage.get('analyzer'):
+        continue  # restates an analyzer entry, printed below
     print(stage['name'], stage.get('projectType'), stage['status'], stage.get('reason', ''))
     for entry in stage.get('notAssessed', []):
         print('  ', entry)
+for entry in entries:
+    print(entry['name'], entry.get('projectType'), entry['status'], entry.get('reason', ''))
+    for caveat in entry.get('caveats', []):
+        print('  ', caveat['detail'])
 "
 ```
 
