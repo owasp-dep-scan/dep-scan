@@ -10,7 +10,6 @@ packs and the scorer's stage map.
 """
 
 import argparse
-import copy
 import json
 
 import pytest
@@ -255,7 +254,6 @@ def test_the_test_analyzer_is_picked_up_everywhere(
     assert "probe" in [row.name for row in doctor_lib._capability_rows(registry)]
 
     # 3. [[require]] accepts the capability once the schema is generated.
-    from analysis_lib.findings.schemas import load_schema
 
     schema_path = (
         analyzers.__file__.rsplit("/", 1)[0] + "/findings/schemas/depscan-decisions.schema.json"
