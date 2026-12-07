@@ -259,12 +259,11 @@ def test_the_test_analyzer_is_picked_up_everywhere(
 
     # 3. [[require]] accepts the capability once the schema is generated.
 
-    schema_path = (
-        analyzers.__file__.rsplit("/", 1)[0] + "/findings/schemas/depscan-decisions.schema.json"
+    from analysis_lib.findings.schemas import schema_text
+
+    generated = analyzers.decisions_schema_text(
+        schema_text("depscan-decisions.schema.json"), registry
     )
-    with open(schema_path, encoding="utf-8") as fp:
-        schema_text = fp.read()
-    generated = analyzers.decisions_schema_text(schema_text, registry)
     match = analyzers._ENUM_LINE_PATTERN.search(generated)
     assert match is not None
     block = match.group(0)

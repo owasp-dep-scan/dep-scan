@@ -139,10 +139,10 @@ def test_the_doctor_rows_in_the_doctors_order():
 def test_the_decisions_schema_enum_is_generated():
     """The checked-in decisions schema file carries the enum the registry
     generates: a hand-edited enum fails here."""
-    path = analyzers.__file__.rsplit("/", 1)[0] + "/findings/schemas/depscan-decisions.schema.json"
-    with open(path, encoding="utf-8") as fp:
-        schema_text = fp.read()
-    assert analyzers.decisions_schema_text(schema_text) == schema_text
+    from analysis_lib.findings.schemas import schema_text
+
+    text = schema_text("depscan-decisions.schema.json")
+    assert analyzers.decisions_schema_text(text) == text
 
 
 def test_the_generated_enum_follows_the_registry():

@@ -228,10 +228,21 @@ def schema_table_markdown() -> str:
     return "\n".join(lines) + "\n"
 
 
-def _read(filename: str) -> Dict[str, Any]:
+def schema_text(filename: str) -> str:
+    """A bundled schema file's text, read the way every platform reads it.
+
+    Readers that compare or rewrite a schema file's text (the decisions
+    schema's generated enum) use this instead of building a path from a
+    module's ``__file__``, which splits on separators Windows paths do not
+    carry.
+    """
     package = _EVIDENCE_SCHEMA_PACKAGE if filename == _EVIDENCE_SCHEMA_FILE else _SCHEMA_PACKAGE
     schema_path = resources.files(package).joinpath(_SCHEMA_DIR).joinpath(filename)
-    return json.loads(schema_path.read_text(encoding="utf-8"))
+    return schema_path.read_text(encoding="utf-8")
+
+
+def _read(filename: str) -> Dict[str, Any]:
+    return json.loads(schema_text(filename))
 
 
 def load_schema(name: str) -> Dict[str, Any]:
