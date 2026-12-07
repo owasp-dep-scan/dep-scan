@@ -4038,18 +4038,22 @@ def _atom_gap_applies(args) -> bool:
 def _atom_producer_version(ctx, scan, options) -> str:
     """The version of the atom that wrote this scan's slices.
 
-    A scan that ran cdxgen had the atom the doctor found write them. Slices
-    stored by an earlier run were written by whatever atom that run had: the
-    BOM names it in ``metadata.tools`` when cdxgen recorded its version, and
-    otherwise nothing names it, so no version is given and the records name
-    the version ``unknown``; the local atom is never asked.
+    cdxgen runs the atom it bundles, which need not be the atom on the
+    PATH the doctor probes, and it records the version of each tool it ran
+    in the BOM's ``metadata.tools``. That entry names the producer
+    whenever the BOM carries it, for a scan that ran cdxgen and for slices
+    an earlier run stored alike; atom's slices name no version of their
+    own. Only when no BOM names atom does a scan that ran cdxgen fall back
+    to the doctor's atom version. Stored slices with no BOM naming atom
+    get no version, so the records name the version ``unknown``; the local
+    atom never speaks for another machine's run.
     """
-    if not _reads_stored_analysis(ctx.args):
-        return _doctor_analyzer_version("atom", ctx)
     for bom_file in options.bom_files or []:
         version = bom_tool_version(_bom_document(scan, bom_file), "atom")
         if version:
             return version
+    if not _reads_stored_analysis(ctx.args):
+        return _doctor_analyzer_version("atom", ctx)
     return ""
 
 
