@@ -25,12 +25,18 @@ which targets they apply to, and decides what to do from its own state.
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 #: The empty read-only mapping the specs' mapping fields default to.
 _EMPTY: Mapping[str, Any] = MappingProxyType({})
+
+
+def _empty() -> Mapping[str, Any]:
+    """The shared read-only empty mapping, as a dataclass default factory:
+    Python 3.11 refuses an unhashable mapping as a plain field default."""
+    return _EMPTY
 
 
 def _read_only(mapping: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -74,7 +80,7 @@ class RunSpec:
     project_type: Optional[str] = None
     technique: Optional[str] = None
     audit: bool = False
-    audit_packs: Mapping[str, Tuple[str, ...]] = _EMPTY
+    audit_packs: Mapping[str, Tuple[str, ...]] = field(default_factory=_empty)
 
     def __post_init__(self):
         object.__setattr__(self, "audit_packs", _read_only(self.audit_packs))
@@ -192,14 +198,14 @@ class AnalyzerSpec:
     applies: Optional[Callable[[TargetInfo], bool]] = None
     requirements: Tuple[str, ...] = ()
     optional: Tuple[str, ...] = ()
-    budget: Mapping[str, Budget] = _EMPTY
-    profiles: Mapping[str, ProfileConfig] = _EMPTY
+    budget: Mapping[str, Budget] = field(default_factory=_empty)
+    profiles: Mapping[str, ProfileConfig] = field(default_factory=_empty)
     run: RunSpec = RunSpec()
     reports: ReportSpec = ReportSpec()
     adapter: Optional[str] = None
     findings: Optional[str] = None
     categories: Tuple[str, ...] = ()
-    axes: Mapping[str, str] = _EMPTY
+    axes: Mapping[str, str] = field(default_factory=_empty)
     selectors: Tuple[str, ...] = ()
     docs: Docs = Docs()
     corpus: CorpusSpec = CorpusSpec()
