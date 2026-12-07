@@ -38,6 +38,7 @@ import json
 import os
 import re
 import sys
+from typing import Any, Dict
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
@@ -260,12 +261,17 @@ def _contents(scan_dir, strips):
     return dict(sorted(contents.items()))
 
 
-def dump_scan_dir(scan_dir, strips, drop_analyzers=False):
+def dump_scan_dir(scan_dir, strips, drop_analyzers=False) -> Dict[str, Any]:
     """The normalised document for one scan directory."""
     from depscan.lib import scan_directory
     from depscan.lib.store_rebuild import dump_store
 
-    document = {"manifest": None, "findings": None, "evidence": None, "contents": {}}
+    document: Dict[str, Any] = {
+        "manifest": None,
+        "findings": None,
+        "evidence": None,
+        "contents": {},
+    }
     manifest = scan_directory.read_manifest(scan_dir)
     if manifest is not None:
         _file_digests(scan_dir, manifest, strips)
