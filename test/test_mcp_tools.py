@@ -1145,6 +1145,11 @@ def test_coverage_reports_stages_reasons_and_checks_not_run(open_session, make_s
     atoms = [entry for entry in document["notAssessedReasons"] if entry.get("analyzer") == "atom"]
     assert atoms, "the not-assessed atom entry is missing"
     assert atoms[0]["reason"]
+    # The entry is listed once, from the analyzers list, though the
+    # enrichment stage's rows restate it.
+    assert len(atoms) == 1
+    assert atoms[0]["stage"] == "analyzers" and atoms[0]["projectType"] == "python"
+    assert {entry["name"] for entry in document["analyzers"]} >= {"atom", "vdb"}
     assert document["checksNotRun"] == [
         {"name": "license", "reason": "license analysis was turned off"}
     ]
