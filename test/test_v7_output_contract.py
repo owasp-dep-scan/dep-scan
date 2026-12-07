@@ -238,7 +238,7 @@ def install_scan_fakes():
 
     cdxgen_mod.find_cdxgen_cmd = lambda *a, **k: "cdxgen"
     cdxgen_mod.exec_tool = fake_exec_tool
-    bom_mod._refuse_old_cdxgen = lambda logger=None: True
+    bom_mod._local_cdxgen_found = lambda logger=None: True
 
     class StubVdrResult:
         success = True

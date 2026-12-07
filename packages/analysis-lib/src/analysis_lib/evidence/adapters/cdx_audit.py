@@ -62,7 +62,6 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     not_assessed,
     stable_discriminator,
-    version_refusal,
 )
 
 PRODUCER_NAME = "cdx-audit"
@@ -71,8 +70,7 @@ PRODUCER_NAME = "cdx-audit"
 #: the BOM carries, so a direct audit that did not look the packages up, or
 #: whose lookup a registry did not answer, could not assess them.
 REGISTRY_RULES = (
-    "deprecated npm packages, yanked releases, missing versions, package age "
-    "and native binaries"
+    "deprecated npm packages, yanked releases, missing versions, package age and native binaries"
 )
 
 
@@ -296,9 +294,7 @@ def _finding_record(
         attributes["findingFile"] = pending.outside_file
     if pending.upstream_file:
         attributes["upstreamFile"] = paths.redact(pending.upstream_file)
-    locations = (
-        (EvidenceLocation(file=pending.file_relative),) if pending.file_relative else ()
-    )
+    locations = (EvidenceLocation(file=pending.file_relative),) if pending.file_relative else ()
     discriminator_object = {
         "ruleId": rule_id,
         "purl": finding_purl or pending.component_ref or "",
@@ -360,7 +356,9 @@ def _direct_pending(
     return pending
 
 
-def _selection_skip_caveats(selection_skips: List[Any], skipped: SkipTally) -> List[EvidenceCaveat]:
+def _selection_skip_caveats(
+    selection_skips: List[Any], skipped: SkipTally
+) -> List[EvidenceCaveat]:
     """One caveat per target-selection skip reason, with its count.
 
     A predictive audit of a large BOM skips hundreds of purls for the same
@@ -404,8 +402,9 @@ def extract(
     ``report`` is the parsed report (or its JSON text). ``source`` is the
     scan-directory-relative name of the report file the records came from.
     ``producer_version`` is the cdxgen version cdx-audit belongs to; the
-    report's own ``version`` field gates the shape. ``source_root`` is the
-    scanned directory for making the findings' file paths relative.
+    report's own ``version`` field is recorded on the producer and never
+    checked. ``source_root`` is the scanned directory for making the
+    findings' file paths relative.
     ``mode`` names the audit mode when the caller already knows it; a
     report that names no ``auditMode`` reads as predictive, the shape the
     tool wrote before the field existed.
@@ -423,16 +422,20 @@ def extract(
         )
         return not_assessed(f"the cdx-audit report is malformed and was not assessed: {reason}")
 
-    refusal = version_refusal(document.get("version"), PRODUCER_NAME)
-    if refusal:
-        return not_assessed(refusal)
-
     tool = as_dict(document.get("tool"))
     version_text = as_str(producer_version) or as_str(tool.get("version")) or "unknown"
+    # The report states its version as a number (``1``) or as text; either
+    # is recorded as provenance.
+    raw_version = document.get("version")
+    stated_version = (
+        str(raw_version).strip()
+        if isinstance(raw_version, (str, int, float)) and not isinstance(raw_version, bool)
+        else ""
+    )
     producer = EvidenceProducer(
         name=PRODUCER_NAME,
         version=version_text,
-        report_schema_version=as_str(document.get("version")) or "unknown",
+        report_schema_version=stated_version or "unknown",
     )
 
     audit_mode = as_str(document.get("auditMode")) or as_str(mode) or "predictive"
@@ -508,7 +511,9 @@ def extract(
         target_purl = as_str(target.get("purl"))
         bom_refs = target.get("bomRefs")
         target_refs = [
-            ref for ref in (bom_refs if isinstance(bom_refs, list) else []) if isinstance(ref, str) and ref
+            ref
+            for ref in (bom_refs if isinstance(bom_refs, list) else [])
+            if isinstance(ref, str) and ref
         ] or ([target_purl] if target_purl else [])
         subject_purls = sorted({ref for ref in target_refs if _is_purl(ref)})
         status = as_str(entry.get("status")) or "audited"

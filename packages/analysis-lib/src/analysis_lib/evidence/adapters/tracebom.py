@@ -108,7 +108,6 @@ from analysis_lib.evidence.adapters import (
     is_absolute_path,
     not_assessed,
     stable_discriminator,
-    version_refusal,
 )
 
 PRODUCER_NAME = "tracebom"
@@ -445,9 +444,10 @@ def extract(report, *, source: str, source_root: Optional[str] = None) -> Adapte
     scan-directory-relative file the BOM was read from, and
     ``source_root`` the scanned source directory the caller knows: record
     paths are relative to it. The result is the records, or not-assessed
-    with the reason: a report that is not JSON, is not a trace BOM, or
-    names an unsupported ``specVersion`` or cdxgen major is never read as
-    a smaller report. A section of the wrong type is a counted skip.
+    with the reason: a report that is not JSON or is not a trace BOM is
+    never read as a smaller report. The BOM is read whatever ``specVersion``
+    and cdxgen version it names, and both are recorded on the producer. A
+    section of the wrong type is a counted skip.
     """
     report, parse_error = _parse_report(report)
     if parse_error or not isinstance(report, dict):
@@ -463,9 +463,6 @@ def extract(report, *, source: str, source_root: Optional[str] = None) -> Adapte
         )
 
     seen = _spec_version_text(report)
-    refusal = version_refusal(seen, PRODUCER_NAME)
-    if refusal:
-        return not_assessed(refusal)
     tool_version = cdxgen_version_text(report)
     base_caveats: List[EvidenceCaveat] = []
 

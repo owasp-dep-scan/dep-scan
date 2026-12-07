@@ -1,10 +1,11 @@
 """The repo-test data validator of contrib/repotests.
 
 The staleness checks refuse data that dep-scan would scan without finding
-anything: BOMs from a cdxgen older than 13.8.0, reachables slices in the
+anything: BOMs that name no cdxgen, reachables slices in the
 atom 2 shape (a ``{"reachables": [...]}`` object, which the slice reader
 silently skips because it is not a bare JSON array), and slices without a
-single ``pkg:`` purl. The assert checks run the same reachability analyzers
+single ``pkg:`` purl. The cdxgen version a BOM names is never compared.
+The assert checks run the same reachability analyzers
 the repo tests use and compare the reached purls against the project's
 recorded minimum and mustReach names. The digest checks verify a pulled OCI
 artifact file by file, and the lock builder turns the generation records
@@ -83,16 +84,19 @@ def test_staleness_accepts_the_atom4_fixture(validator):
     }
 
 
-def test_staleness_rejects_an_old_cdxgen(validator, tmp_path):
-    write_bom(tmp_path / "sbom-java.cdx.json", cdxgen_version="11.2.7")
+@pytest.mark.parametrize("cdxgen_version", ["11.2.7", "13.8.0", "99.4", "0.1", None])
+def test_staleness_accepts_any_cdxgen_version(validator, tmp_path, cdxgen_version):
+    """The data is judged by its slices, never by the cdxgen version the BOM
+    names: an old, a future or a missing version reads the same."""
+    write_bom(tmp_path / "sbom-java.cdx.json", cdxgen_version=cdxgen_version)
     write_reachables(
         tmp_path / "java-reachables.slices.json", [flow(["pkg:maven/org.junit/junit@4.13"])]
     )
-    with pytest.raises(validator.ValidationFailure, match=r"11\.2\.7.*13\.8"):
-        validator.check_staleness(tmp_path, {"minReachablePurls": 1})
+    summary = validator.check_staleness(tmp_path, {"minReachablePurls": 1})
+    assert summary == {"bomFiles": 1, "sliceFiles": 1, "flows": 1, "flowsWithPurl": 1}
 
 
-def test_staleness_names_cdxgen_version_from_a_legacy_tools_list(validator, tmp_path):
+def test_staleness_finds_cdxgen_in_a_legacy_tools_list(validator, tmp_path):
     # CycloneDX 1.5 and earlier write metadata.tools as a plain list.
     bom = {
         "bomFormat": "CycloneDX",
@@ -101,7 +105,18 @@ def test_staleness_names_cdxgen_version_from_a_legacy_tools_list(validator, tmp_
     }
     (tmp_path / "sbom-js.cdx.json").write_text(json.dumps(bom), encoding="utf-8")
     write_reachables(tmp_path / "js-reachables.slices.json", [flow(["pkg:npm/left-pad@1.3.0"])])
-    with pytest.raises(validator.ValidationFailure, match="11.2.6"):
+    assert validator.check_staleness(tmp_path, {"minReachablePurls": 1})["bomFiles"] == 1
+
+
+def test_staleness_rejects_a_bom_that_names_no_cdxgen(validator, tmp_path):
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "metadata": {"tools": [{"name": "syft", "version": "1.0.0"}]},
+    }
+    (tmp_path / "sbom-js.cdx.json").write_text(json.dumps(bom), encoding="utf-8")
+    write_reachables(tmp_path / "js-reachables.slices.json", [flow(["pkg:npm/left-pad@1.3.0"])])
+    with pytest.raises(validator.ValidationFailure, match="names no cdxgen"):
         validator.check_staleness(tmp_path, {"minReachablePurls": 1})
 
 
@@ -403,8 +418,8 @@ def test_projects_json_is_well_formed():
 
 
 def test_main_reports_failures_on_stderr_with_exit_code_one(validator, capsys, tmp_path):
-    write_bom(tmp_path / "sbom-js.cdx.json", cdxgen_version="11.2.7")
-    write_reachables(tmp_path / "js-reachables.slices.json", [flow(["pkg:npm/left-pad@1.3.0"])])
+    write_bom(tmp_path / "sbom-js.cdx.json")
+    write_reachables(tmp_path / "js-reachables.slices.json", [])
     projects = tmp_path / "projects.json"
     projects.write_text(
         json.dumps({"projects": [{"name": "js", "directory": "js"}]}), encoding="utf-8"

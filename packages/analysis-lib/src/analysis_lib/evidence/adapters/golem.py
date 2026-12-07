@@ -1,9 +1,10 @@
 """golem (Go Source Inspector) report -> evidence records.
 
 This module is the only code that knows the golem report format: a
-lowerCamelCase JSON object whose ``schemaVersion`` is a URL ending in the
-``v<major>[.<minor>]`` schema version, carrying ``tool``/``runtime``,
-``modules``, a ``callGraph`` and a ``dataFlow``.
+lowerCamelCase JSON object carrying ``tool``/``runtime``, ``modules``, a
+``callGraph`` and a ``dataFlow``. The report is recognised by those keys and
+read whatever ``schemaVersion`` it names; the version, when stated, is
+recorded on the producer.
 
 Four kinds of evidence become records:
 
@@ -74,7 +75,6 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     neutral_discriminator,
     not_assessed,
-    version_refusal,
 )
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
@@ -449,9 +449,6 @@ def extract(
         return not_assessed(f"the golem report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schemaVersion")).strip()
-    refusal = version_refusal(seen_version, PRODUCER_NAME)
-    if refusal:
-        return not_assessed(refusal)
     report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))

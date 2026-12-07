@@ -46,11 +46,6 @@ from xbom_lib.tool_settings import split_option
 # Constants -- mirrored in depscan/lib/config.py for the CLI layer.
 # ---------------------------------------------------------------------------
 
-# Minimum rusi version known to produce the report schema dep-scan's rusi
-# evidence adapter reads. The adapter gates the report's own schema version,
-# so this is a soft gate (warn, don't crash).
-RUSI_MIN_VERSION = "2.5.2"
-
 # env override for the binary path
 RUSI_BINARY_ENV = "DEPSCAN_RUSI_BINARY"
 
@@ -216,7 +211,7 @@ def run_rusi(
 
     version = get_rusi_version(binary, logger=logger)
     if version and logger:
-        logger.debug("rusi version: %s (min expected %s)", version, RUSI_MIN_VERSION)
+        logger.debug("rusi version: %s", version)
 
     abs_src_dir = os.path.abspath(src_dir)
 

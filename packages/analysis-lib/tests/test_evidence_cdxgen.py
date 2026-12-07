@@ -3,9 +3,10 @@
 The fixtures under ``tests/data/cdxgen`` are real cdxgen 13.9.0 BOMs, one
 recorded over a small Flask application with its build-introspection
 report and one over a small Kotlin project that kosi analysed, trimmed per
-the README next to them. The tests cover the version gates (the BOM's
-``specVersion``, the cdxgen version its ``metadata.tools`` names and the
-introspection report's own ``schemaVersion``), malformed, truncated and
+the README next to them. The tests cover the versions the adapter records
+and never checks (the BOM's ``specVersion``, the cdxgen version its
+``metadata.tools`` names and the introspection report's own
+``schemaVersion``), malformed, truncated and
 over-deep inputs, record paths and ids that depend neither on the
 directory the BOM was produced in nor on the user, annotation ids that
 survive a regenerated BOM, the ``cdx:kosi:*`` properties, the count of
@@ -482,10 +483,11 @@ def test_no_introspection_report_means_no_introspection_record():
 # --- the BOM spec version -----------------------------------------------------
 
 
-@pytest.mark.parametrize("version", ["1.8.0", None])
-def test_a_bom_is_read_whatever_spec_version_of_the_supported_major_it_names(version):
-    """The spec version is recorded on the BOM's records, and a BOM of the
-    supported major (CycloneDX 1.x) is read with any minor, or none."""
+@pytest.mark.parametrize("version", ["1.8.0", "2.0", "v8", "99.4", "0.1", None])
+def test_a_bom_is_read_whatever_spec_version_it_names(version):
+    """No version is checked: the BOM is read whatever specVersion it names,
+    or none, and yields the baseline's records, with the stated version
+    recorded on the BOM's records as provenance."""
     baseline = _extract()
     bom = _bom()
     if version is None:
@@ -493,7 +495,7 @@ def test_a_bom_is_read_whatever_spec_version_of_the_supported_major_it_names(ver
     else:
         bom["specVersion"] = version
     result = _extract(bom)
-    assert result.status == STATUS_COMPLETED
+    assert result.status == STATUS_COMPLETED, result.reason
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert result.caveats == baseline.caveats
     bom_records = [r for r in result.records if r.kind != "introspection"]
@@ -502,18 +504,6 @@ def test_a_bom_is_read_whatever_spec_version_of_the_supported_major_it_names(ver
     # The introspection report keeps its own 1.1 schema version.
     introspection = next(r for r in result.records if r.kind == "introspection")
     assert introspection.producer.report_schema_version == "1.1"
-
-
-def test_a_bom_of_another_major_is_refused_with_the_version_named():
-    """A BOM that names a specVersion whose major this adapter does not
-    read is not assessed, with the reason naming the version."""
-    bom = _bom()
-    bom["specVersion"] = "2.0"
-    result = _extract(bom)
-    assert result.status == STATUS_NOT_ASSESSED
-    assert result.records == []
-    assert "2.0" in (result.reason or "")
-    assert "major (2)" in (result.reason or "")
 
 
 # --- the producer version -----------------------------------------------------
@@ -789,8 +779,7 @@ def test_declaration_occurrences_are_counted_not_read_as_use_sites():
     )
     assert files == ["app.py", "setup.py"]
     assert any(
-        "2 evidence.occurrences entries name the manifest that declares the component"
-        in detail
+        "2 evidence.occurrences entries name the manifest that declares the component" in detail
         for detail in _skipped_details(result)
     )
 

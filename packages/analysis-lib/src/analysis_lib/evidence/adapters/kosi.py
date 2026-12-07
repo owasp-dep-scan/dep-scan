@@ -1,8 +1,10 @@
 """kosi (Kotlin Source Inspector) report -> evidence records.
 
 This module is the only code that knows the kosi report format: a JSON
-object whose ``schemaVersion`` is ``kosi/<major>[.<minor>]``, carrying a
-``tool`` block and lowerCamelCase sections.
+object carrying a ``tool`` block that names kosi and lowerCamelCase
+sections. The report is recognised by those keys (see
+:func:`is_kosi_report`) and read whatever ``schemaVersion`` it names; the
+version, when stated, is recorded on the producer.
 
 Four kinds of evidence become records:
 
@@ -86,13 +88,21 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     neutral_discriminator,
     not_assessed,
-    version_refusal,
 )
 
-#: The ``schemaVersion`` prefix that says this is a kosi report.
-KOSI_SCHEMA_PREFIX = "kosi/"
-
 PRODUCER_NAME = "kosi"
+
+#: The report sections this adapter reads, with the JSON type each must
+#: have. A kosi report carries at least one of them; ``callGraph`` and
+#: ``dataFlow`` are ``null`` on the syntax tier, where ``usages``,
+#: ``imports`` and ``apiEndpoints`` still carry evidence.
+KOSI_SECTION_TYPES = (
+    ("usages", list),
+    ("imports", list),
+    ("apiEndpoints", list),
+    ("callGraph", dict),
+    ("dataFlow", dict),
+)
 
 # kosi dataflow categories -> dep-scan SERVICE_TAGS vocabulary (config.py).
 # Only categories whose intent clearly maps to an existing service tag.
@@ -121,21 +131,26 @@ _MAVEN_RE = re.compile(r"^pkg:maven/([^/@?#]+)/([^/@?#]+)")
 
 
 def is_kosi_report(report) -> bool:
-    """True when ``report`` looks like a kosi report, by shape.
+    """True when ``report`` has the structural shape of a kosi report.
 
-    A kosi report is a JSON object whose ``schemaVersion`` is in the
-    ``kosi/`` family and which carries the ``tool`` block; a report that
-    names no version is judged by the ``tool`` block and an analysis
-    section instead. Shape, not file name, tells it apart from an atom-produced
-    ``*-semantics.slices.json`` at the same path.
+    A kosi report is a JSON object with a ``tool`` object, whose ``name``,
+    when it states one, is ``kosi``, and at least one of the sections this
+    adapter reads (:data:`KOSI_SECTION_TYPES`) with the right JSON type. The
+    tool name keeps a golem report, which shares the lowerCamelCase
+    sections, from reading as a kosi one, and the ``tool`` object tells it
+    apart from an atom-produced ``*-semantics.slices.json`` at the same
+    path. No version is consulted: the report is recognised whatever
+    ``schemaVersion`` it names, or none.
     """
     if not isinstance(report, dict):
         return False
-    schema = str(report.get("schemaVersion") or "")
-    tool = isinstance(report.get("tool"), dict)
-    if schema:
-        return schema.startswith(KOSI_SCHEMA_PREFIX) and tool
-    return tool and any(isinstance(report.get(k), dict) for k in ("dataFlow", "callGraph"))
+    tool = report.get("tool")
+    if not isinstance(tool, dict):
+        return False
+    name = tool.get("name")
+    if name not in (None, "") and as_str(name).strip().lower() != PRODUCER_NAME:
+        return False
+    return any(isinstance(report.get(key), kind) for key, kind in KOSI_SECTION_TYPES)
 
 
 # ---------------------------------------------------------------------------
@@ -459,9 +474,10 @@ def extract(
     as the caller knows it; record paths are relative to it or to the
     working directory kosi names in the report, whichever holds the file.
     The result is the records, or not-assessed with the reason: a report
-    that is not valid JSON, does not have the kosi shape, names a schema
-    major this adapter does not read, or has a section of an unexpected
-    type is never read as a smaller report.
+    that is not valid JSON, does not have the kosi shape, or has a section
+    of an unexpected type is never read as a smaller report. The report is
+    read whatever ``schemaVersion`` it names, which is recorded on the
+    producer when stated.
     """
     report, parse_error = _parse_report(report)
     if parse_error or not isinstance(report, dict):
@@ -471,17 +487,15 @@ def extract(
         return not_assessed(reason)
     if not is_kosi_report(report):
         return not_assessed(
-            "the report does not have the kosi shape (a kosi/ schemaVersion "
-            "with a tool block); it was not assessed"
+            "the report does not have the kosi shape (a tool block naming kosi plus "
+            "a usages, imports, apiEndpoints, callGraph or dataFlow section); "
+            "it was not assessed"
         )
     problem = _section_problem(report)
     if problem:
         return not_assessed(f"the kosi report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schemaVersion")).strip()
-    refusal = version_refusal(seen_version, PRODUCER_NAME)
-    if refusal:
-        return not_assessed(refusal)
     report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))

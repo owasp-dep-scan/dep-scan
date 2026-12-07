@@ -63,7 +63,7 @@ def _timeout_generator():
 
 def test_stage_bom_keeps_not_assessed_on_the_scan(tmp_path, monkeypatch):
     """The per-type scan keeps the records for a later stage to write out."""
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _timeout_generator())
     for helper in (
         "run_rusi_reachability",

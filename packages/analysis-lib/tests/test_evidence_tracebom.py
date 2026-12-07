@@ -205,11 +205,20 @@ def test_extract_refuses_an_ordinary_source_bom():
 
 @pytest.mark.parametrize(
     ("version", "recorded"),
-    [("1.8.0", "1.8.0"), (["1.7"], "unknown"), (None, "unknown")],
+    [
+        ("1.8.0", "1.8.0"),
+        ("2.0", "2.0"),
+        ("v8", "v8"),
+        ("99.4", "99.4"),
+        ("0.1", "0.1"),
+        (["1.7"], "unknown"),
+        (None, "unknown"),
+    ],
 )
-def test_a_trace_bom_is_read_whatever_spec_version_of_the_supported_major_it_names(
-    version, recorded
-):
+def test_a_trace_bom_is_read_whatever_spec_version_it_names(version, recorded):
+    """No version is checked: a trace BOM that names a specVersion of any
+    major, or none, is recognised by its trace properties and yields the
+    baseline's records, with the stated version recorded as provenance."""
     baseline = _extract(_report())
     report = _report()
     if version is None:
@@ -217,22 +226,11 @@ def test_a_trace_bom_is_read_whatever_spec_version_of_the_supported_major_it_nam
     else:
         report["specVersion"] = version
     result = _extract(report)
-    assert result.status == STATUS_COMPLETED
+    assert result.status == STATUS_COMPLETED, result.reason
+    assert result.records
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert result.caveats == baseline.caveats
     assert {r.producer.report_schema_version for r in result.records} == {recorded}
-
-
-def test_a_trace_bom_of_another_major_is_refused_with_the_version_named():
-    """A trace BOM whose specVersion has a major this adapter does not read
-    is not assessed, with the reason naming the version."""
-    report = _report()
-    report["specVersion"] = "2.0"
-    result = _extract(report)
-    assert result.status == STATUS_NOT_ASSESSED
-    assert result.records == []
-    assert "2.0" in (result.reason or "")
-    assert "major (2)" in (result.reason or "")
 
 
 # --- traced library components -----------------------------------------------

@@ -318,7 +318,7 @@ def test_create_bom_reports_the_document_it_wrote(tmp_path, monkeypatch):
     from depscan.lib import bom as bom_mod
 
     # The version gate probes the real cdxgen; a fake generator replaces it.
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _fake_generator())
     monkeypatch.setattr(bom_mod, "run_rusi_reachability", lambda *a, **k: None)
     monkeypatch.setattr(bom_mod, "run_golem_reachability", lambda *a, **k: None)
@@ -338,7 +338,7 @@ def test_create_bom_reports_failure_when_nothing_was_written(tmp_path, monkeypat
     path must not be handed back as if it were a real document."""
     from depscan.lib import bom as bom_mod
 
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _fake_generator(success=True, writes=False))
 
     target = str(tmp_path / "sbom-rust.cdx.json")
@@ -352,7 +352,7 @@ def test_create_bom_reports_failure_when_nothing_was_written(tmp_path, monkeypat
 def test_create_bom_reports_failure_when_generator_fails(tmp_path, monkeypatch):
     from depscan.lib import bom as bom_mod
 
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _fake_generator(success=False, writes=False))
 
     result = bom_mod.create_bom(str(tmp_path / "sbom.cdx.json"), str(tmp_path), {})
@@ -490,7 +490,7 @@ def test_the_binary_check_keeps_the_cdxgen_bom_on_a_source_scan(tmp_path, monkey
     from depscan.lib import bom as bom_mod
 
     seen = {"blint_bom": 0, "review": []}
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _fake_generator())
     monkeypatch.setattr(
         bom_mod,
@@ -587,7 +587,7 @@ def test_a_failed_cdxgen_run_names_its_time_budget(tmp_path, monkeypatch, caplog
     from depscan.lib import bom as bom_mod
     from xbom_lib.cdxgen import CDXGEN_TIMEOUT_MS
 
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _fake_generator(success=False, writes=False))
     monkeypatch.setattr(bom_mod, "run_rusi_reachability", lambda *a, **k: None)
     monkeypatch.setattr(bom_mod, "run_golem_reachability", lambda *a, **k: None)
@@ -924,7 +924,7 @@ def test_a_check_appended_technique_never_narrows_the_cdxgen_inventory(tmp_path,
                 json.dump({"bomFormat": "CycloneDX", "specVersion": "1.6"}, fh)
             return _FakeGenResult(True)
 
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _CapturingGen)
     for name in (
         "run_rusi_reachability",
@@ -983,7 +983,7 @@ def test_lifecycle_mode_is_turned_off_for_container_and_os_types(
         lifecycle_calls.append(src_dir)
         return bom_mod.BomResult(success=False)
 
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", _fake_generator())
     monkeypatch.setattr(bom_mod, "create_lifecycle_boms", fake_lifecycle)
     for runner in (

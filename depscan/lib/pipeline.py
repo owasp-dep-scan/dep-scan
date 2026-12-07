@@ -3325,18 +3325,12 @@ def _warn_audit_unavailable(ctx, reason: str) -> None:
         LOG.warning("The supply-chain audit cannot run: %s.", reason)
 
 
-class AuditReportRefused(cdx_audit.CdxAuditError):
-    """A cdx-audit report the adapter refused for the report version it
-    names: the run worked, and this dep-scan does not read its shape, so
-    the audit is not assessed rather than failed."""
-
-
 def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=None):
     """Run one cdx-audit and read its report through the adapter; the
-    adapter result. Raises :class:`AuditReportRefused` for a report of a
-    version the adapter does not read, and CdxAuditError for a run that
-    failed."""
-    from analysis_lib.evidence.adapters import STATUS_COMPLETED, version_refusal
+    adapter result. Raises CdxAuditError for a run that failed or a report
+    the adapter could not read. The report is read whatever version it
+    names."""
+    from analysis_lib.evidence.adapters import STATUS_COMPLETED
     from analysis_lib.evidence.adapters.cdx_audit import extract as cdx_audit_extract
 
     # The [tools.cdx-audit] arguments follow dep-scan's own, and its
@@ -3365,13 +3359,7 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
     )
     if adapter_result.status != STATUS_COMPLETED:
         # A report the adapter could not read is never an audit with
-        # nothing to report. One whose version the adapter refuses is told
-        # apart from one that is broken: the tool worked, and dep-scan
-        # cannot read what it wrote.
-        report = result.report if isinstance(result.report, dict) else {}
-        refusal = version_refusal(report.get("version"), "cdx-audit")
-        if refusal:
-            raise AuditReportRefused(refusal)
+        # nothing to report.
         raise cdx_audit.CdxAuditError(adapter_result.reason or "unreadable report")
     return adapter_result, result
 
@@ -3483,13 +3471,13 @@ def stage_analysis_risk(ctx, scan) -> bool:
     report's coverage block then says the registry rules did not assess
     the scan's packages, and that reaches the caveats.
 
-    Returns False when the audit did not run. A missing or too-old
-    cdx-audit, a scan with no BOM to audit, or reports whose version the
-    adapter refuses record why on the cdx-audit analyzer entry as not
+    Returns False when the audit did not run. A missing cdx-audit or a scan
+    with no BOM to audit records why on the cdx-audit analyzer entry as not
     assessed, rather than reading as a clean result, with one console
-    warning per scan when the tool is the reason. A direct run that fails
+    warning per scan when the tool is the reason. The cdx-audit version is
+    passed on as provenance and never compared. A direct run that fails
     records the entry as failed and keeps the findings of the runs that
-    completed; a refused report beside completed ones is a coverage caveat. A predictive run that fails after the direct audit
+    completed. A predictive run that fails after the direct audit
     completed is a coverage caveat, not a failure. The report's skipped and
     failed targets and its shortfalls (a target cap or time budget that cut
     the queue) become coverage caveats on every record, so the findings
@@ -3504,15 +3492,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
         _warn_audit_unavailable(ctx, reason)
         record_risk_analyzers(ctx, scan, not_assessed=f"{reason}; check `depscan doctor`")
         return False
-    version = cdx_audit.cdx_audit_version(cmd)
-    if not cdx_audit.check_cdx_audit_version(version):
-        reason = (
-            f"cdx-audit {version or 'of an unknown version'} predates the options this "
-            f"scan needs; cdxgen {cdx_audit.CDX_AUDIT_MIN_VERSION} or newer is required"
-        )
-        _warn_audit_unavailable(ctx, reason)
-        record_risk_analyzers(ctx, scan, not_assessed=reason)
-        return False
+    version = cdx_audit.cdx_audit_version(cmd) or ""
     bom_files = _audit_bom_files(ctx, scan)
     if not bom_files:
         record_risk_analyzers(
@@ -3537,7 +3517,6 @@ def stage_analysis_risk(ctx, scan) -> bool:
     records = []
     caveats = []
     failures = []
-    refusals = []
     predictive_boms = [
         bom for bom in boms if predictive and bom.purl_types & set(PREDICTIVE_PURL_TYPES)
     ]
@@ -3562,25 +3541,12 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 ctx=ctx,
                 project_root=_project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir),
             )
-        except AuditReportRefused as e:
-            refusals.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
-            continue
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
             continue
         scan.audit_output_files.append(report_file)
         records.extend(adapter_result.records)
         caveats.extend(adapter_result.caveats)
-    if refusals and len(refusals) == len(boms) and not failures:
-        # Every direct report was of a version this dep-scan does not read:
-        # nothing was assessed, and the reason names the version.
-        record_risk_analyzers(ctx, scan, not_assessed="; ".join(refusals))
-        LOG.warning(
-            "The supply-chain audit of the %s scan was not assessed: %s",
-            scan.project_type,
-            "; ".join(refusals),
-        )
-        return False
     if predictive_boms:
         _run_predictive_audit(
             ctx,
@@ -3595,7 +3561,6 @@ def stage_analysis_risk(ctx, scan) -> bool:
     # Kept in the order the reports stated them, so a rescan of the same
     # tree writes the same list.
     scan.audit_caveats = list(dict.fromkeys(caveat.detail for caveat in caveats))
-    scan.audit_caveats.extend(f"the audit report was not read: {refusal}" for refusal in refusals)
     if offline:
         # The audit ran, but only the part of it that reads the BOM alone.
         # What it left out is said first, in the words every offline gap

@@ -15,14 +15,11 @@ from custom_json_diff.lib.utils import json_load, json_dump
 from defusedxml.ElementTree import parse
 from xbom_lib import tool_settings
 from xbom_lib.cdxgen import (
-    CDXGEN_MIN_VERSION,
     CdxgenGenerator,
     CdxgenImageBasedGenerator,
     CdxgenServerGenerator,
-    as_command_list,
     cdxgen_install_hint,
     cdxgen_timeout_hint,
-    check_cdxgen_version,
     deep_enabled,
     find_cdxgen_cmd,
     remove_stale_slices,
@@ -613,55 +610,39 @@ def get_pkg_by_type(pkg_list, pkg_type):
     return [pkg for pkg in pkg_list if pkg.get("purl", "").startswith("pkg:" + pkg_type)]
 
 
-def _refuse_old_cdxgen(logger=None) -> bool:
-    """Refuse a local cdxgen older than the pinned minimum.
+def _local_cdxgen_found(logger=None) -> bool:
+    """Whether a local cdxgen command exists to run.
 
-    Returns True when the command that would run is acceptable. The literal
-    ``cdxgen`` is what the generator executes when nothing else resolves, so
-    it is probed like any other command; a probe that cannot read a version
-    is a refusal. The container and server generators never call this: their
-    cdxgen is pinned at build time or runs elsewhere.
+    True when ``CDXGEN_CMD`` names a command (the user chose it, so it is
+    run as given) or when :func:`find_cdxgen_cmd` finds cdxgen on ``PATH``,
+    bundled with the standalone packages or installed beside dep-scan. The
+    version the command reports is never checked: whatever cdxgen is found
+    is used. When none is found, the error names the command that installs
+    one. The container and server generators never call this: their cdxgen
+    runs in the image or elsewhere.
     """
-    cdxgen_cmd = (
-        find_cdxgen_cmd(logger=logger) or find_cdxgen_cmd(False, logger=logger) or "cdxgen"
-    )
-    accepted, version = check_cdxgen_version(cdxgen_cmd, logger=logger)
-    if accepted:
+    if os.getenv("CDXGEN_CMD", "").strip():
         return True
-    if version is None:
-        LOG.error(
-            "Could not read the cdxgen version from '%s'. dep-scan needs cdxgen %s or newer. "
-            "Install it with `%s` and, if needed, point CDXGEN_CMD at it.",
-            " ".join(as_command_list(cdxgen_cmd)),
-            CDXGEN_MIN_VERSION,
-            cdxgen_install_hint(),
-        )
-    else:
-        LOG.error(
-            "cdxgen %s was found, but dep-scan needs %s or newer. Install it with `%s` and, if needed, point CDXGEN_CMD at it.",
-            version,
-            CDXGEN_MIN_VERSION,
-            cdxgen_install_hint(),
-        )
+    if find_cdxgen_cmd(logger=logger) or find_cdxgen_cmd(False, logger=logger):
+        return True
+    LOG.error(
+        "No cdxgen command was found. Install it with `%s` and, if needed, point "
+        "CDXGEN_CMD at it.",
+        cdxgen_install_hint(),
+    )
     return False
 
 
 def _local_cdxgen_preferred() -> bool:
     """Whether ``--bom-engine auto`` should run a local cdxgen before the image.
 
-    True when ``CDXGEN_CMD`` is set (the user named the command, so it is used
-    and refused with the usual message if it is too old), or when a cdxgen
-    command that dep-scan can find reports at least the minimum version. A
-    local cdxgen that is missing, unreadable or too old is not preferred, and
-    the container image stays the fallback.
+    True when ``CDXGEN_CMD`` is set (the user named the command, so it is
+    used) or when dep-scan can find a cdxgen command, whatever version it
+    reports. Without a local cdxgen the container image stays the fallback.
     """
     if os.getenv("CDXGEN_CMD", "").strip():
         return True
-    cdxgen_cmd = find_cdxgen_cmd() or find_cdxgen_cmd(False)
-    if not cdxgen_cmd:
-        return False
-    accepted, _version = check_cdxgen_version(cdxgen_cmd)
-    return accepted
+    return bool(find_cdxgen_cmd() or find_cdxgen_cmd(False))
 
 
 def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
@@ -773,22 +754,21 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
                 # Node.js, no Docker and no network pull for BOM generation.
                 cdxgen_lib = CdxgenGenerator
             elif _local_cdxgen_preferred():
-                # A cdxgen the user named, or one new enough on this machine,
+                # A cdxgen the user named, or one found on this machine,
                 # runs before the container image: the image pulls a large
                 # layer and ignores the local setup.
                 cdxgen_lib = CdxgenGenerator
             elif shutil.which(os.getenv("DOCKER_CMD", "docker")) and sys.platform != "win32":
                 cdxgen_lib = CdxgenImageBasedGenerator
-    # We now have the cdxgen library to use.
-    # A local cdxgen CLI is the one binary whose version dep-scan does not
-    # control, so it is checked before the first run; the container image and
-    # the cdxgen server are pinned or remote and skip the check.
-    if cdxgen_lib is CdxgenGenerator and not _refuse_old_cdxgen(logger=LOG):
+    # We now have the cdxgen library to use. A local cdxgen CLI must exist
+    # before the first run, whatever version it is; the container image and
+    # the cdxgen server bring their own.
+    if cdxgen_lib is CdxgenGenerator and not _local_cdxgen_found(logger=LOG):
         return BomResult(
             success=False,
             failure_reason=(
-                f"the local cdxgen command was refused; dep-scan needs cdxgen "
-                f"{CDXGEN_MIN_VERSION} or newer"
+                f"no local cdxgen command was found; install it with "
+                f"`{cdxgen_install_hint()}` or set CDXGEN_CMD"
             ),
         )
     # A technique the binary check appended narrows cdxgen's inventory to

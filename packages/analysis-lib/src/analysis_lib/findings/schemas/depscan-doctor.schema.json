@@ -89,11 +89,11 @@
         },
         "reason": {
           "type": ["string", "null"],
-          "description": "Why the tool is missing or unusable, naming the remedy or the version needed. Null when the tool satisfies its requirements."
+          "description": "Why the tool is missing or unusable, naming the remedy. The version a tool reports never makes it unusable. Null when the tool satisfies its requirements."
         },
         "minVersion": {
           "type": "string",
-          "description": "The oldest version a scan expects. For cdxgen a version below it, or no readable version, makes the tool unusable and is explained in reason. For rusi it is a soft minimum: the scan warns and still runs an older rusi."
+          "description": "Written by earlier dep-scan releases, which compared some tool versions with a minimum, and accepted so their reports and manifests still validate. dep-scan no longer writes it and compares no tool version."
         },
         "platform": {
           "type": "string",

@@ -79,7 +79,7 @@ scanning, or add `--profile offline` to scan against the database as it is.
 `config show` prints the effective options and where each came from. A
 source scan also lets golem fetch Go modules unless
 `--profile offline` is used, and when no usable local cdxgen
-exists (neither `CDXGEN_CMD` nor a cdxgen on `PATH` at the minimum version)
+exists (neither `CDXGEN_CMD` nor a cdxgen on `PATH`, whatever its version)
 and `docker` is on `PATH`, the `auto` engine pulls the
 `ghcr.io/cdxgen/cdxgen` image; say which applies. A source scan of a tree
 that carries Dockerfiles or compose files reads every image they name: it
@@ -153,7 +153,7 @@ depscan scan /absolute/path/to/project --checks all --format json -o /absolute/p
 
 An explicitly named check, and every check a `--profile` implies, is gated:
 if one cannot run on this machine the verb exits 4 before any scan work
-(`--profile ci` exits 4 without a cdxgen of 13.8.0 or newer). `all` never
+(`--profile ci` exits 4 on a machine without cdxgen). `all` never
 gates; checks that cannot run become not-assessed entries in the manifest.
 
 | Checks value | What it adds |

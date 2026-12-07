@@ -197,7 +197,7 @@ def scan_stubs(monkeypatch):
 
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
     monkeypatch.setattr(cdxgen_mod, "exec_tool", fake_exec_tool)
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     # The bundled-cdxgen branch keeps the local CLI generator on every
     # machine, so the real run_scan below exercises the same cdxgen process
     # path whether or not the machine running the suite has docker.

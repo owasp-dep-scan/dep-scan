@@ -9,7 +9,8 @@ run asserts on that record, which is also the positive control that the fake
 was called.
 
 What is asserted here is the full argument list for each profile and
-lifecycle, the version refusal, the exit-status mapping and secure mode.
+lifecycle, that the version cdxgen reports never stops a scan, the
+exit-status mapping and secure mode.
 """
 
 import json
@@ -117,8 +118,7 @@ def fake_cdxgen(tmp_path_factory, monkeypatch):
     """Install the fake cdxgen and point every resolver at it.
 
     Returns the record file path; tests read the recorded invocations from
-    it. The version-probe cache is cleared so one test's probe cannot answer
-    another's.
+    it.
     """
     base = tmp_path_factory.mktemp("fake-cdxgen")
     script = base / "fake_cdxgen.py"
@@ -131,9 +131,7 @@ def fake_cdxgen(tmp_path_factory, monkeypatch):
     monkeypatch.delenv("FAKE_CDXGEN_STDERR", raising=False)
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: command)
     monkeypatch.setattr(bom_mod, "find_cdxgen_cmd", lambda *a, **k: command)
-    cdxgen_mod._version_probe_cache.clear()
     yield record
-    cdxgen_mod._version_probe_cache.clear()
 
 
 def _invocations(record):
@@ -249,36 +247,19 @@ def test_slices_files_stay_outside_the_scanned_tree(fake_cdxgen, tmp_path):
         assert not value.startswith(str(src) + os.sep)
 
 
-def test_older_cdxgen_is_refused_before_it_runs(fake_cdxgen, tmp_path, monkeypatch, caplog):
-    monkeypatch.setenv("FAKE_CDXGEN_VERSION", "13.3.0")
+@pytest.mark.parametrize("version", ["13.3.0", "11.2.7", "99.4.0", "unknown-dev-build"])
+def test_cdxgen_of_any_version_runs_without_a_version_probe(
+    fake_cdxgen, tmp_path, monkeypatch, version
+):
+    """A cdxgen that reports an old, a future or an unreadable version runs
+    the scan: its version is never probed or compared."""
+    monkeypatch.setenv("FAKE_CDXGEN_VERSION", version)
     src, reports = _make_project(tmp_path)
     bom_file = reports / "sbom-python.cdx.json"
     options = _options("research", ["python"], [], bom_file)
-    with caplog.at_level("ERROR"):
-        result = bom_mod.create_bom(str(bom_file), str(src), options)
-    assert not result.success
-    message = " ".join(r.message for r in caplog.records)
-    assert "13.3.0" in message
-    assert "13.8.0" in message
-    assert "npm install -g @cdxgen/cdxgen@13.8.0" in message
-    # The version probe ran, but no scan invocation was started.
-    probes = [e for e in _invocations(fake_cdxgen) if e["probe"]]
-    assert len(probes) == 1
-    assert _scans(fake_cdxgen) == []
-
-
-def test_unreadable_cdxgen_version_is_refused(fake_cdxgen, tmp_path, monkeypatch, caplog):
-    monkeypatch.setenv("FAKE_CDXGEN_VERSION", "unknown-dev-build")
-    src, reports = _make_project(tmp_path)
-    bom_file = reports / "sbom-python.cdx.json"
-    options = _options("research", ["python"], [], bom_file)
-    with caplog.at_level("ERROR"):
-        result = bom_mod.create_bom(str(bom_file), str(src), options)
-    assert not result.success
-    message = " ".join(r.message for r in caplog.records)
-    assert "Could not read the cdxgen version" in message
-    assert "npm install -g @cdxgen/cdxgen@13.8.0" in message
-    assert _scans(fake_cdxgen) == []
+    assert bom_mod.create_bom(str(bom_file), str(src), options).success
+    assert [e for e in _invocations(fake_cdxgen) if e["probe"]] == []
+    assert len(_scans(fake_cdxgen)) == 1
 
 
 def test_required_cdxgen_version_runs_the_scan(fake_cdxgen, tmp_path):
@@ -323,38 +304,44 @@ def test_clean_cdxgen_run_has_nothing_not_assessed(fake_cdxgen, tmp_path):
     assert result.not_assessed == []
 
 
-def test_path_default_cdxgen_is_version_checked(tmp_path, monkeypatch, caplog):
-    """``cdxgen`` found on PATH is the command that runs, so it is probed.
-
-    The resolver returns the literal name both when PATH resolves it and as
-    its last-resort fallback; either way the version check must see it.
-    """
+def test_path_default_cdxgen_runs_without_a_version_probe(tmp_path, monkeypatch):
+    """``cdxgen`` found on PATH is the command that runs, whatever version
+    it would report; the generator starts it without asking."""
     monkeypatch.setattr(bom_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
-    monkeypatch.setattr(cdxgen_mod, "cdxgen_version", lambda cmd, logger=None: "13.3.0")
+    started = []
+
+    def fake_exec(args, *rest, **kwargs):
+        started.append(list(args))
+        return cdxgen_mod.BOMResult(success=False, command_output="stopped by the test")
+
+    monkeypatch.setattr(cdxgen_mod, "exec_tool", fake_exec)
     src, reports = _make_project(tmp_path)
     bom_file = reports / "sbom-python.cdx.json"
     options = _options("research", ["python"], [], bom_file)
-    with caplog.at_level("ERROR"):
-        result = bom_mod.create_bom(str(bom_file), str(src), options)
-    assert not result.success
-    assert "13.3.0" in " ".join(r.message for r in caplog.records)
+    bom_mod.create_bom(str(bom_file), str(src), options)
+    assert started
+    assert started[0][0] == "cdxgen"
+    assert "--version" not in started[0]
 
 
-def test_unresolvable_cdxgen_is_refused_as_unreadable(tmp_path, monkeypatch, caplog):
+def test_unresolvable_cdxgen_is_refused_with_the_install_command(tmp_path, monkeypatch, caplog):
+    monkeypatch.delenv("CDXGEN_CMD", raising=False)
     monkeypatch.setattr(bom_mod, "find_cdxgen_cmd", lambda *a, **k: False)
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: False)
-    monkeypatch.setattr(cdxgen_mod, "cdxgen_version", lambda cmd, logger=None: None)
+    monkeypatch.setattr(bom_mod, "_has_bundled_cdxgen", lambda: False)
     src, reports = _make_project(tmp_path)
     bom_file = reports / "sbom-python.cdx.json"
     options = _options("research", ["python"], [], bom_file)
     with caplog.at_level("ERROR"):
         result = bom_mod.create_bom(str(bom_file), str(src), options)
     assert not result.success
-    assert "Could not read the cdxgen version" in " ".join(r.message for r in caplog.records)
+    message = " ".join(r.message for r in caplog.records)
+    assert "No cdxgen command was found" in message
+    assert "npm install -g @cdxgen/cdxgen" in message
 
 
-def test_version_is_probed_once_for_a_lifecycle_scan(fake_cdxgen, tmp_path, monkeypatch):
+def test_version_is_never_probed_for_a_lifecycle_scan(fake_cdxgen, tmp_path, monkeypatch):
     src, reports = _make_project(tmp_path)
     options = _options("research", ["python"], [], reports / "sbom-build.cdx.json")
     options.update(
@@ -371,8 +358,8 @@ def test_version_is_probed_once_for_a_lifecycle_scan(fake_cdxgen, tmp_path, monk
     result = bom_mod.create_bom(options["build_bom_file"], str(src), options)
     assert result.success
     probes = [e for e in _invocations(fake_cdxgen) if e["probe"]]
-    # One probe regardless of how many lifecycle stages ran cdxgen.
-    assert len(probes) == 1
+    # No stage asks cdxgen for its version.
+    assert probes == []
     assert len(_scans(fake_cdxgen)) >= 2
 
 
@@ -482,23 +469,25 @@ def test_extractor_failures_skip_the_summary_line():
 
 
 @pytest.mark.parametrize(
-    "version,accepted",
-    [
-        ("13.8.0", True),
-        ("13.10.0", True),
-        ("14.0.0", True),
-        ("13.7.9", False),
-        ("13.8.0-beta.1", False),
-        ("13.8.1-rc.1", True),
-    ],
+    "version", ["13.8.0", "13.10.0", "14.0.0", "13.7.9", "13.8.0-beta.1", "13.8.1-rc.1"]
 )
-def test_cdxgen_version_comparison(fake_cdxgen, monkeypatch, version, accepted):
-    monkeypatch.setenv("FAKE_CDXGEN_VERSION", version)
-    cdxgen_mod._version_probe_cache.clear()
-    ok, found = cdxgen_mod.check_cdxgen_version(cdxgen_mod.find_cdxgen_cmd())
+def test_the_cdxgen_version_line_is_read(fake_cdxgen, version):
+    """The version line ``depscan doctor`` reports is read from cdxgen's
+    ANSI-wrapped output, pre-releases included; nothing compares it."""
+    import subprocess
+
+    monkeypatch_env = dict(os.environ, FAKE_CDXGEN_VERSION=version)
+    output = subprocess.run(
+        [*cdxgen_mod.as_command_list(cdxgen_mod.find_cdxgen_cmd()), "--version"],
+        capture_output=True,
+        text=True,
+        env=monkeypatch_env,
+        check=False,
+    ).stdout
+    found = cdxgen_mod._VERSION_RE.search(output)
     # Positive control: the ANSI-wrapped version line was read.
-    assert found == version
-    assert ok is accepted
+    assert found is not None
+    assert found.group(1) == version
 
 
 def test_other_exit_status_is_named_in_the_message(fake_cdxgen, tmp_path, monkeypatch, caplog):

@@ -7,8 +7,6 @@ with CGO_ENABLED in [tools.golem] env. The rule itself lives in xbom_lib.golem.a
 these tests cover the wiring at each invocation site.
 """
 
-from subprocess import CompletedProcess
-
 from xbom_lib import cdxgen as cdxgen_mod
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS
 
@@ -81,27 +79,6 @@ def test_cdxgen_env_cgo_opt_in_keeps_host_values(monkeypatch, tmp_path):
     assert env["CGO_LDFLAGS_ALLOW"] == "-Wl,.*"
 
 
-def test_version_probe_env_has_cgo_off(monkeypatch):
-    """The cdxgen version probe runs with cgo off regardless of the host
-    environment; the probe never scans code, so there is no opt-in here."""
-    _clear_cgo_env(monkeypatch)
-    monkeypatch.setenv("CGO_ENABLED", "1")
-    monkeypatch.setenv("CGO_CFLAGS_ALLOW", ".*")
-    captured = {}
-
-    def fake_run(full_cmd, **kwargs):
-        captured["env"] = kwargs.get("env", {})
-        return CompletedProcess(
-            args=full_cmd, returncode=0, stdout="CycloneDX Generator v13.8.0", stderr=""
-        )
-
-    monkeypatch.setattr("subprocess.run", fake_run)
-    cdxgen_mod._version_probe_cache.clear()
-    assert cdxgen_mod.cdxgen_version("cdxgen") == "13.8.0"
-    assert captured["env"]["CGO_ENABLED"] == "0"
-    assert "CGO_CFLAGS_ALLOW" not in captured["env"]
-
-
 # ---------------------------------------------------------------------------
 # The cdxgen container image gets the rule through -e arguments
 # ---------------------------------------------------------------------------
@@ -136,9 +113,7 @@ def test_container_cgo_opt_in_forwards_host_values(monkeypatch, tmp_path):
     _clear_cgo_env(monkeypatch)
     monkeypatch.setenv("CGO_ENABLED", "1")
     monkeypatch.setenv("CGO_CFLAGS_ALLOW", ".*")
-    args = _container_args(
-        monkeypatch, tmp_path, {"project_type": ["go"], "tools": CGO_OPT_IN}
-    )
+    args = _container_args(monkeypatch, tmp_path, {"project_type": ["go"], "tools": CGO_OPT_IN})
     values = _container_env_values(args)
     # The allow variables are forwarded by name, so docker reads the value
     # from the environment and the value never appears on the command line.
@@ -150,9 +125,7 @@ def test_container_cgo_opt_in_forwards_host_values(monkeypatch, tmp_path):
 def test_container_cgo_opt_in_defaults_cgo_enabled(monkeypatch, tmp_path):
     """Without a host value the opt-in enables cgo inside the container."""
     _clear_cgo_env(monkeypatch)
-    args = _container_args(
-        monkeypatch, tmp_path, {"project_type": ["go"], "tools": CGO_OPT_IN}
-    )
+    args = _container_args(monkeypatch, tmp_path, {"project_type": ["go"], "tools": CGO_OPT_IN})
     assert "CGO_ENABLED=1" in _container_env_values(args)
 
 

@@ -265,9 +265,7 @@ def legacy_flavor_table_markdown() -> str:
         "| --- | --- | --- | --- |",
     ]
     for (scope, time, extended), flavor in VDB_LEGACY_FLAVOR_MAP.items():
-        lines.append(
-            f"| `{scope}` | `{time}` | {'yes' if extended else 'no'} | `{flavor}` |"
-        )
+        lines.append(f"| `{scope}` | `{time}` | {'yes' if extended else 'no'} | `{flavor}` |")
     return "\n".join(lines) + "\n"
 
 
@@ -423,8 +421,9 @@ GOLEM_REACHABLES_SLICE_FILE = "go-reachables.slices.json"
 # env override for the kosi binary path. Mirrors KOSI_BINARY_ENV in
 # xbom_lib/kosi.py; duplicated here so the CLI/config layer is standalone.
 KOSI_BINARY_ENV = "DEPSCAN_KOSI_BINARY"
-# kosi reports carry schemaVersion "kosi/1" and are detected by that prefix;
-# see the kosi evidence adapter, analysis_lib.evidence.adapters.kosi. The
+# kosi reports are recognised by their shape (a tool block naming kosi and
+# the sections the adapter reads), never by the schemaVersion they name; see
+# the kosi evidence adapter, analysis_lib.evidence.adapters.kosi. The
 # default ``syntax`` backend parses source only and never runs Gradle or
 # Maven.
 KOSI_DEFAULT_BACKEND = "syntax"

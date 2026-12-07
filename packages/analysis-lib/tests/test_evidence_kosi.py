@@ -224,9 +224,8 @@ def test_call_graph_edge_into_a_dependency_becomes_a_reached_flow():
 
 @pytest.mark.parametrize("version", ["kosi/1.1", "kosi/latest", None])
 def test_every_schema_version_is_read_and_recorded(version):
-    """The report is read whatever schema version of the supported major it
-    names, or none: the records are the same, and the producer block
-    records the version."""
+    """The report is read whatever schema version it names, or none: the
+    records are the same, and the producer block records the version."""
     kwargs = dict(
         source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP], extra_components=[KT2]
     )
@@ -244,24 +243,68 @@ def test_every_schema_version_is_read_and_recorded(version):
     assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
-def test_a_report_of_another_major_is_refused_with_the_version_named():
-    """A kosi report whose schema version has a major this adapter does not
-    read is not assessed, with the reason naming the version."""
+@pytest.mark.parametrize("version", ["kosi/2", "kosi/99.4", "0.1", "atom/4", None])
+def test_a_report_of_any_version_is_read_with_the_version_recorded(version):
+    """No version is checked: a kosi report that names a schema version of
+    any major or family, or none, is recognised by its shape and yields the
+    baseline's records, with the stated version recorded as provenance."""
     kwargs = dict(
         source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP], extra_components=[KT2]
     )
+    baseline = extract(_report("kosi-resolved-report.json"), **kwargs)
     report = _report("kosi-resolved-report.json")
-    report["schemaVersion"] = "kosi/2"
+    if version is None:
+        report.pop("schemaVersion")
+    else:
+        report["schemaVersion"] = version
     result = extract(report, **kwargs)
-    assert result.status == STATUS_NOT_ASSESSED
-    assert result.records == []
-    assert "kosi/2" in (result.reason or "")
-    assert "major (2)" in (result.reason or "")
+    assert result.status == STATUS_COMPLETED, result.reason
+    assert result.records
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
-def test_not_a_kosi_report_is_refused_with_a_reason():
+@pytest.mark.parametrize("fixture", ["kosi-resolved-report.json", "kosi-syntax-report.json"])
+def test_a_kosi_report_without_a_schema_version_is_recognised_by_its_shape(fixture):
+    """Both tiers are recognised with no ``schemaVersion`` at all: the
+    syntax tier's ``callGraph`` and ``dataFlow`` are null, and its
+    ``usages`` and ``imports`` arrays carry the shape."""
+    kwargs = dict(
+        source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP], extra_components=[KT2]
+    )
+    baseline = extract(_report(fixture), **kwargs)
+    report = _report(fixture)
+    report.pop("schemaVersion")
+    assert is_kosi_report(report)
+    result = extract(report, **kwargs)
+    assert result.status == STATUS_COMPLETED, result.reason
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert {r.producer.report_schema_version for r in result.records} <= {"unknown"}
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        # Another tool's report with the same lowerCamelCase sections.
+        lambda report: report["tool"].update(name="golem"),
+        # No tool block at all, like an atom semantics slice.
+        lambda report: report.pop("tool"),
+        # A tool block but none of the sections the adapter reads.
+        lambda report: [
+            report.pop(key)
+            for key in ("usages", "imports", "apiEndpoints", "callGraph", "dataFlow")
+        ],
+    ],
+    ids=["golem-tool", "no-tool-block", "no-kosi-section"],
+)
+def test_not_a_kosi_report_is_refused_with_a_reason(mutate):
+    """A JSON object without kosi's shape is not assessed with the reason
+    naming the shape, whatever version it names."""
     report = _report("kosi-resolved-report.json")
-    report["schemaVersion"] = "atom/4"
+    report.pop("schemaVersion")
+    mutate(report)
+    assert not is_kosi_report(report)
     result = extract(
         report,
         source=SOURCE,
@@ -270,6 +313,14 @@ def test_not_a_kosi_report_is_refused_with_a_reason():
     )
     assert result.status == STATUS_NOT_ASSESSED
     assert not result.records
+    assert "kosi shape" in (result.reason or "")
+
+
+def test_an_object_of_another_shape_is_refused_even_naming_a_kosi_version():
+    report = {"schemaVersion": "kosi/1", "objectSlices": [], "userDefinedTypes": []}
+    result = extract(report, source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP])
+    assert result.status == STATUS_NOT_ASSESSED
+    assert "kosi shape" in (result.reason or "")
 
 
 def test_truncated_report_is_not_assessed_without_raising():
@@ -438,6 +489,10 @@ def test_is_kosi_report_detects_by_shape():
     assert not is_kosi_report({"tool": {}})
     assert not is_kosi_report({"schemaVersion": "kosi/1"})
     assert not is_kosi_report([])
+    assert is_kosi_report({"tool": {"name": "kosi"}, "usages": []})
+    assert is_kosi_report({"tool": {}, "callGraph": {}})
+    assert not is_kosi_report({"tool": {"name": "golem"}, "usages": []})
+    assert not is_kosi_report({"tool": {"name": "kosi"}, "usages": {}})
 
 
 def test_attribute_name_by_coordinates():
@@ -653,4 +708,3 @@ def test_a_section_of_the_wrong_type_is_not_assessed(path, value, problem):
     result = extract(report, source=SOURCE)
     assert result.status == STATUS_NOT_ASSESSED
     assert result.reason == f"the kosi report is malformed and was not assessed: {problem}"
-

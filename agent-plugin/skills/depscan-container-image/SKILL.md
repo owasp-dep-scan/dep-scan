@@ -31,11 +31,12 @@ otherwise ignore it and follow the "When not set" column.
 
 Two things decide whether a container scan delivers:
 
-1. **cdxgen 13.8.0 or newer.** An older cdxgen makes the scan exit 0 with
-   an empty findings list and a manifest whose `inventory` stage failed;
-   stderr names the required version and the `CDXGEN_CMD` fix. Check
-   `depscan doctor --format json` (the `tools` entry named `cdxgen`, its
-   `version` and `minVersion`), and suggest that the user run
+1. **cdxgen 13.8.0 or newer.** dep-scan runs whatever cdxgen it finds and
+   does not check its version, but an older cdxgen can reject the options
+   dep-scan passes, which leaves the scan with an empty findings list and a
+   manifest whose `inventory` stage failed. Check
+   `depscan doctor --format json` (the `tools` entry named `cdxgen` and its
+   `version`), and suggest that the user run
    `/depscan:depscan-coverage-loop` to repair it.
 2. **The full database flavor.** Distro packages (apk, deb, rpm) match
    against the OS advisories, which the `app-only` flavor does not carry.

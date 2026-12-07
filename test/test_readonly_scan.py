@@ -160,7 +160,7 @@ def readonly_stubs(monkeypatch):
     monkeypatch.setattr(cdxgen_mod, "exec_tool", fake_exec_tool)
     from depscan.lib import bom as bom_mod
 
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     monkeypatch.setattr(bom_mod, "_has_bundled_cdxgen", lambda: True)
 
     class StubVDRAnalyzer:

@@ -3,7 +3,7 @@
 The end-to-end tests that run a real cdx-audit need one that carries the
 options dep-scan passes (``--private-namespace``, ``--offline``,
 ``--time-budget-minutes``); they are skipped, with the reason, when none is
-found or the one found is older than the minimum. The offline tests load a
+found or its help text does not list those options. The offline tests load a
 Node module into cdx-audit that records and refuses any network access.
 """
 
@@ -51,9 +51,7 @@ def _write_fake_audit(directory, name="cdx-audit-fake", version=None):
     text = FAKE_AUDIT_BODY
     if version:
         # A fixed version line, for the tests that probe --version.
-        text = text.replace(
-            'os.environ.get("FAKE_VERSION", "13.9.0")', repr(version)
-        )
+        text = text.replace('os.environ.get("FAKE_VERSION", "13.9.0")', repr(version))
     body.write_text(text, encoding="utf-8")
     if sys.platform == "win32":
         script = directory / f"{name}.cmd"
@@ -72,7 +70,7 @@ def _write_fake_audit(directory, name="cdx-audit-fake", version=None):
 def fake_cdx_audit(tmp_path, monkeypatch):
     """A fake cdx-audit executable that records its arguments and writes a
     fixed report to --report-file. Its --version names a version the tests
-    choose, so the minimum check is exercised against real parse output."""
+    choose, so the version probe is exercised against real parse output."""
     calls = {}
 
     script = _write_fake_audit(tmp_path, version="13.9.0")
@@ -134,7 +132,9 @@ def test_both_runs_get_the_tool_environment(tmp_path, monkeypatch):
     script = _write_fake_audit(tmp_path)
     cdx_audit.cdx_audit_version(str(script))
     monkeypatch.setenv("FAKE_REPORT", json.dumps({"version": 1, "results": []}))
-    cdx_audit.run_cdx_audit(str(script), ["--bom", "b.json", "--report-file", str(tmp_path / "r.json")])
+    cdx_audit.run_cdx_audit(
+        str(script), ["--bom", "b.json", "--report-file", str(tmp_path / "r.json")]
+    )
     assert len(seen) == 2
     assert all(env and env.get("DEPSCAN_TOOL_ENV") == "1" for env in seen)
 
@@ -152,16 +152,11 @@ def test_an_unsafe_command_is_a_failed_probe_not_a_crash(monkeypatch):
     assert cdx_audit.cdx_audit_version("C:/tools/cdx-audit.cmd") is None
 
 
-def test_version_check_against_the_minimum(monkeypatch):
-    # The documented default, whatever the run's environment overrode it to
-    # for the tests that run the real worktree build.
-    monkeypatch.setattr(cdx_audit, "CDX_AUDIT_MIN_VERSION", "13.9.0")
-    assert cdx_audit.check_cdx_audit_version("13.9.0")
-    assert cdx_audit.check_cdx_audit_version("14.0.1")
-    assert not cdx_audit.check_cdx_audit_version("13.8.0")
-    assert not cdx_audit.check_cdx_audit_version("13.8")
-    assert not cdx_audit.check_cdx_audit_version(None)
-    assert not cdx_audit.check_cdx_audit_version("")
+def test_no_minimum_version_is_kept():
+    """dep-scan runs whatever cdx-audit it finds: the module keeps no
+    minimum and no version comparison."""
+    assert not hasattr(cdx_audit, "CDX_AUDIT_MIN_VERSION")
+    assert not hasattr(cdx_audit, "check_cdx_audit_version")
 
 
 def test_run_reads_the_report_and_the_markers(tmp_path, fake_cdx_audit):
@@ -183,7 +178,9 @@ def test_run_reads_the_report_and_the_markers(tmp_path, fake_cdx_audit):
     os.environ["FAKE_REPORT"] = json.dumps(report)
     try:
         report_file = tmp_path / "audit.json"
-        result = cdx_audit.run_cdx_audit(str(script), ["--bom", "bom.json", "--report-file", str(report_file)])
+        result = cdx_audit.run_cdx_audit(
+            str(script), ["--bom", "bom.json", "--report-file", str(report_file)]
+        )
     finally:
         os.environ.pop("FAKE_REPORT", None)
     assert result.findings_count == 1
@@ -213,17 +210,23 @@ def test_a_stale_report_is_never_read_as_this_runs(tmp_path, fake_cdx_audit, mon
     report_file = tmp_path / "cdx-audit-npm.json"
     report_file.write_text((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
     crash = tmp_path / "crash.py"
-    crash.write_text("import sys\nprint('boom: the audit crashed', file=sys.stderr)\nsys.exit(0)\n")
+    crash.write_text(
+        "import sys\nprint('boom: the audit crashed', file=sys.stderr)\nsys.exit(0)\n"
+    )
     monkeypatch.setattr(
         cdx_audit, "build_command", lambda argv: [sys.executable, str(crash), *argv[1:]]
     )
     with pytest.raises(cdx_audit.CdxAuditError, match="wrote no report"):
-        cdx_audit.run_cdx_audit(str(script), ["--bom", "b.json", "--report-file", str(report_file)])
+        cdx_audit.run_cdx_audit(
+            str(script), ["--bom", "b.json", "--report-file", str(report_file)]
+        )
     assert not report_file.exists(), "the earlier report was removed before the run"
 
 
 @pytest.mark.parametrize("exit_code", ["1", "2", "4"])
-def test_any_exit_other_than_0_and_3_is_a_failure(tmp_path, fake_cdx_audit, monkeypatch, exit_code):
+def test_any_exit_other_than_0_and_3_is_a_failure(
+    tmp_path, fake_cdx_audit, monkeypatch, exit_code
+):
     """Only 0 and 3 (a finding met the fail severity) are completed runs; any
     other exit is a failure whose message carries the end of the output,
     even when a report was written."""
@@ -245,7 +248,9 @@ def test_any_exit_other_than_0_and_3_is_a_failure(tmp_path, fake_cdx_audit, monk
         (json.dumps({"version": 1, "summary": {"targetCapTruncated": 1.5}}), "a fractional count"),
     ],
 )
-def test_an_unreadable_report_is_a_cdx_audit_error(tmp_path, fake_cdx_audit, monkeypatch, report, why):
+def test_an_unreadable_report_is_a_cdx_audit_error(
+    tmp_path, fake_cdx_audit, monkeypatch, report, why
+):
     script, calls = fake_cdx_audit
     monkeypatch.setenv("FAKE_REPORT", report)
     with pytest.raises(cdx_audit.CdxAuditError):
@@ -394,7 +399,10 @@ syncBuiltinESMExports();
     "probe,kind",
     [
         ("require('node:dns').resolve4('example.org', () => {})", "dns.resolve4"),
-        ("require('node:dns').promises.resolveTxt('example.org').catch(() => {})", "dns.promises.resolveTxt"),
+        (
+            "require('node:dns').promises.resolveTxt('example.org').catch(() => {})",
+            "dns.promises.resolveTxt",
+        ),
         ("require('node:dns').lookup('example.org', () => {})", "dns.lookup"),
         ("require('node:net').connect(9, '127.0.0.1')", "net.connect"),
         ("new (require('node:worker_threads').Worker)('x.js')", "worker_threads.Worker"),
@@ -418,19 +426,13 @@ def test_the_network_guard_sees_each_route(tmp_path, monkeypatch, probe, kind):
 
 def _real_cdx_audit():
     """The cdx-audit command to run, or skip: the real-tool tests need one
-    that carries the options dep-scan passes, so a missing or older one is
-    a skip with the reason, never a failure."""
+    that carries the options dep-scan passes, so a missing one, or one whose
+    help text does not list them, is a skip with the reason, never a
+    failure. The version it reports is not compared."""
     cmd = cdx_audit.find_cdx_audit_cmd()
     if not cmd:
         pytest.skip("no cdx-audit found; set CDX_AUDIT_CMD to run the real-tool tests")
-    version = cdx_audit.cdx_audit_version(cmd)
-    if not cdx_audit.check_cdx_audit_version(version):
-        pytest.skip(
-            f"cdx-audit {version or 'of an unknown version'} is older than "
-            f"{cdx_audit.CDX_AUDIT_MIN_VERSION}, which carries the options dep-scan passes"
-        )
-    # A development build can report the minimum's version before it carries
-    # the options, so its help text decides.
+    version = cdx_audit.cdx_audit_version(cmd) or "of an unknown version"
     from xbom_lib.process import build_command, tool_env
 
     help_text = subprocess.run(
@@ -547,7 +549,12 @@ def test_private_namespace_produces_a_dependency_confusion_finding(tmp_path):
     bom_file = tmp_path / "sbom.cdx.json"
     bom_file.write_text(
         json.dumps(
-            {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "components": components}
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "version": 1,
+                "components": components,
+            }
         )
     )
     report_file = tmp_path / "audit.json"
@@ -579,9 +586,9 @@ def test_private_namespace_produces_a_dependency_confusion_finding(tmp_path):
     assert len(confusion) == 1, "the name the public registry holds is the finding"
     assert confusion[0].category == "supply-chain"
     assert confusion[0].components == ["pkg:npm/lodash@1.0.0"]
-    assert not any(
-        unpublished in (f.components or [""])[0] for f in confusion
-    ), "a private name the public registry does not hold is no finding"
+    assert not any(unpublished in (f.components or [""])[0] for f in confusion), (
+        "a private name the public registry does not hold is no finding"
+    )
     assert not any(
         "dependency-confusion check did not assess" in (reason.detail or "")
         for f in confusion
@@ -644,16 +651,12 @@ def test_an_offline_private_namespace_check_asks_nothing_and_says_so(tmp_path, m
 
 def test_doctor_reports_the_audit_tool(tmp_path, monkeypatch):
     """The doctor's cdx-audit entry carries the version the fake names, and
-    a too-old one is unusable with the reason a scan refuses on."""
+    an old one is usable: the version is reported, never compared."""
     from depscan.lib import doctor as doctor_lib
 
     script = _write_fake_audit(tmp_path, name="cdx-audit-old", version="13.8.0")
     monkeypatch.setenv("CDX_AUDIT_CMD", str(script))
-    # The minimum is read from DEPSCAN_CDX_AUDIT_MIN_VERSION at import, so
-    # removing the variable here would change nothing: the constant is set
-    # to the documented default instead, which 13.8.0 does not meet.
-    monkeypatch.setattr(cdx_audit, "CDX_AUDIT_MIN_VERSION", "13.9.0")
     status = doctor_lib._cdx_audit_status()
     assert status.version == "13.8.0"
-    assert not status.usable
-    assert "minimum" in (status.reason or "")
+    assert status.usable
+    assert status.reason is None
