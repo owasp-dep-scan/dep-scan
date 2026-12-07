@@ -120,6 +120,7 @@ from analysis_lib.evidence.adapters import (
     build_record,
     guard_extract,
     not_assessed,
+    version_refusal,
 )
 
 #: The producer name every record of this adapter carries.
@@ -1473,6 +1474,9 @@ def extract(
             return not_assessed(f"the report is malformed and was not assessed: {problem}")
 
     schema_version = _stated_version(parsed, dataflows, methods)
+    refusal = version_refusal(schema_version, PRODUCER_NAME)
+    if refusal:
+        return not_assessed(refusal)
 
     meta = next(
         (

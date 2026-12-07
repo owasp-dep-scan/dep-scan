@@ -1,14 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:owasp:depscan:schema:mcp-coverage-output:1",
+  "$id": "urn:owasp:depscan:schema:mcp-coverage-output:2",
   "title": "dep-scan mcp coverage output",
-  "description": "The document the coverage tool of `depscan mcp` returns: the scan directory's manifest stage entries, the reasons parts of the analysis did not run even though their stage completed, and the checks the scan did not run, or, when the report exceeds the server's response budget, the spill envelope with the file it was written to and the number of stages it holds. A skipped stage, a missing analyzer or a check that was turned off is reported here rather than left out. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "description": "The document the coverage tool of `depscan mcp` returns: the scan directory's manifest stage entries, its analyzer accounting, the reasons parts of the analysis did not run even though their stage completed, and the checks the scan did not run, or, when the report exceeds the server's response budget, the spill envelope with the file it was written to and the number of stages it holds. A skipped stage, a missing analyzer or a check that was turned off is reported here rather than left out. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "the coverage report",
       "type": "object",
       "additionalProperties": false,
-      "required": ["scanDir", "stages", "notAssessedReasons", "checksNotRun", "scan", "grounding", "next"],
+      "required": [
+        "scanDir",
+        "stages",
+        "analyzers",
+        "notAssessedReasons",
+        "checksNotRun",
+        "scan",
+        "grounding",
+        "next"
+      ],
       "properties": {
         "scanDir": {
           "type": "string",
@@ -22,13 +31,20 @@
           },
           "description": "The manifest's stage entries, in the order the stages ran, check stages included. A scan directory without a manifest has an empty list."
         },
+        "analyzers": {
+          "type": "array",
+          "items": {
+            "$ref": "depscan-manifest.schema.json#/$defs/analyzer"
+          },
+          "description": "The manifest's analyzers entries, one per analyzer run, as the manifest schema's analyzer definition publishes them. An empty array when the manifest predates the entries."
+        },
         "notAssessedReasons": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/notAssessedReason",
             "description": "One reason part of the analysis did not run."
           },
-          "description": "Every not-assessed reason the manifest records: a stage's notAssessed entries and each analyzer whose status is not-assessed, flattened so a reader does not have to walk the stages."
+          "description": "Every not-assessed reason the manifest records, flattened so a reader does not have to walk the stages: each analyzer entry that is not-assessed or failed and each caveat an entry carries, and the notAssessed lines of the stages that do not restate an entry. A not-applicable entry is no gap and is not listed. A manifest written before the analyzer entries existed is read from its stages' notAssessed lines and analyzer rows."
         },
         "checksNotRun": {
           "type": "array",
@@ -39,7 +55,10 @@
           "description": "The checks the scan recorded as not assessed, from the manifest's check-<name> stages. Empty when every requested check ran."
         },
         "scan": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^sc-[0-9a-f]{12,64}$",
           "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
         },
@@ -57,7 +76,12 @@
       "title": "the result spilled to a file",
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "count", "grounding", "next"],
+      "required": [
+        "file",
+        "count",
+        "grounding",
+        "next"
+      ],
       "properties": {
         "file": {
           "type": "string",
@@ -84,17 +108,25 @@
     "notAssessedReason": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["stage", "reason"],
+      "required": [
+        "stage",
+        "reason"
+      ],
       "properties": {
         "stage": {
           "type": "string",
           "minLength": 1,
-          "description": "The name of the stage the reason belongs to, for example enrichment."
+          "description": "The name of the stage the reason belongs to, for example enrichment, or analyzers for a reason read from the manifest's analyzers entries."
         },
         "analyzer": {
           "type": "string",
           "minLength": 1,
-          "description": "The analyzer the reason belongs to, present when the reason comes from a stage's analyzer entries, for example atom or dosai."
+          "description": "The analyzer the reason belongs to, present when the reason comes from an analyzer entry (the manifest's analyzers entries, or a stage's analyzer rows in a manifest written before them), for example atom or dosai."
+        },
+        "projectType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project type of the analyzer entry the reason comes from."
         },
         "reason": {
           "type": "string",
@@ -106,7 +138,9 @@
     "checkNotRun": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
         "name": {
           "type": "string",

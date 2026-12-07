@@ -91,12 +91,6 @@
             "poc": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/poc"
             },
-            "kev": {
-              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/kev"
-            },
-            "epss": {
-              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/epss"
-            },
             "endpoint_reached": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/endpoint_reached"
             },

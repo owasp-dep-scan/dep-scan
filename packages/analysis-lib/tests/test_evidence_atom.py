@@ -388,12 +388,15 @@ def test_atom2_wrapped_shape_is_refused_as_another_shape(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("version", "recorded"), [("4.0.3", "4"), ("3.2.1", "3"), ("5.0.0", "5"), ("unknown", "unknown")]
+    ("version", "recorded"), [("4.0.3", "4"), ("unknown", "unknown")]
 )
-def test_the_reports_are_read_whatever_atom_version_wrote_them(version, recorded):
+def test_the_reports_are_read_whatever_atom_version_of_the_supported_major_wrote_them(
+    version, recorded
+):
     """atom names no version in its reports. The atom version the caller
-    names is recorded as the report version and never checked: the same
-    slices give the same records with no caveat about the version."""
+    names is recorded as the report version: the same slices give the same
+    records with no caveat about the version, and a version without a
+    readable major is read as it stands."""
     baseline = extract([str(ATOM4_REACHABLES)], producer_version="4.0.3")
     result = extract([str(ATOM4_REACHABLES)], producer_version=version)
     assert result.status == adapters.STATUS_COMPLETED
@@ -401,6 +404,18 @@ def test_the_reports_are_read_whatever_atom_version_wrote_them(version, recorded
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert {r.producer.report_schema_version for r in result.records} == {recorded}
     assert result.caveats == baseline.caveats == []
+
+
+@pytest.mark.parametrize("version", ["3.2.1", "5.0.0"])
+def test_slices_of_another_atom_major_are_refused_with_the_version_named(version):
+    """The slices files name no version, so the caller's atom version is
+    the report's: a slices set written by an atom whose major this adapter
+    does not read is not assessed, with the reason naming the version."""
+    result = extract([str(ATOM4_REACHABLES)], producer_version=version)
+    assert result.status == adapters.STATUS_NOT_ASSESSED
+    assert result.records == []
+    assert version in (result.reason or "")
+    assert "major" in (result.reason or "")
 
 
 # --- malformed and damaged reports ---------------------------------------

@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from custom_json_diff.lib.utils import json_load
 
+from analysis_lib import analyzers as analyzers_lib
 from depscan.lib import logger as logger_lib
 from depscan.lib import scan_directory
 
@@ -469,6 +470,147 @@ def _read_tool_report_records(
     return True
 
 
+def _read_blint_report(
+    scan_dir,
+    files,
+    entry,
+    relative,
+    path,
+    document,
+    source_root,
+    versions,
+    reads,
+):
+    """One blint review report as evidence records."""
+    from analysis_lib.evidence.adapters import blint as blint_adapter
+
+    reads.append(
+        (
+            relative,
+            blint_adapter.extract(
+                document,
+                source=relative,
+                producer_version=versions.get("blint", ""),
+                source_root=source_root,
+            ),
+        )
+    )
+    return True
+
+
+def _read_cdx_audit_report(
+    scan_dir,
+    files,
+    entry,
+    relative,
+    path,
+    document,
+    source_root,
+    versions,
+    reads,
+):
+    """One cdx-audit report as evidence records.
+
+    A per-project report sits under its project's token and spells its
+    paths from that project's directory, the way the scan ran it; the scan
+    root spells the records' paths. The manifest entries of the earlier
+    layout name no unit, and the BOM entries answer for it when one unit
+    sits at the type and token. The entry's own type and token are read
+    first: a workspace scan of an earlier alpha filed the report without
+    the unit level, a path the workspace layout cannot place."""
+    from analysis_lib.evidence.adapters import cdx_audit as cdx_audit_adapter
+
+    group = _resolve_unit(files, _group_of(entry))
+    audit_root = None
+    if group[1] is not None and source_root:
+        audit_root = _project_root_of(scan_dir, group, source_root)
+    reads.append(
+        (
+            relative,
+            cdx_audit_adapter.extract(
+                document,
+                source=relative,
+                producer_version=versions.get("cdx-audit", ""),
+                source_root=audit_root or source_root,
+                scan_root=source_root if audit_root else None,
+            ),
+        )
+    )
+    return True
+
+
+def _read_tracebom_report(
+    scan_dir,
+    files,
+    entry,
+    relative,
+    path,
+    document,
+    source_root,
+    versions,
+    reads,
+):
+    """One trace BOM as runtime-trace records."""
+    from analysis_lib.evidence.adapters import tracebom as tracebom_adapter
+
+    reads.append(
+        (
+            relative,
+            tracebom_adapter.extract(document, source=relative, source_root=source_root),
+        )
+    )
+    return True
+
+
+def _read_reachability_tool_report(
+    scan_dir,
+    files,
+    entry,
+    relative,
+    path,
+    document,
+    source_root,
+    versions,
+    reads,
+):
+    """One raw report of a reachability language tool (rusi, golem, kosi or
+    dosai): the same tool report the scan read, of the project its place in
+    the layout names."""
+    from depscan.lib.bom import _REACHABILITY_TOOLS
+
+    tool = next(
+        (t for t in _REACHABILITY_TOOLS if t.name == str(entry.get("producer") or "")),
+        None,
+    )
+    if tool is None:
+        return False
+    return _read_tool_report_records(
+        scan_dir,
+        files,
+        tool,
+        relative,
+        path,
+        _group_of(entry),
+        source_root,
+        versions,
+        reads,
+    )
+
+
+#: The rebuild's raw-report readers, by analyzer name. The registry
+#: decides which analyzers' raw reports the rebuild reads
+#: (``reports.rebuild``); this table is the reader each one uses.
+_RAW_REPORT_READERS = {
+    "blint": _read_blint_report,
+    "cdx-audit": _read_cdx_audit_report,
+    "tracebom": _read_tracebom_report,
+    "rusi": _read_reachability_tool_report,
+    "golem": _read_reachability_tool_report,
+    "kosi": _read_reachability_tool_report,
+    "dosai": _read_reachability_tool_report,
+}
+
+
 def rebuild_store(
     scan_dir: str, *, export_to: Optional[str] = None, source_root: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -515,10 +657,7 @@ def _rebuild_from_manifest(
 ):
     from analysis_lib.evidence import store as evidence_store
     from analysis_lib.evidence.adapters import atom as atom_adapter
-    from analysis_lib.evidence.adapters import blint as blint_adapter
-    from analysis_lib.evidence.adapters import cdx_audit as cdx_audit_adapter
     from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
-    from analysis_lib.evidence.adapters import tracebom as tracebom_adapter
     from analysis_lib.reachability import (
         attribute_atom_usages_evinse,
         load_documents,
@@ -535,79 +674,23 @@ def _rebuild_from_manifest(
     reads: List[Tuple[str, Any]] = []
 
     # --- the raw reports of the producers that read documents, not slices --
+    registry = analyzers_lib.default()
     for entry in files:
         if entry.get("role") != "raw-report":
             continue
         relative = str(entry.get("path"))
         producer = str(entry.get("producer") or "")
+        spec = registry.by_name(producer)
+        if spec is None or not spec.reports.rebuild:
+            continue
+        reader = _RAW_REPORT_READERS.get(spec.name)
+        if reader is None:
+            continue
         path = os.path.join(scan_dir, *relative.split("/"))
         document = _read_json(path)
         if document is None:
             continue
-        if producer == "blint":
-            reads.append(
-                (
-                    relative,
-                    blint_adapter.extract(
-                        document,
-                        source=relative,
-                        producer_version=versions.get("blint", ""),
-                        source_root=source_root,
-                    ),
-                )
-            )
-        elif producer == "cdx-audit":
-            # A per-project report sits under its project's token and spells
-            # its paths from that project's directory, the way the scan ran
-            # it; the scan root spells the records' paths. The manifest
-            # entries of the earlier layout name no unit, and the BOM entries
-            # answer for it when one unit sits at the type and token. The
-            # entry's own type and token are read first: a workspace scan of
-            # an earlier alpha filed the report without the unit level, a
-            # path the workspace layout cannot place.
-            group = _resolve_unit(files, _group_of(entry))
-            audit_root = None
-            if group[1] is not None and source_root:
-                audit_root = _project_root_of(scan_dir, group, source_root)
-            reads.append(
-                (
-                    relative,
-                    cdx_audit_adapter.extract(
-                        document,
-                        source=relative,
-                        producer_version=versions.get("cdx-audit", ""),
-                        source_root=audit_root or source_root,
-                        scan_root=source_root if audit_root else None,
-                    ),
-                )
-            )
-        elif producer == "tracebom":
-            reads.append(
-                (
-                    relative,
-                    tracebom_adapter.extract(document, source=relative, source_root=source_root),
-                )
-            )
-        elif producer in ("rusi", "golem", "kosi", "dosai"):
-            # A report dep-scan's own fallback run wrote under
-            # analysis/<producer>/<unit>/<type>/<token>/ (no unit level in an
-            # earlier alpha's directory): the same tool report the scan
-            # read, of the project its place in the layout names.
-            from depscan.lib.bom import _REACHABILITY_TOOLS
-
-            tool = next((t for t in _REACHABILITY_TOOLS if t.name == producer), None)
-            if tool is not None:
-                _read_tool_report_records(
-                    scan_dir,
-                    files,
-                    tool,
-                    relative,
-                    path,
-                    _group_of(entry),
-                    source_root,
-                    versions,
-                    reads,
-                )
+        reader(scan_dir, files, entry, relative, path, document, source_root, versions, reads)
 
     # --- the BOM documents, through the cdxgen adapter ----------------------
     for entry in files:

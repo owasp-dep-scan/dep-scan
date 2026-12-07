@@ -53,6 +53,7 @@ for _src in (
     if os.path.isdir(_src):
         sys.path.insert(0, _src)
 
+from analysis_lib import analyzers  # noqa: E402
 from analysis_lib.evidence.store import read as read_store  # noqa: E402
 from analysis_lib.purls import comparable_purl  # noqa: E402
 from analysis_lib.reachability import get_reachability_impl  # noqa: E402
@@ -67,15 +68,29 @@ from vdb.lib.utils import parse_purl  # noqa: E402
 #: The analysers the reachability scores are reported for, in report order.
 ANALYZERS = ("FrameworkReachability", "SemanticReachability")
 
-#: Manifest stage name to the finding categories whose assessment depends on
-#: it. A stage that did not complete turns the category's score into a
-#: not-assessed entry with the stage's reason, never into a zero.
-STAGE_CATEGORIES = {
-    "risk": ("supply-chain",),
-    "licenses": ("license",),
-    "matching": ("vulnerability", "malware"),
-    "binary-review": ("binary-hardening",),
-}
+
+def stage_categories(registry=None):
+    """Manifest stage name to the finding categories whose assessment
+    depends on it, from the analyzer registry (the one
+    ``analyzers.default()`` returns now when None): each analyzer's corpus
+    stage gates the categories it emits. Two analyzers that name the same
+    stage gate the union of their categories, in registration order."""
+    registry = registry if registry is not None else analyzers.default()
+    stages = {}
+    for spec in registry.specs:
+        if spec.corpus.stage:
+            known = stages.get(spec.corpus.stage, ())
+            stages[spec.corpus.stage] = known + tuple(
+                category for category in spec.categories if category not in known
+            )
+    return stages
+
+
+#: The shipped registry's stage map. A stage that did not complete turns
+#: the category's score into a not-assessed entry with the stage's reason,
+#: never into a zero; the scorer reads :func:`stage_categories` when it
+#: scores, so this constant is for readers of the shipped map.
+STAGE_CATEGORIES = stage_categories(analyzers.REGISTRY)
 
 #: The finding categories an advisory match produces.
 ADVISORY_CATEGORIES = ("vulnerability", "malware")
@@ -441,9 +456,37 @@ def stage_outcome(scan: ItemScan, category: str):
     reason comes back) only when no stage that produces it completed for any
     project type; otherwise the reason is None and the types whose stage did
     not complete are listed beside the score.
+
+    An analyzer whose corpus stage the manifest no longer records as a
+    stage (blint's binary review, once its ``binary-review`` stage) is read
+    from its analyzer entries instead: a completed entry is the stage that
+    completed and a failed one the stage that failed, the two outcomes the
+    stage recorded, so the scorer gates the category as it always did.
     """
-    names = [name for name, cats in STAGE_CATEGORIES.items() if category in cats]
+    names = [name for name, cats in stage_categories().items() if category in cats]
     stages = [stage for stage in scan.stages if stage.get("name") in names]
+    manifest = getattr(scan.result, "manifest", None) or {}
+    entries = manifest.get("analyzers")
+    if isinstance(entries, list):
+        recorded = {stage.get("name") for stage in scan.stages}
+        gated = {
+            spec.name: spec.corpus.stage
+            for spec in analyzers.default().specs
+            if spec.corpus.stage in names and spec.corpus.stage not in recorded
+        }
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("name") not in gated:
+                continue
+            if entry.get("status") not in ("completed", "failed"):
+                continue
+            stages.append(
+                {
+                    "name": gated[entry["name"]],
+                    "projectType": entry.get("projectType"),
+                    "status": entry.get("status"),
+                    "reason": entry.get("reason"),
+                }
+            )
     skipped = [
         {
             "projectType": stage.get("projectType") or "",
@@ -475,7 +518,7 @@ def score_categories(scan: ItemScan, labels: dict) -> dict:
     names |= {e["category"] for e in expected + forbidden}
     names |= {
         category
-        for cats in STAGE_CATEGORIES.values()
+        for cats in stage_categories().values()
         for category in cats
         if stage_outcome(scan, category)[0]
     }

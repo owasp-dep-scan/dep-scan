@@ -60,6 +60,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
+from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import SchemaValidationError, load_schema, validate
@@ -673,16 +674,29 @@ def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):
 
 
 def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
-    """A scan directory's stages, not-assessed reasons and checks not run."""
+    """A scan directory's stages, analyzer accounting, not-assessed reasons
+    and checks not run."""
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     manifest = result.manifest
     stages = list((manifest or {}).get("stages") or [])
+    analyzers = list((manifest or {}).get("analyzers") or [])
     not_assessed: List[Dict[str, Any]] = []
+    # The manifest's analyzers entries are the account of every analyzer
+    # run. A stage that restates an entry (it names the analyzer) and the
+    # enrichment stage's analyzer rows are read from the entries instead,
+    # so a gap is listed once; a manifest without the entries is read from
+    # its stages alone.
+    entries_recorded = bool(analyzers)
+    inventory_only = {spec.name for spec in analyzers_lib.default().specs if not spec.capability}
     for stage in stages:
+        if entries_recorded and stage.get("analyzer"):
+            continue
         for reason in stage.get("notAssessed") or []:
             not_assessed.append({"stage": str(stage.get("name")), "reason": str(reason)})
+        if entries_recorded:
+            continue
         for analyzer in stage.get("analyzers") or []:
             if not isinstance(analyzer, dict) or analyzer.get("status") != "not-assessed":
                 continue
@@ -692,6 +706,24 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
                 "reason": str(analyzer.get("reason")),
             }
             not_assessed.append(entry)
+    for analyzer in analyzers:
+        if not isinstance(analyzer, dict):
+            continue
+        status = str(analyzer.get("status") or "")
+        place: Dict[str, Any] = {"stage": "analyzers", "analyzer": str(analyzer.get("name"))}
+        if analyzer.get("projectType"):
+            place["projectType"] = str(analyzer["projectType"])
+        if status in ("not-assessed", "failed"):
+            not_assessed.append(
+                {**place, "reason": str(analyzer.get("reason") or f"analyzer {status}")}
+            )
+        if analyzer.get("name") in inventory_only:
+            # cdxgen and tracebom serve no capability; a caveat on evidence
+            # they skipped leaves nothing unassessed.
+            continue
+        for caveat in analyzer.get("caveats") or []:
+            if isinstance(caveat, dict) and caveat.get("detail"):
+                not_assessed.append({**place, "reason": str(caveat["detail"])})
     checks_not_run: List[Dict[str, Any]] = []
     for stage in stages:
         name = str(stage.get("name") or "")
@@ -705,6 +737,7 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
         "scanDir": json_path(scan_dir),
         "scan": result.handle,
         "stages": stages,
+        "analyzers": analyzers,
         "notAssessedReasons": not_assessed,
         "checksNotRun": checks_not_run,
     }

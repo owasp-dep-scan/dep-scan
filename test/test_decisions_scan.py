@@ -502,32 +502,82 @@ def test_the_alias_map_folds_the_vdr_aliases(scan_stubs, tmp_path):
 
 
 def test_a_completed_blint_review_records_the_binary_capability(tmp_path):
+    """The blint entry is what a binary requirement reads: a completed
+    review passes it, and a failed review fails it."""
     from types import SimpleNamespace
 
+    from analysis_lib import analyzers as analyzers_lib
     from analysis_lib.findings.decisions import RequireEntry, evaluate_gate
 
+    from depscan.lib import pipeline
+
+    spec = analyzers_lib.default().by_name("blint")
     scan_dir = scan_directory.ScanDirectory(str(tmp_path), depscan_version="7.0.0")
     ctx = SimpleNamespace(scan_dir=scan_dir)
-    tscan = SimpleNamespace(
-        project_type="binary",
-        review_not_assessed=[],
-        adapter_results={"blint": SimpleNamespace(status="completed")},
+    tscan = SimpleNamespace(project_type="binary", analyzer_entries={})
+    pipeline.put_analyzer_entry(
+        ctx, tscan, pipeline._manifest_entry(ctx, tscan, spec, status="completed")
     )
-    api._record_binary_review(ctx, tscan)
-    assert scan_dir.stages == [
-        {
-            "name": "binary-review",
-            "status": "completed",
-            "capabilities": ["binary"],
-            "projectType": "binary",
-        }
+    assert scan_dir.analyzers == [
+        {"name": "blint", "status": "completed", "capability": "binary", "projectType": "binary"}
     ]
-    gate = evaluate_gate([], scan_dir.stages, Decisions(requires=[RequireEntry("binary")]))
+    gate = evaluate_gate(
+        [],
+        scan_directory.gate_entries({"stages": scan_dir.stages, "analyzers": scan_dir.analyzers}),
+        Decisions(requires=[RequireEntry("binary")]),
+    )
     assert gate.results[0].status == "pass"
-    # A review that did not run leaves the requirement failing.
+    # A review that failed leaves the requirement failing.
     failed = scan_directory.ScanDirectory(str(tmp_path), depscan_version="7.0.0")
-    tscan.review_not_assessed = ["blint is not installed"]
-    api._record_binary_review(SimpleNamespace(scan_dir=failed), tscan)
-    assert [stage["status"] for stage in failed.stages] == ["failed"]
-    gate = evaluate_gate([], failed.stages, Decisions(requires=[RequireEntry("binary")]))
+    tscan = SimpleNamespace(project_type="binary", analyzer_entries={})
+    pipeline.record_blint_failure(SimpleNamespace(scan_dir=failed), tscan, ["blint failed"])
+    assert [entry["status"] for entry in failed.analyzers] == ["failed"]
+    gate = evaluate_gate(
+        [],
+        scan_directory.gate_entries({"stages": failed.stages, "analyzers": failed.analyzers}),
+        Decisions(requires=[RequireEntry("binary")]),
+    )
     assert gate.results[0].status == "fail"
+
+
+def test_a_requirement_is_met_only_by_a_completed_analyzer_entry():
+    """Where entries carry the capability they decide it: not-applicable and
+    not-assessed fail the requirement even when the stage that restates them
+    reads completed, and one completed entry of the type passes it. A
+    manifest without entries is still read from its stages."""
+    from analysis_lib.findings.decisions import RequireEntry, evaluate_gate
+
+    stage = {
+        "name": "enrichment",
+        "status": "completed",
+        "projectType": "docker",
+        "capabilities": ["reachability"],
+    }
+
+    def gate(*entries, stages=(stage,)):
+        manifest = {"stages": list(stages), "analyzers": list(entries)}
+        evaluated = evaluate_gate(
+            [],
+            scan_directory.gate_entries(manifest),
+            Decisions(requires=[RequireEntry("reachability", project_type="docker")]),
+        )
+        return evaluated.results[0]
+
+    def entry(name, status):
+        return {
+            "name": name,
+            "status": status,
+            "capability": "reachability",
+            "projectType": "docker",
+            "reason": f"{name} {status}",
+        }
+
+    for status in ("not-applicable", "not-assessed", "failed"):
+        result = gate(entry("atom", status))
+        assert result.status == "fail", status
+        assert f"atom {status}" in (result.reason or "")
+    assert gate(entry("atom", "not-applicable"), entry("golem", "completed")).status == "pass"
+    # An older manifest: the completed stage alone passes.
+    assert gate().status == "pass"
+    # A capability neither a stage nor an entry recorded fails.
+    assert gate(stages=[dict(stage, capabilities=[])]).status == "fail"

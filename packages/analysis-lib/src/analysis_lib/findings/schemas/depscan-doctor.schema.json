@@ -81,7 +81,7 @@
             "runtime",
             null
           ],
-          "description": "Where the tool came from: path is a PATH lookup, env an environment variable naming it (sourceEnv says which), cdxgen-install the plugins package installed next to cdxgen, plugins-dir the CDXGEN_PLUGINS_DIR directory, bundled-sea the binary bundled with the standalone packages, bundled-runtime a runtime inside a self-contained dosai binary, library an installed Python package, runtime the interpreter this report runs in. Null when the tool is missing."
+          "description": "Where the tool came from: path is a PATH lookup, env an environment variable naming it (sourceEnv says which), cdxgen-install the plugins package or the atom-parsetools package installed with cdxgen, plugins-dir the CDXGEN_PLUGINS_DIR directory, bundled-sea the binary bundled with the standalone packages, bundled-runtime a runtime inside a self-contained dosai binary, library an installed Python package, runtime the interpreter this report runs in. Null when the tool is missing."
         },
         "sourceEnv": {
           "type": "string",
@@ -243,6 +243,13 @@
         "description": {
           "type": "string",
           "description": "One sentence saying what the capability does."
+        },
+        "caveats": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Facts about the analysis behind the capability that a reader must see beside it, for example a finding category its analyzer emits while that category's own capability is not implemented. Empty when there are none. A report written before this field existed leaves it out."
         }
       }
     },

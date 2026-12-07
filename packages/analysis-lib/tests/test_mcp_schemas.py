@@ -138,6 +138,8 @@ def test_every_mcp_schema_carries_the_urn_id(name):
     # block beside the finding; every other MCP schema is at 1.
     versions = {
         "depscan-mcp-scan_summary-output": 2,
+        # The coverage output moved to 2 when it gained the analyzers array.
+        "depscan-mcp-coverage-output": 2,
         "depscan-mcp-get_finding-output": 2,
     }
     version = versions.get(name, 1)
@@ -384,6 +386,7 @@ def _coverage_document() -> Dict[str, Any]:
     return {
         "scanDir": _SCAN_DIR,
         "stages": MANIFEST["stages"],
+        "analyzers": [],
         "notAssessedReasons": not_assessed,
         "checksNotRun": [],
     }

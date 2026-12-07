@@ -108,6 +108,7 @@ from analysis_lib.evidence.adapters import (
     is_absolute_path,
     not_assessed,
     stable_discriminator,
+    version_refusal,
 )
 
 PRODUCER_NAME = "tracebom"
@@ -462,6 +463,9 @@ def extract(report, *, source: str, source_root: Optional[str] = None) -> Adapte
         )
 
     seen = _spec_version_text(report)
+    refusal = version_refusal(seen, PRODUCER_NAME)
+    if refusal:
+        return not_assessed(refusal)
     tool_version = cdxgen_version_text(report)
     base_caveats: List[EvidenceCaveat] = []
 

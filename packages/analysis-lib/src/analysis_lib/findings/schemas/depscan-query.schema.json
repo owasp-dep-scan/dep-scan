@@ -107,14 +107,6 @@
         "poc": {
           "type": "boolean"
         },
-        "kev": {
-          "type": "boolean"
-        },
-        "epss": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
         "endpoint_reached": {
           "type": "boolean"
         },

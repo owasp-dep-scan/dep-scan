@@ -74,6 +74,7 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     neutral_discriminator,
     not_assessed,
+    version_refusal,
 )
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
@@ -448,6 +449,9 @@ def extract(
         return not_assessed(f"the golem report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schemaVersion")).strip()
+    refusal = version_refusal(seen_version, PRODUCER_NAME)
+    if refusal:
+        return not_assessed(refusal)
     report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))

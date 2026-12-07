@@ -21,7 +21,20 @@ depscan doctor --require vulnerabilities,reachability:go
 
 `--require` takes capability names, comma-separated or repeated. The command still prints the report, then exits with code 4 when any named capability is not available on the machine, whether a requirement is missing or the capability is not implemented in this version. An unknown capability name exits with code 2 before anything is checked. A container image build can use this to fail when the image lacks a capability it is meant to have.
 
-Each tool's version comes from the tool itself: its own version option under a ten-second timeout for the commands dep-scan runs, the installed Python distribution for blint, the running interpreter for python, and the manifest the plugins package writes for the binaries cdxgen invokes. Nothing else is ever run. The report is also available from Python through `depscan.api.doctor()`, which returns the same data as the command prints.
+Each tool's version comes from the tool itself: its own version option under a ten-second timeout for the commands dep-scan runs and for a cdxgen plugin an environment variable names, the installed Python distribution for blint, the running interpreter for python, the manifest the plugins package writes for the binaries cdxgen invokes from its plugins directory, and the `package.json` of the atom-parsetools package for scalasem, which has no version option. Nothing else is ever run. The report is also available from Python through `depscan.api.doctor()`, which returns the same data as the command prints.
+
+## How plugins are found
+
+The doctor looks for each plugin the way the program that runs it does, so a plugin built from source is reported as the one in use and not as missing or outdated. The `source` of each entry says which step found it, and `sourceEnv` names the variable when an environment variable did.
+
+| Plugin | Looked up in this order |
+| --- | --- |
+| golem, rusi, dosai, kosi | `GOLEM_CMD`, `RUSI_CMD`, `DOSAI_CMD` or `KOSI_CMD` (then the older `DEPSCAN_<TOOL>_BINARY`), then `PATH`, then the plugins directory: `CDXGEN_PLUGINS_DIR`, or the one installed beside cdxgen. dep-scan runs these itself. |
+| trustinspector | `TRUSTINSPECTOR_CMD`, then the plugins directory. cdxgen runs it; the doctor reads the version from `trustinspector --version` for a binary the variable names and from the plugins manifest otherwise. |
+| scalasem | `SCALASEM_CMD`, then `scalasem.js` in the `@appthreat/atom-parsetools` package inside the cdxgen install, then under the directory above `GLOBAL_NODE_MODULES_PATH`. cdxgen runs it with Node.js; the version is the atom-parsetools version. |
+| trivy, cdxrs, cdxui, sourcekitten, osquery | The plugins directory. |
+
+A variable that names a file that does not exist is skipped, and the lookup goes on to the next step.
 
 ## Example text report
 
@@ -46,6 +59,7 @@ Tools
   cdxui           4.3.1            .../plugins/cdxui/cdxui-darwin-arm64 (plugins-dir)
   sourcekitten    0.39.0           .../plugins/sourcekitten/sourcekitten (plugins-dir)
   osquery         5.24.1           .../plugins/osquery/osqueryi-darwin-arm64.app (plugins-dir)
+  scalasem        2.0.2            .../node_modules/@appthreat/atom-parsetools/scalasem.js (cdxgen-install)
   golem           4.3.1            .../plugins/golem/golem-darwin-arm64 (plugins-dir)
   go              1.27.4           /opt/homebrew/bin/go (path)
   rusi            4.3.1            .../plugins/rusi/rusi-darwin-arm64 (plugins-dir)
@@ -72,12 +86,13 @@ Capabilities
   reachability:dotnet  available
   license              available
   mcp                  available
+  supply-chain         available
+    note: container scans emit crypto findings from the cbom-security pack while the crypto capability is not implemented in this version
+  binary               available
   memory-safety        not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/613)
   memory-safety:c      not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/613)
   mobile               not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/625)
   mobile:android       not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/625)
-  supply-chain         available
-  binary               available
   code                 not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/605)
   crypto               not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/606)
 ```
@@ -93,11 +108,11 @@ A tool whose version could not be read is reported as `version unknown` and stay
 | `platform` | `os`, `arch` and, on Linux, `libc` (`glibc` or `musl`), which decides the cdxgen plugin binary token. |
 | `tools` | One entry per tool: `name`, the `path` found or null, the `version` or null, the `source` (`path`, `env` with `sourceEnv` naming the variable, `cdxgen-install`, `plugins-dir`, `bundled-sea`, `bundled-runtime`, `library`, `runtime`), and a `reason` when the tool is missing or unusable. cdxgen, cdx-audit and rusi also carry `minVersion`; plugin binaries carry `platform`. |
 | `data.vulnerabilityDatabase` | `present`, `directory`, the `image` and `flavor` recorded by the download marker, `shards` (`enabled` and which are `present`), `createdUtc`, `ageHours`, `stale` against `maxAgeHours`, the `cveDataCount` and `cveIndexCount` row counts, and whether the `extendedMetadataPresent` tables are populated with their `cveMetadataRows` count. |
-| `capabilities` | One entry per capability: `name`, `status` (`available`, `unavailable` with the `missing` requirements named, or `not-implemented`), `requirements`, the dep-scan `issue` that designs or tracks it, and `description`. |
+| `capabilities` | One entry per capability: `name`, `status` (`available`, `unavailable` with the `missing` requirements named, or `not-implemented`), `requirements`, the dep-scan `issue` that designs or tracks it, the one-sentence `description`, and `caveats`, the facts about the analysis a reader must see beside the row (empty for most rows; the text report prints each one as a `note:` line under its capability). |
 
 ## The capability table
 
-One table in the code (`CAPABILITIES` in `depscan/lib/doctor.py`) is the only place that knows which capability needs which tool or data; the report evaluates it against what the machine has. A capability whose analysis this dep-scan version does not contain yet carries no requirements, only the issue that designs it.
+One table in the code is the only place that knows which capability needs which tool or data: `capabilities()` in `depscan/lib/doctor.py` derives it from the analyzer registry (`analysis_lib/analyzers.py`), and the report evaluates it against what the machine has. A capability whose analysis this dep-scan version does not contain yet carries no requirements, only the issue that designs it.
 
 <!-- The table below is the output of:
 uv run python -c "from depscan.lib.doctor import capability_table_markdown; print(capability_table_markdown())"
@@ -113,11 +128,11 @@ Regenerate it with that command when the table changes. -->
 | `reachability:dotnet` | .NET reachability through the dosai plugin and the .NET runtime. | `tool:cdxgen`, `tool:dosai`, `tool:dotnet` |
 | `license` | License risk from the licence data vendored with dep-scan. | nothing external |
 | `mcp` | The MCP server over stdio (`depscan mcp`) for agents. | `python:mcp` |
+| `supply-chain` | Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting. Note: container scans emit crypto findings from the cbom-security pack while the crypto capability is not implemented in this version. | `tool:cdx-audit` |
+| `binary` | Binary analysis with blint. | `tool:blint` |
 | `memory-safety` | Memory-safety findings for C and C++ sources. | not implemented yet ([dep-scan#613](https://github.com/owasp-dep-scan/dep-scan/issues/613)) |
 | `memory-safety:c` | Memory-safety analysis of C sources with atom memory-safety. | not implemented yet ([dep-scan#613](https://github.com/owasp-dep-scan/dep-scan/issues/613)) |
 | `mobile` | Android and iOS app analysis. | not implemented yet ([dep-scan#625](https://github.com/owasp-dep-scan/dep-scan/issues/625)) |
 | `mobile:android` | Android app analysis with blint, atom and kosi. | not implemented yet ([dep-scan#625](https://github.com/owasp-dep-scan/dep-scan/issues/625)) |
-| `supply-chain` | Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting. | `tool:cdx-audit` |
-| `binary` | Binary analysis with blint. | `tool:blint` |
 | `code` | Findings from the analyzers' own code rules. | not implemented yet ([dep-scan#605](https://github.com/owasp-dep-scan/dep-scan/issues/605)) |
 | `crypto` | Crypto findings from the cbom-security audit pack. | not implemented yet ([dep-scan#606](https://github.com/owasp-dep-scan/dep-scan/issues/606)) |

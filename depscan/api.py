@@ -673,6 +673,7 @@ def _run_stage_sequence(
 ) -> ScanResult:
     """The stages of one scan, in order; see :func:`_run_stages`."""
     written = None
+    current_scan = None
     try:
         # We have everything needed to start the composition analysis. There are many approaches to implementing an SCA tool.
         # Our style of analysis is comparable to that of an intelligent Hubble telescope or a rover—examining the same subject through multiple optics, colors, and depths to gain a deeper understanding.
@@ -692,6 +693,7 @@ def _run_stage_sequence(
         )
         for project_type in ctx.project_types:
             tscan = pipeline.TypeScan(project_type=project_type)
+            current_scan = tscan
             if not _stage(
                 ctx,
                 "inventory",
@@ -707,12 +709,17 @@ def _run_stage_sequence(
                     "outputs": _inventory_outputs(ctx, tscan),
                 },
             ):
+                # The analyzers this type asked for never ran: each is
+                # accounted for, with the inventory's reason.
+                pipeline.record_unrun_analyzers(
+                    ctx,
+                    tscan,
+                    "not-assessed",
+                    "the inventory produced nothing to analyze: "
+                    + (tscan.inventory_error or "the type produced no BOM or packages to scan"),
+                )
                 reporter.drop_type_stages()
                 continue
-            # A requested blint review that failed ran during the inventory;
-            # its failure is a stage of its own beside the inventory that
-            # kept going, so a review problem never leaves only a warning.
-            _record_binary_review(ctx, tscan)
             ctx.scans.append(tscan)
             _stage(
                 ctx,
@@ -724,12 +731,10 @@ def _run_stage_sequence(
                 capabilities=["license"],
                 skipped_reason="license analysis was not requested; add license to --checks, "
                 "or use --profile research",
-                not_assessed_reason=lambda: tscan.license_not_assessed,
-                record_extra=lambda: {
-                    "notAssessed": [tscan.license_not_assessed]
-                    if tscan.license_not_assessed
-                    else []
-                },
+                analyzer=("license", tscan),
+                # The licenses stage has always listed why it was not
+                # assessed among its notAssessed lines, as well as its reason.
+                record_extra=lambda: _license_not_assessed_lines(tscan),
             )
             _stage(
                 ctx,
@@ -741,14 +746,13 @@ def _run_stage_sequence(
                 capabilities=["supply-chain"],
                 skipped_reason="the supply-chain audit was not requested; add supply-chain to "
                 "--checks",
-                failed_reason=lambda: tscan.risk_error,
-                not_assessed_reason=lambda: tscan.risk_not_assessed,
+                analyzer=("cdx-audit", tscan),
                 record_extra=lambda: {
-                    "notAssessed": list(tscan.audit_caveats),
                     "outputs": [
                         output
                         for outputs in (
-                            _relative_output(ctx, path) for path in tscan.audit_output_files
+                            _relative_output(ctx, path)
+                            for path in [*tscan.audit_built_files, *tscan.audit_output_files]
                         )
                         for output in outputs
                     ],
@@ -766,7 +770,10 @@ def _run_stage_sequence(
                 outputs=_evidence_output(),
                 skipped=bool(options.reachability_analyzer == "off"),
                 skipped_reason="reachability analysis is off",
-                record_extra=lambda: {"analyzers": _analyzer_entries(ctx, tscan)},
+                record_extra=lambda: {"analyzers": pipeline.enrichment_stage_rows(tscan)},
+                on_raise=lambda reason: pipeline.record_unrun_analyzers(
+                    ctx, tscan, "failed", reason, stage="enrichment"
+                ),
             )
             _stage(
                 ctx,
@@ -776,7 +783,7 @@ def _run_stage_sequence(
                 tscan,
                 project_type=project_type,
                 capabilities=["vulnerabilities"],
-                record_extra=lambda: {"notAssessed": _matching_not_assessed(tscan)},
+                analyzer=("vdb", tscan),
             )
             # The triage decisions annotate the VDR entries before the VDR
             # stage writes them, so the analysis objects reach the file, the
@@ -824,6 +831,19 @@ def _run_stage_sequence(
         if render:
             _stage(ctx, "render", pipeline.stage_render_reports, ctx)
     except BaseException as exc:
+        # The analyzers the stopped type asked for and never reached are
+        # still accounted for, with what stopped the scan.
+        if current_scan is not None:
+            try:
+                pipeline.record_unrun_analyzers(
+                    ctx,
+                    current_scan,
+                    "not-assessed",
+                    "the scan stopped before this analyzer ran: "
+                    + (str(exc) or type(exc).__name__),
+                )
+            except Exception as record_exc:  # noqa: BLE001 - the original error wins
+                LOG.error("The analyzer entries could not be recorded: %s", record_exc)
         # The manifest of a scan that stopped partway names the failed stage
         # and carries the files written before it. Writing it must not hide
         # the error that stopped the scan.
@@ -851,6 +871,17 @@ def _run_stage_sequence(
     return result
 
 
+#: How an analyzer entry's status reads as the status of the stage that
+#: restates it. An analyzer that does not apply to the target leaves its
+#: stage with nothing to do.
+_ENTRY_STAGE_STATUS = {
+    "completed": "completed",
+    "failed": "failed",
+    "not-assessed": "not-assessed",
+    "not-applicable": "skipped",
+}
+
+
 def _stage(
     ctx,
     name,
@@ -865,6 +896,8 @@ def _stage(
     record_extra=None,
     failed_reason=None,
     not_assessed_reason=None,
+    analyzer=None,
+    on_raise=None,
 ):
     """Run one stage and record what it did in the scan directory's manifest.
 
@@ -882,11 +915,20 @@ def _stage(
     after a stage that returns False; a reason it returns records the stage
     as not assessed: the work was requested but nothing in the scan could be
     analysed by it.
+
+    ``analyzer`` is ``(name, type scan)`` for a stage that runs one
+    analyzer. Its manifest entry is the account of the run: the stage's
+    status, reason and notAssessed lines are read from it, and the stage
+    names the analyzer, so a reader of the entries skips the restatement.
+    A stage without an entry (the analyzer was not asked for) is recorded
+    as skipped. ``on_raise`` is called with the reason when the stage
+    raises; a stage with an ``analyzer`` records that analyzer as failed.
     """
     scan_dir = ctx.scan_dir
     events.emit(events.StageEvent("start", name, project_type))
+    analyzer_name, analyzer_scan = analyzer if analyzer else (None, None)
 
-    def record(status, reason=None):
+    def record(status, reason=None, extra=None):
         # record_extra may override any field, for a value that is only
         # known once the stage has run.
         if scan_dir is not None:
@@ -897,6 +939,9 @@ def _stage(
                 "analyzers": analyzers,
                 "outputs": outputs,
             }
+            if analyzer_name:
+                kwargs["analyzer"] = analyzer_name
+            kwargs.update(extra or {})
             kwargs.update(record_extra() if record_extra else {})
             scan_dir.record_stage(name, status, **kwargs)
         events.emit(events.StageEvent("end", name, project_type, status=status, reason=reason))
@@ -904,8 +949,30 @@ def _stage(
     try:
         result = func(*args)
     except BaseException as exc:
-        record("failed", str(exc) or f"the stage stopped the scan ({type(exc).__name__})")
+        reason = str(exc) or f"the stage stopped the scan ({type(exc).__name__})"
+        if analyzer_name:
+            pipeline.record_unrun_analyzers(ctx, analyzer_scan, "failed", reason, stage=name)
+        if on_raise is not None:
+            on_raise(reason)
+        record("failed", reason)
         raise
+    if analyzer_name:
+        entry = (getattr(analyzer_scan, "analyzer_entries", None) or {}).get(analyzer_name)
+        if entry is not None:
+            status = _ENTRY_STAGE_STATUS.get(str(entry.get("status")), "completed")
+            lines = [
+                str(caveat.get("detail"))
+                for caveat in entry.get("caveats") or []
+                if isinstance(caveat, dict) and caveat.get("detail")
+            ]
+            record(
+                status,
+                None if status == "completed" else entry.get("reason"),
+                {"notAssessed": lines},
+            )
+            return result
+        record("skipped", skipped_reason or "the stage had nothing to do")
+        return result
     degraded = failed_reason() if failed_reason else None
     unassessed = not_assessed_reason() if not_assessed_reason and result is False else None
     if degraded:
@@ -919,29 +986,18 @@ def _stage(
     return result
 
 
-def _record_binary_review(ctx, tscan) -> None:
-    """Record the blint binary review of one project type as its own stage.
-
-    The review runs inside the inventory stage. A review that failed is
-    recorded as failed with each reason, and one whose reports the blint
-    adapter read is recorded as completed, so a requirement on the binary
-    capability sees what ran.
-    """
-    if ctx.scan_dir is None:
-        return
-    for reason in tscan.review_not_assessed:
-        ctx.scan_dir.record_stage(
-            "binary-review",
-            "failed",
-            project_type=tscan.project_type,
-            reason=reason,
-            capabilities=["binary"],
-        )
-    review = tscan.adapter_results.get("blint")
-    if not tscan.review_not_assessed and review is not None and review.status == "completed":
-        ctx.scan_dir.record_stage(
-            "binary-review", "completed", project_type=tscan.project_type, capabilities=["binary"]
-        )
+def _license_not_assessed_lines(tscan) -> Dict[str, Any]:
+    """The licenses stage's notAssessed lines when the license entry was
+    not assessed: its reason, followed by the entry's caveats."""
+    entry = (getattr(tscan, "analyzer_entries", None) or {}).get("license") or {}
+    if entry.get("status") != "not-assessed" or not entry.get("reason"):
+        return {}
+    caveats = [
+        str(caveat.get("detail"))
+        for caveat in entry.get("caveats") or []
+        if isinstance(caveat, dict) and caveat.get("detail")
+    ]
+    return {"notAssessed": [str(entry["reason"]), *caveats]}
 
 
 def _record_checks_not_assessed(ctx, checks_not_assessed):
@@ -965,41 +1021,6 @@ def _record_checks_not_assessed(ctx, checks_not_assessed):
             reason=entry.get("reason"),
             capabilities=[name],
         )
-
-
-def _analyzer_entries(ctx, tscan):
-    """The enrichment stage's analyzer entries, from the adapters' results."""
-    options = tscan.reachability_options
-    if options is None:
-        # Reachability was off, so the stage is recorded as skipped and no
-        # analyzer had anything to contribute.
-        return []
-    return scan_directory.analyzer_entries(
-        ctx.doctor_report, [tscan.project_type], tscan.adapter_results
-    )
-
-
-def _matching_not_assessed(tscan):
-    """The not-assessed lines the matching stage's manifest entry carries.
-
-    The usage records whose components the scan did not load grade
-    nothing, and the database rows that name no component are left out of
-    the VDR and the findings; the counts say so on the entry, so neither is
-    dropped silently. The database's own coverage is scan-wide and lands
-    once, on the database stage's entry (see
-    ``pipeline.record_database_coverage``)."""
-    lines = []
-    if tscan.ungraded_usage_records:
-        lines.append(
-            f"{tscan.ungraded_usage_records} cdxgen usage records grade nothing: "
-            "their components are not in the loaded package list"
-        )
-    rows = getattr(tscan.vdr_result, "rows_without_component", 0) or 0
-    if rows:
-        lines.append(
-            f"{rows} vulnerability rows named no component and are not in the VDR or the findings"
-        )
-    return lines
 
 
 def _inventory_capabilities(options, project_type: str) -> List[str]:

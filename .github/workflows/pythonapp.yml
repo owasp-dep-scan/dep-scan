@@ -29,6 +29,9 @@ jobs:
     - name: Pyrefly
       run: |
         uv run pyrefly check
+    - name: Keep the decisions schema in step with the analyzer registry
+      run: |
+        uv run python -m contrib.gen_decisions_schema --check
   build:
     env:
       VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"

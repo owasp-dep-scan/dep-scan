@@ -222,10 +222,11 @@ def test_call_graph_edge_into_a_dependency_becomes_a_reached_flow():
     assert edges[0].locations[0].line == 20
 
 
-@pytest.mark.parametrize("version", ["kosi/1.1", "kosi/2", "kosi/latest", None])
+@pytest.mark.parametrize("version", ["kosi/1.1", "kosi/latest", None])
 def test_every_schema_version_is_read_and_recorded(version):
-    """The report is read whatever schema version it names, or none: the
-    records are the same, and the producer block records the version."""
+    """The report is read whatever schema version of the supported major it
+    names, or none: the records are the same, and the producer block
+    records the version."""
     kwargs = dict(
         source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP], extra_components=[KT2]
     )
@@ -241,6 +242,21 @@ def test_every_schema_version_is_read_and_recorded(version):
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
     assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
+
+
+def test_a_report_of_another_major_is_refused_with_the_version_named():
+    """A kosi report whose schema version has a major this adapter does not
+    read is not assessed, with the reason naming the version."""
+    kwargs = dict(
+        source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP], extra_components=[KT2]
+    )
+    report = _report("kosi-resolved-report.json")
+    report["schemaVersion"] = "kosi/2"
+    result = extract(report, **kwargs)
+    assert result.status == STATUS_NOT_ASSESSED
+    assert result.records == []
+    assert "kosi/2" in (result.reason or "")
+    assert "major (2)" in (result.reason or "")
 
 
 def test_not_a_kosi_report_is_refused_with_a_reason():

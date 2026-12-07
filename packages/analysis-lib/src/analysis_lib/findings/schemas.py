@@ -12,9 +12,12 @@ doctor and manifest identifiers predate the output schemas and are unchanged,
 except the finding schema, which is at ``:3`` since its exploitability axes
 dropped Pressure and gained sources (``:2``) and its triage object gained
 ``approver`` and ``proposed_by`` beside a per-finding ``baseline`` state
-(``:3``), the manifest schema, which is at ``:3`` since its analyzer
-entries gained their caveats array (``:2``) and it gained the decisions record
-and the expectations file role (``:3``), the why schema, which is at ``:2``
+(``:3``), the manifest schema, which is at ``:4`` since its analyzer
+entries gained the ``not-applicable`` and ``failed`` statuses beside the
+budget, targets and record and finding counts, and the manifest gained the
+analyzers array that lists every analyzer run (``:4``); it gained its caveats
+array (``:2``) and the decisions record and the expectations file role
+(``:3``) before that, the why schema, which is at ``:2``
 since its finding view gained the generated ``vex`` block (``:2``), and the
 mcp get_finding output schema, which is at ``:2`` since it gained the same
 block beside the finding (``:2``). The evidence
@@ -225,10 +228,21 @@ def schema_table_markdown() -> str:
     return "\n".join(lines) + "\n"
 
 
-def _read(filename: str) -> Dict[str, Any]:
+def schema_text(filename: str) -> str:
+    """A bundled schema file's text, read the way every platform reads it.
+
+    Readers that compare or rewrite a schema file's text (the decisions
+    schema's generated enum) use this instead of building a path from a
+    module's ``__file__``, which splits on separators Windows paths do not
+    carry.
+    """
     package = _EVIDENCE_SCHEMA_PACKAGE if filename == _EVIDENCE_SCHEMA_FILE else _SCHEMA_PACKAGE
     schema_path = resources.files(package).joinpath(_SCHEMA_DIR).joinpath(filename)
-    return json.loads(schema_path.read_text(encoding="utf-8"))
+    return schema_path.read_text(encoding="utf-8")
+
+
+def _read(filename: str) -> Dict[str, Any]:
+    return json.loads(schema_text(filename))
 
 
 def load_schema(name: str) -> Dict[str, Any]:

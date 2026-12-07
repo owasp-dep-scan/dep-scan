@@ -1368,9 +1368,9 @@ def test_a_failed_lifecycle_sub_run_is_named_and_the_written_documents_listed(
     )
 
 
-def test_a_failed_blint_review_is_a_failed_manifest_stage(scan_stubs, monkeypatch, tmp_path):
-    """A blint review that failed is recorded as a failed stage with the
-    reason, next to the inventory that kept going."""
+def test_a_failed_blint_review_is_a_failed_analyzer_entry(scan_stubs, monkeypatch, tmp_path):
+    """A blint review that failed is recorded as a failed blint entry with
+    the reason, next to the inventory that kept going."""
     reason = "blint review failed: [Errno 2] No such file or directory"
     reports = tmp_path / "reports"
     reports.mkdir()
@@ -1398,10 +1398,11 @@ def test_a_failed_blint_review_is_a_failed_manifest_stage(scan_stubs, monkeypatc
         render=False,
     )
     assert result.manifest is not None
-    review = next(stage for stage in result.manifest["stages"] if stage["name"] == "binary-review")
+    assert not any(stage["name"] == "binary-review" for stage in result.manifest["stages"])
+    (review,) = [entry for entry in result.manifest["analyzers"] if entry["name"] == "blint"]
     assert review["status"] == "failed"
     assert review["reason"] == reason
-    assert review["capabilities"] == ["binary"]
+    assert review["capability"] == "binary"
     inventory = next(stage for stage in result.manifest["stages"] if stage["name"] == "inventory")
     assert inventory["status"] == "completed"
 
@@ -1741,6 +1742,22 @@ def test_walk_files_hashes_the_scan_files_but_not_the_manifest(tmp_path):
     assert entries[3]["role"] == "evidence" and entries[3]["producer"] == "dep-scan"
 
 
+def _enrichment_entries(report, project_type, results):
+    """The enrichment analyzer entries one type of a source scan records,
+    with reachability on, for the adapter results given."""
+    from argparse import Namespace
+
+    ctx = SimpleNamespace(
+        args=Namespace(),
+        depscan_options={"reachability_analyzer": "FrameworkReachability"},
+        doctor_report=report,
+        scan_dir=None,
+    )
+    scan = pipeline.TypeScan(project_type=project_type)
+    scan.adapter_results = dict(results)
+    return pipeline._enrichment_analyzer_entries(ctx, scan)
+
+
 def test_analyzer_entries_follow_the_adapter_results_and_the_doctor(fake_tools, tmp_path):
     from analysis_lib.evidence.adapters import (
         STATUS_COMPLETED,
@@ -1758,9 +1775,7 @@ def test_analyzer_entries_follow_the_adapter_results_and_the_doctor(fake_tools, 
         "rusi": AdapterResult(status=STATUS_COMPLETED),
         "dosai": not_assessed("the report schema version 4.0.0 is not supported"),
     }
-    by_name = {
-        entry["name"]: entry for entry in scan_directory.analyzer_entries(report, ["bom"], results)
-    }
+    by_name = {entry["name"]: entry for entry in _enrichment_entries(report, "bom", results)}
     assert by_name["atom"]["status"] == "completed"
     assert by_name["rusi"]["status"] == "completed"
     assert by_name["golem"]["status"] == "not-assessed"
@@ -1770,7 +1785,7 @@ def test_analyzer_entries_follow_the_adapter_results_and_the_doctor(fake_tools, 
     assert by_name["dosai"]["reason"] == ("the report schema version 4.0.0 is not supported"), (
         "the adapter's own reason is kept when it gives one"
     )
-    python_only = scan_directory.analyzer_entries(report, ["python"], results)
+    python_only = _enrichment_entries(report, "python", results)
     assert [entry["name"] for entry in python_only] == ["atom"]
 
 
@@ -1785,7 +1800,7 @@ def test_analyzer_entries_carry_the_producer_caveats(fake_tools, tmp_path):
             caveats=[EvidenceCaveat(kind="budget", detail="two files parsed only partly")],
         ),
     }
-    (entry,) = scan_directory.analyzer_entries(report, ["python"], results)
+    (entry,) = _enrichment_entries(report, "python", results)
     assert entry["caveats"] == [{"kind": "budget", "detail": "two files parsed only partly"}]
 
 
@@ -1880,7 +1895,7 @@ def test_an_unavailable_capability_does_not_stop_a_tool_that_can_run(fake_tools,
     fake_tools["remove"]("go")
     report = doctor_mod.doctor()
     results = {}
-    assert scan_directory.analyzer_entries(report, ["go"], results)[1]["status"] == "not-assessed"
+    assert _enrichment_entries(report, "go", results)[1]["status"] == "not-assessed"
     bom = _write_bom(tmp_path / "sbom-go.cdx.json")
     ran = []
 
@@ -2059,7 +2074,7 @@ def test_findings_file_carries_the_blint_check_findings(tmp_path):
     document = scan_directory.write_findings(
         str(reports),
         findings=scan_directory.build_findings(
-            [], blint_reviews=True, evidence_records=_blint_review_records()
+            [], converters=("blint",), evidence_records=_blint_review_records()
         ),
     )
     assert len(document["findings"]) == 3, "the three recorded checks become findings"
@@ -2080,7 +2095,7 @@ def test_records_are_ignored_without_a_review_request(tmp_path):
     document = scan_directory.write_findings(
         str(reports),
         findings=scan_directory.build_findings(
-            [], blint_reviews=False, evidence_records=_blint_review_records()
+            [], converters=(), evidence_records=_blint_review_records()
         ),
     )
     assert document["findings"] == []
@@ -2093,7 +2108,7 @@ def test_a_review_request_without_records_writes_no_binary_findings(tmp_path):
     reports = tmp_path / "reports"
     reports.mkdir()
     document = scan_directory.write_findings(
-        str(reports), findings=scan_directory.build_findings([], blint_reviews=True)
+        str(reports), findings=scan_directory.build_findings([], converters=("blint",))
     )
     assert document["findings"] == []
 
@@ -2266,3 +2281,143 @@ def test_every_classifiable_role_is_in_the_manifest_schema():
     ]
     seen = {scan_directory.classify_file(shape)["role"] for shape in shapes}
     assert seen <= schema_roles, sorted(seen - schema_roles)
+
+
+# ---------------------------------------------------------------------------
+# the analyzer entries are the account of every analyzer the scan asked for
+# ---------------------------------------------------------------------------
+
+_TRACEBOM_FIXTURE = (
+    Path(__file__).parent.parent
+    / "packages"
+    / "analysis-lib"
+    / "tests"
+    / "data"
+    / "tracebom"
+    / "tracebom.json"
+)
+
+
+def _entries(manifest):
+    return {
+        (entry["name"], entry.get("projectType")): entry
+        for entry in (manifest or {}).get("analyzers") or []
+    }
+
+
+def test_a_bom_directory_without_traces_records_no_tracebom_entry(scan_stubs, tmp_path):
+    """dep-scan never runs tracebom, so a BOM directory without a trace BOM
+    gives it no entry at all; one with a trace BOM records the entry as
+    completed with the trace it read."""
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "a.cdx.json", name="a")
+    result = api.scan(
+        api.scan_options(
+            bom_dir=str(bom_dir), reports_dir=str(tmp_path / "plain"), no_banner=True
+        ),
+        render=False,
+    )
+    names = {name for name, _ in _entries(result.manifest)}
+    assert "tracebom" not in names
+    assert "vdb" in names
+
+    (bom_dir / "analysis" / "tracebom").mkdir(parents=True)
+    shutil.copy2(_TRACEBOM_FIXTURE, bom_dir / "analysis" / "tracebom" / "tracebom.json")
+    result = api.scan(
+        api.scan_options(
+            bom_dir=str(bom_dir), reports_dir=str(tmp_path / "traced"), no_banner=True
+        ),
+        render=False,
+    )
+    (trace,) = [e for (name, _), e in _entries(result.manifest).items() if name == "tracebom"]
+    assert trace["status"] == "completed"
+    assert trace["targets"] == ["analysis/tracebom/tracebom.json"]
+
+
+def test_a_type_whose_inventory_produced_nothing_accounts_for_its_analyzers(
+    scan_stubs, monkeypatch, tmp_path
+):
+    """A type the inventory produced nothing for never reaches the stages
+    that record entries; each analyzer it asked for is still listed as not
+    assessed with the inventory's reason."""
+    monkeypatch.setattr(pipeline, "stage_inventory", lambda ctx, scan: False)
+    src = tmp_path / "app"
+    src.mkdir()
+    reports = tmp_path / "reports"
+    try:
+        api.scan(
+            api.scan_options(
+                src_dir_image=str(src),
+                reports_dir=str(reports),
+                project_type=["python"],
+                reachability_analyzer="FrameworkReachability",
+                no_banner=True,
+            ),
+            render=False,
+        )
+    except api.ScanError:
+        pass
+    manifest = scan_directory.read_manifest(str(reports))
+    entries = _entries(manifest)
+    for name in ("atom", "vdb"):
+        entry = entries[(name, "python")]
+        assert entry["status"] == "not-assessed", name
+        assert entry["reason"].startswith("the inventory produced nothing to analyze"), name
+
+
+def test_a_stage_that_raises_records_its_analyzer_as_failed(scan_stubs, monkeypatch, tmp_path):
+    """A stage that stops the scan records its own analyzer as failed with
+    the error, and the analyzers of the stages it never reached as not
+    assessed; the stage that restates the entry names the analyzer."""
+
+    def crash(ctx, scan):
+        raise RuntimeError("the matcher crashed")
+
+    monkeypatch.setattr(pipeline, "stage_matching", crash)
+    bom = _write_bom(tmp_path / "given.cdx.json")
+    reports = tmp_path / "reports"
+    with pytest.raises(RuntimeError, match="the matcher crashed"):
+        api.scan(api.scan_options(bom=bom, reports_dir=str(reports), no_banner=True), render=False)
+    manifest = scan_directory.read_manifest(str(reports))
+    assert manifest is not None
+    (vdb,) = [e for (name, _), e in _entries(manifest).items() if name == "vdb"]
+    assert vdb["status"] == "failed"
+    assert vdb["reason"] == "the matcher crashed"
+    matching = next(s for s in manifest["stages"] if s["name"] == "matching")
+    assert matching["status"] == "failed" and matching["analyzer"] == "vdb"
+
+    def enrichment_crash(ctx, scan):
+        raise RuntimeError("the enrichment crashed")
+
+    monkeypatch.setattr(pipeline, "stage_enrichment", enrichment_crash)
+
+    # The source scan's inventory is stubbed, so the test reaches the
+    # enrichment stage whichever cdxgen the machine has, or none.
+    def stub_create_bom(bom_file, src_dir, options):
+        from depscan.lib.bom import BomResult
+
+        return BomResult(success=True, bom_files=[_write_bom(Path(bom_file))], primary=bom_file)
+
+    monkeypatch.setattr(pipeline, "create_bom", stub_create_bom)
+    src = tmp_path / "app"
+    src.mkdir()
+    reports = tmp_path / "reports-src"
+    with pytest.raises(RuntimeError, match="the enrichment crashed"):
+        api.scan(
+            api.scan_options(
+                src_dir_image=str(src),
+                reports_dir=str(reports),
+                project_type=["python"],
+                reachability_analyzer="FrameworkReachability",
+                no_banner=True,
+            ),
+            render=False,
+        )
+    entries = _entries(scan_directory.read_manifest(str(reports)))
+    assert entries[("atom", "python")]["status"] == "failed"
+    assert entries[("atom", "python")]["reason"] == "the enrichment crashed"
+    assert entries[("vdb", "python")]["status"] == "not-assessed"
+    assert entries[("vdb", "python")]["reason"].startswith(
+        "the scan stopped before this analyzer ran"
+    )

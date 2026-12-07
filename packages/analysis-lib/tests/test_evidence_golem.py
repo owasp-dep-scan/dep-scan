@@ -1,6 +1,7 @@
 """Tests for the golem evidence adapter.
 
-The fixtures under ``tests/data/golem`` are real golem 4.3.1 reports,
+The fixtures under ``tests/data/golem`` are real golem 4.3.1 reports (and
+one golem 4.4.0 report of schema v7),
 recorded over the small repos in ``test/data/golem/repos`` and trimmed per
 the README next to them. The tests cover the version gate, malformed and
 truncated reports, the budget markers golem stamps, record paths and ids
@@ -233,16 +234,15 @@ def test_witness_symbol_is_carried_when_requested():
 @pytest.mark.parametrize(
     "version",
     [
-        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7",
-        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v99.4",
-        "0.1",
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v6.1",
         "v6-beta",
         None,
     ],
 )
 def test_every_schema_version_is_read_and_recorded(version):
-    """The report is read whatever schema version it names, or none: the
-    records are the same, and the producer block records the version."""
+    """The report is read whatever schema version of the supported major it
+    names, or none: the records are the same, and the producer block
+    records the version."""
     baseline = _extract("golem-reachable-app.json")
     report = _report("golem-reachable-app.json")
     if version is None:
@@ -254,6 +254,47 @@ def test_every_schema_version_is_read_and_recorded(version):
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
     assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v8",
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v99.4",
+        "0.1",
+    ],
+)
+def test_a_report_of_another_major_is_refused_with_the_version_named(version):
+    """A golem report whose schema version has a major this adapter does
+    not read is not assessed, with the reason naming the version."""
+    report = _report("golem-reachable-app.json")
+    report["schemaVersion"] = version
+    result = _extract_report(report)
+    assert result.status == STATUS_NOT_ASSESSED
+    assert result.records == []
+    assert str(version) in (result.reason or "")
+    assert "major" in (result.reason or "")
+
+
+def test_a_schema_v7_report_reads_the_same_records_as_v6():
+    """golem 4.4.0 writes schema v7, which only adds the cgo pointer-check
+    fields to v6. The v7 recording of reachable-app is read, and yields the
+    same records as the v6 recording of the same repo."""
+    v7 = _report("golem-reachable-app-v7.json")
+    assert v7["schemaVersion"].endswith("/schema/v7")
+    assert "cgo" in v7
+    result = extract(
+        v7,
+        source=SOURCE,
+        producer_version="4.4.0",
+        bom_components=CASES["golem-reachable-app.json"]["bom"],
+        extra_components=CASES["golem-reachable-app.json"]["extra"],
+    )
+    baseline = _extract("golem-reachable-app.json")
+    assert result.status == STATUS_COMPLETED, result.reason
+    assert result.records
+    assert sorted(r.id for r in result.records) == sorted(r.id for r in baseline.records)
+    assert {r.producer.report_schema_version for r in result.records} == {v7["schemaVersion"]}
 
 
 def test_an_endpoint_that_resolves_to_no_module_is_a_caveat_not_a_drop():

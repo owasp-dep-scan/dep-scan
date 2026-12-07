@@ -144,6 +144,7 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     not_assessed,
     stable_discriminator,
+    version_refusal,
 )
 
 #: The introspection report blocks the record keeps, in the order the
@@ -572,6 +573,9 @@ def extract(
         if isinstance(raw_spec, (str, int, float)) and not isinstance(raw_spec, bool)
         else ""
     )
+    refusal = version_refusal(seen_version, PRODUCER_NAME)
+    if refusal:
+        return not_assessed(refusal)
     producer = EvidenceProducer(
         name=PRODUCER_NAME,
         version=tool_version,

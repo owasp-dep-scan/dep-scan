@@ -231,10 +231,10 @@ def test_offline_summary_is_a_caveat():
     assert any("offline" in detail for detail in caveats)
 
 
-@pytest.mark.parametrize("version", ["2.0", "1", None])
-def test_the_report_is_read_whatever_shape_version_it_names(version):
-    """The shape version is recorded on the producer and never checked: the
-    same report gives the same records with any version, or none."""
+@pytest.mark.parametrize("version", ["1", None])
+def test_the_report_is_read_whatever_shape_version_of_the_supported_major_it_names(version):
+    """The shape version is recorded on the producer, and a report of the
+    supported major is read with any minor, or none."""
     baseline = adapter.extract(
         load("direct-report.json"), source="audit.json", producer_version="13.9.0"
     )
@@ -249,6 +249,18 @@ def test_the_report_is_read_whatever_shape_version_it_names(version):
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert result.caveats == baseline.caveats
     assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
+
+
+def test_a_report_of_another_major_is_refused_with_the_version_named():
+    """A report whose version has a major this adapter does not read is not
+    assessed, with the reason naming the version."""
+    report = load("direct-report.json")
+    report["version"] = "2.0"
+    result = adapter.extract(report, source="audit.json", producer_version="13.9.0")
+    assert result.status == "not-assessed"
+    assert result.records == []
+    assert "2.0" in (result.reason or "")
+    assert "major (2)" in (result.reason or "")
 
 
 def test_malformed_report_is_not_assessed():

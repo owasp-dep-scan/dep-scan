@@ -62,6 +62,7 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     not_assessed,
     stable_discriminator,
+    version_refusal,
 )
 
 PRODUCER_NAME = "cdx-audit"
@@ -421,6 +422,10 @@ def extract(
             f"the cdx-audit report is a {type(document).__name__}, not the report object"
         )
         return not_assessed(f"the cdx-audit report is malformed and was not assessed: {reason}")
+
+    refusal = version_refusal(document.get("version"), PRODUCER_NAME)
+    if refusal:
+        return not_assessed(refusal)
 
     tool = as_dict(document.get("tool"))
     version_text = as_str(producer_version) or as_str(tool.get("version")) or "unknown"

@@ -137,6 +137,9 @@ def clean_env(tmp_path, monkeypatch):
         "DEPSCAN_RUSI_BINARY",
         "DOSAI_CMD",
         "DEPSCAN_DOSAI_BINARY",
+        "TRUSTINSPECTOR_CMD",
+        "SCALASEM_CMD",
+        "GLOBAL_NODE_MODULES_PATH",
     ):
         monkeypatch.delenv(var, raising=False)
     # The test environment's own bin directory carries a real atom-tools;
@@ -606,6 +609,10 @@ def test_supply_chain_needs_cdx_audit_and_binary_follows_blint(fakes, monkeypatc
     by_name = {capability.name: capability for capability in report.capabilities}
     assert by_name["supply-chain"].description == (
         "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
+    )
+    assert by_name["supply-chain"].caveats == (
+        "container scans emit crypto findings from the cbom-security pack while "
+        "the crypto capability is not implemented in this version",
     )
     assert by_name["binary"].description == "Binary analysis with blint."
 
@@ -1170,3 +1177,150 @@ def test_dosai_that_starts_keeps_its_version(fakes, monkeypatch, plugins_env):
     monkeypatch.setenv("DOSAI_CMD", str(fakes.script("dosai", "5.0.0+0c35f37", exit_code=0)))
     dosai = _tool_entries(doctor_mod.doctor())["dosai"]
     assert dosai.version == "5.0.0" and dosai.usable
+
+
+# --- the plugins cdxgen runs, named by an environment variable ----------------
+
+
+def test_trustinspector_from_the_plugins_dir_carries_the_manifest_version(plugins_env, fakes):
+    """Without TRUSTINSPECTOR_CMD the binary is the plugins directory's, with
+    the version its manifest records, and the report never starts it."""
+    entry = _tool_entries(doctor_mod.doctor())["trustinspector"]
+    assert entry.source == "plugins-dir"
+    assert entry.source_env is None
+    assert os.path.normpath(entry.path) == os.path.normpath(
+        str(plugins_env.binaries["trustinspector"])
+    )
+    assert entry.version == "1.2.3"
+    assert not fakes.record_path("trustinspector").exists()
+
+
+def test_trustinspector_cmd_wins_over_the_plugins_dir(plugins_env, fakes, monkeypatch):
+    """TRUSTINSPECTOR_CMD names the binary cdxgen runs, so the doctor reports
+    that one, with the version its own --version prints."""
+    built = fakes.script("trustinspector", "trustinspector-cdxgen 2.3.4")
+    monkeypatch.setenv("TRUSTINSPECTOR_CMD", str(built))
+    report = doctor_mod.doctor()
+    entry = _tool_entries(report)["trustinspector"]
+    assert entry.path == str(built)
+    assert entry.source == "env"
+    assert entry.source_env == "TRUSTINSPECTOR_CMD"
+    assert entry.version == "2.3.4"
+    assert entry.usable
+    _assert_probed(fakes.record, "trustinspector", ["--version"])
+    document = entry.to_dict()
+    assert document["source"] == "env" and document["sourceEnv"] == "TRUSTINSPECTOR_CMD"
+    assert "(env, TRUSTINSPECTOR_CMD)" in report.to_text()
+
+
+def test_trustinspector_cmd_is_reported_without_a_plugins_dir(fakes, monkeypatch):
+    built = fakes.script("trustinspector", "trustinspector-cdxgen 2.3.4")
+    monkeypatch.setenv("TRUSTINSPECTOR_CMD", str(built))
+    entries = _tool_entries(doctor_mod.doctor())
+    assert entries["cdxgen-plugins"].path is None
+    assert entries["trustinspector"].source == "env"
+    assert entries["trustinspector"].version == "2.3.4"
+
+
+def test_trustinspector_cmd_naming_no_file_falls_back_to_the_plugins_dir(
+    plugins_env, fakes, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("TRUSTINSPECTOR_CMD", str(tmp_path / "no-such-binary"))
+    entry = _tool_entries(doctor_mod.doctor())["trustinspector"]
+    assert entry.source == "plugins-dir"
+    assert entry.version == "1.2.3"
+
+
+def _parsetools_package(directory, version="2.0.2"):
+    """A fake atom-parsetools package directory with its scalasem entry point."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "package.json").write_text(
+        json.dumps({"name": "@appthreat/atom-parsetools", "version": version}),
+        encoding="utf-8",
+    )
+    entry = directory / "scalasem.js"
+    entry.write_text("// scalasem placeholder: the doctor never runs it\n", encoding="utf-8")
+    return entry
+
+
+def test_scalasem_cmd_is_reported_with_the_parsetools_version(fakes, monkeypatch, tmp_path):
+    """SCALASEM_CMD names the scalasem cdxgen runs; scalasem has no version
+    option, so the version is the atom-parsetools package beside it."""
+    entry_point = _parsetools_package(tmp_path / "parsetools-checkout", version="2.1.0")
+    monkeypatch.setenv("SCALASEM_CMD", str(entry_point))
+    report = doctor_mod.doctor()
+    scalasem = _tool_entries(report)["scalasem"]
+    assert scalasem.path == str(entry_point)
+    assert scalasem.source == "env"
+    assert scalasem.source_env == "SCALASEM_CMD"
+    assert scalasem.version == "2.1.0"
+    assert scalasem.usable
+    assert "(env, SCALASEM_CMD)" in report.to_text()
+
+
+def test_scalasem_cmd_outside_a_parsetools_package_has_no_version(fakes, monkeypatch, tmp_path):
+    entry_point = tmp_path / "elsewhere" / "scalasem.js"
+    entry_point.parent.mkdir()
+    entry_point.write_text("// placeholder\n", encoding="utf-8")
+    monkeypatch.setenv("SCALASEM_CMD", str(entry_point))
+    scalasem = doctor_mod._scalasem_status(None)
+    assert scalasem.source == "env" and scalasem.version is None and scalasem.usable
+
+
+def test_scalasem_inside_the_cdxgen_install_is_found(fakes, monkeypatch, tmp_path):
+    """Without SCALASEM_CMD the lookup is cdxgen's: scalasem.js in the
+    atom-parsetools package installed inside the cdxgen package."""
+    package = tmp_path / "global" / "node_modules" / "@cyclonedx" / "cdxgen"
+    cdxgen_bin = package / "bin" / "cdxgen.js"
+    cdxgen_bin.parent.mkdir(parents=True)
+    cdxgen_bin.write_text("// cdxgen placeholder\n", encoding="utf-8")
+    entry_point = _parsetools_package(package / "node_modules" / "@appthreat" / "atom-parsetools")
+    scalasem = doctor_mod._scalasem_status(str(cdxgen_bin))
+    assert scalasem.path == str(entry_point)
+    assert scalasem.source == "cdxgen-install"
+    assert scalasem.version == "2.0.2"
+    # The environment variable wins over the install, as it does for cdxgen.
+    override = _parsetools_package(tmp_path / "checkout", version="9.0.0")
+    monkeypatch.setenv("SCALASEM_CMD", str(override))
+    assert doctor_mod._scalasem_status(str(cdxgen_bin)).path == str(override)
+
+
+def test_scalasem_under_global_node_modules_is_found(fakes, monkeypatch, tmp_path):
+    root = tmp_path / "prefix"
+    entry_point = _parsetools_package(root / "node_modules" / "@appthreat" / "atom-parsetools")
+    monkeypatch.setenv("GLOBAL_NODE_MODULES_PATH", str(root / "node_modules"))
+    scalasem = doctor_mod._scalasem_status(None)
+    assert scalasem.path == str(entry_point)
+    assert scalasem.source == "cdxgen-install"
+
+
+def test_missing_scalasem_names_the_remedy(fakes):
+    scalasem = _tool_entries(doctor_mod.doctor())["scalasem"]
+    assert scalasem.path is None
+    assert "SCALASEM_CMD" in (scalasem.reason or "")
+
+
+# --- the capability rows -------------------------------------------------------
+
+
+def test_the_capability_caveat_is_its_own_field(no_network, capsys):
+    """The registry caveat is the row's caveats, in the JSON and the text; the
+    description stays the analyzer's own sentence."""
+    from analysis_lib.findings.schemas import validate
+
+    supply_chain = next(spec for spec in doctor_mod.CAPABILITIES if spec.name == "supply-chain")
+    assert supply_chain.description == (
+        "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
+    )
+    assert len(supply_chain.caveats) == 1
+    assert "cbom-security" in supply_chain.caveats[0]
+    assert doctor_mod.run_doctor_command(["--format", "json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    validate("depscan-doctor", document)
+    rows = {row["name"]: row for row in document["capabilities"]}
+    assert rows["supply-chain"]["description"] == supply_chain.description
+    assert rows["supply-chain"]["caveats"] == list(supply_chain.caveats)
+    assert rows["vulnerabilities"]["caveats"] == []
+    assert doctor_mod.run_doctor_command([]) == 0
+    text = capsys.readouterr().out
+    assert f"    note: {supply_chain.caveats[0]}" in text

@@ -140,8 +140,6 @@
           {"required": ["malware"]},
           {"required": ["known_exploits"]},
           {"required": ["poc"]},
-          {"required": ["kev"]},
-          {"required": ["epss"]},
           {"required": ["endpoint_reached"]},
           {"required": ["direct"]},
           {"required": ["deployed"]},
@@ -223,16 +221,6 @@
           "poc": {
             "type": "boolean",
             "description": "true matches findings with a published proof of concept or bug-bounty advisory link."
-          },
-          "kev": {
-            "type": "boolean",
-            "description": "true matches findings flagged in the CISA Known Exploited Vulnerabilities catalog."
-          },
-          "epss": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1,
-            "description": "A floor on the EPSS exploitation probability (0 to 1). Findings without an EPSS score never match."
           },
           "endpoint_reached": {
             "type": "boolean",

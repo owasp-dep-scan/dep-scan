@@ -486,6 +486,46 @@ def test_failed_binary_review_is_not_assessed_not_a_miss():
     assert entry["recall"] is None
 
 
+def _binary_scan_with_blint_entry(status):
+    scan = _scan([], types=("binary",))
+    scan.result.manifest["analyzers"] = [
+        {"name": "blint", "capability": "binary", "projectType": "binary", "status": status}
+    ]
+    return scan
+
+
+_BINARY_LABELS = {
+    "findings": {
+        "source": "fixture",
+        "expected": [
+            {
+                "category": "binary-hardening",
+                "purl": "pkg:generic/binary-unprotected",
+                "rules": ["CHECK_CANARY"],
+            }
+        ],
+    }
+}
+
+
+def test_a_failed_blint_entry_leaves_binary_hardening_not_assessed():
+    entry = corpus_score.score_categories(
+        _binary_scan_with_blint_entry("failed"), _BINARY_LABELS
+    )["binary-hardening"]
+    assert entry["status"] == "not-assessed"
+    assert entry["recall"] is None
+
+
+def test_a_completed_blint_entry_scores_binary_hardening():
+    """Positive control for the test above: the same scan with a completed
+    blint entry is scored, so the expected finding counts as a miss."""
+    entry = corpus_score.score_categories(
+        _binary_scan_with_blint_entry("completed"), _BINARY_LABELS
+    )["binary-hardening"]
+    assert entry["status"] != "not-assessed"
+    assert entry["recall"] == 0
+
+
 def test_failed_matching_leaves_malware_not_assessed():
     scan = _scan([{"name": "matching", "status": "failed", "reason": "no database"}])
     with open(

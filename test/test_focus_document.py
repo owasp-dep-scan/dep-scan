@@ -28,7 +28,9 @@ def test_pre_p25_scan_directory_computes_focus_without_writing_back(tmp_path):
     assert not focus_path.exists()
     assert doc["verdict"]["total"] == 1
     assert doc["verdict"]["focusCount"] == 0
-    assert doc["verdict"]["sentence"].startswith("No findings need your attention, out of 1 found.")
+    assert doc["verdict"]["sentence"].startswith(
+        "No findings need your attention, out of 1 found."
+    )
 
 
 def test_cached_and_recomputed_focus_are_equal_and_triage_invalidates_cache(tmp_path):
@@ -178,9 +180,7 @@ def test_focus_document_stays_under_32kb_on_large_scan():
                 "components": [f"pkg:npm/pkg-{i % 30}@1.0.0"],
                 "fix": {"fixed_versions": ["1.2.0"]} if i < 60 else None,
                 "properties": (
-                    [{"name": "depscan:insights", "value": "Endpoint-Reachable"}]
-                    if i < 25
-                    else []
+                    [{"name": "depscan:insights", "value": "Endpoint-Reachable"}] if i < 25 else []
                 ),
             }
         )
@@ -252,9 +252,7 @@ def test_focus_document_records_the_database_target_check(monkeypatch):
     assert recomputed["clusters"][0]["targetCheck"] == "moved"
     assert recomputed["clusters"][0]["targetVersion"] == "7.5.3"
 
-    monkeypatch.setattr(
-        "analysis_lib.findings.clusters.database_status", lambda: "missing"
-    )
+    monkeypatch.setattr("analysis_lib.findings.clusters.database_status", lambda: "missing")
     unverified = focus_lib.load_or_compute_focus(result, use_cache=False)
     validate("depscan-focus", unverified)
     assert unverified["clusters"][0]["targetCheck"] == "unverified"
@@ -283,7 +281,9 @@ def test_scan_time_focus_uses_one_set_of_declarations_and_the_database(tmp_path,
     finding = _semver_finding()
     calls = []
     declarations = {"marker": []}
-    monkeypatch.setattr(pipeline.scan_directory, "write_findings", lambda *a, **k: {"findings": [finding]})
+    monkeypatch.setattr(
+        pipeline.scan_directory, "write_findings", lambda *a, **k: {"findings": [finding]}
+    )
     monkeypatch.setattr(pipeline.scan_directory, "write_manifest", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.scan_directory, "atomic_write_json", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.scan_directory, "walk_files", lambda *a, **k: [])
@@ -342,7 +342,10 @@ def test_direct_parents_lists_every_direct_dependency_reaching_a_component(tmp_p
             )
         ],
         "dependencies": [
-            {"ref": "root", "dependsOn": ["pkg:npm/zeta@1.0.0", "pkg:npm/alpha@1.0.0", "pkg:npm/other@1.0.0"]},
+            {
+                "ref": "root",
+                "dependsOn": ["pkg:npm/zeta@1.0.0", "pkg:npm/alpha@1.0.0", "pkg:npm/other@1.0.0"],
+            },
             {"ref": "pkg:npm/zeta@1.0.0", "dependsOn": ["pkg:npm/leaf@1.0.0"]},
             {"ref": "pkg:npm/alpha@1.0.0", "dependsOn": ["pkg:npm/mid@1.0.0"]},
             {"ref": "pkg:npm/mid@1.0.0", "dependsOn": ["pkg:npm/leaf@1.0.0"]},
@@ -354,7 +357,10 @@ def test_direct_parents_lists_every_direct_dependency_reaching_a_component(tmp_p
     parents, total = scan_facts.direct_parents(index, "pkg:npm/leaf@1.0.0")
     assert total == 2
     assert parents == [
-        {"purl": "pkg:npm/alpha@1.0.0", "path": ["pkg:npm/alpha@1.0.0", "pkg:npm/mid@1.0.0", "pkg:npm/leaf@1.0.0"]},
+        {
+            "purl": "pkg:npm/alpha@1.0.0",
+            "path": ["pkg:npm/alpha@1.0.0", "pkg:npm/mid@1.0.0", "pkg:npm/leaf@1.0.0"],
+        },
         {"purl": "pkg:npm/zeta@1.0.0", "path": ["pkg:npm/zeta@1.0.0", "pkg:npm/leaf@1.0.0"]},
     ]
     capped, total = scan_facts.direct_parents(index, "pkg:npm/leaf@1.0.0", limit=1)
@@ -542,3 +548,77 @@ def test_manifest_records_the_focus_rules_table(tmp_path):
     )
     manifest["focusRules"] = override
     validate("depscan-manifest", manifest)
+
+
+def test_coverage_gaps_count_an_analyzer_once():
+    """A stage that restates an analyzer entry, and the enrichment stage's
+    rows that copy the reachability entries, are read from the entries, so
+    each gap is counted once; not-applicable is never a gap. A manifest
+    written before the entries existed is read from its stages."""
+    atom = {
+        "name": "atom",
+        "capability": "reachability",
+        "projectType": "docker",
+        "status": "not-applicable",
+        "reason": "atom does not apply to a container",
+    }
+    audit = {
+        "name": "cdx-audit",
+        "capability": "supply-chain",
+        "projectType": "npm",
+        "status": "completed",
+        "caveats": [{"kind": "coverage-gap", "detail": "the registry did not answer"}],
+    }
+    stages = [
+        {
+            "name": "risk",
+            "status": "completed",
+            "projectType": "npm",
+            "analyzer": "cdx-audit",
+            "notAssessed": ["the registry did not answer"],
+        },
+        {
+            "name": "enrichment",
+            "status": "completed",
+            "projectType": "docker",
+            "analyzers": [dict(atom, status="not-assessed")],
+        },
+    ]
+    gaps, total = focus_lib.coverage_gaps({"stages": stages, "analyzers": [atom, audit]})
+    assert total == 1
+    assert gaps == [
+        {
+            "stage": "analyzers",
+            "reason": "the registry did not answer",
+            "projectType": "npm",
+            "capability": "supply-chain",
+            "analyzer": "cdx-audit",
+        }
+    ]
+    # An older manifest: the stage lines and rows are its only record.
+    older = [{k: v for k, v in stage.items() if k != "analyzer"} for stage in stages]
+    gaps, total = focus_lib.coverage_gaps({"stages": older})
+    assert total == 2
+    assert {gap["stage"] for gap in gaps} == {"risk", "enrichment"}
+
+
+def test_an_inventory_producer_caveat_is_not_a_coverage_gap():
+    """cdxgen and tracebom serve no capability, so evidence they skipped
+    leaves nothing unassessed; a reachability analyzer's caveat is a gap
+    (the positive control)."""
+    cdxgen = {
+        "name": "cdxgen",
+        "projectType": "js",
+        "status": "completed",
+        "caveats": [{"kind": "record-skipped", "detail": "1 occurrence became no record"}],
+    }
+    atom = {
+        "name": "atom",
+        "capability": "reachability",
+        "projectType": "js",
+        "status": "completed",
+        "caveats": [{"kind": "coverage-gap", "detail": "2 slices were unreadable"}],
+    }
+    gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [cdxgen, atom]})
+    assert total == 1
+    assert [gap["analyzer"] for gap in gaps] == ["atom"]

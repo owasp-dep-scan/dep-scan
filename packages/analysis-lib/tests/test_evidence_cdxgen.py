@@ -482,10 +482,10 @@ def test_no_introspection_report_means_no_introspection_record():
 # --- the BOM spec version -----------------------------------------------------
 
 
-@pytest.mark.parametrize("version", ["1.8.0", "2.0.0", None])
-def test_a_bom_is_read_whatever_spec_version_it_names(version):
-    """The spec version is recorded on the BOM's records and never checked:
-    the same BOM gives the same records with any version, or none."""
+@pytest.mark.parametrize("version", ["1.8.0", None])
+def test_a_bom_is_read_whatever_spec_version_of_the_supported_major_it_names(version):
+    """The spec version is recorded on the BOM's records, and a BOM of the
+    supported major (CycloneDX 1.x) is read with any minor, or none."""
     baseline = _extract()
     bom = _bom()
     if version is None:
@@ -502,6 +502,18 @@ def test_a_bom_is_read_whatever_spec_version_it_names(version):
     # The introspection report keeps its own 1.1 schema version.
     introspection = next(r for r in result.records if r.kind == "introspection")
     assert introspection.producer.report_schema_version == "1.1"
+
+
+def test_a_bom_of_another_major_is_refused_with_the_version_named():
+    """A BOM that names a specVersion whose major this adapter does not
+    read is not assessed, with the reason naming the version."""
+    bom = _bom()
+    bom["specVersion"] = "2.0"
+    result = _extract(bom)
+    assert result.status == STATUS_NOT_ASSESSED
+    assert result.records == []
+    assert "2.0" in (result.reason or "")
+    assert "major (2)" in (result.reason or "")
 
 
 # --- the producer version -----------------------------------------------------

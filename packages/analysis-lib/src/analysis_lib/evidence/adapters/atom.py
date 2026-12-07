@@ -72,6 +72,7 @@ from analysis_lib.evidence.adapters import (
     build_record,
     guard_extract,
     not_assessed,
+    version_refusal,
 )
 
 #: A report path as the caller holds it: a string or a path-like object.
@@ -702,6 +703,11 @@ def extract(
         return not_assessed("no atom slices were found, so there was nothing to read")
 
     schema_version = _version_major(producer_version) or "unknown"
+    # The slices files name no version, so the caller's atom version is the
+    # report's; the refusal names the version it came from.
+    refusal = version_refusal(producer_version, PRODUCER_NAME)
+    if refusal:
+        return not_assessed(refusal)
     producer = EvidenceProducer(
         name=PRODUCER_NAME,
         version=producer_version or "unknown",

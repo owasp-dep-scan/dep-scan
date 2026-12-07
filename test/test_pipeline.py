@@ -438,9 +438,11 @@ def test_stage_analysis_licenses_writes_the_report_when_nothing_matched(tmp_path
     )
     assert license_report.is_file(), "an assessed-clean license scan writes its report"
     assert json.loads(license_report.read_text()) == []
-    assert scan.license_not_assessed == (
+    entry = scan.analyzer_entries["license"]
+    assert entry["status"] == "completed"
+    assert _caveat_details(entry) == [
         "1 of 2 packages carry no license data at all; their licenses were not assessed"
-    )
+    ]
     # No package carrying license data at all is the same honest shape.
     bare = pipeline.TypeScan(project_type="npm")
     bare.pkg_list = [{"name": "bare", "version": "2.0.0", "purl": "pkg:npm/bare@2.0.0"}]
@@ -448,9 +450,14 @@ def test_stage_analysis_licenses_writes_the_report_when_nothing_matched(tmp_path
     assert (
         Path(ctx.reports_dir) / "analysis" / "license" / "npm" / "root" / "license-npm.json"
     ).read_text().strip() == "[]"
-    assert bare.license_not_assessed == (
+    assert _caveat_details(bare.analyzer_entries["license"]) == [
         "1 of 1 packages carry no license data at all; their licenses were not assessed"
-    )
+    ]
+
+
+def _caveat_details(entry):
+    """The caveat lines of one manifest analyzer entry."""
+    return [caveat["detail"] for caveat in entry.get("caveats") or []]
 
 
 #: npm components for a BOM the predictive audit has targets in.
@@ -531,7 +538,8 @@ def test_stage_analysis_risk_runs_cdx_audit_on_the_type_bom(tmp_path, monkeypatc
     assert "--fetch-registry-metadata" in args
     assert "--offline" not in args
     assert scan.risk_error is None
-    assert scan.risk_not_assessed is None
+    assert scan.analyzer_entries["cdx-audit"]["status"] == "completed"
+    assert scan.analyzer_entries["cdx-audit"]["findingCount"] == 8
     # Six cdx-audit findings; left-pad sits in two lockfiles, so dep-scan
     # writes eight findings, and that is the count the stage states.
     assert scan.audit_findings_count == 8
@@ -609,16 +617,17 @@ def test_stage_analysis_risk_names_why_it_could_not_run(tmp_path, monkeypatch):
     scan.pkg_list = [{"name": "guava", "version": "1.0", "purl": "pkg:maven/com.google/guava@1.0"}]
     ctx.perform_risk_audit = False
     assert pipeline.stage_analysis_risk(ctx, scan) is False
-    assert scan.risk_not_assessed is None
+    assert "cdx-audit" not in scan.analyzer_entries
     ctx.perform_risk_audit = True
     assert pipeline.stage_analysis_risk(ctx, scan) is False
-    reason = scan.risk_not_assessed or ""
+    assert scan.analyzer_entries["cdx-audit"]["status"] == "not-assessed"
+    reason = scan.analyzer_entries["cdx-audit"]["reason"]
     assert "cdx-audit was not found" in reason
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
     assert pipeline.stage_analysis_risk(ctx, scan) is False
-    reason = scan.risk_not_assessed or ""
+    reason = scan.analyzer_entries["cdx-audit"]["reason"]
     assert "produced no BOM" in reason
     assert "universal" in reason
 
@@ -948,8 +957,32 @@ def test_a_purl_scan_audits_a_document_no_bom_glob_reads(tmp_path, monkeypatch):
     assert pipeline.stage_analysis_risk(ctx, scan) is True
     audited = runs[0][runs[0].index("--bom") + 1]
     assert os.path.basename(audited) == "cdx-audit-input-npm.json"
-    assert audited in scan.audit_output_files
+    # The BOM built for the audit is its input, kept apart from the reports
+    # the audit wrote.
+    assert audited in scan.audit_built_files
+    assert audited not in scan.audit_output_files
     assert audited not in get_all_bom_files(ctx.reports_dir)
+
+
+def test_a_cdx_audit_report_of_an_unread_version_is_not_assessed(tmp_path, monkeypatch):
+    """cdx-audit ran and wrote a report of a major dep-scan does not read:
+    the entry is not assessed with the version named, never failed, because
+    the tool worked. Positive control: the version-1 report completes."""
+    report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
+    for version, status in ((2, "not-assessed"), (1, "completed")):
+        _audit_stub(monkeypatch, reports={"direct": dict(report, version=version)})
+        ctx = _ctx(tmp_path, ["-t", "npm"])
+        ctx.perform_risk_audit = True
+        scan = pipeline.TypeScan(project_type="npm")
+        scan.nominated_bom_file = _write_bom(
+            Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS
+        )
+        assert pipeline.stage_analysis_risk(ctx, scan) is (status == "completed")
+        entry = scan.analyzer_entries["cdx-audit"]
+        assert entry["status"] == status
+        assert scan.risk_error is None
+        if status == "not-assessed":
+            assert "cdx-audit report version 2" in entry["reason"]
 
 
 def test_the_stage_warns_once_and_keeps_caveats_off_the_console(tmp_path, monkeypatch, caplog):
@@ -966,7 +999,7 @@ def test_the_stage_warns_once_and_keeps_caveats_off_the_console(tmp_path, monkey
                 Path(ctx.reports_dir) / f"sbom-{project_type}.json"
             )
             assert pipeline.stage_analysis_risk(ctx, scan) is False
-            assert scan.risk_not_assessed
+            assert scan.analyzer_entries["cdx-audit"]["status"] == "not-assessed"
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
 
     caplog.clear()
@@ -1395,7 +1428,7 @@ def test_finish_scan_directory_passes_whether_blint_reviews_were_requested(
         blint_review_ran=False,
     )
     pipeline.finish_scan_directory(ctx)
-    assert captured["blint_reviews"] is expected
+    assert captured["converters"] == (("blint",) if expected else ())
     assert captured["evidence_records"] is records, (
         "the findings file receives the scan's evidence records, the blint ones included"
     )
@@ -1930,29 +1963,71 @@ def test_setup_clears_tool_outputs_only_for_a_source_scan(tmp_path, bom_dir_scan
     assert stale.exists() is bom_dir_scan
 
 
-def test_a_source_scan_takes_the_atom_version_from_the_doctor(tmp_path, monkeypatch):
-    """A scan that ran cdxgen had the local atom write its slices, so the
-    doctor's atom version is the producer; a BOM scan reads the BOM's."""
-    monkeypatch.setattr(pipeline, "_doctor_analyzer_version", lambda analyzer, ctx: "4.0.3")
+def test_the_atom_version_comes_from_the_bom_before_the_doctor(tmp_path, monkeypatch):
+    """cdxgen runs its bundled atom, which need not be the atom on the PATH
+    the doctor probes, so the BOM's ``metadata.tools`` entry for atom names
+    the producer for a source scan as well as for a BOM scan. The doctor's
+    atom speaks only for a scan that ran cdxgen and whose BOM names no
+    atom; stored slices whose BOM names none get no version."""
+    monkeypatch.setattr(pipeline, "_doctor_analyzer_version", lambda analyzer, ctx: "3.2.1")
     bom = tmp_path / "sbom-python.cdx.json"
     bom.write_text(
         json.dumps(
             {
                 "bomFormat": "CycloneDX",
                 "specVersion": "1.6",
-                "metadata": {"tools": {"components": [{"name": "atom", "version": "4.0.1"}]}},
+                "metadata": {"tools": {"components": [{"name": "atom", "version": "4.0.5"}]}},
             }
         )
     )
-    options = SimpleNamespace(bom_files=[str(bom)])
+    bare = tmp_path / "sbom-bare.cdx.json"
+    bare.write_text(json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6"}))
+    named = SimpleNamespace(bom_files=[str(bom)])
+    unnamed = SimpleNamespace(bom_files=[str(bare)])
     source_scan = SimpleNamespace(args=SimpleNamespace(bom=None, bom_dir=None))
-    type_scan = pipeline.TypeScan(project_type="python")
-    assert pipeline._atom_producer_version(source_scan, type_scan, options) == "4.0.3"
     bom_scan = SimpleNamespace(args=SimpleNamespace(bom=None, bom_dir=str(tmp_path)))
-    assert pipeline._atom_producer_version(bom_scan, type_scan, options) == "4.0.1"
+    type_scan = pipeline.TypeScan(project_type="python")
+    assert pipeline._atom_producer_version(source_scan, type_scan, named) == "4.0.5"
+    assert pipeline._atom_producer_version(bom_scan, type_scan, named) == "4.0.5"
+    assert pipeline._atom_producer_version(source_scan, type_scan, unnamed) == "3.2.1"
+    assert pipeline._atom_producer_version(bom_scan, type_scan, unnamed) == ""
     assert (
         pipeline._atom_producer_version(bom_scan, type_scan, SimpleNamespace(bom_files=[])) == ""
     )
+
+
+def test_the_bundled_atom_version_decides_the_refusal_not_the_path_atom(tmp_path, monkeypatch):
+    """An atom 3 on the PATH must not refuse the slices cdxgen's bundled
+    atom 4 wrote, and a BOM naming an atom 3 refuses them whatever the PATH
+    holds: the adapter reads the version the BOM gives."""
+    from analysis_lib.evidence.adapters import STATUS_COMPLETED, STATUS_NOT_ASSESSED
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+
+    monkeypatch.setattr(pipeline, "_doctor_analyzer_version", lambda analyzer, ctx: "3.2.1")
+    slices = tmp_path / "python-reachables.slices.json"
+    slices.write_text("[]")
+    source_scan = SimpleNamespace(args=SimpleNamespace(bom=None, bom_dir=None))
+    type_scan = pipeline.TypeScan(project_type="python")
+    for atom_version, status in (("4.0.5", STATUS_COMPLETED), ("3.2.1", STATUS_NOT_ASSESSED)):
+        bom = tmp_path / f"sbom-{atom_version}.cdx.json"
+        bom.write_text(
+            json.dumps(
+                {
+                    "bomFormat": "CycloneDX",
+                    "specVersion": "1.6",
+                    "metadata": {
+                        "tools": {"components": [{"name": "atom", "version": atom_version}]}
+                    },
+                }
+            )
+        )
+        version = pipeline._atom_producer_version(
+            source_scan, type_scan, SimpleNamespace(bom_files=[str(bom)])
+        )
+        result = atom_adapter.extract([str(slices)], producer_version=version)
+        assert result.status == status, result.reason
+        if status == STATUS_NOT_ASSESSED:
+            assert atom_version in (result.reason or "")
 
 
 def test_the_source_root_of_a_stored_scan_is_only_an_explicit_src(tmp_path, monkeypatch):
@@ -1971,23 +2046,47 @@ def test_the_source_root_of_a_stored_scan_is_only_an_explicit_src(tmp_path, monk
     assert pipeline._source_root(stored, source) == source, "an explicit --src"
 
 
-def test_matching_not_assessed_counts_rows_that_named_no_component():
-    from depscan import api
+def test_the_vdb_entry_follows_the_matcher_result(tmp_path):
+    """The vdb entry is failed when the matcher returned no result, and
+    completed with the advisory count, the BOM it read and the rows it could
+    not place when it returned one; a result that found nothing, which the
+    matcher reports as unsuccessful, is a completed match with no findings,
+    and a type with nothing to match is not assessed."""
+    bom = tmp_path / "sbom-npm.cdx.json"
+    bom.write_text("{}")
 
-    tscan = SimpleNamespace(
-        ungraded_usage_records=0, vdr_result=SimpleNamespace(rows_without_component=3)
+    def entry(vdr_result, *, packages=True):
+        tscan = pipeline.TypeScan(project_type="npm")
+        if packages:
+            tscan.pkg_list = [{"name": "a", "version": "1", "purl": "pkg:npm/a@1"}]
+            tscan.bom_files = [str(bom)]
+        tscan.vdr_result = vdr_result
+        ctx = SimpleNamespace(scan_dir=None, reports_dir=str(tmp_path))
+        pipeline.record_matching_analyzers(ctx, tscan)
+        return tscan.analyzer_entries["vdb"]
+
+    failed = entry(None)
+    assert failed["status"] == "failed"
+    assert failed["reason"] == "the vulnerability matcher returned no result"
+    rows = entry(
+        SimpleNamespace(
+            success=True,
+            findings=[{"category": "vulnerability"}, {"category": "license"}],
+            rows_without_component=3,
+        )
     )
-    assert api._matching_not_assessed(tscan) == [
+    assert rows["status"] == "completed"
+    assert rows["findingCount"] == 1
+    assert rows["targets"] == ["sbom-npm.cdx.json"]
+    assert _caveat_details(rows) == [
         "3 vulnerability rows named no component and are not in the VDR or the findings"
     ]
-    clean = SimpleNamespace(
-        ungraded_usage_records=0, vdr_result=SimpleNamespace(rows_without_component=0)
-    )
-    assert api._matching_not_assessed(clean) == []
-    assert (
-        api._matching_not_assessed(SimpleNamespace(ungraded_usage_records=0, vdr_result=None))
-        == []
-    )
+    clean = entry(SimpleNamespace(success=False, findings=[], rows_without_component=0))
+    assert clean["status"] == "completed"
+    assert "caveats" not in clean and clean["findingCount"] == 0
+    empty = entry(SimpleNamespace(success=False, findings=[]), packages=False)
+    assert empty["status"] == "not-assessed"
+    assert "no BOM and no packages" in empty["reason"]
 
 
 # ---------------------------------------------------------------------------
@@ -2141,7 +2240,7 @@ def test_a_bare_purl_search_does_not_warn_when_cdx_audit_is_missing(tmp_path, mo
         ]
         with caplog.at_level("INFO", logger=pipeline.LOG.name):
             assert pipeline.stage_analysis_risk(ctx, scan) is False
-        assert "cdx-audit was not found" in (scan.risk_not_assessed or "")
+        assert "cdx-audit was not found" in scan.analyzer_entries["cdx-audit"]["reason"]
         lines = [r for r in caplog.records if "supply-chain audit cannot run" in r.getMessage()]
         assert [r.levelname for r in lines] == [level]
 
@@ -2478,3 +2577,48 @@ def test_the_cross_type_fold_keeps_the_union_and_the_worst(high_first):
     assert merged["exploitability"]["grade"] == "low"
     assert merged["severity"] == "critical"
     assert "ev-d" in merged["evidence"] and "ev-a" in merged["evidence"]
+
+
+def test_each_type_of_a_mixed_scan_is_judged_by_its_own_target(tmp_path):
+    """In a ``-t java -t docker`` scan the java type is a source tree, so
+    atom applies and is not assessed without a report, while the docker
+    type is a container image, where reachability does not apply."""
+    ctx = _ctx(
+        tmp_path,
+        ["-t", "java", "-t", "docker", "--reachability-analyzer", "FrameworkReachability"],
+    )
+    entries = {}
+    for project_type in ("java", "docker"):
+        scan = pipeline.TypeScan(project_type=project_type)
+        assert pipeline._scan_target_info(ctx, scan).kind == (
+            "source" if project_type == "java" else "container"
+        )
+        (entries[project_type],) = pipeline._enrichment_analyzer_entries(ctx, scan)
+    assert entries["java"]["name"] == "atom"
+    assert entries["java"]["status"] == "not-assessed"
+    assert entries["docker"]["status"] == "not-applicable"
+
+
+def test_one_blint_review_is_one_entry_in_a_multi_type_scan(tmp_path):
+    """Two types that read the same review directory (the second falls back
+    to the first type's reports) record one completed review between them:
+    the second type's entry says it wrote no review of its own instead of
+    counting the same findings again."""
+    from analysis_lib.evidence.adapters import STATUS_COMPLETED, AdapterResult
+
+    ctx = _ctx(tmp_path, ["-t", "binary", "-t", "apk"])
+    shared = str(Path(ctx.reports_dir) / "analysis" / "blint" / "binary" / "root")
+    blint = []
+    for project_type in ("binary", "apk"):
+        scan = pipeline.TypeScan(project_type=project_type)
+        scan.adapter_results["blint"] = AdapterResult(status=STATUS_COMPLETED)
+        scan.blint_report_dir = shared
+        pipeline.record_enrichment_analyzers(ctx, scan)
+        blint.append(scan.analyzer_entries["blint"])
+    assert [(e["projectType"], e["status"]) for e in blint] == [
+        ("binary", "completed"),
+        ("apk", "not-assessed"),
+    ]
+    assert blint[0]["findingCount"] == 0
+    assert "findingCount" not in blint[1]
+    assert "apk" in blint[1]["reason"]
