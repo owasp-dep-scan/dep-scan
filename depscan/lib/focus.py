@@ -93,9 +93,7 @@ def _expectations_digest(expectations: Optional[Mapping[str, Any]]) -> Optional[
     # Exclude run-time metadata (evaluatedUtc, source) so scan-time and
     # read-time evaluations of identical decisions share one cache digest.
     stable = {
-        key: value
-        for key, value in expectations.items()
-        if key not in ("evaluatedUtc", "source")
+        key: value for key, value in expectations.items() if key not in ("evaluatedUtc", "source")
     }
     return _canonical_sha256(stable)
 
@@ -172,13 +170,17 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
     The manifest's ``analyzers`` entries are the analyzer accounting this
     version writes, so they are the analyzer gaps a manifest carries;
     ``not-applicable`` is not a gap, because the analyzer does not apply to
-    the target and is never counted as assessed. A manifest written before
-    the entries existed carries no ``analyzers`` key, and its gaps read
-    from the ``stages`` entries the way they always did. Capped before
-    allocation at :data:`MAX_NOT_ASSESSED_STAGES` with the full count.
+    the target and is never counted as assessed. The stages that restate
+    an entry (the ones naming an ``analyzer``) and the enrichment stage's
+    rows are read from the entries instead, so a gap is counted once. A
+    manifest written before the entries existed carries no ``analyzers``
+    entries, and its gaps read from the ``stages`` entries the way they always
+    did. Capped before allocation at :data:`MAX_NOT_ASSESSED_STAGES` with
+    the full count.
     """
     stages = (manifest or {}).get("stages") or []
     manifest_analyzers = (manifest or {}).get("analyzers")
+    entries_recorded = isinstance(manifest_analyzers, list) and bool(manifest_analyzers)
     gaps: List[Dict[str, Any]] = []
     seen: Set[Tuple[Any, ...]] = set()
     total = 0
@@ -238,6 +240,9 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
     for stage in stages:
         if not isinstance(stage, Mapping):
             continue
+        if entries_recorded and stage.get("analyzer"):
+            # The stage restates an analyzer entry, read below.
+            continue
         name = str(stage.get("name") or "")
         status = str(stage.get("status") or "")
         ptype = str(stage["projectType"]) if stage.get("projectType") else None
@@ -256,13 +261,13 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
         # The analyzer gaps come from the manifest's own analyzers entries
         # when it carries them; the stage's rows are the older spelling,
         # read only so a manifest without the entries still reports them.
-        if manifest_analyzers is None:
+        if not entries_recorded:
             for analyzer in stage.get("analyzers") or []:
                 if not isinstance(analyzer, Mapping):
                     continue
                 record_analyzer(analyzer, name, cap)
-    if isinstance(manifest_analyzers, list):
-        for analyzer in manifest_analyzers:
+    if entries_recorded:
+        for analyzer in manifest_analyzers or []:
             if isinstance(analyzer, Mapping):
                 record_analyzer(analyzer, "analyzers", None)
     return gaps, total
@@ -322,7 +327,11 @@ def _baseline_summary(
         1 for f in findings if isinstance(f, Mapping) and f.get("baseline") == "existing"
     )
     used = (new_count + existing_count) > 0
-    if not used and isinstance(expectations, Mapping) and isinstance(expectations.get("baseline"), Mapping):
+    if (
+        not used
+        and isinstance(expectations, Mapping)
+        and isinstance(expectations.get("baseline"), Mapping)
+    ):
         used = True
     return {"used": used, "new": new_count, "existing": existing_count}
 
@@ -625,7 +634,9 @@ def _cap_clusters(
     return selected, total, max(0, total - len(selected))
 
 
-def _build_excluded_buckets(evaluation: FocusEvaluation) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
+def _build_excluded_buckets(
+    evaluation: FocusEvaluation,
+) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     buckets: "OrderedDict[Tuple[str, str], Dict[str, Any]]" = OrderedDict()
     by_reason: Dict[str, int] = {}
     reason_order = {reason: idx for idx, reason in enumerate(EXCLUSION_REASONS)}
@@ -738,17 +749,13 @@ def build_focus(
 ) -> Dict[str, Any]:
     """Build a ``depscan-focus`` document from findings and scan metadata."""
     active_rules = rules or load_focus_rules()
-    effective_limit = (
-        validate_focus_limit(limit) if limit is not None else active_rules.limit
-    )
+    effective_limit = validate_focus_limit(limit) if limit is not None else active_rules.limit
     assert effective_limit is not None
 
     if placement is None and reports_dir:
         placement = placement_lib.from_store(reports_dir)
 
-    scoped_findings = _filter_findings_by_scope(
-        findings, placement, unit=unit, project=project
-    )
+    scoped_findings = _filter_findings_by_scope(findings, placement, unit=unit, project=project)
 
     vulns_list = list(vulns or [])
     alias_map = alias_map_from_vulns(vulns_list) if vulns_list else None
@@ -766,7 +773,9 @@ def build_focus(
         placement=placement,
     )
 
-    focus_positions = {d.index: d.position for d in evaluation.focus_items if d.position is not None}
+    focus_positions = {
+        d.index: d.position for d in evaluation.focus_items if d.position is not None
+    }
     decls = (
         declarations
         if declarations is not None
@@ -1212,7 +1221,9 @@ def current_decisions(result: Any, *, confine=None) -> Optional[Dict[str, Any]]:
     recorded = [record] + [v for v in record.get("vex") or [] if isinstance(v, Mapping)]
     if all(
         located.exists and located.digest_matches
-        for located in (decisions_lib.locate_recorded(dict(entry), reports_dir) for entry in recorded)
+        for located in (
+            decisions_lib.locate_recorded(dict(entry), reports_dir) for entry in recorded
+        )
     ):
         # Nothing changed since the scan: the findings already carry this
         # application, baseline marks included.
@@ -1236,7 +1247,7 @@ def current_decisions(result: Any, *, confine=None) -> Optional[Dict[str, Any]]:
     return decisions_lib.apply_run_decisions(
         run,
         getattr(result, "findings", None) or [],
-        stages=(manifest or {}).get("stages") or [],
+        stages=scan_directory.gate_entries(manifest),
         vulns=(
             vuln
             for tscan in getattr(result, "types", None) or []
@@ -1317,9 +1328,7 @@ def load_or_compute_focus(
         active_expectations = (
             expectations
             if expectations is not None
-            else (
-                getattr(result, "expectations", None) or _read_saved_expectations(reports_dir)
-            )
+            else (getattr(result, "expectations", None) or _read_saved_expectations(reports_dir))
         )
     findings = [f for f in (getattr(result, "findings", None) or []) if isinstance(f, dict)]
     active_rules = (
@@ -1343,9 +1352,7 @@ def load_or_compute_focus(
                 decisions_digest=decisions_digest,
                 baseline_digest=baseline_digest,
             )
-            if cached.get("cache") == expected and _cached_for_this_directory(
-                cached, reports_dir
-            ):
+            if cached.get("cache") == expected and _cached_for_this_directory(cached, reports_dir):
                 return cached
 
     vulns = getattr(result, "vulnerabilities", None) or []

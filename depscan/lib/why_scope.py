@@ -226,11 +226,37 @@ def _usage(conn: sqlite3.Connection, scope: Scope, limit: int) -> Dict[str, Any]
 
 
 def _analyzers(ctx: Context, types: Sequence[str]) -> List[Dict[str, Any]]:
-    """The producers the manifest records for the project types in scope,
-    one entry per producer and type, with what it could not assess."""
+    """The analyzers the manifest records for the project types in scope,
+    one entry per analyzer and type, with what it could not assess.
+
+    A manifest of this version lists every analyzer run in its
+    ``analyzers`` entries, blint's binary review included, and they are
+    read as they stand. A manifest written before the entries existed, or
+    one that lists none, is read from its stages: the enrichment stage's analyzer rows and the
+    stages that ran one analyzer each."""
     wanted = set(types)
+    manifest = ctx.result.manifest or {}
+    recorded = manifest.get("analyzers")
     entries: List[Dict[str, Any]] = []
-    for stage in (ctx.result.manifest or {}).get("stages") or []:
+    if isinstance(recorded, list) and recorded:
+        for analyzer in recorded:
+            if not isinstance(analyzer, dict):
+                continue
+            project_type = analyzer.get("projectType")
+            if wanted and project_type and project_type not in wanted:
+                continue
+            entries.append(
+                {
+                    "name": analyzer.get("name"),
+                    "projectType": project_type,
+                    "capability": analyzer.get("capability"),
+                    "status": analyzer.get("status"),
+                    "reason": analyzer.get("reason"),
+                    "caveats": len(analyzer.get("caveats") or []),
+                }
+            )
+        return entries
+    for stage in manifest.get("stages") or []:
         project_type = stage.get("projectType")
         if wanted and project_type and project_type not in wanted:
             continue
@@ -251,9 +277,12 @@ def _analyzers(ctx: Context, types: Sequence[str]) -> List[Dict[str, Any]]:
         elif name in ("licenses", "risk", "binary-review", "matching"):
             entries.append(
                 {
-                    "name": {"licenses": "license", "risk": "cdx-audit", "matching": "vdb"}.get(
-                        name, name
-                    ),
+                    "name": {
+                        "licenses": "license",
+                        "risk": "cdx-audit",
+                        "binary-review": "blint",
+                        "matching": "vdb",
+                    }.get(name, name),
                     "projectType": project_type,
                     "capability": (stage.get("capabilities") or [None])[0],
                     "status": stage.get("status"),
@@ -732,9 +761,9 @@ def why_scan(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     document.update(_scope_body(ctx, scope))
     from depscan.lib import focus as focus_lib
 
-    document["verdict"] = focus_lib.load_or_compute_focus(
-        ctx.result, confine=ctx.confine
-    )["verdict"]
+    document["verdict"] = focus_lib.load_or_compute_focus(ctx.result, confine=ctx.confine)[
+        "verdict"
+    ]
     return document
 
 

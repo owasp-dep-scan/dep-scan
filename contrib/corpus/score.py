@@ -456,9 +456,37 @@ def stage_outcome(scan: ItemScan, category: str):
     reason comes back) only when no stage that produces it completed for any
     project type; otherwise the reason is None and the types whose stage did
     not complete are listed beside the score.
+
+    An analyzer whose corpus stage the manifest no longer records as a
+    stage (blint's binary review, once its ``binary-review`` stage) is read
+    from its analyzer entries instead: a completed entry is the stage that
+    completed and a failed one the stage that failed, the two outcomes the
+    stage recorded, so the scorer gates the category as it always did.
     """
     names = [name for name, cats in stage_categories().items() if category in cats]
     stages = [stage for stage in scan.stages if stage.get("name") in names]
+    manifest = getattr(scan.result, "manifest", None) or {}
+    entries = manifest.get("analyzers")
+    if isinstance(entries, list):
+        recorded = {stage.get("name") for stage in scan.stages}
+        gated = {
+            spec.name: spec.corpus.stage
+            for spec in analyzers.default().specs
+            if spec.corpus.stage in names and spec.corpus.stage not in recorded
+        }
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("name") not in gated:
+                continue
+            if entry.get("status") not in ("completed", "failed"):
+                continue
+            stages.append(
+                {
+                    "name": gated[entry["name"]],
+                    "projectType": entry.get("projectType"),
+                    "status": entry.get("status"),
+                    "reason": entry.get("reason"),
+                }
+            )
     skipped = [
         {
             "projectType": stage.get("projectType") or "",

@@ -682,14 +682,18 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
     stages = list((manifest or {}).get("stages") or [])
     analyzers = list((manifest or {}).get("analyzers") or [])
     not_assessed: List[Dict[str, Any]] = []
-    # The analyzer gaps come from the manifest's analyzers entries when it
-    # carries them; the stage rows are the older spelling, read only for a
-    # manifest without the entries.
-    analyzer_gaps_recorded = isinstance((manifest or {}).get("analyzers"), list)
+    # The manifest's analyzers entries are the account of every analyzer
+    # run. A stage that restates an entry (it names the analyzer) and the
+    # enrichment stage's analyzer rows are read from the entries instead,
+    # so a gap is listed once; a manifest without the entries is read from
+    # its stages alone.
+    entries_recorded = bool(analyzers)
     for stage in stages:
+        if entries_recorded and stage.get("analyzer"):
+            continue
         for reason in stage.get("notAssessed") or []:
             not_assessed.append({"stage": str(stage.get("name")), "reason": str(reason)})
-        if analyzer_gaps_recorded:
+        if entries_recorded:
             continue
         for analyzer in stage.get("analyzers") or []:
             if not isinstance(analyzer, dict) or analyzer.get("status") != "not-assessed":
@@ -704,23 +708,16 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
         if not isinstance(analyzer, dict):
             continue
         status = str(analyzer.get("status") or "")
+        place: Dict[str, Any] = {"stage": "analyzers", "analyzer": str(analyzer.get("name"))}
+        if analyzer.get("projectType"):
+            place["projectType"] = str(analyzer["projectType"])
         if status in ("not-assessed", "failed"):
             not_assessed.append(
-                {
-                    "stage": "analyzers",
-                    "analyzer": str(analyzer.get("name")),
-                    "reason": str(analyzer.get("reason") or f"analyzer {status}"),
-                }
+                {**place, "reason": str(analyzer.get("reason") or f"analyzer {status}")}
             )
         for caveat in analyzer.get("caveats") or []:
             if isinstance(caveat, dict) and caveat.get("detail"):
-                not_assessed.append(
-                    {
-                        "stage": "analyzers",
-                        "analyzer": str(analyzer.get("name")),
-                        "reason": str(caveat["detail"]),
-                    }
-                )
+                not_assessed.append({**place, "reason": str(caveat["detail"])})
     checks_not_run: List[Dict[str, Any]] = []
     for stage in stages:
         name = str(stage.get("name") or "")

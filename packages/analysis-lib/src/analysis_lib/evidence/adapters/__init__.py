@@ -15,9 +15,10 @@ report values, the source path mapping that keeps record paths relative
 and takes the root and home directories out of stored text, the
 root-neutral and machine-neutral discriminators, the cdxgen version the
 cdxgen and tracebom adapters record, and the record builder that computes
-ids. No adapter checks the schema version a report names: the version is
-recorded on the producer, and the report is read whatever it says.
-The per-producer modules own everything format-specific.
+ids. Each adapter checks the major version its report names against
+:data:`SUPPORTED_REPORT_MAJORS` and refuses a major it was not written
+for; the version is also recorded on the producer. The per-producer
+modules own everything format-specific.
 """
 
 import functools
@@ -75,7 +76,9 @@ class AdapterResult:
 SUPPORTED_REPORT_MAJORS = {
     "atom": ("4",),
     "rusi": ("0",),
-    "golem": ("6",),
+    # golem's schema v7 (cdxgen-plugins-bin 4.4.0) only adds the cgo
+    # pointer-check fields to v6, none of which the adapter reads.
+    "golem": ("6", "7"),
     "kosi": ("1",),
     "dosai": ("3", "4", "5"),
     "cdxgen": ("1",),

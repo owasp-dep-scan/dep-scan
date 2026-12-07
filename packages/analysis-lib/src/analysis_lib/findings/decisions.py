@@ -1756,22 +1756,34 @@ class GateEvaluation:
 
 
 def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> ExpectationResult:
-    """Evaluate one require entry against the manifest stages.
+    """Evaluate one require entry against the manifest stages and analyzer
+    entries.
 
-    A capability is assessed for a project type when the manifest shows a
-    stage carrying it that completed and, when the stage records the
-    analyzers that were to produce it, at least one of those analyzers
-    completed: an enrichment stage whose every reachability analyzer was
-    not assessed did not assess reachability, whatever its own status says.
-    A stage that failed, was skipped or was recorded as not assessed fails
-    the requirement, and a requirement naming a project type no stage ran
-    for is not evaluated rather than failed, because nothing was scanned to
-    assess. A stage that runs once for the whole scan (the database stage
-    has no project type) is relevant to a requirement that names a project
-    type only when its ``projectTypes`` list names that type, or when it
-    carries no such list; the database stage is recorded as not assessed,
-    with the project types whose components the database had no data for,
-    when such components were in the scan.
+    ``stages`` holds the manifest's stage entries, which carry a
+    ``capabilities`` list, followed by its ``analyzers`` entries, which
+    name one ``capability``; a caller with a manifest of this version
+    passes both (``depscan.lib.scan_directory.gate_entries``). An analyzer
+    entry is the account of one analyzer run, and a capability is assessed
+    for a project type only when an entry carrying it completed there:
+    ``not-applicable`` (the analyzer does not apply to the target, such as
+    reachability of a container image) and ``not-assessed`` never satisfy
+    it, and neither does ``failed``. Where entries carry the capability for
+    a project type they decide it, and the stages of that type carrying
+    the capability are not read; a stage only restates what an entry
+    already says.
+
+    The stages decide wherever no entry carries the capability: a stage
+    carrying it must have completed, and when the stage records rows of
+    the analyzers that were to produce it (a manifest without analyzer
+    entries), at least one of those completed. A requirement naming a
+    project type no stage ran for is not evaluated rather than failed,
+    because nothing was scanned to assess. A stage that runs once for the
+    whole scan (the database stage has no project type) is relevant to a
+    requirement that names a project type only when its ``projectTypes``
+    list names that type, or when it carries no such list; the database
+    stage is recorded as not assessed, with the project types whose
+    components the database had no data for, when such components were in
+    the scan.
     """
     result = ExpectationResult(
         kind="require",
@@ -1781,9 +1793,22 @@ def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> Ex
         project_type=entry.project_type,
         evidence=["depscan.manifest.json"],
     )
-    relevant = [
+    stage_entries = [
         stage
         for stage in stages
+        if isinstance(stage, dict) and isinstance(stage.get("capabilities"), list)
+    ]
+    analyzer_entries = [
+        analyzer
+        for analyzer in stages
+        if isinstance(analyzer, dict)
+        and not isinstance(analyzer.get("capabilities"), list)
+        and analyzer.get("capability") == entry.capability
+        and (entry.project_type is None or analyzer.get("projectType") == entry.project_type)
+    ]
+    relevant = [
+        stage
+        for stage in stage_entries
         if entry.capability in (stage.get("capabilities") or [])
         and (
             entry.project_type is None
@@ -1798,12 +1823,12 @@ def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> Ex
         )
     ]
     if entry.project_type is not None and not any(
-        stage.get("projectType") == entry.project_type for stage in stages
+        stage.get("projectType") == entry.project_type for stage in stage_entries
     ):
         result.status = "not_evaluated"
         result.reason = f"no stage ran for project type '{entry.project_type}'"
         return result
-    if not relevant:
+    if not relevant and not analyzer_entries:
         result.status = "fail"
         result.reason = (
             f"the {entry.capability} capability was not assessed: no manifest stage recorded it"
@@ -1822,13 +1847,26 @@ def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> Ex
         for stage in relevant
     ]
     unassessed: List[str] = []
+    by_type: Dict[str, List[Dict[str, Any]]] = {}
+    for analyzer in analyzer_entries:
+        by_type.setdefault(str(analyzer.get("projectType") or ""), []).append(analyzer)
+    for project_type, group in by_type.items():
+        if any(analyzer.get("status") == "completed" for analyzer in group):
+            continue
+        listed = ", ".join(f"{a.get('name')} {a.get('status')}" for a in group)
+        unassessed.append(
+            f"analyzers{f' ({project_type})' if project_type else ''}: "
+            f"no analyzer assessed it ({listed})"
+        )
     for stage in relevant:
+        if stage.get("projectType") and str(stage.get("projectType")) in by_type:
+            continue
         analyzers_for_capability = [
             analyzer
             for analyzer in stage.get("analyzers") or []
             if isinstance(analyzer, dict) and analyzer.get("capability") == entry.capability
         ]
-        if analyzers_for_capability:
+        if analyzers_for_capability and not analyzer_entries:
             completed = [a for a in analyzers_for_capability if a.get("status") == "completed"]
             if not completed:
                 names = ", ".join(str(a.get("name")) for a in analyzers_for_capability)

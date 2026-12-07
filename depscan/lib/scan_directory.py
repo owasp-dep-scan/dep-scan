@@ -31,7 +31,6 @@ from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 
-from depscan.lib import doctor as doctor_lib
 from depscan.lib.doctor import DoctorReport
 
 #: The version of the ``depscan.findings.json`` document shape, as
@@ -719,58 +718,18 @@ def _parse_json_document(path: str):
         return None
 
 
-def analyzer_entries(
-    report: Optional[DoctorReport],
-    project_types: List[str],
-    adapter_results: Optional[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
-    """The reachability analyzer entries for the enrichment stage, from the
-    adapters' results.
+def gate_entries(manifest: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """What a decisions file's ``[[require]]`` entries read from a manifest:
+    its stage entries followed by its analyzer entries.
 
-    Every analyzer this scan could have used gets an entry, and the entry
-    says what the adapters actually made of the reports. ``completed`` means
-    the analyzer's adapter found and read a report: the BOM step handed one
-    over, or a BOM-directory adapter found and read one, because the
-    analysis ran when the data was generated. Anything else is
-    ``not-assessed``: the reason is the adapter's own whenever an adapter
-    result exists (a BOM-directory scan reads the reports the directory
-    holds, so a damaged report is named as damaged even on a machine without
-    the tool), and the doctor's capability reason stands in only when there
-    is no result or it gave no reason, so a tool being installed is never
-    reported as an analysis that ran. The producer-level
-    caveats of a completed result are carried on the entry as ``caveats``.
-
-    atom applies to every scan; a language analyzer applies when the scan's
-    project types cover it, which a BOM directory or universal scan always
-    does, because such a scan may hold packages of any language.
-    """
-    from depscan.lib.bom import reachability_analyzers_for_types
-
-    tools_by_name = report.tools_by_name() if report else {}
-    data = report.data if report else {}
-    entries = []
-    for name in reachability_analyzers_for_types(project_types):
-        capability = doctor_lib.ANALYZER_CAPABILITIES[name]
-        entry: Dict[str, Any] = {"name": name, "capability": capability}
-        result = (adapter_results or {}).get(name)
-        if result is not None and result.status == "completed":
-            entry["status"] = "completed"
-            if result.caveats:
-                entry["caveats"] = [
-                    {"kind": caveat.kind, "detail": caveat.detail} for caveat in result.caveats
-                ]
-        else:
-            reason = result.reason if result is not None and result.reason else None
-            if not reason:
-                reason = doctor_lib.capability_unavailable_reason(capability, tools_by_name, data)
-            if not reason:
-                reason = f"no {name} report was produced or given for this scan"
-            entry.update(
-                status="not-assessed",
-                reason=reason,
-            )
-        entries.append(entry)
-    return entries
+    A stage entry carries a ``capabilities`` list and an analyzer entry
+    names one ``capability``; the gate tells them apart by that, so one
+    sequence carries both through the gate's interface. A manifest written
+    before the analyzer entries existed yields its stages alone."""
+    manifest = manifest or {}
+    stages = [stage for stage in manifest.get("stages") or [] if isinstance(stage, dict)]
+    analyzers = [entry for entry in manifest.get("analyzers") or [] if isinstance(entry, dict)]
+    return [*stages, *analyzers]
 
 
 def home_relative(path: Optional[str]) -> Optional[str]:
@@ -945,8 +904,13 @@ class ScanDirectory:
         analyzers: Optional[List[Dict[str, Any]]] = None,
         outputs: Optional[List[Dict[str, Any]]] = None,
         notAssessed: Optional[List[str]] = None,
+        analyzer: Optional[str] = None,
     ) -> None:
-        """Append one stage entry, in the order the stages ran."""
+        """Append one stage entry, in the order the stages ran.
+
+        ``analyzer`` names the analyzer whose manifest entry the stage's
+        status, reason and notAssessed lines restate; a reader of the
+        ``analyzers`` entries skips them, so nothing is counted twice."""
         entry: Dict[str, Any] = {
             "name": name,
             "status": status,
@@ -954,6 +918,8 @@ class ScanDirectory:
         }
         if project_type:
             entry["projectType"] = project_type
+        if analyzer:
+            entry["analyzer"] = analyzer
         if reason:
             entry["reason"] = reason
         if analyzers is not None:
@@ -972,9 +938,11 @@ class ScanDirectory:
         ``not-applicable`` or ``failed``), the reason it did not complete,
         the caveats its adapter reported, and the record and finding counts
         the pipeline knows. ``not-applicable`` means the analyzer does not
-        apply to this target and is never counted as assessed.
+        apply to this target and is never counted as assessed. The entry is
+        kept as given, not copied: the pipeline completes an entry in place
+        when a later stage learns more about the same run.
         """
-        self.analyzers.append(dict(entry))
+        self.analyzers.append(entry)
 
     def build(
         self,
@@ -1007,8 +975,9 @@ class ScanDirectory:
                 "shardsUsed": list(shards_used or []),
             },
         }
-        if self.analyzers:
-            manifest["analyzers"] = self.analyzers
+        # Written even when empty, so a manifest of this version is told
+        # apart from one written before the entries existed.
+        manifest["analyzers"] = [dict(entry) for entry in self.analyzers]
         if database_coverage is not None:
             manifest["database"]["coverage"] = database_coverage.to_manifest()
         if self.doctor_report is not None:

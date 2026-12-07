@@ -44,7 +44,7 @@
             "$ref": "#/$defs/notAssessedReason",
             "description": "One reason part of the analysis did not run."
           },
-          "description": "Every not-assessed reason the manifest records: a stage's notAssessed entries and each analyzer whose status is not-assessed, flattened so a reader does not have to walk the stages."
+          "description": "Every not-assessed reason the manifest records, flattened so a reader does not have to walk the stages: each analyzer entry that is not-assessed or failed and each caveat an entry carries, and the notAssessed lines of the stages that do not restate an entry. A not-applicable entry is no gap and is not listed. A manifest written before the analyzer entries existed is read from its stages' notAssessed lines and analyzer rows."
         },
         "checksNotRun": {
           "type": "array",
@@ -116,12 +116,17 @@
         "stage": {
           "type": "string",
           "minLength": 1,
-          "description": "The name of the stage the reason belongs to, for example enrichment."
+          "description": "The name of the stage the reason belongs to, for example enrichment, or analyzers for a reason read from the manifest's analyzers entries."
         },
         "analyzer": {
           "type": "string",
           "minLength": 1,
-          "description": "The analyzer the reason belongs to, present when the reason comes from a stage's analyzer entries, for example atom or dosai."
+          "description": "The analyzer the reason belongs to, present when the reason comes from an analyzer entry (the manifest's analyzers entries, or a stage's analyzer rows in a manifest written before them), for example atom or dosai."
+        },
+        "projectType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project type of the analyzer entry the reason comes from."
         },
         "reason": {
           "type": "string",

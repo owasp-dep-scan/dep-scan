@@ -65,3 +65,14 @@ their runs needed no module downloads.
   the path rewrite.
 
 The golem reports carry no usernames or hostnames.
+
+## The schema v7 recording
+
+`golem-reachable-app-v7.json` is the same `reachable-app` run with golem
+4.4.0, which writes schema v7. That golem was built from the
+cdxgen-plugins-bin `v4.4.0` tag (commit `96cb9eff`) the way its Makefile
+builds it, with `-X main.version=4.4.0`, and run with the flags above. The
+only trim is the path rewrite: the recording root became `/src/repos`, as
+in the v6 recordings. Schema v7 adds the `cgo` block's pointer-check
+fields to v6 and changes nothing the adapter reads, so the test expects the
+same records as `golem-reachable-app.json`.
