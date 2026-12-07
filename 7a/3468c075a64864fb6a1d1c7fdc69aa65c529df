@@ -1,0 +1,23 @@
+test/test_check_registry.py
+  s_41d81c2bdce1d2::t_7373ab7a67acc4 262-265
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_41d81c2bdce1d2::t_a88fdcb48006d9 142-145
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_41d81c2bdce1d2::t_e1696afbda9137 231-238,241-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a3468c075a64864fb6a1d1c7fdc69aa65c529df",
+  "prompts": {},
+  "sessions": {
+    "s_41d81c2bdce1d2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_895444f4-c14d-412e-b569-8e6124143735",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
