@@ -78,7 +78,7 @@ EXCLUSION_REASONS = (
 )
 
 #: Selector keys that represent external intelligence signals.
-INTELLIGENCE_SELECTOR_KEYS = frozenset({"known_exploits", "kev", "epss", "poc"})
+INTELLIGENCE_SELECTOR_KEYS = frozenset({"known_exploits", "poc"})
 
 #: The EPSS probability at or above which a score moves a finding up among
 #: candidates of the same row, grade and severity. A lower score moves
@@ -193,15 +193,9 @@ def load_focus_rules(path: Optional[str] = None) -> FocusRules:
             with open(path, "rb") as fp:
                 raw = fp.read()
         except OSError as exc:
-            raise ValueError(
-                f"the focus rules file {path} could not be read: {exc}"
-            ) from exc
+            raise ValueError(f"the focus rules file {path} could not be read: {exc}") from exc
     else:
-        raw = (
-            resources.files(_BUNDLED_RULES[0])
-            .joinpath(_BUNDLED_RULES[1])
-            .read_bytes()
-        )
+        raw = resources.files(_BUNDLED_RULES[0]).joinpath(_BUNDLED_RULES[1]).read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     try:
         text = raw.decode("utf-8-sig")
@@ -216,7 +210,11 @@ def load_focus_rules(path: Optional[str] = None) -> FocusRules:
             f"the focus rules file {path or _BUNDLED_RULES[1]} is not valid YAML: {exc}"
         ) from exc
     for row in (document.get("rules") or []) if isinstance(document, dict) else []:
-        if isinstance(row, dict) and isinstance(row.get("match"), dict) and "focus" in row["match"]:
+        if (
+            isinstance(row, dict)
+            and isinstance(row.get("match"), dict)
+            and "focus" in row["match"]
+        ):
             raise ValueError(
                 f"the focus rules file {path or _BUNDLED_RULES[1]} selects on focus in row "
                 f"{row.get('id')!r}: {FOCUS_SELECTOR_REFUSAL}"
@@ -364,18 +362,11 @@ def _moved_by_intelligence(finding: Dict[str, Any], row: FocusRuleRow) -> Option
     KEV, known exploits, and an EPSS score at or above
     :data:`EPSS_ORDER_THRESHOLD`.
     """
-    matched_intel = [key for key in ("kev", "known_exploits", "epss", "poc") if key in row.match]
+    matched_intel = [key for key in ("known_exploits", "poc") if key in row.match]
     if matched_intel:
-        names = []
-        for key in matched_intel:
-            if key == "epss":
-                score = finding_epss(finding)
-                names.append(f"epss:{score:.2f}" if score is not None else "epss")
-            elif key == "known_exploits":
-                names.append("known-exploits")
-            else:
-                names.append(key)
-        return ", ".join(names)
+        return ", ".join(
+            "known-exploits" if key == "known_exploits" else key for key in matched_intel
+        )
     elevators = _intelligence_signals_for_order(finding)
     return ", ".join(elevators) if elevators else None
 
@@ -449,9 +440,7 @@ def evaluate_focus(
     deterministically) or in ``excluded`` with one reason and one rule id.
     """
     active_rules = rules or load_focus_rules()
-    effective_limit = (
-        validate_focus_limit(limit) if limit is not None else active_rules.limit
-    )
+    effective_limit = validate_focus_limit(limit) if limit is not None else active_rules.limit
     assert effective_limit is not None
     dict_findings = [f for f in findings if isinstance(f, dict)]
     effective_usage = (

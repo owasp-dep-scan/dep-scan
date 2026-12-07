@@ -39,7 +39,13 @@ from analysis_lib.findings.placement import (
     placement_matches,
     selectors_need_placement,
 )
-from analysis_lib.findings.schemas import load_schema, validation_errors
+from analysis_lib.findings.schemas import (
+    FORMAT_CHECKER,
+    _registry as _schema_registry,
+    load_schema,
+    schema_text,
+    validation_errors,
+)
 from analysis_lib.purls import comparable_purl
 from analysis_lib.vex.status import vex_status
 from analysis_lib.helpers import vers_scheme_for_purl
@@ -165,10 +171,63 @@ FOCUS_SELECTOR_REFUSAL = (
     "grade=high or known_exploits=true"
 )
 
-#: The ``--checks`` names no stage assesses yet, from the analyzer registry:
-#: the checks whose analyzers are not implemented. A requirement on one of
-#: them could never pass, so the loader refuses it with that reason.
-UNASSESSED_CAPABILITIES = analyzers_lib.default().unassessed_checks()
+#: The ``--checks`` names no stage assesses yet in the shipped analyzer
+#: registry: the checks none of whose analyzers is implemented. A
+#: requirement on one of them could never pass, so the loader refuses it
+#: with that reason. :func:`requirement_capabilities` gives the same split
+#: for the registry in use when it is called.
+UNASSESSED_CAPABILITIES = analyzers_lib.REGISTRY.unassessed_checks()
+
+#: The selector keys v7 removed, with the selector to use instead. A file or
+#: an expression that still names one is refused with this advice rather
+#: than with the generic list of valid keys.
+REMOVED_SELECTOR_KEYS = {
+    "kev": "known_exploits",
+    "epss": "known_exploits",
+}
+
+
+def removed_selector_message(key: str) -> str:
+    """Why a removed selector key is refused, and what to write instead."""
+    return (
+        f"{key} was removed in dep-scan v7: the vulnerability database carries no "
+        f"KEV flag or EPSS score; select on {REMOVED_SELECTOR_KEYS[key]} instead"
+    )
+
+
+def requirement_capabilities(
+    registry: Optional[analyzers_lib.Registry] = None,
+) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+    """The capabilities a ``[[require]]`` entry may name and the ones it is
+    refused for, for ``registry`` (the one
+    :func:`analysis_lib.analyzers.default` returns now when None): the
+    checks some implemented analyzer serves, and the checks none does.
+    """
+    registry = registry if registry is not None else analyzers_lib.default()
+    if registry is analyzers_lib.REGISTRY:
+        return REQUIRE_CAPABILITIES, UNASSESSED_CAPABILITIES
+    return registry.implemented_checks(), registry.unassessed_checks()
+
+
+def _decisions_schema_errors(document: Dict[str, Any]) -> List[Any]:
+    """The schema violations of a decisions document, against the
+    published schema for the shipped registry and against the schema the
+    registry generates for any other (its ``require.capability`` enum)."""
+    registry = analyzers_lib.default()
+    if registry is analyzers_lib.REGISTRY:
+        return validation_errors(DECISIONS_SCHEMA, document)
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads(
+        analyzers_lib.decisions_schema_text(
+            schema_text(f"{DECISIONS_SCHEMA}.schema.json"), registry
+        )
+    )
+    validator = Draft202012Validator(
+        schema, registry=_schema_registry(), format_checker=FORMAT_CHECKER
+    )
+    return sorted(validator.iter_errors(document), key=lambda e: [str(p) for p in e.path])
+
 
 #: The finding categories an advisory selects: a malware advisory is still
 #: an advisory id matched against a package.
@@ -281,17 +340,13 @@ class TriageEntry:
             index=index,
             state=str(document.get("state") or "in_triage"),
             justification=(
-                str(document["justification"])
-                if document.get("justification")
-                else None
+                str(document["justification"]) if document.get("justification") else None
             ),
             responses=[str(value) for value in document.get("responses") or []],
             detail=str(document["detail"]) if document.get("detail") else None,
             author=str(document["author"]) if document.get("author") else None,
             approver=str(document["approver"]) if document.get("approver") else None,
-            proposed_by=(
-                str(document["proposed_by"]) if document.get("proposed_by") else None
-            ),
+            proposed_by=(str(document["proposed_by"]) if document.get("proposed_by") else None),
             created=str(document["created"]) if document.get("created") else None,
             expires=str(document["expires"]) if document.get("expires") else None,
             source=source,
@@ -544,7 +599,7 @@ def _selector_problem(entry: Any) -> str:
 def _schema_problems(document: Dict[str, Any]) -> List[Tuple[Tuple[Any, ...], str, List[Any]]]:
     """Every schema violation as its path, its message with the valid values,
     and the path whose line reports it."""
-    errors = validation_errors(DECISIONS_SCHEMA, document)
+    errors = _decisions_schema_errors(document)
     typed = {tuple(error.path) for error in errors if error.validator == "type"}
     problems = []
     for error in errors:
@@ -577,6 +632,8 @@ def _schema_problems(document: Dict[str, Any]) -> List[Tuple[Tuple[Any, ...], st
                 valid = list(error.schema.get("properties") or [])
                 if unexpected == ["focus"] and path[:1] == ("expect",):
                     message, valid = FOCUS_SELECTOR_REFUSAL, []
+                elif unexpected and unexpected[0] in REMOVED_SELECTOR_KEYS:
+                    message, valid = removed_selector_message(unexpected[0]), []
         if valid:
             message = f"{message}; valid values: {', '.join(valid)}"
         problems.append((path, message, line_path))
@@ -656,6 +713,7 @@ def _semantic_problems(document: Dict[str, Any]) -> List[Problem]:
     and that expect and require ids are unique."""
     problems: List[Problem] = []
     seen: Dict[str, str] = {}
+    assessed, unassessed = requirement_capabilities()
     for kind in ("triage", "expect", "require"):
         for index, entry in _list_of_tables(document, kind):
             purl = entry.get("purl") if isinstance(entry.get("purl"), str) else None
@@ -673,10 +731,10 @@ def _semantic_problems(document: Dict[str, Any]) -> List[Problem]:
                         message = f"{entry[key]!r} is not an RFC 3339 date-time; {_DATE_HINT}"
                         problems.append((("triage", index, key), message))
                 continue
-            if entry.get("capability") in UNASSESSED_CAPABILITIES:
+            if entry.get("capability") in unassessed:
                 message = (
                     f"dep-scan does not assess {entry['capability']} yet, so no scan can meet "
-                    f"this requirement; valid values: {', '.join(REQUIRE_CAPABILITIES)}"
+                    f"this requirement; valid values: {', '.join(assessed)}"
                 )
                 problems.append(((kind, index, "capability"), message))
             identifier = entry.get("id") or (
@@ -2095,7 +2153,9 @@ def annotate_vdr_analysis(
         refs = [
             str(affect["ref"])
             for affect in vuln.get("affects") or []
-            if isinstance(affect, dict) and affect.get("ref") and _surviving_ref(str(affect["ref"]))
+            if isinstance(affect, dict)
+            and affect.get("ref")
+            and _surviving_ref(str(affect["ref"]))
         ]
         winners = {ref: by_pair.get((rule, comparable_purl(ref))) for ref in refs}
         decided = {ref: entry for ref, entry in winners.items() if entry is not None}
@@ -2194,6 +2254,8 @@ def check_selectors(values: Dict[str, Any], *, origin: str = "--fail-on") -> Dic
     for key in values:
         if key == "focus":
             raise DecisionsError(f"{origin}: {FOCUS_SELECTOR_REFUSAL}")
+        if key in REMOVED_SELECTOR_KEYS:
+            raise DecisionsError(f"{origin}: {removed_selector_message(key)}")
         if key not in SELECTOR_KEYS:
             raise DecisionsError(
                 f"{origin}: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"
@@ -2230,6 +2292,8 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
             raise DecisionsError(f"--fail-on: {pair!r} is not a key=value pair; {grammar}")
         if key == "focus":
             raise DecisionsError(f"--fail-on: {FOCUS_SELECTOR_REFUSAL}")
+        if key in REMOVED_SELECTOR_KEYS:
+            raise DecisionsError(f"--fail-on: {removed_selector_message(key)}")
         if key not in SELECTOR_KEYS:
             raise DecisionsError(
                 f"--fail-on: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"
@@ -2243,11 +2307,6 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
             entry[key] = [item.strip() for item in value.split("|") if item.strip()]
         elif key in BOOLEAN_SELECTOR_KEYS and value.lower() in ("true", "false"):
             entry[key] = value.lower() == "true"
-        elif key == "epss":
-            try:
-                entry[key] = float(value)
-            except ValueError:
-                entry[key] = value
         else:
             entry[key] = value
     _checked_entry(entry, "--fail-on")
