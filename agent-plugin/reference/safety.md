@@ -120,7 +120,7 @@ entry, give the purl without the credential, or the account name and host.
   user and ask, or scan with `--profile offline` against the database as
   it is.
 - A source scan with the default `--bom-engine auto` uses `CDXGEN_CMD`, or
-  a cdxgen on `PATH` at the minimum version, first. Only when neither
+  a cdxgen on `PATH` whatever its version, first. Only when neither
   exists and `docker` is on `PATH` (outside Windows) does it pull the
   `ghcr.io/cdxgen/cdxgen` image. Say which one ran.
 - A container scan of an image reference the daemon does not have pulls

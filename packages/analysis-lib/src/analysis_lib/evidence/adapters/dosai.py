@@ -120,7 +120,6 @@ from analysis_lib.evidence.adapters import (
     build_record,
     guard_extract,
     not_assessed,
-    version_refusal,
 )
 
 #: The producer name every record of this adapter carries.
@@ -1474,9 +1473,6 @@ def extract(
             return not_assessed(f"the report is malformed and was not assessed: {problem}")
 
     schema_version = _stated_version(parsed, dataflows, methods)
-    refusal = version_refusal(schema_version, PRODUCER_NAME)
-    if refusal:
-        return not_assessed(refusal)
 
     meta = next(
         (
@@ -1586,12 +1582,8 @@ def extract(
     if evinse_index is not None:
         from analysis_lib.evidence.adapters.evinse import join_purls_for
 
-        records, dead_unmatched = join_purls_for(
-            records, evinse_index, kinds={"dead-code"}
-        )
-        records, entry_unmatched = join_purls_for(
-            records, evinse_index, kinds={"entry-point"}
-        )
+        records, dead_unmatched = join_purls_for(records, evinse_index, kinds={"dead-code"})
+        records, entry_unmatched = join_purls_for(records, evinse_index, kinds={"entry-point"})
         unmatched = dead_unmatched + entry_unmatched
         if unmatched:
             skipped.add(

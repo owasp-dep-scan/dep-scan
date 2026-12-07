@@ -319,7 +319,6 @@ def test_the_offline_audit_names_what_it_could_not_assess(tmp_path, monkeypatch)
 
     monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: ["cdx-audit"])
     monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
-    monkeypatch.setattr(cdx_audit, "check_cdx_audit_version", lambda version: True)
     monkeypatch.setattr(pipeline, "_run_audit", fake_run_audit)
     monkeypatch.setattr(pipeline, "_audit_bom_files", lambda ctx, scan: [str(bom)])
     ctx = SimpleNamespace(

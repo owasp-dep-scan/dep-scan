@@ -1369,14 +1369,12 @@ def _wire_real_create_bom(monkeypatch, project_dir):
 
     monkeypatch.setattr(bom_mod, "CdxgenGenerator", FakeCdxgenGenerator)
     # Without this, create_bom probes the real cdxgen CLI for its version.
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     app.config["create_bom"] = bom_mod.create_bom
 
 
 @pytest.mark.asyncio
-async def test_go_scan_request_reaches_golem_without_a_cgo_opt_in(
-    client, monkeypatch, tmp_path
-):
+async def test_go_scan_request_reaches_golem_without_a_cgo_opt_in(client, monkeypatch, tmp_path):
     """A request for a Go directory reaches run_golem through the real
     create_bom, with no cgo opt-in in the options the server builds.
 
@@ -1411,9 +1409,7 @@ async def test_go_scan_request_reaches_golem_without_a_cgo_opt_in(
 
 
 @pytest.mark.asyncio
-async def test_go_scan_request_runs_golem_with_cgo_disabled(
-    client, monkeypatch, tmp_path
-):
+async def test_go_scan_request_runs_golem_with_cgo_disabled(client, monkeypatch, tmp_path):
     """The golem subprocess the server path ends up starting runs with
     CGO_ENABLED=0 and without the host's CGO_*_ALLOW values, even when the
     server process itself carries them."""

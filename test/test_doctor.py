@@ -330,9 +330,9 @@ def _probe_argv(name):
 def test_tool_states(case, name, fakes, monkeypatch):
     """Each tool reports missing, present, and an unreadable version.
 
-    A version that cannot be parsed leaves the tool usable, except cdxgen,
-    which is refused without a readable version the same way a scan refuses
-    it. Every probed fake leaves a record entry, proving the probe ran.
+    A version that cannot be parsed leaves every tool usable, cdxgen and
+    cdx-audit included: no tool has a minimum version. Every probed fake
+    leaves a record entry, proving the probe ran.
     """
     monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
     expected_version = None
@@ -352,11 +352,7 @@ def test_tool_states(case, name, fakes, monkeypatch):
     assert entry.version == expected_version, f"{name} version"
     if name in ENV_TOOLS or name in FIND_TOOLS:
         _assert_probed(fakes.record, name, _probe_argv(name))
-    if name == "cdxgen" and case == "unreadable":
-        # cdxgen without a readable version is unusable and says so.
-        assert "minimum" in entry.reason
-    else:
-        assert entry.reason is None, f"{name} stays usable: {entry.reason}"
+    assert entry.reason is None, f"{name} stays usable: {entry.reason}"
 
 
 def test_atom_tools_next_to_the_interpreter_is_found_without_path(fakes, monkeypatch):
@@ -393,14 +389,24 @@ def test_python_runtime_is_always_reported(clean_env):
     assert entry.reason is None
 
 
-def test_cdxgen_below_the_minimum_is_unusable(fakes, monkeypatch):
-    """A cdxgen older than the minimum is reported with the reason named."""
+@pytest.mark.parametrize(
+    "output, version",
+    [
+        ("CycloneDX Generator 13.3.0", "13.3.0"),
+        ("CycloneDX Generator 99.4.0", "99.4.0"),
+        ("cdxgen, version unknown", None),
+    ],
+)
+def test_cdxgen_of_any_version_is_usable(fakes, monkeypatch, output, version):
+    """cdxgen is usable whatever version it reports, or none: the version is
+    reported as printed and never compared with a minimum."""
     monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
-    monkeypatch.setenv("CDXGEN_CMD", str(fakes.script("cdxgen", "CycloneDX Generator 13.3.0")))
+    monkeypatch.setenv("CDXGEN_CMD", str(fakes.script("cdxgen", output)))
     entry = _tool_entries(doctor_mod.doctor())["cdxgen"]
-    assert entry.version == "13.3.0"
-    assert "13.8.0" in entry.reason
-    assert not entry.usable
+    assert entry.version == version
+    assert entry.reason is None
+    assert entry.usable
+    assert "minVersion" not in entry.to_dict()
 
 
 def test_dotnet_satisfied_by_self_contained_dosai(fakes, monkeypatch):
@@ -450,16 +456,29 @@ def test_cdxgen_version_is_read_whatever_its_exit_code(fakes, monkeypatch):
     assert entry.usable
 
 
-def test_rusi_below_its_soft_minimum_stays_usable(fakes, monkeypatch):
-    """rusi has a soft minimum: the scan warns and still runs an older one."""
+def test_a_report_an_earlier_release_wrote_with_min_version_still_validates(clean_env):
+    """Earlier releases wrote ``minVersion`` on some tool entries; their
+    doctor reports and the manifests that embed them still validate, though
+    no entry written now carries it."""
+    from analysis_lib.findings.schemas import validate
+
+    document = doctor_mod.doctor().to_dict()
+    assert all("minVersion" not in tool for tool in document["tools"])
+    document["tools"][0]["minVersion"] = "13.8.0"
+    validate("depscan-doctor", document)
+
+
+def test_an_old_rusi_is_reported_without_a_minimum(fakes, monkeypatch):
+    """rusi is usable whatever version it reports, and the report names no
+    minimum for it."""
     monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
-    monkeypatch.setenv("RUSI_CMD", str(fakes.script("rusi", "rusi 2.5.1")))
+    monkeypatch.setenv("RUSI_CMD", str(fakes.script("rusi", "rusi 0.1.0")))
     report = doctor_mod.doctor()
     entry = _tool_entries(report)["rusi"]
-    assert entry.version == "2.5.1"
-    assert entry.to_dict()["minVersion"] == doctor_mod.rusi_mod.RUSI_MIN_VERSION
+    assert entry.version == "0.1.0"
+    assert "minVersion" not in entry.to_dict()
     assert entry.usable
-    assert f"older than {doctor_mod.rusi_mod.RUSI_MIN_VERSION}" in report.to_text()
+    assert "older than" not in report.to_text()
 
 
 # --- the plugin matrix ---------------------------------------------------------
@@ -596,9 +615,8 @@ def test_removing_one_plugin_changes_only_its_dependents(plugin, plugins_env):
 def test_supply_chain_needs_cdx_audit_and_binary_follows_blint(fakes, monkeypatch):
     """supply-chain runs cdxgen's cdx-audit, so it needs that tool and is
     unavailable without it; binary runs on blint, so it is unavailable
-    while the package is missing. A machine with a cdx-audit old enough to
-    lack the options dep-scan passes is unavailable with the same reason a
-    scan refuses on."""
+    while the package is missing. A cdx-audit of any version makes the
+    capability available: its version is reported, never compared."""
     monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
     _uninstall_tool(fakes, monkeypatch, "blint")
     _uninstall_tool(fakes, monkeypatch, "cdx-audit")
@@ -616,17 +634,18 @@ def test_supply_chain_needs_cdx_audit_and_binary_follows_blint(fakes, monkeypatc
     )
     assert by_name["binary"].description == "Binary analysis with blint."
 
-    # A too-old cdx-audit answers the version probe and still shuts the
-    # capability: the minimum rejects it and the entry names the reason.
+    # An old cdx-audit answers the version probe and the capability is
+    # available: the version is reported as printed, with no reason.
     old_script = fakes.script("cdx-audit", "CycloneDX Generator 13.0.0")
     monkeypatch.setenv("CDX_AUDIT_CMD", str(old_script))
     report = doctor_mod.doctor()
-    assert _capability_signature(report)["supply-chain"] == ("unavailable", ("tool:cdx-audit",))
+    assert _capability_signature(report)["supply-chain"] == ("available", ())
     entry = _tool_entries(report)["cdx-audit"]
     assert entry.version == "13.0.0"
-    assert "minimum" in (entry.reason or "")
+    assert entry.reason is None
+    monkeypatch.delenv("CDX_AUDIT_CMD")
 
-    # A current cdx-audit makes the capability available again.
+    # A cdx-audit installed the usual way makes the capability available too.
     _install_tool(fakes, monkeypatch, "cdx-audit")
     report = doctor_mod.doctor()
     assert _capability_signature(report)["supply-chain"] == ("available", ())

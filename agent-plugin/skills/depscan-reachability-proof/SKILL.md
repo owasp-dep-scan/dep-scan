@@ -37,7 +37,7 @@ golem, kosi and rusi ship in `@cdxgen/cdxgen-plugins-bin-<platform>`, not
 with dep-scan; dosai is its own release; atom is the `@appthreat/atom` npm
 package. `depscan doctor --format json` lists the ones dep-scan found, and
 [reference/tools.md](../../reference/tools.md) gives the lookup order and
-the minimum versions. When a tool is missing, the analysis it would provide
+how to read each version; dep-scan checks none of them. When a tool is missing, the analysis it would provide
 stays `not_assessed`; say so, and never install a tool without the user's
 consent.
 

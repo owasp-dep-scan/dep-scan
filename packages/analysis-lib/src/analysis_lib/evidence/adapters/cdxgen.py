@@ -144,7 +144,6 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     not_assessed,
     stable_discriminator,
-    version_refusal,
 )
 
 #: The introspection report blocks the record keeps, in the order the
@@ -553,10 +552,10 @@ def extract(
     ``introspection_source`` its scan-directory-relative file. ``source_root``
     is the scanned source directory as the caller knows it; record paths are
     relative to it with forward slashes. The result is the records, or
-    not-assessed with the reason: a document that is not a BOM object, or
-    names a BOM ``specVersion`` or cdxgen major this adapter does not read,
-    is never read as a smaller report. A section of the wrong type is a
-    counted skip.
+    not-assessed with the reason: a document that is not a BOM object is
+    never read as a smaller report. The BOM is read whatever ``specVersion``
+    and cdxgen version it names, and both are recorded on the producer. A
+    section of the wrong type is a counted skip.
     """
     bom, parse_error = _parse_report(bom)
     if parse_error or not isinstance(bom, dict):
@@ -573,9 +572,6 @@ def extract(
         if isinstance(raw_spec, (str, int, float)) and not isinstance(raw_spec, bool)
         else ""
     )
-    refusal = version_refusal(seen_version, PRODUCER_NAME)
-    if refusal:
-        return not_assessed(refusal)
     producer = EvidenceProducer(
         name=PRODUCER_NAME,
         version=tool_version,
@@ -669,9 +665,7 @@ def _declaration_locations(component: dict) -> Set[str]:
     locations: Set[str] = set()
     for name, value in _properties(component):
         if name == DECLARATION_OCCURRENCES_PROPERTY:
-            locations.update(
-                item.strip() for item in as_str(value).split(",") if item.strip()
-            )
+            locations.update(item.strip() for item in as_str(value).split(",") if item.strip())
     return locations
 
 

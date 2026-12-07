@@ -1,9 +1,10 @@
 """rusi (Rust Source Inspector) report -> evidence records.
 
 This module is the only code that knows the rusi report format: a
-snake_case JSON object whose ``schema_version`` is a URL ending in
-``report-<major>.<minor>``, carrying ``tool``/``runtime``, a ``call_graph``
-and a ``data_flow``.
+snake_case JSON object carrying ``tool``/``runtime``, a ``call_graph`` and a
+``data_flow``. The report is recognised by those keys and read whatever
+``schema_version`` it names; the version, when stated, is recorded on the
+producer.
 
 Four kinds of evidence become records:
 
@@ -76,7 +77,6 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     neutral_discriminator,
     not_assessed,
-    version_refusal,
 )
 
 #: rusi reports are detected by SHAPE, not the opaque ``schema_version`` URL
@@ -500,9 +500,6 @@ def extract(
         return not_assessed(f"the rusi report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schema_version")).strip()
-    refusal = version_refusal(seen_version, PRODUCER_NAME)
-    if refusal:
-        return not_assessed(refusal)
     report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))

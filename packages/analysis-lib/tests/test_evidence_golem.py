@@ -240,9 +240,8 @@ def test_witness_symbol_is_carried_when_requested():
     ],
 )
 def test_every_schema_version_is_read_and_recorded(version):
-    """The report is read whatever schema version of the supported major it
-    names, or none: the records are the same, and the producer block
-    records the version."""
+    """The report is read whatever schema version it names, or none: the
+    records are the same, and the producer block records the version."""
     baseline = _extract("golem-reachable-app.json")
     report = _report("golem-reachable-app.json")
     if version is None:
@@ -262,18 +261,25 @@ def test_every_schema_version_is_read_and_recorded(version):
         "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v8",
         "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v99.4",
         "0.1",
+        None,
     ],
 )
-def test_a_report_of_another_major_is_refused_with_the_version_named(version):
-    """A golem report whose schema version has a major this adapter does
-    not read is not assessed, with the reason naming the version."""
+def test_a_report_of_any_version_is_read_with_the_version_recorded(version):
+    """No version is checked: a golem report that names a schema version of
+    any major, or none, is read by its shape and yields the baseline's
+    records, and the stated version is recorded as provenance."""
+    baseline = _extract("golem-reachable-app.json")
     report = _report("golem-reachable-app.json")
-    report["schemaVersion"] = version
+    if version is None:
+        report.pop("schemaVersion")
+    else:
+        report["schemaVersion"] = version
     result = _extract_report(report)
-    assert result.status == STATUS_NOT_ASSESSED
-    assert result.records == []
-    assert str(version) in (result.reason or "")
-    assert "major" in (result.reason or "")
+    assert result.status == STATUS_COMPLETED, result.reason
+    assert result.records
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
 def test_a_schema_v7_report_reads_the_same_records_as_v6():

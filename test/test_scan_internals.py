@@ -112,7 +112,7 @@ def scan_stubs(monkeypatch):
 
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
     monkeypatch.setattr(cdxgen_mod, "exec_tool", fake_exec_tool)
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
 
     class StubVDRAnalyzer:
         def __init__(self, vdr_options):

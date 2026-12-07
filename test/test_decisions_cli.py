@@ -97,7 +97,7 @@ def scan_stubs(monkeypatch):
     monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
-    monkeypatch.setattr(bom_mod_ref(), "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod_ref(), "_local_cdxgen_found", lambda logger=None: True)
 
     class StubVDRAnalyzer:
         def __init__(self, vdr_options):

@@ -173,9 +173,8 @@ def test_empty_report_is_completed_with_no_records():
     ],
 )
 def test_every_schema_version_is_read_and_recorded(version):
-    """The report is read whatever schema version of the supported major it
-    names, or none: the records are the same, and the producer block
-    records the version."""
+    """The report is read whatever schema version it names, or none: the
+    records are the same, and the producer block records the version."""
     baseline = _extract("rusi-reachable-app.json")
     report = _report("rusi-reachable-app.json")
     if version is None:
@@ -195,23 +194,37 @@ def test_every_schema_version_is_read_and_recorded(version):
     assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
-def test_a_report_of_another_major_is_refused_with_the_version_named():
-    """A rusi report whose schema version has a major this adapter does not
-    read is not assessed: the reason names the version and the supported
-    one, and no record is built from it."""
-    report = _report("rusi-reachable-app.json")
-    report["schema_version"] = "https://appthreat.github.io/rusi/schema/report-7.0"
-    result = extract(
-        report,
+@pytest.mark.parametrize(
+    "version",
+    [
+        "https://appthreat.github.io/rusi/schema/report-7.0",
+        "https://appthreat.github.io/rusi/schema/report-99.4",
+        "0.1",
+        None,
+    ],
+)
+def test_a_report_of_any_version_is_read_with_the_version_recorded(version):
+    """No version is checked: a rusi report that names a schema version of
+    any major, or none, is read by its shape and yields the baseline's
+    records, and the stated version is recorded as provenance."""
+    kwargs = dict(
         source=SOURCE,
         producer_version="4.3.1",
         bom_components=CASES["rusi-reachable-app.json"]["bom"],
         extra_components=CASES["rusi-reachable-app.json"]["extra"],
     )
-    assert result.status == STATUS_NOT_ASSESSED
-    assert result.records == []
-    assert "report-7.0" in (result.reason or "")
-    assert "major (7)" in (result.reason or "")
+    baseline = extract(_report("rusi-reachable-app.json"), **kwargs)
+    report = _report("rusi-reachable-app.json")
+    if version is None:
+        report.pop("schema_version")
+    else:
+        report["schema_version"] = version
+    result = extract(report, **kwargs)
+    assert result.status == STATUS_COMPLETED, result.reason
+    assert result.records
+    assert [r.id for r in result.records] == [r.id for r in baseline.records]
+    assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
+    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
 
 
 def test_not_a_rusi_report_is_refused_with_a_reason():

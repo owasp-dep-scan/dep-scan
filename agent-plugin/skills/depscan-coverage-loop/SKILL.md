@@ -34,7 +34,7 @@ for iteration in 1..5:
     for each capability whose status is "unavailable":
         its "missing" list names requirements such as "tool:cdxgen" or
         "data:vdb"; look each tool up in "tools" by name and read its
-        "reason" and "minVersion"; fix it under the consent rule above
+        "reason" and "version"; fix it under the consent rule above
     for each capability whose status is "not-implemented":
         report it with its "issue" link; there is nothing to fix here
     read the target's stages with:
@@ -65,11 +65,11 @@ read, not guesses:
 
 | dep-scan says | Fix |
 | --- | --- |
-| A `tools` entry for cdxgen with `version` below `minVersion` (13.8.0), or `reason` "not found on PATH" | Install a new enough cdxgen (`npm install -g @cdxgen/cdxgen@13.8.0` or newer), or install it into a prefix and export `CDXGEN_CMD` pointing at it. A prefix install is the reversible choice. The default `auto` engine uses `CDXGEN_CMD` or a new enough cdxgen on `PATH` before the container image, so the re-scan tests the local install. |
+| A `tools` entry for cdxgen with a `version` below 13.8.0, or `reason` "not found on PATH" | dep-scan does not refuse an old cdxgen, but one older than 13.8.0 lacks what dep-scan reads. Install a current cdxgen (`npm install -g @cdxgen/cdxgen`), or install it into a prefix and export `CDXGEN_CMD` pointing at it. A prefix install is the reversible choice. The default `auto` engine uses `CDXGEN_CMD` or a cdxgen on `PATH` before the container image, so the re-scan tests the local install. |
 | A capability `unavailable` with `missing: ["tool:cdxgen"]` | The same cdxgen fix; reachability needs 13.8.0 or newer. |
 | The database flavor lacks distro advisories (apk, deb, rpm) | `depscan vdb download --flavor full`, with the consent rule. |
 | The risk stage `skipped` with `the supply-chain audit was not requested; add supply-chain to --checks` | Not a defect: the supply-chain check was not asked for. Add `--checks supply-chain` only if the user wants it. |
-| The risk stage `not-assessed` with "cdx-audit was not found" or a minimum named | Install cdxgen 13.9.0 or newer (`npm install -g @cdxgen/cdxgen`, with consent, into a prefix where a choice exists) or export `CDX_AUDIT_CMD`; the check runs cdx-audit. |
+| The risk stage `not-assessed` with "cdx-audit was not found", or a failed cdx-audit run that rejects an option | Install cdxgen 13.9.0 or newer (`npm install -g @cdxgen/cdxgen`, with consent, into a prefix where a choice exists) or export `CDX_AUDIT_CMD`; the check runs cdx-audit. |
 | The risk stage `not-assessed` because the scan produced no BOM to audit | Not fixable on this machine: the audit reads a BOM. Report it as not assessed. |
 | The risk stage `completed` with `notAssessed` reasons about registry metadata | The audit ran but its registry rules did not assess every package: the lookup was offline (the `offline` profile makes no network request by design) or a registry did not answer for the named components. Re-scan online for the first; report the count for the second. Never present the scan as fully assessed. |
 | A capability `not-implemented` | Nothing to fix on this machine; the capability is dep-scan's backlog. Report it with its `issue` link. |

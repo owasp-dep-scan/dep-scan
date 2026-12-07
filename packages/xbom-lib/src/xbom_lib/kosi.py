@@ -1,9 +1,9 @@
 """kosi (Kotlin Source Inspector) binary discovery and invocation.
 
 kosi is a Kotlin/JVM/Android analysis engine shipped prebuilt via
-cdxgen-plugins-bin. Its report (schema ``kosi/1``) carries library usages,
-imports, and, on the ``resolved`` tier, a call graph and source->sink
-dataflow slices. dep-scan's kosi adapter reads that report into the evidence store (see
+cdxgen-plugins-bin. Its report carries library usages, imports, and, on
+the ``resolved`` tier, a call graph and source->sink dataflow slices.
+dep-scan's kosi adapter reads that report into the evidence store (see
 :mod:`analysis_lib.evidence.adapters.kosi`) so the purl-keyed reachability
 pipeline reads Kotlin evidence the same way it reads golem and rusi evidence.
 
@@ -51,9 +51,16 @@ RESOLVED_BACKEND = "resolved"
 RESOLVED_CALLGRAPH_MODE = "static"
 RESOLVED_DATAFLOW_MODE = "security"
 
-# The report schema family this runner and dep-scan's kosi evidence adapter
-# target.
-KOSI_SCHEMA_PREFIX = "kosi/"
+# The report sections dep-scan's kosi evidence adapter reads, with the JSON
+# type each must have. A report is recognised by its ``tool`` block and at
+# least one of them, never by the ``schemaVersion`` it names.
+KOSI_SECTION_TYPES = (
+    ("usages", list),
+    ("imports", list),
+    ("apiEndpoints", list),
+    ("callGraph", dict),
+    ("dataFlow", dict),
+)
 
 # Wall-clock cap so a stuck kosi process can never block a scan. Override with
 # ``DEPSCAN_KOSI_TIMEOUT`` (seconds).
@@ -230,7 +237,11 @@ def run_kosi(
 
 
 def _peek_report(out_path: str):
-    """Cheap validation of the produced report. Returns ``(ok, message)``."""
+    """Cheap validation of the produced report. Returns ``(ok, message)``.
+
+    Detection is by structural shape, not ``schemaVersion``: a kosi report
+    is a JSON object with a ``tool`` object and at least one section of
+    :data:`KOSI_SECTION_TYPES`."""
     try:
         with open(out_path, encoding="utf-8") as fp:
             data = json.load(fp)
@@ -238,6 +249,11 @@ def _peek_report(out_path: str):
         return False, f"unreadable JSON ({e})"
     if not isinstance(data, dict):
         return False, "report is not a JSON object"
-    if not str(data.get("schemaVersion") or "").startswith(KOSI_SCHEMA_PREFIX):
-        return False, "schemaVersion is not a kosi/ schema"
+    if not isinstance(data.get("tool"), dict):
+        return False, "missing the kosi tool block"
+    if not any(isinstance(data.get(key), kind) for key, kind in KOSI_SECTION_TYPES):
+        return (
+            False,
+            "missing every kosi section (usages, imports, apiEndpoints, callGraph, dataFlow)",
+        )
     return True, "ok"

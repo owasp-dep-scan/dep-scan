@@ -1,11 +1,11 @@
 """Find and run cdxgen's ``cdx-audit``, dep-scan's supply-chain audit engine.
 
 dep-scan owns orchestration and presentation; every supply-chain rule, score
-and severity comes from cdx-audit. This module locates the command the way dep-scan locates cdxgen itself, checks
-the version against the options dep-scan passes, runs one audit per project
-type's BOM with an argument list built in code, and returns the parsed JSON
-report. A report whose shape predates the fields dep-scan reads is refused the
-same way an old version is.
+and severity comes from cdx-audit. This module locates the command the way
+dep-scan locates cdxgen itself, runs one audit per project type's BOM with an
+argument list built in code, and returns the parsed JSON report. The version
+cdx-audit reports is recorded and never compared: whatever cdx-audit is found
+is run.
 """
 
 import json
@@ -19,19 +19,6 @@ from typing import Any, Dict, List, Optional
 from depscan.lib.logger import LOG
 from xbom_lib import events
 from xbom_lib.process import build_command, find_executable, tool_env
-
-#: The cdxgen release this dep-scan needs. The audit passes
-#: ``--private-namespace``, ``--fetch-registry-metadata``, ``--offline`` and
-#: ``--time-budget-minutes``, and reads the report's ``version`` field, the
-#: summary's ``targetCapTruncated`` and ``offline`` markers, each direct
-#: result's ``coverage`` block and the per-target skip reasons; all of that
-#: shipped after 13.8.0, so the minimum is 13.9.0, the release that carries
-#: them. A development build that reports 13.9.0 without them writes no
-#: report ``version`` field and is refused on that.
-#: ``DEPSCAN_CDX_AUDIT_MIN_VERSION`` overrides the minimum for a scan run
-#: against a development cdxgen that already carries the options; the
-#: doctor reports the overridden minimum as its own.
-CDX_AUDIT_MIN_VERSION = os.getenv("DEPSCAN_CDX_AUDIT_MIN_VERSION", "") or "13.9.0"
 
 _CDXYGEN_NPM_PACKAGE = "@cdxgen/cdxgen"
 
@@ -76,8 +63,10 @@ def _beside_cdxgen() -> Optional[str]:
         return None
     resolved = find_executable(str(cdxgen_cmd)) or str(cdxgen_cmd)
     directory = os.path.dirname(os.path.abspath(resolved))
-    names = ("cdx-audit.cmd", "cdx-audit.exe", "cdx-audit") if sys.platform == "win32" else (
-        "cdx-audit",
+    names = (
+        ("cdx-audit.cmd", "cdx-audit.exe", "cdx-audit")
+        if sys.platform == "win32"
+        else ("cdx-audit",)
     )
     for name in names:
         candidate = os.path.join(directory, name)
@@ -147,23 +136,6 @@ def cdx_audit_version(cmd: str) -> Optional[str]:
     if found:
         return found.group(1)
     return None
-
-
-def _version_tuple(version: str) -> tuple:
-    parts = []
-    for part in version.split("."):
-        digits = re.match(r"\d+", part)
-        parts.append(int(digits.group()) if digits else 0)
-    while len(parts) < 3:
-        parts.append(0)
-    return tuple(parts)
-
-
-def check_cdx_audit_version(version: Optional[str]) -> bool:
-    """Whether a probed version satisfies dep-scan's minimum."""
-    if not version:
-        return False
-    return _version_tuple(version) >= _version_tuple(CDX_AUDIT_MIN_VERSION)
 
 
 @dataclass

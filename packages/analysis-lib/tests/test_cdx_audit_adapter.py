@@ -53,9 +53,7 @@ def test_direct_records_name_their_component_and_file():
         source_root="/src",
     )
     deprecated = [record for record in result.records if record.attributes["id"] == "INT-005"]
-    located = sorted(
-        (record.subject.purls[0], record.locations[0].file) for record in deprecated
-    )
+    located = sorted((record.subject.purls[0], record.locations[0].file) for record in deprecated)
     assert located == [
         ("pkg:npm/left-pad@1.3.0", "svc-a/package-lock.json"),
         ("pkg:npm/left-pad@1.3.0", "svc-b/package-lock.json"),
@@ -100,7 +98,10 @@ def test_container_report_keeps_bom_refs_that_are_no_purls():
     reference, and a declaring file inside the image is no location in the
     scanned tree."""
     result = adapter.extract(
-        load("container-report.json"), source="c.json", producer_version="13.9.0", source_root="/src"
+        load("container-report.json"),
+        source="c.json",
+        producer_version="13.9.0",
+        source_root="/src",
     )
     assert result.status == "completed"
     by_ref = {record.subject.component_ref: record for record in result.records}
@@ -196,7 +197,10 @@ def test_errored_target_becomes_a_coverage_caveat():
         "version": 1,
         "results": [
             {
-                "target": {"purl": "pkg:npm/left-pad@1.3.0", "bomRefs": ["pkg:npm/left-pad@1.3.0"]},
+                "target": {
+                    "purl": "pkg:npm/left-pad@1.3.0",
+                    "bomRefs": ["pkg:npm/left-pad@1.3.0"],
+                },
                 "status": "error",
                 "error": "Unable to clone 'https://github.com/x/y.git' after 3 attempt(s)",
                 "errorType": "clone",
@@ -231,10 +235,22 @@ def test_offline_summary_is_a_caveat():
     assert any("offline" in detail for detail in caveats)
 
 
-@pytest.mark.parametrize("version", ["1", None])
-def test_the_report_is_read_whatever_shape_version_of_the_supported_major_it_names(version):
-    """The shape version is recorded on the producer, and a report of the
-    supported major is read with any minor, or none."""
+@pytest.mark.parametrize(
+    ("version", "recorded"),
+    [
+        ("1", "1"),
+        (1, "1"),
+        ("2.0", "2.0"),
+        ("v8", "v8"),
+        ("99.4", "99.4"),
+        ("0.1", "0.1"),
+        (None, "unknown"),
+    ],
+)
+def test_the_report_is_read_whatever_shape_version_it_names(version, recorded):
+    """No version is checked: a report that names a shape version of any
+    major, as text or a number, or none, yields the baseline's records,
+    with the stated version recorded on the producer as provenance."""
     baseline = adapter.extract(
         load("direct-report.json"), source="audit.json", producer_version="13.9.0"
     )
@@ -244,23 +260,11 @@ def test_the_report_is_read_whatever_shape_version_of_the_supported_major_it_nam
     else:
         report["version"] = version
     result = adapter.extract(report, source="audit.json", producer_version="13.9.0")
-    assert result.status == "completed"
+    assert result.status == "completed", result.reason
     assert result.records
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert result.caveats == baseline.caveats
-    assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
-
-
-def test_a_report_of_another_major_is_refused_with_the_version_named():
-    """A report whose version has a major this adapter does not read is not
-    assessed, with the reason naming the version."""
-    report = load("direct-report.json")
-    report["version"] = "2.0"
-    result = adapter.extract(report, source="audit.json", producer_version="13.9.0")
-    assert result.status == "not-assessed"
-    assert result.records == []
-    assert "2.0" in (result.reason or "")
-    assert "major (2)" in (result.reason or "")
+    assert {r.producer.report_schema_version for r in result.records} == {recorded}
 
 
 def test_malformed_report_is_not_assessed():
@@ -292,9 +296,7 @@ def test_nested_hostile_input_never_raises(mutation, why):
     report.update(mutation)
     result = adapter.extract(report, source="audit.json", producer_version="13.9.0")
     assert result.status == "completed"
-    assert any(
-        caveat.kind in ("record-skipped", "coverage-gap") for caveat in result.caveats
-    ), why
+    assert any(caveat.kind in ("record-skipped", "coverage-gap") for caveat in result.caveats), why
 
 
 def test_results_of_the_wrong_type_are_not_assessed():
@@ -353,7 +355,13 @@ def test_offline_registry_coverage_is_a_caveat_on_the_result_and_its_records():
     on every record the audit still produced."""
     result = adapter.extract(
         _direct_with_coverage(
-            {"registryMetadata": "offline", "components": 50, "eligible": 12, "answered": 0, "withoutMetadata": 12}
+            {
+                "registryMetadata": "offline",
+                "components": 50,
+                "eligible": 12,
+                "answered": 0,
+                "withoutMetadata": 12,
+            }
         ),
         source="audit.json",
         producer_version="13.9.0",
@@ -373,7 +381,9 @@ def test_offline_registry_coverage_is_a_caveat_on_the_result_and_its_records():
 
 def test_an_unrequested_registry_lookup_is_named_as_such():
     result = adapter.extract(
-        _direct_with_coverage({"registryMetadata": "not-requested", "eligible": 3, "withoutMetadata": 3}),
+        _direct_with_coverage(
+            {"registryMetadata": "not-requested", "eligible": 3, "withoutMetadata": 3}
+        ),
         source="audit.json",
         producer_version="13.9.0",
     )
@@ -389,7 +399,13 @@ def test_components_no_registry_answered_for_are_counted():
     every eligible component was answered for, there is no registry gap."""
     partial = adapter.extract(
         _direct_with_coverage(
-            {"registryMetadata": "fetched", "components": 44, "eligible": 40, "answered": 37, "withoutMetadata": 3}
+            {
+                "registryMetadata": "fetched",
+                "components": 44,
+                "eligible": 40,
+                "answered": 37,
+                "withoutMetadata": 3,
+            }
         ),
         source="audit.json",
         producer_version="13.9.0",
@@ -403,7 +419,13 @@ def test_components_no_registry_answered_for_are_counted():
 
     complete = adapter.extract(
         _direct_with_coverage(
-            {"registryMetadata": "fetched", "components": 44, "eligible": 40, "answered": 40, "withoutMetadata": 0}
+            {
+                "registryMetadata": "fetched",
+                "components": 44,
+                "eligible": 40,
+                "answered": 40,
+                "withoutMetadata": 0,
+            }
         ),
         source="audit.json",
         producer_version="13.9.0",
@@ -455,9 +477,7 @@ def test_every_record_of_a_run_carries_the_same_run_caveats():
     for order in (report["results"], list(reversed(report["results"]))):
         report["results"] = order
         result = adapter.extract(report, source="p.json", producer_version="13.9.0")
-        details = [
-            sorted(caveat.detail for caveat in record.caveats) for record in result.records
-        ]
+        details = [sorted(caveat.detail for caveat in record.caveats) for record in result.records]
         assert len(details) >= 2
         assert all(entry == details[0] for entry in details), details
         assert any("did not audit pkg:pypi/django-otp" in d for d in details[0])

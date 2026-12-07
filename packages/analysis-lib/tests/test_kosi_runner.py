@@ -94,7 +94,7 @@ def test_run_kosi_defaults_to_the_syntax_backend(monkeypatch, tmp_path):
     def fake_run(cmd, **kwargs):
         captured["cmd"] = cmd
         with open(out_path, "w") as fp:
-            json.dump({"schemaVersion": "kosi/1", "tool": {"name": "kosi"}}, fp)
+            json.dump({"tool": {"name": "kosi"}, "usages": []}, fp)
         return CompletedProcess(cmd, 0, stdout="", stderr="")
 
     monkeypatch.setattr("subprocess.run", fake_run)
@@ -117,8 +117,11 @@ def test_run_kosi_failure_has_no_report(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("data", "ok"),
     [
-        ({"schemaVersion": "kosi/1"}, True),
-        ({"schemaVersion": "golem/1"}, False),
+        ({"schemaVersion": "kosi/1", "tool": {"name": "kosi"}, "usages": []}, True),
+        ({"schemaVersion": "kosi/99.4", "tool": {"name": "kosi"}, "dataFlow": {}}, True),
+        ({"tool": {"name": "kosi"}, "imports": []}, True),
+        ({"schemaVersion": "kosi/1"}, False),
+        ({"tool": {"name": "kosi"}}, False),
         ([], False),
     ],
 )

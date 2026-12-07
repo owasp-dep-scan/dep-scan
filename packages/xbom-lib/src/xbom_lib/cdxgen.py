@@ -21,7 +21,7 @@ from xbom_lib.offline import (
     offline_env_names,
     offline_requested,
 )
-from xbom_lib.process import build_command, find_executable, run_tool, tool_env
+from xbom_lib.process import find_executable, run_tool
 from xbom_lib import tool_settings
 
 logger = logging.getLogger(f"depscan.{__name__}")
@@ -41,33 +41,13 @@ CDXGEN_TIMEOUT_MS = os.getenv("CDXGEN_TIMEOUT_MS", str(int(30 * 60 * 1000)))
 CDXGEN_IMAGE_VERSION = os.getenv("CDXGEN_IMAGE_VERSION", "13.9.0")
 CDXGEN_IMAGE_ROLLING_VERSION = os.getenv("CDXGEN_IMAGE_ROLLING_VERSION", "v13")
 
-# Oldest cdxgen this version of dep-scan works with. cdxgen 13.8 introduced
-# the callsites slice, build introspection and the 4/5 exit statuses that the
-# callers below rely on, so an older command is refused before it runs.
-CDXGEN_MIN_VERSION = os.getenv("CDXGEN_MIN_VERSION", "13.8.0")
-
 # The npm package that installs the cdxgen command, used in every install
 # hint. cdxgen publishes as @cdxgen/cdxgen since 13.0.
 CDXGEN_NPM_PACKAGE = "@cdxgen/cdxgen"
 
 
-def _version_tuple(version: str) -> Tuple[int, ...]:
-    """Numeric parts of a version; a pre-release sorts below its release.
-
-    ``13.8.0`` becomes ``(13, 8, 0, 1)`` and ``13.8.0-beta.1`` becomes
-    ``(13, 8, 0, 0)``, so a pre-release of the minimum version is refused.
-    """
-    release, _, pre = version.partition("-")
-    parts = tuple(int(part) for part in release.split(".") if part.isdigit())
-    return (*parts, 0 if pre else 1)
-
-
-def cdxgen_min_version_tuple() -> Tuple[int, ...]:
-    return _version_tuple(CDXGEN_MIN_VERSION)
-
-
 def cdxgen_install_hint() -> str:
-    return f"npm install -g {CDXGEN_NPM_PACKAGE}@{CDXGEN_MIN_VERSION}"
+    return f"npm install -g {CDXGEN_NPM_PACKAGE}"
 
 
 # cdxgen official image namespaces
@@ -231,59 +211,9 @@ def as_command_list(cmd) -> List[str]:
     return [str(cmd)]
 
 
-# Version probes already run in this process, keyed by the command, so a
-# lifecycle scan asks cdxgen for its version once, not once per stage.
-_version_probe_cache: Dict[str, Optional[str]] = {}
-
+# The version line cdxgen prints on ``--version``, which ``depscan doctor``
+# reports. No caller compares it with a minimum.
 _VERSION_RE = re.compile(r"CycloneDX\s+Generator\s+v?(\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?)")
-
-
-def cdxgen_version(cmd, logger: Optional[Logger] = None) -> Optional[str]:
-    """Ask ``cmd`` for its version and return it as a string, or None.
-
-    cdxgen prints ``CycloneDX Generator 13.8.0`` on ``--version``; anything
-    that cannot be parsed (missing binary, crash, unexpected output) yields
-    None so the caller can refuse the command.
-    """
-    cmd_list = as_command_list(cmd)
-    key = " ".join(cmd_list)
-    if key in _version_probe_cache:
-        return _version_probe_cache[key]
-    try:
-        # The probe never scans code, so cgo stays off here regardless of
-        # options; a cdxgen release before the matching golem fix would
-        # otherwise pass its whole environment to golem.
-        cp = subprocess.run(
-            build_command([*cmd_list, "--version"]),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env=tool_env(apply_cgo_env(os.environ.copy(), False)),
-            shell=False,
-            encoding="utf-8",
-            check=False,
-            timeout=60,
-        )
-        found = _VERSION_RE.search(cp.stdout or "")
-        version = found.group(1) if found else None
-    except (OSError, subprocess.SubprocessError) as e:
-        if logger:
-            logger.debug("Could not run %s --version: %s", key, e)
-        version = None
-    _version_probe_cache[key] = version
-    return version
-
-
-def check_cdxgen_version(cmd, logger: Optional[Logger] = None) -> Tuple[bool, Optional[str]]:
-    """Whether ``cmd`` is at least CDXGEN_MIN_VERSION.
-
-    Returns ``(accepted, version)``; ``version`` is None when the probe could
-    not read a version at all, which is refused like an old one. The caller
-    is expected to log the message that names the remedy.
-    """
-    version = cdxgen_version(cmd, logger=logger)
-    if version is None:
-        return False, None
-    return _version_tuple(version) >= cdxgen_min_version_tuple(), version
 
 
 def exec_tool(
@@ -765,7 +695,9 @@ class CdxgenServerGenerator(CdxgenGenerator):
             # The [tools] settings are for the tools dep-scan itself runs; the
             # server request never carries them.
             payload = {
-                key: value for key, value in options.items() if key not in ("install_deps", "tools")
+                key: value
+                for key, value in options.items()
+                if key not in ("install_deps", "tools")
             }
             payload["installDeps"] = bool(options.get("install_deps"))
             try:

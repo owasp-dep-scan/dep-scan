@@ -1,8 +1,11 @@
 """``--bom-engine auto`` runs a local cdxgen before the cdxgen container image.
 
-No real docker or cdxgen runs: the generators are fakes, and the probes that
-find and version a local cdxgen are monkeypatched.
+No real docker or cdxgen runs: the generators are fakes, and the lookup that
+finds a local cdxgen is monkeypatched. The version a local cdxgen reports
+never changes the choice.
 """
+
+import subprocess
 
 import pytest
 
@@ -44,15 +47,21 @@ def engines(monkeypatch):
     monkeypatch.setattr(bom_mod.sys, "platform", "linux")
     monkeypatch.delenv("CDXGEN_CMD", raising=False)
     monkeypatch.setattr(bom_mod, "_has_bundled_cdxgen", lambda: False)
-    monkeypatch.setattr(bom_mod, "_refuse_old_cdxgen", lambda logger=None: True)
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
     return _FakeGenerator
 
 
-def _local_cdxgen(monkeypatch, command="/usr/local/bin/cdxgen", version="13.8.0", accepted=True):
+def _local_cdxgen(monkeypatch, command="/usr/local/bin/cdxgen", version="13.8.0"):
+    """A local cdxgen at ``command`` (``False`` for none) that would report
+    ``version``. The engine choice must never ask for the version, so any
+    process started while choosing fails the test."""
     monkeypatch.setattr(bom_mod, "find_cdxgen_cmd", lambda use_bin=True, logger=None: command)
-    monkeypatch.setattr(
-        bom_mod, "check_cdxgen_version", lambda cmd, logger=None: (accepted, version)
-    )
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError(f"no process runs to ask cdxgen ({version}) for its version")
+
+    monkeypatch.setattr(subprocess, "run", unexpected)
+    monkeypatch.setattr(subprocess, "Popen", unexpected)
 
 
 def _scan(tmp_path, **options):
@@ -63,36 +72,24 @@ def _scan(tmp_path, **options):
     )
 
 
-def test_local_cdxgen_at_the_minimum_is_used_before_the_image(engines, monkeypatch, tmp_path):
-    _local_cdxgen(monkeypatch)
+@pytest.mark.parametrize("version", ["13.8.0", "11.2.7", "99.4", "0.1", None])
+def test_a_local_cdxgen_of_any_version_is_used_before_the_image(
+    engines, monkeypatch, tmp_path, version
+):
+    _local_cdxgen(monkeypatch, version=version)
     assert _scan(tmp_path).success
     assert engines.chosen == ["local"]
 
 
 def test_explicit_cdxgen_cmd_wins_without_a_version_probe(engines, monkeypatch, tmp_path):
     monkeypatch.setenv("CDXGEN_CMD", "/opt/cdxgen/bin/cdxgen")
-
-    def unexpected(cmd, logger=None):
-        raise AssertionError("an explicit CDXGEN_CMD is not probed before the run")
-
-    monkeypatch.setattr(bom_mod, "find_cdxgen_cmd", lambda use_bin=True, logger=None: None)
-    monkeypatch.setattr(bom_mod, "check_cdxgen_version", unexpected)
+    _local_cdxgen(monkeypatch, command=None)
     assert _scan(tmp_path).success
     assert engines.chosen == ["local"]
 
 
-@pytest.mark.parametrize(
-    "command, accepted, version",
-    [
-        (False, False, None),  # no local cdxgen at all
-        ("/usr/local/bin/cdxgen", False, "13.7.0"),  # too old
-        ("/usr/local/bin/cdxgen", False, None),  # version unreadable
-    ],
-)
-def test_image_is_the_fallback_without_a_suitable_local_cdxgen(
-    engines, monkeypatch, tmp_path, command, accepted, version
-):
-    _local_cdxgen(monkeypatch, command=command, version=version, accepted=accepted)
+def test_image_is_the_fallback_without_a_local_cdxgen(engines, monkeypatch, tmp_path):
+    _local_cdxgen(monkeypatch, command=False)
     assert _scan(tmp_path).success
     assert engines.chosen == ["image"]
 
@@ -104,7 +101,7 @@ def test_explicit_image_engine_is_unchanged_by_a_local_cdxgen(engines, monkeypat
 
 
 def test_explicit_local_engine_is_unchanged(engines, monkeypatch, tmp_path):
-    _local_cdxgen(monkeypatch, command=False, accepted=False, version=None)
+    _local_cdxgen(monkeypatch, command=False)
     assert _scan(tmp_path, bom_engine="CdxgenGenerator").success
     assert engines.chosen == ["local"]
 
@@ -112,19 +109,32 @@ def test_explicit_local_engine_is_unchanged(engines, monkeypatch, tmp_path):
 def test_no_docker_and_no_local_cdxgen_still_picks_the_local_generator(
     engines, monkeypatch, tmp_path
 ):
-    _local_cdxgen(monkeypatch, command=False, accepted=False, version=None)
+    _local_cdxgen(monkeypatch, command=False)
     monkeypatch.setattr(bom_mod.shutil, "which", lambda cmd: None)
     assert _scan(tmp_path).success
     assert engines.chosen == ["local"]
 
 
 def test_local_cdxgen_preferred_decision(monkeypatch):
-    _local_cdxgen(monkeypatch)
     monkeypatch.delenv("CDXGEN_CMD", raising=False)
+    _local_cdxgen(monkeypatch, version="1.0.0")
     assert bom_mod._local_cdxgen_preferred() is True
-    _local_cdxgen(monkeypatch, accepted=False, version="13.7.9")
+    _local_cdxgen(monkeypatch, command=False)
     assert bom_mod._local_cdxgen_preferred() is False
     monkeypatch.setenv("CDXGEN_CMD", "  ")
     assert bom_mod._local_cdxgen_preferred() is False
     monkeypatch.setenv("CDXGEN_CMD", "cdxgen-next")
     assert bom_mod._local_cdxgen_preferred() is True
+
+
+def test_a_missing_local_cdxgen_fails_with_the_install_command(monkeypatch, tmp_path):
+    """With no cdxgen to run, the BOM step fails with the install command
+    rather than starting a command that does not exist."""
+    monkeypatch.delenv("CDXGEN_CMD", raising=False)
+    monkeypatch.setattr(bom_mod, "_has_bundled_cdxgen", lambda: False)
+    _local_cdxgen(monkeypatch, command=False)
+    result = _scan(tmp_path, bom_engine="CdxgenGenerator")
+    assert not result.success
+    assert "npm install -g @cdxgen/cdxgen" in (result.failure_reason or "")
+    monkeypatch.setenv("CDXGEN_CMD", "/opt/cdxgen/bin/cdxgen")
+    assert bom_mod._local_cdxgen_found() is True

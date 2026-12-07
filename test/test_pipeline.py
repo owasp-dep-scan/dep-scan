@@ -964,25 +964,64 @@ def test_a_purl_scan_audits_a_document_no_bom_glob_reads(tmp_path, monkeypatch):
     assert audited not in get_all_bom_files(ctx.reports_dir)
 
 
-def test_a_cdx_audit_report_of_an_unread_version_is_not_assessed(tmp_path, monkeypatch):
-    """cdx-audit ran and wrote a report of a major dep-scan does not read:
-    the entry is not assessed with the version named, never failed, because
-    the tool worked. Positive control: the version-1 report completes."""
+def _audit_records(tmp_path, monkeypatch, report, tool_version="13.9.0"):
+    """The status and records of one direct audit stage over ``report``,
+    with cdx-audit reporting ``tool_version`` on its version probe."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    _audit_stub(monkeypatch, reports={"direct": report})
+    monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: tool_version)
+    ctx = _ctx(tmp_path, ["-t", "npm"])
+    ctx.perform_risk_audit = True
+    scan = pipeline.TypeScan(project_type="npm")
+    scan.nominated_bom_file = _write_bom(
+        Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS
+    )
+    ran = pipeline.stage_analysis_risk(ctx, scan)
+    assert scan.risk_error is None
+    return ran, scan.analyzer_entries["cdx-audit"], scan.adapter_results["cdx-audit"].records
+
+
+@pytest.mark.parametrize("version", [2, 99, "v99.4", "0.1", None])
+def test_a_cdx_audit_report_of_any_version_is_read(tmp_path, monkeypatch, version):
+    """cdx-audit's report is read whatever version it names, or none: the
+    stage completes with the same records as the version-1 baseline, and
+    the stated version is recorded as provenance."""
     report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
-    for version, status in ((2, "not-assessed"), (1, "completed")):
-        _audit_stub(monkeypatch, reports={"direct": dict(report, version=version)})
-        ctx = _ctx(tmp_path, ["-t", "npm"])
-        ctx.perform_risk_audit = True
-        scan = pipeline.TypeScan(project_type="npm")
-        scan.nominated_bom_file = _write_bom(
-            Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS
-        )
-        assert pipeline.stage_analysis_risk(ctx, scan) is (status == "completed")
-        entry = scan.analyzer_entries["cdx-audit"]
-        assert entry["status"] == status
-        assert scan.risk_error is None
-        if status == "not-assessed":
-            assert "cdx-audit report version 2" in entry["reason"]
+    _ran, _entry, baseline = _audit_records(tmp_path / "base", monkeypatch, report)
+    changed = dict(report)
+    if version is None:
+        changed.pop("version", None)
+    else:
+        changed["version"] = version
+    ran, entry, records = _audit_records(tmp_path / "changed", monkeypatch, changed)
+    assert ran is True
+    assert entry["status"] == "completed"
+    assert records
+    assert [r.id for r in records] == [r.id for r in baseline]
+    assert {r.producer.report_schema_version for r in records} == {
+        str(version) if version is not None else "unknown"
+    }
+
+
+@pytest.mark.parametrize("tool_version", ["13.0.0", "99.4.0", None])
+def test_cdx_audit_runs_whatever_version_it_reports(tmp_path, monkeypatch, tool_version):
+    """The stage runs cdx-audit whatever version its probe reports, or none,
+    and records that version on the producer when it has one."""
+    report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
+    ran, entry, records = _audit_records(tmp_path, monkeypatch, report, tool_version)
+    assert ran is True
+    assert entry["status"] == "completed"
+    assert records
+    expected = tool_version or as_str_tool_version(report)
+    assert {r.producer.version for r in records} == {expected}
+
+
+def as_str_tool_version(report):
+    """The tool version the report itself names, the producer version when
+    the probe read none."""
+    tool = report.get("tool") if isinstance(report.get("tool"), dict) else {}
+    version = tool.get("version")
+    return version if isinstance(version, str) and version else "unknown"
 
 
 def test_the_stage_warns_once_and_keeps_caveats_off_the_console(tmp_path, monkeypatch, caplog):
@@ -1996,11 +2035,11 @@ def test_the_atom_version_comes_from_the_bom_before_the_doctor(tmp_path, monkeyp
     )
 
 
-def test_the_bundled_atom_version_decides_the_refusal_not_the_path_atom(tmp_path, monkeypatch):
-    """An atom 3 on the PATH must not refuse the slices cdxgen's bundled
-    atom 4 wrote, and a BOM naming an atom 3 refuses them whatever the PATH
-    holds: the adapter reads the version the BOM gives."""
-    from analysis_lib.evidence.adapters import STATUS_COMPLETED, STATUS_NOT_ASSESSED
+def test_the_bom_atom_version_is_the_recorded_one_not_the_path_atom(tmp_path, monkeypatch):
+    """The atom version a BOM names is the producer version recorded for the
+    slices cdxgen's bundled atom wrote, whatever atom the PATH holds, and
+    the slices are read whatever that version is."""
+    from analysis_lib.evidence.adapters import STATUS_COMPLETED
     from analysis_lib.evidence.adapters import atom as atom_adapter
 
     monkeypatch.setattr(pipeline, "_doctor_analyzer_version", lambda analyzer, ctx: "3.2.1")
@@ -2008,7 +2047,7 @@ def test_the_bundled_atom_version_decides_the_refusal_not_the_path_atom(tmp_path
     slices.write_text("[]")
     source_scan = SimpleNamespace(args=SimpleNamespace(bom=None, bom_dir=None))
     type_scan = pipeline.TypeScan(project_type="python")
-    for atom_version, status in (("4.0.5", STATUS_COMPLETED), ("3.2.1", STATUS_NOT_ASSESSED)):
+    for atom_version in ("4.0.5", "3.2.1", "99.4.0"):
         bom = tmp_path / f"sbom-{atom_version}.cdx.json"
         bom.write_text(
             json.dumps(
@@ -2024,10 +2063,9 @@ def test_the_bundled_atom_version_decides_the_refusal_not_the_path_atom(tmp_path
         version = pipeline._atom_producer_version(
             source_scan, type_scan, SimpleNamespace(bom_files=[str(bom)])
         )
+        assert version == atom_version
         result = atom_adapter.extract([str(slices)], producer_version=version)
-        assert result.status == status, result.reason
-        if status == STATUS_NOT_ASSESSED:
-            assert atom_version in (result.reason or "")
+        assert result.status == STATUS_COMPLETED, result.reason
 
 
 def test_the_source_root_of_a_stored_scan_is_only_an_explicit_src(tmp_path, monkeypatch):

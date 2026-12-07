@@ -43,10 +43,7 @@ from xbom_lib import kosi as kosi_mod
 from xbom_lib import rusi as rusi_mod
 from xbom_lib.cdxgen import _VERSION_RE as _CDXGEN_VERSION_RE
 from xbom_lib.cdxgen import (
-    CDXGEN_MIN_VERSION,
     CDXGEN_NPM_PACKAGE,
-    _version_tuple,
-    cdxgen_min_version_tuple,
     find_cdxgen_cmd,
     resource_path,
 )
@@ -153,9 +150,9 @@ class ToolStatus:
 
     ``path`` is null when the tool was not found and ``reason`` says why it
     is missing or unusable; a tool with a path and no reason satisfies a
-    capability requirement. A version that cannot be read stays null without
-    making the tool unusable, except cdxgen, which a scan refuses without a
-    readable version and this report treats the same way.
+    capability requirement. The version is reported as the tool printed
+    it and never makes a tool unusable: a version that cannot be read stays
+    null, and no tool has a minimum version.
     """
 
     name: str
@@ -164,7 +161,6 @@ class ToolStatus:
     source: Optional[str] = None
     source_env: Optional[str] = None
     reason: Optional[str] = None
-    min_version: Optional[str] = None
     plugin_platform: Optional[str] = None
 
     def __post_init__(self) -> None:
@@ -182,8 +178,6 @@ class ToolStatus:
         }
         if self.source_env:
             doc["sourceEnv"] = self.source_env
-        if self.min_version:
-            doc["minVersion"] = self.min_version
         if self.plugin_platform:
             doc["platform"] = self.plugin_platform
         return doc
@@ -268,15 +262,14 @@ def _versioned_tool(
 
 
 def _cdxgen_status() -> ToolStatus:
-    """cdxgen, with the minimum version a scan enforces.
+    """cdxgen, with the version it reports.
 
     Discovery follows ``find_cdxgen_cmd``: the ``CDXGEN_CMD`` environment
     variable, then PATH, then the binary bundled with the standalone
-    packages. A version below ``CDXGEN_MIN_VERSION``, or none readable at
-    all, makes the tool unusable with a reason, exactly as a scan refuses
-    it.
+    packages. The version is reported as cdxgen prints it and is never
+    compared: a scan uses whatever cdxgen it finds.
     """
-    status = ToolStatus(name="cdxgen", min_version=CDXGEN_MIN_VERSION)
+    status = ToolStatus(name="cdxgen")
     env_cmd = os.environ.get("CDXGEN_CMD", "").strip()
     from_env = bool(env_cmd) and find_executable(env_cmd) is not None
     local_bin = resource_path(
@@ -286,7 +279,7 @@ def _cdxgen_status() -> ToolStatus:
     if not cmd:
         status.reason = (
             f"not found on PATH and not bundled; install it with "
-            f"`npm install -g {CDXGEN_NPM_PACKAGE}@{CDXGEN_MIN_VERSION}` or "
+            f"`npm install -g {CDXGEN_NPM_PACKAGE}` or "
             "set CDXGEN_CMD"
         )
         return status
@@ -307,10 +300,6 @@ def _cdxgen_status() -> ToolStatus:
     found = _CDXGEN_VERSION_RE.search(output) if output else None
     if found:
         status.version = found.group(1)
-    if not status.version:
-        status.reason = f"its version could not be read; {CDXGEN_MIN_VERSION} is the minimum"
-    elif _version_tuple(status.version) < cdxgen_min_version_tuple():
-        status.reason = f"cdxgen {status.version} is older than the {CDXGEN_MIN_VERSION} minimum"
     return status
 
 
@@ -330,11 +319,10 @@ def _cdx_audit_status() -> ToolStatus:
     Discovery is :func:`cdx_audit.locate_cdx_audit`, the function the scan
     uses: the ``CDX_AUDIT_CMD`` environment variable, then PATH, then the
     command beside the cdxgen install, whose npm package ships cdx-audit in
-    its own ``bin`` directory. A version
-    below :data:`cdx_audit.CDX_AUDIT_MIN_VERSION`, or none readable at all,
-    makes the tool unusable with a reason, exactly as a scan refuses it.
+    its own ``bin`` directory. The version is reported as cdx-audit prints
+    it and is never compared: a scan runs whatever cdx-audit it finds.
     """
-    status = ToolStatus(name="cdx-audit", min_version=cdx_audit.CDX_AUDIT_MIN_VERSION)
+    status = ToolStatus(name="cdx-audit")
     # The scan locates the command through the same function, so the doctor
     # and the stage agree on which cdx-audit runs and on why none does.
     location = cdx_audit.locate_cdx_audit()
@@ -352,16 +340,6 @@ def _cdx_audit_status() -> ToolStatus:
     found = _CDXGEN_VERSION_RE.search(output) if output else None
     if found:
         status.version = found.group(1)
-    if not status.version:
-        status.reason = (
-            f"its version could not be read; cdxgen {cdx_audit.CDX_AUDIT_MIN_VERSION} "
-            "is the minimum"
-        )
-    elif not cdx_audit.check_cdx_audit_version(status.version):
-        status.reason = (
-            f"cdx-audit {status.version} is older than the "
-            f"{cdx_audit.CDX_AUDIT_MIN_VERSION} minimum"
-        )
     return status
 
 
@@ -431,10 +409,6 @@ def _plugin_tool_status(name: str, env_names: Tuple[str, ...]) -> ToolStatus:
             status.version = _parse_kosi(output)
         else:
             status.version = _parse_first_number(output)
-    if name == "rusi":
-        # A soft gate in the scan: an older rusi still runs, with a warning,
-        # so the minimum is reported without making the tool unusable.
-        status.min_version = rusi_mod.RUSI_MIN_VERSION
     return status
 
 
@@ -918,7 +892,7 @@ def requirement_reason(
             return f"{requirement} is not a tool this version knows"
         if status.reason:
             return f"{status.name}: {status.reason}"
-        return f"{status.name} has no readable version"
+        return f"{status.name} was not found"
     if requirement == "data:vdb":
         vdb = data.get("vulnerabilityDatabase") or {}
         if not vdb.get("present"):
@@ -1317,13 +1291,6 @@ class DoctorReport:
                 f"  {tool.name:<{name_width}}  {version:<{version_width}}  "
                 f"{tool.path or '-'} ({where})"
             )
-            if (
-                tool.version
-                and tool.min_version
-                and not tool.reason
-                and _version_tuple(tool.version) < _version_tuple(tool.min_version)
-            ):
-                lines.append(f"    older than {tool.min_version}; a scan warns and still runs it")
             if tool.reason:
                 lines.append(f"    {tool.reason}")
         vdb = self.data.get("vulnerabilityDatabase") or {}

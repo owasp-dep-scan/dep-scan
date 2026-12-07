@@ -15,10 +15,14 @@ report values, the source path mapping that keeps record paths relative
 and takes the root and home directories out of stored text, the
 root-neutral and machine-neutral discriminators, the cdxgen version the
 cdxgen and tracebom adapters record, and the record builder that computes
-ids. Each adapter checks the major version its report names against
-:data:`SUPPORTED_REPORT_MAJORS` and refuses a major it was not written
-for; the version is also recorded on the producer. The per-producer
-modules own everything format-specific.
+ids. The per-producer modules own everything format-specific.
+
+No adapter checks a version. Each one recognises its report by the keys and
+arrays it reads, never by a version string or a version prefix, and reads
+the report whatever version it names. When the report names a version, the
+adapter records it as provenance on the producer
+(:attr:`EvidenceProducer.report_schema_version`), and ``unknown`` when it
+names none.
 """
 
 import functools
@@ -65,70 +69,6 @@ class AdapterResult:
     reason: Optional[str] = None
     records: List[Evidence] = field(default_factory=list)
     caveats: List[EvidenceCaveat] = field(default_factory=list)
-
-
-#: The report major versions each adapter reads, by producer name. An
-#: adapter refuses a report that names another major rather than guessing
-#: at the shape: the version is declared by the producer, and a shape the
-#: adapter was not written for must read as not assessed, never as fewer
-#: records. A producer whose report names no version has no entry (blint's
-#: reports name none, so there is nothing to refuse).
-SUPPORTED_REPORT_MAJORS = {
-    "atom": ("4",),
-    "rusi": ("0",),
-    # golem's schema v7 (cdxgen-plugins-bin 4.4.0) only adds the cgo
-    # pointer-check fields to v6, none of which the adapter reads.
-    "golem": ("6", "7"),
-    "kosi": ("1",),
-    "dosai": ("3", "4", "5"),
-    "cdxgen": ("1",),
-    "tracebom": ("1",),
-    "cdx-audit": ("1",),
-}
-
-_MAJOR_PREFIX = re.compile(r"^(?:report-|kosi/?|v)", re.IGNORECASE)
-_MAJOR_LEAD = re.compile(r"(\d+)")
-
-
-def report_major(value) -> Optional[str]:
-    """The major version a report names, or None when it names no readable
-    one.
-
-    Producers spell the version as a plain version (``1.6``, ``3.3.0``), a
-    versioned URL (rusi's ``.../report-0.1``, golem's ``.../schema/v6``) or
-    a prefixed tag (kosi's ``kosi/1``); the major is the first number of
-    the last path segment, whatever the spelling."""
-    if isinstance(value, bool) or value is None:
-        return None
-    text = str(value).strip()
-    if not text:
-        return None
-    if "/" in text:
-        text = text.rstrip("/").rsplit("/", 1)[-1]
-    text = _MAJOR_PREFIX.sub("", text)
-    found = _MAJOR_LEAD.match(text)
-    return found.group(1) if found else None
-
-
-def version_refusal(seen, producer: str) -> Optional[str]:
-    """Why a report's declared version cannot be read, or None when it can.
-
-    A report that names no version, or one the text of which carries no
-    readable major, is read as it stands and the version is recorded as
-    the producer stated it. A report that names a major outside
-    :data:`SUPPORTED_REPORT_MAJORS` is refused: the adapter does not know
-    that shape, and reading it would guess."""
-    supported = SUPPORTED_REPORT_MAJORS.get(producer)
-    if supported is None:
-        return None
-    major = report_major(seen)
-    if major is None or major in supported:
-        return None
-    return (
-        f"the report names {producer} report version {str(seen).strip()}, whose major "
-        f"({major}) this dep-scan does not read; it reads {producer} reports of major "
-        f"{' and '.join(supported)} and refused the report rather than guess at the shape"
-    )
 
 
 def not_assessed(reason: str) -> AdapterResult:
