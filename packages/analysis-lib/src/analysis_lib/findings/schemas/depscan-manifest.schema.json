@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:owasp:depscan:schema:manifest:3",
+  "$id": "urn:owasp:depscan:schema:manifest:4",
   "title": "dep-scan scan directory manifest",
-  "description": "The document depscan.manifest.json holds in a scan directory. It records the layout version, the dep-scan version, the scan's inputs with digests, the tools, platform and capabilities as the doctor report saw them, the vulnerability database the matching stage used, the stages that ran with their status, the scan options with secrets removed, and every file at the top of the directory and under analysis/ with its role and digest. Written last, after every other file of the scan, so a manifest that lists files lists files that exist. The decisions field names the decisions file, the VEX documents and the --fail-on expressions the scan applied, with the files' digests.",
+  "description": "The document depscan.manifest.json holds in a scan directory. It records the layout version, the dep-scan version, the scan's inputs with digests, the tools, platform and capabilities as the doctor report saw them, the vulnerability database the matching stage used, the analyzers that ran with their accounting, the stages that ran with their status, the scan options with secrets removed, and every file at the top of the directory and under analysis/ with its role and digest. Written last, after every other file of the scan, so a manifest that lists files lists files that exist. The decisions field names the decisions file, the VEX documents and the --fail-on expressions the scan applied, with the files' digests.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -83,6 +83,13 @@
         "$ref": "#/$defs/stage"
       },
       "description": "One entry per stage, in the order the stages ran. A stage that stopped the scan is recorded as failed with its reason; the stages after it are absent."
+    },
+    "analyzers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/analyzer"
+      },
+      "description": "One entry per analyzer that ran or was asked for, per project type, in the order the stages ran. A status of not-applicable means the registry's target kinds and predicate exclude the analyzer from this target, and it is never counted as assessed; not-assessed means it applied but produced nothing to read, with the reason."
     },
     "options": {
       "type": "object",
@@ -595,7 +602,6 @@
       "additionalProperties": false,
       "required": [
         "name",
-        "capability",
         "status"
       ],
       "properties": {
@@ -607,29 +613,58 @@
         "capability": {
           "type": "string",
           "minLength": 1,
-          "description": "The capability the analyzer satisfies, named the way depscan doctor names it."
+          "description": "The capability the analyzer satisfies, named the way depscan doctor names it. Absent for an analyzer with no capability row (cdxgen's BOM evidence, the runtime trace)."
+        },
+        "projectType": {
+          "type": "string",
+          "description": "The project type whose run the entry accounts for. The manifest's analyzers entries always name it; the stages' rows take it from the stage that carries them."
         },
         "status": {
           "type": "string",
           "enum": [
             "completed",
-            "not-assessed"
+            "not-assessed",
+            "not-applicable",
+            "failed"
           ],
-          "description": "completed when the analyzer's evidence adapter read a report of this analyzer, whether the scan ran the tool, cdxgen persisted the report, or a BOM directory scan was given one. not-assessed when it read none, with the reason the adapter gave: what was wrong with the report it found, or, when it found none, the doctor's reason when the capability is unavailable on this machine and otherwise the report names it looked for. The doctor's reason stands in only when no adapter ran."
+          "description": "completed when the analyzer ran and read or produced what it could. not-assessed when it applied to this target but assessed nothing, with the reason: the adapter's own, or the doctor's reason when the capability is unavailable on this machine. not-applicable when the registry's target kinds and predicate exclude the analyzer from this target, which is never counted as assessed and empty. failed when the analyzer ran and stopped, with the reason."
         },
         "reason": {
           "type": "string",
-          "description": "For not-assessed, the adapter's reason (a report it could not read, or the report names it looked for), or the doctor's reason the capability cannot run here when the adapter gave none or no adapter ran."
+          "description": "For not-assessed and not-applicable, why the analyzer assessed nothing; for failed, why it stopped."
         },
         "caveats": {
           "type": "array",
           "items": {
             "$ref": "depscan-evidence.schema.json#/$defs/caveat",
-            "description": "One caveat the analyzer's adapter reported."
+            "description": "One caveat the analyzer's run reported."
           },
-          "description": "The producer-level caveats the analyzer's adapter reported for this scan, the same kinds an evidence record carries. Absent when the analyzer completed with nothing to flag."
+          "description": "The caveats the analyzer's adapter or stage reported for this scan, the same kinds an evidence record carries. Absent when the analyzer completed with nothing to flag."
+        },
+        "budgetSpent": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The budget the analyzer spent, in the unit its registry entry's budget names. Absent while no analyzer measures a budget."
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The files the run covered, as scan-directory-relative paths with / separators. Absent for an analyzer that covers the whole scan or names no files."
+        },
+        "recordCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many evidence records the analyzer's adapter built. Absent for an analyzer that builds none."
+        },
+        "findingCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the analyzer's converter built for the findings file. Absent for an analyzer whose findings are not counted."
         }
-      }
+      },
+      "description": "One analyzer run, accounted for: what it completed, what it could not assess, what does not apply to this target and why, what it spent and what it covered."
     },
     "stageOutput": {
       "type": "object",

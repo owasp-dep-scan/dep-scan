@@ -27,6 +27,7 @@ import tempfile
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 
@@ -918,6 +919,10 @@ class ScanDirectory:
         self.doctor_report = doctor_report
         self.started_utc = _utcnow()
         self.stages: List[Dict[str, Any]] = []
+        #: The analyzer entries the stages appended, in the order the
+        #: analyzers ran or were asked for; the manifest lists them under
+        #: ``analyzers``.
+        self.analyzers: List[Dict[str, Any]] = []
         #: The decisions record the manifest carries: which decisions file
         #: was read, with its digest, or None when none was.
         self.decisions_record: Optional[Dict[str, Any]] = None
@@ -959,6 +964,18 @@ class ScanDirectory:
             entry["notAssessed"] = list(notAssessed)
         self.stages.append(entry)
 
+    def record_analyzer(self, entry: Dict[str, Any]) -> None:
+        """Append one analyzer entry, in the order the analyzers ran.
+
+        Every analyzer that ran or was asked for one project type carries
+        one entry: its status (``completed``, ``not-assessed``,
+        ``not-applicable`` or ``failed``), the reason it did not complete,
+        the caveats its adapter reported, and the record and finding counts
+        the pipeline knows. ``not-applicable`` means the analyzer does not
+        apply to this target and is never counted as assessed.
+        """
+        self.analyzers.append(dict(entry))
+
     def build(
         self,
         *,
@@ -990,6 +1007,8 @@ class ScanDirectory:
                 "shardsUsed": list(shards_used or []),
             },
         }
+        if self.analyzers:
+            manifest["analyzers"] = self.analyzers
         if database_coverage is not None:
             manifest["database"]["coverage"] = database_coverage.to_manifest()
         if self.doctor_report is not None:
@@ -1050,36 +1069,33 @@ def write_manifest(scan_dir: ScanDirectory, manifest: Dict[str, Any]) -> None:
 
 def build_findings(
     vuln_findings: List[Dict[str, Any]],
-    blint_reviews: bool = False,
-    supply_chain: bool = False,
+    converters: Iterable[str] = (),
     evidence_records: Optional[Iterable[Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Build the findings list of ``depscan.findings.json`` without writing
     it, one document per finding.
 
     ``vuln_findings`` are the documents the analysis built from the
-    vulnerability and malware matches; they are copied as they stand. The
-    blint and cdx-audit findings are built here from the evidence records,
-    as they always were. The caller applies the triage decisions and the
-    baseline to the returned documents before they are written, so a
-    decisions file runs on plain finding documents the same way in the
-    scan, in ``depscan report`` and in the server tools.
+    vulnerability and malware matches; they are copied as they stand.
+    ``converters`` names the analyzers whose findings are built here from
+    the evidence records, in the given order; each name is a registry
+    entry with a findings converter (blint's binary-hardening findings,
+    cdx-audit's supply-chain findings). The caller applies the triage
+    decisions and the baseline to the returned documents before they are
+    written, so a decisions file runs on plain finding documents the same
+    way in the scan, in ``depscan report`` and in the server tools.
     """
-    from analysis_lib.findings.blint_convert import findings_from_blint_records
-    from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
 
     def _document(finding):
         return finding.to_dict() if hasattr(finding, "to_dict") else dict(finding)
 
     findings: List[Any] = [_document(finding) for finding in vuln_findings or []]
-    if blint_reviews:
-        findings.extend(
-            _document(finding) for finding in findings_from_blint_records(evidence_records)
-        )
-    if supply_chain:
-        findings.extend(
-            _document(finding) for finding in findings_from_cdx_audit_records(evidence_records)
-        )
+    for name in converters:
+        spec = analyzers_lib.default().by_name(name)
+        convert = analyzers_lib.import_findings_converter(spec) if spec else None
+        if convert is None:
+            continue
+        findings.extend(_document(finding) for finding in convert(evidence_records))
     for finding in findings:
         components = finding.get("components")
         if components:

@@ -2,13 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-coverage-output:1",
   "title": "dep-scan mcp coverage output",
-  "description": "The document the coverage tool of `depscan mcp` returns: the scan directory's manifest stage entries, the reasons parts of the analysis did not run even though their stage completed, and the checks the scan did not run, or, when the report exceeds the server's response budget, the spill envelope with the file it was written to and the number of stages it holds. A skipped stage, a missing analyzer or a check that was turned off is reported here rather than left out. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "description": "The document the coverage tool of `depscan mcp` returns: the scan directory's manifest stage entries, its analyzer accounting, the reasons parts of the analysis did not run even though their stage completed, and the checks the scan did not run, or, when the report exceeds the server's response budget, the spill envelope with the file it was written to and the number of stages it holds. A skipped stage, a missing analyzer or a check that was turned off is reported here rather than left out. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [
     {
       "title": "the coverage report",
       "type": "object",
       "additionalProperties": false,
-      "required": ["scanDir", "stages", "notAssessedReasons", "checksNotRun", "scan", "grounding", "next"],
+      "required": [
+        "scanDir",
+        "stages",
+        "analyzers",
+        "notAssessedReasons",
+        "checksNotRun",
+        "scan",
+        "grounding",
+        "next"
+      ],
       "properties": {
         "scanDir": {
           "type": "string",
@@ -21,6 +30,13 @@
             "description": "One stage entry of the manifest, with its status, reason, capabilities, analyzers and outputs."
           },
           "description": "The manifest's stage entries, in the order the stages ran, check stages included. A scan directory without a manifest has an empty list."
+        },
+        "analyzers": {
+          "type": "array",
+          "items": {
+            "$ref": "depscan-manifest.schema.json#/$defs/analyzer"
+          },
+          "description": "The manifest's analyzers entries, one per analyzer run, as the manifest schema's analyzer definition publishes them. An empty array when the manifest predates the entries."
         },
         "notAssessedReasons": {
           "type": "array",
@@ -39,7 +55,10 @@
           "description": "The checks the scan recorded as not assessed, from the manifest's check-<name> stages. Empty when every requested check ran."
         },
         "scan": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^sc-[0-9a-f]{12,64}$",
           "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
         },
@@ -57,7 +76,12 @@
       "title": "the result spilled to a file",
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "count", "grounding", "next"],
+      "required": [
+        "file",
+        "count",
+        "grounding",
+        "next"
+      ],
       "properties": {
         "file": {
           "type": "string",
@@ -84,7 +108,10 @@
     "notAssessedReason": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["stage", "reason"],
+      "required": [
+        "stage",
+        "reason"
+      ],
       "properties": {
         "stage": {
           "type": "string",
@@ -106,7 +133,9 @@
     "checkNotRun": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
         "name": {
           "type": "string",

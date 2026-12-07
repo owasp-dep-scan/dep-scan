@@ -467,7 +467,7 @@ class ScanFixture:
         ]
         findings = scan_directory.build_findings(
             vuln_findings,
-            supply_chain=bool(self.cdx_audit_records),
+            converters=("cdx-audit",) if self.cdx_audit_records else (),
             evidence_records=self.cdx_audit_records or None,
         )
         expectations_document = None

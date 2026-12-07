@@ -169,10 +169,16 @@ def cache_key(
 def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
     """Extract not-assessed stage and analyzer gaps from a manifest.
 
-    Reads the same ``stages`` entries that ``depscan coverage`` reads, capped
-    before allocation at :data:`MAX_NOT_ASSESSED_STAGES` with the full count.
+    The manifest's ``analyzers`` entries are the analyzer accounting this
+    version writes, so they are the analyzer gaps a manifest carries;
+    ``not-applicable`` is not a gap, because the analyzer does not apply to
+    the target and is never counted as assessed. A manifest written before
+    the entries existed carries no ``analyzers`` key, and its gaps read
+    from the ``stages`` entries the way they always did. Capped before
+    allocation at :data:`MAX_NOT_ASSESSED_STAGES` with the full count.
     """
     stages = (manifest or {}).get("stages") or []
+    manifest_analyzers = (manifest or {}).get("analyzers")
     gaps: List[Dict[str, Any]] = []
     seen: Set[Tuple[Any, ...]] = set()
     total = 0
@@ -204,6 +210,31 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
                 entry["analyzer"] = analyzer
             gaps.append(entry)
 
+    def record_analyzer(analyzer: Mapping, stage_name: str, fallback_cap: Optional[str]) -> None:
+        """One analyzer entry's gaps: its not-assessed and failed states and
+        its caveats. ``not-applicable`` never counts."""
+        status = str(analyzer.get("status") or "")
+        aname = str(analyzer.get("name") or "")
+        acap = str(analyzer.get("capability") or "") or fallback_cap
+        ptype = str(analyzer["projectType"]) if analyzer.get("projectType") else None
+        if status in ("not-assessed", "failed"):
+            record(
+                stage_name,
+                str(analyzer.get("reason") or f"analyzer {status}"),
+                project_type=ptype,
+                capability=acap,
+                analyzer=aname or None,
+            )
+        for caveat in analyzer.get("caveats") or []:
+            if isinstance(caveat, Mapping) and caveat.get("detail"):
+                record(
+                    stage_name,
+                    str(caveat["detail"]),
+                    project_type=ptype,
+                    capability=acap,
+                    analyzer=aname or None,
+                )
+
     for stage in stages:
         if not isinstance(stage, Mapping):
             continue
@@ -222,28 +253,18 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
         for reason in stage.get("notAssessed") or []:
             if isinstance(reason, str) and reason.strip():
                 record(name, reason, project_type=ptype, capability=cap)
-        for analyzer in stage.get("analyzers") or []:
-            if not isinstance(analyzer, Mapping):
-                continue
-            aname = str(analyzer.get("name") or "")
-            acap = str(analyzer.get("capability") or "") or cap
-            if analyzer.get("status") == "not-assessed":
-                record(
-                    name,
-                    str(analyzer.get("reason") or "analyzer did not run"),
-                    project_type=ptype,
-                    capability=acap,
-                    analyzer=aname or None,
-                )
-            for caveat in analyzer.get("caveats") or []:
-                if isinstance(caveat, Mapping) and caveat.get("detail"):
-                    record(
-                        name,
-                        str(caveat["detail"]),
-                        project_type=ptype,
-                        capability=acap,
-                        analyzer=aname or None,
-                    )
+        # The analyzer gaps come from the manifest's own analyzers entries
+        # when it carries them; the stage's rows are the older spelling,
+        # read only so a manifest without the entries still reports them.
+        if manifest_analyzers is None:
+            for analyzer in stage.get("analyzers") or []:
+                if not isinstance(analyzer, Mapping):
+                    continue
+                record_analyzer(analyzer, name, cap)
+    if isinstance(manifest_analyzers, list):
+        for analyzer in manifest_analyzers:
+            if isinstance(analyzer, Mapping):
+                record_analyzer(analyzer, "analyzers", None)
     return gaps, total
 
 

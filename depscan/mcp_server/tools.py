@@ -673,16 +673,24 @@ def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):
 
 
 def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
-    """A scan directory's stages, not-assessed reasons and checks not run."""
+    """A scan directory's stages, analyzer accounting, not-assessed reasons
+    and checks not run."""
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     manifest = result.manifest
     stages = list((manifest or {}).get("stages") or [])
+    analyzers = list((manifest or {}).get("analyzers") or [])
     not_assessed: List[Dict[str, Any]] = []
+    # The analyzer gaps come from the manifest's analyzers entries when it
+    # carries them; the stage rows are the older spelling, read only for a
+    # manifest without the entries.
+    analyzer_gaps_recorded = isinstance((manifest or {}).get("analyzers"), list)
     for stage in stages:
         for reason in stage.get("notAssessed") or []:
             not_assessed.append({"stage": str(stage.get("name")), "reason": str(reason)})
+        if analyzer_gaps_recorded:
+            continue
         for analyzer in stage.get("analyzers") or []:
             if not isinstance(analyzer, dict) or analyzer.get("status") != "not-assessed":
                 continue
@@ -692,6 +700,27 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
                 "reason": str(analyzer.get("reason")),
             }
             not_assessed.append(entry)
+    for analyzer in analyzers:
+        if not isinstance(analyzer, dict):
+            continue
+        status = str(analyzer.get("status") or "")
+        if status in ("not-assessed", "failed"):
+            not_assessed.append(
+                {
+                    "stage": "analyzers",
+                    "analyzer": str(analyzer.get("name")),
+                    "reason": str(analyzer.get("reason") or f"analyzer {status}"),
+                }
+            )
+        for caveat in analyzer.get("caveats") or []:
+            if isinstance(caveat, dict) and caveat.get("detail"):
+                not_assessed.append(
+                    {
+                        "stage": "analyzers",
+                        "analyzer": str(analyzer.get("name")),
+                        "reason": str(caveat["detail"]),
+                    }
+                )
     checks_not_run: List[Dict[str, Any]] = []
     for stage in stages:
         name = str(stage.get("name") or "")
@@ -705,6 +734,7 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
         "scanDir": json_path(scan_dir),
         "scan": result.handle,
         "stages": stages,
+        "analyzers": analyzers,
         "notAssessedReasons": not_assessed,
         "checksNotRun": checks_not_run,
     }

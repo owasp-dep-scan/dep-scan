@@ -2,10 +2,14 @@
 
 :data:`CHECKS` maps every check name to the doctor capability it consults and
 the internal options it sets; :data:`PROFILES` maps every profile name to its
-checks and its other analyzer settings. :func:`resolve` turns a parsed scan
-command line into a :class:`Resolution`: the enabled checks, the internal
-options they and the profile set, the project types and techniques they
-append, and the not-assessed entries of the checks ``all`` had to leave off.
+checks and its other analyzer settings. Both derive from the analyzer
+registry (:mod:`analysis_lib.analyzers`): every check is the check an
+analyzer serves, its capability and its run behaviors are the analyzer's,
+and a profile's analyzer settings are the analyzer's own per-profile
+configuration. :func:`resolve` turns a parsed scan command line into a
+:class:`Resolution`: the enabled checks, the internal options they and the
+profile set, the project types and techniques they append, and the
+not-assessed entries of the checks ``all`` had to leave off.
 
 The resolution rules, weakest setting first: a profile sets its checks and
 its analyzer settings; an explicit ``--checks`` list defines the whole
@@ -18,6 +22,7 @@ resolution.
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from analysis_lib import analyzers as analyzers_registry
 from depscan.lib import doctor as doctor_lib
 
 #: The pseudo check that expands to every check this machine can run.
@@ -41,19 +46,28 @@ class CheckSpec:
     risk_audit: bool = False
 
 
-#: Every check, in the order ``--checks`` help lists and ``all`` expands.
+def _check_spec(registry: analyzers_registry.Registry, check: str) -> CheckSpec:
+    """The check table's row for one check, from the analyzers serving it.
+
+    The first analyzer of the check carries its run behaviors; the gate
+    consults the analyzer's capability unless the analyzer runs whatever the
+    machine holds (the vulnerability matcher, whose database failure path
+    the database stage owns).
+    """
+    spec = registry.check_specs(check)[0]
+    return CheckSpec(
+        capability=None if spec.run.always_on else spec.capability,
+        project_type=spec.run.project_type,
+        technique=spec.run.technique,
+        risk_audit=spec.run.audit,
+    )
+
+
+#: Every check, in the order the registry registers the analyzers that
+#: serve them; ``--checks`` help and the ``all`` expansion list this order.
 CHECKS: Dict[str, CheckSpec] = {
-    # Matching always runs; the database stage owns the database's failure
-    # path, and the malware advisory reporting is part of matching.
-    "vulnerabilities": CheckSpec(),
-    "reachability": CheckSpec(capability="reachability"),
-    "license": CheckSpec(capability="license", project_type="license"),
-    "supply-chain": CheckSpec(capability="supply-chain", risk_audit=True),
-    "binary": CheckSpec(capability="binary", technique="binary-analysis"),
-    "memory-safety": CheckSpec(capability="memory-safety"),
-    "mobile": CheckSpec(capability="mobile"),
-    "code": CheckSpec(capability="code"),
-    "crypto": CheckSpec(capability="crypto"),
+    check: _check_spec(analyzers_registry.default(), check)
+    for check in analyzers_registry.default().checks()
 }
 
 #: The check names as the usage error and the help text list them.
@@ -66,6 +80,23 @@ class ProfileSpec:
 
     checks: Tuple[str, ...]
     options: Tuple[Tuple[str, Any], ...] = ()
+
+
+def _profile_options() -> Dict[str, Tuple[Tuple[str, Any], ...]]:
+    """The analyzer options of each profile, from the registry.
+
+    The reachability analyzer a profile selects is the atom spec's own
+    per-profile configuration; the plumbing options that name no analyzer
+    stay literal beside the profiles that use them.
+    """
+    atom = analyzers_registry.default().by_name("atom")
+    research_analyzer = (atom.profiles.get("research").analyzer if atom else None) or "SemanticReachability"
+    return {
+        "research": (("reachability_analyzer", research_analyzer), ("profile", "research")),
+    }
+
+
+_PROFILE_ANALYZER_OPTIONS = _profile_options()
 
 
 #: Every profile. The options land on the internal namespace only when the
@@ -85,7 +116,7 @@ PROFILES: Dict[str, ProfileSpec] = {
     # Name it in --checks to add it, with the predictive audit.
     "research": ProfileSpec(
         checks=("vulnerabilities", "reachability", "license"),
-        options=(("reachability_analyzer", "SemanticReachability"), ("profile", "research")),
+        options=_PROFILE_ANALYZER_OPTIONS["research"],
     ),
     # No database download, no remote cdxgen, no image pulls.
     "offline": ProfileSpec(

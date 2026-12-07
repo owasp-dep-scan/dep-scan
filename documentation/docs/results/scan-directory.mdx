@@ -121,6 +121,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `capabilities` | The doctor report's evaluated capability table, collected once for this scan. |
 | `database` | The doctor report's database inspection, plus the flavor and shards the matching stage actually used. |
 | `stages` | One entry per stage, in the order the stages ran. A stage that stopped the scan is recorded as failed with its reason; the stages after it are absent. |
+| `analyzers` | One entry per analyzer that ran or was asked for, per project type, in the order the stages ran. A status of not-applicable means the registry's target kinds and predicate exclude the analyzer from this target, and it is never counted as assessed; not-assessed means it applied but produced nothing to read, with the reason. |
 | `options` | The parsed scan options. Options whose name can hold a secret are recorded as the string "&lt;redacted&gt;" when they were set, and path-valued options are recorded in inputs instead, so no absolute path appears here. |
 | `files` | Every file at the top of the scan directory and under analysis/, except the manifest itself. Other subdirectories are not listed. Paths are relative to the directory, always with forward slashes. |
 | `decisions` | The decisions the scan applied: the decisions file with its digest, the VEX documents and the --fail-on expressions, or null when it had none of them. A file the scan read is data about findings, reviewed in pull requests; the manifest records which one it was, so a report evaluates the same decisions. |
@@ -164,10 +165,15 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | Field | What it holds |
 | --- | --- |
 | `name` | The analyzer name, for example atom, golem, rusi or dosai. |
-| `capability` | The capability the analyzer satisfies, named the way depscan doctor names it. |
-| `status` | completed when the analyzer's evidence adapter read a report of this analyzer, whether the scan ran the tool, cdxgen persisted the report, or a BOM directory scan was given one. not-assessed when it read none, with the reason the adapter gave: what was wrong with the report it found, or, when it found none, the doctor's reason when the capability is unavailable on this machine and otherwise the report names it looked for. The doctor's reason stands in only when no adapter ran. |
-| `reason` | For not-assessed, the adapter's reason (a report it could not read, or the report names it looked for), or the doctor's reason the capability cannot run here when the adapter gave none or no adapter ran. |
-| `caveats` | The producer-level caveats the analyzer's adapter reported for this scan, the same kinds an evidence record carries. Absent when the analyzer completed with nothing to flag. |
+| `capability` | The capability the analyzer satisfies, named the way depscan doctor names it. Absent for an analyzer with no capability row (cdxgen's BOM evidence, the runtime trace). |
+| `projectType` | The project type whose run the entry accounts for. The manifest's analyzers entries always name it; the stages' rows take it from the stage that carries them. |
+| `status` | completed when the analyzer ran and read or produced what it could. not-assessed when it applied to this target but assessed nothing, with the reason: the adapter's own, or the doctor's reason when the capability is unavailable on this machine. not-applicable when the registry's target kinds and predicate exclude the analyzer from this target, which is never counted as assessed and empty. failed when the analyzer ran and stopped, with the reason. |
+| `reason` | For not-assessed and not-applicable, why the analyzer assessed nothing; for failed, why it stopped. |
+| `caveats` | The caveats the analyzer's adapter or stage reported for this scan, the same kinds an evidence record carries. Absent when the analyzer completed with nothing to flag. |
+| `budgetSpent` | The budget the analyzer spent, in the unit its registry entry's budget names. Absent while no analyzer measures a budget. |
+| `targets` | The files the run covered, as scan-directory-relative paths with / separators. Absent for an analyzer that covers the whole scan or names no files. |
+| `recordCount` | How many evidence records the analyzer's adapter built. Absent for an analyzer that builds none. |
+| `findingCount` | How many findings the analyzer's converter built for the findings file. Absent for an analyzer whose findings are not counted. |
 
 ### stageOutput fields
 

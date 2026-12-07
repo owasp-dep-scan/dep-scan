@@ -2059,7 +2059,7 @@ def test_findings_file_carries_the_blint_check_findings(tmp_path):
     document = scan_directory.write_findings(
         str(reports),
         findings=scan_directory.build_findings(
-            [], blint_reviews=True, evidence_records=_blint_review_records()
+            [], converters=("blint",), evidence_records=_blint_review_records()
         ),
     )
     assert len(document["findings"]) == 3, "the three recorded checks become findings"
@@ -2080,7 +2080,7 @@ def test_records_are_ignored_without_a_review_request(tmp_path):
     document = scan_directory.write_findings(
         str(reports),
         findings=scan_directory.build_findings(
-            [], blint_reviews=False, evidence_records=_blint_review_records()
+            [], converters=(), evidence_records=_blint_review_records()
         ),
     )
     assert document["findings"] == []
@@ -2093,7 +2093,7 @@ def test_a_review_request_without_records_writes_no_binary_findings(tmp_path):
     reports = tmp_path / "reports"
     reports.mkdir()
     document = scan_directory.write_findings(
-        str(reports), findings=scan_directory.build_findings([], blint_reviews=True)
+        str(reports), findings=scan_directory.build_findings([], converters=("blint",))
     )
     assert document["findings"] == []
 

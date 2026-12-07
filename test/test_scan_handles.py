@@ -117,7 +117,7 @@ def test_a_finding_without_components_records_no_handles(tmp_path):
     report = json.loads((data / "cdx_audit" / "container-report.json").read_text())
     records = cdx_audit.extract(report, source="a.json", producer_version="13.9.0").records
     findings = scan_directory.build_findings(
-        [], supply_chain=True, evidence_records=records
+        [], converters=("cdx-audit",), evidence_records=records
     )
     without = [f for f in findings if not f.get("components")]
     assert len(without) == 3

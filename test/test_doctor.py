@@ -605,7 +605,9 @@ def test_supply_chain_needs_cdx_audit_and_binary_follows_blint(fakes, monkeypatc
     assert signature["binary"] == ("unavailable", ("tool:blint",))
     by_name = {capability.name: capability for capability in report.capabilities}
     assert by_name["supply-chain"].description == (
-        "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
+        "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting. "
+        "Note: container scans emit crypto findings from the cbom-security pack while "
+        "the crypto capability is not implemented in this version."
     )
     assert by_name["binary"].description == "Binary analysis with blint."
 

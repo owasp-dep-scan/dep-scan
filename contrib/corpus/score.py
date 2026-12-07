@@ -53,6 +53,7 @@ for _src in (
     if os.path.isdir(_src):
         sys.path.insert(0, _src)
 
+from analysis_lib import analyzers  # noqa: E402
 from analysis_lib.evidence.store import read as read_store  # noqa: E402
 from analysis_lib.purls import comparable_purl  # noqa: E402
 from analysis_lib.reachability import get_reachability_impl  # noqa: E402
@@ -68,13 +69,14 @@ from vdb.lib.utils import parse_purl  # noqa: E402
 ANALYZERS = ("FrameworkReachability", "SemanticReachability")
 
 #: Manifest stage name to the finding categories whose assessment depends on
-#: it. A stage that did not complete turns the category's score into a
-#: not-assessed entry with the stage's reason, never into a zero.
+#: it, from the analyzer registry: each analyzer's corpus stage gates the
+#: categories it emits. A stage that did not complete turns the category's
+#: score into a not-assessed entry with the stage's reason, never into a
+#: zero.
 STAGE_CATEGORIES = {
-    "risk": ("supply-chain",),
-    "licenses": ("license",),
-    "matching": ("vulnerability", "malware"),
-    "binary-review": ("binary-hardening",),
+    spec.corpus.stage: spec.categories
+    for spec in analyzers.default().specs
+    if spec.corpus.stage
 }
 
 #: The finding categories an advisory match produces.

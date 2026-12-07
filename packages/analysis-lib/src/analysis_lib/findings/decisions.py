@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.findings.fingerprint import normalise_purl, normalise_rule
 from analysis_lib.findings.placement import (
     Placement,
@@ -164,9 +165,10 @@ FOCUS_SELECTOR_REFUSAL = (
     "grade=high or known_exploits=true"
 )
 
-#: The ``--checks`` names no stage assesses yet. A requirement on one of
+#: The ``--checks`` names no stage assesses yet, from the analyzer registry:
+#: the checks whose analyzers are not implemented. A requirement on one of
 #: them could never pass, so the loader refuses it with that reason.
-UNASSESSED_CAPABILITIES = ("memory-safety", "mobile", "code", "crypto")
+UNASSESSED_CAPABILITIES = analyzers_lib.default().unassessed_checks()
 
 #: The finding categories an advisory selects: a malware advisory is still
 #: an advisory id matched against a package.

@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from vdb.lib import config as vdb_config
 from vdb.lib import db as vdb_db
 
+from analysis_lib import analyzers as analyzers_lib
 from depscan.lib import cdx_audit
 from depscan.lib.config import VDB_AGE_HOURS, read_vdb_image_marker
 from xbom_lib import dosai as dosai_mod
@@ -774,15 +775,14 @@ def issue_url(number: int) -> str:
 
 
 #: The reachability analyzers a scan can run, each with the capability it
-#: satisfies. The requirements themselves stay in :data:`CAPABILITIES`; this
-#: names the analyzer rows the manifest records, so a scan that cannot run
-#: one analyzer names the capability and the doctor's reason.
+#: satisfies, from the analyzer registry. The requirements themselves stay
+#: in :data:`CAPABILITIES`; this names the analyzer rows the manifest
+#: records, so a scan that cannot run one analyzer names the capability and
+#: the doctor's reason.
 ANALYZER_CAPABILITIES = {
-    "atom": "reachability",
-    "rusi": "reachability:rust",
-    "golem": "reachability:go",
-    "dosai": "reachability:dotnet",
-    "kosi": "reachability:kotlin",
+    spec.name: spec.capability
+    for spec in analyzers_lib.default().reachability_analyzers()
+    if spec.capability
 }
 
 
@@ -887,113 +887,52 @@ BOM_PRODUCER_REQUIREMENTS: Tuple[str, ...] = (
 )
 
 
-#: The single source for what each capability needs. Requirement names are
-#: ``tool:<name>`` matching a tools entry, ``data:vdb`` for the
-#: vulnerability database, or ``python:<module>`` for an importable Python
-#: module this interpreter must have. Later analysis steps read this table
-#: through :func:`requirement_missing` rather than keeping their own copy.
-CAPABILITIES: Tuple[CapabilitySpec, ...] = (
-    CapabilitySpec(
-        name="vulnerabilities",
-        description="Match components against the vulnerability database.",
-        issue=592,
-        requirements=("data:vdb",),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="reachability",
-        description="Reachability from the slices cdxgen and atom produce.",
-        issue=592,
-        requirements=("tool:cdxgen",),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="reachability:rust",
-        description="Rust reachability through the rusi plugin.",
-        issue=603,
-        requirements=("tool:cdxgen", "tool:rusi"),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="reachability:go",
-        description="Go reachability through the golem plugin and the Go toolchain.",
-        issue=603,
-        requirements=("tool:cdxgen", "tool:golem", "tool:go"),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="reachability:kotlin",
-        description="Kotlin and JVM reachability through the kosi plugin (syntax backend, no build).",
-        issue=602,
-        requirements=("tool:kosi",),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="reachability:dotnet",
-        description=".NET reachability through the dosai plugin and the .NET runtime.",
-        issue=601,
-        requirements=("tool:cdxgen", "tool:dosai", "tool:dotnet"),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="license",
-        description="License risk from the licence data vendored with dep-scan.",
-        issue=592,
-        requirements=(),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="mcp",
-        description="The MCP server over stdio (`depscan mcp`) for agents.",
-        issue=631,
-        requirements=("python:mcp",),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="memory-safety",
-        description="Memory-safety findings for C and C++ sources.",
-        issue=613,
-    ),
-    CapabilitySpec(
-        name="memory-safety:c",
-        description="Memory-safety analysis of C sources with atom memory-safety.",
-        issue=613,
-    ),
-    CapabilitySpec(
-        name="mobile",
-        description="Android and iOS app analysis.",
-        issue=625,
-    ),
-    CapabilitySpec(
-        name="mobile:android",
-        description="Android app analysis with blint, atom and kosi.",
-        issue=625,
-    ),
-    CapabilitySpec(
-        name="supply-chain",
-        description="Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting.",
-        issue=606,
-        requirements=("tool:cdx-audit",),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="binary",
-        description="Binary analysis with blint.",
-        issue=620,
-        requirements=("tool:blint",),
-        implemented=True,
-    ),
-    CapabilitySpec(
-        name="code",
-        description="Findings from the analyzers' own code rules.",
-        issue=605,
-    ),
-    CapabilitySpec(
-        name="crypto",
-        description="Crypto findings from the cbom-security audit pack.",
-        issue=606,
-    ),
-)
+def _capability_rows() -> Tuple[CapabilitySpec, ...]:
+    """The capability table's rows, from the analyzer registry.
+
+    An analyzer with a capability contributes one row: its doctor
+    description, its issue, its requirements and whether it is implemented.
+    The registry's non-analyzer declarations (the MCP server and the
+    sub-capabilities of analyzers still to come) are inserted where the
+    doctor's order puts them. A registry caveat, such as a finding category
+    an analyzer emits while its capability is not implemented, is stated in
+    the row's description.
+    """
+    rows: Tuple[CapabilitySpec, ...] = ()
+    for name, source, implemented in analyzers_lib.capability_rows():
+        if isinstance(source, analyzers_lib.AnalyzerSpec):
+            description = source.docs.doctor
+            if source.docs.caveat:
+                description = f"{description} Note: {source.docs.caveat}."
+            rows = rows + (
+                CapabilitySpec(
+                    name=name,
+                    description=description,
+                    issue=source.issue or 0,
+                    requirements=source.requirements,
+                    implemented=implemented,
+                ),
+            )
+        else:
+            rows = rows + (
+                CapabilitySpec(
+                    name=name,
+                    description=source.description,
+                    issue=source.issue,
+                    requirements=source.requirements,
+                    implemented=implemented,
+                ),
+            )
+    return rows
+
+
+#: The single source for what each capability needs, derived from the
+#: analyzer registry. Requirement names are ``tool:<name>`` matching a
+#: tools entry, ``data:vdb`` for the vulnerability database, or
+#: ``python:<module>`` for an importable Python module this interpreter
+#: must have. Later analysis steps read this table through
+#: :func:`requirement_missing` rather than keeping their own copy.
+CAPABILITIES: Tuple[CapabilitySpec, ...] = _capability_rows()
 
 
 @dataclass
