@@ -1188,7 +1188,9 @@ def test_trustinspector_from_the_plugins_dir_carries_the_manifest_version(plugin
     entry = _tool_entries(doctor_mod.doctor())["trustinspector"]
     assert entry.source == "plugins-dir"
     assert entry.source_env is None
-    assert entry.path == str(plugins_env.binaries["trustinspector"])
+    assert os.path.normpath(entry.path) == os.path.normpath(
+        str(plugins_env.binaries["trustinspector"])
+    )
     assert entry.version == "1.2.3"
     assert not fakes.record_path("trustinspector").exists()
 

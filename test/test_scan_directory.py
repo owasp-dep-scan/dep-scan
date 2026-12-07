@@ -2391,6 +2391,15 @@ def test_a_stage_that_raises_records_its_analyzer_as_failed(scan_stubs, monkeypa
         raise RuntimeError("the enrichment crashed")
 
     monkeypatch.setattr(pipeline, "stage_enrichment", enrichment_crash)
+
+    # The source scan's inventory is stubbed, so the test reaches the
+    # enrichment stage whichever cdxgen the machine has, or none.
+    def stub_create_bom(bom_file, src_dir, options):
+        from depscan.lib.bom import BomResult
+
+        return BomResult(success=True, bom_files=[_write_bom(Path(bom_file))], primary=bom_file)
+
+    monkeypatch.setattr(pipeline, "create_bom", stub_create_bom)
     src = tmp_path / "app"
     src.mkdir()
     reports = tmp_path / "reports-src"
