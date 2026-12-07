@@ -21,6 +21,7 @@ import shlex
 from collections import OrderedDict
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
 from analysis_lib.findings.clusters import (
@@ -212,9 +213,14 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
                 entry["analyzer"] = analyzer
             gaps.append(entry)
 
+    inventory_only = {spec.name for spec in analyzers_lib.default().specs if not spec.capability}
+
     def record_analyzer(analyzer: Mapping, stage_name: str, fallback_cap: Optional[str]) -> None:
-        """One analyzer entry's gaps: its not-assessed and failed states and
-        its caveats. ``not-applicable`` never counts."""
+        """One analyzer entry's gaps: its not-assessed and failed states, and
+        the caveats of an analyzer that serves a capability. The inventory
+        producers (cdxgen, tracebom) serve none, so a caveat on evidence they
+        skipped leaves no capability unassessed and is not a gap.
+        ``not-applicable`` never counts."""
         status = str(analyzer.get("status") or "")
         aname = str(analyzer.get("name") or "")
         acap = str(analyzer.get("capability") or "") or fallback_cap
@@ -228,6 +234,8 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
                 analyzer=aname or None,
             )
         for caveat in analyzer.get("caveats") or []:
+            if aname in inventory_only:
+                continue
             if isinstance(caveat, Mapping) and caveat.get("detail"):
                 record(
                     stage_name,

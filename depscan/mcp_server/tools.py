@@ -60,6 +60,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
+from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import SchemaValidationError, load_schema, validate
@@ -688,6 +689,7 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
     # so a gap is listed once; a manifest without the entries is read from
     # its stages alone.
     entries_recorded = bool(analyzers)
+    inventory_only = {spec.name for spec in analyzers_lib.default().specs if not spec.capability}
     for stage in stages:
         if entries_recorded and stage.get("analyzer"):
             continue
@@ -715,6 +717,10 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
             not_assessed.append(
                 {**place, "reason": str(analyzer.get("reason") or f"analyzer {status}")}
             )
+        if analyzer.get("name") in inventory_only:
+            # cdxgen and tracebom serve no capability; a caveat on evidence
+            # they skipped leaves nothing unassessed.
+            continue
         for caveat in analyzer.get("caveats") or []:
             if isinstance(caveat, dict) and caveat.get("detail"):
                 not_assessed.append({**place, "reason": str(caveat["detail"])})

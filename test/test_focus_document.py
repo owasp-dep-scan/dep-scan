@@ -600,3 +600,25 @@ def test_coverage_gaps_count_an_analyzer_once():
     gaps, total = focus_lib.coverage_gaps({"stages": older})
     assert total == 2
     assert {gap["stage"] for gap in gaps} == {"risk", "enrichment"}
+
+
+def test_an_inventory_producer_caveat_is_not_a_coverage_gap():
+    """cdxgen and tracebom serve no capability, so evidence they skipped
+    leaves nothing unassessed; a reachability analyzer's caveat is a gap
+    (the positive control)."""
+    cdxgen = {
+        "name": "cdxgen",
+        "projectType": "js",
+        "status": "completed",
+        "caveats": [{"kind": "record-skipped", "detail": "1 occurrence became no record"}],
+    }
+    atom = {
+        "name": "atom",
+        "capability": "reachability",
+        "projectType": "js",
+        "status": "completed",
+        "caveats": [{"kind": "coverage-gap", "detail": "2 slices were unreadable"}],
+    }
+    gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [cdxgen, atom]})
+    assert total == 1
+    assert [gap["analyzer"] for gap in gaps] == ["atom"]
