@@ -1,0 +1,25 @@
+documentation/docs/integrate/mcp.mdx
+  s_7318da1b9edd46::t_dea91403b5584a 172
+documentation/docs/results/coverage.mdx
+  s_7318da1b9edd46::t_940851f931bc93 14,21,32,42,44-45,49-52
+documentation/docs/results/scan-directory.mdx
+  s_7318da1b9edd46::t_b41178bb01e6f2 100,124,156,160-161,175,177,204-205
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_2822054511e8db 46,140,162-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e440305d77e5acfb6335942fad3472030640207",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
