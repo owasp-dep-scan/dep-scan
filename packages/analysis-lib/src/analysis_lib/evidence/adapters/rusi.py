@@ -76,6 +76,7 @@ from analysis_lib.evidence.adapters import (
     guard_extract,
     neutral_discriminator,
     not_assessed,
+    version_refusal,
 )
 
 #: rusi reports are detected by SHAPE, not the opaque ``schema_version`` URL
@@ -499,6 +500,9 @@ def extract(
         return not_assessed(f"the rusi report is malformed and was not assessed: {problem}")
 
     seen_version = as_str(report.get("schema_version")).strip()
+    refusal = version_refusal(seen_version, PRODUCER_NAME)
+    if refusal:
+        return not_assessed(refusal)
     report_caveats: List[EvidenceCaveat] = []
 
     tool = as_dict(report.get("tool"))

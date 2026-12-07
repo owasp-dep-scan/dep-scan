@@ -114,7 +114,6 @@ BOOLEAN_SELECTOR_KEYS = frozenset(
         "new",
         "known_exploits",
         "poc",
-        "kev",
         "endpoint_reached",
         "direct",
         "deployed",
@@ -127,7 +126,10 @@ BOOLEAN_SELECTOR_KEYS = frozenset(
 #: in the order the documentation lists them. ``version_range`` narrows
 #: ``purl`` and is not a selector on its own. ``unit`` and ``project`` select
 #: by where a finding lives in a workspace (see
-#: :mod:`analysis_lib.findings.placement`).
+#: :mod:`analysis_lib.findings.placement`). There are no exploit-likelihood
+#: selectors: the vulnerability database carries neither a KEV flag nor an
+#: EPSS score, and a selector nothing can satisfy would only ever read as a
+#: silent clean result.
 SELECTOR_KEYS = (
     "category",
     "severity",
@@ -138,8 +140,6 @@ SELECTOR_KEYS = (
     "malware",
     "known_exploits",
     "poc",
-    "kev",
-    "epss",
     "endpoint_reached",
     "direct",
     "deployed",
@@ -1274,13 +1274,6 @@ def finding_matches_selectors(
                 return False
         elif key == "poc":
             if finding_has_poc(finding) is not bool(value):
-                return False
-        elif key == "kev":
-            if finding_has_kev(finding) is not bool(value):
-                return False
-        elif key == "epss":
-            epss = finding_epss(finding)
-            if epss is None or epss < float(value):
                 return False
         elif key in MEASURED_SELECTOR_KEYS:
             # A fact the scan did not measure matches neither value.

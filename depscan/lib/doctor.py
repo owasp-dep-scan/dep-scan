@@ -887,7 +887,9 @@ BOM_PRODUCER_REQUIREMENTS: Tuple[str, ...] = (
 )
 
 
-def _capability_rows() -> Tuple[CapabilitySpec, ...]:
+def _capability_rows(
+    registry: Optional[analyzers_lib.Registry] = None,
+) -> Tuple[CapabilitySpec, ...]:
     """The capability table's rows, from the analyzer registry.
 
     An analyzer with a capability contributes one row: its doctor
@@ -899,7 +901,7 @@ def _capability_rows() -> Tuple[CapabilitySpec, ...]:
     the row's description.
     """
     rows: Tuple[CapabilitySpec, ...] = ()
-    for name, source, implemented in analyzers_lib.capability_rows():
+    for name, source, implemented in analyzers_lib.capability_rows(registry):
         if isinstance(source, analyzers_lib.AnalyzerSpec):
             description = source.docs.doctor
             if source.docs.caveat:

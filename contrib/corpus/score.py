@@ -68,16 +68,21 @@ from vdb.lib.utils import parse_purl  # noqa: E402
 #: The analysers the reachability scores are reported for, in report order.
 ANALYZERS = ("FrameworkReachability", "SemanticReachability")
 
-#: Manifest stage name to the finding categories whose assessment depends on
-#: it, from the analyzer registry: each analyzer's corpus stage gates the
-#: categories it emits. A stage that did not complete turns the category's
-#: score into a not-assessed entry with the stage's reason, never into a
-#: zero.
-STAGE_CATEGORIES = {
-    spec.corpus.stage: spec.categories
-    for spec in analyzers.default().specs
-    if spec.corpus.stage
-}
+def stage_categories(registry=None):
+    """Manifest stage name to the finding categories whose assessment
+    depends on it, from the analyzer registry: each analyzer's corpus stage
+    gates the categories it emits."""
+    registry = registry if registry is not None else analyzers.default()
+    return {
+        spec.corpus.stage: spec.categories
+        for spec in registry.specs
+        if spec.corpus.stage
+    }
+
+
+#: A stage that did not complete turns the category's score into a
+#: not-assessed entry with the stage's reason, never into a zero.
+STAGE_CATEGORIES = stage_categories()
 
 #: The finding categories an advisory match produces.
 ADVISORY_CATEGORIES = ("vulnerability", "malware")

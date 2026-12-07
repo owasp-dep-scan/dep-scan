@@ -275,6 +275,10 @@ class Registry:
         """The specs that serve the reachability check, in registration order."""
         return self.check_specs("reachability")
 
+    def reachability_names(self) -> Tuple[str, ...]:
+        """The names of the reachability analyzers, in registration order."""
+        return tuple(spec.name for spec in self.reachability_analyzers())
+
     def evidence_analyzers(self) -> Tuple[AnalyzerSpec, ...]:
         """The specs whose records only join the evidence store.
 
@@ -287,6 +291,10 @@ class Registry:
             for spec in self._specs
             if spec.adapter is not None and spec.check != "reachability"
         )
+
+    def evidence_names(self) -> Tuple[str, ...]:
+        """The names of the evidence-only analyzers, in registration order."""
+        return tuple(spec.name for spec in self.evidence_analyzers())
 
     def implemented_checks(self) -> Tuple[str, ...]:
         """Every check name whose analyzers are all implemented, in check order."""

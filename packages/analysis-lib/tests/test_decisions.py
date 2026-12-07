@@ -965,8 +965,6 @@ FAIL_ON_SAMPLES = {
     "malware": ("false", False),
     "known_exploits": ("true", True),
     "poc": ("true", True),
-    "kev": ("true", True),
-    "epss": ("0.7", 0.7),
     "endpoint_reached": ("true", True),
     "direct": ("true", True),
     "deployed": ("true", True),

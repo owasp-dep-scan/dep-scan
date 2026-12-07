@@ -63,12 +63,16 @@ def _check_spec(registry: analyzers_registry.Registry, check: str) -> CheckSpec:
     )
 
 
+def build_checks(registry: Optional[analyzers_registry.Registry] = None) -> Dict[str, CheckSpec]:
+    """The check table for ``registry``: one row per check, in the order the
+    registry registers the analyzers that serve them."""
+    registry = registry if registry is not None else analyzers_registry.default()
+    return {check: _check_spec(registry, check) for check in registry.checks()}
+
+
 #: Every check, in the order the registry registers the analyzers that
 #: serve them; ``--checks`` help and the ``all`` expansion list this order.
-CHECKS: Dict[str, CheckSpec] = {
-    check: _check_spec(analyzers_registry.default(), check)
-    for check in analyzers_registry.default().checks()
-}
+CHECKS: Dict[str, CheckSpec] = build_checks()
 
 #: The check names as the usage error and the help text list them.
 CHECK_NAMES: Tuple[str, ...] = (ALL_CHECKS, *CHECKS)

@@ -1395,7 +1395,7 @@ def test_finish_scan_directory_passes_whether_blint_reviews_were_requested(
         blint_review_ran=False,
     )
     pipeline.finish_scan_directory(ctx)
-    assert captured["blint_reviews"] is expected
+    assert captured["converters"] == (("blint",) if expected else ())
     assert captured["evidence_records"] is records, (
         "the findings file receives the scan's evidence records, the blint ones included"
     )

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:owasp:depscan:schema:mcp-coverage-output:1",
+  "$id": "urn:owasp:depscan:schema:mcp-coverage-output:2",
   "title": "dep-scan mcp coverage output",
   "description": "The document the coverage tool of `depscan mcp` returns: the scan directory's manifest stage entries, its analyzer accounting, the reasons parts of the analysis did not run even though their stage completed, and the checks the scan did not run, or, when the report exceeds the server's response budget, the spill envelope with the file it was written to and the number of stages it holds. A skipped stage, a missing analyzer or a check that was turned off is reported here rather than left out. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
   "oneOf": [

@@ -233,16 +233,15 @@ def test_witness_symbol_is_carried_when_requested():
 @pytest.mark.parametrize(
     "version",
     [
-        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7",
-        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v99.4",
-        "0.1",
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v6.1",
         "v6-beta",
         None,
     ],
 )
 def test_every_schema_version_is_read_and_recorded(version):
-    """The report is read whatever schema version it names, or none: the
-    records are the same, and the producer block records the version."""
+    """The report is read whatever schema version of the supported major it
+    names, or none: the records are the same, and the producer block
+    records the version."""
     baseline = _extract("golem-reachable-app.json")
     report = _report("golem-reachable-app.json")
     if version is None:
@@ -254,6 +253,26 @@ def test_every_schema_version_is_read_and_recorded(version):
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert [c.kind for c in result.caveats] == [c.kind for c in baseline.caveats]
     assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7",
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v99.4",
+        "0.1",
+    ],
+)
+def test_a_report_of_another_major_is_refused_with_the_version_named(version):
+    """A golem report whose schema version has a major this adapter does
+    not read is not assessed, with the reason naming the version."""
+    report = _report("golem-reachable-app.json")
+    report["schemaVersion"] = version
+    result = _extract_report(report)
+    assert result.status == STATUS_NOT_ASSESSED
+    assert result.records == []
+    assert str(version) in (result.reason or "")
+    assert "major" in (result.reason or "")
 
 
 def test_an_endpoint_that_resolves_to_no_module_is_a_caveat_not_a_drop():

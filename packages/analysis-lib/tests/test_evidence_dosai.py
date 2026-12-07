@@ -228,10 +228,11 @@ def test_producer_version_falls_back_to_the_caller_when_the_report_names_none():
 # --- the four fixture cases -------------------------------------------------------
 
 
-@pytest.mark.parametrize("version", ["3.3.0", "4.1.0", "5.2.0", "6.0.0", "v5", "five", None])
+@pytest.mark.parametrize("version", ["3.3.0", "4.1.0", "5.2.0", "v5", "five", None])
 def test_every_schema_version_is_read_and_recorded(version):
-    """The report is read whatever schema version it names, or none: the
-    records are the same, and the producer block records the version."""
+    """The report is read whatever schema version of a supported major it
+    names, or none: the records are the same, and the producer block
+    records the version."""
     baseline = _extract(copy.deepcopy(_load(V5_REACHABLE)))
     report = copy.deepcopy(_load(V5_REACHABLE))
     if version is None:
@@ -245,6 +246,19 @@ def test_every_schema_version_is_read_and_recorded(version):
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
     assert _caveat_kinds(result) == _caveat_kinds(baseline)
     assert {r.producer.report_schema_version for r in result.records} == {version or "unknown"}
+
+
+@pytest.mark.parametrize("version", ["6.0.0", "7.1.0"])
+def test_a_report_of_another_major_is_refused_with_the_version_named(version):
+    """A dosai report whose schema version has a major this adapter does
+    not read is not assessed, with the reason naming the version."""
+    report = copy.deepcopy(_load(V5_REACHABLE))
+    report["Metadata"]["SchemaVersion"] = version
+    result = _extract(report)
+    assert result.status == "not-assessed"
+    assert result.records == []
+    assert version in (result.reason or "")
+    assert "major" in (result.reason or "")
 
 
 def test_reads_the_schema_3_sample_report():
@@ -1051,18 +1065,18 @@ def test_internal_call_graph_nodes_never_count():
 # --- the versions every Metadata block names --------------------------------------
 
 
-def test_a_half_that_names_another_version_is_read():
+def test_a_half_that_names_another_supported_version_is_read():
     """The top-level Metadata names no version and the methods half names
-    6.0.0: the report is read, and the producer records the version the
+    5.2.0: the report is read, and the producer records the version the
     methods half names."""
     baseline = _extract(copy.deepcopy(_load(V5_REACHABLE)))
     report = copy.deepcopy(_load(V5_REACHABLE))
     del report["Metadata"]["SchemaVersion"]
-    report["methods"]["Metadata"]["SchemaVersion"] = "6.0.0"
+    report["methods"]["Metadata"]["SchemaVersion"] = "5.2.0"
     result = _extract(report)
     assert result.status == "completed"
     assert [r.id for r in result.records] == [r.id for r in baseline.records]
-    assert {r.producer.report_schema_version for r in result.records} == {"6.0.0"}
+    assert {r.producer.report_schema_version for r in result.records} == {"5.2.0"}
 
 
 def test_a_5_0_report_is_read_and_recorded():

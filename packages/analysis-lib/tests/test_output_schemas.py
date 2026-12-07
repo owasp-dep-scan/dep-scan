@@ -83,9 +83,13 @@ def test_every_schema_carries_the_published_id_and_a_title(name):
     # other schema is at 1.
     versions = {
         "depscan-finding": 3,
-        "depscan-manifest": 3,
+        # The manifest moved to 4 when the analyzer entries gained their
+        # statuses and the manifest gained the analyzers array.
+        "depscan-manifest": 4,
         "depscan-report-output": 2,
         "depscan-scan-output": 2,
+        # The coverage output moved to 2 when it gained the analyzers array.
+        "depscan-mcp-coverage-output": 2,
         # The why document moved to version 2 when its finding view gained
         # the vex block; the get_finding response moved to version 2 when
         # it gained the same block beside the finding.

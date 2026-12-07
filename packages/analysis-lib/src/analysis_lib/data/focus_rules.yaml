@@ -122,8 +122,8 @@ rules:
     reason: unreachable
 
   # Grade-based improvements (vulnerabilities before supply-chain). No row
-  # selects on kev or epss: the vulnerability database dep-scan reads carries
-  # neither a CISA KEV flag nor an EPSS score, so no finding records one.
+  # selects on a KEV flag or an EPSS score: the vulnerability database
+  # dep-scan reads carries neither signal, so no finding records one.
   - id: high-grade-vulnerability
     description: Vulnerability graded high or critical by the exploitability rules.
     match:

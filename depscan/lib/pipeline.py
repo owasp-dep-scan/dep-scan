@@ -113,27 +113,6 @@ LOGO = """
          |
 """
 
-#: The producers whose adapters the reachability engine grades on: the
-#: analyzers the registry registers for the reachability check. Their
-#: results drive the reach scope, the manifest's analyzer entries and the
-#: store's reachability records; the order fixes the analyzers list.
-REACHABILITY_PRODUCERS = tuple(
-    spec.name for spec in analyzers_lib.default().reachability_analyzers()
-)
-
-#: The producers whose adapters collect evidence without grading
-#: reachability: the analyzers the registry registers with an evidence
-#: adapter and a check other than reachability. The BOM's own usage
-#: evidence and annotations (cdxgen), the binary review (blint), the
-#: runtime trace (tracebom) and the supply-chain audit (cdx-audit) are in
-#: it. Their records reach the evidence store and the exploitability
-#: inputs, and nothing else: they are not reachability analyzers, so the
-#: manifest's analyzer entries never list them and their records never
-#: count as reached.
-EVIDENCE_PRODUCERS = tuple(
-    spec.name for spec in analyzers_lib.default().evidence_analyzers()
-)
-
 SERVER_LIB = None
 try:
     from server_lib import ServerOptions, simple
@@ -1270,30 +1249,37 @@ def restore_scanned_tree(ctx) -> None:
     _restore_build_output(ctx)
 
 
-def _finding_converters(blint_reviews: bool, supply_chain: bool) -> Tuple[str, ...]:
+#: When each findings converter runs, keyed by analyzer name in the order
+#: its findings are written. The registry decides which analyzers carry a
+#: converter; this table says what in the scan's state turns each one on.
+_FINDINGS_WHEN = {
+    "blint": lambda ctx: _scan_requested_blint_reviews(ctx),
+    "cdx-audit": lambda ctx: ctx.perform_risk_audit,
+}
+
+
+def _finding_converters(ctx) -> Tuple[str, ...]:
     """The analyzers whose findings converters a findings write runs, from
-    the registry: the binary review's converter when the review's findings
-    are asked for, the supply-chain audit's when the audit ran. The order
-    matches the write order (the review's findings first, the audit's
-    second), which the callers established."""
+    the registry: every converter-carrying analyzer whose run condition
+    above holds. The order is the write order, which the conditions table
+    fixes."""
     registry = analyzers_lib.default()
-    converters: List[str] = []
-    for wanted, check in ((blint_reviews, "binary"), (supply_chain, "supply-chain")):
-        if not wanted:
-            continue
-        spec = registry.by_check(check)
-        if spec is not None and spec.findings:
-            converters.append(spec.name)
-    return tuple(converters)
+    return tuple(
+        name
+        for name in _FINDINGS_WHEN
+        if (spec := registry.by_name(name)) is not None
+        and spec.findings
+        and _FINDINGS_WHEN[name](ctx)
+    )
 
 
-def build_findings_args(ctx, *, blint_reviews=False, supply_chain=False):
+def build_findings_args(ctx):
     """The findings document array for a write outside the decisions stage:
-    the analyzer's findings plus the blint and cdx-audit findings, with the
-    component handles attached."""
+    the analyzer's findings plus the converters the scan turned on, with
+    the component handles attached."""
     return scan_directory.build_findings(
         getattr(ctx, "all_findings", []),
-        converters=_finding_converters(blint_reviews, supply_chain),
+        converters=_finding_converters(ctx),
         evidence_records=ctx.evidence_records,
     )
 
@@ -1351,11 +1337,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     ):
         findings_document = scan_directory.write_findings(
             ctx.reports_dir,
-            build_findings_args(
-                ctx,
-                blint_reviews=_scan_requested_blint_reviews(ctx),
-                supply_chain=ctx.perform_risk_audit,
-            ),
+            build_findings_args(ctx),
         )
         raw_findings = (
             findings_document.get("findings") if isinstance(findings_document, dict) else None
@@ -1639,9 +1621,7 @@ def stage_decisions(ctx) -> bool:
     if wrote_findings:
         findings = scan_directory.build_findings(
             ctx.all_findings,
-            converters=_finding_converters(
-                _scan_requested_blint_reviews(ctx), ctx.perform_risk_audit
-            ),
+            converters=_finding_converters(ctx),
             evidence_records=ctx.evidence_records,
         )
     try:
@@ -2955,7 +2935,7 @@ def _collect_inventory_evidence(ctx, scan, write_store: bool) -> None:
         _collect_evidence_records(ctx, scan)
         if write_store and any(
             scan.adapter_results.get(name) is not None and scan.adapter_results[name].records
-            for name in EVIDENCE_PRODUCERS
+            for name in analyzers_lib.default().evidence_names()
         ):
             _write_evidence_store(
                 ctx,
@@ -4271,26 +4251,6 @@ def _enrichment_analyzer_entries(ctx, scan) -> List[Dict[str, Any]]:
                         ctx, scan, spec, status=status, reason=result.reason, result=result
                     )
                 )
-        elif spec.name == "tracebom":
-            if not ctx.bom_dir_mode:
-                continue
-            if result is None:
-                entries.append(
-                    _manifest_entry(
-                        ctx,
-                        scan,
-                        spec,
-                        status="not-applicable",
-                        reason="the scan directory holds no trace BOM to read",
-                    )
-                )
-            else:
-                status = "completed" if result.status == "completed" else "not-assessed"
-                entries.append(
-                    _manifest_entry(
-                        ctx, scan, spec, status=status, reason=result.reason, result=result
-                    )
-                )
         elif spec.name == "blint":
             requested = blint_reviews_requested(
                 {**ctx.depscan_options, "project_type": [scan.project_type]}
@@ -4322,6 +4282,28 @@ def _enrichment_analyzer_entries(ctx, scan) -> List[Dict[str, Any]]:
                         reason=reason or _analyzer_not_assessed_reason(ctx, spec),
                     )
                 )
+        else:
+            # Any other evidence analyzer is accounted for from the registry:
+            # an entry for the result it produced, or a not-applicable entry
+            # when its target kinds cover this target and gave it nothing to
+            # read, and none when it does not apply at all.
+            if result is not None:
+                status = "completed" if result.status == "completed" else "not-assessed"
+                entries.append(
+                    _manifest_entry(
+                        ctx, scan, spec, status=status, reason=result.reason, result=result
+                    )
+                )
+            elif registry.applies_to(spec, target):
+                entries.append(
+                    _manifest_entry(
+                        ctx,
+                        scan,
+                        spec,
+                        status="not-applicable",
+                        reason=_not_applicable_reason(spec, target),
+                    )
+                )
     return entries
 
 
@@ -4337,7 +4319,7 @@ def _analyzer_not_assessed_reason(ctx, spec) -> Optional[str]:
 
 def record_enrichment_analyzers(ctx, scan) -> None:
     """Record one type's enrichment analyzer entries on the scan directory."""
-    if ctx.scan_dir is None:
+    if getattr(ctx, "scan_dir", None) is None:
         return
     for entry in _enrichment_analyzer_entries(ctx, scan):
         ctx.scan_dir.record_analyzer(entry)
@@ -4345,7 +4327,7 @@ def record_enrichment_analyzers(ctx, scan) -> None:
 
 def record_matching_analyzers(ctx, scan) -> None:
     """Record the vulnerability matcher's entry after the matching stage."""
-    if ctx.scan_dir is None:
+    if getattr(ctx, "scan_dir", None) is None:
         return
     spec = analyzers_lib.default().by_name("vdb")
     result = scan.vdr_result
@@ -4367,7 +4349,7 @@ def record_matching_analyzers(ctx, scan) -> None:
 
 def record_licenses_analyzers(ctx, scan, *, ran: bool, reason: Optional[str] = None) -> None:
     """Record the license analyzer's entry from the licenses stage."""
-    if ctx.scan_dir is None:
+    if getattr(ctx, "scan_dir", None) is None:
         return
     spec = analyzers_lib.default().by_name("license")
     if not ran:
@@ -4388,7 +4370,7 @@ def record_licenses_analyzers(ctx, scan, *, ran: bool, reason: Optional[str] = N
 
 def record_risk_analyzers(ctx, scan) -> None:
     """Record the cdx-audit analyzer's entry from the risk stage."""
-    if ctx.scan_dir is None:
+    if getattr(ctx, "scan_dir", None) is None:
         return
     spec = analyzers_lib.default().by_name("cdx-audit")
     if scan.risk_error:
@@ -4863,8 +4845,9 @@ def _write_evidence_store(ctx, evidence_file: str, adapter_results: Dict) -> Non
     records: the reachability ones' reason is what the analyzer entries
     carry instead, and every producer's is logged where it is collected.
     """
+    registry = analyzers_lib.default()
     incoming = []
-    for name in (*REACHABILITY_PRODUCERS, *EVIDENCE_PRODUCERS):
+    for name in (*registry.reachability_names(), *registry.evidence_names()):
         result = adapter_results.get(name)
         if result is not None:
             incoming.extend(result.records)
@@ -5193,13 +5176,14 @@ def _exploitability_inputs(ctx, scan):
     from analysis_lib.reachability import alias_records, load_documents, version_aliases
 
     results = scan.adapter_results or {}
+    registry = analyzers_lib.default()
     analyzers = [
         name
-        for name in REACHABILITY_PRODUCERS
+        for name in registry.reachability_names()
         if results.get(name) is not None and results[name].status == "completed"
     ]
     records = []
-    for name in (*REACHABILITY_PRODUCERS, *EVIDENCE_PRODUCERS):
+    for name in (*registry.reachability_names(), *registry.evidence_names()):
         result = results.get(name)
         if result is not None:
             records.extend(
