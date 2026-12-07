@@ -4282,6 +4282,9 @@ def _enrichment_analyzer_entries(ctx, scan) -> List[Dict[str, Any]]:
                         reason=reason or _analyzer_not_assessed_reason(ctx, spec),
                     )
                 )
+        elif spec.name == "cdx-audit":
+            # The risk stage records the audit's entry.
+            continue
         else:
             # Any other evidence analyzer is accounted for from the registry:
             # an entry for the result it produced, or a not-applicable entry
