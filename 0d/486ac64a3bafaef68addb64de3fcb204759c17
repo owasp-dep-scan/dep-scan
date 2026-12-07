@@ -1,0 +1,25 @@
+depscan/lib/doctor.py
+  s_7318da1b9edd46::t_46c8a9904028fa 11-14,54,606-636,640-646,648-652,672-673,678-681,708-776,902,941,945,955,958,976,982-983,991,1022-1023,1031,1035,1051-1069,1082,1092,1131-1133,1136,1145,1162,1249,1260,1377-1378,1382-1385,1395,1400-1401,1410,1417-1418,1500
+documentation/docs/reference/doctor.mdx
+  s_7318da1b9edd46::t_7b49feb4b041a8 24-37,62,89-91,111,115,138
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-doctor.schema.json
+  s_7318da1b9edd46::t_e286b12d03b1f2 84,246-252
+test/test_doctor.py
+  s_7318da1b9edd46::t_b469605ce89bb4 140-142,611-615,1180-1324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d486ac64a3bafaef68addb64de3fcb204759c17",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

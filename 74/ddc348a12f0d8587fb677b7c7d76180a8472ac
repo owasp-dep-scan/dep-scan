@@ -1,0 +1,25 @@
+test/test_focus_document.py
+  s_7318da1b9edd46::t_ffb0081321b6ee 603-624
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_f88c4f3c4848ed 63
+  s_7318da1b9edd46::t_331837a79e5d3e 692,720-723
+depscan/lib/focus.py
+  s_7318da1b9edd46::t_331837a79e5d3e 216,220-223,237
+  s_7318da1b9edd46::t_6b2992cc7147cd 24,217,219,238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74ddc348a12f0d8587fb677b7c7d76180a8472ac",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
