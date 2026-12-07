@@ -12,8 +12,11 @@ copy is a test failure.
 Only built-in analyzers are registered; there is no third-party plugin
 loading. A spec holds no rules and no data, which stay with their producer.
 Nothing in this module imports dep-scan: the functions that run an analyzer
-live in dep-scan, and a spec names them; the spec resolves its adapter and
-its findings converter lazily from packages beside this one.
+live in dep-scan, in tables keyed by the analyzer's name, and the spec
+resolves its findings converter lazily from packages beside this one.
+
+A spec is frozen all the way down: its mappings are read-only views, so a
+caller cannot change the shared registry by writing into a spec it read.
 
 The registry never runs anything: it describes. Analysis code asks it which
 analyzers exist, which check they serve, which capability gates them and
@@ -22,8 +25,18 @@ which targets they apply to, and decides what to do from its own state.
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+
+#: The empty read-only mapping the specs' mapping fields default to.
+_EMPTY: Mapping[str, Any] = MappingProxyType({})
+
+
+def _read_only(mapping: Mapping[str, Any]) -> Mapping[str, Any]:
+    """A read-only copy of ``mapping``, so a frozen spec stays frozen."""
+    return MappingProxyType(dict(mapping))
+
 
 #: The dep-scan target kinds an analyzer can run for, as
 #: ``depscan.commands.targets`` names them. The registry keeps the tuple so
@@ -43,14 +56,13 @@ TARGET_KINDS = (
 
 @dataclass(frozen=True)
 class RunSpec:
-    """How the analyzer runs, and what its check adds to a scan.
+    """What the analyzer's check adds to a scan.
 
-    ``function`` names the dep-scan function that runs the analyzer or
-    collects its output for a scan; callers resolve the name against their
-    own tables, so this module never imports dep-scan. The remaining fields
-    are the check-level behaviors the check table derives: ``always_on``
-    marks the one check no capability gate may turn off (a skipped match
-    would read as a clean scan, and the database stage owns the database's
+    The code that runs an analyzer is built into dep-scan and looked up by
+    the analyzer's name, so this module never imports dep-scan. These are
+    the check-level behaviors the check table derives: ``always_on`` marks
+    the one check no capability gate may turn off (a skipped match would
+    read as a clean scan, and the database stage owns the database's
     failure path instead); ``project_type`` and ``technique`` are appended
     to the scan's internal lists when the check runs; ``audit`` turns the
     supply-chain audit on; ``audit_packs`` are the cdx-audit pack names per
@@ -58,12 +70,14 @@ class RunSpec:
     packs beside them.
     """
 
-    function: Optional[str] = None
     always_on: bool = False
     project_type: Optional[str] = None
     technique: Optional[str] = None
     audit: bool = False
-    audit_packs: Mapping[str, Tuple[str, ...]] = field(default_factory=dict)
+    audit_packs: Mapping[str, Tuple[str, ...]] = _EMPTY
+
+    def __post_init__(self):
+        object.__setattr__(self, "audit_packs", _read_only(self.audit_packs))
 
 
 @dataclass(frozen=True)
@@ -112,10 +126,19 @@ class ProfileConfig:
     """The analyzer's configuration under one scan profile.
 
     ``analyzer`` names the reachability engine the profile selects.
-    ``max_targets`` and ``minutes`` bound a queue-driven analyzer run.
     """
 
     analyzer: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Budget:
+    """What one analyzer run may spend under one scan profile.
+
+    ``max_targets`` and ``minutes`` bound a queue-driven analyzer run; None
+    leaves the bound open.
+    """
+
     max_targets: Optional[int] = None
     minutes: Optional[int] = None
 
@@ -149,12 +172,15 @@ class AnalyzerSpec:
     when the target kinds alone decide. ``requirements`` are the doctor
     requirement names (``tool:<name>``, ``data:vdb``, ``python:<module>``)
     and ``optional`` the tools used when present, both in the doctor's
-    vocabulary. ``budget`` is the analyzer's budget per profile, None
-    until an analyzer measures one. ``categories`` are the finding
-    categories the analyzer emits; ``axes`` the exploitability axes it can
-    fill, from which evidence kinds, and ``selectors`` the selector keys it
-    adds, both typed and empty until the grading and selector deliverables
-    declare them.
+    vocabulary. ``budget`` is the analyzer's :class:`Budget` per profile
+    name, empty until an analyzer measures one. ``profiles`` is the
+    analyzer's other configuration per profile name. ``adapter`` names the
+    evidence adapter that reads the analyzer's reports; an analyzer with an
+    adapter whose check is not reachability is an evidence collector.
+    ``categories`` are the finding categories the analyzer emits; ``axes``
+    the exploitability axes it can fill, from which evidence kinds, and
+    ``selectors`` the selector keys it adds, both typed and empty until the
+    grading and selector deliverables declare them.
     """
 
     name: str
@@ -166,29 +192,31 @@ class AnalyzerSpec:
     applies: Optional[Callable[[TargetInfo], bool]] = None
     requirements: Tuple[str, ...] = ()
     optional: Tuple[str, ...] = ()
-    budget: Optional[Any] = None
-    profiles: Mapping[str, ProfileConfig] = field(default_factory=dict)
+    budget: Mapping[str, Budget] = _EMPTY
+    profiles: Mapping[str, ProfileConfig] = _EMPTY
     run: RunSpec = RunSpec()
     reports: ReportSpec = ReportSpec()
     adapter: Optional[str] = None
     findings: Optional[str] = None
     categories: Tuple[str, ...] = ()
-    axes: Mapping[str, str] = field(default_factory=dict)
+    axes: Mapping[str, str] = _EMPTY
     selectors: Tuple[str, ...] = ()
     docs: Docs = Docs()
     corpus: CorpusSpec = CorpusSpec()
 
+    def __post_init__(self):
+        for name in ("budget", "profiles", "axes"):
+            object.__setattr__(self, name, _read_only(getattr(self, name)))
+
 
 class Registry:
-    """The analyzer specs, keyed by name, check and capability.
+    """The analyzer specs, keyed by name and check.
 
     A registry is built once and never changed. Two specs with the same
     name or the same capability are refused at construction: every surface
     that reads one of those keys must find exactly the analyzer it names.
     A check may be served by several analyzers (reachability has one per
-    language tool), so a check key reads a group; two specs that share both
-    the check and the capability would be indistinguishable and are
-    refused.
+    language tool), so a check key reads a group.
     """
 
     def __init__(self, specs: Tuple[AnalyzerSpec, ...]):
@@ -204,28 +232,13 @@ class Registry:
                         f"{by_capability[spec.capability].name} and {spec.name} both "
                         f"carry the capability {spec.capability}"
                     )
-                twin = next(
-                    (
-                        other
-                        for other in by_check.get(spec.check or "", ())
-                        if other.capability == spec.capability
-                    ),
-                    None,
-                )
-                if twin is not None:
-                    raise ValueError(
-                        f"{twin.name} and {spec.name} both serve the check "
-                        f"{spec.check} with the capability {spec.capability}"
-                    )
+                by_capability[spec.capability] = spec
             by_name[spec.name] = spec
             if spec.check is not None:
                 by_check[spec.check] = by_check.get(spec.check, ()) + (spec,)
-            if spec.capability is not None:
-                by_capability[spec.capability] = spec
         self._specs = tuple(specs)
         self._by_name = by_name
         self._by_check = by_check
-        self._by_capability = by_capability
 
     @property
     def specs(self) -> Tuple[AnalyzerSpec, ...]:
@@ -241,27 +254,9 @@ class Registry:
         """The spec of ``name``, or None."""
         return self._by_name.get(name)
 
-    def by_check(self, check: str) -> Optional[AnalyzerSpec]:
-        """The one spec serving ``check``, or None.
-
-        Raises ValueError when several analyzers serve the check, because a
-        caller that wants one analyzer by its check would otherwise pick an
-        arbitrary one.
-        """
-        specs = self._by_check.get(check, ())
-        if len(specs) > 1:
-            raise ValueError(
-                f"{', '.join(spec.name for spec in specs)} all serve the check {check}"
-            )
-        return specs[0] if specs else None
-
     def check_specs(self, check: str) -> Tuple[AnalyzerSpec, ...]:
         """Every spec serving ``check``, in registration order."""
         return self._by_check.get(check, ())
-
-    def by_capability(self, capability: str) -> Optional[AnalyzerSpec]:
-        """The spec carrying ``capability``, or None."""
-        return self._by_capability.get(capability)
 
     def checks(self) -> Tuple[str, ...]:
         """Every check name, in first-registration order."""
@@ -297,15 +292,17 @@ class Registry:
         return tuple(spec.name for spec in self.evidence_analyzers())
 
     def implemented_checks(self) -> Tuple[str, ...]:
-        """Every check name whose analyzers are all implemented, in check order."""
+        """Every check name with at least one implemented analyzer, in
+        check order: a stage can assess the check through that analyzer."""
         return tuple(
             check
             for check in self.checks()
-            if all(spec.implemented for spec in self.check_specs(check))
+            if any(spec.implemented for spec in self.check_specs(check))
         )
 
     def unassessed_checks(self) -> Tuple[str, ...]:
-        """Every check name whose analyzers are all not implemented."""
+        """Every check name none of whose analyzers is implemented, in check
+        order; with :meth:`implemented_checks` it lists every check once."""
         return tuple(
             check
             for check in self.checks()
@@ -342,7 +339,7 @@ _VDB_SPEC = AnalyzerSpec(
     implemented=True,
     target_kinds=TARGET_KINDS,
     requirements=("data:vdb",),
-    run=RunSpec(function="match_vulnerabilities", always_on=True),
+    run=RunSpec(always_on=True),
     findings="build_vuln_findings",
     categories=("vulnerability", "malware"),
     docs=Docs(doctor="Match components against the vulnerability database."),
@@ -359,7 +356,6 @@ _ATOM_SPEC = AnalyzerSpec(
     applies=_slices_apply,
     requirements=("tool:cdxgen",),
     profiles={"research": ProfileConfig(analyzer="SemanticReachability")},
-    run=RunSpec(function="run_reachability"),
     reports=ReportSpec(role="slices"),
     adapter="atom",
     docs=Docs(doctor="Reachability from the slices cdxgen and atom produce."),
@@ -374,7 +370,6 @@ _RUSI_SPEC = AnalyzerSpec(
     target_kinds=TARGET_KINDS,
     applies=_slices_apply,
     requirements=("tool:cdxgen", "tool:rusi"),
-    run=RunSpec(function="run_reachability"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="rusi",
     docs=Docs(doctor="Rust reachability through the rusi plugin."),
@@ -389,7 +384,6 @@ _GOLEM_SPEC = AnalyzerSpec(
     target_kinds=TARGET_KINDS,
     applies=_slices_apply,
     requirements=("tool:cdxgen", "tool:golem", "tool:go"),
-    run=RunSpec(function="run_reachability"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="golem",
     docs=Docs(doctor="Go reachability through the golem plugin and the Go toolchain."),
@@ -404,10 +398,11 @@ _KOSI_SPEC = AnalyzerSpec(
     target_kinds=TARGET_KINDS,
     applies=_slices_apply,
     requirements=("tool:kosi",),
-    run=RunSpec(function="run_reachability"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="kosi",
-    docs=Docs(doctor="Kotlin and JVM reachability through the kosi plugin (syntax backend, no build)."),
+    docs=Docs(
+        doctor="Kotlin and JVM reachability through the kosi plugin (syntax backend, no build)."
+    ),
 )
 
 _DOSAI_SPEC = AnalyzerSpec(
@@ -419,7 +414,6 @@ _DOSAI_SPEC = AnalyzerSpec(
     target_kinds=TARGET_KINDS,
     applies=_slices_apply,
     requirements=("tool:cdxgen", "tool:dosai", "tool:dotnet"),
-    run=RunSpec(function="run_reachability"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="dosai",
     docs=Docs(doctor=".NET reachability through the dosai plugin and the .NET runtime."),
@@ -432,7 +426,7 @@ _LICENSE_SPEC = AnalyzerSpec(
     issue=592,
     implemented=True,
     target_kinds=TARGET_KINDS,
-    run=RunSpec(function="analyze_licenses", project_type="license"),
+    run=RunSpec(project_type="license"),
     categories=("license",),
     docs=Docs(doctor="License risk from the licence data vendored with dep-scan."),
     corpus=CorpusSpec(stage="licenses"),
@@ -445,7 +439,6 @@ _CDXGEN_SPEC = AnalyzerSpec(
     issue=None,
     implemented=True,
     target_kinds=TARGET_KINDS,
-    run=RunSpec(function="collect_cdxgen_evidence"),
     reports=ReportSpec(role="bom"),
     adapter="cdxgen",
     docs=Docs(doctor=""),
@@ -458,7 +451,6 @@ _TRACEBOM_SPEC = AnalyzerSpec(
     issue=None,
     implemented=True,
     target_kinds=("bom-dir",),
-    run=RunSpec(function="collect_tracebom_evidence"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="tracebom",
     docs=Docs(doctor=""),
@@ -473,7 +465,6 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
     target_kinds=TARGET_KINDS,
     requirements=("tool:cdx-audit",),
     run=RunSpec(
-        function="run_supply_chain_audit",
         audit=True,
         audit_packs={
             "direct": ("package-integrity", "dependency-source"),
@@ -503,7 +494,7 @@ _BLINT_SPEC = AnalyzerSpec(
     implemented=True,
     target_kinds=("binary", "bom-dir", "source", "android", "ios"),
     requirements=("tool:blint",),
-    run=RunSpec(function="run_binary_review", technique="binary-analysis"),
+    run=RunSpec(technique="binary-analysis"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="blint",
     findings="findings_from_blint_records",
@@ -653,7 +644,11 @@ def decisions_schema_text(schema_text: str, registry: Optional[Registry] = None)
     enum_values = ", ".join(json.dumps(check) for check in implemented)
     description = _REQUIRE_CAPABILITIES_INTRO
     if unassessed:
-        names = ", ".join(unassessed[:-1]) + " and " + unassessed[-1] if len(unassessed) > 1 else unassessed[0]
+        names = (
+            ", ".join(unassessed[:-1]) + " and " + unassessed[-1]
+            if len(unassessed) > 1
+            else unassessed[0]
+        )
         description += f" {names} are not assessed by dep-scan yet and are refused."
     replacement = rf"\g<1>[{enum_values}]\g<2>{description}\g<3>"
     updated, count = _ENUM_LINE_PATTERN.subn(replacement, schema_text)
@@ -667,24 +662,47 @@ def decisions_schema_text(schema_text: str, registry: Optional[Registry] = None)
 
 def capability_rows(
     registry: Optional[Registry] = None,
+    declarations: Optional[Tuple[CapabilityDeclaration, ...]] = None,
 ) -> Tuple[Tuple[str, Any, bool], ...]:
     """The doctor's capability rows, as ``(name, source, implemented)`` in
     the doctor's order.
 
-    An analyzer with a capability contributes one row; the declarations are
-    inserted after the row they name. The doctor builds its
+    An analyzer with a capability contributes one row; the declarations
+    (:data:`CAPABILITY_DECLARATIONS` unless given) are inserted after the
+    analyzer row they name, in declaration order. The doctor builds its
     :class:`CapabilitySpec` objects from this order, so a new analyzer
     lands in the doctor's table without doctor.py changing.
+
+    :raises ValueError: When a declaration repeats a capability an analyzer
+        or another declaration already carries, or names in ``after`` a
+        capability no analyzer carries: either would give the doctor a
+        duplicate row or silently drop one.
     """
     registry = registry if registry is not None else default()
-    rows: List[Tuple[Any, Any, bool]] = []
-    for spec in registry.with_capability():
-        rows.append((spec.capability, spec, spec.implemented))
-        for declaration in CAPABILITY_DECLARATIONS:
+    declarations = declarations if declarations is not None else CAPABILITY_DECLARATIONS
+    specs = registry.with_capability()
+    spec_capabilities = {spec.capability for spec in specs}
+    declared: Dict[str, CapabilityDeclaration] = {}
+    for declaration in declarations:
+        if declaration.capability in spec_capabilities:
+            raise ValueError(
+                f"the capability {declaration.capability} is declared beside the analyzers "
+                "and carried by an analyzer as well"
+            )
+        if declaration.capability in declared:
+            raise ValueError(f"the capability {declaration.capability} is declared twice")
+        if declaration.after not in spec_capabilities:
+            raise ValueError(
+                f"the capability {declaration.capability} is declared after "
+                f"{declaration.after}, which no analyzer carries"
+            )
+        declared[declaration.capability] = declaration
+    rows: List[Tuple[str, Any, bool]] = []
+    for spec in specs:
+        rows.append((str(spec.capability), spec, spec.implemented))
+        for declaration in declarations:
             if declaration.after == spec.capability:
-                rows.append(
-                    (declaration.capability, declaration, declaration.implemented)
-                )
+                rows.append((declaration.capability, declaration, declaration.implemented))
     return tuple(rows)
 
 
