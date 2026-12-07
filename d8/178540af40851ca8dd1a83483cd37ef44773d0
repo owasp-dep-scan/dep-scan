@@ -1,0 +1,94 @@
+test/scan_fixtures.py
+  s_41d81c2bdce1d2::t_0310770f65fed9 470
+contrib/corpus/score.py
+  s_41d81c2bdce1d2::t_b4660e75f9eb30 56,72-75,77-79
+documentation/docs/reference/doctor.mdx
+  s_41d81c2bdce1d2::t_8364d6a8fcdb78 116-117,123
+depscan/lib/focus.py
+  s_41d81c2bdce1d2::t_9cf58f2aff50fd 172-178,181,213-237,256-267
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_41d81c2bdce1d2::t_3cd61763b0b8d9 648-650
+  s_41d81c2bdce1d2::t_40b6dc516f8819 630
+  s_41d81c2bdce1d2::t_547b1d8b8ca7d0 473
+  s_41d81c2bdce1d2::t_b4c17edff3cd4e 23,26
+  s_41d81c2bdce1d2::t_a2c94e10538c0b 1-22,24-25,27-185,192-195,197-200,214,220-221,223-244,261-266,269-275,277-291,298-301,305-472,474-629,631-644,646-647,651-684
+  s_41d81c2bdce1d2::t_4b1752d6989e75 685-713
+  s_41d81c2bdce1d2::t_8bcff44b10f7a0 645
+  s_41d81c2bdce1d2::t_9f9749959355c6 186-191,196,201-213,215-219,222,245-260,267-268,276,292-297,302-304
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_41d81c2bdce1d2::t_000606686f3ee5 15-20
+test/test_doctor.py
+  s_41d81c2bdce1d2::t_343d1a0f2c5caa 608-610
+depscan/commands/checks.py
+  s_41d81c2bdce1d2::t_1131aa06bd4328 5-12,25,49-67,69-70,85-101,119
+documentation/docs/results/scan-directory.mdx
+  s_41d81c2bdce1d2::t_fc20f999dc4bd3 124,168-176
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_41d81c2bdce1d2::t_831d9a2b4eb279 168-169,171
+  s_41d81c2bdce1d2::t_96cca903daea3b 35
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-coverage-output.schema.json
+  s_41d81c2bdce1d2::t_41d3ee5852dd5b 11-20,34-40,58-61,79-84,111-114,136-138
+  s_41d81c2bdce1d2::t_9e962e95c29fa3 5
+depscan/lib/doctor.py
+  s_41d81c2bdce1d2::t_d3a8abdbe6f51e 778-781,783-785
+  s_41d81c2bdce1d2::t_069d09a9513c88 906
+  s_41d81c2bdce1d2::t_06b1e805907bf5 35
+  s_41d81c2bdce1d2::t_d4aca107b857a5 890-905,907-935
+depscan/lib/pipeline.py
+  s_41d81c2bdce1d2::t_23eccad462a901 4138-4158,4164-4175,4183-4186,4189
+  s_41d81c2bdce1d2::t_d2ec518610a8d9 3058
+  s_41d81c2bdce1d2::t_794a0729f87010 4425
+  s_41d81c2bdce1d2::t_ccce00ea04a3c3 3062-3067,3070,3073-3076
+  s_41d81c2bdce1d2::t_aa6143ad9973c1 3017-3019
+  s_41d81c2bdce1d2::t_5197c9eedbd759 53
+  s_41d81c2bdce1d2::t_17d3fe6ef0a861 3147
+  s_41d81c2bdce1d2::t_624bc39ae8d12b 5157
+  s_41d81c2bdce1d2::t_1af54fed8a476d 4211-4218
+  s_41d81c2bdce1d2::t_2661962170c0cf 3692
+  s_41d81c2bdce1d2::t_02a92852cb900a 3492,3502,3510,3598,3607
+  s_41d81c2bdce1d2::t_ea6a5955f94924 1273-1289,1296
+  s_41d81c2bdce1d2::t_3fa18fbc44e019 4423-4424,4426-4429,4432
+  s_41d81c2bdce1d2::t_53865a5ae79f0b 116-117,120-122,125-135
+  s_41d81c2bdce1d2::t_e5ee19d3cee86d 1642-1644
+  s_41d81c2bdce1d2::t_776c7d0707a79d 4841-4850
+  s_41d81c2bdce1d2::t_78dacccc68df27 4356-4361,4379-4385,4410,4413-4415
+  s_41d81c2bdce1d2::t_257b9a6b4df6ba 4100-4137,4159-4163,4176-4182,4187-4188,4190-4210,4219-4355,4362-4378,4386-4409,4411-4412,4416-4420
+  s_41d81c2bdce1d2::t_23c94e196dda69 3077
+test/test_scan_directory.py
+  s_41d81c2bdce1d2::t_0310770f65fed9 2062,2083,2096
+test/test_scan_handles.py
+  s_41d81c2bdce1d2::t_74bc0c9b4f34eb 120
+depscan/mcp_server/tools.py
+  s_41d81c2bdce1d2::t_184251e1da9821 676-677,683,685-688,692-693,703-723,737
+depscan/lib/scan_directory.py
+  s_41d81c2bdce1d2::t_6cb731e6eb7d97 967-978
+  s_41d81c2bdce1d2::t_cbd552aaeee25e 1072,1079-1086,1093-1098
+  s_41d81c2bdce1d2::t_adb032fc3825c2 30
+  s_41d81c2bdce1d2::t_82381a1fc3c302 1010-1011
+  s_41d81c2bdce1d2::t_98872fc3a05911 922-925
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_41d81c2bdce1d2::t_17cba30a02ea5e 620
+  s_41d81c2bdce1d2::t_350b02e120af67 3,87-93,616-619,626-628,630,634,640-652,654-664,666-667
+  s_41d81c2bdce1d2::t_000606686f3ee5 5
+depscan/lib/store_rebuild.py
+  s_41d81c2bdce1d2::t_756ffa9f0a7de6 473-578,581-613
+  s_41d81c2bdce1d2::t_e3059d8e6b93af 19
+  s_41d81c2bdce1d2::t_d724a389a035c8 677,683-688,693
+  s_41d81c2bdce1d2::t_35696809f459e3 579-580
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8178540af40851ca8dd1a83483cd37ef44773d0",
+  "prompts": {},
+  "sessions": {
+    "s_41d81c2bdce1d2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_895444f4-c14d-412e-b569-8e6124143735",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
