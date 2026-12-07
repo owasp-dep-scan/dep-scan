@@ -222,16 +222,20 @@ def test_the_test_analyzer_is_picked_up_everywhere(
         return True
 
     def probe_findings(evidence_records):
+        # One finding per probe record, built from the record itself, so a
+        # finding in the file proves the converter saw the adapter's record.
         return [
             {
-                "id": "probe-finding-1",
+                "id": f"probe-{record.id}",
                 "category": "code",
                 "rule": "PROBE-001",
                 "title": "The probe analyzer read its report",
                 "severity": "info",
                 "confidence": "high",
-                "components": ["pkg:pypi/requests@2.32.1"],
+                "components": list(record.subject.purls),
             }
+            for record in evidence_records or []
+            if record.producer.name == "probe"
         ]
 
     monkeypatch.setitem(pipeline._EVIDENCE_COLLECTORS, "probe", probe_collector)
@@ -379,16 +383,52 @@ def test_the_test_analyzer_is_picked_up_everywhere(
     assert entries["probe"]["recordCount"] == 1
     assert entries["probe"]["capability"] == "probe"
 
-    # 6. the findings file carries the probe's findings.
+    probe_record_id = _probe_record({"purls": ["pkg:pypi/requests@2.32.1"]}).id
+
+    # 6. the findings file carries the finding the converter built from the
+    # probe's record.
     findings_document = scan_directory.read_findings(scan_dir)
     assert findings_document is not None
-    rules = [finding.get("rule") for finding in findings_document.get("findings") or []]
-    assert "PROBE-001" in rules
+    probe_findings_written = [
+        finding
+        for finding in findings_document.get("findings") or []
+        if finding.get("rule") == "PROBE-001"
+    ]
+    assert [finding["id"] for finding in probe_findings_written] == [f"probe-{probe_record_id}"]
+    assert probe_findings_written[0]["components"] == ["pkg:pypi/requests@2.32.1"]
 
-    # 5. the store rebuild hands the probe report to its reader.
+    # 5. the store rebuild hands the probe report to its reader, and the
+    # rebuilt store holds the probe's record.
     ran["rebuild"] = 0
-    summary = store_rebuild.rebuild_store(scan_dir)
+    store_rebuild.rebuild_store(scan_dir)
     assert ran["rebuild"] > 0, "the rebuild never read the probe report"
+    dumped = [
+        json.loads(line) for line in store_rebuild.dump_store(scan_dir).splitlines() if line
+    ]
+    assert probe_record_id in json.dumps(dumped), "the rebuilt store lacks the probe record"
 
     # The shipped registry never carried the probe.
     assert analyzers.REGISTRY.by_name("probe") is None
+
+
+def test_every_analyzer_with_an_adapter_or_converter_is_wired_up():
+    """A registry entry with an adapter has an evidence collector, or an
+    entry in the table that says where its results come from instead; one
+    with a findings converter has a run condition (the vulnerability
+    matcher builds its findings in the matching stage); one whose raw
+    reports the rebuild reads has a reader. A new analyzer cannot be
+    skipped silently by any of the three."""
+    for spec in analyzers.default().specs:
+        if spec.adapter:
+            assert (spec.name in pipeline._EVIDENCE_COLLECTORS) != (
+                spec.name in pipeline._ADAPTER_RESULTS_ELSEWHERE
+            ), f"{spec.name}: its adapter has no collector, or two"
+        if spec.findings and spec.name != "vdb":
+            assert spec.name in pipeline._FINDINGS_WHEN, f"{spec.name}: no findings condition"
+        if spec.reports.rebuild:
+            assert spec.name in store_rebuild._RAW_REPORT_READERS, (
+                f"{spec.name}: no rebuild reader"
+            )
+    named = {spec.name for spec in analyzers.default().specs if spec.adapter}
+    assert set(pipeline._EVIDENCE_COLLECTORS) <= named
+    assert set(pipeline._ADAPTER_RESULTS_ELSEWHERE) <= named
