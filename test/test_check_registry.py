@@ -1,31 +1,37 @@
 """The tables derived from the analyzer registry, and a test analyzer that
 is picked up everywhere from a fixture registry.
 
-Every table the registry replaces is checked against it here, so editing a
-copy by hand fails: the check table, the profile option the registry owns,
-the doctor rows, the not-assessed check list, the decisions schema's
-requirement enum, the reachability and evidence producer groups, the
-findings converters, the store rebuild's raw-report readers, the audit
-packs and the scorer's stage map.
+Every constant that keeps a derived table for the shipped registry is
+compared with the table its function derives from the shipped registry, so
+editing a copy by hand fails: the check table and its names, the profiles,
+the doctor rows, the reachability capabilities, the not-assessed check list,
+the decisions schema's requirement enum, the reachability and evidence
+producer groups, the findings converters, the store rebuild's raw-report
+readers, the audit packs and the scorer's stage map.
 """
 
 import argparse
 import json
+import sys
+import types
 
 import pytest
 
 from analysis_lib import analyzers
-from analysis_lib.analyzers import AnalyzerSpec, Registry, RunSpec
+from analysis_lib.analyzers import AnalyzerSpec, Registry
 
+from contrib.corpus import score as corpus_score
 from depscan import api
 from depscan.commands import checks as checks_table
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import html_report, pipeline, scan_directory, store_rebuild, vdb_setup
 
 
-def test_checks_match_the_registry():
-    assert checks_table.CHECKS == checks_table.build_checks(analyzers.default())
-    assert checks_table.CHECK_NAMES == ("all", *checks_table.build_checks(analyzers.default()))
+def test_the_check_constants_match_the_registry():
+    assert checks_table.CHECKS == checks_table.check_table(analyzers.REGISTRY)
+    assert checks_table.CHECK_NAMES == ("all", *analyzers.REGISTRY.checks())
+    assert checks_table.PROFILES == checks_table.profiles(analyzers.REGISTRY)
+    assert checks_table.PROFILE_NAMES == tuple(checks_table.profiles(analyzers.REGISTRY))
 
 
 def test_check_names_and_gates():
@@ -39,41 +45,64 @@ def test_check_names_and_gates():
 
 
 def test_the_research_profile_option_comes_from_the_registry():
-    atom = analyzers.default().by_name("atom")
+    atom = analyzers.REGISTRY.by_name("atom")
     assert atom is not None
     analyzer = atom.profiles["research"].analyzer
     assert analyzer == "SemanticReachability"
     assert ("reachability_analyzer", analyzer) in checks_table.PROFILES["research"].options
 
 
+def test_a_registry_without_a_research_engine_sets_no_analyzer_option():
+    """The research profile's engine comes only from the registry: without
+    one it sets no reachability analyzer, rather than a literal default."""
+    bare = Registry(
+        tuple(
+            spec
+            for spec in analyzers.REGISTRY.specs
+            if spec.name not in analyzers.REGISTRY.reachability_names()
+        )
+    )
+    options = dict(checks_table.profiles(bare)["research"].options)
+    assert "reachability_analyzer" not in options
+    assert options["profile"] == "research"
+
+
 def test_doctor_capabilities_match_the_registry():
-    rows = doctor_lib._capability_rows()
-    assert [row.name for row in rows] == [
-        name for name, _, _ in analyzers.capability_rows()
+    assert doctor_lib.CAPABILITIES == doctor_lib.capabilities(analyzers.REGISTRY)
+    assert [row.name for row in doctor_lib.CAPABILITIES] == [
+        name for name, _, _ in analyzers.capability_rows(analyzers.REGISTRY)
     ]
     assert doctor_lib.ANALYZER_CAPABILITIES == {
         spec.name: spec.capability
-        for spec in analyzers.default().reachability_analyzers()
+        for spec in analyzers.REGISTRY.reachability_analyzers()
         if spec.capability
     }
-    crypto = next(row for row in rows if row.name == "crypto")
-    assert not crypto.implemented
-    memory_safety = next(row for row in rows if row.name == "memory-safety")
-    assert not memory_safety.implemented
+    rows = {row.name: row for row in doctor_lib.CAPABILITIES}
+    assert not rows["crypto"].implemented
+    assert not rows["memory-safety"].implemented
 
 
 def test_the_doctor_row_states_the_registry_caveat():
-    supply_chain = next(
-        row for row in doctor_lib.CAPABILITIES if row.name == "supply-chain"
+    supply_chain = next(row for row in doctor_lib.CAPABILITIES if row.name == "supply-chain")
+    assert supply_chain.description == (
+        "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
     )
-    assert "cbom-security" in supply_chain.description
-    assert "not implemented" in supply_chain.description
+    cdx_audit = analyzers.REGISTRY.by_name("cdx-audit")
+    assert cdx_audit is not None
+    assert supply_chain.caveats == (cdx_audit.docs.caveat,)
+    assert "cbom-security" in supply_chain.caveats[0]
+    assert "not implemented" in supply_chain.caveats[0]
 
 
-def test_unassessed_capabilities_match_the_registry():
+def test_the_requirement_capabilities_match_the_registry():
     from analysis_lib.findings import decisions as decision_lib
 
-    assert decision_lib.UNASSESSED_CAPABILITIES == analyzers.default().unassessed_checks()
+    assert decision_lib.UNASSESSED_CAPABILITIES == analyzers.REGISTRY.unassessed_checks()
+    assert decision_lib.REQUIRE_CAPABILITIES == analyzers.REGISTRY.implemented_checks()
+    assert decision_lib.requirement_capabilities(analyzers.REGISTRY) == (
+        analyzers.REGISTRY.implemented_checks(),
+        analyzers.REGISTRY.unassessed_checks(),
+    )
 
 
 def test_the_decisions_schema_enum_matches_the_registry():
@@ -81,7 +110,7 @@ def test_the_decisions_schema_enum_matches_the_registry():
 
     schema = load_schema("depscan-decisions")
     enum = schema["properties"]["require"]["items"]["properties"]["capability"]["enum"]
-    assert enum == list(analyzers.default().implemented_checks())
+    assert enum == list(analyzers.REGISTRY.implemented_checks())
 
 
 def test_the_producer_groups_match_the_registry():
@@ -108,24 +137,33 @@ def test_the_audit_packs_match_the_registry():
 
 
 def test_the_scorer_stage_map_matches_the_registry():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "corpus_score", "contrib/corpus/score.py"
-    )
-    assert spec is not None and spec.loader is not None
-    scorer = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(scorer)
-    assert scorer.STAGE_CATEGORIES == scorer.stage_categories()
-    assert scorer.STAGE_CATEGORIES == {
-        analyzers_stage: categories
-        for analyzers_stage, categories in (
-            (entry.corpus.stage, entry.categories)
-            for entry in analyzers.default().specs
-            if entry.corpus.stage
-        )
+    assert corpus_score.STAGE_CATEGORIES == corpus_score.stage_categories(analyzers.REGISTRY)
+    assert corpus_score.STAGE_CATEGORIES == {
+        entry.corpus.stage: entry.categories
+        for entry in analyzers.REGISTRY.specs
+        if entry.corpus.stage
     }
-    assert scorer.STAGE_CATEGORIES["binary-review"] == ("binary-hardening",)
+    assert corpus_score.STAGE_CATEGORIES["binary-review"] == ("binary-hardening",)
+
+
+def test_two_analyzers_sharing_a_stage_gate_the_union_of_their_categories():
+    """A stage two analyzers name gates both analyzers' categories, once
+    each, instead of the second spec replacing the first."""
+    from analysis_lib.analyzers import CorpusSpec
+
+    def spec(name, categories):
+        return AnalyzerSpec(
+            name=name,
+            check=None,
+            capability=None,
+            issue=None,
+            implemented=True,
+            categories=categories,
+            corpus=CorpusSpec(stage="shared"),
+        )
+
+    registry = Registry((spec("one", ("code", "crypto")), spec("two", ("crypto", "mobile"))))
+    assert corpus_score.stage_categories(registry) == {"shared": ("code", "crypto", "mobile")}
 
 
 # --- a test analyzer picked up everywhere -------------------------------------
@@ -141,13 +179,23 @@ def _probe_spec():
         issue=799,
         implemented=True,
         target_kinds=analyzers.TARGET_KINDS,
-        run=RunSpec(function="probe_run"),
         reports=ReportSpec(role="raw-report", rebuild=True),
         adapter="probe",
         findings="probe_findings",
         categories=("code",),
         docs=Docs(doctor="Probe analysis."),
         corpus=CorpusSpec(stage="probe-stage"),
+    )
+
+
+def _probe_later_spec():
+    """A check whose only analyzer is not implemented yet."""
+    return AnalyzerSpec(
+        name="probe-later",
+        check="probe-later",
+        capability="probe-later",
+        issue=800,
+        implemented=False,
     )
 
 
@@ -185,9 +233,7 @@ def probe(tmp_path, monkeypatch):
     return {"registry": registry, "ran": {"adapter": 0, "rebuild": 0}}
 
 
-def test_the_test_analyzer_is_picked_up_everywhere(
-    probe, monkeypatch, tmp_path
-):
+def test_the_test_analyzer_is_picked_up_everywhere(probe, monkeypatch, tmp_path, capsys):
     """One registry entry, one adapter and one converter pick the analyzer
     up in all seven places: ``--checks``, the doctor, ``[[require]]``, the
     manifest, the store rebuild, the findings file and the scorer. The
@@ -237,49 +283,88 @@ def test_the_test_analyzer_is_picked_up_everywhere(
     monkeypatch.setitem(pipeline._EVIDENCE_COLLECTORS, "probe", probe_collector)
     monkeypatch.setitem(store_rebuild._RAW_REPORT_READERS, "probe", probe_rebuild_reader)
     monkeypatch.setitem(pipeline._FINDINGS_WHEN, "probe", lambda ctx: ran["adapter"] > 0)
-    monkeypatch.setattr(
-        analyzers,
-        "_FINDINGS_CONVERTER_MODULES",
-        {**analyzers._FINDINGS_CONVERTER_MODULES, "probe_findings": "test.test_check_registry"},
+    # The converter lives in a module of its own for the test's lifetime, so
+    # the registry imports it by name the way it imports a shipped one.
+    converter_module = types.ModuleType("depscan_probe_findings")
+    setattr(converter_module, "probe_findings", probe_findings)
+    monkeypatch.setitem(sys.modules, converter_module.__name__, converter_module)
+    monkeypatch.setitem(
+        analyzers._FINDINGS_CONVERTER_MODULES, "probe_findings", converter_module.__name__
     )
-    globals()["probe_findings"] = probe_findings
 
-    # 1. --checks picks the check up.
-    derived = checks_table.build_checks(registry)
-    assert "probe" in derived
-    monkeypatch.setattr(checks_table, "CHECKS", derived)
-    args = argparse.Namespace(checks=["probe"], profile=None)
+    # 1. --checks picks the check up: the scan verb's help and usage check,
+    # the resolver, and the all expansion over a doctor report.
+    from depscan.commands import build_parser
+
+    parser = build_parser()
+    args = parser.parse_args(["scan", str(tmp_path), "--checks", "probe"])
+    assert checks_table.unknown_checks(checks_table.parse_checks(args.checks)) == []
+    assert "probe" in checks_table.check_names()
     resolution = checks_table.resolve(args, expand=False)
     assert "probe" in resolution.checks
+    with monkeypatch.context() as scoped:
+        scoped.setattr(analyzers, "default", lambda: analyzers.REGISTRY)
+        assert checks_table.unknown_checks(["probe"]) == ["probe"], "positive control"
 
-    # 2. doctor lists the capability.
-    rows = [row[0] for row in analyzers.capability_rows(registry)]
-    assert "probe" in rows
-    assert "probe" in [row.name for row in doctor_lib._capability_rows(registry)]
-
-    # 3. [[require]] accepts the capability once the schema is generated.
-
-    from analysis_lib.findings.schemas import schema_text
-
-    generated = analyzers.decisions_schema_text(
-        schema_text("depscan-decisions.schema.json"), registry
+    # 2. depscan doctor lists the capability, through the command itself.
+    # The tool probes are stubbed for this step only: the probe needs none.
+    with monkeypatch.context() as scoped:
+        scoped.setattr(doctor_lib, "build_tools", lambda: ([doctor_lib._python_status()], {}))
+        scoped.setattr(doctor_lib, "_vdb_status", lambda: {"present": False})
+        assert doctor_lib.run_doctor_command(["--format", "json", "--require", "probe"]) == 0
+        document = json.loads(capsys.readouterr().out)
+        rows = {row["name"]: row for row in document["capabilities"]}
+        assert rows["probe"]["status"] == "available"
+        assert rows["probe"]["description"] == "Probe analysis."
+        report = doctor_lib.doctor()
+    expanded = checks_table.resolve(
+        argparse.Namespace(checks=["all"], profile=None), doctor_report=report
     )
-    match = analyzers._ENUM_LINE_PATTERN.search(generated)
-    assert match is not None
-    block = match.group(0)
-    assert '"probe"' in block.split('"enum": [', 1)[1].split(']', 1)[0]
+    assert "probe" in expanded.checks
 
-    # 7 (checked early, before the scan): the scorer's stage map.
-    import importlib.util
+    # 3. [[require]] capability = "probe" loads against the schema the
+    # registry generates; the shipped registry refuses it.
+    from analysis_lib.findings import decisions as decision_lib
 
-    scorer_spec = importlib.util.spec_from_file_location(
-        "corpus_score", "contrib/corpus/score.py"
+    decisions_file = tmp_path / "decisions.toml"
+    decisions_file.write_text('[[require]]\ncapability = "probe"\n', encoding="utf-8")
+    loaded = decision_lib.load_decisions(str(decisions_file))
+    assert [entry.capability for entry in loaded.requires] == ["probe"]
+    with monkeypatch.context() as scoped:
+        scoped.setattr(analyzers, "default", lambda: analyzers.REGISTRY)
+        with pytest.raises(decision_lib.DecisionsError, match="probe"):
+            decision_lib.load_decisions(str(decisions_file))
+    later = Registry(registry.specs + (_probe_later_spec(),))
+    with monkeypatch.context() as scoped:
+        scoped.setattr(analyzers, "default", lambda: later)
+        decisions_file.write_text('[[require]]\ncapability = "probe-later"\n', encoding="utf-8")
+        with pytest.raises(decision_lib.DecisionsError, match="does not assess probe-later yet"):
+            decision_lib.load_decisions(str(decisions_file))
+
+    # 7 (checked early, before the scan): the scorer gates the probe's
+    # categories on its stage.
+    assert corpus_score.stage_categories()["probe-stage"] == ("code",)
+    stage_scan = corpus_score.ItemScan(
+        {"scan": {"types": ["python"]}},
+        types.SimpleNamespace(
+            reports_dir=str(tmp_path),
+            findings=[],
+            project_types=["python"],
+            manifest={
+                "stages": [
+                    {
+                        "name": "probe-stage",
+                        "projectType": "python",
+                        "status": "failed",
+                        "reason": "the probe stage failed",
+                    }
+                ]
+            },
+        ),
     )
-    assert scorer_spec is not None and scorer_spec.loader is not None
-    scorer = importlib.util.module_from_spec(scorer_spec)
-    scorer_spec.loader.exec_module(scorer)
-    assert "probe-stage" in scorer.stage_categories(registry)
-    assert scorer.stage_categories(registry)["probe-stage"] == ("code",)
+    category = corpus_score.score_categories(stage_scan, {})["code"]
+    assert category["status"] == "not-assessed"
+    assert "the probe stage failed" in category["reason"]
 
     # 4-6. a scan with the fixture registry: the manifest entry, the store
     # rebuild and the findings file.
@@ -361,9 +446,6 @@ def test_the_test_analyzer_is_picked_up_everywhere(
         bom_dir=str(bom_dir),
         reports_dir=str(tmp_path / "reports"),
         no_banner=True,
-    )
-    monkeypatch.setattr(
-        type(options), "checks", getattr(options, "checks", []), raising=False
     )
     options.checks = ["probe", "vulnerabilities"]
     result = api.scan(options, render=False)
