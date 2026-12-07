@@ -1,6 +1,7 @@
 """Tests for the golem evidence adapter.
 
-The fixtures under ``tests/data/golem`` are real golem 4.3.1 reports,
+The fixtures under ``tests/data/golem`` are real golem 4.3.1 reports (and
+one golem 4.4.0 report of schema v7),
 recorded over the small repos in ``test/data/golem/repos`` and trimmed per
 the README next to them. The tests cover the version gate, malformed and
 truncated reports, the budget markers golem stamps, record paths and ids
@@ -258,7 +259,7 @@ def test_every_schema_version_is_read_and_recorded(version):
 @pytest.mark.parametrize(
     "version",
     [
-        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v7",
+        "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v8",
         "https://cdxgen.github.io/cdxgen-plugins-bin/golem/schema/v99.4",
         "0.1",
     ],
@@ -273,6 +274,27 @@ def test_a_report_of_another_major_is_refused_with_the_version_named(version):
     assert result.records == []
     assert str(version) in (result.reason or "")
     assert "major" in (result.reason or "")
+
+
+def test_a_schema_v7_report_reads_the_same_records_as_v6():
+    """golem 4.4.0 writes schema v7, which only adds the cgo pointer-check
+    fields to v6. The v7 recording of reachable-app is read, and yields the
+    same records as the v6 recording of the same repo."""
+    v7 = _report("golem-reachable-app-v7.json")
+    assert v7["schemaVersion"].endswith("/schema/v7")
+    assert "cgo" in v7
+    result = extract(
+        v7,
+        source=SOURCE,
+        producer_version="4.4.0",
+        bom_components=CASES["golem-reachable-app.json"]["bom"],
+        extra_components=CASES["golem-reachable-app.json"]["extra"],
+    )
+    baseline = _extract("golem-reachable-app.json")
+    assert result.status == STATUS_COMPLETED, result.reason
+    assert result.records
+    assert sorted(r.id for r in result.records) == sorted(r.id for r in baseline.records)
+    assert {r.producer.report_schema_version for r in result.records} == {v7["schemaVersion"]}
 
 
 def test_an_endpoint_that_resolves_to_no_module_is_a_caveat_not_a_drop():
