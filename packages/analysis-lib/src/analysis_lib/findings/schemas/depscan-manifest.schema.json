@@ -89,7 +89,7 @@
       "items": {
         "$ref": "#/$defs/analyzer"
       },
-      "description": "One entry per analyzer that ran or was asked for, per project type, in the order the stages ran. A status of not-applicable means the registry's target kinds and predicate exclude the analyzer from this target, and it is never counted as assessed; not-assessed means it applied but produced nothing to read, with the reason."
+      "description": "One entry per analyzer that ran or was asked for, per project type, in the order the analyzers were first recorded: the account of every analyzer run, which the stages that ran one analyzer restate. A status of not-applicable means the registry's target kinds and predicate exclude the analyzer from this target, and it is never counted as assessed; not-assessed means it applied but produced nothing to read, with the reason. An empty array when no analyzer was asked for; absent only in a manifest written before the entries existed."
     },
     "options": {
       "type": "object",
@@ -553,6 +553,11 @@
           },
           "description": "On the database stage when it is not assessed: the project types whose components the database had no data for. A requirement that names a project type fails on this stage only when this list names it."
         },
+        "analyzer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The analyzer whose entry in the manifest's analyzers list this stage restates: license on the licenses stage, cdx-audit on the risk stage, vdb on the matching stage. The stage's status, reason and notAssessed lines are read from that entry, so a reader of the analyzers list skips them rather than count them twice. Absent on a stage that runs no single analyzer, and on a stage whose analyzer was not asked for."
+        },
         "status": {
           "type": "string",
           "enum": [
@@ -579,14 +584,14 @@
           "items": {
             "type": "string"
           },
-          "description": "Reasons parts of this stage's analysis did not run even though the stage completed, for example an atom run that a timeout stopped. Empty or absent for a stage whose whole scope ran."
+          "description": "Reasons parts of this stage's analysis did not run even though the stage completed, for example an atom run that a timeout stopped. On a stage that names an analyzer they are the details of that analyzer entry's caveats. Empty or absent for a stage whose whole scope ran."
         },
         "analyzers": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/analyzer"
           },
-          "description": "The reachability analyzers this stage could have used, each with its capability and whether the analyzer's evidence adapter read a report."
+          "description": "On the enrichment stage: the reachability analyzers the project type asked for, each with its capability, status, reason and caveats as the manifest's analyzers entry for it states them, so the stage and the entries never disagree. Readers of this version read the analyzers list instead."
         },
         "outputs": {
           "type": "array",
@@ -651,7 +656,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The files the run covered, as scan-directory-relative paths with / separators. Absent for an analyzer that covers the whole scan or names no files."
+          "description": "The files the run covered, as relative paths with / separators: the reports the analyzer's adapter read as its evidence records name them, the audit reports cdx-audit wrote, or the BOM documents the vulnerability and license analyzers read, relative to the scan directory or to the BOM directory a BOM directory scan read. Absent for an analyzer that names no files."
         },
         "recordCount": {
           "type": "integer",
@@ -661,7 +666,7 @@
         "findingCount": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many findings the analyzer's converter built for the findings file. Absent for an analyzer whose findings are not counted."
+          "description": "How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. Absent for an analyzer with no findings converter."
         }
       },
       "description": "One analyzer run, accounted for: what it completed, what it could not assess, what does not apply to this target and why, what it spent and what it covered."

@@ -160,14 +160,14 @@ class TypeScan:
     operations_bom_file: Optional[str] = None
     target_bom_file: Optional[str] = None
     # Why the supply-chain audit failed when it ran and degraded; the scan
-    # goes on.
+    # goes on. The cdx-audit analyzer entry carries it to the manifest.
     risk_error: Optional[str] = None
-    # Why a requested supply-chain audit had nothing it could audit for
-    # this type.
-    risk_not_assessed: Optional[str] = None
     #: The cdx-audit report files this type's audit wrote, for the risk
-    #: stage's manifest outputs.
+    #: stage's manifest outputs and the cdx-audit entry's targets.
     audit_output_files: List[str] = field(default_factory=list)
+    #: The BOM a purl search built for the audit to read: an output of the
+    #: risk stage, but an input of the audit, so never one of its targets.
+    audit_built_files: List[str] = field(default_factory=list)
     #: What the audit could not assess, in its own words: skipped or failed
     #: targets, a target cap or time budget that cut the queue, registry
     #: lookups that did not run or did not answer. Recorded on the risk
@@ -179,18 +179,19 @@ class TypeScan:
     #: run widens ``bom_files`` to the whole reports directory; the
     #: supply-chain audit reads only this type's own.
     generated_bom_files: List[str] = field(default_factory=list)
-    #: How many of this type's packages carried no license data at all, as
-    #: the notAssessed line the licenses stage records; None when the stage
-    #: did not run or every package carried license data.
-    license_not_assessed: Optional[str] = None
     #: Why the requested explanation rendered nothing, named by the
     #: explainer (a missing input or the rendering gates); None when
     #: something was rendered or no explanation was requested.
     explain_not_assessed: Optional[str] = None
-    #: Why a requested blint binary review did not assess, recorded as the
-    #: scan's binary-review stage; empty when the review ran or none was
-    #: requested.
-    review_not_assessed: List[str] = field(default_factory=list)
+    #: This type's manifest analyzer entries, keyed by analyzer name in the
+    #: order they were first recorded. They are the one account of what each
+    #: analyzer did for the type: the manifest lists the same dictionaries,
+    #: and the licenses, risk and matching stages take their status, reason
+    #: and notAssessed lines from them (see :func:`put_analyzer_entry`).
+    analyzer_entries: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    #: The blint report directory this type's adapter read, so a directory
+    #: another type already accounted for is not counted twice.
+    blint_report_dir: Optional[str] = None
     #: The build-state directories the type's single run from the scan root
     #: could create there and that did not exist when it started.
     build_state_candidates: List[str] = field(default_factory=list)
@@ -333,6 +334,10 @@ class ScanContext:
     #: whatever the inventory outcome of the type that ran it was.
     blint_review_ran: bool = False
     blint_coverage_files: List[str] = field(default_factory=list)
+    #: The blint report directories an analyzer entry already accounts
+    #: for: a type that reads another type's review gets no entry of its
+    #: own, so one review is one entry.
+    blint_entry_dirs: Set[str] = field(default_factory=set)
     #: The Python object ids of the records already in ``evidence_records``,
     #: so a result shared by several types is added once.
     evidence_record_objects: Set[int] = field(default_factory=set)
@@ -1413,6 +1418,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             findings,
             manifest={
                 "stages": list(getattr(scan_dir, "stages", None) or []),
+                "analyzers": list(getattr(scan_dir, "analyzers", None) or []),
                 "decisions": getattr(scan_dir, "decisions_record", None),
             },
             expectations=getattr(ctx, "expectations", None),
@@ -1628,7 +1634,9 @@ def stage_decisions(ctx) -> bool:
         document = decisions_mod.apply_run_decisions(
             ctx.decisions,
             findings,
-            stages=scan_dir.stages,
+            stages=scan_directory.gate_entries(
+                {"stages": scan_dir.stages, "analyzers": getattr(scan_dir, "analyzers", None)}
+            ),
             vulns=ctx.all_pkg_vulnerabilities,
             source="scan",
             scan_dir=str(ctx.reports_dir),
@@ -2724,7 +2732,11 @@ def _produce_boms(ctx, scan):
             getattr(bom_result, "introspection_gate_missed", None) or []
         )
         scan.adapter_results = dict(getattr(bom_result, "adapter_results", None) or {})
-        scan.review_not_assessed = list(getattr(bom_result, "review_not_assessed", None) or [])
+        review_failures = list(getattr(bom_result, "review_not_assessed", None) or [])
+        if review_failures:
+            # The review ran during the BOM step and failed; its entry is
+            # recorded now, so a type whose inventory fails still has it.
+            record_blint_failure(ctx, scan, review_failures)
     if not creation_status:
         # The generator's own reason, when it gave one, says more than the
         # generic line: a cdxgen failure names its exit status and the
@@ -2977,8 +2989,10 @@ def stage_analysis_licenses(ctx, scan) -> bool:
     manifest can record the stage as skipped rather than silent. When it
     ran, the report file is written whatever the lookup matched (see
     :func:`licenses_risk_table`), and the packages whose BOM entries stated
-    no license are counted in ``scan.license_not_assessed`` so the manifest
-    can say they were never assessed rather than clean.
+    no license are counted in a caveat on the license analyzer entry, so
+    the manifest can say they were never assessed rather than clean. A
+    license check that offline mode could not fetch data for records the
+    entry as not assessed.
     """
     args = ctx.args
     # Is the user interested in seeing license risks? Handle that first before any security-related analysis.
@@ -2989,25 +3003,24 @@ def stage_analysis_licenses(ctx, scan) -> bool:
             # registries. The stage was not skipped as unrequested; it
             # could not run, and the reason is an error line, so the
             # condition is impossible to miss in a CI log.
-            scan.license_not_assessed = (
+            reason = (
                 "needs network access; --offline was set, so cdxgen fetched "
                 "no license data and no package's license was assessed"
             )
-            LOG.error("%s", scan.license_not_assessed)
-            record_licenses_analyzers(
-                ctx, scan, ran=False, reason=scan.license_not_assessed
-            )
+            LOG.error("%s", reason)
+            record_licenses_analyzers(ctx, scan, ran=False, reason=reason)
         return False
     licenses_results = bulk_lookup(
         build_license_data(license_data_dir, spdx_license_list),
         pkg_list=scan.pkg_list,
     )
     without, total = packages_without_license_data(scan.pkg_list, licenses_results)
-    if without:
-        scan.license_not_assessed = (
-            f"{without} of {total} packages carry no license data at all; "
-            "their licenses were not assessed"
-        )
+    gap = (
+        f"{without} of {total} packages carry no license data at all; "
+        "their licenses were not assessed"
+        if without
+        else None
+    )
     from depscan.lib.bom import analysis_producer_dir
 
     units = _unit_package_keys(scan)
@@ -3035,7 +3048,7 @@ def stage_analysis_licenses(ctx, scan) -> bool:
         ltable = licenses_risk_table(scan.project_type, licenses_results, license_report_file)
     if ltable and not args.no_vuln_table:
         console.print(ltable)
-    record_licenses_analyzers(ctx, scan, ran=True)
+    record_licenses_analyzers(ctx, scan, ran=True, gap=gap)
     return True
 
 
@@ -3312,10 +3325,18 @@ def _warn_audit_unavailable(ctx, reason: str) -> None:
         LOG.warning("The supply-chain audit cannot run: %s.", reason)
 
 
+class AuditReportRefused(cdx_audit.CdxAuditError):
+    """A cdx-audit report the adapter refused for the report version it
+    names: the run worked, and this dep-scan does not read its shape, so
+    the audit is not assessed rather than failed."""
+
+
 def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=None):
     """Run one cdx-audit and read its report through the adapter; the
-    adapter result. Raises CdxAuditError for a run that failed."""
-    from analysis_lib.evidence.adapters import STATUS_COMPLETED
+    adapter result. Raises :class:`AuditReportRefused` for a report of a
+    version the adapter does not read, and CdxAuditError for a run that
+    failed."""
+    from analysis_lib.evidence.adapters import STATUS_COMPLETED, version_refusal
     from analysis_lib.evidence.adapters.cdx_audit import extract as cdx_audit_extract
 
     # The [tools.cdx-audit] arguments follow dep-scan's own, and its
@@ -3344,7 +3365,13 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
     )
     if adapter_result.status != STATUS_COMPLETED:
         # A report the adapter could not read is never an audit with
-        # nothing to report.
+        # nothing to report. One whose version the adapter refuses is told
+        # apart from one that is broken: the tool worked, and dep-scan
+        # cannot read what it wrote.
+        report = result.report if isinstance(result.report, dict) else {}
+        refusal = version_refusal(report.get("version"), "cdx-audit")
+        if refusal:
+            raise AuditReportRefused(refusal)
         raise cdx_audit.CdxAuditError(adapter_result.reason or "unreadable report")
     return adapter_result, result
 
@@ -3457,11 +3484,12 @@ def stage_analysis_risk(ctx, scan) -> bool:
     the scan's packages, and that reaches the caveats.
 
     Returns False when the audit did not run. A missing or too-old
-    cdx-audit, or a scan with no BOM to audit, records why in
-    ``scan.risk_not_assessed`` rather than reading as a clean result, with
-    one console warning per scan when the tool is the reason. A direct run
-    that fails records the stage as failed and keeps the findings of the
-    runs that completed. A predictive run that fails after the direct audit
+    cdx-audit, a scan with no BOM to audit, or reports whose version the
+    adapter refuses record why on the cdx-audit analyzer entry as not
+    assessed, rather than reading as a clean result, with one console
+    warning per scan when the tool is the reason. A direct run that fails
+    records the entry as failed and keeps the findings of the runs that
+    completed; a refused report beside completed ones is a coverage caveat. A predictive run that fails after the direct audit
     completed is a coverage caveat, not a failure. The report's skipped and
     failed targets and its shortfalls (a target cap or time budget that cut
     the queue) become coverage caveats on every record, so the findings
@@ -3473,9 +3501,8 @@ def stage_analysis_risk(ctx, scan) -> bool:
     cmd = cdx_audit.find_cdx_audit_cmd()
     if not cmd:
         reason = cdx_audit.locate_cdx_audit().reason or cdx_audit.NOT_FOUND_REASON
-        scan.risk_not_assessed = f"{reason}; check `depscan doctor`"
         _warn_audit_unavailable(ctx, reason)
-        record_risk_analyzers(ctx, scan)
+        record_risk_analyzers(ctx, scan, not_assessed=f"{reason}; check `depscan doctor`")
         return False
     version = cdx_audit.cdx_audit_version(cmd)
     if not cdx_audit.check_cdx_audit_version(version):
@@ -3483,20 +3510,24 @@ def stage_analysis_risk(ctx, scan) -> bool:
             f"cdx-audit {version or 'of an unknown version'} predates the options this "
             f"scan needs; cdxgen {cdx_audit.CDX_AUDIT_MIN_VERSION} or newer is required"
         )
-        scan.risk_not_assessed = reason
         _warn_audit_unavailable(ctx, reason)
-        record_risk_analyzers(ctx, scan)
+        record_risk_analyzers(ctx, scan, not_assessed=reason)
         return False
     bom_files = _audit_bom_files(ctx, scan)
     if not bom_files:
-        scan.risk_not_assessed = (
-            f"the supply-chain audit was requested, but the {scan.project_type} scan "
-            "produced no BOM and holds no packages to build one from"
+        record_risk_analyzers(
+            ctx,
+            scan,
+            not_assessed=(
+                f"the supply-chain audit was requested, but the {scan.project_type} scan "
+                "produced no BOM and holds no packages to build one from"
+            ),
         )
-        record_risk_analyzers(ctx, scan)
         return False
     if getattr(args, "search_purl", None):
-        scan.audit_output_files.extend(bom_files)
+        # The purl search built this BOM for the audit: the stage wrote it,
+        # and the audit read it.
+        scan.audit_built_files.extend(bom_files)
     scan_profile = ctx.depscan_options.get("scan_profile")
     offline = bool(scan_profile == "offline" or ctx.depscan_options.get("vdb_offline", False))
     predictive = scan_profile in PREDICTIVE_PROFILES and not offline
@@ -3506,6 +3537,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
     records = []
     caveats = []
     failures = []
+    refusals = []
     predictive_boms = [
         bom for bom in boms if predictive and bom.purl_types & set(PREDICTIVE_PURL_TYPES)
     ]
@@ -3530,12 +3562,25 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 ctx=ctx,
                 project_root=_project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir),
             )
+        except AuditReportRefused as e:
+            refusals.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
+            continue
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
             continue
         scan.audit_output_files.append(report_file)
         records.extend(adapter_result.records)
         caveats.extend(adapter_result.caveats)
+    if refusals and len(refusals) == len(boms) and not failures:
+        # Every direct report was of a version this dep-scan does not read:
+        # nothing was assessed, and the reason names the version.
+        record_risk_analyzers(ctx, scan, not_assessed="; ".join(refusals))
+        LOG.warning(
+            "The supply-chain audit of the %s scan was not assessed: %s",
+            scan.project_type,
+            "; ".join(refusals),
+        )
+        return False
     if predictive_boms:
         _run_predictive_audit(
             ctx,
@@ -3550,6 +3595,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
     # Kept in the order the reports stated them, so a rescan of the same
     # tree writes the same list.
     scan.audit_caveats = list(dict.fromkeys(caveat.detail for caveat in caveats))
+    scan.audit_caveats.extend(f"the audit report was not read: {refusal}" for refusal in refusals)
     if offline:
         # The audit ran, but only the part of it that reads the BOM alone.
         # What it left out is said first, in the words every offline gap
@@ -4090,12 +4136,15 @@ def _doctor_analyzer_version(analyzer: str, ctx) -> str:
 def _scan_target_info(ctx, scan) -> "analyzers_lib.TargetInfo":
     """What the registry's ``applies`` predicates see of this type's target.
 
-    The target kind is the one the scan's inventory paths and project
-    types state: a purl search, a BOM or BOM directory, a container alias,
-    a binary type, an app type, and the source tree everything else
-    scans."""
+    The target kind is the one the scan's inventory paths and this type
+    state: a purl search, a BOM or BOM directory (facts of the whole
+    scan's arguments), then the type itself, a container alias, a binary
+    type, an app type, and the source tree everything else scans. Another
+    type of the same scan never decides this type's kind: a ``-t java -t
+    docker`` scan's java type is a source tree."""
     args = ctx.args
-    types = {str(ptype).lower() for ptype in [*ctx.project_types, scan.project_type]}
+    project_type = str(scan.project_type or "")
+    types = {project_type.lower()} if project_type else set()
     if getattr(args, "search_purl", None):
         kind = "purl"
     elif getattr(args, "bom", None):
@@ -4114,7 +4163,7 @@ def _scan_target_info(ctx, scan) -> "analyzers_lib.TargetInfo":
         kind = "source"
     return analyzers_lib.TargetInfo(
         kind=kind,
-        project_types=tuple(types),
+        project_types=(project_type,) if project_type else (),
         has_boms=bool(scan.bom_files),
         has_reports=bool(scan.adapter_results),
     )
@@ -4125,30 +4174,63 @@ def _analyzer_caveats(result) -> List[Dict[str, str]]:
     return [{"kind": caveat.kind, "detail": caveat.detail} for caveat in (result.caveats or [])]
 
 
-def _gap_caveats(lines: List[str]) -> List[Dict[str, str]]:
+def _gap_caveats(lines) -> List[Dict[str, str]]:
     """The caveat list for the gaps a stage stated in its own words."""
-    return [{"kind": "coverage-gap", "detail": line} for line in lines if line]
+    return [{"kind": "coverage-gap", "detail": line} for line in lines or [] if line]
 
 
-def _relative_target(ctx, path) -> Optional[str]:
-    """A file inside the scan directory as a manifest target, or None for a
-    file elsewhere; the spelling is the manifest's own."""
-    if not (path and ctx.reports_dir and os.path.isfile(path)):
+def _relative_path(path, base) -> Optional[str]:
+    """``path`` relative to ``base`` with / separators, or None when it lies
+    outside ``base`` or on another drive."""
+    if not (path and base):
         return None
-    absolute_reports = os.path.abspath(ctx.reports_dir)
-    absolute_path = os.path.abspath(path)
     try:
-        relative = os.path.relpath(absolute_path, absolute_reports)
+        relative = os.path.relpath(os.path.abspath(path), os.path.abspath(base))
     except ValueError:
         return None
-    if relative.startswith(os.pardir + os.sep) or relative == os.pardir:
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
         return None
     return relative.replace(os.sep, "/")
 
 
+def _file_targets(ctx, scan, paths) -> List[str]:
+    """The files an analyzer covered as manifest targets: each one relative
+    to the scan directory, or to the BOM directory a BOM directory scan
+    read, sorted and once each. A file outside both is left out, so a
+    target never carries an absolute path."""
+    bases = [base for base in (ctx.reports_dir, getattr(scan, "bom_dir", None)) if base]
+    found = []
+    for path in paths or []:
+        if not (path and os.path.isfile(path)):
+            continue
+        for base in bases:
+            relative = _relative_path(path, base)
+            if relative:
+                found.append(relative)
+                break
+    return sorted(set(found))
+
+
+def _record_targets(result) -> List[str]:
+    """The reports an adapter read, as its records name them: the
+    record sources, which are already relative, sorted and once each."""
+    if result is None:
+        return []
+    return sorted(
+        {
+            str(record.source)
+            for record in result.records or []
+            if getattr(record, "source", None) and not os.path.isabs(str(record.source))
+        }
+    )
+
+
 def _not_applicable_reason(spec, target: "analyzers_lib.TargetInfo") -> str:
     """Why an analyzer does not apply to one target, in plain words."""
-    return f"the scan's target is a {target.kind}, which gives the {spec.name} analyzer nothing to read"
+    return (
+        f"the scan's target is a {target.kind}, which gives the {spec.name} analyzer "
+        "nothing to read"
+    )
 
 
 def _manifest_entry(
@@ -4163,160 +4245,278 @@ def _manifest_entry(
     targets=None,
     gaps=None,
 ):
-    """One analyzer entry for the manifest, as the schema defines it."""
+    """One analyzer entry for the manifest, as the schema defines it.
+
+    ``findings`` is the count the analyzer's findings converter built, and
+    is written whenever the converter ran, zero included; ``targets`` are
+    the files it covered."""
     entry: Dict[str, Any] = {"name": spec.name, "status": status}
     if spec.capability:
         entry["capability"] = spec.capability
-    entry["projectType"] = scan.project_type
+    project_type = getattr(scan, "project_type", None)
+    if project_type:
+        entry["projectType"] = project_type
     if reason:
         entry["reason"] = reason
     caveats = _analyzer_caveats(result) if result is not None else []
-    caveats = caveats + _gap_caveats(gaps or [])
+    caveats = caveats + _gap_caveats(gaps)
     if caveats:
         entry["caveats"] = caveats
     if result is not None and result.status == "completed":
         entry["recordCount"] = len(result.records)
-    if findings:
-        entry["findingCount"] = findings
+    if findings is not None:
+        entry["findingCount"] = int(findings)
     if targets:
-        entry["targets"] = targets
+        entry["targets"] = list(targets)
     return entry
+
+
+def put_analyzer_entry(ctx, scan, entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Record one analyzer entry for this type, once per analyzer.
+
+    The entry is kept on the type scan and, when the scan writes a scan
+    directory, the same dictionary is listed in the manifest's
+    ``analyzers``. A second entry for the same analyzer and type replaces
+    the first in place, so the manifest keeps one entry per run in the
+    order the analyzers were first recorded."""
+    entries = getattr(scan, "analyzer_entries", None)
+    if entries is None:
+        entries = {}
+        scan.analyzer_entries = entries
+    existing = entries.get(entry["name"])
+    if existing is not None:
+        existing.clear()
+        existing.update(entry)
+        return existing
+    entries[entry["name"]] = entry
+    scan_dir = getattr(ctx, "scan_dir", None)
+    if scan_dir is not None:
+        scan_dir.record_analyzer(entry)
+    return entry
+
+
+def _reachability_asked(ctx, scan) -> List[str]:
+    """The reachability analyzers this type asked for, in registry order:
+    none when reachability is off, else the ones its project type selects."""
+    analyzer = ctx.depscan_options.get("reachability_analyzer")
+    if not analyzer or analyzer == "off":
+        return []
+    from depscan.lib.bom import reachability_analyzers_for_types
+
+    selected = set(reachability_analyzers_for_types([scan.project_type]))
+    return [name for name in analyzers_lib.default().reachability_names() if name in selected]
+
+
+def _license_requested(ctx) -> bool:
+    """Whether the scan asked for license analysis, the condition
+    :func:`stage_analysis_licenses` runs on, the offline refusal included."""
+    profile = getattr(ctx.args, "profile", None) or ""
+    return bool(
+        os.getenv("FETCH_LICENSE", "") in ("1", "true")
+        or "license" in profile
+        or getattr(ctx, "license_not_fetched_offline", False)
+    )
+
+
+def _blint_requested(ctx, scan) -> bool:
+    """Whether this type asked for blint's binary review."""
+    return blint_reviews_requested({**ctx.depscan_options, "project_type": [scan.project_type]})
+
+
+def stage_analyzers(ctx, scan, stage: str) -> List[str]:
+    """The analyzers one stage of this type runs or accounts for and that
+    the scan asked for, in the order their entries are recorded."""
+    if stage == "licenses":
+        return ["license"] if _license_requested(ctx) else []
+    if stage == "risk":
+        return ["cdx-audit"] if ctx.perform_risk_audit else []
+    if stage == "enrichment":
+        return [
+            *_reachability_asked(ctx, scan),
+            *(["blint"] if _blint_requested(ctx, scan) else []),
+        ]
+    if stage == "matching":
+        return ["vdb"]
+    return []
+
+
+#: The stages whose analyzers a type scan accounts for, in the order the
+#: stages run.
+ANALYZER_STAGES = ("licenses", "risk", "enrichment", "matching")
+
+
+def record_unrun_analyzers(
+    ctx, scan, status: str, reason: str, *, stage: Optional[str] = None
+) -> None:
+    """Give every analyzer the scan asked of this type, and that has no
+    entry yet, an entry with ``status`` and ``reason``.
+
+    A type whose inventory produced nothing, or a scan a stage stopped,
+    never reaches the stages that record the entries; the analyzers it had
+    asked for are still accounted for. ``stage`` limits the entries to the
+    analyzers of that stage, for the stage that stopped the scan."""
+    registry = analyzers_lib.default()
+    stages = (stage,) if stage else ANALYZER_STAGES
+    existing = getattr(scan, "analyzer_entries", None) or {}
+    for name in [name for each in stages for name in stage_analyzers(ctx, scan, each)]:
+        spec = registry.by_name(name)
+        if spec is None or name in existing:
+            continue
+        put_analyzer_entry(
+            ctx, scan, _manifest_entry(ctx, scan, spec, status=status, reason=reason)
+        )
+
+
+def _reachability_entry(ctx, scan, spec, target) -> Dict[str, Any]:
+    """The entry of one reachability analyzer the type asked for."""
+    registry = analyzers_lib.default()
+    result = scan.adapter_results.get(spec.name)
+    if result is not None and result.status == "completed":
+        return _manifest_entry(
+            ctx, scan, spec, status="completed", result=result, targets=_record_targets(result)
+        )
+    if not registry.applies_to(spec, target):
+        return _manifest_entry(
+            ctx, scan, spec, status="not-applicable", reason=_not_applicable_reason(spec, target)
+        )
+    reason = result.reason if result is not None and result.reason else None
+    reason = (
+        reason
+        or _analyzer_not_assessed_reason(ctx, spec)
+        or f"no {spec.name} report was produced or given for this scan"
+    )
+    return _manifest_entry(ctx, scan, spec, status="not-assessed", reason=reason)
+
+
+def _blint_findings(spec, result) -> Optional[int]:
+    """How many findings blint's converter builds from one result's
+    records, or None when the result is not completed."""
+    if result is None or result.status != "completed":
+        return None
+    convert = analyzers_lib.import_findings_converter(spec)
+    return len(convert(result.records)) if convert is not None else None
+
+
+def _own_blint_dir(scan, directory: Optional[str]) -> bool:
+    """Whether ``directory`` is the review directory this type's own review
+    writes, ``analysis/blint/<type>/root``."""
+    if not directory:
+        return False
+    head, tail = os.path.split(os.path.normpath(directory))
+    return tail == "root" and os.path.basename(head) == str(scan.project_type)
+
+
+def _blint_entry(ctx, scan, spec, target) -> Optional[Dict[str, Any]]:
+    """The entry of blint's binary review for this type, or None.
+
+    One review is one entry. A type reads its own review's reports; a type
+    that falls back to reports another type's entry already accounts for
+    (the first type's directory, or an earlier layout's shared one) reads
+    no review of its own. A review that failed in the inventory stage
+    keeps its failed entry, with what the adapter still read."""
+    result = scan.adapter_results.get(spec.name)
+    directory = getattr(scan, "blint_report_dir", None)
+    accounted = getattr(ctx, "blint_entry_dirs", None)
+    if accounted is None:
+        accounted = set()
+        ctx.blint_entry_dirs = accounted
+    if (
+        result is not None
+        and directory
+        and not _own_blint_dir(scan, directory)
+        and directory in accounted
+    ):
+        result = None
+    requested = _blint_requested(ctx, scan)
+    existing = (getattr(scan, "analyzer_entries", None) or {}).get(spec.name)
+    if result is not None and directory:
+        accounted.add(directory)
+    if existing is not None and existing.get("status") == "failed":
+        return _manifest_entry(
+            ctx,
+            scan,
+            spec,
+            status="failed",
+            reason=existing.get("reason"),
+            result=result,
+            findings=_blint_findings(spec, result),
+            targets=_record_targets(result),
+        )
+    if result is not None:
+        if result.status == "completed":
+            return _manifest_entry(
+                ctx,
+                scan,
+                spec,
+                status="completed",
+                result=result,
+                findings=_blint_findings(spec, result),
+                targets=_record_targets(result),
+            )
+        return _manifest_entry(
+            ctx,
+            scan,
+            spec,
+            status="not-assessed",
+            reason=result.reason or "the binary review's reports could not be read",
+        )
+    if not requested:
+        return None
+    if not analyzers_lib.default().applies_to(spec, target):
+        return _manifest_entry(
+            ctx, scan, spec, status="not-applicable", reason=_not_applicable_reason(spec, target)
+        )
+    return _manifest_entry(
+        ctx,
+        scan,
+        spec,
+        status="not-assessed",
+        reason=_analyzer_not_assessed_reason(ctx, spec)
+        or f"the binary review wrote no report for the {scan.project_type} type",
+    )
 
 
 def _enrichment_analyzer_entries(ctx, scan) -> List[Dict[str, Any]]:
     """The analyzer entries of one type's enrichment: the reachability
-    analyzers the type asked for, then cdxgen's BOM evidence, the runtime
-    trace and the binary review.
+    analyzers the type asked for, then the evidence analyzers.
 
-    The entries carry the richer statuses the manifest's ``analyzers`` list
-    publishes: ``not-applicable`` when the registry's target kinds and
-    predicate exclude the analyzer from this target, and ``not-assessed``
-    when it applied but produced nothing to read. The reachability rows of
-    the stage entry itself keep the two statuses they have always carried.
-    """
+    ``not-applicable`` comes only from the registry's target kinds and
+    predicate, for an analyzer that was asked for. An analyzer asked for
+    that applied and read nothing is ``not-assessed`` with the reason. An
+    evidence analyzer no check asks for (cdxgen's BOM evidence, the runtime
+    trace) gets an entry only for a result it produced: with nothing to
+    read it was neither run nor asked for. The supply-chain audit's entry
+    is the risk stage's."""
     registry = analyzers_lib.default()
     target = _scan_target_info(ctx, scan)
-    from depscan.lib.bom import reachability_analyzers_for_types
-
-    # A scan whose checks turn reachability off asked for no reachability
-    # analyzer; the stage entry says the analysis is off.
-    reachability_off = ctx.depscan_options.get("reachability_analyzer") == "off"
-    asked = (
-        set()
-        if reachability_off
-        else set(reachability_analyzers_for_types([scan.project_type]))
-    )
     entries: List[Dict[str, Any]] = []
+    asked = set(_reachability_asked(ctx, scan))
     for spec in registry.reachability_analyzers():
-        if spec.name not in asked:
+        if spec.name in asked:
+            entries.append(_reachability_entry(ctx, scan, spec, target))
+    for spec in registry.evidence_analyzers():
+        if spec.name == "cdx-audit":
+            # The risk stage records the audit's entry.
+            continue
+        if spec.name == "blint":
+            entry = _blint_entry(ctx, scan, spec, target)
+            if entry is not None:
+                entries.append(entry)
             continue
         result = scan.adapter_results.get(spec.name)
-        if result is not None and result.status == "completed":
-            entries.append(_manifest_entry(ctx, scan, spec, status="completed", result=result))
-            continue
-        if not registry.applies_to(spec, target):
+        if result is not None:
+            status = "completed" if result.status == "completed" else "not-assessed"
             entries.append(
                 _manifest_entry(
                     ctx,
                     scan,
                     spec,
-                    status="not-applicable",
-                    reason=_not_applicable_reason(spec, target),
+                    status=status,
+                    reason=result.reason if status != "completed" else None,
+                    result=result,
+                    targets=_record_targets(result),
                 )
             )
-            continue
-        reason = result.reason if result is not None and result.reason else None
-        if not reason:
-            reason = _analyzer_not_assessed_reason(ctx, spec)
-        entries.append(_manifest_entry(ctx, scan, spec, status="not-assessed", reason=reason))
-    for spec in registry.evidence_analyzers():
-        result = scan.adapter_results.get(spec.name)
-        if spec.name == "cdxgen":
-            if result is None:
-                if not scan.bom_files:
-                    entries.append(
-                        _manifest_entry(
-                            ctx,
-                            scan,
-                            spec,
-                            status="not-applicable",
-                            reason="this type produced no BOM document to read",
-                        )
-                    )
-                else:
-                    entries.append(
-                        _manifest_entry(
-                            ctx,
-                            scan,
-                            spec,
-                            status="not-assessed",
-                            reason=_analyzer_not_assessed_reason(ctx, spec)
-                            or "the BOM documents could not be read",
-                        )
-                    )
-            else:
-                status = "completed" if result.status == "completed" else "not-assessed"
-                entries.append(
-                    _manifest_entry(
-                        ctx, scan, spec, status=status, reason=result.reason, result=result
-                    )
-                )
-        elif spec.name == "blint":
-            requested = blint_reviews_requested(
-                {**ctx.depscan_options, "project_type": [scan.project_type]}
-            )
-            review_gaps = list(getattr(scan, "review_not_assessed", None) or [])
-            if result is None and not requested and not review_gaps:
-                continue
-            if review_gaps:
-                entries.append(
-                    _manifest_entry(
-                        ctx,
-                        scan,
-                        spec,
-                        status="failed",
-                        reason="; ".join(review_gaps),
-                        result=result,
-                    )
-                )
-            elif result is not None and result.status == "completed":
-                entries.append(_manifest_entry(ctx, scan, spec, status="completed", result=result))
-            else:
-                reason = result.reason if result is not None and result.reason else None
-                entries.append(
-                    _manifest_entry(
-                        ctx,
-                        scan,
-                        spec,
-                        status="not-assessed",
-                        reason=reason or _analyzer_not_assessed_reason(ctx, spec),
-                    )
-                )
-        elif spec.name == "cdx-audit":
-            # The risk stage records the audit's entry.
-            continue
-        else:
-            # Any other evidence analyzer is accounted for from the registry:
-            # an entry for the result it produced, or a not-applicable entry
-            # when its target kinds cover this target and gave it nothing to
-            # read, and none when it does not apply at all.
-            if result is not None:
-                status = "completed" if result.status == "completed" else "not-assessed"
-                entries.append(
-                    _manifest_entry(
-                        ctx, scan, spec, status=status, reason=result.reason, result=result
-                    )
-                )
-            elif registry.applies_to(spec, target):
-                entries.append(
-                    _manifest_entry(
-                        ctx,
-                        scan,
-                        spec,
-                        status="not-applicable",
-                        reason=_not_applicable_reason(spec, target),
-                    )
-                )
     return entries
 
 
@@ -4331,86 +4531,168 @@ def _analyzer_not_assessed_reason(ctx, spec) -> Optional[str]:
 
 
 def record_enrichment_analyzers(ctx, scan) -> None:
-    """Record one type's enrichment analyzer entries on the scan directory."""
-    if getattr(ctx, "scan_dir", None) is None:
-        return
+    """Record one type's enrichment analyzer entries."""
     for entry in _enrichment_analyzer_entries(ctx, scan):
-        ctx.scan_dir.record_analyzer(entry)
+        put_analyzer_entry(ctx, scan, entry)
+
+
+def enrichment_stage_rows(scan) -> List[Dict[str, Any]]:
+    """The enrichment stage's ``analyzers`` rows, taken from this type's
+    reachability analyzer entries: the name, capability, status, reason
+    and caveats each entry states, so the stage and the manifest's
+    ``analyzers`` list say the same thing."""
+    names = set(analyzers_lib.default().reachability_names())
+    rows = []
+    for name, entry in (getattr(scan, "analyzer_entries", None) or {}).items():
+        if name not in names:
+            continue
+        rows.append(
+            {
+                key: entry[key]
+                for key in ("name", "capability", "status", "reason", "caveats")
+                if key in entry
+            }
+        )
+    return rows
+
+
+def record_blint_failure(ctx, scan, reasons: List[str]) -> None:
+    """Record the failed entry of a blint review that failed during the
+    inventory stage, with each reason; the enrichment stage adds what the
+    adapter still read."""
+    spec = analyzers_lib.default().by_name("blint")
+    if spec is None:
+        return
+    put_analyzer_entry(
+        ctx, scan, _manifest_entry(ctx, scan, spec, status="failed", reason="; ".join(reasons))
+    )
+
+
+def _matching_gaps(scan) -> List[str]:
+    """What the matching stage could not assess for this type, in its own
+    words.
+
+    The usage records whose components the scan did not load grade
+    nothing, and the database rows that name no component are left out of
+    the VDR and the findings; the vdb entry carries the counts as caveats,
+    so neither is dropped silently. The database's own coverage is
+    scan-wide and lands once, on the database stage's entry (see
+    :func:`record_database_coverage`)."""
+    lines = []
+    if scan.ungraded_usage_records:
+        lines.append(
+            f"{scan.ungraded_usage_records} cdxgen usage records grade nothing: "
+            "their components are not in the loaded package list"
+        )
+    rows = getattr(scan.vdr_result, "rows_without_component", 0) or 0
+    if rows:
+        lines.append(
+            f"{rows} vulnerability rows named no component and are not in the VDR or the findings"
+        )
+    return lines
 
 
 def record_matching_analyzers(ctx, scan) -> None:
-    """Record the vulnerability matcher's entry after the matching stage."""
-    if getattr(ctx, "scan_dir", None) is None:
-        return
+    """Record the vulnerability matcher's entry after the matching stage.
+
+    A matcher that returned no result failed. One that found no
+    vulnerabilities completed with no findings: the matcher reports that
+    as an unsuccessful result too, and only a type with no BOM and no
+    packages to match is not assessed."""
     spec = analyzers_lib.default().by_name("vdb")
+    if spec is None:
+        return
     result = scan.vdr_result
-    findings = getattr(result, "findings", None) if result is not None else None
-    count = sum(
-        1
-        for finding in findings or []
-        if (
-            finding.get("category")
-            if isinstance(finding, dict)
-            else getattr(finding, "category", None)
+    targets = _file_targets(ctx, scan, scan.bom_files)
+    gaps = _matching_gaps(scan)
+    if result is None:
+        entry = _manifest_entry(
+            ctx,
+            scan,
+            spec,
+            status="failed",
+            reason="the vulnerability matcher returned no result",
+            gaps=gaps,
         )
-        in decision_lib.ADVISORY_CATEGORIES
-    )
-    ctx.scan_dir.record_analyzer(
-        _manifest_entry(ctx, scan, spec, status="completed", findings=count or None)
-    )
+    elif not getattr(result, "success", False) and not (scan.pkg_list or scan.bom_files):
+        entry = _manifest_entry(
+            ctx,
+            scan,
+            spec,
+            status="not-assessed",
+            reason=f"the {scan.project_type} type holds no BOM and no packages to match",
+            gaps=gaps,
+        )
+    else:
+        findings = getattr(result, "findings", None) or []
+        count = sum(
+            1
+            for finding in findings
+            if (
+                finding.get("category")
+                if isinstance(finding, dict)
+                else getattr(finding, "category", None)
+            )
+            in decision_lib.ADVISORY_CATEGORIES
+        )
+        entry = _manifest_entry(
+            ctx, scan, spec, status="completed", findings=count, targets=targets, gaps=gaps
+        )
+    put_analyzer_entry(ctx, scan, entry)
 
 
-def record_licenses_analyzers(ctx, scan, *, ran: bool, reason: Optional[str] = None) -> None:
-    """Record the license analyzer's entry from the licenses stage."""
-    if getattr(ctx, "scan_dir", None) is None:
-        return
+def record_licenses_analyzers(
+    ctx, scan, *, ran: bool, reason: Optional[str] = None, gap: Optional[str] = None
+) -> None:
+    """Record the license analyzer's entry from the licenses stage: not
+    assessed with the reason when it could not run, else completed, with
+    the packages it could not assess as a caveat."""
     spec = analyzers_lib.default().by_name("license")
+    if spec is None:
+        return
     if not ran:
-        ctx.scan_dir.record_analyzer(
-            _manifest_entry(ctx, scan, spec, status="not-assessed", reason=reason)
+        put_analyzer_entry(
+            ctx, scan, _manifest_entry(ctx, scan, spec, status="not-assessed", reason=reason)
         )
         return
-    ctx.scan_dir.record_analyzer(
+    put_analyzer_entry(
+        ctx,
+        scan,
         _manifest_entry(
             ctx,
             scan,
             spec,
             status="completed",
-            gaps=[getattr(scan, "license_not_assessed", None) or ""],
-        )
+            gaps=[gap] if gap else [],
+            targets=_file_targets(ctx, scan, getattr(scan, "bom_files", None)),
+        ),
     )
 
 
-def record_risk_analyzers(ctx, scan) -> None:
-    """Record the cdx-audit analyzer's entry from the risk stage."""
-    if getattr(ctx, "scan_dir", None) is None:
-        return
+def record_risk_analyzers(ctx, scan, *, not_assessed: Optional[str] = None) -> None:
+    """Record the cdx-audit analyzer's entry from the risk stage.
+
+    ``not_assessed`` is why the audit assessed nothing. Otherwise a direct
+    run that failed records the entry as failed, and an audit that ran
+    records it as completed; both carry the coverage caveats, the finding
+    count and the reports the audit wrote and the adapter read."""
     spec = analyzers_lib.default().by_name("cdx-audit")
-    if scan.risk_error:
-        ctx.scan_dir.record_analyzer(
-            _manifest_entry(ctx, scan, spec, status="failed", reason=scan.risk_error)
-        )
+    if spec is None:
         return
-    if scan.risk_not_assessed:
-        ctx.scan_dir.record_analyzer(
-            _manifest_entry(ctx, scan, spec, status="not-assessed", reason=scan.risk_not_assessed)
-        )
-        return
-    ctx.scan_dir.record_analyzer(
-        _manifest_entry(
+    if not_assessed:
+        entry = _manifest_entry(ctx, scan, spec, status="not-assessed", reason=not_assessed)
+    else:
+        entry = _manifest_entry(
             ctx,
             scan,
             spec,
-            status="completed",
+            status="failed" if scan.risk_error else "completed",
+            reason=scan.risk_error,
             gaps=list(scan.audit_caveats or []),
-            findings=scan.audit_findings_count or None,
-            targets=[
-                target
-                for target in (_relative_target(ctx, path) for path in scan.audit_output_files)
-                if target
-            ],
+            findings=scan.audit_findings_count,
+            targets=_file_targets(ctx, scan, scan.audit_output_files),
         )
-    )
+    put_analyzer_entry(ctx, scan, entry)
 
 
 def _collect_evidence_records(ctx, scan) -> None:
@@ -4664,6 +4946,8 @@ def _blint_adapter_result(ctx, scan):
     def source_of(name: str) -> str:
         return _record_source(os.path.join(directory, name), base)
 
+    scan.blint_report_dir = os.path.normpath(directory)
+
     result = blint_adapter.extract(
         documents.get("findings"),
         source=source_of("findings.json") if "findings" in documents else "",
@@ -4834,12 +5118,24 @@ def _tracebom_adapter_result(ctx, scan):
 
 
 #: The enrichment-stage collectors of the evidence producers' adapter
-#: results, by analyzer name. The cdx-audit result is not collected here:
-#: the supply-chain stage reads the audit's own report after it ran.
+#: results, by analyzer name.
 _EVIDENCE_COLLECTORS = {
     "cdxgen": _cdxgen_adapter_result,
     "blint": _blint_adapter_result,
     "tracebom": _tracebom_adapter_result,
+}
+
+#: The analyzers with an adapter that no collector above runs, and where
+#: their adapter results come from instead. Every registry entry with an
+#: adapter is in one of the two tables, which a test checks, so a new
+#: analyzer's adapter cannot be left unrun without anyone deciding so.
+_ADAPTER_RESULTS_ELSEWHERE = {
+    "atom": "the enrichment stage reads atom's slices (stage_enrichment)",
+    "rusi": "the inventory stage's BOM step runs the tool or reads its stored report",
+    "golem": "the inventory stage's BOM step runs the tool or reads its stored report",
+    "kosi": "the inventory stage's BOM step runs the tool or reads its stored report",
+    "dosai": "the inventory stage's BOM step runs the tool or reads its stored report",
+    "cdx-audit": "the risk stage reads the audit's own reports after it ran",
 }
 
 
