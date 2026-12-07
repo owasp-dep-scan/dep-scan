@@ -732,6 +732,9 @@ def _run_stage_sequence(
                 skipped_reason="license analysis was not requested; add license to --checks, "
                 "or use --profile research",
                 analyzer=("license", tscan),
+                # The licenses stage has always listed why it was not
+                # assessed among its notAssessed lines, as well as its reason.
+                record_extra=lambda: _license_not_assessed_lines(tscan),
             )
             _stage(
                 ctx,
@@ -981,6 +984,20 @@ def _stage(
     else:
         record("completed")
     return result
+
+
+def _license_not_assessed_lines(tscan) -> Dict[str, Any]:
+    """The licenses stage's notAssessed lines when the license entry was
+    not assessed: its reason, followed by the entry's caveats."""
+    entry = (getattr(tscan, "analyzer_entries", None) or {}).get("license") or {}
+    if entry.get("status") != "not-assessed" or not entry.get("reason"):
+        return {}
+    caveats = [
+        str(caveat.get("detail"))
+        for caveat in entry.get("caveats") or []
+        if isinstance(caveat, dict) and caveat.get("detail")
+    ]
+    return {"notAssessed": [str(entry["reason"]), *caveats]}
 
 
 def _record_checks_not_assessed(ctx, checks_not_assessed):
