@@ -86,6 +86,14 @@ def dump_scan_dir(scan_dir, strips):
     document = {"manifest": None, "findings": None, "evidence": None}
     manifest = scan_directory.read_manifest(scan_dir)
     if manifest is not None:
+        # The file digests cover derived artifacts whose bytes carry the
+        # run's identity (a BOM serial number, sqlite page layout, a
+        # rendered report), so they are dropped; the documents themselves
+        # are compared from the findings and the store dump below.
+        for entry in manifest.get("files") or []:
+            if isinstance(entry, dict):
+                entry.pop("sha256", None)
+                entry.pop("size", None)
         document["manifest"] = scrub(manifest, strips)
     findings = scan_directory.read_findings(scan_dir)
     if findings is not None:
@@ -97,7 +105,16 @@ def dump_scan_dir(scan_dir, strips):
     store = os.path.join(scan_dir, scan_directory.EVIDENCE_DB_FILE)
     if os.path.isfile(store):
         lines = [line for line in dump_store(scan_dir).splitlines() if line.strip()]
-        document["evidence"] = [scrub(json.loads(line), strips) for line in lines]
+        rows = [json.loads(line) for line in lines]
+        for row in rows:
+            # The artifact rows carry the file digests, and a BOM's bytes
+            # carry its serial number, so the digests are dropped; the
+            # records themselves compare in full.
+            inner = row.get("row")
+            if isinstance(inner, dict):
+                inner.pop("sha256", None)
+                inner.pop("size", None)
+        document["evidence"] = [scrub(row, strips) for row in rows]
     return document
 
 
