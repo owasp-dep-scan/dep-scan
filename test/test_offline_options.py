@@ -115,10 +115,10 @@ def test_an_offline_scan_records_the_license_check_as_not_assessed():
         args=Namespace(offline=True, profile="generic"),
         license_not_fetched_offline=True,
     )
-    scan = SimpleNamespace(license_not_assessed=None, pkg_list=[])
+    scan = SimpleNamespace(pkg_list=[])
     ran = pipeline.stage_analysis_licenses(ctx, scan)
     assert ran is False
-    assert scan.license_not_assessed == (
+    assert scan.analyzer_entries["license"]["reason"] == (
         "needs network access; --offline was set, so cdxgen fetched "
         "no license data and no package's license was assessed"
     )

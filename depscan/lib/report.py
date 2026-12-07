@@ -436,10 +436,12 @@ def _reevaluate(args: argparse.Namespace, result) -> Tuple[Optional[dict], int]:
         document = dict(run.saved)
         document["warnings"] = list(document.get("warnings") or []) + list(run.warnings)
     elif run.active:
+        from depscan.lib.scan_directory import gate_entries
+
         document = decisions_lib.apply_run_decisions(
             run,
             result.findings,
-            stages=(result.manifest or {}).get("stages") or [],
+            stages=gate_entries(result.manifest),
             vulns=(vuln for tscan in result.types for vuln in tscan.vulnerabilities),
             source="report",
             scan_dir=result.reports_dir,
