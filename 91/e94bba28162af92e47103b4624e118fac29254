@@ -1,0 +1,162 @@
+test/test_pipeline.py
+  s_7318da1b9edd46::t_45a6c1cf3f19f0 2038-2042,2050,2066,2068
+  s_7318da1b9edd46::t_7117a7c054ef79 970
+  s_7318da1b9edd46::t_1d6828a6c05bfb 967-969,971-988,990-1024
+test/test_bom.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 321,341,355,493,590,927,986
+contrib/repotests/README.md
+  s_7318da1b9edd46::t_3034facfcbae29 34-35
+documentation/docs/reference/doctor.mdx
+  s_7318da1b9edd46::t_0a7df70fad00b2 109
+  s_7318da1b9edd46::t_d890039709283a 100
+agent-plugin/skills/depscan-container-image/SKILL.md
+  s_7318da1b9edd46::t_3034facfcbae29 34-39
+test/test_cdx_audit.py
+  s_7318da1b9edd46::t_f2f564ecd5fbb8 73
+  s_7318da1b9edd46::t_e5bdc08acce83d 6,155-159,429-431,435,654,661-662
+  s_7318da1b9edd46::t_0d5dff1eea2ded 54,135-137,181-183,213-215,220-222,227-229,251-253,402-405,552-557,589-591
+agent-plugin/reference/safety.md
+  s_7318da1b9edd46::t_595ef665e70060 123
+agent-plugin/skills/depscan-reachability-proof/SKILL.md
+  s_7318da1b9edd46::t_595ef665e70060 40
+packages/analysis-lib/tests/test_evidence_cdxgen.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 782
+  s_7318da1b9edd46::t_907638eac02235 486-490,498
+  s_7318da1b9edd46::t_870294372331fc 6-9
+test/test_v7_scan.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 145
+packages/analysis-lib/src/analysis_lib/evidence/adapters/tracebom.py
+  s_7318da1b9edd46::t_d308cb988d0d03 447-450
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_c76aa94f090287 3330-3333,3362,3474-3475,3477-3478,3480,3495
+test/test_readonly_scan.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 163
+test/test_scan_internals.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 115
+depscan/lib/bom.py
+  s_7318da1b9edd46::t_b1b7bba1fc2aaf 613-614,616-622,624,626-632,639-641,645,757,763-766,770-771
+packages/xbom-lib/src/xbom_lib/rusi.py
+  s_7318da1b9edd46::t_1394f24dfc923a 214
+depscan/lib/doctor.py
+  s_7318da1b9edd46::t_389f2b415eb4e2 895
+  s_7318da1b9edd46::t_b5aa64a273d6ee 153-155,265,269-270,272,282,322-323,325
+packages/analysis-lib/src/analysis_lib/evidence/adapters/dosai.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 1585-1586
+packages/analysis-lib/tests/test_evidence_dosai.py
+  s_7318da1b9edd46::t_394124091bd73f 233-234,250-255,259-263,1070
+packages/analysis-lib/src/analysis_lib/evidence/adapters/rusi.py
+  s_7318da1b9edd46::t_d308cb988d0d03 4-7
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 24,698-700
+  s_7318da1b9edd46::t_f765af9b42412a 50
+  s_7318da1b9edd46::t_7c07e3a825b282 214-215
+agent-plugin/skills/depscan-coverage-loop/SKILL.md
+  s_7318da1b9edd46::t_595ef665e70060 37,68,72
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_4bd570e5baa628 252,501,614,624
+test/test_atom_not_assessed.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 66
+packages/server-lib/tests/test_simple.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 1372
+  s_7318da1b9edd46::t_0d5dff1eea2ded 1377,1412
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_7318da1b9edd46::t_595ef665e70060 82,156
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-doctor.schema.json
+  s_7318da1b9edd46::t_e3a02c04802107 96
+  s_7318da1b9edd46::t_d7ba0f59ba7d2b 92
+test/test_bom_engine_auto.py
+  s_7318da1b9edd46::t_f6733589a39b84 3-5,54-55,59,62,75-79,86,91-92,104,112,120,122,128-137,139-140
+  s_7318da1b9edd46::t_c00f611b02605a 138
+  s_7318da1b9edd46::t_f3f1825c055401 8-9,56-57,60-61,63-64
+  s_7318da1b9edd46::t_cfaa77d69d9030 50
+agent-plugin/reference/commands.md
+  s_7318da1b9edd46::t_595ef665e70060 64
+depscan/lib/config.py
+  s_7318da1b9edd46::t_780489ed644864 424-426
+  s_7318da1b9edd46::t_0d5dff1eea2ded 268
+test/test_cdxgen_cgo_env.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 116,128
+packages/analysis-lib/tests/test_cdx_audit_adapter.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 56,101-104,200-203,299,358-364,384-386,402-408,422-428,480
+  s_7318da1b9edd46::t_870294372331fc 238-253,263,267
+packages/xbom-lib/src/xbom_lib/kosi.py
+  s_7318da1b9edd46::t_9687cc55e2cfb5 4-6
+  s_7318da1b9edd46::t_0d5dff1eea2ded 255-258
+  s_7318da1b9edd46::t_b96acaa47b86c7 54-63,240-244,252-254
+depscan/lib/cdx_audit.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 66-69
+  s_7318da1b9edd46::t_627d4e2aafb1af 4-8
+test/test_decisions_cli.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 100
+packages/analysis-lib/tests/test_evidence_atom.py
+  s_7318da1b9edd46::t_d179663b803b8c 391-399,401-406,409,413
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_7318da1b9edd46::t_8ab8066fc0bf98 18-25
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_d890039709283a 48,133,140
+  s_7318da1b9edd46::t_ae876f2f863d98 131
+documentation/docs/targets/supply-chain.mdx
+  s_7318da1b9edd46::t_4bd570e5baa628 29
+test/test_repotests_validator.py
+  s_7318da1b9edd46::t_81ebf3faf1c8b9 422
+  s_7318da1b9edd46::t_33c9dc94521293 4,7-8,87-91,95-96,99,108-119,421
+test/test_doctor.py
+  s_7318da1b9edd46::t_8b6b78251828af 392-402,404,406-409,471-473,475,478-479,481
+  s_7318da1b9edd46::t_0a7df70fad00b2 459-470
+  s_7318da1b9edd46::t_5526e0105de6c7 618-619,637-638,642,645-646,648
+  s_7318da1b9edd46::t_b462b9a6f132a7 333-335,355
+test/test_v7_output_contract.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 241
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdxgen.py
+  s_7318da1b9edd46::t_d308cb988d0d03 555-558
+  s_7318da1b9edd46::t_0d5dff1eea2ded 668
+packages/analysis-lib/tests/test_evidence_tracebom.py
+  s_7318da1b9edd46::t_907638eac02235 208-216,218-221,229-230
+packages/analysis-lib/tests/test_evidence_golem.py
+  s_7318da1b9edd46::t_cd85d7e1ba435c 243-244,264,267-271,273-276,278-282
+packages/analysis-lib/tests/test_evidence_rusi.py
+  s_7318da1b9edd46::t_cd85d7e1ba435c 176-177,197-210,216-227
+packages/analysis-lib/src/analysis_lib/evidence/adapters/kosi.py
+  s_7318da1b9edd46::t_1030ec94bb2c04 4-7,95-106,134-143,147-153,477-480,490-492
+packages/analysis-lib/tests/test_evidence_kosi.py
+  s_7318da1b9edd46::t_49d017185d5766 227-228,246-250,254,256-259,261-265,268-294,297-303,305-307,316-323,492-495
+  s_7318da1b9edd46::t_0d5dff1eea2ded 295-296
+contrib/repotests/validate.py
+  s_7318da1b9edd46::t_f7ce0c4a5be659 6-8,185-188,208
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdx_audit.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 73,297,359-361,514-516
+  s_7318da1b9edd46::t_305f19c2d5bcc4 406-407
+  s_7318da1b9edd46::t_1fa6ff727d6e60 427-434,438
+  s_7318da1b9edd46::t_d308cb988d0d03 405
+packages/analysis-lib/tests/test_kosi_runner.py
+  s_7318da1b9edd46::t_00385643435975 97
+  s_7318da1b9edd46::t_713513982629a0 120-124
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  s_7318da1b9edd46::t_d308cb988d0d03 4-7
+documentation/docs/integrate/agent-plugin.mdx
+  s_7318da1b9edd46::t_595ef665e70060 19
+  s_7318da1b9edd46::t_2a4b6551688734 152
+test/test_mcp_tools.py
+  s_7318da1b9edd46::t_cfaa77d69d9030 200
+test/test_cdxgen_contract.py
+  s_7318da1b9edd46::t_0d5dff1eea2ded 251-253
+  s_7318da1b9edd46::t_2ce9965e7e9882 12-13,121,250,254-256,260-262,307-309,312-313,315-318,322-325,328-329,332,339-341,344,361-362,472,474-480,482-487,489-490
+  s_7318da1b9edd46::t_c00f611b02605a 481
+  s_7318da1b9edd46::t_ba6d012608487d 314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91e94bba28162af92e47103b4624e118fac29254",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
