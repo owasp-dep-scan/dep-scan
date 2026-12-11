@@ -13,11 +13,13 @@ conversion and the renderers are the real ones. The saved-directory test
 reads a fixture cut from a real scan.
 """
 
+import io
 import json
 import os
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 
 from depscan import api
 from depscan.lib import binary_review, pipeline
@@ -338,3 +340,26 @@ def test_hardening_table_cells_are_text_not_markup():
     assert "[bold]x[/bold]" in text
     assert "[/x]" in text
     assert "bin/[red]a" in text
+
+
+def test_the_hardening_table_shows_each_findings_grade():
+    """The table carries the exploitability grade the findings file records,
+    and a dash for a finding without one."""
+    rows = [
+        {
+            "rule": "CHECK_PIE",
+            "severity": "high",
+            "title": "No PIE",
+            "locations": [{"binary": "bin/app"}],
+            "exploitability": {"grade": "moderate"},
+        },
+        {"rule": "CHECK_ABI_FLOOR", "severity": "info", "title": "ABI floor"},
+    ]
+    buffer = io.StringIO()
+    Console(file=buffer, width=200, force_terminal=False).print(
+        binary_review.binary_hardening_table(rows)
+    )
+    lines = buffer.getvalue().splitlines()
+    assert any("Grade" in line for line in lines)
+    assert any("CHECK_PIE" in line and "moderate" in line for line in lines)
+    assert any("CHECK_ABI_FLOOR" in line and " - " in line for line in lines)

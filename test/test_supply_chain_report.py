@@ -155,6 +155,11 @@ def test_a_scan_prints_the_table_unless_tables_are_off(
         else:
             assert "Supply-Chain Audit Results" in text
             assert f"Supply-chain findings count: {len(supply)}" in text
+            # The table shows the grade the findings file records.
+            table = text[text.index("Supply-Chain Audit Results") :]
+            assert "Grade" in table
+            for finding in supply:
+                assert finding["exploitability"]["grade"] in table
 
 
 #: Finding text that Rich would read as markup, and that a report must not
@@ -220,7 +225,7 @@ def test_long_purls_and_urls_fold_instead_of_being_cut():
         for line in text.splitlines()
         if line.strip().startswith("║") and "Package(s)" not in line
     ]
-    packages = "".join(columns[2].strip() for columns in rows_text)
-    message = "".join(columns[3].strip() for columns in rows_text)
+    packages = "".join(columns[3].strip() for columns in rows_text)
+    message = "".join(columns[4].strip() for columns in rows_text)
     assert purl in packages
     assert url in message
