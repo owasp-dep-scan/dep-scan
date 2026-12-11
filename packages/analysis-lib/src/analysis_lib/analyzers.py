@@ -644,7 +644,6 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     adapter="memory_safety",
     findings="findings_from_memory_safety_records",
     categories=("memory-safety",),
-    selectors=("unsafe-boundary-inventory",),
     docs=Docs(
         doctor=(
             "Memory-safety findings for C and C++ sources through atom memory-safety, "
