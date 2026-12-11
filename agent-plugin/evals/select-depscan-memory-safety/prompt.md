@@ -1,5 +1,5 @@
 ---
-description: 'A native-code defect question should load depscan-memory-safety and its atom memory-safety command.'
+description: 'A native-code defect question should load depscan-memory-safety and run the memory-safety check or atom's memory-safety command.'
 tags: [selection]
 max_turns: 12
 allowed_tools: [Read, Glob, Grep, Skill]
