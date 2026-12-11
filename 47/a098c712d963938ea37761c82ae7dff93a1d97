@@ -1,0 +1,33 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memory_safety.py
+  s_7318da1b9edd46::t_33594d41a00c72 153,311-371,458
+  s_7318da1b9edd46::t_221cb66a019e7f 150-152
+  s_7318da1b9edd46::t_cd0b19813ad222 154-156
+  s_7318da1b9edd46::t_d4478690cf2d62 455-457
+  s_ecab696767fd7f::t_e110acb335011d 8-19,107-112,123-149,157-165,167,169-171,423-427,453-454,514-522,525-529,537,542,544
+test/test_memory_safety_adapter.py
+  s_7318da1b9edd46::t_0c50a00b866b5d 111,115-116,120-159,168,176-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47a098c712d963938ea37761c82ae7dff93a1d97",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_ecab696767fd7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a0e62c27f99eeb479",
+        "model": "unknown"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
