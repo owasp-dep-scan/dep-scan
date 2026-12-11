@@ -17,7 +17,8 @@ Every rule finding becomes one ``annotation`` record with polarity
 ``negative``. In direct mode the record's subject is the component the
 finding's location names: its purl when the location carries one that
 parses, and otherwise no purl at all, with the location's bom-ref (a crypto
-asset, a rootfs file, a serial number) kept as the component reference. The
+asset, a rootfs file) kept as the component reference in the spelling the
+rules below allow. The
 finding's file is the location's own ``file`` (a workflow file) or, for a
 package rule, each manifest or lockfile the matched component's
 ``internal:SrcFile`` properties name, stored relative to the source root; a
