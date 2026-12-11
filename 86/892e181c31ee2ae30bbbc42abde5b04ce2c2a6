@@ -1,0 +1,41 @@
+packages/analysis-lib/tests/test_decisions.py
+  s_0a420c914dba96::t_fef9c8f01c41ee 1089
+test/test_doctor.py
+  s_0a420c914dba96::t_58673eaedeb6bb 861
+  s_0a420c914dba96::t_bacb1724a401bb 847
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_0a420c914dba96::t_b5fa48eba0d7b7 157-160,167
+  s_0a420c914dba96::t_43440f13d7433e 343-350
+  s_0a420c914dba96::t_9604a65a76231e 741
+  s_0a420c914dba96::t_bc925d20038409 528-535,537-544
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  s_0a420c914dba96::t_74c059180f8252 307-308
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-doctor.schema.json
+  s_0a420c914dba96::t_b262ae6beddabf 217
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_0a420c914dba96::t_76c1e664ae657e 248-249
+  s_0a420c914dba96::t_99743550e704b8 137-143
+  s_0a420c914dba96::t_868ccd1a7fe452 164,166
+  s_0a420c914dba96::t_6fa88db12e79e3 241-242,244
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_0a420c914dba96::t_b262ae6beddabf 222
+test/test_check_registry.py
+  s_0a420c914dba96::t_5613f23444c0f8 82-83
+  s_0a420c914dba96::t_872a2ec592beca 119-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86892e181c31ee2ae30bbbc42abde5b04ce2c2a6",
+  "prompts": {},
+  "sessions": {
+    "s_0a420c914dba96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_8a66a27b-6dff-4eaf-b0c8-3c488f9a6528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
