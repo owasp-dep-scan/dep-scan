@@ -18,8 +18,13 @@ same audit of the same tree keeps its ids and a suppression keyed on one
 finding does not swallow another. A finding located by a bom-ref that
 names an asset (a crypto asset's ``crypto/...`` ref) becomes that asset on
 the finding, and the fingerprint hashes the asset's identity, never the
-bom-ref; a bom-ref that builds no asset (a rootfs file, a UUID) names no
-component and goes into the fingerprint's symbols and a property instead.
+bom-ref; a bom-ref that builds no asset (a rootfs file, a certificate)
+names no component and goes into the fingerprint's symbols and a property
+instead, in the spelling the evidence adapter kept. A UUID bom-ref, random
+per run or the BOM's own serial number, never enters the fingerprint, and
+a finding about a machine's hardware or host inventory carries no ref at
+all: the adapter dropped it, because those refs spell serial numbers and
+hostnames.
 A predictive finding names the audited dependency as its component, so the
 upstream component and file it matched go into the symbols too.
 """
@@ -185,9 +190,10 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
             if caveat.kind in ("coverage-gap", "record-skipped")
         ]
         # Only package URLs are components; a finding located by a bom-ref
-        # that is no purl (a crypto asset, a rootfs file, a serial number)
-        # names an asset when the adapter built one, and keeps the raw
-        # reference in its properties and fingerprint otherwise.
+        # that is no purl (a crypto asset, a rootfs file, a device) names an
+        # asset when the adapter built one, and otherwise keeps the
+        # reference the adapter kept, if any, in its properties and
+        # fingerprint.
         purls = sorted(purl for purl in record.subject.purls if _is_purl(purl))
         ref = record.subject.component_ref
         components = purls or None
@@ -197,7 +203,10 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
         # file the finding was matched on, since every predictive finding
         # of one target names the target as its component.
         symbols = []
-        if not purls and ref and not assets:
+        if not purls and ref and not assets and not _RANDOM_REF.match(ref):
+            # A UUID ref is random per run, or the BOM's own serial number
+            # that cdx-audit names when the component has no ref: neither
+            # may enter an id.
             symbols.append(ref)
         if attributes.get("auditMode") == "predictive":
             for key in ("findingPurl", "findingRef", "upstreamFile"):
@@ -241,4 +250,8 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
             merged = sorted(set((earlier.components or []) + (components or [])))
             if merged:
                 earlier.components = merged
+            for asset in assets:
+                known = earlier.assets or []
+                if all((a.type, a.identity) != (asset.type, asset.identity) for a in known):
+                    earlier.assets = known + [asset]
     return findings

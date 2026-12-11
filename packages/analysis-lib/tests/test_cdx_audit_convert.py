@@ -134,6 +134,45 @@ def test_crypto_finding_ids_survive_a_different_bom_ref_spelling():
     )
 
 
+def test_a_native_function_suffix_on_a_crypto_ref_keeps_the_asset():
+    """cdxgen's scalasem spells a native binding's algorithm with the C
+    function after a ``#``. The finding still names the algorithm asset,
+    with no suffix in the identity, and the same finding with the plain ref
+    keeps its id."""
+
+    def finding_of(ref):
+        report = {
+            "auditMode": "direct",
+            "results": [
+                {
+                    "findings": [
+                        {
+                            "ruleId": "CBS-002",
+                            "name": "Quantum-vulnerable key exchange",
+                            "category": "cbom-security",
+                            "severity": "medium",
+                            "message": "ECDH on P-256",
+                            "location": {"bomRef": ref},
+                        }
+                    ]
+                }
+            ],
+        }
+        records = adapter.extract(report, source="audit.json", producer_version="13.10.0").records
+        (finding,) = findings_from_cdx_audit_records(records)
+        return finding
+
+    plain = finding_of("crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256")
+    native = finding_of("crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256#EVP_PKEY_derive")
+    for finding in (plain, native):
+        assert [a.identity for a in finding.assets or []] == ["oid=1.2.840.10045.2.1;params=P256"]
+        assert not any(p.name == "cdx-audit:bomRef" for p in finding.properties or [])
+    assert native.assets and native.assets[0].ref == (
+        "crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256#EVP_PKEY_derive"
+    )
+    assert plain.id == native.id
+
+
 def test_a_finding_without_a_severity_is_low_like_cdx_audits_count():
     report = json.loads((DATA_DIR / "direct-report.json").read_text())
     report["results"][0]["findings"][0].pop("severity")

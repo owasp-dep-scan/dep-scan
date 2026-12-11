@@ -34,13 +34,38 @@ skips (one caveat per reason with its count) and the findings that became
 no record ride on every record of the run, and a direct result's registry
 coverage caveats on the records of that result.
 
+A location bom-ref that is no purl becomes an asset when it or the matched
+component carries an identity: a crypto algorithm by its OID, a hardware
+device by its vendor, model and class. The other refs of the crypto packs (a
+certificate, a protocol, a key or keystore) have no identity in the asset
+rules, so they stay the record's component reference, with any home
+directory or scan root taken out. A finding about the machine a BOM
+describes (an audit pack that reads hardware or host inventory, a matched
+component of type ``device`` or ``firmware``, or a ref in cdxgen's host and
+device spellings) keeps no ref at all: such refs spell serial numbers,
+hostnames and device paths. A UUID ref, which is either random per run or
+the BOM's own ``serialNumber`` that cdx-audit falls back to when a component
+has none, never enters the record's discriminator.
+
+The values that identify a machine or a person (a property of the matched
+component whose name says serial, hostname, user, MAC address, UUID, email
+or IP address, and the matched inventory component's own name when it
+built no asset) are replaced with ``<redacted>`` wherever they appear in the
+rule's message, title, description and mitigation; the rule's ``evidence``
+object keeps its keys and loses the values of keys of those names. cdx-audit
+writes those values into its messages on purpose (``HBS-004`` exists to say
+that a BOM exposes them), so the redaction is dep-scan's and a reader who
+needs the raw value reads the BOM.
+
 The report names its own shape version in ``version`` and the producing tool
 in ``tool``; the producer block records both, and the report is read
 whatever shape version it names, or none.
 """
 
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
+from urllib.parse import unquote
 
 from packageurl import PackageURL
 
@@ -51,7 +76,7 @@ from analysis_lib.evidence import (
     EvidenceLocation,
     EvidenceProducer,
 )
-from analysis_lib.findings.assets import asset_from_bom_ref
+from analysis_lib.findings.assets import Asset, asset_from_bom_ref, asset_from_component
 from analysis_lib.evidence.adapters import (
     AdapterResult,
     STATUS_COMPLETED,
@@ -74,6 +99,150 @@ PRODUCER_NAME = "cdx-audit"
 REGISTRY_RULES = (
     "deprecated npm packages, yanked releases, missing versions, package age and native binaries"
 )
+
+
+#: The audit packs that read the machine a BOM describes: its hardware, its
+#: host topology and its running operating system. Their subjects are
+#: devices, volumes, interfaces and hosts, whose bom-refs and names spell
+#: serial numbers, hostnames and user names.
+INVENTORY_CATEGORIES = frozenset(
+    {"hbom-security", "hbom-compliance", "hbom-performance", "host-topology", "obom-runtime"}
+)
+
+#: The component types of a hardware BOM.
+_INVENTORY_TYPES = frozenset({"device", "firmware"})
+
+#: The bom-ref spellings cdxgen and its HBOM collector give hardware and
+#: host components.
+_INVENTORY_REF_PREFIXES = (
+    "urn:cdxgen:host:",
+    "urn:cdxgen:component:device:",
+    "urn:cdxgen:component:firmware:",
+    "windows-pnp:",
+    "osquery:",
+)
+
+#: A property or evidence key whose value identifies a machine or a person,
+#: tested against the last ``:``-separated part of the name: a serial
+#: number, a hostname or a Kubernetes node name, a user name or owner
+#: (``userName``, ``runAsUser``), a MAC address, a UUID, an email address
+#: or an IP address.
+_IDENTIFYING_KEY = re.compile(
+    r"serial|host_?name|node_?name|user(?:_?name)?$|owner$|^login$|mac_?address|uuid"
+    r"|e_?mail|ip_?address|^ip$",
+    re.IGNORECASE,
+)
+
+#: A bom-ref that is a UUID, bare or as a URN: random per run, or the BOM's
+#: own serial number cdx-audit falls back to for a component with no ref.
+_UUID_REF = re.compile(
+    r"^(urn:uuid:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+
+#: The type segments of a cdxgen crypto bom-ref, before its encoded name or path.
+_CRYPTO_REF_PREFIX = re.compile(r"^crypto/[a-z-]+/(?:[a-z-]+/)?")
+
+REDACTED = "<redacted>"
+
+
+def _identifying_key(name: Any) -> bool:
+    return isinstance(name, str) and bool(_IDENTIFYING_KEY.search(name.rsplit(":", 1)[-1]))
+
+
+def _identifying_values(component: Dict[str, Any], *, with_name: bool) -> FrozenSet[str]:
+    """The values of ``component`` that identify a machine or a person: its
+    properties whose names say so, and its own name when ``with_name``.
+    Values shorter than three characters are left alone, so a redaction
+    never eats ordinary words."""
+    values = set()
+    properties = component.get("properties")
+    for prop in properties if isinstance(properties, list) else []:
+        prop = as_dict(prop)
+        value = as_str(prop.get("value")).strip()
+        if _identifying_key(as_str(prop.get("name"))) and len(value) >= 3:
+            values.add(value)
+    name = as_str(component.get("name")).strip()
+    if with_name and len(name) >= 3:
+        values.add(name)
+    return frozenset(values)
+
+
+def _scrub(value: Any, identifying: FrozenSet[str]) -> Any:
+    """``value`` with every identifying value replaced by ``<redacted>`` in
+    every string, and the values of identifying keys replaced outright, at
+    any depth."""
+    if isinstance(value, str):
+        for secret in sorted(identifying, key=len, reverse=True):
+            value = value.replace(secret, REDACTED)
+        return value
+    if isinstance(value, list):
+        return [_scrub(item, identifying) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: (REDACTED if _identifying_key(key) and item not in (None, "") else _scrub(item, identifying))
+            for key, item in value.items()
+        }
+    return value
+
+
+@dataclass(frozen=True)
+class _Subject:
+    """What a finding's location names, in the spellings dep-scan keeps:
+    the ref the record may carry (None when it would spell a machine), the
+    asset it builds, the identifying values to take out of the finding's
+    text, and whether the ref is a UUID that must not enter an id."""
+
+    ref: Optional[str]
+    asset: Optional[Asset]
+    identifying: FrozenSet[str] = field(default_factory=frozenset)
+    random_ref: bool = False
+
+
+def _is_inventory(finding: Dict[str, Any], ref: str, component: Dict[str, Any]) -> bool:
+    if as_str(finding.get("category")) in INVENTORY_CATEGORIES:
+        return True
+    if as_str(component.get("type")) in _INVENTORY_TYPES:
+        return True
+    if any(as_str(prop.get("name")).startswith("cdx:hbom:") for prop in _properties(component)):
+        return True
+    return ref.startswith(_INVENTORY_REF_PREFIXES)
+
+
+def _properties(component: Dict[str, Any]) -> List[Dict[str, Any]]:
+    properties = component.get("properties")
+    return [as_dict(prop) for prop in properties] if isinstance(properties, list) else []
+
+
+def _subject(finding: Dict[str, Any], ref: Optional[str], paths: "SourcePaths") -> _Subject:
+    """The subject a finding's non-purl location ref names, read with the
+    matched component the report carries beside it."""
+    component = as_dict(finding.get("_match"))
+    raw = (ref or "").strip()
+    if raw and _is_purl(raw):
+        return _Subject(ref=raw, asset=None)
+    inventory = _is_inventory(finding, raw, component)
+    asset = asset_from_bom_ref(raw) if raw else None
+    if asset is None:
+        asset = asset_from_component(component, ref=None if inventory else (raw or None))
+    identifying = _identifying_values(component, with_name=inventory and asset is None)
+    if asset is not None and any(value in asset.identity for value in identifying):
+        # A model or a vendor that spells one of the machine's identifiers
+        # is no identity.
+        asset = None
+    if inventory or not raw:
+        return _Subject(ref=None, asset=asset, identifying=identifying)
+    # cdxgen percent-encodes the path in a crypto ref
+    # (``crypto/related-crypto-material/private-key/%2Fhome%2F...``), so the
+    # redaction reads the decoded tail after the ref's type segments.
+    prefix_match = _CRYPTO_REF_PREFIX.match(raw)
+    prefix = prefix_match.group(0) if prefix_match else ""
+    decoded = unquote(raw[len(prefix):])
+    cleaned = _scrub(paths.redact(decoded), identifying)
+    safe = raw if cleaned == decoded else prefix + cleaned
+    return _Subject(
+        ref=safe, asset=asset, identifying=identifying, random_ref=bool(_UUID_REF.match(raw))
+    )
 
 
 def _parse_document(document: Any) -> Tuple[Optional[Any], Optional[str]]:
@@ -240,7 +409,7 @@ class _PendingFinding:
 
     finding: dict
     subject_purls: List[str]
-    component_ref: Optional[str]
+    subject: _Subject
     audit_attributes: Dict[str, Any]
     file_relative: Optional[str]
     outside_file: Optional[str]
@@ -269,26 +438,32 @@ def _finding_record(
     becomes a location in the user's tree.
     """
     finding = pending.finding
+    subject = pending.subject
+    identifying = subject.identifying
     rule_id = as_str(finding.get("ruleId"))
     location = as_dict(finding.get("location"))
     attributes: Dict[str, Any] = {"id": rule_id}
     for key in ("name", "description", "severity", "category", "message", "mitigation"):
         value = finding.get(key)
         if value is not None:
-            attributes[key] = paths.redact(value) if isinstance(value, str) else value
+            attributes[key] = _scrub(paths.redact(value), identifying) if isinstance(value, str) else value
     finding_purl = location.get("purl")
     finding_purl = finding_purl.strip() if isinstance(finding_purl, str) else ""
     if finding_purl:
         attributes["findingPurl"] = finding_purl
     finding_ref = location.get("bomRef")
     finding_ref = finding_ref.strip() if isinstance(finding_ref, str) else ""
+    if finding_ref and finding_ref != finding_purl and pending.audit_attributes.get("auditMode") == "direct":
+        # In direct mode the location's ref is the subject's: the spelling
+        # the subject keeps, or none when it would spell a machine.
+        finding_ref = subject.ref or ""
     if finding_ref and finding_ref != finding_purl:
         attributes["findingRef"] = finding_ref
-    if pending.component_ref and not pending.subject_purls:
-        attributes["bomRef"] = pending.component_ref
+    if subject.ref and not pending.subject_purls:
+        attributes["bomRef"] = subject.ref
     evidence = finding.get("evidence")
     if evidence not in (None, {}, []):
-        attributes["evidence"] = paths.redact(paths.neutral(evidence))
+        attributes["evidence"] = _scrub(paths.redact(paths.neutral(evidence)), identifying)
     attributes.update(pending.audit_attributes)
     if pending.outside_file:
         # The file sits outside the source root; keep its basename so the
@@ -297,20 +472,29 @@ def _finding_record(
     if pending.upstream_file:
         attributes["upstreamFile"] = paths.redact(pending.upstream_file)
     locations = (EvidenceLocation(file=pending.file_relative),) if pending.file_relative else ()
-    # A bom-ref that names a crypto asset carries the asset beside the ref:
-    # the record's subject keeps the producer's own bom-ref, and the asset's
+    # A subject that builds an asset carries it beside the ref: the record
+    # keeps the ref in the spelling the subject allows, and the asset's
     # canonical identity is what findings and fingerprints use.
-    asset = asset_from_bom_ref(pending.component_ref) if pending.component_ref else None
+    asset = subject.asset
     assets = (
-        (EvidenceAsset(type=asset.type, identity=asset.identity, ref=asset.ref),)
+        (
+            EvidenceAsset(
+                type=asset.type, identity=asset.identity, ref=subject.ref if asset.ref else None
+            ),
+        )
         if asset is not None
         else ()
     )
+    # The discriminator reads what the record keeps, never a UUID ref that
+    # changes per run or a value the subject redacted.
+    stable_ref = "" if subject.random_ref else (subject.ref or "")
+    if not stable_ref and asset is not None:
+        stable_ref = f"{asset.type}/{asset.identity}"
     discriminator_object = {
         "ruleId": rule_id,
-        "purl": finding_purl or pending.component_ref or "",
+        "purl": finding_purl or stable_ref,
         "file": pending.file_relative or pending.upstream_file or "",
-        "message": as_str(finding.get("message")),
+        "message": _scrub(as_str(finding.get("message")), identifying),
     }
     return build_record(
         source=source,
@@ -319,7 +503,7 @@ def _finding_record(
         polarity="negative",
         discriminator=stable_discriminator(discriminator_object, paths),
         purls=tuple(pending.subject_purls),
-        component_ref=pending.component_ref,
+        component_ref=subject.ref,
         assets=assets,
         locations=locations,
         confidence=pending.confidence if pending.confidence in ("high", "medium", "low") else None,
@@ -350,6 +534,7 @@ def _direct_pending(
         raw_files = [path for path in _declaring_files(finding) if probe.relative(path)]
     raw_files = raw_files or [""]
     pending: List[_PendingFinding] = []
+    subject = _subject(finding, _component_ref_of(location), paths)
     for raw in raw_files:
         relative = paths.relative(raw) if raw else None
         outside = raw.replace("\\", "/").rsplit("/", 1)[-1] if raw and relative is None else None
@@ -357,7 +542,7 @@ def _direct_pending(
             _PendingFinding(
                 finding=finding,
                 subject_purls=_purls_of(location),
-                component_ref=_component_ref_of(location),
+                subject=subject,
                 audit_attributes={"auditMode": "direct"},
                 file_relative=relative,
                 outside_file=outside,
@@ -563,7 +748,10 @@ def extract(
                 _PendingFinding(
                     finding=finding,
                     subject_purls=subject_purls,
-                    component_ref=target_refs[0] if target_refs else None,
+                    subject=_Subject(
+                        ref=target_refs[0] if target_refs else None,
+                        asset=asset_from_bom_ref(target_refs[0]) if target_refs else None,
+                    ),
                     audit_attributes=audit_attributes,
                     file_relative=None,
                     outside_file=None,

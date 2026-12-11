@@ -339,50 +339,220 @@ def test_the_evidence_subject_carries_assets():
     assert roundtripped.subject.assets[0].identity == "oid=1.2.840.113549.2.5"
 
 
-def test_an_hbom_like_fixture_leaks_no_identity(tmp_path):
-    """A BOM in the hardware-BOM style, whose components carry a serial
-    number, a hostname and a user name beside their identities, feeds the
-    cdx-audit path: what dep-scan itself writes, the record's subject asset,
-    the finding's asset and every fingerprint, carries none of the three."""
-    from analysis_lib.evidence.adapters import cdx_audit as adapter
-    from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
+SERIAL, HOSTNAME, USER = "SN-ACME-000123", "node-7.corp.example", "alice"
 
-    serial, hostname, user = "SN-ACME-000123", "node-7.corp.example", "alice"
-    report = {
+
+def _hbom_report(serial_number):
+    """A direct cdx-audit report over a hardware and host BOM in the shape
+    cdxgen writes: each finding carries its rule's message, location,
+    evidence object and the matched component (``_match``). The GPU, the
+    kernel and the workload are spelled with a serial number, a hostname
+    and a user name in their refs, names, properties and messages, the way
+    a raw-identifier HBOM spells them. Two further findings cover the crypto
+    packs: an algorithm component with no bom-ref, which cdx-audit locates
+    by the BOM's own ``serialNumber``, and a private key under a home
+    directory."""
+    gpu = {
+        "type": "device",
+        "bom-ref": f"device/{HOSTNAME}/{SERIAL}",
+        "name": "GX-2",
+        "manufacturer": {"name": "Acme"},
+        "properties": [
+            {"name": "cdx:hbom:hardwareClass", "value": "gpu"},
+            {"name": "cdx:hbom:serialNumber", "value": SERIAL},
+            {"name": "cdx:hbom:macAddress", "value": "00:1b:21:3a:4f:5c"},
+            {"name": "cdx:hbom:hostname", "value": HOSTNAME},
+            {"name": "cdx:hbom:assignedUser", "value": USER},
+        ],
+    }
+    kernel = {
+        "type": "operating-system",
+        "bom-ref": f"urn:cdxgen:host:kernel:{HOSTNAME}:6.8.0-45-generic",
+        "name": HOSTNAME,
+        "version": "6.8.0-45-generic",
+        "properties": [{"name": "cdx:hbom:architecture", "value": "arm64"}],
+    }
+    workload = {
+        "type": "application",
+        "bom-ref": f"k8s://{HOSTNAME}/web/api/{USER}",
+        "name": "api",
+        "properties": [
+            {"name": "cdx:k8s:nodeName", "value": HOSTNAME},
+            {"name": "cdx:k8s:runAsUser", "value": USER},
+        ],
+    }
+    algorithm = {
+        "type": "cryptographic-asset",
+        "name": "MD5",
+        "cryptoProperties": {"assetType": "algorithm", "oid": "1.2.840.113549.2.5"},
+    }
+    return {
         "auditMode": "direct",
-        "version": "1",
+        "version": 1,
         "tool": {"name": "cdx-audit"},
         "results": [
             {
-                "bomFormat": "CycloneDX",
                 "findings": [
+                    {
+                        "ruleId": "HBS-004",
+                        "name": "HBOM exposes raw hardware identifiers",
+                        "category": "hbom-security",
+                        "severity": "medium",
+                        "message": (
+                            f"HBOM entry 'GX-2' on {HOSTNAME} assigned to {USER} exposes "
+                            f"raw hardware identifiers ({SERIAL})"
+                        ),
+                        "location": {"bomRef": gpu["bom-ref"]},
+                        "evidence": {
+                            "identifierPolicy": "raw",
+                            "serialNumber": SERIAL,
+                            "deviceSerial": SERIAL,
+                            "macAddress": "00:1b:21:3a:4f:5c",
+                        },
+                        "_match": gpu,
+                    },
+                    {
+                        "ruleId": "HMX-003",
+                        "name": "Merged host inventory has no topology links",
+                        "category": "host-topology",
+                        "severity": "low",
+                        "message": (
+                            f"Merged host inventory for '{HOSTNAME}' contains no strict "
+                            "HBOM-to-OBOM topology links"
+                        ),
+                        "location": {"bomRef": kernel["bom-ref"]},
+                        "_match": kernel,
+                    },
+                    {
+                        "ruleId": "OBOM-LNX-020",
+                        "name": "Workload runs as a named user",
+                        "category": "obom-runtime",
+                        "severity": "medium",
+                        "message": f"Container 'api' on {HOSTNAME} runs as {USER}",
+                        "location": {"bomRef": workload["bom-ref"]},
+                        "evidence": {"runAsUser": USER, "nodeName": HOSTNAME},
+                        "_match": workload,
+                    },
                     {
                         "ruleId": "CBS-001",
                         "name": "Broken hash function",
                         "category": "cbom-security",
                         "severity": "high",
-                        "message": f"md5 used on {hostname} by {user} ({serial})",
-                        "location": {"bomRef": "crypto/algorithm/md5@1.2.840.113549.2.5"},
-                    }
-                ],
+                        "message": "MD5 is used",
+                        "location": {"bomRef": serial_number},
+                        "_match": algorithm,
+                    },
+                    {
+                        "ruleId": "CBS-003",
+                        "name": "Private key material in the BOM",
+                        "category": "cbom-security",
+                        "severity": "high",
+                        "message": f"Private key at /home/{USER}/.ssh/id_rsa",
+                        "location": {
+                            "bomRef": (
+                                "crypto/related-crypto-material/private-key/"
+                                f"%2Fhome%2F{USER}%2F.ssh%2Fid_rsa"
+                            )
+                        },
+                    },
+                ]
             }
         ],
         "summary": {},
     }
-    result = adapter.extract(report, source="audit.json", producer_version="13.10.0")
+
+
+def _convert(serial_number, monkeypatch):
+    """The records and findings of the HBOM report, with every fingerprint
+    input the converter hashed."""
+    from analysis_lib.evidence.adapters import cdx_audit as adapter
+    from analysis_lib.findings import cdx_audit_convert
+
+    hashed = []
+    original = cdx_audit_convert.finding_fingerprint
+
+    def spy(*args, **kwargs):
+        hashed.append((args, kwargs))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(cdx_audit_convert, "finding_fingerprint", spy)
+    result = adapter.extract(
+        _hbom_report(serial_number), source="audit.json", producer_version="13.10.0"
+    )
     assert result.status == "completed"
-    findings = findings_from_cdx_audit_records(result.records)
-    assert len(findings) == 1
-    finding = findings[0]
-    # The producer's own message is kept as it gave it; the text sits in a
-    # property that quotes the audit, exactly as the audit wrote it.
-    assert any(p.name == "cdx-audit:message" for p in finding.properties or [])
-    # What dep-scan derives names the asset and nothing else.
-    assert finding.assets
-    assert finding.assets[0].identity == "oid=1.2.840.113549.2.5"
-    derived = json.dumps(finding.to_dict()["assets"])
-    assert serial not in derived and hostname not in derived and user not in derived
-    for record in result.records:
-        subject = json.dumps(record.subject.to_dict())
-        assert serial not in subject and hostname not in subject and user not in subject
-    assert serial not in finding.id and hostname not in finding.id and user not in finding.id
+    findings = cdx_audit_convert.findings_from_cdx_audit_records(result.records)
+    return result.records, findings, hashed
+
+
+def _payload_text(args, kwargs):
+    from analysis_lib.findings.fingerprint import _canonical_payload
+
+    return json.dumps(_canonical_payload(*args, **kwargs), ensure_ascii=False)
+
+
+def test_an_hbom_fixture_leaks_no_serial_hostname_or_user(monkeypatch):
+    """No serial number, hostname or user name of the HBOM fixture reaches
+    a finding (any field, property or asset), an evidence record (subject,
+    componentRef, attributes) or a fingerprint input."""
+    from analysis_lib.evidence.store import canonical_record
+
+    records, findings, hashed = _convert(
+        "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79", monkeypatch
+    )
+    assert len(records) == 5 and len(findings) == 5
+    texts = [json.dumps(f.to_dict(), ensure_ascii=False) for f in findings]
+    texts += [canonical_record(r) for r in records]
+    texts += [_payload_text(args, kwargs) for args, kwargs in hashed]
+    for text in texts:
+        for secret in (SERIAL, HOSTNAME, USER, "00:1b:21:3a:4f:5c"):
+            assert secret not in text, (secret, text)
+    by_rule = {finding.rule: finding for finding in findings}
+    # The GPU is a device asset with no ref; the kernel and the workload
+    # build none and keep no ref.
+    gpu = by_rule["HBS-004"]
+    assert [a.to_dict() for a in gpu.assets or []] == [
+        {"type": "device", "identity": "vendor=Acme;model=GX-2;class=gpu"}
+    ]
+    assert not any(p.name == "cdx-audit:bomRef" for p in gpu.properties or [])
+    message = next(p.value for p in gpu.properties or [] if p.name == "cdx-audit:message")
+    assert message == (
+        "HBOM entry 'GX-2' on <redacted> assigned to <redacted> exposes raw hardware "
+        "identifiers (<redacted>)"
+    )
+    assert by_rule["HMX-003"].assets is None
+    assert by_rule["OBOM-LNX-020"].assets is None
+    for record in records:
+        if record.attributes.get("id") in ("HBS-004", "HMX-003", "OBOM-LNX-020"):
+            assert record.subject.component_ref is None
+            assert "bomRef" not in record.attributes and "findingRef" not in record.attributes
+    # The algorithm located by the BOM's serial number is an asset from its
+    # component, and the UUID is in no fingerprint input.
+    assert [a.identity for a in by_rule["CBS-001"].assets or []] == ["oid=1.2.840.113549.2.5"]
+    assert all("3e671687" not in _payload_text(a, k) for a, k in hashed)
+    # The key under a home directory keeps its ref with the home taken out.
+    key = by_rule["CBS-003"]
+    ref = next(p.value for p in key.properties or [] if p.name == "cdx-audit:bomRef")
+    assert ref == "crypto/related-crypto-material/private-key/~/.ssh/id_rsa"
+
+
+def test_the_hbom_fixture_keeps_its_ids_across_bom_serial_numbers(monkeypatch):
+    """Two runs whose BOMs carry different serial numbers give the same
+    finding ids and the same record ids."""
+    first_records, first, _ = _convert("urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79", monkeypatch)
+    second_records, second, _ = _convert("urn:uuid:9b1d2c44-7a0e-4c3b-8f55-0c1e2d3f4a5b", monkeypatch)
+    assert [f.id for f in first] == [f.id for f in second]
+    assert [r.id for r in first_records] == [r.id for r in second_records]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "type_"),
+    [
+        ({"vendor": "NVIDIA", "model": "H100", "class": "gpu"}, "device"),
+        ({"release": "6.8.0-45-generic", "arch": "arm64"}, "kernel"),
+    ],
+)
+def test_a_gpu_and_a_kernel_keep_their_id_across_bom_refs(kwargs, type_):
+    first = make_asset(type_, ref="urn:cdxgen:component:device:gpu:H100:1", **kwargs)
+    second = make_asset(type_, ref="urn:uuid:2222dddd-1b4e-4f6a-9c8d-2e7f1a0b3c4d", **kwargs)
+    base = finding_fingerprint("isolation", "ISO-1", [], assets=[first])
+    assert finding_fingerprint("isolation", "ISO-1", [], assets=[second]) == base
