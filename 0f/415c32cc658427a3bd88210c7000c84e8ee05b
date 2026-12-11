@@ -1,0 +1,31 @@
+depscan/cli_options.py
+  s_7318da1b9edd46::t_a0e7711e62c99f 236,240-241
+depscan/commands/config.py
+  s_7318da1b9edd46::t_69294f173d51bd 66
+depscan/commands/scan.py
+  s_7318da1b9edd46::t_2f0b99a13bddc7 437-438
+depscan/lib/scan_directory.py
+  s_7318da1b9edd46::t_68d78cc221bfb6 116-118
+depscan/lib/tomlparse.py
+  s_7318da1b9edd46::t_89f8086f4270be 24-40,192-196
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_6f0e2426615466 173
+documentation/docs/reference/configuration.mdx
+  s_7318da1b9edd46::t_edc77c3e01b9e9 26-40,143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f415c32cc658427a3bd88210c7000c84e8ee05b",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
