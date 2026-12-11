@@ -1,0 +1,35 @@
+documentation/docs/reference/doctor.mdx
+  s_0a420c914dba96::t_1aa1c65b120bc8 99
+  s_0a420c914dba96::t_75653d9bcf0cb6 92,132
+documentation/docs/integrate/agent-skills-toolchain.mdx
+  s_0a420c914dba96::t_b3833ce5a18b94 59-62
+documentation/docs/integrate/agent-plugin.mdx
+  s_0a420c914dba96::t_c79da1232783e2 14
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_0a420c914dba96::t_f36e512dd7eccd 75-81
+documentation/docs/targets/memory-safety.mdx
+  s_0a420c914dba96::t_a4620f54e535f4 8,11,14,16,18,20-28,30-42,44,48
+documentation/docs/results/coverage.mdx
+  s_0a420c914dba96::t_ace06abe234ff6 66
+documentation/docs/reference/cli.mdx
+  s_0a420c914dba96::t_d2682509eb6953 78-81,157-172
+  s_0a420c914dba96::t_546032bcfc0eec 271
+documentation/docs/results/triage-and-gating.mdx
+  s_0a420c914dba96::t_f44a72f067a2c1 205-208,210-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "756d248c543b1faaaaaf88e8d75f5c31a2a5c943",
+  "prompts": {},
+  "sessions": {
+    "s_0a420c914dba96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_8a66a27b-6dff-4eaf-b0c8-3c488f9a6528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

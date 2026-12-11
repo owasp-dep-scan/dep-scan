@@ -1,0 +1,33 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_7318da1b9edd46::t_83080b5f7fac41 9-28,116
+packages/analysis-lib/tests/data/findings/isolation.json
+  s_7318da1b9edd46::t_08ea7bbd8550e5 2,12-21
+packages/analysis-lib/tests/test_findings_assets.py
+  s_7318da1b9edd46::t_0949df9accc2a9 21,52,200
+packages/analysis-lib/tests/test_findings_schema.py
+  s_7318da1b9edd46::t_fd7d12c0fcaf99 249-261
+test/test_isolation_category.py
+  s_7318da1b9edd46::t_f4b7695148bc41 8-9,13,16-17,19-20,22-34,41-52,65,67-71,73-78,84-85,88-109,127
+test/test_mcp_tools.py
+  s_7318da1b9edd46::t_c876b9a384ceb1 601-604
+test/test_resolve.py
+  s_7318da1b9edd46::t_2522ceaf05bb84 490
+test/test_why.py
+  s_7318da1b9edd46::t_3a11004dde26cf 809
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7da17dafb1d150d6e7f22f658809115babba8c7",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

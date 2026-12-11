@@ -1,0 +1,29 @@
+contrib/corpus/fixtures/ms-cpp-fixture/README.md
+  s_7318da1b9edd46::t_154c70104ba6ec 4-6
+contrib/corpus/fixtures/ms-vendored-fixture/README.md
+  s_7318da1b9edd46::t_3b46b5259e210d 3-6,11-12,18-20
+contrib/corpus/fixtures/ms-vendored-fixture/bom.json
+  s_7318da1b9edd46::t_44577350cfcb5f 16-19,24
+contrib/corpus/fixtures/ms-vendored-fixture/vendor/tinylib/vendored.c
+  s_7318da1b9edd46::t_7cf32cd10df65a 4-7
+test/test_memory_safety_adapter.py
+  s_7318da1b9edd46::t_8668915bade0ca 86,88
+test/test_memory_safety_fixtures.py
+  s_7318da1b9edd46::t_4c9cb49da5f2d3 136-137,142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3aef067389957cd1fcaf754e76776f8c21255f6f",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

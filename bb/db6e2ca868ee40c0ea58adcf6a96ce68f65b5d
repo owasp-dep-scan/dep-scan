@@ -1,0 +1,27 @@
+Dockerfile
+  s_7318da1b9edd46::t_dbf0e53a7cf3fb 16
+Dockerfile.al9
+  s_7318da1b9edd46::t_dbf0e53a7cf3fb 16
+packages/analysis-lib/tests/test_output_schemas.py
+  s_7318da1b9edd46::t_9a90d4a790573f 77,79,85
+  s_7318da1b9edd46::t_beeed321b20d61 115
+test/data/findings-before-grading/README.md
+  s_7318da1b9edd46::t_95332b7a1e2f92 3-10
+  s_7318da1b9edd46::t_beeed321b20d61 1-2,11-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbdb6e2ca868ee40c0ea58adcf6a96ce68f65b5d",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

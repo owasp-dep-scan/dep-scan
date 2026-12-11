@@ -1,0 +1,31 @@
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_0a420c914dba96::t_d2baca3a370524 529
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_0a420c914dba96::t_d2baca3a370524 191
+test/test_memory_safety_stage.py
+  s_0a420c914dba96::t_7e561060fbc6c8 123,449
+test/test_memory_safety_boundaries.py
+  s_0a420c914dba96::t_7e561060fbc6c8 40,85
+depscan/lib/pipeline.py
+  s_0a420c914dba96::t_d2baca3a370524 4050
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memory_safety.py
+  s_0a420c914dba96::t_d2baca3a370524 396
+test/test_memory_safety_convert.py
+  s_0a420c914dba96::t_7e561060fbc6c8 97,188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d38eb4391cb978d0511fffaf26960c696372294",
+  "prompts": {},
+  "sessions": {
+    "s_0a420c914dba96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_8a66a27b-6dff-4eaf-b0c8-3c488f9a6528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

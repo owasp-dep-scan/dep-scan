@@ -1,0 +1,38 @@
+packages/analysis-lib/tests/test_exploitability.py
+  s_a4c253b9a1f275::t_bbf2ca25fe9980 39,98-173
+  s_a4c253b9a1f275::t_10e7a82b01e616 174-175
+test/test_scan_directory.py
+  s_a4c253b9a1f275::t_3dcf80f5d7b3fe 2116-2147
+packages/analysis-lib/src/analysis_lib/data/exploitability_rules.yaml
+  s_a4c253b9a1f275::t_af4bf0ea485068 43-46,49-57
+  s_a4c253b9a1f275::t_c927857bcf4079 47-48,58
+depscan/lib/pipeline.py
+  s_a4c253b9a1f275::t_4329ef98e922ba 1289,1633
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_a4c253b9a1f275::t_a11b6cf5d6ace1 628
+  s_a4c253b9a1f275::t_f7423ce49dc996 202-205,209-211,214-217,229,233
+  s_a4c253b9a1f275::t_10423d12e75671 115-119
+  s_a4c253b9a1f275::t_8754fdb129f8e6 603-627,629-642
+  s_a4c253b9a1f275::t_ee6f35f7ded0b6 102-104,110-114,129-131,133
+  s_a4c253b9a1f275::t_0ee2151c080432 174-181
+  s_a4c253b9a1f275::t_73348485da82cd 643-644
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-exploitability-rules.schema.json
+  s_a4c253b9a1f275::t_d796ac10e24dc5 35,37,45
+  s_a4c253b9a1f275::t_9964eb6bcc157c 38-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6ded529bdb9e780a576a6cd6e48bb1009b9b9dd8",
+  "prompts": {},
+  "sessions": {
+    "s_a4c253b9a1f275": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_345612a6-843f-4f20-890b-f3c169010a95",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

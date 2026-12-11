@@ -1,0 +1,74 @@
+packages/analysis-lib/src/analysis_lib/evidence/__init__.py
+  s_0a420c914dba96::t_d8ace08668647e 116-120,132
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memory_safety.py
+  s_0a420c914dba96::t_309602f3bf061b 215
+  s_0a420c914dba96::t_2226cfbafb22f8 67,71
+  s_0a420c914dba96::t_850c8488421b60 347
+  s_0a420c914dba96::t_7769ff5cc2cc03 324,330
+  s_0a420c914dba96::t_c472b4362a0abe 355-356
+  s_0a420c914dba96::t_91b5e3a80c7054 184
+  s_0a420c914dba96::t_56e513aa22fe14 1-66,68-70,72-92,95-178,188-214,216-293,295-305,314-323,325-329,331-346,348-354,357-417
+  s_0a420c914dba96::t_31d7501d3dc966 294,306-313
+  s_0a420c914dba96::t_15f0b4fd1e5cf4 179-183,185-187
+  s_0a420c914dba96::t_3a456a97c82ee7 93-94
+test/data/memory-safety/go-golem-report.json
+  s_0a420c914dba96::t_69a44776eeeb4f 34
+  s_0a420c914dba96::t_87a39b9d917b2a 1-33,35-161
+test/test_memory_safety_boundaries.py
+  s_0a420c914dba96::t_080144063e8cb5 1-60,66-99
+  s_0a420c914dba96::t_a0bea0780fb862 61-65
+test/test_memory_safety_adapter.py
+  s_0a420c914dba96::t_b7055d195e0bce 108
+  s_0a420c914dba96::t_3a576fda653d0b 56
+  s_0a420c914dba96::t_09f532d4bfdf70 64
+  s_0a420c914dba96::t_4caf54390942f2 101-103
+  s_0a420c914dba96::t_e7ba406ba790ac 99-100
+  s_0a420c914dba96::t_35337b890d0ac9 74-76
+  s_0a420c914dba96::t_2a9a52d4ecbd37 1-55,57-63,65-73,77-98,104-107,109-187
+test/data/memory-safety/go-boundary-bom.json
+  s_0a420c914dba96::t_87a39b9d917b2a 1-36
+packages/analysis-lib/src/analysis_lib/evidence/adapters/boundaries.py
+  s_0a420c914dba96::t_e2404429676cbf 48
+  s_0a420c914dba96::t_be625359e5257e 232
+  s_0a420c914dba96::t_f755db55de3050 257-260,262-263
+  s_0a420c914dba96::t_5045fc375499c7 1-47,49-50,64-120,124-128,130-134,136-147,155-161,163-171,214-231,236-242,256,311-322,327-338,342-366,368-372,376-387,390-408,410-424,432-444
+  s_0a420c914dba96::t_e3444c5d52822e 180-182,192,194-197,203,205-206,212-213
+  s_0a420c914dba96::t_981d9ee25dca38 233-235
+  s_0a420c914dba96::t_a3aaa0bee7bed0 264-265,269-271,275-278,280,289-296,299-310,339-341
+  s_0a420c914dba96::t_a3c7a5fce53943 266-268,272-274,279,281-288,297-298
+  s_0a420c914dba96::t_cc0be8b35839b1 51,63
+  s_0a420c914dba96::t_dd7e461f68011a 388-389,409
+  s_0a420c914dba96::t_388fd850ec7636 374-375
+  s_0a420c914dba96::t_321305a071045b 243-255
+  s_0a420c914dba96::t_2448ca2a01e607 172-179,183-191,193,198-202,204,207-211
+  s_0a420c914dba96::t_b7524e5674a61f 323-326
+  s_0a420c914dba96::t_677aae66aa8926 121-123,129,135,148-154,162
+  s_0a420c914dba96::t_45b6ef859eaa64 52-62
+  s_0a420c914dba96::t_1717cafa87e64d 425-431
+  s_0a420c914dba96::t_5976418474982d 261
+  s_0a420c914dba96::t_955960f8094580 367,373
+test/data/memory-safety/ms-c-parse-report.json
+  s_0a420c914dba96::t_6acd021b74c35b 1-44
+test/data/memory-safety/ms-c-findings.json
+  s_0a420c914dba96::t_6acd021b74c35b 1-206
+packages/analysis-lib/src/analysis_lib/evidence/schemas/atom/memory-safety-finding.schema.json
+  s_0a420c914dba96::t_8cb2e87da164b3 1-123
+packages/analysis-lib/src/analysis_lib/evidence/schemas/depscan-evidence.schema.json
+  s_0a420c914dba96::t_4c430bd5acc7cf 215-216,218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99cd6c76b6165a282de382c66ccaabd1cd7c9eb7",
+  "prompts": {},
+  "sessions": {
+    "s_0a420c914dba96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_8a66a27b-6dff-4eaf-b0c8-3c488f9a6528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

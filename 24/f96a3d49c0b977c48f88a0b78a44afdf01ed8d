@@ -1,0 +1,25 @@
+depscan/lib/scan_diff.py
+  s_7318da1b9edd46::t_0db28abb361b0f 68-70,73-76,408-409,565-566,1095-1097
+test/data/findings-2.1/README.md
+  s_7318da1b9edd46::t_5b6369dcb1edd5 1-18
+test/data/findings-2.1/depscan.findings.json
+  s_7318da1b9edd46::t_ea6e58b5274479 1-548
+test/test_diff.py
+  s_7318da1b9edd46::t_0260e89aa441f3 1508-1566
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24f96a3d49c0b977c48f88a0b78a44afdf01ed8d",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

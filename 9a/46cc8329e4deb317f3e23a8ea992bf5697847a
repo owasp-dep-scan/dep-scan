@@ -1,0 +1,21 @@
+documentation/docs/lessons/07-ci-gating.mdx
+  s_7318da1b9edd46::t_4d27d26b89c83e 67-68,70,100
+documentation/lessons/07-ci-gating/run.sh
+  s_7318da1b9edd46::t_adf47b88bcbca5 51-52,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a46cc8329e4deb317f3e23a8ea992bf5697847a",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

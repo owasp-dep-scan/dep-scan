@@ -1,0 +1,22 @@
+test/test_evidence_wiring.py
+  s_a4c253b9a1f275::t_069dbfebea7b33 164-168,178-189
+  s_a4c253b9a1f275::t_6ab99b4b8e2c50 240-251
+  s_a4c253b9a1f275::t_59dbf1c22683ff 1252,1254-1255
+  s_a4c253b9a1f275::t_58537dae24d7b0 209-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4eb154b0906deefb0df288d4e23cff542f647fb6",
+  "prompts": {},
+  "sessions": {
+    "s_a4c253b9a1f275": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_345612a6-843f-4f20-890b-f3c169010a95",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

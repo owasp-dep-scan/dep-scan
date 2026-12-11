@@ -1,0 +1,25 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdx_audit.py
+  s_7318da1b9edd46::t_4d37f210415e5f 37-59,65-68,79,104-247,412,441-442,449,456-459,462-463,466,475-476,478,480-484,488-492,495,497,506,537,545,751-754
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_7318da1b9edd46::t_bafa1906faaa7f 21-27,193-196,206-209,253-256
+packages/analysis-lib/tests/test_cdx_audit_convert.py
+  s_7318da1b9edd46::t_73ea5ba4fbfd29 137-175
+packages/analysis-lib/tests/test_findings_assets.py
+  s_7318da1b9edd46::t_6dd584c559dfc6 342-389,391,396-435,441-458,463-481,483-558
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96fab8c40f83413faead11887ca116a185dde1e0",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

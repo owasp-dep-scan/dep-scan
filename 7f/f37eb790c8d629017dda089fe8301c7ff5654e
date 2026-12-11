@@ -1,0 +1,30 @@
+depscan/commands/translate.py
+  s_0a420c914dba96::t_c7f9b5b4c7dc29 216-271
+test/test_v7_scan.py
+  s_0a420c914dba96::t_2b15891775003b 1125-1126
+  s_0a420c914dba96::t_962fab85a333ed 1104
+depscan/commands/scan.py
+  s_0a420c914dba96::t_fa3f35bf241898 91
+  s_0a420c914dba96::t_9bc9ab82e6d403 376-438
+  s_0a420c914dba96::t_13beaa590e1ba0 439-440
+depscan/cli_options.py
+  s_0a420c914dba96::t_f6f55e17ee269e 184-241
+test/test_v7_verbs.py
+  s_0a420c914dba96::t_58faf433558867 318-324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ff37eb790c8d629017dda089fe8301c7ff5654e",
+  "prompts": {},
+  "sessions": {
+    "s_0a420c914dba96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_8a66a27b-6dff-4eaf-b0c8-3c488f9a6528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,163 @@
+contrib/corpus/labels/ms-cpp-fixture.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-31
+depscan/lib/boundary_inventory.py
+  s_7318da1b9edd46::t_b42a37e55437c6 1-126
+contrib/corpus/fixtures/ms-c-fixture/negative/freed_once.c
+  s_7318da1b9edd46::t_b42a37e55437c6 2,4-8,12
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/top_level.txt
+  s_7318da1b9edd46::t_b42a37e55437c6 1
+test/test_memory_safety_fixtures.py
+  s_7318da1b9edd46::t_b42a37e55437c6 136-137,142
+contrib/corpus/floors.json
+  s_7318da1b9edd46::t_b42a37e55437c6 3,210-229
+documentation/lessons/05-memory-safety-c/expect.txt
+  s_7318da1b9edd46::t_b42a37e55437c6 1-7
+contrib/corpus/fixtures/ms-c-fixture/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 6-7,14-17
+contrib/corpus/fixtures/ms-vendored-fixture/bom.json
+  s_7318da1b9edd46::t_b42a37e55437c6 16-19,24
+contrib/corpus/labels/ms-go-fixture.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-36
+contrib/corpus/labels/ms-c-fixture.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-44
+contrib/corpus/depscan-labels.schema.json
+  s_7318da1b9edd46::t_b42a37e55437c6 207-212,225-226,235-238,268-271,302
+contrib/corpus/fixtures/ms-cpp-fixture/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 4-6
+contrib/corpus/labels/ms-kotlin-fixture.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-32
+contrib/corpus/labels/ms-vendored-fixture.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-32
+contrib/corpus/fixtures/ms-go-fixture/nativedep/shim.go
+  s_7318da1b9edd46::t_b42a37e55437c6 1-32
+contrib/corpus/score.py
+  s_7318da1b9edd46::t_b42a37e55437c6 383-391,394-397,405,435-443,447-458,462,488-491,507
+packages/analysis-lib/src/analysis_lib/evidence/adapters/boundaries.py
+  s_7318da1b9edd46::t_b42a37e55437c6 1-58,63-64,75,81,84-85,90-115,118-134,136-171,173-174,176-177,179-183,186-195,199-202,206-282,286-304,306-333,335-339,341-361,363-376,378-380,382-407,409-415,418-419,422-565,569-647,652-654,657-670,673-716,721-722,726-735,737-750,753-772,776-784
+contrib/corpus/fixtures/ms-rust-fixture/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 1-27
+test/test_memory_safety_adapter.py
+  s_7318da1b9edd46::t_b42a37e55437c6 86,88
+test/test_memory_safety_boundaries.py
+  s_7318da1b9edd46::t_b42a37e55437c6 1-2,4-12,15,22,25-36,41,45-46,49-51,53-75,77-105,108-122,124-144,146-173,176-186,188-214,216,219-393,396-406,408-533
+agent-plugin/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 9
+contrib/corpus/fixtures/ms-kotlin-fixture/src/nativeInterop/cinterop/nativehash.def
+  s_7318da1b9edd46::t_b42a37e55437c6 1-2
+contrib/corpus/fixtures/ms-python-ext-fixture/build.sh
+  s_7318da1b9edd46::t_b42a37e55437c6 2-5,9-11
+contrib/corpus/fixtures/ms-rust-fixture/ffi-shim/Cargo.toml
+  s_7318da1b9edd46::t_b42a37e55437c6 1-6
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_b42a37e55437c6 110,4026,4046,4054-4057
+test/test_memory_safety_stage.py
+  s_7318da1b9edd46::t_b42a37e55437c6 455
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg/__init__.py
+  s_7318da1b9edd46::t_b42a37e55437c6 1-9
+contrib/corpus/fixtures/ms-kotlin-fixture/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 1-35
+documentation/docs/lessons/07-ci-gating.mdx
+  s_7318da1b9edd46::t_b42a37e55437c6 67-68,70,100
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_7318da1b9edd46::t_b42a37e55437c6 165-167
+contrib/corpus/fixtures/ms-kotlin-fixture/settings.gradle.kts
+  s_7318da1b9edd46::t_b42a37e55437c6 1
+contrib/corpus/fixtures/ms-rust-fixture/Cargo.toml
+  s_7318da1b9edd46::t_b42a37e55437c6 2,5-9,12
+test/data/memory-safety/kotlin-boundary-bom.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-390
+test/data/memory-safety/kotlin-kosi-report.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-174
+test/test_corpus_scorer.py
+  s_7318da1b9edd46::t_b42a37e55437c6 524-604
+contrib/corpus/fixtures/ms-go-fixture/nativedep/go.mod
+  s_7318da1b9edd46::t_b42a37e55437c6 1-3
+contrib/corpus/fixtures/ms-rust-fixture/src/lib.rs
+  s_7318da1b9edd46::t_b42a37e55437c6 1-2,4-7,9-10,13-15,18-20
+test/data/memory-safety/rust-rusi-report.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-80
+contrib/corpus/fixtures/ms-python-ext-fixture/bom.json
+  s_7318da1b9edd46::t_b42a37e55437c6 22
+.github/workflows/lessons.yml
+  s_7318da1b9edd46::t_b42a37e55437c6 92
+test/data/memory-safety/rust-boundary-bom.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-250
+contrib/corpus/fixtures/ms-go-fixture/go.mod
+  s_7318da1b9edd46::t_b42a37e55437c6 1,4-7
+contrib/corpus/labels/ms-rust-fixture.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-36
+contrib/corpus/fixtures/ms-go-fixture/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 1-35
+agent-plugin/evals/select-depscan-memory-safety/graders/runs-the-command.md
+  s_7318da1b9edd46::t_b42a37e55437c6 4
+contrib/corpus/fixtures/ms-python-ext-fixture/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 3-12,16-18,20-21,23-25
+contrib/corpus/fixtures/ms-go-fixture/main.go
+  s_7318da1b9edd46::t_b42a37e55437c6 1,4,7-8,11-38
+contrib/corpus/fixtures/ms-kotlin-fixture/build.gradle.kts
+  s_7318da1b9edd46::t_b42a37e55437c6 1-10
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_7318da1b9edd46::t_b42a37e55437c6 21-26,151-178,180-188,194,212,214,226-230,232,239
+test/data/memory-safety/go-cgo-boundary-bom.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-452
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/RECORD
+  s_7318da1b9edd46::t_b42a37e55437c6 1-7
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/WHEEL
+  s_7318da1b9edd46::t_b42a37e55437c6 1-4
+contrib/corpus/fixtures/ms-rust-fixture/ffi-shim/src/lib.rs
+  s_7318da1b9edd46::t_b42a37e55437c6 1-15
+documentation/docs/targets/memory-safety.mdx
+  s_7318da1b9edd46::t_b42a37e55437c6 40,42-46,48-56
+agent-plugin/skills/depscan-memory-safety/SKILL.md
+  s_7318da1b9edd46::t_b42a37e55437c6 3,8-12,16-40,109-113,116-120,123-142
+contrib/corpus/fixtures/ms-kotlin-fixture/stray.def
+  s_7318da1b9edd46::t_b42a37e55437c6 1
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/INSTALLER
+  s_7318da1b9edd46::t_b42a37e55437c6 1
+test/data/memory-safety/go-boundary-bom.json
+  s_7318da1b9edd46::t_b42a37e55437c6 2-27,29-246,248-337,339-340
+test/test_memory_safety_convert.py
+  s_7318da1b9edd46::t_b42a37e55437c6 9-11,17-18,150-157,159-165,169-183,187-192
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/METADATA
+  s_7318da1b9edd46::t_b42a37e55437c6 1-5
+contrib/corpus/fixtures/ms-vendored-fixture/README.md
+  s_7318da1b9edd46::t_b42a37e55437c6 3-6,11-12,18-20
+contrib/corpus/fixtures/ms-kotlin-fixture/src/main/kotlin/Native.kt
+  s_7318da1b9edd46::t_b42a37e55437c6 1-6,18
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg/_accel.c
+  s_7318da1b9edd46::t_b42a37e55437c6 1-14
+documentation/lessons/07-ci-gating/run.sh
+  s_7318da1b9edd46::t_b42a37e55437c6 51-52,54
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1121-1254
+documentation/docs/lessons/05-memory-safety-c.mdx
+  s_7318da1b9edd46::t_b42a37e55437c6 8,10,20-23,25-27,31-32,35-39,41-49,52-61,67,70-76,79,81,85-87
+agent-plugin/evals/select-depscan-memory-safety/prompt.md
+  s_7318da1b9edd46::t_b42a37e55437c6 2
+documentation/lessons/05-memory-safety-c/run.sh
+  s_7318da1b9edd46::t_b42a37e55437c6 4-7,9-11,15-16,19-23,25,27-30,32-33,36-45
+test/data/memory-safety/go-cgo-golem-report.json
+  s_7318da1b9edd46::t_b42a37e55437c6 1-353
+test/data/memory-safety/go-golem-report.json
+  s_7318da1b9edd46::t_b42a37e55437c6 2-55,57-64,66-78,81-105,107-129,132-154,157-298,301-317
+contrib/corpus/fixtures/ms-rust-fixture/Cargo.lock
+  s_7318da1b9edd46::t_e6d510dcdf137a 1-14
+contrib/corpus/fixtures/ms-vendored-fixture/vendor/tinylib/vendored.c
+  s_7318da1b9edd46::t_6d2903d3ab31a4 4-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae549b134ecec4896d9c9fffa9ed53ca9c94b732",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

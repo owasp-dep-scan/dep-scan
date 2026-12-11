@@ -1,0 +1,27 @@
+depscan/lib/boundary_inventory.py
+  s_7318da1b9edd46::t_0315b830dad469 1-124
+  s_7318da1b9edd46::t_ead3dcf78ad6aa 125-126
+test/test_memory_safety_boundaries.py
+  s_7318da1b9edd46::t_2061c4c2c00ea0 1-2,4-12,15,22,25-36,41,45-46,49-51,53-75,77-105,108-122,124-144,146-173,176-186,188-214,216,219-393,396
+  s_7318da1b9edd46::t_06bdb19ff189a7 397-406,408-533
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_debccfa5bc7918 110,4026,4046,4054-4057
+test/test_memory_safety_stage.py
+  s_7318da1b9edd46::t_1314021d472ea2 455
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f64715ee7d49d14b950f2d594cdfe16cf67362f5",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
