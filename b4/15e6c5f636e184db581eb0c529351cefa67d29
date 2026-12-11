@@ -1,0 +1,33 @@
+contrib/corpus/fixtures/ms-python-ext-fixture/README.md
+  s_7318da1b9edd46::t_836f950bf3e065 3-12,16-18,20-21,23-25
+contrib/corpus/fixtures/ms-python-ext-fixture/bom.json
+  s_7318da1b9edd46::t_b62b49a9d3a069 22
+contrib/corpus/fixtures/ms-python-ext-fixture/build.sh
+  s_7318da1b9edd46::t_029f58d4c58c1b 2-5,9-11
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/INSTALLER
+  s_7318da1b9edd46::t_afa882763baa1f 1
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/METADATA
+  s_7318da1b9edd46::t_87a7c23598c422 1-5
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/RECORD
+  s_7318da1b9edd46::t_3facdd9c0ebad8 1-7
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/WHEEL
+  s_7318da1b9edd46::t_dadb49c581e8e8 1-4
+contrib/corpus/fixtures/ms-python-ext-fixture/tree/lib/python3.12/site-packages/nativepkg-0.1.dist-info/top_level.txt
+  s_7318da1b9edd46::t_8e720ce15e5ccf 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b415e6c5f636e184db581eb0c529351cefa67d29",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
