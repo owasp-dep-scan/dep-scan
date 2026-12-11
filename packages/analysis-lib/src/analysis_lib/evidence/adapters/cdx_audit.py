@@ -180,7 +180,11 @@ def _scrub(value: Any, identifying: FrozenSet[str]) -> Any:
         return [_scrub(item, identifying) for item in value]
     if isinstance(value, dict):
         return {
-            key: (REDACTED if _identifying_key(key) and item not in (None, "") else _scrub(item, identifying))
+            key: (
+                REDACTED
+                if _identifying_key(key) and item not in (None, "")
+                else _scrub(item, identifying)
+            )
             for key, item in value.items()
         }
     return value
@@ -446,14 +450,17 @@ def _finding_record(
     for key in ("name", "description", "severity", "category", "message", "mitigation"):
         value = finding.get(key)
         if value is not None:
-            attributes[key] = _scrub(paths.redact(value), identifying) if isinstance(value, str) else value
+            if isinstance(value, str):
+                value = _scrub(paths.redact(value), identifying)
+            attributes[key] = value
     finding_purl = location.get("purl")
     finding_purl = finding_purl.strip() if isinstance(finding_purl, str) else ""
     if finding_purl:
         attributes["findingPurl"] = finding_purl
     finding_ref = location.get("bomRef")
     finding_ref = finding_ref.strip() if isinstance(finding_ref, str) else ""
-    if finding_ref and finding_ref != finding_purl and pending.audit_attributes.get("auditMode") == "direct":
+    direct = pending.audit_attributes.get("auditMode") == "direct"
+    if finding_ref and finding_ref != finding_purl and direct:
         # In direct mode the location's ref is the subject's: the spelling
         # the subject keeps, or none when it would spell a machine.
         finding_ref = subject.ref or ""

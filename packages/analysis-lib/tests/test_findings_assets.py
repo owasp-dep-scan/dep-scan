@@ -118,8 +118,8 @@ def test_type_and_identity_together_name_an_asset():
     workload = make_asset("workload", kind="Pod", namespace="web", name="api", ref="w")
     service = make_asset("service", kind="Pod", namespace="web", name="api", ref="s")
     assert workload.identity == service.identity
-    assert asset_handle(workload.type, workload.identity) == "workload/kind=Pod;namespace=web;name=api"
     handle = asset_handle(workload.type, workload.identity)
+    assert handle == "workload/kind=Pod;namespace=web;name=api"
     assert asset_matches(workload, handle)
     assert not asset_matches(service, handle)
     assert asset_matches(service.to_dict(), "asset/service/" + service.identity)
@@ -138,7 +138,10 @@ def test_type_and_identity_together_name_an_asset():
             "crypto/algorithm/ML-KEM-768@2.16.840.1.101.3.4.4.2#OQS_KEM_encaps",
             "oid=2.16.840.1.101.3.4.4.2",
         ),
-        ("crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256#EVP_PKEY_derive", "oid=1.2.840.10045.2.1;params=P256"),
+        (
+            "crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256#EVP_PKEY_derive",
+            "oid=1.2.840.10045.2.1;params=P256",
+        ),
         ("crypto/algorithm/ML-KEM-768@2.16.840.1.101.3.4.4.2", "oid=2.16.840.1.101.3.4.4.2"),
         ("crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256", "oid=1.2.840.10045.2.1;params=P256"),
     ],

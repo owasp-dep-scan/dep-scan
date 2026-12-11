@@ -727,7 +727,9 @@ def build_record(
         producer=producer,
         kind=kind,
         polarity=polarity,
-        subject=EvidenceSubject(purls=list(purls), component_ref=component_ref, assets=list(assets) or None),
+        subject=EvidenceSubject(
+            purls=list(purls), component_ref=component_ref, assets=list(assets) or None
+        ),
         source=source,
         locations=location_list,
         caveats=record_caveats,
