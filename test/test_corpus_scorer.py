@@ -521,6 +521,87 @@ def test_a_completed_blint_entry_scores_binary_hardening():
     assert entry["recall"] == 0
 
 
+def test_a_memory_safety_entry_the_inventory_never_ran_is_not_assessed():
+    """A C tree with no package manifest: the inventory skipped the type,
+    so no memory-safety stage is recorded and the analyzer entry is
+    not assessed. The category is not assessed with that reason, never a
+    recall of zero."""
+    scan = _scan(
+        [{"name": "inventory", "projectType": "c", "status": "skipped", "reason": "empty"}],
+        types=("c",),
+    )
+    scan.result.manifest["analyzers"] = [
+        {
+            "name": "memory-safety",
+            "projectType": "c",
+            "status": "not-assessed",
+            "reason": "the inventory produced nothing to analyze",
+        }
+    ]
+    labels_path = os.path.join(REPO_ROOT, "contrib", "corpus", "labels", "ms-c-fixture.json")
+    with open(labels_path, encoding="utf-8") as fp:
+        labels = json.load(fp)
+    entry = corpus_score.score_categories(scan, labels)["memory-safety"]
+    assert entry["status"] == "not-assessed"
+    assert entry["reason"] == "c: the inventory produced nothing to analyze"
+    assert entry["recall"] is None
+
+
+def _located(category, rule, purls, *files) -> dict:
+    finding: dict = _finding(category, rule, purls)
+    finding["locations"] = [{"file": file, "line": 1} for file in files]
+    return finding
+
+
+def test_a_label_names_a_finding_in_the_project_source_by_file():
+    with open(
+        os.path.join(REPO_ROOT, "contrib", "corpus", "labels", "ms-c-fixture.json"),
+        encoding="utf-8",
+    ) as fp:
+        section = json.load(fp)["findings"]
+    findings = [
+        _located("memory-safety", "MS-ALLOC-001", [], "src/double_free.c"),
+        _located("memory-safety", "MS-ALLOC-001", [], "src/double_free.c"),
+        _located("memory-safety", "MS-ALLOC-002", [], "src/use_after_free.c"),
+        # The right rule in the wrong file is no hit.
+        _located("memory-safety", "MS-BOUND-002", [], "src/use_after_free.c"),
+    ]
+    scored = corpus_score.score_findings(findings, section["expected"], section["forbidden"])
+    assert scored["hits"] == 2
+    assert [entry["file"] for entry in scored["missed"]] == ["src/oob_write.c"]
+    assert scored["forbiddenFired"] == []
+    # A finding in a negative-control file fires the control and is unexpected.
+    findings.append(_located("memory-safety", "MS-ALLOC-008", [], "negative/freed_once.c"))
+    scored = corpus_score.score_findings(findings, section["expected"], section["forbidden"])
+    assert [f["rule"] for f in scored["forbiddenFired"]] == ["MS-ALLOC-008"]
+    assert scored["unexpected"] == 1
+    assert scored["precision"] == round(2 / 3, 4)
+
+
+def test_a_boundary_label_needs_the_purl_and_the_file():
+    with open(
+        os.path.join(REPO_ROOT, "contrib", "corpus", "labels", "ms-go-fixture.json"),
+        encoding="utf-8",
+    ) as fp:
+        section = json.load(fp)["findings"]
+    root = "pkg:golang/example.com/ms-go-fixture"
+    nativedep = "pkg:golang/example.com/ms-go-fixture/nativedep@v0.1.0"
+    findings = [
+        _located("memory-safety", "MS-BOUNDARY-GOLEM", [root], "main.go"),
+        # The dependency's finding located in the root's file is no hit.
+        _located("memory-safety", "MS-BOUNDARY-GOLEM", [nativedep], "main.go"),
+    ]
+    scored = corpus_score.score_findings(findings, section["expected"], section["forbidden"])
+    assert scored["hits"] == 1
+    findings[1]["locations"].append({"file": "nativedep/shim.go", "line": 24})
+    scored = corpus_score.score_findings(findings, section["expected"], section["forbidden"])
+    assert scored["recall"] == 1.0
+    assert scored["forbiddenFired"] == []
+    findings.append(_located("memory-safety", "MS-BOUNDARY-RUSI", ["pkg:cargo/x@1"], "x.rs"))
+    scored = corpus_score.score_findings(findings, section["expected"], section["forbidden"])
+    assert [f["rule"] for f in scored["forbiddenFired"]] == ["MS-BOUNDARY-RUSI"]
+
+
 def test_failed_matching_leaves_malware_not_assessed():
     scan = _scan([{"name": "matching", "status": "failed", "reason": "no database"}])
     with open(

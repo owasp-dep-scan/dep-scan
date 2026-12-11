@@ -1,0 +1,32 @@
+{
+  "item": "ms-kotlin-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "memory-safety",
+        "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+        "file": "src/main/kotlin/Native.kt",
+        "rules": [
+          "MS-BOUNDARY-KOSI"
+        ],
+        "citation": "src/main/kotlin/Native.kt:13 and :20 call System.loadLibrary and :24 declares external fun externalHash, in the project dev.depscan.fixture:ms-kotlin-fixture 0.1.0 that build.gradle.kts declares"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "memory-safety",
+        "file": "stray.def",
+        "reason": "stray.def sits outside every cinterop directory, so no build reads it and it is no native binding"
+      },
+      {
+        "category": "memory-safety",
+        "rules": [
+          "MS-BOUNDARY-GOLEM",
+          "MS-BOUNDARY-RUSI"
+        ],
+        "reason": "the tree holds Kotlin sources only, so neither the Go nor the Rust inventory may name a boundary in it"
+      }
+    ]
+  }
+}
