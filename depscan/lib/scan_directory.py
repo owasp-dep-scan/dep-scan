@@ -113,6 +113,9 @@ _PATH_OPTIONS = (
     "config",
     "exploitability_rules",
     "focus_rules",
+    # Named by its file name and digest in the memory-safety analyzer
+    # entry's run object instead.
+    "memory_api_config",
 )
 
 #: The suffixes of the cdxgen slice files, for role and project type parsing.

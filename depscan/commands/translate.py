@@ -214,62 +214,6 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         note="The package risk audit became the supply-chain check, which runs cdx-audit.",
     ),
     OptionRow(
-        v6_flags=("--memory-safety-deps",),
-        dest="memory_safety_deps",
-        kind=FLAG,
-        v7_flag="--memory-safety-deps",
-        v7_display="depscan scan --memory-safety-deps",
-        note="Unchanged.",
-    ),
-    OptionRow(
-        v6_flags=("--memory-safety-min-confidence",),
-        dest="memory_safety_min_confidence",
-        kind=FLAG,
-        v7_flag="--memory-safety-min-confidence",
-        v7_display="depscan scan --memory-safety-min-confidence",
-        note="Unchanged.",
-    ),
-    OptionRow(
-        v6_flags=("--memory-external-paths",),
-        dest="memory_external_paths",
-        kind=FLAG,
-        v7_flag="--memory-external-paths",
-        v7_display="depscan scan --memory-external-paths",
-        note="Unchanged.",
-    ),
-    OptionRow(
-        v6_flags=("--memory-api-config",),
-        dest="memory_api_config",
-        kind=FLAG,
-        v7_flag="--memory-api-config",
-        v7_display="depscan scan --memory-api-config",
-        note="Unchanged.",
-    ),
-    OptionRow(
-        v6_flags=("--memory-api-profiles",),
-        dest="memory_api_profiles",
-        kind=FLAG,
-        v7_flag="--memory-api-profiles",
-        v7_display="depscan scan --memory-api-profiles",
-        note="Unchanged.",
-    ),
-    OptionRow(
-        v6_flags=("--c-build-contexts",),
-        dest="c_build_contexts",
-        kind=FLAG,
-        v7_flag="--c-build-contexts",
-        v7_display="depscan scan --c-build-contexts",
-        note="Unchanged.",
-    ),
-    OptionRow(
-        v6_flags=("--memory-safety-configure",),
-        dest="memory_safety_configure",
-        kind=FLAG,
-        v7_flag="--memory-safety-configure",
-        v7_display="depscan scan --memory-safety-configure",
-        note="Unchanged.",
-    ),
-    OptionRow(
         v6_flags=("--fail-on-error",),
         dest="fail_on_error",
         kind=FLAG,
@@ -601,6 +545,15 @@ V7_INTERNAL_DESTS: frozenset[str] = frozenset(
         "export_evidence_jsonl",
         "install_deps",
         "include_fixtures",
+        # The memory-safety options are new in v7; no v6 command line
+        # carries them.
+        "memory_safety_deps",
+        "memory_safety_min_confidence",
+        "memory_external_paths",
+        "memory_api_config",
+        "memory_api_profiles",
+        "c_build_contexts",
+        "memory_safety_configure",
     }
 )
 

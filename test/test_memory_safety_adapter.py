@@ -108,12 +108,53 @@ def test_a_per_package_run_attributes_the_caller_s_purl(real_findings):
     assert {tuple(r.subject.purls) for r in result.records} == {("pkg:pypi/nativepkg@0.1",)}
 
 
-def test_a_document_that_fails_the_published_schema_is_not_assessed(real_findings):
+def test_a_document_whose_every_finding_is_unreadable_is_not_assessed(real_findings):
     broken = [dict(real_findings[0], fingerprint="not-hex")]
     result = _extract(broken)
     assert result.status == "not-assessed"
-    assert "published schema" in result.reason
+    assert "none of the 1 finding(s) could be read" in result.reason
+    assert "fingerprint" in result.reason
     assert result.records == []
+
+
+def test_one_bad_finding_is_dropped_and_counted_and_the_rest_are_kept(real_findings):
+    findings = json.loads(json.dumps(real_findings))
+    del findings[1]["line"]
+    findings.append("not an object")
+    result = _extract(findings)
+    assert result.status == "completed"
+    assert len(result.records) == len(real_findings) - 1
+    skipped = [c for c in result.caveats if c.kind == "record-skipped"]
+    assert len(skipped) == 1
+    assert f"2 of {len(findings)}" in skipped[0].detail
+    assert "finding 1" in skipped[0].detail
+
+
+def test_unknown_properties_are_ignored(real_findings):
+    """A newer atom that adds a field is read like the one that did not:
+    the published schema's additionalProperties is no version gate."""
+    findings = json.loads(json.dumps(real_findings))
+    for finding in findings:
+        finding["reachability"] = {"entry": "main"}
+        finding["flow"][0]["newStepField"] = 1
+    result = _extract(findings)
+    assert result.status == "completed"
+    assert len(result.records) == len(real_findings)
+    assert not [c for c in result.caveats if c.kind == "record-skipped"]
+
+
+def test_optional_properties_may_be_absent(real_findings):
+    finding = {key: real_findings[0][key] for key in memory_safety_adapter.CORE_PROPERTIES}
+    result = _extract([finding])
+    assert result.status == "completed"
+    assert result.records[0].attributes["rule"] == real_findings[0]["rule"]
+
+
+def test_an_empty_document_is_a_complete_clean_run():
+    result = memory_safety_adapter.extract([], source="x.json", producer_version="4.0.7")
+    assert result.status == "completed"
+    assert result.records == []
+    assert not [c for c in result.caveats if c.kind == "coverage-gap"]
 
 
 def test_a_document_of_the_wrong_kind_is_not_assessed():
@@ -124,12 +165,55 @@ def test_a_document_of_the_wrong_kind_is_not_assessed():
     assert "JSON array" in result.reason
 
 
-def test_wrong_types_nested_in_one_finding_are_named_by_the_validator(real_findings):
+def test_wrong_types_nested_in_one_finding_are_named(real_findings):
     broken = json.loads(json.dumps(real_findings[:1]))
     broken[0]["flow"] = "not-a-list"
     result = _extract(broken)
     assert result.status == "not-assessed"
     assert "flow" in result.reason
+
+
+def test_the_parse_report_units_are_kept_without_machine_paths():
+    report = {
+        "total": 0,
+        "records": [],
+        "units": {
+            "total": 2,
+            "counts": {"byFrontend": {"c": 2}},
+            "records": [
+                {
+                    "frontend": "c",
+                    "file": "src/a.c",
+                    "language": "c",
+                    "standard": "",
+                    "macroSource": "host",
+                    "macroFingerprint": "aed864279473b67e339735a5358db2ed",
+                    "includeDirectories": ["/checkout/x", "/usr/include"],
+                    "forcedIncludes": [],
+                    "ownedHeaders": ["src/a.h"],
+                },
+                {"frontend": "c", "file": "/usr/include/stdio.h"},
+            ],
+        },
+    }
+    units = memory_safety_adapter.parse_units(report)
+    assert units is not None
+    assert units["total"] == 2
+    assert units["omitted"] == 1
+    assert units["records"] == [
+        {
+            "frontend": "c",
+            "file": "src/a.c",
+            "language": "c",
+            "macroSource": "host",
+            "macroFingerprint": "aed864279473b67e339735a5358db2ed",
+            "includeDirectoryCount": 2,
+            "forcedIncludeCount": 0,
+            "ownedHeaderCount": 1,
+        }
+    ]
+    assert "/checkout" not in json.dumps(units)
+    assert memory_safety_adapter.parse_units({"total": 0, "records": []}) is None
 
 
 def test_the_parse_report_files_become_coverage_caveats(real_findings, real_parse_report):

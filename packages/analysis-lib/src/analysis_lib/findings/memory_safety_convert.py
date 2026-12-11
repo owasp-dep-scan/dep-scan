@@ -12,7 +12,13 @@ component set, the file, the function and the memory-operation call names
 the adapter kept in the record's attributes; atom's own line-free
 fingerprint rides beside it in the finding's evidence as
 ``atom/memorySafety/v1=<fingerprint>``, so a reader can match the finding
-back to atom's SARIF without adopting atom's recipe as dep-scan's. A
+back to atom's SARIF without adopting atom's recipe as dep-scan's. Two
+distinct atom findings can agree on every one of those inputs (two frees of
+one pointer in one function); atom tells them apart with its own
+fingerprint, and the second and later ones add an ``occurrence/<n>`` symbol
+to their ``dsf1`` inputs, counted in atom's output order, so every atom
+finding keeps its own id. The first keeps the id it had without the
+symbol, and no other category's ids change. A
 finding the instances of one C++ template share carries the instance list
 as an ``atom:instances`` property; dep-scan never groups or splits what
 atom grouped.
@@ -31,7 +37,7 @@ a budget a run hit) become coverage reasons, so a finding never reads as
 the whole story when the run behind it was incomplete.
 """
 
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from analysis_lib.evidence import Evidence
 from analysis_lib.findings.fingerprint import finding_fingerprint
@@ -88,15 +94,28 @@ def _cwe_int(value) -> Optional[int]:
     return None
 
 
-def _atom_finding(record: Evidence) -> Optional[Finding]:
-    """The defect finding of one atom weakness record."""
+def _atom_symbols(record: Evidence, occurrence: int = 0) -> List[str]:
+    """The ``dsf1`` symbols of one atom record: the memory-operation call
+    names, and for the second and later finding that shares every other
+    input, its ``occurrence/<n>`` ordinal."""
+    attributes = record.attributes if isinstance(record.attributes, dict) else {}
+    api_names = attributes.get("apiNames")
+    symbols = [str(name) for name in api_names] if isinstance(api_names, list) else []
+    if occurrence:
+        symbols.append(f"occurrence/{occurrence}")
+    return symbols
+
+
+def _atom_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding]:
+    """The defect finding of one atom weakness record; ``occurrence`` is
+    its ordinal among the distinct findings that share its other
+    fingerprint inputs."""
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     rule = str(attributes.get("rule") or "").strip()
     if not rule:
         return None
     file = record.locations[0].file if record.locations else ""
     function = str(attributes.get("function") or "")
-    api_names = attributes.get("apiNames")
     components = sorted(record.subject.purls)
     finding = Finding(
         id=finding_fingerprint(
@@ -105,7 +124,7 @@ def _atom_finding(record: Evidence) -> Optional[Finding]:
             components,
             file=file,
             function=function,
-            symbols=api_names if isinstance(api_names, list) else (),
+            symbols=_atom_symbols(record, occurrence),
         ),
         category="memory-safety",
         rule=rule,
@@ -256,9 +275,23 @@ def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -
     """
     findings: List[Finding] = []
     seen = set()
+    #: The atom findings already converted, by atom's own identity, so a
+    #: record that arrives twice is one finding.
+    atom_seen = set()
+    #: How many distinct atom findings each base id was given so far.
+    atom_occurrences: Dict[str, int] = {}
     for record in records or []:
         if record.kind == "weakness" and record.producer.name == "atom":
+            identity = _atom_identity(record)
+            if identity in atom_seen:
+                continue
+            atom_seen.add(identity)
             finding = _atom_finding(record)
+            if finding is not None:
+                occurrence = atom_occurrences.get(finding.id, 0)
+                atom_occurrences[finding.id] = occurrence + 1
+                if occurrence:
+                    finding = _atom_finding(record, occurrence)
         elif (
             record.kind == "annotation"
             and record.producer.name in _BOUNDARY_RULES
@@ -273,3 +306,15 @@ def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -
         seen.add(finding.id)
         findings.append(finding)
     return findings
+
+
+def _atom_identity(record: Evidence):
+    """What makes one atom finding itself: atom's fingerprint (which counts
+    the findings that share its other inputs), the components and the
+    file. A record without atom's fingerprint falls back to its own id."""
+    attributes = record.attributes if isinstance(record.attributes, dict) else {}
+    fingerprint = str(attributes.get("fingerprint") or "")
+    if not fingerprint:
+        return ("record", record.id)
+    file = record.locations[0].file if record.locations else ""
+    return ("atom", fingerprint, tuple(sorted(record.subject.purls)), file)
