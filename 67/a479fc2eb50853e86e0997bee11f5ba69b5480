@@ -1,0 +1,44 @@
+test/test_scan_directory.py
+  s_7318da1b9edd46::t_6ecc5243b753f5 365
+depscan/mcp_server/resources.py
+  s_7318da1b9edd46::t_f0a04cbbe91220 184-185,207,209
+documentation/docs/results/scan-directory.mdx
+  s_7318da1b9edd46::t_3ea2868fd4bd8b 84
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_7318da1b9edd46::t_beeed321b20d61 3
+depscan/lib/scan_diff.py
+  s_7318da1b9edd46::t_f0a04cbbe91220 252-253
+test/test_scan_handles.py
+  s_7318da1b9edd46::t_6ecc5243b753f5 101
+depscan/api.py
+  s_7318da1b9edd46::t_43d6dcca8d9d00 428
+packages/analysis-lib/tests/test_findings_schema.py
+  s_7318da1b9edd46::t_beeed321b20d61 132
+packages/analysis-lib/tests/test_decisions.py
+  s_7318da1b9edd46::t_efd2bcc41fd0e8 511,522,532,558
+test/test_mcp_resources.py
+  s_7318da1b9edd46::t_791caaf5982fb6 309,511
+depscan/lib/scan_directory.py
+  s_7318da1b9edd46::t_f0a04cbbe91220 1103
+test/test_diff.py
+  s_7318da1b9edd46::t_beeed321b20d61 1479,1482,1492
+  s_7318da1b9edd46::t_270bcd6d853aad 1524
+test/data/findings-before-grading/README.md
+  s_7318da1b9edd46::t_12aa6d3de4ac6b 3-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "67a479fc2eb50853e86e0997bee11f5ba69b5480",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
