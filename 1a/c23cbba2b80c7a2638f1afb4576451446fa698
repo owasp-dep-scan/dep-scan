@@ -1,0 +1,23 @@
+test/test_memory_safety_args.py
+  s_0a420c914dba96::t_12f4c56012c1ad 1-197
+depscan/lib/memory_safety.py
+  s_0a420c914dba96::t_971160c14383ba 361-392,394,396-439
+  s_0a420c914dba96::t_b2f019580fa098 1-230,241-243,246-252,260-263,265-360,393,395
+  s_0a420c914dba96::t_8eb84d01c2ef0d 231-240,244-245,253-259,264
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ac23cbba2b80c7a2638f1afb4576451446fa698",
+  "prompts": {},
+  "sessions": {
+    "s_0a420c914dba96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_8a66a27b-6dff-4eaf-b0c8-3c488f9a6528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
