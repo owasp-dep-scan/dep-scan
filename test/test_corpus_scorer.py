@@ -233,29 +233,24 @@ def test_unlabelled_category_is_not_reported_as_clean(monkeypatch):
 def test_label_without_source_is_refused_by_schema():
     import jsonschema
 
-    here = os.path.join(REPO_ROOT, "contrib", "corpus")
-    with open(os.path.join(here, "depscan-labels.schema.json"), encoding="utf-8") as fp:
-        schema = json.load(fp)
+    from contrib.corpus.schema_validation import corpus_validator
+
     document = {
         "item": "t",
         "findings": {"expected": [], "forbidden": []},
     }
     with pytest.raises(jsonschema.ValidationError) as excinfo:
-        jsonschema.validate(document, schema)
+        corpus_validator("depscan-labels.schema.json").validate(document)
     assert "source" in str(excinfo.value)
 
 
 def test_manifest_and_labels_validate_against_their_schemas():
-    import jsonschema
+    from contrib.corpus.schema_validation import corpus_validator
 
     here = os.path.join(REPO_ROOT, "contrib", "corpus")
-    with open(os.path.join(here, "depscan-corpus.schema.json"), encoding="utf-8") as fp:
-        corpus_schema = json.load(fp)
-    with open(os.path.join(here, "depscan-labels.schema.json"), encoding="utf-8") as fp:
-        labels_schema = json.load(fp)
     with open(os.path.join(here, "depscan.corpus.json"), encoding="utf-8") as fp:
         manifest = json.load(fp)
-    jsonschema.validate(manifest, corpus_schema)
+    corpus_validator("depscan-corpus.schema.json").validate(manifest)
     for item in manifest["items"]:
         with open(os.path.join(here, item["labels"]), encoding="utf-8") as fp:
             labels = json.load(fp)
@@ -265,7 +260,7 @@ def test_manifest_and_labels_validate_against_their_schemas():
             # reachability labels schema.
             assert labels.get("item") and labels.get("questions")
             continue
-        jsonschema.validate(labels, labels_schema)
+        corpus_validator("depscan-labels.schema.json").validate(labels)
 
 
 def test_floor_drop_exits_1(tmp_path):
@@ -698,12 +693,10 @@ def test_schema_ids_follow_the_repository_convention():
             assert json.load(fp)["$id"] == f"urn:owasp:depscan:schema:{name}:1"
 
 
-def _labels_schema():
-    with open(
-        os.path.join(REPO_ROOT, "contrib", "corpus", "depscan-labels.schema.json"),
-        encoding="utf-8",
-    ) as fp:
-        return json.load(fp)
+def _labels_validator():
+    from contrib.corpus.schema_validation import corpus_validator
+
+    return corpus_validator("depscan-labels.schema.json")
 
 
 def test_misspelt_join_keys_are_refused_by_schema():
@@ -714,10 +707,10 @@ def test_misspelt_join_keys_are_refused_by_schema():
         "joins": {"route-package": {"source": "hand", "rotues": []}},
     }
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(document, _labels_schema())
+        _labels_validator().validate(document)
     document = {"item": "t", "joins": {"route-packages": {"source": "hand"}}}
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(document, _labels_schema())
+        _labels_validator().validate(document)
 
 
 def test_hand_labels_need_citations():
@@ -726,14 +719,14 @@ def test_hand_labels_need_citations():
     expected = {"category": "vulnerability", "purl": "pkg:npm/x", "rules": ["C"]}
     document = {"item": "t", "findings": {"source": "hand", "expected": [expected]}}
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(document, _labels_schema())
+        _labels_validator().validate(document)
     route = {"path": "/a", "method": "GET", "packages": []}
     document = {"item": "t", "joins": {"route-package": {"source": "hand", "routes": [route]}}}
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(document, _labels_schema())
+        _labels_validator().validate(document)
     document = {"item": "t", "joins": {"two-producers": {"source": "hand", "package": "pkg:a/b"}}}
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(document, _labels_schema())
+        _labels_validator().validate(document)
 
 
 def test_unmapped_names_count_as_recall_misses():

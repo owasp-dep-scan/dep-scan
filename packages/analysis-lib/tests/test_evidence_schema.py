@@ -21,6 +21,7 @@ from analysis_lib.evidence import (
     MAX_PATH_NODES,
     POLARITIES,
     Evidence,
+    EvidenceAsset,
     EvidenceCaveat,
     EvidenceLocation,
     EvidencePathNode,
@@ -306,6 +307,7 @@ def test_schema_and_model_agree():
     mapping = {
         "producer": EvidenceProducer,
         "subject": EvidenceSubject,
+        "asset": EvidenceAsset,
         "location": EvidenceLocation,
         "path-node": EvidencePathNode,
         "caveat": EvidenceCaveat,

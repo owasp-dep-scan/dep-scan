@@ -62,9 +62,10 @@ def test_the_finding_file_enters_the_fingerprint():
 def test_container_findings_located_by_bom_refs_never_raise():
     """The real container report names crypto assets and a repository by
     bom-refs that are no purls, and another repository by the generic purl
-    cdxgen writes. The conversion names only the purl as a component, keeps
-    each other bom-ref in a property, tells all four apart and never
-    raises."""
+    cdxgen writes. A crypto bom-ref becomes the finding's asset, with the
+    canonical identity from the ref's OID and no bom-ref property beside it;
+    a rootfs bom-ref builds no asset and stays in a property; the generic
+    purl stays the one component. All four findings keep their own id."""
     result = load_records("container-report.json", source_root="/src")
     findings = findings_from_cdx_audit_records(result.records)
     assert sorted((f.rule, f.category) for f in findings) == [
@@ -74,14 +75,56 @@ def test_container_findings_located_by_bom_refs_never_raise():
         ("RFS-001", "binary-hardening"),
     ]
     assert len({f.id for f in findings}) == 4
+    crypto = [f for f in findings if f.category == "crypto"]
+    assert {f.assets[0].identity for f in crypto} == {
+        "oid=1.2.840.113549.2.5",
+        "oid=1.3.14.3.2.26",
+    }
     for finding in findings:
         refs = [p.value for p in finding.properties or [] if p.name == "cdx-audit:bomRef"]
-        if finding.components:
+        if finding.category == "crypto":
+            # The asset is the subject: its ref names the bom-ref, and no
+            # property says the same string again.
+            assert finding.assets and not finding.components
+            assert finding.assets[0].type == "crypto-asset"
+            assert finding.assets[0].ref and finding.assets[0].ref.startswith("crypto/")
+            assert not refs
+        elif finding.components:
             assert finding.components == ["pkg:generic/os-repository/legacy-mirror@configured"]
             assert not refs
         else:
             assert refs and not refs[0].startswith("pkg:")
         finding.to_dict()
+
+
+def test_crypto_finding_ids_survive_a_different_bom_ref_spelling():
+    """The fingerprint carries the asset's identity, never the bom-ref: a
+    second run whose BOM spells the same algorithm's ref differently keeps
+    the finding's id, so a suppression keyed on it holds."""
+    report = json.loads((DATA_DIR / "container-report.json").read_text())
+    moved = json.loads(json.dumps(report))
+    renamed = 0
+    for result_findings in (moved["results"][0].get("findings") or []):
+        ref = (result_findings.get("location") or {}).get("bomRef") or ""
+        if ref.startswith("crypto/"):
+            # The same OID under another name: the name is spelling, the
+            # OID is the identity.
+            head, oid = ref.rsplit("@", 1)
+            result_findings["location"]["bomRef"] = f"{head}-renamed@{oid}"
+            renamed += 1
+    assert renamed == 2
+    first = findings_from_cdx_audit_records(
+        load_records("container-report.json", source_root="/src").records
+    )
+    second = findings_from_cdx_audit_records(
+        adapter.extract(moved, source="audit.json", producer_version="13.9.0").records
+    )
+    crypto_ids = lambda findings: {
+        f.id for f in findings if f.category == "crypto"
+    }
+    assert crypto_ids(first) == crypto_ids(second)
+    moved_assets = {f.assets[0].identity: f.assets[0].ref for f in second if f.category == "crypto"}
+    assert any(ref.endswith("-renamed@v1") or "-renamed@" in ref for ref in moved_assets.values())
 
 
 def test_a_finding_without_a_severity_is_low_like_cdx_audits_count():

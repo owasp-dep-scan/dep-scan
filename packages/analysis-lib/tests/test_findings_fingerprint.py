@@ -21,7 +21,7 @@ from analysis_lib.findings.fingerprint import (
 # The keys finding_fingerprint accepts. The only keys a vector's input may
 # carry beyond these are line and column, which exist to show that they are
 # ignored; the invariant test below keeps any other key from sneaking in.
-FINGERPRINT_INPUTS = {"category", "rule", "components", "file", "function", "symbols"}
+FINGERPRINT_INPUTS = {"category", "rule", "components", "file", "function", "symbols", "assets"}
 IGNORED_INPUTS = {"line", "column"}
 
 
@@ -119,6 +119,28 @@ def test_component_and_symbol_normalisation():
     assert payload[7] == ["read", "memcpy"]
 
 
+def test_asset_identity_hashes_and_ref_does_not():
+    # The identity enters the symbols; a different bom-ref for the same
+    # identity changes nothing.
+    vectors = {v["name"]: v for v in _vectors()}
+    base = vectors["asset-crypto-oid"]["id"]
+    assert vectors["asset-crypto-oid-other-bom-ref"]["id"] == base
+    assert "asset/crypto-asset/oid=1.2.840.113549.2.5" in vectors["asset-crypto-oid"]["canonical"]
+
+
+def test_an_asset_is_one_symbol_per_identity():
+    payload = _canonical_payload(
+        "crypto",
+        "CBS-001",
+        [],
+        assets=[
+            {"ref": "a", "type": "crypto-asset", "identity": "oid=1.2.840.113549.2.5"},
+            {"ref": "b", "type": "crypto-asset", "identity": "oid=1.2.840.113549.2.5"},
+        ],
+    )
+    assert payload[7] == ["asset/crypto-asset/oid=1.2.840.113549.2.5"]
+
+
 def test_invalid_purl_raises():
     with pytest.raises(ValueError) as excinfo:
         finding_fingerprint("vulnerability", "CVE-2021-23337", ["not-a-purl"])
@@ -136,7 +158,7 @@ def test_single_string_inputs_raise():
 
 
 def test_categories_match_the_schema_enum():
-    assert list(CATEGORIES) == load_schema("finding")["properties"]["category"]["enum"]
+    assert list(CATEGORIES) == load_schema("finding")["$defs"]["category"]["enum"]
 
 
 @pytest.mark.parametrize("category", ["", "Vulnerability", "secret"])

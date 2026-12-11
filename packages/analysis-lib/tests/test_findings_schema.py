@@ -9,6 +9,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from analysis_lib.findings.model import (
+    Asset,
     Coverage,
     CoverageReason,
     Exploitability,
@@ -16,6 +17,7 @@ from analysis_lib.findings.model import (
     Finding,
     FindingProperty,
     Fix,
+    Isolation,
     Location,
     Producer,
     Reference,
@@ -125,7 +127,7 @@ def test_schema_names():
 def test_load_schema_metadata():
     schema = load_schema("finding")
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-    assert schema["$id"] == "urn:owasp:depscan:schema:finding:3"
+    assert schema["$id"] == "urn:owasp:depscan:schema:finding:4"
     assert schema["additionalProperties"] is False
 
 
@@ -145,7 +147,7 @@ def test_every_property_has_a_description():
     for name, prop in schema["properties"].items():
         assert prop.get("description"), f"property {name} has no description"
     for def_name, definition in schema["$defs"].items():
-        for name, prop in definition["properties"].items():
+        for name, prop in definition.get("properties", {}).items():
             assert prop.get("description"), f"$defs/{def_name} property {name} has no description"
 
 
@@ -160,6 +162,8 @@ def test_schema_and_model_agree():
         "coverage-reason": CoverageReason,
         "exploitability": Exploitability,
         "exploitability-axes": ExploitabilityAxes,
+        "asset": Asset,
+        "isolation": Isolation,
         "triage": Triage,
         "fix": Fix,
         "producer": Producer,
@@ -193,7 +197,7 @@ def test_example_validates(path):
 )
 def test_examples_cover_every_category(name):
     example = _example(name)
-    assert example["category"] in load_schema("finding")["properties"]["category"]["enum"]
+    assert example["category"] in load_schema("finding")["$defs"]["category"]["enum"]
 
 
 def test_examples_have_one_per_category():
@@ -203,6 +207,7 @@ def test_examples_have_one_per_category():
         "code",
         "crypto",
         "health",
+        "isolation",
         "license",
         "malware",
         "memory-safety",
@@ -237,6 +242,64 @@ def test_unknown_category_rejected():
     document = _base_finding()
     document["category"] = "typo"
     _rejects(document, "category", "not one of")
+
+
+def test_isolation_category_accepted():
+    """The isolation category and its boundary object validate, and a
+    boundary value outside the enum is refused."""
+    document = _base_finding()
+    document["category"] = "isolation"
+    document["isolation"] = {"boundary": "container-host", "kind": "configuration"}
+    validate("finding", document)
+    document["isolation"] = {"boundary": "tent-host", "kind": "configuration"}
+    _rejects(document, "isolation", "boundary", "not one of")
+
+
+#: The category names every finding carries, the pre-isolation full set: a
+#: literal list of these in a schema is a copy of the enum that will drift.
+_CATEGORY_SET = {
+    "vulnerability",
+    "malware",
+    "memory-safety",
+    "supply-chain",
+    "binary-hardening",
+    "mobile",
+    "code",
+    "license",
+    "crypto",
+    "health",
+}
+
+
+def _enum_nodes(node: Any):
+    if isinstance(node, dict):
+        enum = node.get("enum")
+        if isinstance(enum, list):
+            yield enum
+        for value in node.values():
+            yield from _enum_nodes(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _enum_nodes(value)
+
+
+def test_no_schema_carries_a_literal_category_list():
+    """The category enum is published once, as the finding schema's
+    ``$defs/category``; every other schema refers to it. A schema that grows
+    its own copy fails here."""
+    from analysis_lib.findings.schemas import published_files, schema_text
+
+    for filename in published_files():
+        schema = json.loads(schema_text(filename))
+        for enum in _enum_nodes(schema):
+            if _CATEGORY_SET.issubset(set(enum)) and filename != "depscan-finding.schema.json":
+                raise AssertionError(f"{filename} carries a literal category list: {enum}")
+    for filename in ("depscan-corpus.schema.json", "depscan-labels.schema.json"):
+        path = Path(__file__).parents[3] / "contrib" / "corpus" / filename
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        for enum in _enum_nodes(schema):
+            if _CATEGORY_SET.issubset(set(enum)):
+                raise AssertionError(f"{filename} carries a literal category list: {enum}")
 
 
 def test_extra_property_rejected():

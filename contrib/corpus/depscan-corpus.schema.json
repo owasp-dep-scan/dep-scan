@@ -47,18 +47,7 @@
   },
   "$defs": {
     "category": {
-      "enum": [
-        "vulnerability",
-        "malware",
-        "memory-safety",
-        "supply-chain",
-        "binary-hardening",
-        "mobile",
-        "code",
-        "license",
-        "crypto",
-        "health"
-      ]
+      "$ref": "depscan-finding.schema.json#/$defs/category"
     },
     "digest": {
       "type": "string",

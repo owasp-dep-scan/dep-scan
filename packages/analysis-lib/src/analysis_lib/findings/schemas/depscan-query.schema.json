@@ -38,18 +38,7 @@
       "description": "The filters in force, as the gate's grammar and the query-only filters spell them. Every filter combines with the others by AND.",
       "properties": {
         "category": {
-          "enum": [
-            "vulnerability",
-            "malware",
-            "memory-safety",
-            "supply-chain",
-            "binary-hardening",
-            "mobile",
-            "code",
-            "license",
-            "crypto",
-            "health"
-          ]
+          "$ref": "depscan-finding.schema.json#/$defs/category"
         },
         "severity": {
           "enum": [

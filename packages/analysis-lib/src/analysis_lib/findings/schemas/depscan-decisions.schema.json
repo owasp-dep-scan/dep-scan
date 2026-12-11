@@ -170,20 +170,8 @@
             "description": "fail exits 3 when the expectation matches a finding; warn reports the match and keeps the exit code."
           },
           "category": {
-            "type": "string",
-            "enum": [
-              "vulnerability",
-              "malware",
-              "memory-safety",
-              "supply-chain",
-              "binary-hardening",
-              "mobile",
-              "code",
-              "license",
-              "crypto",
-              "health"
-            ],
-            "description": "Matches findings of this category."
+            "$ref": "depscan-finding.schema.json#/$defs/category",
+            "description": "Matches findings of this category, by the finding schema's category definition."
           },
           "severity": {
             "type": "string",

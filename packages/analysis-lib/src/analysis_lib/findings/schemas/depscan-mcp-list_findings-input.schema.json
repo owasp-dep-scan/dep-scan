@@ -12,19 +12,7 @@
       "description": "The scan directory whose findings are listed, as an absolute path. Leave it out to read the scan use_scan chose. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
     },
     "category": {
-      "type": "string",
-      "enum": [
-        "vulnerability",
-        "malware",
-        "memory-safety",
-        "supply-chain",
-        "binary-hardening",
-        "mobile",
-        "code",
-        "license",
-        "crypto",
-        "health"
-      ],
+      "$ref": "depscan-finding.schema.json#/$defs/category",
       "description": "Keep only findings of this category, the finding schema's category value."
     },
     "severity": {

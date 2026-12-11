@@ -29,6 +29,12 @@ The leading "dsf", 1 pair versions the algorithm; a future change would
 produce dsf2 ids and never alter a dsf1 id. The test vectors next to the
 schema reproduce every id from their raw inputs alone, which is what a
 TypeScript or Go implementation needs.
+
+Assets. A finding whose subject is an asset (a crypto algorithm, a kernel, a
+workload) has no purl; its identity is what stays stable across runs, so the
+identity joins the symbols, spelled ``asset/<type>/<identity>`` and never the
+bom-ref that named the asset. Two runs whose bom-refs differ hash one id; the
+vectors carry one per asset type.
 """
 
 import hashlib
@@ -38,24 +44,15 @@ from typing import Any, Iterable, List
 
 from packageurl import PackageURL
 
+from analysis_lib.findings.categories import category_enum
+
 FINGERPRINT_VERSION = 1
 
 _ID_PREFIX = f"dsf{FINGERPRINT_VERSION}:"
 
-# Mirrors the category enum in depscan-finding.schema.json; a test keeps the
-# two in step.
-CATEGORIES = (
-    "vulnerability",
-    "malware",
-    "memory-safety",
-    "supply-chain",
-    "binary-hardening",
-    "mobile",
-    "code",
-    "license",
-    "crypto",
-    "health",
-)
+#: The finding categories, read from the finding schema's ``$defs/category``,
+#: which is the one copy of the list.
+CATEGORIES = category_enum()
 
 _CVE_RULE = re.compile(r"^cve-", re.IGNORECASE)
 _GHSA_RULE = re.compile(r"^ghsa-", re.IGNORECASE)
@@ -119,13 +116,16 @@ def _canonical_payload(
     file: str = "",
     function: str = "",
     symbols: Iterable[str] = (),
+    assets: Iterable[Any] = (),
 ) -> List[Any]:
     """Assemble the array that gets serialised and hashed.
 
     components are sorted and de-duplicated after normalisation, and symbols
     keep their first occurrence in path order. Both are collections, so a
     plain string would iterate one character at a time; the type checks below
-    turn that mistake into an error instead of a silently wrong id.
+    turn that mistake into an error instead of a silently wrong id. An
+    asset enters the symbols as its identity, spelled ``asset/<type>/<identity>``
+    and never by its bom-ref, so two runs whose bom-refs differ hash one id.
     """
     if category not in CATEGORIES:
         raise ValueError(f"unknown finding category {category!r}")
@@ -135,10 +135,17 @@ def _canonical_payload(
         raise ValueError("components must be a sequence of purl strings, not one string")
     if isinstance(symbols, str):
         raise ValueError("symbols must be a sequence of names, not one string")
+    if isinstance(assets, str):
+        raise ValueError("assets must be a sequence of asset objects, not one string")
     component_set = sorted({normalise_purl(purl) for purl in components})
     seen_symbols: set = set()
     symbol_list = []
     for symbol in symbols:
+        if symbol not in seen_symbols:
+            seen_symbols.add(symbol)
+            symbol_list.append(symbol)
+    for asset in assets:
+        symbol = _asset_symbol(asset)
         if symbol not in seen_symbols:
             seen_symbols.add(symbol)
             symbol_list.append(symbol)
@@ -154,6 +161,25 @@ def _canonical_payload(
     ]
 
 
+def _asset_symbol(asset: Any) -> str:
+    """The fingerprint symbol of one asset: its identity, never its ref.
+
+    An asset arrives as an :class:`analysis_lib.findings.assets.Asset` or as
+    the raw ``{ref, type, identity}`` document, which is the shape the test
+    vectors carry and the shape another implementation reads."""
+    if isinstance(asset, dict):
+        identity = str(asset.get("identity") or "")
+        type_ = str(asset.get("type") or "")
+        if not identity or not type_:
+            raise ValueError("an asset needs its type and identity")
+        return f"asset/{type_}/{identity}"
+    from analysis_lib.findings.assets import fingerprint_symbol
+
+    if hasattr(asset, "identity") and hasattr(asset, "type"):
+        return fingerprint_symbol(asset)
+    raise ValueError("assets must be analysis_lib.findings.assets.Asset objects")
+
+
 def finding_fingerprint(
     category: str,
     rule: str,
@@ -161,14 +187,17 @@ def finding_fingerprint(
     file: str = "",
     function: str = "",
     symbols: Iterable[str] = (),
+    assets: Iterable[Any] = (),
 ) -> str:
     """Compute the dsf1 fingerprint for a finding from its raw inputs.
 
     Callers pass the values as they have them: a rule in any case, purls with
-    versions and qualifiers, a file path in any shape. Every input is
-    normalised here, and the same inputs in any shape always produce the same
-    id. An invalid purl or an empty category or rule raises ValueError.
+    versions and qualifiers, a file path in any shape, and, when the finding
+    is about an asset, the asset objects whose identities join the symbols.
+    Every input is normalised here, and the same inputs in any shape always
+    produce the same id. An invalid purl or an empty category or rule raises
+    ValueError.
     """
-    payload = _canonical_payload(category, rule, components, file, function, symbols)
+    payload = _canonical_payload(category, rule, components, file, function, symbols, assets)
     canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     return _ID_PREFIX + hashlib.sha256(canonical.encode("utf-8")).hexdigest()

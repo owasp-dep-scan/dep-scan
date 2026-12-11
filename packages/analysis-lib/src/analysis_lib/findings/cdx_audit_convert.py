@@ -15,11 +15,13 @@ fingerprint carries the rule id, the component purls and the finding's file
 (the lockfile that declared the component, so two copies in a monorepo stay
 apart), all in spellings that survive a rescan from a moved root, so the
 same audit of the same tree keeps its ids and a suppression keyed on one
-finding does not swallow another. A finding located by a bom-ref that is
-no purl names no component; the bom-ref goes into the fingerprint's symbols
-and a property instead. A predictive finding names the audited dependency
-as its component, so the upstream component and file it matched go into
-the symbols too.
+finding does not swallow another. A finding located by a bom-ref that
+names an asset (a crypto asset's ``crypto/...`` ref) becomes that asset on
+the finding, and the fingerprint hashes the asset's identity, never the
+bom-ref; a bom-ref that builds no asset (a rootfs file, a UUID) names no
+component and goes into the fingerprint's symbols and a property instead.
+A predictive finding names the audited dependency as its component, so the
+upstream component and file it matched go into the symbols too.
 """
 
 import json
@@ -29,6 +31,7 @@ from typing import Any, Iterable, List, Optional
 from packageurl import PackageURL
 
 from analysis_lib.evidence import Evidence
+from analysis_lib.findings.assets import Asset
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import (
     Coverage,
@@ -146,6 +149,14 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
         title = str(attributes.get("name") or "").strip() or rule
         confidence = (record.confidence or "").strip().lower()
         file = record.locations[0].file if record.locations else None
+        # The subject's assets name what the finding is about when that is
+        # not a package: a crypto asset a bom-ref named carries its
+        # canonical identity, and the identity is what the fingerprint
+        # hashes, never the bom-ref that spelled it.
+        assets = [
+            Asset(ref=asset.ref, type=asset.type, identity=asset.identity)
+            for asset in record.subject.assets or []
+        ]
         properties = []
         for name, key in (
             ("cdx-audit:category", "category"),
@@ -159,8 +170,13 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
             ("cdx-audit:upstreamFile", "upstreamFile"),
         ):
             value = attributes.get(key)
-            if value not in (None, ""):
-                properties.append(FindingProperty(name=name, value=str(value)))
+            if value in (None, ""):
+                continue
+            if key == "bomRef" and assets:
+                # The bom-ref that named the asset is on the asset as its
+                # ref; the property would say it twice.
+                continue
+            properties.append(FindingProperty(name=name, value=str(value)))
         reasons = [
             CoverageReason(
                 capability=SUPPLY_CHAIN_CAPABILITY, reason=caveat.kind, detail=caveat.detail
@@ -170,17 +186,18 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
         ]
         # Only package URLs are components; a finding located by a bom-ref
         # that is no purl (a crypto asset, a rootfs file, a serial number)
-        # keeps that reference in its properties and its fingerprint.
+        # names an asset when the adapter built one, and keeps the raw
+        # reference in its properties and fingerprint otherwise.
         purls = sorted(purl for purl in record.subject.purls if _is_purl(purl))
         ref = record.subject.component_ref
         components = purls or None
         # What tells two findings of one rule on the same components apart
-        # beyond the file: the bom-ref of a component that has no purl, and
-        # in predictive mode the upstream component and file the finding
-        # was matched on, since every predictive finding of one target
-        # names the target as its component.
+        # beyond the file: the bom-ref of a component that has no purl and
+        # built no asset, and in predictive mode the upstream component and
+        # file the finding was matched on, since every predictive finding
+        # of one target names the target as its component.
         symbols = []
-        if not purls and ref:
+        if not purls and ref and not assets:
             symbols.append(ref)
         if attributes.get("auditMode") == "predictive":
             for key in ("findingPurl", "findingRef", "upstreamFile"):
@@ -195,7 +212,9 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
                     continue
                 symbols.append(f"{key}={value}")
         finding = Finding(
-            id=finding_fingerprint(category, rule, purls, file=file or "", symbols=symbols),
+            id=finding_fingerprint(
+                category, rule, purls, file=file or "", symbols=symbols, assets=assets
+            ),
             category=category,
             rule=rule,
             title=title,
@@ -204,6 +223,7 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
             producer=Producer(name="cdx-audit", version=record.producer.version),
             confidence=confidence if confidence in _CONFIDENCES else None,
             components=components,
+            assets=assets or None,
             locations=[Location(file=file)] if file else None,
             evidence=_evidence(attributes.get("evidence")),
             properties=properties or None,

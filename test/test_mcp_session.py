@@ -514,8 +514,11 @@ def test_a_value_outside_a_closed_set_is_refused_with_the_valid_values(
         "explain_finding": {"finding_id": "dsf1:" + "0" * 64},
     }[tool]
     schema = load_schema(f"depscan-mcp-{tool}-input")["properties"][argument]
-    # The schema names the set, so a refusal can list it.
-    values = schema.get("enum") or schema["items"]["enum"]
+    # The schema names the set, so a refusal can list it; a category names
+    # the finding schema's definition, which is where the set lives.
+    values = schema.get("enum") or schema.get("$ref") or schema["items"]["enum"]
+    if isinstance(values, str):
+        values = load_schema("finding")["$defs"]["category"]["enum"]
     assert valid in values
 
     async def scenario(session):
@@ -538,7 +541,8 @@ def test_the_closed_sets_of_the_tools_are_the_sets_the_data_model_names():
         tool: load_schema(f"depscan-mcp-{tool}-input")["properties"]
         for tool in ("list_findings", "list_components", "get_evidence", "get_slices", "resolve")
     }
-    assert properties["list_findings"]["category"]["enum"] == list(CATEGORIES)
+    assert properties["list_findings"]["category"]["$ref"] == "depscan-finding.schema.json#/$defs/category"
+    assert load_schema("finding")["$defs"]["category"]["enum"] == list(CATEGORIES)
     assert properties["list_findings"]["grade"]["items"]["enum"] == list(GRADE_ORDER)
     assert properties["list_findings"]["triage"]["items"]["enum"] == [*TRIAGE_STATES, "none"]
     assert properties["list_findings"]["reach"]["items"]["enum"] == [

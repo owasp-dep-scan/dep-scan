@@ -1,0 +1,19 @@
+{
+  "id": "dsf1:1ae12658defdbbfd41bd5b2cb2469009983132078c010317f93c0aa4e5069b32",
+  "category": "isolation",
+  "rule": "ISO-POD-HOST-NAMESPACE",
+  "title": "The pod shares the host's process namespace",
+  "severity": "high",
+  "cwes": [250],
+  "isolation": {
+    "boundary": "container-host",
+    "kind": "configuration"
+  },
+  "locations": [
+    {"file": "deploy/api.yaml", "line": 41}
+  ],
+  "coverage": {
+    "state": "assessed"
+  },
+  "producer": {"name": "dep-scan", "version": "7.0.0.dev0"}
+}

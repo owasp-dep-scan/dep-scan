@@ -268,14 +268,10 @@ def test_unknown_language_is_refused():
 
 
 def test_derived_document_validates_against_the_labels_schema():
-    import jsonschema
+    from contrib.corpus.schema_validation import corpus_validator
 
-    here = os.path.dirname(os.path.abspath(__file__))
-    schema_path = os.path.join(here, "..", "contrib", "corpus", "depscan-labels.schema.json")
-    with open(schema_path, encoding="utf-8") as fp:
-        schema = json.load(fp)
     document = derive_labels.derive("py-fixture", TRUTH, BOM)
-    jsonschema.validate(document, schema)
+    corpus_validator("depscan-labels.schema.json").validate(document)
 
 
 def _row(pkg, file_name="app.py"):
@@ -606,12 +602,9 @@ def test_a_reviewed_missing_module_is_neither_a_label_nor_a_miss(tmp_path):
     assert derive_labels.main(argv) == 0
     document = json.loads(out.read_text(encoding="utf-8"))
     assert document["reachability"]["missingModules"]["lib"]["reason"] == reason
-    here = os.path.dirname(os.path.abspath(__file__))
-    with open(
-        os.path.join(here, "..", "contrib", "corpus", "depscan-labels.schema.json"),
-        encoding="utf-8",
-    ) as fp:
-        jsonschema.validate(document, json.load(fp))
+    from contrib.corpus.schema_validation import corpus_validator
+
+    corpus_validator("depscan-labels.schema.json").validate(document)
     assert derive_labels.main(argv + ["--missing-module", "lib"]) == 2
 
 

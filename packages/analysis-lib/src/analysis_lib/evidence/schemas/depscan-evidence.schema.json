@@ -145,6 +145,46 @@
           "type": "string",
           "minLength": 1,
           "description": "The BOM component bom-ref the adapter resolved for the subject, present only when one was resolved."
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset",
+            "description": "One asset the record is about."
+          },
+          "description": "The assets the record is about, beside any purls: a subject that is not a package, a crypto asset a bom-ref named, is kept here with its canonical identity, never in a free-string property."
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "identity"],
+      "description": "One asset a record is about: the same shape the finding schema's $defs/asset defines. The identity is the canonical key=value string analysis_lib.findings.assets builds, stable across runs and free of person or machine identifiers by construction.",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The producer's own reference for the asset, a bom-ref when the BOM carried one."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "crypto-asset",
+            "device",
+            "firmware",
+            "operating-system",
+            "kernel",
+            "workload",
+            "service",
+            "host"
+          ],
+          "description": "What the asset is, with the identity fields the finding schema documents per type."
+        },
+        "identity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The canonical identity, key=value fields joined with semicolons in the type's field order. Never a serial number, a hostname or a user name."
         }
       }
     },

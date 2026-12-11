@@ -161,6 +161,16 @@ rules:
       confidence: high
     action: include
 
+  # Isolation findings stay out of the focus set unless they are graded high
+  # or critical: nothing in this release produces one, and when the isolation
+  # analyzers land, an ungraded boundary weakness is not worth a focus slot.
+  - id: isolation-high
+    description: Isolation finding graded high or critical.
+    match:
+      category: isolation
+      grade: high
+    action: include
+
   # Remaining exclusions. The id no-matching-rule is reserved for this
   # catch-all row: it is also the id recorded for a finding no row matched.
   - id: informational

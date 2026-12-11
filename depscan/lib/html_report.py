@@ -26,6 +26,7 @@ from urllib.parse import unquote
 
 from jinja2 import Environment, FileSystemLoader
 
+from analysis_lib import analyzers as analyzers_lib
 from depscan.lib import markdown_report
 from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 
@@ -36,18 +37,9 @@ _TEMPLATE_NAME = "report.html.j2"
 #: Order filters and sorts use. Anything absent sorts last.
 SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "unknown")
 GRADE_ORDER = ("critical", "high", "moderate", "low", "shielded", "unassessed")
-CATEGORY_ORDER = (
-    "vulnerability",
-    "malware",
-    "memory-safety",
-    "supply-chain",
-    "binary-hardening",
-    "mobile",
-    "code",
-    "crypto",
-    "license",
-    "health",
-)
+#: The category display order, from the analyzer registry's category table,
+#: which is where the surfaces' category order lives.
+CATEGORY_ORDER = analyzers_lib.category_order()
 TRIAGE_ORDER = (
     "in_triage",
     "exploitable",

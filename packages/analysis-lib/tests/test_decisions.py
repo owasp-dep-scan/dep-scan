@@ -1256,7 +1256,13 @@ def test_the_floors_compare_most_severe_first():
     assert CONFIDENCE_ORDER == ("high", "medium", "low")
     expect = load_schema("depscan-decisions")["properties"]["expect"]["items"]["properties"]
     assert tuple(expect["reach"]["enum"]) == tuple(REACH_SELECTOR_VALUES)
-    assert tuple(expect["category"]["enum"]) == CATEGORIES
+    category = expect["category"]
+    if "enum" in category:
+        assert tuple(category["enum"]) == CATEGORIES
+    else:
+        # The decisions schema names its categories by referring to the
+        # finding schema's definition, which is the one copy of the list.
+        assert category["$ref"] == "depscan-finding.schema.json#/$defs/category"
 
 
 # --- selectors on facts a scan may not have measured ---------------------------------

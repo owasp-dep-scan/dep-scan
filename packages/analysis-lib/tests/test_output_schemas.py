@@ -74,15 +74,17 @@ def test_every_schema_is_valid_2020_12(name):
 def test_every_schema_carries_the_published_id_and_a_title(name):
     schema = load_schema(name)
     # The finding schema moved to version 2 when its exploitability axes
-    # dropped Pressure and gained sources, and to version 3 when its triage
+    # dropped Pressure and gained sources, to version 3 when its triage
     # object gained approver and proposed_by beside a per-finding baseline
-    # state; the manifest schema moved to version 2 when analyzer entries
+    # state, and to version 4 when the category enum moved to $defs/category
+    # and gained the isolation category beside the isolation boundary object;
+    # the manifest schema moved to version 2 when analyzer entries
     # gained their caveats array and to version 3 when it gained the
     # decisions record and the expectations file role; the report output
     # moved to version 2 when it gained the expectations document; every
     # other schema is at 1.
     versions = {
-        "depscan-finding": 3,
+        "depscan-finding": 4,
         # The manifest moved to 4 when the analyzer entries gained their
         # statuses and the manifest gained the analyzers array.
         "depscan-manifest": 4,
@@ -112,7 +114,7 @@ def test_the_listing_order_is_the_registration_order():
     assert [entry["name"] for entry in summaries] == SCHEMA_NAMES
     assert summaries[0] == {
         "name": "depscan-finding",
-        "$id": "urn:owasp:depscan:schema:finding:3",
+        "$id": "urn:owasp:depscan:schema:finding:4",
         "title": "dep-scan finding",
     }
     assert summaries[-1]["name"] == "depscan-error"

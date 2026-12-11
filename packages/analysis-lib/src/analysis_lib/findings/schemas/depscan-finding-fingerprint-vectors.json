@@ -472,13 +472,13 @@
       "components": [
         "pkg:generic/shopapp@2.4.1"
       ],
-      "file": "src/menü/main.c",
+      "file": "src/men\u00fc/main.c",
       "function": "wmain",
       "symbols": [
         "printf"
       ]
     },
-    "canonical": "[\"dsf\",1,\"code\",\"CODE-FMT-STRING-001\",[\"pkg:generic/shopapp\"],\"src/menü/main.c\",\"wmain\",[\"printf\"]]",
+    "canonical": "[\"dsf\",1,\"code\",\"CODE-FMT-STRING-001\",[\"pkg:generic/shopapp\"],\"src/men\u00fc/main.c\",\"wmain\",[\"printf\"]]",
     "id": "dsf1:64f6ea5d7ac5625f5ebb999a2842b405d6dbe5ad836ebd8291c0c83b042fbae4"
   },
   {
@@ -587,5 +587,205 @@
     },
     "canonical": "[\"dsf\",1,\"supply-chain\",\"CI-PIN-001\",[\"pkg:github/actions/checkout\"],\".github/workflows/ci.yml\",\"\",[]]",
     "id": "dsf1:294e3f13f8ec72f21ba21c0ee97da2177bd3935a6f82fe88d8bb8b68ffa5f91b"
+  },
+  {
+    "name": "asset-crypto-oid",
+    "input": {
+      "category": "crypto",
+      "rule": "CBS-001",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "crypto/algorithm/md5@1.2.840.113549.2.5",
+          "type": "crypto-asset",
+          "identity": "oid=1.2.840.113549.2.5"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"crypto\",\"CBS-001\",[],\"\",\"\",[\"asset/crypto-asset/oid=1.2.840.113549.2.5\"]]",
+    "id": "dsf1:513deb2fc493345be67db93dd63d0cb0d8dd85e9baeaef5e45005b112a0b4011"
+  },
+  {
+    "name": "asset-crypto-oid-other-bom-ref",
+    "input": {
+      "category": "crypto",
+      "rule": "CBS-001",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "urn:crypto:md5-renamed",
+          "type": "crypto-asset",
+          "identity": "oid=1.2.840.113549.2.5"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"crypto\",\"CBS-001\",[],\"\",\"\",[\"asset/crypto-asset/oid=1.2.840.113549.2.5\"]]",
+    "id": "dsf1:513deb2fc493345be67db93dd63d0cb0d8dd85e9baeaef5e45005b112a0b4011"
+  },
+  {
+    "name": "asset-crypto-with-params",
+    "input": {
+      "category": "crypto",
+      "rule": "CBS-002",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "crypto/algorithm/ecdsa-p256@1.3.132.0.34",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.132.0.34;params=secp256r1"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"crypto\",\"CBS-002\",[],\"\",\"\",[\"asset/crypto-asset/oid=1.3.132.0.34;params=secp256r1\"]]",
+    "id": "dsf1:698a6020f131ec5294af0a7d3c8fbd8ddd2b1aac70486dee28e7771a865c9577"
+  },
+  {
+    "name": "asset-device",
+    "input": {
+      "category": "isolation",
+      "rule": "HW-ECC-OFF",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "dev/gpu/0",
+          "type": "device",
+          "identity": "vendor=Acme;model=GX-2;class=gpu"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"HW-ECC-OFF\",[],\"\",\"\",[\"asset/device/vendor=Acme;model=GX-2;class=gpu\"]]",
+    "id": "dsf1:932bc95e2b74b2911448c2052d5182aaad9a402fe9db8114a47c731a051ebc06"
+  },
+  {
+    "name": "asset-firmware",
+    "input": {
+      "category": "isolation",
+      "rule": "FW-SIGNED",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": null,
+          "type": "firmware",
+          "identity": "vendor=Acme;model=GX-2;version=1.4.1"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"FW-SIGNED\",[],\"\",\"\",[\"asset/firmware/vendor=Acme;model=GX-2;version=1.4.1\"]]",
+    "id": "dsf1:da48d5d784017259a87e6fc6e6ea554d1b83318309f18096b28b80d256093b14"
+  },
+  {
+    "name": "asset-operating-system",
+    "input": {
+      "category": "isolation",
+      "rule": "OS-PATCH",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "pkg:generic/ubuntu@24.04",
+          "type": "operating-system",
+          "identity": "family=debian;name=ubuntu;version=24.04"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"OS-PATCH\",[],\"\",\"\",[\"asset/operating-system/family=debian;name=ubuntu;version=24.04\"]]",
+    "id": "dsf1:80c694dc97515c4cb39b80ead09eb51e74eded1e7110261a1729038adc3dfb4b"
+  },
+  {
+    "name": "asset-kernel",
+    "input": {
+      "category": "isolation",
+      "rule": "KRN-MITIGATION",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "kernel/live",
+          "type": "kernel",
+          "identity": "release=6.8.0-45-generic;arch=arm64"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"KRN-MITIGATION\",[],\"\",\"\",[\"asset/kernel/release=6.8.0-45-generic;arch=arm64\"]]",
+    "id": "dsf1:2bf97135a46752379bb3ee5e9e94b6c7bbe77bafb3ffc179ec722fc2156e6388"
+  },
+  {
+    "name": "asset-workload",
+    "input": {
+      "category": "isolation",
+      "rule": "ISO-POD-HOST-NAMESPACE",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "workload/web/api",
+          "type": "workload",
+          "identity": "kind=Pod;namespace=web;name=api;container=proxy"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"ISO-POD-HOST-NAMESPACE\",[],\"\",\"\",[\"asset/workload/kind=Pod;namespace=web;name=api;container=proxy\"]]",
+    "id": "dsf1:7ed1441f81ca8e25a96b9487c0bdb54b3996379b5d03c9dd7a7739a33f73456e"
+  },
+  {
+    "name": "asset-service",
+    "input": {
+      "category": "isolation",
+      "rule": "SVC-EXPOSED",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "service/web/api",
+          "type": "service",
+          "identity": "kind=ClusterIP;namespace=web;name=api"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"SVC-EXPOSED\",[],\"\",\"\",[\"asset/service/kind=ClusterIP;namespace=web;name=api\"]]",
+    "id": "dsf1:c7bfd55c92b680abc8006df4ff7bf1b73afdcc3aa09d49330dc1a22b066d365e"
+  },
+  {
+    "name": "asset-host",
+    "input": {
+      "category": "isolation",
+      "rule": "HOST-TENANCY",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": null,
+          "type": "host",
+          "identity": "id=9f2c1e77ab"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"HOST-TENANCY\",[],\"\",\"\",[\"asset/host/id=9f2c1e77ab\"]]",
+    "id": "dsf1:9cc53d69200ecc32ffdd66ae8462b420076485f30c9cc7542553a4dad53e0510"
   }
 ]

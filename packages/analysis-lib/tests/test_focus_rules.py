@@ -94,7 +94,7 @@ def test_bundled_table_loads_and_validates():
     assert rules.source == "bundled"
     assert rules.limit == DEFAULT_FOCUS_LIMIT
     assert len(rules.sha256) == 64
-    assert len(rules.rows) == 19
+    assert len(rules.rows) == 20
     assert not {'kev-listed', 'high-epss-reached'} & {row.id for row in rules.rows}
 
 
@@ -242,6 +242,25 @@ def test_bundled_table_loads_and_validates():
                 "grade": None,
                 "properties": [{"name": "cdx-audit:auditMode", "value": "direct"}],
             },
+            True,
+        ),
+        (
+            "isolation-high",
+            "in",
+            None,
+            {
+                "category": "isolation",
+                "rule": "ISO-POD-HOST-NAMESPACE",
+                "severity": "high",
+                "grade": "high",
+            },
+            True,
+        ),
+        (
+            "no-matching-rule",
+            "excluded",
+            "no-matching-rule",
+            {"category": "isolation", "rule": "ISO-POD-HOST-NAMESPACE", "grade": None},
             True,
         ),
         (

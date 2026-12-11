@@ -298,18 +298,7 @@
       "description": "A package URL with or without version; comparisons fold spelling through the same comparable_purl rule the product uses."
     },
     "category": {
-      "enum": [
-        "vulnerability",
-        "malware",
-        "memory-safety",
-        "supply-chain",
-        "binary-hardening",
-        "mobile",
-        "code",
-        "license",
-        "crypto",
-        "health"
-      ]
+      "$ref": "depscan-finding.schema.json#/$defs/category"
     },
     "join-advisory-usage-reach": {
       "type": "object",

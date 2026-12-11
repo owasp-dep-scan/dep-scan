@@ -9,7 +9,10 @@ A schema's name is its file name without ``.schema.json``:
 ``depscan-scan-output`` for ``depscan-scan-output.schema.json``. Each schema's
 ``$id`` is ``urn:owasp:depscan:schema:<name without depscan->:1``; the finding,
 doctor and manifest identifiers predate the output schemas and are unchanged,
-except the finding schema, which is at ``:3`` since its exploitability axes
+except the finding schema, which is at ``:4`` since the category enum moved to
+``$defs/category``, gained the ``isolation`` category and gained an
+``isolation`` boundary object for findings of that category; it had moved to
+``:3`` when its exploitability axes
 dropped Pressure and gained sources (``:2``) and its triage object gained
 ``approver`` and ``proposed_by`` beside a per-finding ``baseline`` state
 (``:3``), the manifest schema, which is at ``:4`` since its analyzer
@@ -253,7 +256,7 @@ def load_schema(name: str) -> Dict[str, Any]:
     return _read(_resolve(name))
 
 
-def _registry() -> Registry:
+def referencing_registry() -> Registry:
     """Every published schema, retrievable under its file name and its $id.
 
     A schema may reference a sibling schema by file name, as the manifest
@@ -261,8 +264,14 @@ def _registry() -> Registry:
     ``depscan-doctor.schema.json#/$defs/...``, and the output schemas refer to
     the document schemas the same way. Each resource is registered under its
     file name and its ``$id``, so the validator follows either form of
-    reference without copying the definitions.
+    reference without copying the definitions. Schemas outside this package
+    that refer to one of these files, the corpus schemas naming the finding
+    schema's category, build their validator on this registry.
     """
+    return _registry()
+
+
+def _registry() -> Registry:
     registry = Registry()
     for filename in published_files():
         schema = _read(filename)

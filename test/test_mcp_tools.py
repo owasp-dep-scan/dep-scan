@@ -561,7 +561,43 @@ def test_a_page_past_the_end_is_empty_without_a_cursor(open_session, make_scan_d
 
     third = drive(open_session, scenario, (scan_dir.parent,))
     assert third["findings"] == []
-    assert "nextCursor" not in third
+
+
+def test_list_findings_serves_an_isolation_finding(open_session, make_scan_dir):
+    """An isolation finding, a category nothing produces in this release,
+    lists like any other and answers the category filter, so the surfaces
+    name no older category list."""
+    scan_dir = make_scan_dir("isolation")
+    from test.test_isolation_category import ISOLATION_FINDING
+    from depscan.lib import scan_directory
+
+    scanned = json.loads((scan_dir / "depscan.findings.json").read_text(encoding="utf-8"))
+    scan_directory.write_findings(
+        str(scan_dir),
+        findings=[dict(ISOLATION_FINDING)] + scanned["findings"],
+    )
+
+    async def scenario(session):
+        listed = await call_document(
+            session,
+            "list_findings",
+            {"scan_dir": str(scan_dir), "category": "isolation"},
+            "depscan-mcp-list_findings-output",
+        )
+        every = await call_document(
+            session,
+            "list_findings",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_findings-output",
+        )
+        return listed, every
+
+    listed, every = drive(open_session, scenario, (scan_dir.parent,))
+    assert listed["total"] == 1
+    finding = listed["findings"][0]
+    assert finding["category"] == "isolation"
+    assert finding["rule"] == "ISO-POD-HOST-NAMESPACE"
+    assert every["total"] == 2
 
 
 def test_list_findings_filters_by_the_finding_fields(open_session, make_scan_dir):

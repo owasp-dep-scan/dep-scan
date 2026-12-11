@@ -46,10 +46,12 @@ from packageurl import PackageURL
 
 from analysis_lib.evidence import (
     Evidence,
+    EvidenceAsset,
     EvidenceCaveat,
     EvidenceLocation,
     EvidenceProducer,
 )
+from analysis_lib.findings.assets import asset_from_bom_ref
 from analysis_lib.evidence.adapters import (
     AdapterResult,
     STATUS_COMPLETED,
@@ -295,6 +297,15 @@ def _finding_record(
     if pending.upstream_file:
         attributes["upstreamFile"] = paths.redact(pending.upstream_file)
     locations = (EvidenceLocation(file=pending.file_relative),) if pending.file_relative else ()
+    # A bom-ref that names a crypto asset carries the asset beside the ref:
+    # the record's subject keeps the producer's own bom-ref, and the asset's
+    # canonical identity is what findings and fingerprints use.
+    asset = asset_from_bom_ref(pending.component_ref) if pending.component_ref else None
+    assets = (
+        (EvidenceAsset(type=asset.type, identity=asset.identity, ref=asset.ref),)
+        if asset is not None
+        else ()
+    )
     discriminator_object = {
         "ruleId": rule_id,
         "purl": finding_purl or pending.component_ref or "",
@@ -309,6 +320,7 @@ def _finding_record(
         discriminator=stable_discriminator(discriminator_object, paths),
         purls=tuple(pending.subject_purls),
         component_ref=pending.component_ref,
+        assets=assets,
         locations=locations,
         confidence=pending.confidence if pending.confidence in ("high", "medium", "low") else None,
         attributes=attributes,
