@@ -62,6 +62,7 @@ from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.evidence import lookup
+from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import SchemaValidationError, load_schema, validate
 from mcp import types
@@ -527,35 +528,28 @@ def _matches_purl(finding: Dict[str, Any], wanted_purl: str) -> bool:
 def _filtered_findings(args: Dict[str, Any], findings: List[Dict[str, Any]]):
     """The findings that match every filter the call carried.
 
-    Only the finding schema's fields filter; the input schema refuses any
-    other argument name before this runs, so no filter is ever silently
-    ignored.
+    The arguments the selector table publishes for this tool (category,
+    the presence and exposure axes, producer, cwe, asset_type, asset,
+    boundary) are matched by the gate's own evaluator, so a filter means
+    here what it means in a decisions file. The tool's other filters are
+    its own: an exact severity, a purl or ``cmp-`` handle, one rule id, the
+    recorded reach values, a set of grades and of triage states. The input
+    schema refuses any other argument name before this runs, so no filter
+    is ever silently ignored.
     """
+    selectors = {
+        key: args[key] for key in analyzers_lib.mcp_selector_keys() if key in args
+    }
     matched = []
     for finding in findings:
         if not isinstance(finding, dict):
             continue
-        if "category" in args and finding.get("category") != args["category"]:
+        if selectors and not decision_lib.finding_matches_selectors(finding, selectors):
             continue
         if "severity" in args and finding.get("severity") != args["severity"]:
             continue
         if "purl" in args and not _matches_purl(finding, str(args["purl"])):
             continue
-        if "cwe" in args and args["cwe"] not in (finding.get("cwes") or []):
-            continue
-        if "asset_type" in args and not any(
-            isinstance(asset, dict) and asset.get("type") == str(args["asset_type"])
-            for asset in (finding.get("assets") or [])
-        ):
-            continue
-        if "asset" in args:
-            wanted = str(args["asset"])
-            assets = finding.get("assets") if isinstance(finding.get("assets"), list) else []
-            if not any(
-                isinstance(asset, dict) and wanted in (asset.get("ref"), asset.get("identity"))
-                for asset in assets
-            ):
-                continue
         if "rule" in args and finding.get("rule") != args["rule"]:
             continue
         if "reachable" in args and not _matches_reachable(finding, bool(args["reachable"])):
