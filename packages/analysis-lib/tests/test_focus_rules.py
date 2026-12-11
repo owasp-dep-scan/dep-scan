@@ -94,7 +94,7 @@ def test_bundled_table_loads_and_validates():
     assert rules.source == "bundled"
     assert rules.limit == DEFAULT_FOCUS_LIMIT
     assert len(rules.sha256) == 64
-    assert len(rules.rows) == 20
+    assert len(rules.rows) == 21
     assert not {'kev-listed', 'high-epss-reached'} & {row.id for row in rules.rows}
 
 
@@ -241,6 +241,32 @@ def test_bundled_table_loads_and_validates():
                 "confidence": "high",
                 "grade": None,
                 "properties": [{"name": "cdx-audit:auditMode", "value": "direct"}],
+            },
+            True,
+        ),
+        (
+            "memory-safety-high",
+            "in",
+            None,
+            {
+                "category": "memory-safety",
+                "rule": "MS-ALLOC-002",
+                "severity": "high",
+                "confidence": "high",
+                "grade": "moderate",
+            },
+            True,
+        ),
+        (
+            "no-matching-rule",
+            "excluded",
+            "no-matching-rule",
+            {
+                "category": "memory-safety",
+                "rule": "MS-BOUND-002",
+                "severity": "high",
+                "confidence": "medium",
+                "grade": "low",
             },
             True,
         ),

@@ -161,6 +161,19 @@ rules:
       confidence: high
     action: include
 
+  # Memory-safety findings come after the supply-chain rows. Only atom's
+  # high-confidence findings of high or critical severity take a slot: a
+  # medium-confidence finding is a static judgement that is reviewed in bulk
+  # with depscan query --category memory-safety, and the unsafe-boundary
+  # inventory findings are low-severity facts, not defects.
+  - id: memory-safety-high
+    description: High-confidence memory-safety defect of high or critical severity.
+    match:
+      category: memory-safety
+      severity: high
+      confidence: high
+    action: include
+
   # Isolation findings stay out of the focus set unless they are graded high
   # or critical: nothing in this release produces one, and when the isolation
   # analyzers land, an ungraded boundary weakness is not worth a focus slot.

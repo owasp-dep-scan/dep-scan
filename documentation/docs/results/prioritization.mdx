@@ -69,7 +69,9 @@ The bundled table has 19 rows:
 | 14 | `high-grade-vulnerability` | Vulnerabilities graded high or critical. |
 | 15 | `critical-fixable` | Critical vulnerabilities with a fixed version to upgrade to. |
 | 16-17 | `supply-chain-critical`, `supply-chain-high` | High-confidence critical and high supply-chain findings from cdx-audit's direct mode (`audit_mode: direct`). |
-| 18-19 | `informational`, `no-matching-rule` | Exclusions for informational findings and for everything else. |
+| 18 | `memory-safety-high` | High-confidence memory-safety defects of high or critical severity, from atom's analysis of C and C++ code. A medium-confidence finding and the unsafe-boundary inventory stay out of the focus set; `depscan query --category memory-safety` lists them. |
+| 19 | `isolation-high` | Isolation findings graded high or critical. Nothing in this release produces an isolation finding. |
+| 20-21 | `informational`, `no-matching-rule` | Exclusions for informational findings and for everything else. |
 
 Rows 1 through 11 encode the classic prioritization conditions, and reach alone does not prioritize a finding. `known-exploits-direct` reads only the usage slices: a package counts as direct when the code is seen to use it, not because the BOM lists it as a direct dependency. `critical-fixable` does not require `direct`, because the fix for a transitive package is an upgrade of its direct parent or an override, which the remedy clusters name. The supply-chain rows come after every vulnerability row so they never crowd out prioritized vulnerabilities, and they take only direct-mode findings, which are about the scanned project's own repository; a predictive finding describes a dependency's repository and stays a `no-matching-rule` exclusion that `depscan query --category supply-chain` still lists.
 
