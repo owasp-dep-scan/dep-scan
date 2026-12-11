@@ -71,12 +71,13 @@ project: ms-c-fixture
 scan exit code: 0
 memory-safety analyzer: completed
 MS-ALLOC-001 src/double_free.c:10 severity high, confidence high
+MS-ALLOC-001 src/double_free.c:11 severity high, confidence high
 MS-BOUND-002 src/oob_write.c:12 severity high, confidence medium
 MS-ALLOC-002 src/use_after_free.c:11 severity high, confidence high
 findings in negative/: 0
 ```
 
-The rule ids are atom's: `MS-ALLOC-001` is the double free, `MS-ALLOC-002` the use after free and `MS-BOUND-002` the unbounded copy of a caller's length into an eight-byte buffer. The confidence is atom's own word, and the check reports findings at `medium` and above unless `--memory-safety-min-confidence` asks for another floor. The two files under `negative/` stay clean. A file atom could not parse would be listed as not assessed on the analyzer entry, so a tree the front end could not read is never reported as free of defects.
+The rule ids are atom's: `MS-ALLOC-001` is the double free (atom reports it at each of the two `free` calls, and dep-scan keeps both), `MS-ALLOC-002` the use after free and `MS-BOUND-002` the unbounded copy of a caller's length into an eight-byte buffer. The confidence is atom's own word, and the check reports findings at `medium` and above unless `--memory-safety-min-confidence` asks for another floor. The two files under `negative/` stay clean. A file atom could not parse would be listed as not assessed on the analyzer entry, so a tree the front end could not read is never reported as free of defects.
 
 The scan exits 0 because nothing asked it to fail. To gate a build on these findings, pass `--fail-on "category=memory-safety"`, or commit the same expectation in a decisions file, as [lesson 7](07-ci-gating) shows.
 
