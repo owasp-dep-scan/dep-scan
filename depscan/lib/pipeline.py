@@ -3788,8 +3788,8 @@ def _memory_safety_tree(ctx) -> Tuple[Optional[str], Optional[str]]:
             return root, None
         return None, (
             "the scan read stored BOMs and named no source directory, so atom had no tree to "
-            "analyse; name the source directory with DEPSCAN_SOURCE_DIR_IMAGE (src_dir_image "
-            "from Python) to run the memory-safety analysis"
+            "analyse; scan the source directory with --target-kind source (or name it with "
+            "DEPSCAN_SOURCE_DIR_IMAGE) to run the memory-safety analysis"
         )
     src_dir = getattr(ctx, "src_dir", None)
     if not src_dir or not os.path.isdir(src_dir):
