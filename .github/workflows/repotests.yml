@@ -59,6 +59,11 @@ jobs:
         with:
           node-version: '24.x'
           package-manager-cache: false
+      # setup-sbt unpacks sbt with unzip, which the windows-latest image no
+      # longer provides.
+      - name: Install unzip on Windows
+        if: runner.os == 'Windows'
+        run: choco install unzip -y --no-progress
       - uses: sbt/setup-sbt@7e114eae4f32ec3f93c851c2793376a77f384409  # v1.5.15
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd  # v4.0.4
