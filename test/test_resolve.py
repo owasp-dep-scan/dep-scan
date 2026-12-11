@@ -487,6 +487,7 @@ def test_an_asset_is_a_candidate_and_why_explains_it(tmp_path):
             "title": "The pod shares the host's process namespace",
             "severity": "high",
             "assets": [{"ref": "workload/web/api", "type": "workload", "identity": identity}],
+            "isolation": {"boundary": "container-host", "kind": "configuration"},
             "coverage": {"state": "assessed"},
             "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
         }

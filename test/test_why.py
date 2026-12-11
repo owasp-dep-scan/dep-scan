@@ -806,6 +806,7 @@ def _asset_finding(finding_id, type_, rule, ref):
         "title": f"A finding about the {type_}",
         "severity": "high",
         "assets": [{"ref": ref, "type": type_, "identity": _WORKLOAD_IDENTITY}],
+        "isolation": {"boundary": "container-host", "kind": "configuration"},
         "coverage": {"state": "assessed"},
         "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
     }

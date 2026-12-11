@@ -6,6 +6,26 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "category", "rule", "title", "severity", "coverage", "producer"],
+  "allOf": [
+    {
+      "if": {
+        "required": ["category"],
+        "properties": {"category": {"const": "isolation"}}
+      },
+      "then": {
+        "required": ["isolation"],
+        "properties": {
+          "isolation": {"required": ["boundary", "kind"]}
+        }
+      }
+    },
+    {
+      "if": {"required": ["isolation"]},
+      "then": {
+        "properties": {"category": {"const": "isolation"}}
+      }
+    }
+  ],
   "properties": {
     "id": {
       "type": "string",
@@ -93,7 +113,7 @@
     },
     "isolation": {
       "$ref": "#/$defs/isolation",
-      "description": "The boundary a finding of the isolation category is about. Present only on isolation findings."
+      "description": "The boundary a finding of the isolation category is about, with its boundary and kind: required on an isolation finding and refused on a finding of any other category."
     },
     "triage": {
       "$ref": "#/$defs/triage",

@@ -246,6 +246,19 @@ def test_unknown_category_rejected():
     _rejects(document, "category", "not one of")
 
 
+def test_the_isolation_object_belongs_to_the_isolation_category():
+    """An isolation finding names its boundary and kind, and no other
+    category carries the object."""
+    document = _base_finding()
+    document["category"] = "isolation"
+    _rejects(document, "isolation", "required")
+    document["isolation"] = {"boundary": "container-host"}
+    _rejects(document, "kind", "required")
+    other = _base_finding()
+    other["isolation"] = {"boundary": "container-host", "kind": "configuration"}
+    _rejects(other, "category", "isolation")
+
+
 def test_isolation_category_accepted():
     """The isolation category and its boundary object validate, and a
     boundary value outside the enum is refused."""

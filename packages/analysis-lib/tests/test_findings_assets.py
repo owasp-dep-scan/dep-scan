@@ -18,7 +18,7 @@ from analysis_lib.findings.assets import (
     parse_identity,
 )
 from analysis_lib.findings.fingerprint import finding_fingerprint
-from analysis_lib.findings.model import Asset, Coverage, Finding, Producer
+from analysis_lib.findings.model import Asset, Coverage, Finding, Isolation, Producer
 from analysis_lib.findings.schemas import load_schema, validate, validation_errors
 
 HOST_ID = "9f2c1e77ab" * 4
@@ -49,6 +49,7 @@ def test_every_type_builds_and_validates_on_a_finding():
             coverage=Coverage(state="assessed"),
             producer=Producer(name="dep-scan", version="7.0.0.dev0"),
             assets=[Asset(ref=asset.ref, type=asset.type, identity=asset.identity)],
+            isolation=Isolation(boundary="container-host", kind="configuration"),
         )
         document = finding.to_dict()
         validate("depscan-finding", document)
@@ -196,6 +197,7 @@ def _finding_with(asset_document):
         "title": "A finding about an asset",
         "severity": "medium",
         "assets": [asset_document],
+        "isolation": {"boundary": "container-host", "kind": "configuration"},
         "coverage": {"state": "assessed"},
         "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
     }

@@ -598,6 +598,10 @@ def test_list_findings_serves_an_isolation_finding(open_session, make_scan_dir):
     finding = listed["findings"][0]
     assert finding["category"] == "isolation"
     assert finding["rule"] == "ISO-POD-HOST-NAMESPACE"
+    assert finding["id"] == ISOLATION_FINDING["id"]
+    assert finding["title"] == ISOLATION_FINDING["title"]
+    assert finding["isolation"] == ISOLATION_FINDING["isolation"]
+    assert finding["exploitability"]["grade"] == "high"
     assert every["total"] == 2
 
 
