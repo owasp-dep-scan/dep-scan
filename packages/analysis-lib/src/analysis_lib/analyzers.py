@@ -23,6 +23,7 @@ analyzers exist, which check they serve, which capability gates them and
 which targets they apply to, and decides what to do from its own state.
 """
 
+import fnmatch
 import json
 import re
 from dataclasses import dataclass, field
@@ -58,6 +59,13 @@ TARGET_KINDS = (
     "ios",
     "source",
 )
+
+#: The axis values every exploitability axis takes, in the finding schema's
+#: order.
+AXIS_VALUES = ("proven", "likely", "unknown", "unlikely", "refuted", "not_assessed")
+
+#: The exploitability axes, in the finding schema's order.
+AXES = ("presence", "reach", "exposure", "barrier")
 
 
 @dataclass(frozen=True)
@@ -283,11 +291,18 @@ class AnalyzerSpec:
     analyzer's other configuration per profile name. ``adapter`` names the
     evidence adapter that reads the analyzer's reports; an analyzer with an
     adapter whose check is not reachability is an evidence collector.
-    ``categories`` are the finding categories the analyzer emits; ``axes``
-    maps each exploitability axis the analyzer can fill to the evidence kind
-    that fills it, and ``selectors`` names the selector keys it adds, from
-    the registry's selector table; both are empty until an analyzer fills
-    them.
+    ``categories`` are the finding categories the analyzer emits. ``axes``
+    maps each exploitability axis the analyzer can fill to the evidence
+    record kinds that fill it: the grading reads the axis from the finding's
+    own records of those kinds, never from the declaration alone, and an
+    axis no declared kind answers stays ``not_assessed``. A string names one
+    kind. ``informational_rules`` are the rule ids (``fnmatch`` patterns) of
+    the findings that state a fact rather than a defect, such as an
+    inventory; they carry no exploitability block whatever ``axes`` says.
+    ``selectors`` names the selector keys the analyzer adds to the
+    registry's selector table, for the keys only its findings answer.
+    :class:`Registry` refuses an axis, an evidence kind or a selector key it
+    does not know.
     """
 
     name: str
@@ -306,14 +321,28 @@ class AnalyzerSpec:
     adapter: Optional[str] = None
     findings: Optional[str] = None
     categories: Tuple[str, ...] = ()
-    axes: Mapping[str, str] = field(default_factory=_empty)
+    axes: Mapping[str, Tuple[str, ...]] = field(default_factory=_empty)
+    informational_rules: Tuple[str, ...] = ()
     selectors: Tuple[str, ...] = ()
     docs: Docs = Docs()
     corpus: CorpusSpec = CorpusSpec()
 
     def __post_init__(self):
+        object.__setattr__(
+            self,
+            "axes",
+            {
+                axis: (kinds,) if isinstance(kinds, str) else tuple(kinds)
+                for axis, kinds in self.axes.items()
+            },
+        )
         for name in ("budget", "profiles", "axes"):
             object.__setattr__(self, name, _read_only(getattr(self, name)))
+
+    def is_informational(self, rule: str) -> bool:
+        """Whether findings of ``rule`` are facts this analyzer states rather
+        than defects, which no grading applies to."""
+        return any(fnmatch.fnmatchcase(rule, pattern) for pattern in self.informational_rules)
 
 
 class Registry:
@@ -327,10 +356,41 @@ class Registry:
     """
 
     def __init__(self, specs: Tuple[AnalyzerSpec, ...]):
+        from analysis_lib.evidence import KINDS as evidence_kinds
+
         by_name: Dict[str, AnalyzerSpec] = {}
         by_check: Dict[str, Tuple[AnalyzerSpec, ...]] = {}
         by_capability: Dict[str, AnalyzerSpec] = {}
+        graders: Dict[str, AnalyzerSpec] = {}
+        selector_names = {key.name for key in SELECTOR_KEYS}
         for spec in specs:
+            for axis, kinds in spec.axes.items():
+                if axis not in AXES:
+                    raise ValueError(
+                        f"{spec.name} declares the axis {axis!r}; the axes are {', '.join(AXES)}"
+                    )
+                if not kinds:
+                    raise ValueError(f"{spec.name} declares the axis {axis} with no evidence kind")
+                for kind in kinds:
+                    if kind not in evidence_kinds:
+                        raise ValueError(
+                            f"{spec.name} fills {axis} from {kind!r}, which is not an evidence "
+                            "record kind"
+                        )
+            for name in spec.selectors:
+                if name not in selector_names:
+                    raise ValueError(
+                        f"{spec.name} names the selector key {name!r}, which the selector "
+                        "table does not declare"
+                    )
+            if spec.axes and spec.categories:
+                for category in spec.categories:
+                    if category in graders:
+                        raise ValueError(
+                            f"{graders[category].name} and {spec.name} both grade "
+                            f"{category} findings"
+                        )
+                    graders[category] = spec
             if spec.name in by_name:
                 raise ValueError(f"two analyzers are named {spec.name}")
             if spec.capability is not None:
@@ -346,6 +406,7 @@ class Registry:
         self._specs = tuple(specs)
         self._by_name = by_name
         self._by_check = by_check
+        self._graders = graders
 
     @property
     def specs(self) -> Tuple[AnalyzerSpec, ...]:
@@ -360,6 +421,17 @@ class Registry:
     def by_name(self, name: str) -> Optional[AnalyzerSpec]:
         """The spec of ``name``, or None."""
         return self._by_name.get(name)
+
+    def grader_for(self, category: str) -> Optional[AnalyzerSpec]:
+        """The spec whose declared axes grade the findings of ``category``:
+        the analyzer with a findings converter that emits the category and
+        declares axes, or None when no analyzer grades it."""
+        return self._graders.get(category)
+
+    def selector_owners(self, key: str) -> Tuple[str, ...]:
+        """The names of the analyzers that add the selector key ``key``, in
+        registration order; empty for a key every finding answers."""
+        return tuple(spec.name for spec in self._specs if key in spec.selectors)
 
     def check_specs(self, check: str) -> Tuple[AnalyzerSpec, ...]:
         """Every spec serving ``check``, in registration order."""
@@ -430,6 +502,11 @@ class Registry:
 _SOURCE_LIKE = frozenset({"source", "git", "bom", "bom-dir", "android", "ios"})
 
 
+#: The evidence kinds a reachability analyzer fills the reach axis from:
+#: the kinds that count as reached evidence (``REACHED_COUNTED_KINDS``).
+_REACH_KINDS = ("reached-flow", "usage", "entry-point")
+
+
 def _slices_apply(target: TargetInfo) -> bool:
     """Whether the scan's target can carry reachability slices at all: any
     target kind but purl, container and binary, whose scans read no source
@@ -457,6 +534,9 @@ _VDB_SPEC = AnalyzerSpec(
     run=RunSpec(always_on=True),
     findings="build_vuln_findings",
     categories=("vulnerability", "malware"),
+    # The package grader (analysis_lib.findings.exploitability) fills
+    # presence from the vdb match and the BOM's usage records of the package.
+    axes={"presence": ("occurrence", "callstack")},
     docs=Docs(doctor="Match components against the vulnerability database."),
     corpus=CorpusSpec(stage="matching"),
 )
@@ -473,6 +553,7 @@ _ATOM_SPEC = AnalyzerSpec(
     profiles={"research": ProfileConfig(analyzer="SemanticReachability")},
     reports=ReportSpec(role="slices"),
     adapter="atom",
+    axes={"reach": _REACH_KINDS},
     docs=Docs(doctor="Reachability from the slices cdxgen and atom produce."),
 )
 
@@ -487,6 +568,7 @@ _RUSI_SPEC = AnalyzerSpec(
     requirements=("tool:cdxgen", "tool:rusi"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="rusi",
+    axes={"reach": _REACH_KINDS},
     docs=Docs(doctor="Rust reachability through the rusi plugin."),
 )
 
@@ -501,6 +583,7 @@ _GOLEM_SPEC = AnalyzerSpec(
     requirements=("tool:cdxgen", "tool:golem", "tool:go"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="golem",
+    axes={"reach": _REACH_KINDS},
     docs=Docs(doctor="Go reachability through the golem plugin and the Go toolchain."),
 )
 
@@ -515,6 +598,7 @@ _KOSI_SPEC = AnalyzerSpec(
     requirements=("tool:kosi",),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="kosi",
+    axes={"reach": _REACH_KINDS},
     docs=Docs(
         doctor="Kotlin and JVM reachability through the kosi plugin (syntax backend, no build)."
     ),
@@ -531,6 +615,11 @@ _DOSAI_SPEC = AnalyzerSpec(
     requirements=("tool:cdxgen", "tool:dosai", "tool:dotnet"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="dosai",
+    axes={
+        "reach": _REACH_KINDS,
+        "exposure": ("reached-flow", "entry-point", "exploit-chain"),
+        "barrier": ("reached-flow",),
+    },
     docs=Docs(doctor=".NET reachability through the dosai plugin and the .NET runtime."),
 )
 
@@ -591,7 +680,8 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
     adapter="cdx_audit",
     findings="findings_from_cdx_audit_records",
     categories=("supply-chain",),
-    axes={"presence": "annotation"},
+    axes={"presence": ("annotation",)},
+    selectors=("audit_mode",),
     docs=Docs(
         doctor="Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting.",
         caveat=(
@@ -615,7 +705,7 @@ _BLINT_SPEC = AnalyzerSpec(
     adapter="blint",
     findings="findings_from_blint_records",
     categories=("binary-hardening",),
-    axes={"presence": "presence"},
+    axes={"presence": ("presence",)},
     docs=Docs(doctor="Binary analysis with blint."),
     corpus=CorpusSpec(stage="binary-review"),
 )
@@ -634,7 +724,10 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     adapter="memory_safety",
     findings="findings_from_memory_safety_records",
     categories=("memory-safety",),
-    selectors=("unsafe-boundary-inventory",),
+    axes={"presence": ("weakness",)},
+    # The unsafe-boundary inventory findings golem, rusi and kosi feed in
+    # count the places native code is entered; they are facts, not defects.
+    informational_rules=("MS-BOUNDARY-*",),
     docs=Docs(
         doctor=(
             "Memory-safety findings for C and C++ sources through atom memory-safety, "
@@ -671,31 +764,33 @@ _CRYPTO_SPEC = AnalyzerSpec(
     issue=606,
     implemented=False,
     categories=("crypto",),
+    # The crypto findings come from cdx-audit's cbom-security pack, as
+    # annotation records, until a crypto analyzer of its own ships.
+    axes={"presence": ("annotation",)},
     docs=Docs(doctor="Crypto findings from the cbom-security audit pack."),
 )
 
 
-#: The shipped registry: every analyzer dep-scan runs or will run, in the
+#: The shipped specs: every analyzer dep-scan runs or will run, in the
 #: order the doctor's capability rows, the check table and the producer
-#: loops list them.
-REGISTRY = Registry(
-    (
-        _VDB_SPEC,
-        _ATOM_SPEC,
-        _RUSI_SPEC,
-        _GOLEM_SPEC,
-        _KOSI_SPEC,
-        _DOSAI_SPEC,
-        _LICENSE_SPEC,
-        _CDXGEN_SPEC,
-        _TRACEBOM_SPEC,
-        _CDX_AUDIT_SPEC,
-        _BLINT_SPEC,
-        _MEMORY_SAFETY_SPEC,
-        _MOBILE_SPEC,
-        _CODE_SPEC,
-        _CRYPTO_SPEC,
-    )
+#: loops list them. :data:`REGISTRY` is built from them below the selector
+#: table, because it checks the selector keys the specs name against it.
+_SHIPPED_SPECS: Tuple[AnalyzerSpec, ...] = (
+    _VDB_SPEC,
+    _ATOM_SPEC,
+    _RUSI_SPEC,
+    _GOLEM_SPEC,
+    _KOSI_SPEC,
+    _DOSAI_SPEC,
+    _LICENSE_SPEC,
+    _CDXGEN_SPEC,
+    _TRACEBOM_SPEC,
+    _CDX_AUDIT_SPEC,
+    _BLINT_SPEC,
+    _MEMORY_SAFETY_SPEC,
+    _MOBILE_SPEC,
+    _CODE_SPEC,
+    _CRYPTO_SPEC,
 )
 
 
@@ -737,32 +832,119 @@ CAPABILITY_DECLARATIONS: Tuple[CapabilityDeclaration, ...] = (
 )
 
 
+#: The evaluator kinds a selector key's :class:`SelectorMatch` can name. The
+#: finding evaluator (``analysis_lib.findings.decisions``) dispatches on the
+#: kind and refuses a key whose kind it does not know, so a key added to the
+#: table with no evaluator fails on its first use instead of matching every
+#: finding.
+MATCH_KINDS = (
+    "equals",
+    "one-of",
+    "floor",
+    "ceiling",
+    "class",
+    "is",
+    "intersects",
+    "item",
+    "fact",
+    "narrows",
+    "query",
+)
+
+
+@dataclass(frozen=True)
+class SelectorMatch:
+    """How one selector key matches a finding document, as data.
+
+    ``path`` is the chain of object keys that leads from the finding
+    document to the value the key reads, and ``default`` the value an
+    absent one reads as (empty when an absent value matches nothing).
+    ``kind`` says how the value and the selector's value compare:
+
+    - ``equals``: the value equals the selector value.
+    - ``one-of``: the value is one of the selector's list.
+    - ``floor``: the value is the selector value or comes before it in the
+      key's ``values`` order (more severe, more confident).
+    - ``ceiling``: the value is the selector value or comes after it in the
+      key's ``values`` order; a value outside the order never matches.
+    - ``class``: the value is one of ``classes[selector value]``.
+    - ``is``: whether the value equals ``constant`` is the selector's
+      boolean.
+    - ``intersects``: the list at the path shares an item with the
+      selector's list.
+    - ``item``: an object in the list at the path has one of ``fields``
+      equal to the selector value.
+    - ``fact``: the evaluator's named function ``fact`` decides, for the
+      facts a finding's own fields cannot answer alone (advisory aliases, the
+      baseline, the usage slices, the workspace placement).
+    - ``narrows``: the key narrows the key ``path[0]`` names and matches
+      nothing on its own; that key's evaluator reads it.
+    - ``query``: the query verb evaluates the key over the whole scan; the
+      finding evaluator never sees it.
+    """
+
+    kind: str
+    path: Tuple[str, ...] = ()
+    default: str = ""
+    classes: Mapping[str, Tuple[str, ...]] = field(default_factory=_empty)
+    constant: str = ""
+    fields: Tuple[str, ...] = ()
+    fact: str = ""
+
+    def __post_init__(self):
+        if self.kind not in MATCH_KINDS:
+            raise ValueError(f"{self.kind!r} is not a selector match kind")
+        if self.kind == "fact" and not self.fact:
+            raise ValueError("a fact match names the fact it reads")
+        if self.kind not in ("fact", "query") and not self.path:
+            raise ValueError(f"a {self.kind} match names the path it reads")
+        object.__setattr__(self, "classes", _read_only(self.classes))
+
+
 @dataclass(frozen=True)
 class SelectorKey:
     """One selector key of the gate and query grammar, described once.
 
     ``type`` is the JSON shape the schemas publish: ``string``, ``boolean``,
     ``integer`` or ``array`` (of strings or of integers, as ``item_type``
-    says). ``values`` are the allowed values of a constrained key, and
-    ``ref`` names the finding-schema definition a schema may point at
-    instead of copying the list. ``reads`` says which finding property or
-    fact the key matches on. ``surfaces`` names where the key is published:
+    says). ``values`` are the allowed values of a constrained key, or of
+    each item of an array key, and ``ref`` names the finding-schema
+    definition a schema points at instead of copying the list. ``pattern``,
+    ``min_length`` and ``minimum`` are the JSON Schema constraints of the
+    value, or of each item of an array key, so the published grammar refuses
+    a value no finding could ever match (a purl without ``pkg:``) instead of
+    loading it and matching nothing. ``reads`` says in prose which finding
+    property or fact the key matches on, and ``match`` is the same in the
+    form the evaluator reads. ``surfaces`` names where the key is published:
     ``gate`` puts it in the decisions file's ``[[expect]]`` entries and the
     focus rules' ``match`` (and the ``--fail-on`` grammar), ``query`` in the
-    query document's selectors block. ``list_separator`` is the character a
-    grammar expression joins several values with, for the array keys a
-    caller may spell inline.
+    query document's selectors block, ``mcp`` in the MCP ``list_findings``
+    tool's arguments. ``list_separator`` is the character a grammar
+    expression joins several values of an array key with.
     """
 
     name: str
     type: str
     reads: str
+    match: SelectorMatch
     values: Tuple[str, ...] = ()
     ref: str = ""
     surfaces: Tuple[str, ...] = ("gate", "query")
     description: str = ""
     item_type: str = ""
     list_separator: str = ""
+    pattern: str = ""
+    min_length: int = 0
+    minimum: Optional[int] = None
+
+
+#: The producer name the vulnerability, malware and license findings carry:
+#: dep-scan builds them itself from the vdb matches and the licence data.
+DEP_SCAN_PRODUCER = "dep-scan"
+
+
+def _axis_path(axis: str) -> Tuple[str, ...]:
+    return ("exploitability", "axes", axis)
 
 
 #: The selector keys, in the order the schemas and the grammar publish
@@ -778,6 +960,8 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         ref="depscan-finding.schema.json#/$defs/category",
         reads="the finding's category",
+        match=SelectorMatch(kind="equals", path=("category",)),
+        surfaces=("gate", "query", "mcp"),
         description="Matches findings of this category, by the finding schema's category definition.",
     ),
     SelectorKey(
@@ -785,6 +969,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("critical", "high", "medium", "low", "info", "unknown"),
         reads="the finding's severity",
+        match=SelectorMatch(kind="floor", path=("severity",)),
         description="A floor: matches findings at this severity or more severe.",
     ),
     SelectorKey(
@@ -792,6 +977,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("critical", "high", "medium", "low", "info"),
         reads="the finding's severity",
+        match=SelectorMatch(kind="ceiling", path=("severity",)),
         description="A ceiling: matches findings at this severity or less severe (unknown never matches).",
     ),
     SelectorKey(
@@ -799,6 +985,9 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("critical", "high", "moderate", "low", "shielded", "unassessed"),
         reads="the finding's exploitability grade",
+        match=SelectorMatch(
+            kind="floor", path=("exploitability", "grade"), default="unassessed"
+        ),
         description="A floor on the exploitability grade: matches findings graded at this grade or more severe.",
     ),
     SelectorKey(
@@ -806,6 +995,16 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("reached", "not_reached", "not_assessed"),
         reads="the finding's reach axis",
+        match=SelectorMatch(
+            kind="class",
+            path=_axis_path("reach"),
+            default="not_assessed",
+            classes={
+                "reached": ("proven", "likely"),
+                "not_reached": ("unlikely", "refuted"),
+                "not_assessed": ("not_assessed",),
+            },
+        ),
         description=(
             "Matches findings by the reachability axis: reached means proven or likely, "
             "not_reached means unlikely or refuted, not_assessed means the axis was not "
@@ -817,6 +1016,17 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("proven", "likely", "none", "not_assessed"),
         reads="the finding's barrier axis",
+        match=SelectorMatch(
+            kind="class",
+            path=_axis_path("barrier"),
+            default="not_assessed",
+            classes={
+                "proven": ("proven",),
+                "likely": ("proven", "likely"),
+                "none": ("unlikely", "refuted"),
+                "not_assessed": ("not_assessed",),
+            },
+        ),
         description=(
             "Matches findings by the barrier axis: proven matches proven, likely matches "
             "proven or likely, none matches unlikely or refuted, not_assessed matches "
@@ -826,8 +1036,10 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="presence",
         type="string",
-        values=("proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"),
+        values=AXIS_VALUES,
         reads="the finding's presence axis",
+        match=SelectorMatch(kind="equals", path=_axis_path("presence"), default="not_assessed"),
+        surfaces=("gate", "query", "mcp"),
         description=(
             "Matches findings by the presence axis, the axis value itself: proven means "
             "the defect is proven in what ships, not_assessed means the axis was not "
@@ -837,8 +1049,10 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="exposure",
         type="string",
-        values=("proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"),
+        values=AXIS_VALUES,
         reads="the finding's exposure axis",
+        match=SelectorMatch(kind="equals", path=_axis_path("exposure"), default="not_assessed"),
+        surfaces=("gate", "query", "mcp"),
         description=(
             "Matches findings by the exposure axis, the axis value itself: proven or "
             "likely means untrusted input reaches the code, not_assessed means the axis "
@@ -847,11 +1061,18 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     ),
     SelectorKey(
         name="producer",
-        type="string",
+        type="array",
+        item_type="string",
+        list_separator="|",
+        values=(DEP_SCAN_PRODUCER, *(spec.name for spec in _SHIPPED_SPECS)),
         reads="the finding's producer name",
+        match=SelectorMatch(kind="one-of", path=("producer", "name")),
+        surfaces=("gate", "query", "mcp"),
         description=(
-            "Matches findings whose producer block names this analyzer, as depscan doctor "
-            "names it, for example blint or cdx-audit."
+            "Matches findings whose producer block names one of these producers: dep-scan "
+            "for the vulnerability, malware and license findings dep-scan builds from its "
+            "own matching, otherwise the tool that reported the finding, for example blint, "
+            "cdx-audit, or atom for the C and C++ memory-safety findings."
         ),
     ),
     SelectorKey(
@@ -859,31 +1080,38 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="array",
         item_type="integer",
         list_separator="|",
+        minimum=1,
         reads="the finding's cwes",
-        description="Matches findings whose CWE numbers include one of these.",
+        match=SelectorMatch(kind="intersects", path=("cwes",)),
+        surfaces=("gate", "query", "mcp"),
+        description="Matches findings whose CWE numbers include one of these, for example 77 for command injection.",
     ),
     SelectorKey(
         name="malware",
         type="boolean",
         reads="whether the finding's category is malware",
+        match=SelectorMatch(kind="is", path=("category",), constant="malware"),
         description="true matches findings of the malware category.",
     ),
     SelectorKey(
         name="known_exploits",
         type="boolean",
         reads="the finding's exploit intelligence",
+        match=SelectorMatch(kind="fact", fact="known_exploits"),
         description="true matches findings with known-exploit intelligence (known exploits or CISA KEV).",
     ),
     SelectorKey(
         name="poc",
         type="boolean",
         reads="the finding's advisory links",
+        match=SelectorMatch(kind="fact", fact="poc"),
         description="true matches findings with a published proof of concept or bug-bounty advisory link.",
     ),
     SelectorKey(
         name="endpoint_reached",
         type="boolean",
         reads="the Endpoint-Reachable insight of the finding's component",
+        match=SelectorMatch(kind="fact", fact="measured"),
         description=(
             "Matches by whether the finding's component is reached from an exposed "
             "endpoint, as the Endpoint-Reachable insights record it. An Endpoint-Reachable "
@@ -897,6 +1125,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         name="direct",
         type="boolean",
         reads="the usage slices' direct-use fact of the finding's component",
+        match=SelectorMatch(kind="fact", fact="measured"),
         description=(
             "Matches by whether the finding's component is used directly in the scanned "
             "code (the usage slices name it). A finding whose scan collected no usage data "
@@ -908,6 +1137,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         name="deployed",
         type="boolean",
         reads="the post-build BOM's deployment fact of the finding's component",
+        match=SelectorMatch(kind="fact", fact="measured"),
         description=(
             "Matches by whether the finding's component appears in a post-build BOM. A "
             "finding whose scan had no post-build BOM has no answer and matches neither "
@@ -918,6 +1148,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         name="usage_data",
         type="boolean",
         reads="whether the scan collected usage or reachability data for the finding",
+        match=SelectorMatch(kind="fact", fact="usage_data"),
         description=(
             "Matches by whether the scan's usage or reachability analysis produced reached "
             "or directly used packages for the finding's project type (for a finding of no "
@@ -929,6 +1160,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("direct", "predictive"),
         reads="the cdx-audit mode property of the finding",
+        match=SelectorMatch(kind="fact", fact="audit_mode"),
         description=(
             "Matches supply-chain findings by the cdx-audit mode that produced them: "
             "direct for findings about the scanned project itself, predictive for findings "
@@ -940,6 +1172,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         name="fixable",
         type="boolean",
         reads="the finding's fix block",
+        match=SelectorMatch(kind="fact", fact="fixable"),
         description="Matches by whether the finding records at least one fixed version.",
     ),
     SelectorKey(
@@ -947,13 +1180,17 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="array",
         item_type="string",
         list_separator="|",
+        min_length=1,
         reads="the finding's rule id and its advisory aliases",
+        match=SelectorMatch(kind="fact", fact="rule"),
         description="Matches findings whose rule id, advisory id or an advisory alias is named here.",
     ),
     SelectorKey(
         name="purl",
         type="string",
+        pattern="^pkg:",
         reads="the finding's components, compared as package URLs",
+        match=SelectorMatch(kind="fact", fact="purl"),
         description=(
             "Matches findings whose affected component is this package, compared with "
             "comparable_purl. A version in the purl pins the component version."
@@ -962,8 +1199,9 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="version_range",
         type="string",
-        surfaces=("gate", "query"),
+        min_length=1,
         reads="the finding's component versions, against a vers range",
+        match=SelectorMatch(kind="narrows", path=("purl",)),
         description=(
             "Narrows the purl selection to versions inside this range, in vers syntax "
             "with the scheme of the purl type. Requires purl."
@@ -974,6 +1212,8 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         ref="depscan-finding.schema.json#/$defs/asset/properties/type",
         reads="the types of the assets the finding is about",
+        match=SelectorMatch(kind="item", path=("assets",), fields=("type",)),
+        surfaces=("gate", "query", "mcp"),
         description=(
             "Matches findings that name an asset of this type, the finding schema's asset "
             "type definition. A finding about packages only never matches."
@@ -982,7 +1222,10 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="asset",
         type="string",
+        min_length=1,
         reads="the refs and identities of the assets the finding is about",
+        match=SelectorMatch(kind="item", path=("assets",), fields=("ref", "identity")),
+        surfaces=("gate", "query", "mcp"),
         description=(
             "Matches findings that name this asset, by its ref or by its canonical "
             "identity, exactly as a finding or a depscan why answer spells it."
@@ -993,6 +1236,8 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         ref="depscan-finding.schema.json#/$defs/isolation/properties/boundary",
         reads="the isolation boundary of the finding",
+        match=SelectorMatch(kind="equals", path=("isolation", "boundary")),
+        surfaces=("gate", "query", "mcp"),
         description=(
             "Matches findings by the isolation boundary they describe, the finding "
             "schema's isolation boundary definition. A finding of another category never "
@@ -1004,12 +1249,15 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("high", "medium", "low"),
         reads="the finding's producer confidence",
+        match=SelectorMatch(kind="floor", path=("confidence",)),
         description="A floor on the producer confidence. A finding without confidence matches no floor.",
     ),
     SelectorKey(
         name="unit",
         type="string",
+        min_length=1,
         reads="the workspace unit the finding lives in",
+        match=SelectorMatch(kind="fact", fact="placement"),
         description=(
             "Matches findings that live in this unit, the repository of a workspace scan "
             "whose BOMs declare the finding's component. A finding with no component is "
@@ -1020,7 +1268,9 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="project",
         type="string",
+        min_length=1,
         reads="the workspace project the finding lives in",
+        match=SelectorMatch(kind="fact", fact="placement"),
         description=(
             "Matches findings that live in this project: the project's token, its type and "
             "token joined by a slash, or its unit, type and token joined by slashes. "
@@ -1031,6 +1281,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         name="new",
         type="boolean",
         reads="the finding's baseline state",
+        match=SelectorMatch(kind="fact", fact="new"),
         description=(
             "true selects only findings the baseline does not contain; false selects only "
             "findings it does. The run needs a baseline, or the expectation is reported as "
@@ -1044,6 +1295,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         values=("critical", "high", "moderate", "low", "shielded", "unassessed"),
         surfaces=("query",),
         reads="the finding's exploitability grade",
+        match=SelectorMatch(kind="query"),
         description="A set of exploitability grades, not a floor.",
     ),
     SelectorKey(
@@ -1061,20 +1313,25 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         ),
         surfaces=("query",),
         reads="the finding's triage state",
+        match=SelectorMatch(kind="query"),
         description="Triage states; none selects findings no decision selects.",
     ),
     SelectorKey(
         name="component",
         type="string",
+        pattern="^cmp-[0-9a-f]{12,64}$",
         surfaces=("query",),
         reads="the finding's components, by handle",
+        match=SelectorMatch(kind="query"),
         description="A component handle (cmp-) the finding names.",
     ),
     SelectorKey(
         name="scan",
         type="string",
+        pattern="^sc-[0-9a-f]{12,64}$",
         surfaces=("query",),
         reads="the scan the finding belongs to, by handle",
+        match=SelectorMatch(kind="query"),
         description="A scan handle (sc-) the finding belongs to.",
     ),
     SelectorKey(
@@ -1083,22 +1340,44 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         values=("in", "candidate", "excluded"),
         surfaces=("query",),
         reads="the finding's focus-set membership",
+        match=SelectorMatch(kind="query"),
         description="Focus set membership (query-only; not valid in a gate).",
     ),
 )
 
 
-#: The selector keys a gate reads, in publication order; the grammar of an
-#: [[expect]] entry, a focus rule and ``--fail-on``.
-GATE_SELECTOR_KEYS: Tuple[str, ...] = tuple(
-    key.name for key in SELECTOR_KEYS if "gate" in key.surfaces
-)
+#: The shipped registry.
+REGISTRY = Registry(_SHIPPED_SPECS)
 
-#: The selector keys the query document's selectors block may carry, in
-#: publication order.
-QUERY_SELECTOR_KEYS: Tuple[str, ...] = tuple(
-    key.name for key in SELECTOR_KEYS if "query" in key.surfaces
-)
+
+def gate_selector_keys() -> Tuple[str, ...]:
+    """The selector keys a gate reads, in publication order: the grammar of
+    an ``[[expect]]`` entry, a focus rule and ``--fail-on``. Read from
+    :data:`SELECTOR_KEYS` on every call, so a table a caller extends is the
+    table every reader sees."""
+    return tuple(key.name for key in SELECTOR_KEYS if "gate" in key.surfaces)
+
+
+def query_selector_keys() -> Tuple[str, ...]:
+    """The selector keys the query document's selectors block may carry, in
+    publication order, read from :data:`SELECTOR_KEYS` on every call."""
+    return tuple(key.name for key in SELECTOR_KEYS if "query" in key.surfaces)
+
+
+def mcp_selector_keys() -> Tuple[str, ...]:
+    """The selector keys the MCP ``list_findings`` tool takes as arguments,
+    in publication order, read from :data:`SELECTOR_KEYS` on every call."""
+    return tuple(key.name for key in SELECTOR_KEYS if "mcp" in key.surfaces)
+
+
+def __getattr__(name: str) -> Any:
+    """``GATE_SELECTOR_KEYS`` and ``QUERY_SELECTOR_KEYS``, derived from the
+    table when they are read rather than captured when this module loads."""
+    if name == "GATE_SELECTOR_KEYS":
+        return gate_selector_keys()
+    if name == "QUERY_SELECTOR_KEYS":
+        return query_selector_keys()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def selector_key(name: str) -> Optional[SelectorKey]:
@@ -1114,13 +1393,29 @@ def _json_string(text: str) -> str:
     return json.dumps(text, ensure_ascii=False)
 
 
+def _constraints(key: SelectorKey) -> List[str]:
+    """The JSON text of the constraints one value (or one item of an array
+    key) carries: its enum, pattern, minimum length and minimum."""
+    parts = []
+    if key.values:
+        parts.append(f'"enum": [{", ".join(_json_string(v) for v in key.values)}]')
+    if key.pattern:
+        parts.append(f'"pattern": {_json_string(key.pattern)}')
+    if key.min_length:
+        parts.append(f'"minLength": {key.min_length}')
+    if key.minimum is not None:
+        parts.append(f'"minimum": {key.minimum}')
+    return parts
+
+
 def _property_fragment(key: SelectorKey, style: str, indent: str) -> str:
     """The JSON text of one selector key's property definition.
 
-    ``style`` is ``full`` (the decisions schema's entries, with their type
-    and description) or ``terse`` (the query document's, the same shape
-    with its description) or ``ref`` (a reference to the decisions schema's
-    definition, which is how the focus rules' ``match`` reuses the grammar).
+    ``style`` is ``full`` (the decisions schema's entries and the query
+    document's, with their type, constraints and description) or ``ref`` (a
+    reference to the decisions schema's definition, which is how the focus
+    rules' ``match`` reuses the grammar). A key with a ``ref`` points at the
+    finding schema's definition and keeps its own description beside it.
     """
     if style == "ref":
         body = f'"$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/{key.name}"'
@@ -1128,19 +1423,16 @@ def _property_fragment(key: SelectorKey, style: str, indent: str) -> str:
     lines = []
     if key.ref:
         lines.append(f'"$ref": {json.dumps(key.ref, ensure_ascii=False)}')
+    elif key.type == "array":
+        item = ", ".join([f'"type": "{key.item_type}"', *_constraints(key)])
+        lines.append('"type": "array"')
+        lines.append(f'"items": {{{item}}}')
+        lines.append('"minItems": 1')
     else:
         lines.append(f'"type": "{key.type}"')
-        if key.type == "array":
-            item = f'{{"type": "{key.item_type}"'
-            if key.item_type == "string":
-                item += ', "minLength": 1'
-            item += "}"
-            lines.append(f'"items": {item}')
-            lines.append('"minItems": 1')
-        elif key.values:
-            lines.append(f'"enum": [{", ".join(_json_string(v) for v in key.values)}]')
-        if style == "full" and key.description:
-            lines.append(f'"description": {_json_string(key.description)}')
+        lines.extend(_constraints(key))
+    if key.description:
+        lines.append(f'"description": {_json_string(key.description)}')
     body = (f",\n{indent}").join(lines)
     return f'{{\n{indent}{body}\n{indent[:-2]}}}'
 
@@ -1226,8 +1518,32 @@ def _replace_block(text: str, anchor_key: str, property_key: str, replacement: s
 
 def _standalone(keys: Tuple[SelectorKey, ...]) -> Tuple[SelectorKey, ...]:
     """The keys that may stand alone in a selector object: every gate key
-    but ``version_range``, which narrows ``purl``."""
-    return tuple(key for key in keys if key.name != "version_range")
+    but the ones that narrow another (``version_range`` narrows ``purl``)."""
+    return tuple(key for key in keys if key.match.kind != "narrows")
+
+
+def _mcp_list_findings_text(schema_text: str) -> str:
+    """The MCP ``list_findings`` input schema with the selector keys whose
+    surfaces name ``mcp`` generated after ``scan_dir``. The tool's own
+    arguments (the page controls and the filters whose MCP meaning differs
+    from the gate's, such as an exact severity or a set of grades) stay as
+    the file has them, after the generated keys."""
+    document = json.loads(schema_text)
+    properties = document["properties"]
+    generated = {
+        key.name: json.loads(_property_fragment(key, "full", "  "))
+        for key in SELECTOR_KEYS
+        if "mcp" in key.surfaces
+    }
+    rebuilt: Dict[str, Any] = {}
+    if "scan_dir" in properties:
+        rebuilt["scan_dir"] = properties["scan_dir"]
+    rebuilt.update(generated)
+    for name, value in properties.items():
+        if name not in rebuilt:
+            rebuilt[name] = value
+    document["properties"] = rebuilt
+    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 
 def selectors_schema_text(schema_text: str, region: str) -> str:
@@ -1237,8 +1553,9 @@ def selectors_schema_text(schema_text: str, region: str) -> str:
     ``region`` is one of ``decisions-expect`` (the decisions file's
     ``[[expect]]`` selector properties and their ``anyOf`` required list),
     ``focus-rules-match`` (the focus rules' ``match``, which reuses the
-    decisions grammar by reference) or ``query-selectors`` (the query
-    document's selectors block, gate keys plus the query-only ones). The
+    decisions grammar by reference), ``query-selectors`` (the query
+    document's selectors block, gate keys plus the query-only ones) or
+    ``mcp-list-findings`` (the MCP ``list_findings`` arguments). The
     test suite compares the checked-in files with this function's output,
     so a key added to a file by hand, or added to the table and not
     regenerated, fails there.
@@ -1264,6 +1581,8 @@ def selectors_schema_text(schema_text: str, region: str) -> str:
         return _replace_block(
             schema_text, "selectors", "properties", _properties_block(query, "full", "      ")
         )
+    if region == "mcp-list-findings":
+        return _mcp_list_findings_text(schema_text)
     raise ValueError(f"unknown selector schema region {region!r}")
 
 

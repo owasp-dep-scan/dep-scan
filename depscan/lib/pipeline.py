@@ -6669,8 +6669,9 @@ def _render_binary_review(ctx, *, target=None) -> None:
     """Print the blint review's binary-hardening findings on the console.
 
     The rows are the findings :func:`finish_scan_directory` writes to
-    ``depscan.findings.json``, built from the same records under the same
-    review gate, so the table's count agrees with the file. A review that
+    ``depscan.findings.json``, built and graded from the same records under
+    the same review gate, so the table's count and grades agree with the
+    file. A review that
     completed is followed by one line stating its coverage from blint's own
     report, so a clean review never reads as a scan that found nothing to
     check; the line is printed even when the tables are off. The printing
@@ -6680,10 +6681,13 @@ def _render_binary_review(ctx, *, target=None) -> None:
     """
     if not _scan_requested_blint_reviews(ctx):
         return
-    from analysis_lib.findings.blint_convert import findings_from_blint_records
-
     out = target if target is not None else console
-    rows = [finding.to_dict() for finding in findings_from_blint_records(ctx.evidence_records)]
+    rows = scan_directory.build_findings(
+        [],
+        converters=("blint",),
+        evidence_records=ctx.evidence_records,
+        grading_rules=getattr(ctx, "grading_rules", None),
+    )
     if rows and not ctx.args.no_vuln_table:
         out.print(binary_review.binary_hardening_table(rows))
     if ctx.blint_review_ran:
@@ -6699,17 +6703,21 @@ def _render_supply_chain(ctx, *, target=None) -> None:
     """Print the supply-chain audit's findings on the console.
 
     The rows are the findings :func:`finish_scan_directory` writes to
-    ``depscan.findings.json`` from the same cdx-audit records under the
-    same gate, so the table's count agrees with the file. The table is left
+    ``depscan.findings.json``, built and graded from the same cdx-audit
+    records under the same gate, so the table's count and grades agree with
+    the file. The table is left
     out with the other tables under ``--no-vuln-table``, and a scan that
     did not run the audit prints nothing here."""
     if not ctx.perform_risk_audit or ctx.args.no_vuln_table:
         return
-    from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
-
     out = target if target is not None else console
     rows = supply_chain_review.supply_chain_rows(
-        finding.to_dict() for finding in findings_from_cdx_audit_records(ctx.evidence_records)
+        scan_directory.build_findings(
+            [],
+            converters=("cdx-audit",),
+            evidence_records=ctx.evidence_records,
+            grading_rules=getattr(ctx, "grading_rules", None),
+        )
     )
     if rows:
         out.print(supply_chain_review.supply_chain_table(rows))

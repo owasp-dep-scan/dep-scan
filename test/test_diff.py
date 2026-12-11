@@ -1505,3 +1505,62 @@ def test_a_findings_file_with_a_wrong_type_one_level_down_still_diffs(tmp_path, 
     rows = [r for key in ("new", "fixed", "changed") for r in result[key]["findings"]]
     for row in rows:
         assert all(isinstance(c, str) and c.startswith("pkg:") for c in row["components"])
+
+
+def test_a_real_2_1_baseline_shows_no_change_from_the_upgrade_alone(tmp_path):
+    """A findings file written before the analyzer categories were graded
+    (document version 2.1, from the master code of commit 2894c993, see
+    test/data/findings-2.1/README.md) against the same recordings built and
+    graded by the current code: the findings gain a grade and their axes,
+    and nothing about them changed, so the diff reports every finding
+    unchanged. A missing axis reads as not_assessed and a grade the old
+    scan never recorded is not a change."""
+    from analysis_lib.evidence.adapters import blint as blint_adapter
+    from analysis_lib.evidence.adapters import cdx_audit as audit_adapter
+    from analysis_lib.findings.exploitability import load_rules
+
+    root = Path(__file__).parent.parent
+    baseline = Path(__file__).parent / "data" / "findings-2.1" / "depscan.findings.json"
+    blint_dir = root / "packages" / "analysis-lib" / "tests" / "data" / "blint"
+
+    def load(path):
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+
+    records = list(
+        blint_adapter.extract(
+            load(blint_dir / "findings.json"),
+            source="blint/findings.json",
+            producer_version="4.0.1",
+            reviews_document=load(blint_dir / "reviews.json"),
+            reviews_source="blint/reviews.json",
+            coverage_document=load(blint_dir / "analysis-coverage.json"),
+            coverage_source="blint/analysis-coverage.json",
+            bom_components=load(blint_dir / "sbom-blint.json").get("components") or [],
+        ).records
+    )
+    for mode in ("direct", "predictive"):
+        records += audit_adapter.extract(
+            load(Path(__file__).parent / "data" / "cdx-audit" / f"{mode}-report.json"),
+            source=f"cdx-audit/{mode}-report.json",
+            producer_version="13.9.0",
+            mode=mode,
+        ).records
+    findings = scan_directory.build_findings(
+        [], ["blint", "cdx-audit"], records, grading_rules=load_rules()
+    )
+    old = load(baseline)
+    assert old["schemaVersion"] == "2.1"
+    assert not any(f.get("exploitability") for f in old["findings"])
+    assert all(f.get("exploitability") for f in findings)
+    current = tmp_path / "current.json"
+    current.write_text(
+        json.dumps(
+            {"schemaVersion": scan_directory.FINDINGS_SCHEMA_VERSION, "findings": findings}
+        ),
+        encoding="utf-8",
+    )
+    document = api.diff(str(baseline), str(current)).document()
+    assert document["summary"]["oldFindings"] == document["summary"]["newFindings"] == 12
+    assert document["changed"]["findings"] == []
+    assert document["new"]["findings"] == []
+    assert document["fixed"]["findings"] == []

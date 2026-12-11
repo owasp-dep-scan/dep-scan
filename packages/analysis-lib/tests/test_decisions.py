@@ -964,7 +964,7 @@ FAIL_ON_SAMPLES = {
     "barrier": ("proven", "proven"),
     "presence": ("proven", "proven"),
     "exposure": ("likely", "likely"),
-    "producer": ("blint", "blint"),
+    "producer": ("blint|cdx-audit", ["blint", "cdx-audit"]),
     "cwe": ("79|89", [79, 89]),
     "asset_type": ("crypto-asset", "crypto-asset"),
     "asset": ("oid=1.2.840.113549.2.5", "oid=1.2.840.113549.2.5"),

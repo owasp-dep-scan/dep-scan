@@ -13,31 +13,96 @@
     },
     "category": {
       "$ref": "depscan-finding.schema.json#/$defs/category",
-      "description": "Keep only findings of this category, the finding schema's category value."
+      "description": "Matches findings of this category, by the finding schema's category definition."
+    },
+    "presence": {
+      "type": "string",
+      "enum": [
+        "proven",
+        "likely",
+        "unknown",
+        "unlikely",
+        "refuted",
+        "not_assessed"
+      ],
+      "description": "Matches findings by the presence axis, the axis value itself: proven means the defect is proven in what ships, not_assessed means the axis was not assessed, and a finding without the axis matches not_assessed."
+    },
+    "exposure": {
+      "type": "string",
+      "enum": [
+        "proven",
+        "likely",
+        "unknown",
+        "unlikely",
+        "refuted",
+        "not_assessed"
+      ],
+      "description": "Matches findings by the exposure axis, the axis value itself: proven or likely means untrusted input reaches the code, not_assessed means the axis was not assessed, and a finding without the axis matches not_assessed."
+    },
+    "producer": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "dep-scan",
+          "vdb",
+          "atom",
+          "rusi",
+          "golem",
+          "kosi",
+          "dosai",
+          "license",
+          "cdxgen",
+          "tracebom",
+          "cdx-audit",
+          "blint",
+          "memory-safety",
+          "mobile",
+          "code",
+          "crypto"
+        ]
+      },
+      "minItems": 1,
+      "description": "Matches findings whose producer block names one of these producers: dep-scan for the vulnerability, malware and license findings dep-scan builds from its own matching, otherwise the tool that reported the finding, for example blint, cdx-audit, or atom for the C and C++ memory-safety findings."
+    },
+    "cwe": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "minItems": 1,
+      "description": "Matches findings whose CWE numbers include one of these, for example 77 for command injection."
+    },
+    "asset_type": {
+      "$ref": "depscan-finding.schema.json#/$defs/asset/properties/type",
+      "description": "Matches findings that name an asset of this type, the finding schema's asset type definition. A finding about packages only never matches."
+    },
+    "asset": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Matches findings that name this asset, by its ref or by its canonical identity, exactly as a finding or a depscan why answer spells it."
+    },
+    "boundary": {
+      "$ref": "depscan-finding.schema.json#/$defs/isolation/properties/boundary",
+      "description": "Matches findings by the isolation boundary they describe, the finding schema's isolation boundary definition. A finding of another category never matches."
     },
     "severity": {
       "type": "string",
-      "enum": ["critical", "high", "medium", "low", "info", "unknown"],
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+        "unknown"
+      ],
       "description": "Keep only findings of this severity, the finding schema's severity value."
     },
     "purl": {
       "type": "string",
       "minLength": 1,
       "description": "Keep only findings whose components include this package, given as a package URL or, better, as the cmp- handle a response named: pass the handle when you have one. The comparison follows the tool's purl matching, and a purl without a version matches every version."
-    },
-    "cwe": {
-      "type": "integer",
-      "minimum": 1,
-      "description": "Keep only findings whose cwes include this CWE number, for example 77 for command injection."
-    },
-    "asset_type": {
-      "$ref": "depscan-finding.schema.json#/$defs/asset/properties/type",
-      "description": "Keep only findings that name an asset of this type, the finding schema's asset type definition."
-    },
-    "asset": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Keep only findings that name this asset, by its ref or by its canonical identity, exactly as a finding spells it."
     },
     "rule": {
       "type": "string",
@@ -87,7 +152,14 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "enum": ["critical", "high", "moderate", "low", "shielded", "unassessed"]
+        "enum": [
+          "critical",
+          "high",
+          "moderate",
+          "low",
+          "shielded",
+          "unassessed"
+        ]
       },
       "description": "Keep only findings whose exploitability grade is one of these values. A finding that records no grade matches no value."
     },

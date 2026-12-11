@@ -1,0 +1,291 @@
+{
+  "description": "The value constraints of the selector properties as the master branch published them at commit 2894c993, before the selector table generated the schemas. The generated schemas must be at least as strict.",
+  "decisions-expect": {
+    "id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "action": {
+      "enum": [
+        "fail",
+        "warn"
+      ]
+    },
+    "category": {
+      "enum": [
+        "vulnerability",
+        "malware",
+        "memory-safety",
+        "supply-chain",
+        "binary-hardening",
+        "mobile",
+        "code",
+        "license",
+        "crypto",
+        "health"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+        "unknown"
+      ]
+    },
+    "max_severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info"
+      ]
+    },
+    "grade": {
+      "enum": [
+        "critical",
+        "high",
+        "moderate",
+        "low",
+        "shielded",
+        "unassessed"
+      ]
+    },
+    "reach": {
+      "enum": [
+        "reached",
+        "not_reached",
+        "not_assessed"
+      ]
+    },
+    "barrier": {
+      "enum": [
+        "proven",
+        "likely",
+        "none",
+        "not_assessed"
+      ]
+    },
+    "audit_mode": {
+      "enum": [
+        "direct",
+        "predictive"
+      ]
+    },
+    "rule": {
+      "items": {
+        "minLength": 1
+      }
+    },
+    "purl": {
+      "pattern": "^pkg:"
+    },
+    "version_range": {
+      "minLength": 1
+    },
+    "confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "unit": {
+      "minLength": 1
+    },
+    "project": {
+      "minLength": 1
+    }
+  },
+  "query-selectors": {
+    "category": {
+      "enum": [
+        "vulnerability",
+        "malware",
+        "memory-safety",
+        "supply-chain",
+        "binary-hardening",
+        "mobile",
+        "code",
+        "license",
+        "crypto",
+        "health"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+        "unknown"
+      ]
+    },
+    "max_severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info"
+      ]
+    },
+    "grade": {
+      "enum": [
+        "critical",
+        "high",
+        "moderate",
+        "low",
+        "shielded",
+        "unassessed"
+      ]
+    },
+    "reach": {
+      "enum": [
+        "reached",
+        "not_reached",
+        "not_assessed"
+      ]
+    },
+    "barrier": {
+      "enum": [
+        "proven",
+        "likely",
+        "none",
+        "not_assessed"
+      ]
+    },
+    "purl": {
+      "pattern": "^pkg:"
+    },
+    "confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "grades": {
+      "items": {
+        "enum": [
+          "critical",
+          "high",
+          "moderate",
+          "low",
+          "shielded",
+          "unassessed"
+        ]
+      }
+    },
+    "triage": {
+      "items": {
+        "enum": [
+          "resolved",
+          "resolved_with_pedigree",
+          "exploitable",
+          "in_triage",
+          "false_positive",
+          "not_affected",
+          "none"
+        ]
+      }
+    },
+    "component": {
+      "pattern": "^cmp-[0-9a-f]{12,64}$"
+    },
+    "scan": {
+      "pattern": "^sc-[0-9a-f]{12,64}$"
+    },
+    "focus": {
+      "enum": [
+        "in",
+        "candidate",
+        "excluded"
+      ]
+    }
+  },
+  "mcp-list-findings": {
+    "scan_dir": {
+      "minLength": 1
+    },
+    "category": {
+      "enum": [
+        "vulnerability",
+        "malware",
+        "memory-safety",
+        "supply-chain",
+        "binary-hardening",
+        "mobile",
+        "code",
+        "license",
+        "crypto",
+        "health"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+        "unknown"
+      ]
+    },
+    "purl": {
+      "minLength": 1
+    },
+    "cwe": {
+      "minimum": 1
+    },
+    "rule": {
+      "minLength": 1
+    },
+    "reach": {
+      "items": {
+        "enum": [
+          "proven",
+          "likely",
+          "unknown",
+          "unlikely",
+          "refuted",
+          "not_assessed"
+        ]
+      }
+    },
+    "triage": {
+      "items": {
+        "enum": [
+          "resolved",
+          "resolved_with_pedigree",
+          "exploitable",
+          "in_triage",
+          "false_positive",
+          "not_affected",
+          "none"
+        ]
+      }
+    },
+    "grade": {
+      "items": {
+        "enum": [
+          "critical",
+          "high",
+          "moderate",
+          "low",
+          "shielded",
+          "unassessed"
+        ]
+      }
+    },
+    "cursor": {
+      "minLength": 1
+    },
+    "limit": {
+      "minimum": 1
+    }
+  }
+}
