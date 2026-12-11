@@ -1,0 +1,21 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memory_safety.py
+  s_7318da1b9edd46::t_efe55653f74490 471
+test/test_memory_safety_args.py
+  s_7318da1b9edd46::t_d7797017a25bae 250,337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcc711ba6b370a2bd992fd9e82c8b471d14196a7",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
