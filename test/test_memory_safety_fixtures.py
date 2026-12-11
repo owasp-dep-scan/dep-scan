@@ -133,13 +133,13 @@ def test_the_vendored_fixture_attributes_to_the_component():
         record.locations[0].file: record.subject.purls for record in result.records
     }
     assert by_file["src/app.c"] == []
-    assert by_file["vendor/sqlite-amalg/vendored.c"] == [
-        "pkg:generic/sqlite-amalgamation@3.0.0"
+    assert by_file["vendor/tinylib/vendored.c"] == [
+        "pkg:generic/example/tinylib@1.0.0"
     ]
 
 
 def test_the_dependency_package_finding_is_attributed_to_the_package(tmp_path):
-    """The D2 path: the installed package's C source is scanned in place,
+    """The dependency-package path: the installed package's C source is scanned in place,
     and the finding carries the package purl the BOM's occurrence names."""
     tree = tmp_path / "tree"
     shutil.copytree(
