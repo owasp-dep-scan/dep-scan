@@ -1,0 +1,31 @@
+depscan/lib/scan_directory.py
+  s_7318da1b9edd46::t_4972c1f4dc4fa1 1055-1061,1071-1072,1078,1082,1085,1087,1091
+packages/analysis-lib/src/analysis_lib/data/exploitability_rules.yaml
+  s_7318da1b9edd46::t_dcfec120893da9 43-53,64-71
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_7318da1b9edd46::t_261a5ef056da3d 30,553-558,566,608-693,695-698,700-712,714,716-721,726-734,738-748,789-791,800,806
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-exploitability-rules.schema.json
+  s_7318da1b9edd46::t_59e439008722ce 35
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_7318da1b9edd46::t_bb4cd0e3b02fa3 277-321
+packages/analysis-lib/tests/test_exploitability.py
+  s_7318da1b9edd46::t_0979f5e97aef4b 40-41,130-188,191-207,209,213-238,241-358
+test/test_evidence_wiring.py
+  s_7318da1b9edd46::t_ae3186e3b65cc0 166-171,214,219-221,244,249-251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbef462527ad13971a6e2bfaa46a1cf789a9f772",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
