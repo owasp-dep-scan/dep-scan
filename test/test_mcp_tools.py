@@ -561,6 +561,7 @@ def test_a_page_past_the_end_is_empty_without_a_cursor(open_session, make_scan_d
 
     third = drive(open_session, scenario, (scan_dir.parent,))
     assert third["findings"] == []
+    assert "nextCursor" not in third
 
 
 def test_list_findings_serves_an_isolation_finding(open_session, make_scan_dir):
