@@ -376,6 +376,7 @@ def test_a_value_no_finding_could_match_is_refused(expression):
 
 def test_the_producer_values_are_the_registry_names_and_dep_scan():
     key = analyzers.selector_key("producer")
+    assert key is not None
     assert key.values == ("dep-scan", *analyzers.REGISTRY.names)
     assert key.list_separator == "|"
 

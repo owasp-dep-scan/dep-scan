@@ -1,5 +1,7 @@
 """The analyzer registry: its invariants and the schema it generates."""
 
+from dataclasses import replace
+
 import pytest
 
 from analysis_lib import analyzers
@@ -281,23 +283,19 @@ def test_the_registry_refuses_an_unknown_axis_or_evidence_kind():
     evidence schema does not list, is refused when the registry is built
     rather than skipped when a finding is graded."""
     with pytest.raises(ValueError, match="'reachability'"):
-        Registry((AnalyzerSpec(**{**_spec("probe").__dict__, "axes": {"reachability": "usage"}}),))
+        Registry((replace(_spec("probe"), axes={"reachability": ("usage",)}),))
     with pytest.raises(ValueError, match="'guess'"):
-        Registry((AnalyzerSpec(**{**_spec("probe").__dict__, "axes": {"presence": "guess"}}),))
+        Registry((replace(_spec("probe"), axes={"presence": ("guess",)}),))
     with pytest.raises(ValueError, match="no evidence kind"):
-        Registry((AnalyzerSpec(**{**_spec("probe").__dict__, "axes": {"presence": ()}}),))
+        Registry((replace(_spec("probe"), axes={"presence": ()}),))
 
 
 def test_one_grader_per_category():
     """Two analyzers that both grade one category would make the grade
     depend on which one the lookup found first, so the registry refuses
     them."""
-    first = AnalyzerSpec(
-        **{**_spec("one").__dict__, "categories": ("crypto",), "axes": {"presence": "annotation"}}
-    )
-    second = AnalyzerSpec(
-        **{**_spec("two").__dict__, "categories": ("crypto",), "axes": {"presence": "presence"}}
-    )
+    first = replace(_spec("one"), categories=("crypto",), axes={"presence": ("annotation",)})
+    second = replace(_spec("two"), categories=("crypto",), axes={"presence": ("presence",)})
     with pytest.raises(ValueError, match="both grade crypto"):
         Registry((first, second))
 
@@ -310,12 +308,23 @@ def test_the_shipped_axis_declarations():
     from analysis_lib.reachability import REACHED_COUNTED_KINDS
 
     registry = default()
+
+    def spec(name):
+        found = registry.by_name(name)
+        assert found is not None, name
+        return found
+
+    def grader(category):
+        found = registry.grader_for(category)
+        assert found is not None, category
+        return found
+
     for name in ("atom", "rusi", "golem", "kosi", "dosai"):
-        assert set(registry.by_name(name).axes["reach"]) == set(REACHED_COUNTED_KINDS), name
-    assert set(registry.by_name("dosai").axes) == {"reach", "exposure", "barrier"}
-    assert registry.grader_for("binary-hardening").name == "blint"
-    assert registry.grader_for("supply-chain").name == "cdx-audit"
-    assert registry.grader_for("crypto").name == "crypto"
-    assert registry.grader_for("memory-safety").name == "memory-safety"
-    assert registry.grader_for("memory-safety").axes == {"presence": ("weakness",)}
+        assert set(spec(name).axes["reach"]) == set(REACHED_COUNTED_KINDS), name
+    assert set(spec("dosai").axes) == {"reach", "exposure", "barrier"}
+    assert grader("binary-hardening").name == "blint"
+    assert grader("supply-chain").name == "cdx-audit"
+    assert grader("crypto").name == "crypto"
+    assert grader("memory-safety").name == "memory-safety"
+    assert grader("memory-safety").axes == {"presence": ("weakness",)}
     assert registry.grader_for("isolation") is None
