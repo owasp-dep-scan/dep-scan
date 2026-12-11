@@ -310,13 +310,6 @@ def _check_documents(scan_dir: str, result: api.ScanResult) -> None:
                 f"the manifest of the scan at {json_path(scan_dir)} does not "
                 f"satisfy the depscan-manifest schema: {exc}"
             ) from exc
-    version = result.findings_version
-    if version is not None and not scan_directory.findings_version_supported(version):
-        raise ToolError(
-            f"the findings of the scan at {json_path(scan_dir)} use findings "
-            f"schema version {version}, and this dep-scan reads version "
-            f"{scan_directory.FINDINGS_SCHEMA_MAJOR} with any minor; scan the project again"
-        )
     for index, finding in enumerate(result.findings or []):
         try:
             validate("depscan-finding", finding)

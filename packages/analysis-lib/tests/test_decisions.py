@@ -508,7 +508,7 @@ def test_an_entry_entered_by_a_person_applies_without_an_approver():
 
 
 def test_read_baseline_reads_a_findings_file(tmp_path):
-    document = {"schemaVersion": "2", "findings": [_finding(), _finding(id="dsf1:" + "b" * 64)]}
+    document = {"findings": [_finding(), _finding(id="dsf1:" + "b" * 64)]}
     path = tmp_path / FINDINGS_FILE
     path.write_text(json.dumps(document), encoding="utf-8")
     ids = read_baseline(BaselineSpec(scan=str(path)))
@@ -519,7 +519,7 @@ def test_read_baseline_resolves_against_the_decisions_dir(tmp_path):
     baseline_dir = tmp_path / "baseline" / "first"
     baseline_dir.mkdir(parents=True)
     (baseline_dir / FINDINGS_FILE).write_text(
-        json.dumps({"schemaVersion": "2", "findings": [_finding()]}), encoding="utf-8"
+        json.dumps({"findings": [_finding()]}), encoding="utf-8"
     )
     decisions_dir = tmp_path / "project" / ".depscan"
     decisions_dir.mkdir(parents=True)
@@ -529,7 +529,7 @@ def test_read_baseline_resolves_against_the_decisions_dir(tmp_path):
 
 def test_read_baseline_checks_the_digest(tmp_path):
     path = tmp_path / FINDINGS_FILE
-    raw = json.dumps({"schemaVersion": "2", "findings": [_finding()]})
+    raw = json.dumps({"findings": [_finding()]})
     # Write in binary mode so the digest is of exactly these bytes on every
     # platform; a text-mode write would translate the newlines on Windows.
     path.write_bytes(raw.encode("utf-8"))
@@ -555,7 +555,7 @@ def test_a_document_that_is_not_findings_is_refused(tmp_path):
 
 
 def test_a_windows_style_path_is_read(tmp_path):
-    document = {"schemaVersion": "2", "findings": [_finding()]}
+    document = {"findings": [_finding()]}
     nested = tmp_path / "win" / "baseline"
     nested.mkdir(parents=True)
     (nested / FINDINGS_FILE).write_text(json.dumps(document), encoding="utf-8")
