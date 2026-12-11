@@ -799,7 +799,7 @@ def test_list_findings_input_validates_with_every_filter():
             "category": "vulnerability",
             "severity": "high",
             "purl": "pkg:pypi/requests@2.32.1",
-            "cwe": 400,
+            "cwe": [400],
             "rule": "CVE-2024-1111",
             "reachable": True,
             "cursor": _CURSOR,
