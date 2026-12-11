@@ -233,11 +233,12 @@ def build_parser():
     parser.add_argument(
         "--memory-safety-configure",
         action="store_true",
-        default=False,
+        default=os.getenv("DEPSCAN_MEMORY_SAFETY_CONFIGURE", "") in ("true", "1"),
         dest="memory_safety_configure",
         help="Allow running CMake to export a compilation database when the project "
         "carries none. Off by default: the default scan never runs a configure step "
-        "in the scanned project.",
+        "in the scanned project. Accepted from the command line and "
+        "DEPSCAN_MEMORY_SAFETY_CONFIGURE only, never from a depscan.toml.",
     )
     parser.add_argument(
         "--fail-on-error",

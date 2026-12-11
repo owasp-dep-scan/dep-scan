@@ -434,7 +434,8 @@ def _add_memory_safety_options(parser: argparse.ArgumentParser) -> None:
         dest="memory_safety_configure",
         help="Allow running CMake to export a compilation database when the project "
         "carries none. Off by default: the default scan never runs a configure step "
-        "in the scanned project.",
+        "in the scanned project. Accepted from the command line and "
+        "DEPSCAN_MEMORY_SAFETY_CONFIGURE only, never from a depscan.toml.",
     )
 
 

@@ -63,6 +63,7 @@ DEST_TO_ENV = {
     "server_port": "DEPSCAN_PORT",
     "cdxgen_server": "CDXGEN_SERVER_URL",
     "config": "DEPSCAN_CONFIG",
+    "memory_safety_configure": "DEPSCAN_MEMORY_SAFETY_CONFIGURE",
 }
 
 SOURCE_COMMAND_LINE = "command line"
