@@ -709,6 +709,21 @@ def _run_stage_sequence(
                     "outputs": _inventory_outputs(ctx, tscan),
                 },
             ):
+                if getattr(options, "memory_safety", False) and not tscan.inventory_error:
+                    # A C or C++ tree with no package manifest has no
+                    # packages to match, and its own sources (and, with
+                    # --memory-safety-deps, its installed packages) are
+                    # still the memory-safety check's to read.
+                    _stage(
+                        ctx,
+                        "memory-safety",
+                        pipeline.stage_memory_safety,
+                        ctx,
+                        tscan,
+                        project_type=project_type,
+                        capabilities=["memory-safety"],
+                        analyzer=("memory-safety", tscan),
+                    )
                 # The analyzers this type asked for never ran: each is
                 # accounted for, with the inventory's reason.
                 pipeline.record_unrun_analyzers(
