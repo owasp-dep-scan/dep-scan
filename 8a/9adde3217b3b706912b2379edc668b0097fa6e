@@ -1,0 +1,27 @@
+agent-plugin/README.md
+  s_7318da1b9edd46::t_5abfb816a63ef3 9
+agent-plugin/evals/select-depscan-memory-safety/graders/runs-the-command.md
+  s_7318da1b9edd46::t_f509d0e64bebed 4
+agent-plugin/evals/select-depscan-memory-safety/prompt.md
+  s_7318da1b9edd46::t_1c52858468aaf8 2
+agent-plugin/skills/depscan-memory-safety/SKILL.md
+  s_7318da1b9edd46::t_930dc70b571286 3,8-12,16-40,109-113,116-120,123-142
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_7318da1b9edd46::t_4e536799386f2e 165-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a9adde3217b3b706912b2379edc668b0097fa6e",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
