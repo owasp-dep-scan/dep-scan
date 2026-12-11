@@ -107,6 +107,7 @@ from depscan.lib.config import (
 )
 from depscan.lib.license import build_license_data, bulk_lookup, packages_without_license_data
 from depscan.lib.logger import DEBUG, LOG, console, log_console
+from depscan.lib import boundary_inventory
 from depscan.lib import memory_safety as memory_safety_lib
 from depscan.lib.progress import tool_activity
 
@@ -3995,89 +3996,6 @@ def _memory_safety_run(
     return result, caveats, targets, None
 
 
-def _memory_safety_boundary_result(ctx, scan, bom_files: List[str]) -> Optional["AdapterResult"]:
-    """The unsafe-boundary inventory of the scan's BOM documents, with the
-    golem report's call-site records when the scan holds the report.
-
-    The reports the inventory reads are the ones the scan holds: the raw
-    golem report dep-scan's own fallback run wrote under the analysis
-    layout, and the one cdxgen persisted beside the BOM. A scan whose
-    BOM carries the ``cdx:*`` properties alone (a stored BOM, or a scan
-    whose language analysis cdxgen ran elsewhere) builds the inventory
-    from the properties, without locations.
-    """
-    from analysis_lib.evidence.adapters import boundaries as boundaries_adapter
-    from analysis_lib.evidence.adapters import golem as golem_adapter
-    from depscan.lib.bom import GOLEM_TOOL
-
-    documents = []
-    seen_documents = set()
-    for bom_file in bom_files or []:
-        document = _bom_document(scan, bom_file)
-        if isinstance(document, dict) and id(document) not in seen_documents:
-            seen_documents.add(id(document))
-            documents.append(document)
-    if not documents:
-        return None
-    golem_report = None
-    golem_paths = []
-    base = scan.bom_dir or ctx.reports_dir
-    for bom_file in bom_files or []:
-        for name in GOLEM_TOOL.report_names([bom_file]):
-            golem_paths.append(os.path.join(base, *name.split("/")))
-    if ctx.reports_dir:
-        golem_paths.extend(
-            sorted(
-                glob.glob(
-                    os.path.join(str(ctx.reports_dir), "analysis", "golem", "**", "*.json"),
-                    recursive=True,
-                )
-            )
-        )
-    for path in golem_paths:
-        if not os.path.isfile(path):
-            continue
-        text = _read_report_text(path)
-        if text is None:
-            continue
-        try:
-            candidate = json.loads(text)
-        except ValueError:
-            continue
-        if golem_adapter.is_golem_report(candidate):
-            golem_report = candidate
-            break
-    return boundaries_adapter.extract(
-        documents,
-        source=(_relative_path(bom_files[0], ctx.reports_dir) or "bom") if bom_files else "bom",
-        producer_version=_doctor_analyzer_version("golem", ctx)
-        or _doctor_analyzer_version("rusi", ctx),
-        golem_report=golem_report,
-        source_root=ctx.source_root,
-    )
-
-
-def _bom_carries_boundary_languages(scan) -> bool:
-    """Whether the scan's BOM carries Go or Rust components: the producers
-    whose unsafe-boundary inventory the memory-safety check reads from the
-    language analysis a reachability scan runs."""
-    for bom_file in getattr(scan, "bom_files", None) or []:
-        document = _bom_document(scan, bom_file)
-        if not isinstance(document, dict):
-            continue
-        metadata = document.get("metadata")
-        components = list(document.get("components") or [])
-        if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
-            components.append(metadata["component"])
-        for component in components:
-            if not isinstance(component, dict):
-                continue
-            purl = str(component.get("purl") or "")
-            if purl.startswith(("pkg:golang/", "pkg:cargo/")):
-                return True
-    return False
-
-
 def stage_memory_safety(ctx, scan) -> bool:
     """Run the C and C++ memory-safety scan for this project type, when the
     check was requested.
@@ -4105,7 +4023,7 @@ def stage_memory_safety(ctx, scan) -> bool:
     if spec is None:  # pragma: no cover - the shipped registry carries it
         return False
     bom_files = list(getattr(scan, "bom_files", None) or [])
-    boundary = _memory_safety_boundary_result(ctx, scan, bom_files)
+    boundary = boundary_inventory.boundary_result(ctx, scan, bom_files)
     target = _scan_target_info(ctx, scan)
     options = _memory_safety_options(ctx)
     atom_version = _atom_producer_version(ctx, scan, _BomFilesShim(scan))
@@ -4125,19 +4043,7 @@ def stage_memory_safety(ctx, scan) -> bool:
         if boundary.records:
             results.append(boundary)
     if not applies and not any(result.records for result in results):
-        caveats = list(caveats)
-        if _bom_carries_boundary_languages(scan):
-            caveats.append(
-                {
-                    "kind": "coverage-gap",
-                    "detail": (
-                        "the BOM carries Go or Rust components whose unsafe-boundary "
-                        "inventory the memory-safety check reads from the language analysis "
-                        "cdxgen runs with the reachability check; the boundary inventory was "
-                        "not assessed because no language analysis ran"
-                    ),
-                }
-            )
+        gaps = boundary_inventory.gap_details(boundary)
         put_analyzer_entry(
             ctx,
             scan,
@@ -4145,8 +4051,10 @@ def stage_memory_safety(ctx, scan) -> bool:
                 ctx,
                 scan,
                 spec,
-                status="not-applicable",
-                reason=(
+                status="not-assessed" if gaps else "not-applicable",
+                reason="; ".join(gaps)
+                if gaps
+                else (
                     "the scan's tree holds no C or C++ sources, which gives the "
                     "memory-safety analyzer nothing to read"
                 ),
@@ -4154,7 +4062,6 @@ def stage_memory_safety(ctx, scan) -> bool:
             ),
         )
         return True
-    atom_applies = "the scan's tree holds no C or C++ sources, so the atom run did not apply"
     budget_cuts = 0
     if applies:
         for root, label, token in _memory_safety_root_runs(ctx, scan):
@@ -4189,8 +4096,6 @@ def stage_memory_safety(ctx, scan) -> bool:
                 caveats,
                 not_assessed,
             )
-    else:
-        caveats.append({"kind": "coverage-gap", "detail": atom_applies})
     if not results or not any(result.records for result in results):
         reason = "; ".join(not_assessed) or (
             "the memory-safety analysis produced no readable findings document"
