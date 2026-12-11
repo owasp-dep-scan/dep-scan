@@ -19,7 +19,7 @@ from analysis_lib.findings.decisions import (
     finding_matches_selectors,
     parse_fail_on,
 )
-from analysis_lib.findings.schemas import schema_text, validate
+from analysis_lib.findings.schemas import schema_text
 
 
 @pytest.mark.parametrize(

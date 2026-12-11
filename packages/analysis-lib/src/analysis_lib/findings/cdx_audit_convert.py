@@ -31,9 +31,9 @@ from typing import Any, Iterable, List, Optional
 from packageurl import PackageURL
 
 from analysis_lib.evidence import Evidence
-from analysis_lib.findings.assets import Asset
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import (
+    Asset,
     Coverage,
     CoverageReason,
     Finding,

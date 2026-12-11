@@ -181,7 +181,9 @@ def test_the_evidence_subject_carries_assets():
 
     errors = validation_errors("depscan-evidence", document)
     assert not errors, [str(error.message) for error in errors]
-    assert Evidence.from_dict(document).subject.assets[0].identity == "oid=1.2.840.113549.2.5"
+    roundtripped = Evidence.from_dict(document)
+    assert roundtripped.subject.assets
+    assert roundtripped.subject.assets[0].identity == "oid=1.2.840.113549.2.5"
 
 
 def test_an_hbom_like_fixture_leaks_no_identity(tmp_path):
@@ -223,6 +225,7 @@ def test_an_hbom_like_fixture_leaks_no_identity(tmp_path):
     # property that quotes the audit, exactly as the audit wrote it.
     assert any(p.name == "cdx-audit:message" for p in finding.properties or [])
     # What dep-scan derives names the asset and nothing else.
+    assert finding.assets
     assert finding.assets[0].identity == "oid=1.2.840.113549.2.5"
     derived = json.dumps(finding.to_dict()["assets"])
     assert serial not in derived and hostname not in derived and user not in derived

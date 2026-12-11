@@ -291,7 +291,7 @@ def _asset_candidates(result: Any, text: str, scan: Optional[str]) -> List[Dict[
     by the asset's ref or by its canonical identity, exactly as a finding
     or a ``depscan why`` answer spells it. A finding about packages only
     names no asset, so a scan without assets resolves no asset candidate."""
-    out: List[Dict[str, Any]] = {}
+    out: Dict[str, Dict[str, Any]] = {}
     for finding in result.findings:
         if not isinstance(finding, dict):
             continue
