@@ -40,7 +40,7 @@ The fields, and what each is for:
 | Field | What it holds |
 | --- | --- |
 | `id` | The fingerprint: `dsf1:` followed by a SHA-256 digest. It never contains line or column numbers, so it is a stable id a script can compare across scans, and unrelated edits do not change it. |
-| `category` | One of `vulnerability`, `malware`, `memory-safety`, `supply-chain`, `binary-hardening`, `mobile`, `code`, `license`, `crypto`, `health`, `isolation`. |
+| `category` | One of the names the schema's `$defs/category` publishes; [finding categories](finding-categories) describes each one. |
 | `assets` | The assets the finding is about, beside any `components`, when its subject is not a package: one `{ref, type, identity}` entry each. The `type` is one of `crypto-asset`, `device`, `firmware`, `operating-system`, `kernel`, `workload`, `service` or `host`; the `identity` is the canonical string the fingerprint hashes, an algorithm as `oid=1.2.840.113549.2.5`, a workload as `kind=Pod;namespace=web;name=api;container=proxy`. It is stable across runs and never carries a serial number, a hostname or a user name; the `ref` is the bom-ref that named the asset, kept as the producer spelled it. |
 | `rule` | The advisory id or the analyzer rule id that fired: `CVE-2021-23337`, `GHSA-p6mc-m468-83gw`, `MS-BOUND-001`, or the id of a cdxgen audit rule. |
 | `title` | A short statement of the finding. It never copies source text or environment values. |

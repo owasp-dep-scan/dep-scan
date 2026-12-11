@@ -6,9 +6,9 @@ description: Every category dep-scan reports, what a finding of it means, and wh
 # Finding categories
 
 Every finding carries a `category`, the one word that says what kind of
-result it is: `vulnerability`, `malware`, `memory-safety`, `supply-chain`,
-`binary-hardening`, `mobile`, `code`, `license`, `crypto`, `health` or
-`isolation`. The
+result it is. Each section below is one category, in the order the reports
+list them; the finding schema's `$defs/category` is the one list of the
+names, and every other schema refers to it. The
 SARIF log's rules link here per category, the selectors of the query verb
 and the decisions file filter on it, and the console groups the tables by
 it. Each section says what a finding of the category means and what to do

@@ -121,14 +121,15 @@ class CategoryDocs:
 
     The enum itself is published once, as the finding schema's
     ``$defs/category``; this table carries the rest of what a category needs:
-    where its documentation lives, the SARIF rule-help link and the next
-    step a SARIF result names when the finding carries no fix of its own.
+    the SARIF rule-help link to its documentation and the next step a SARIF
+    result names when the finding carries no fix of its own. A test holds
+    the table's names to the schema's enum, so neither can gain or lose a
+    category alone.
     The order of the shipped tuple is the display order of the surfaces that
     list categories, which is not the schema's enum order.
     """
 
     name: str
-    docs_anchor: str
     help_uri: str
     action: str
 
@@ -141,67 +142,56 @@ class CategoryDocs:
 CATEGORY_DOCS: Tuple[CategoryDocs, ...] = (
     CategoryDocs(
         name="vulnerability",
-        docs_anchor="vulnerability",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#vulnerability",
         action="Upgrade the package to a version the advisory names as unaffected.",
     ),
     CategoryDocs(
         name="malware",
-        docs_anchor="malware",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#malware",
         action="Remove the package and review everything it had access to.",
     ),
     CategoryDocs(
         name="memory-safety",
-        docs_anchor="memory-safety",
         help_uri="https://depscan.readthedocs.io/targets/memory-safety/",
         action="Review the unsafe code the finding names.",
     ),
     CategoryDocs(
         name="supply-chain",
-        docs_anchor="supply-chain",
         help_uri="https://depscan.readthedocs.io/targets/supply-chain/",
         action="Review the finding on the package and pin, update or replace it.",
     ),
     CategoryDocs(
         name="binary-hardening",
-        docs_anchor="binary-hardening",
         help_uri="https://depscan.readthedocs.io/targets/binaries/",
         action="Rebuild the binary with the hardening option the check names.",
     ),
     CategoryDocs(
         name="mobile",
-        docs_anchor="mobile",
         help_uri="https://depscan.readthedocs.io/targets/mobile-apps/",
         action="Fix or declare the mobile check the finding names before the next release.",
     ),
     CategoryDocs(
         name="code",
-        docs_anchor="code",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#code",
         action="Change the code the finding names the way its rule describes.",
     ),
     CategoryDocs(
         name="crypto",
-        docs_anchor="crypto",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#crypto",
         action="Move the cryptographic use to the algorithm or key length the finding names.",
     ),
     CategoryDocs(
         name="license",
-        docs_anchor="license",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#license",
         action="Check the licence against the project's policy and replace or approve the package.",
     ),
     CategoryDocs(
         name="health",
-        docs_anchor="health",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#health",
         action="Plan the upgrade the finding asks for; the finding is maintenance, not an exploit.",
     ),
     CategoryDocs(
         name="isolation",
-        docs_anchor="isolation",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#isolation",
         action=(
             "Close the boundary the finding names: tighten the isolation setting, "
