@@ -6,10 +6,15 @@ findings. Every test here carries a positive control, so a converter that
 stops reading records cannot pass by returning nothing.
 """
 
+import json
+import os
+
 from analysis_lib.evidence import EvidenceCaveat
 from analysis_lib.evidence.adapters import boundaries as boundaries_adapter
 from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
 from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+_DATA = os.path.join(os.path.dirname(__file__), "data", "memory-safety")
 
 
 def _atom_record(**overrides):
@@ -142,52 +147,49 @@ def test_the_component_purl_and_the_coverage_reasons_travel():
     assert document["coverage"]["state"] == "assessed"
 
 
+def _boundary_records(**reports):
+    """The inventory records of the real Go BOM cut from the ms-go-fixture
+    run (see test_memory_safety_boundaries.py for its provenance)."""
+    with open(os.path.join(_DATA, "go-boundary-bom.json"), encoding="utf-8") as fp:
+        bom = json.load(fp)
+    return boundaries_adapter.extract([bom], source="boms/go-bom.json", **reports).records
+
+
 def test_a_boundary_record_becomes_one_informational_finding():
-    bom = {
-        "components": [
-            {
-                "purl": "pkg:golang/github.com/example/cgo-lib@v1.0.0",
-                "properties": [
-                    {"name": "cdx:golem:securitySignalCategory", "value": "native-interop"},
-                    {"name": "cdx:golem:securitySignalCategory", "value": "unsafe-pointer"},
-                    {"name": "cdx:golem:cgo:riskCategories", "value": "cgo-pointer-check-untyped"},
-                    {"name": "cdx:golem:securitySignalCount", "value": "3"},
-                ],
-            }
-        ],
-        "metadata": {
-            "tools": {"components": [{"name": "golem", "version": "4.5.0"}]}
-        },
-    }
-    result = boundaries_adapter.extract([bom], source="boms/go-bom.json")
-    findings = findings_from_memory_safety_records(result.records)
-    assert len(findings) == 1
-    document = findings[0].to_dict()
+    with open(os.path.join(_DATA, "go-golem-report.json"), encoding="utf-8") as fp:
+        report = json.load(fp)
+    findings = findings_from_memory_safety_records(
+        _boundary_records(golem_reports=[report], source_root="/scan/root")
+    )
+    by_purl = {f.components[0]: f.to_dict() for f in findings if f.components}
+    document = by_purl["pkg:golang/example.com/ms-go-fixture/nativedep"]
     assert document["rule"] == "MS-BOUNDARY-GOLEM"
     assert document["severity"] == "info"
     assert document["producer"] == {"name": "golem", "version": "4.5.0"}
-    assert document["components"] == ["pkg:golang/github.com/example/cgo-lib@v1.0.0"]
-    values = {p["name"]: p["value"] for p in document["properties"]}
-    assert values["boundary:kinds"] == "native-interop, unsafe-pointer, cgo-pointer-check-untyped"
-    assert values["boundary:count:signals"] == "3"
+    assert "confidence" not in document
+    values = {}
+    for prop in document["properties"]:
+        values.setdefault(prop["name"], []).append(prop["value"])
+    assert values["boundary:kinds"] == ["native-interop"]
+    assert values["boundary:count:signals"] == ["1"]
+    assert values["boundary:count:cgoCallSites"] == ["4"]
+    assert values["boundary:confidence"] == ["textual"]
+    assert len(values["boundary:callSite"]) == 4
+    assert values["boundary:notAssessed"][0].startswith("golem loaded the packages with cgo")
+    assert document["locations"][0] == {
+        "file": "nativedep/shim.go",
+        "line": 3,
+        "function": "C",
+    }
 
 
 def test_a_boundary_record_without_the_marker_is_not_ours():
-    bom = {
-        "components": [
-            {
-                "purl": "pkg:golang/github.com/example/cgo-lib@v1.0.0",
-                "properties": [
-                    {"name": "cdx:golem:securitySignalCategory", "value": "native-interop"},
-                ],
-            }
-        ]
-    }
-    result = boundaries_adapter.extract([bom], source="boms/go-bom.json")
-    record = result.records[0]
-    assert record.attributes is not None
-    record.attributes.pop("inventory")
-    assert findings_from_memory_safety_records([record]) == []
+    records = _boundary_records()
+    assert findings_from_memory_safety_records(records)
+    for record in records:
+        assert record.attributes is not None
+        record.attributes.pop("inventory")
+    assert findings_from_memory_safety_records(records) == []
 
 
 def test_a_weakness_record_of_another_producer_stays_out():

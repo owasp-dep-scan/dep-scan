@@ -1,36 +1,67 @@
-"""cdxgen's unsafe-boundary properties -> evidence records.
+"""The unsafe-boundary inventory: where a component's code leaves
+memory-safe territory, per component and producer.
 
-The inventory of where a component's code leaves memory-safe territory:
-golem's Go ``unsafe`` and ``native-interop`` signals and cgo evidence, rusi's
-Rust ``unsafe-code`` and ``native-interop`` signals, and kosi's JNI, JNA and
-foreign-function boundary codes. cdxgen writes them as component properties
-named ``cdx:golem:*``, ``cdx:rusi:*`` and ``cdx:kosi:*``; this module reads
-those properties from the scan's BOM documents and builds one ``annotation``
-record per component and producer, marked ``inventory: unsafe-boundary`` so
-the findings converter can tell them from every other annotation.
+Three producers report the boundaries: golem for Go, rusi for Rust and kosi
+for Kotlin and the JVM. Each writes a raw report with its security signals,
+and cdxgen's evinse pass projects those signals onto the BOM as per-component
+properties. This module reads both: the BOM documents the scan holds, and the
+raw reports of the same scan when it holds them. The result is one
+``annotation`` record per component and producer, marked ``inventory:
+unsafe-boundary`` so the findings converter can tell it from every other
+annotation.
 
-The record keeps what the properties state: the boundary kinds (the signal
-categories and codes, and golem's cgo risk categories), the counts (the
-signal count, golem's cgo file count), and the component's purl. Locations
-come from golem's own report when the scan holds one: the report's
-``cgo.callSites[]`` records name the call site, the C symbol and the
-per-argument pointer-check shapes with golem's confidence (``textual`` in
-the default mode, ``high`` when the compiled checks confirmed the record),
-and the inventory carries them joined to components through the report's
-``modules[]`` and the BOM's Go purls. A component whose properties say cgo
-but whose report the scan does not hold gets the inventory without
-locations; the record's ``coverage-gap`` caveat says the call-site records
-were not read.
+Only the signal kinds that name a boundary count. Every producer also
+reports signals that have nothing to do with memory safety (golem's
+``http-client`` and ``weak-crypto``, kosi's ``trusted-proxy-config``), and
+those stay out:
 
-``cgo-unpinned-reachable`` is never reported as a present boundary. The
-category needs the compiled view (the checks cgo emitted), and dep-scan
-never runs golem with ``CGO_ENABLED=1`` on an untrusted project, so the
-category is named in the record's ``notAssessed`` attribute with that
-reason instead of a count.
+- golem: ``unsafe`` (the ``unsafe`` package), ``native-interop`` (a package
+  that imports ``C``), ``native-symbol`` (a reference to a C symbol through
+  cgo), and the cgo pointer-check categories ``cgo-pointer-check-untyped``,
+  ``cgo-unpinned-reachable``, ``cgocheck-disabled`` and
+  ``cgocheck2-enabled``. ``syscall`` and ``dynamic-loading`` are left out:
+  the ``syscall`` package and Go plugins keep Go's memory model, and a raw
+  pointer handed to a system call goes through ``unsafe``, which is reported
+  on its own.
+- rusi: ``unsafe-code`` and ``native-interop``.
+- kosi: ``native-interop`` and ``unsafe-interop``.
+
+golem's cgo risk categories mix two kinds of fact. The pointer-check
+categories above are boundaries. The build-input categories
+(``refused-by-go1.27.4``, ``path-escape``, ``module-path``,
+``cgo-directive-in-source``, ``invalid-object``) say what a package's cgo
+directives could make the host C compiler do; the record keeps them apart,
+in ``cgoBuildInputs``, and they never count as boundary kinds.
+
+``cgo-unpinned-reachable`` needs the compiled view of cgo's checks, which
+golem has only when it loaded the packages with cgo enabled. The report's
+``cgo.mode`` (or cdxgen's ``cdx:golem:cgoMode`` property when the scan holds
+no report) decides: with ``enabled`` the category is a kind like the others;
+otherwise every component with cgo evidence names the category in its
+``notAssessed`` attribute with the reason, and never a count.
+
+Locations come from the raw reports: the signal positions, and golem's
+``cgo.callSites[]`` records with the C symbol, golem's confidence
+(``textual``, or ``high`` when the compiled checks confirmed the record) and
+the shape, owner and pinned state of each argument. A component whose
+boundaries the BOM properties state but whose report the scan does not hold
+gets the inventory without locations, and its record's ``coverage-gap``
+caveat says so. cdxgen's ``evidence.occurrences`` are not read as boundary
+sites, because they mix the signal positions with import and usage sites.
+
+A producer whose ecosystem the BOM carries (``pkg:golang``, ``pkg:cargo`` or
+``pkg:maven`` purls) but whose report and properties are both absent did not
+assess the boundaries of those components; the result carries one
+``coverage-gap`` caveat per such producer, so the gap is never read as an
+empty inventory.
+
+Counts are per producer and never summed across producers.
 """
 
 from __future__ import annotations
 
+import posixpath
+from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib.evidence import (
@@ -41,404 +72,713 @@ from analysis_lib.evidence import (
 from analysis_lib.evidence.adapters import (
     STATUS_COMPLETED,
     AdapterResult,
+    SourcePaths,
     as_dict,
     as_line,
     as_list,
     as_str,
-    bom_tool_version,
     build_record,
+    guard_extract,
 )
 from analysis_lib.evidence.adapters import golem as golem_adapter
-
-
-def _as_int(value) -> Optional[int]:
-    """The count a report or property names, or None for anything else."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip())
-    return None
-
-
-PRODUCER_NAME = "cdxgen"
+from analysis_lib.evidence.adapters import kosi as kosi_adapter
+from analysis_lib.evidence.adapters import rusi as rusi_adapter
 
 #: The attribute that marks the inventory records for the findings converter.
 BOUNDARY_MARKER = "unsafe-boundary"
 
-#: The cgo category that needs the compiled view dep-scan never asks golem
-#: for, with the reason the plan gives.
-COMPILED_ONLY_CATEGORY = "cgo-unpinned-reachable"
-COMPILED_ONLY_REASON = (
-    "the cgo-unpinned-reachable category needs the compiled view of cgo's pointer "
-    "checks, and dep-scan never runs golem with CGO_ENABLED=1 on an untrusted project, "
-    "so it is not assessed"
+#: The producers, in the order their records are built.
+PRODUCERS = ("golem", "rusi", "kosi")
+
+#: The signal kinds each producer reports that name an unsafe boundary.
+BOUNDARY_KINDS: Dict[str, Tuple[str, ...]] = {
+    "golem": (
+        "unsafe",
+        "native-interop",
+        "native-symbol",
+        "cgo-pointer-check-untyped",
+        "cgo-unpinned-reachable",
+        "cgocheck-disabled",
+        "cgocheck2-enabled",
+    ),
+    "rusi": ("unsafe-code", "native-interop"),
+    "kosi": ("native-interop", "unsafe-interop"),
+}
+
+#: golem's cgo risk categories that describe the build inputs, not a
+#: boundary: kept apart in the record's ``cgoBuildInputs``.
+CGO_BUILD_INPUT_CATEGORIES = (
+    "refused-by-go1.27.4",
+    "path-escape",
+    "module-path",
+    "cgo-directive-in-source",
+    "invalid-object",
 )
 
-#: The property names per producer, with the attribute key each maps to.
-_GOLEM_SIGNAL_CATEGORY = "cdx:golem:securitySignalCategory"
-_GOLEM_SIGNAL_COUNT = "cdx:golem:securitySignalCount"
+#: The cgo category only the compiled view of cgo's checks can report.
+COMPILED_ONLY_CATEGORY = "cgo-unpinned-reachable"
+
+#: The purl type of each producer's ecosystem, for the coverage gaps.
+_ECOSYSTEMS = {"golem": "pkg:golang/", "rusi": "pkg:cargo/", "kosi": "pkg:maven/"}
+_ECOSYSTEM_NAMES = {"golem": "Go", "rusi": "Rust", "kosi": "Maven (Kotlin and JVM)"}
+
+#: The per-component properties cdxgen writes for the signals, one property
+#: per distinct value.
+_SIGNAL_PROPERTIES = {
+    "golem": "cdx:golem:securitySignalCategory",
+    "rusi": "cdx:rusi:securitySignalCategory",
+    "kosi": "cdx:kosi:securitySignalCode",
+}
+#: golem's per-component cgo properties: the risk categories (a sorted
+#: comma-separated list) and the module path cdxgen writes for every
+#: package summary, which is the component's cgo evidence.
 _GOLEM_CGO_CATEGORIES = "cdx:golem:cgo:riskCategories"
-_GOLEM_CGO_FILES = "cdx:golem:cgo:fileCount"
-_RUSI_SIGNAL_CATEGORY = "cdx:rusi:securitySignalCategory"
-_KOSI_SIGNAL_CODE = "cdx:kosi:securitySignalCode"
+_GOLEM_CGO_MODULE = "cdx:golem:cgo:modulePath"
+#: The run's cgo mode, which cdxgen writes beside the run's other golem
+#: facts on the metadata component.
+_GOLEM_CGO_MODE = "cdx:golem:cgoMode"
+#: The tool version cdxgen writes for each producer.
+_TOOL_VERSION = "cdx:{}:toolVersion"
 
-_REPORT_CONFIDENCE = ("textual", "high")
+#: The largest number of sites a record keeps; the counts still name every
+#: site the producer reported.
+MAX_SITES = 100
+
+_GUARDED = (AttributeError, KeyError, IndexError, TypeError, ValueError, RecursionError)
 
 
-def _component_properties(component: dict) -> List[dict]:
-    return [prop for prop in as_list(component.get("properties")) if isinstance(prop, dict)]
+@dataclass
+class _Entry:
+    """What one producer reported for one component."""
+
+    kinds: List[str] = field(default_factory=list)
+    signals: int = 0
+    sites: List[EvidenceLocation] = field(default_factory=list)
+    call_sites: List[dict] = field(default_factory=list)
+    build_inputs: List[str] = field(default_factory=list)
+    cgo: bool = False
+    cgo_files: int = 0
+    from_report: bool = False
+    from_properties: bool = False
+
+    def add_kind(self, kind: str) -> None:
+        if kind and kind not in self.kinds:
+            self.kinds.append(kind)
+
+    def add_site(self, site: EvidenceLocation) -> None:
+        if site not in self.sites:
+            self.sites.append(site)
 
 
-def _property_values(properties: List[dict], name: str) -> List[str]:
-    """The values of every property of ``name``, in document order, once
-    each: cdxgen writes one property per signal, so the repeats are the
-    list."""
-    values = []
+class _Inventory:
+    """The entries per (producer, purl), in the order they were first seen."""
+
+    def __init__(self) -> None:
+        self.entries: Dict[Tuple[str, str], _Entry] = {}
+
+    def entry(self, producer: str, purl: str) -> _Entry:
+        key = (producer, purl)
+        if key not in self.entries:
+            self.entries[key] = _Entry()
+        return self.entries[key]
+
+
+def _properties(component: Any) -> List[dict]:
+    return [
+        prop for prop in as_list(as_dict(component).get("properties")) if isinstance(prop, dict)
+    ]
+
+
+def _values(properties: List[dict], name: str) -> List[str]:
+    """Every value of the properties named ``name``, split on commas (cdxgen
+    writes some of them as sorted comma-separated lists), once each."""
+    values: List[str] = []
     for prop in properties:
         if as_str(prop.get("name")) != name:
             continue
-        value = as_str(prop.get("value"))
-        if value and value not in values:
-            values.append(value)
+        for value in as_str(prop.get("value")).split(","):
+            value = value.strip()
+            if value and value not in values:
+                values.append(value)
     return values
 
 
-def _property_number(properties: List[dict], name: str) -> Optional[int]:
-    for prop in properties:
-        if as_str(prop.get("name")) == name:
-            try:
-                return int(as_str(prop.get("value")))
-            except (TypeError, ValueError):
-                return None
-    return None
-
-
-def _call_site_locations(
-    golem_report: Optional[dict],
-    source_root: Optional[str],
-) -> Tuple[Dict[str, List[EvidenceLocation]], Dict[str, str], int]:
-    """The call-site locations and confidences per Go package path, and the
-    count of records whose file no root could spell.
-
-    The report's ``cgo.callSites[]`` records are grouped by their owning
-    package path. A file name is spelled relative to the analysed directory
-    the report names, the way the golem adapter spells its own records'
-    paths; a file outside every root the report names is left out, and the
-    count is what the caller's caveat states.
-    """
-    locations: Dict[str, List[EvidenceLocation]] = {}
-    confidences: Dict[str, str] = {}
-    left_out = 0
-    if not isinstance(golem_report, dict):
-        return locations, confidences, left_out
-    cgo = as_dict(golem_report.get("cgo"))
-    paths = golem_adapter._source_paths(golem_report, source_root)
-    for call_site in as_list(cgo.get("callSites")):
-        if not isinstance(call_site, dict):
-            continue
-        package_path = as_str(call_site.get("packagePath"))
-        if not package_path:
-            continue
-        position = as_dict(call_site.get("position"))
-        file = paths.relative(as_str(position.get("filename")))
-        if not file:
-            left_out += 1
-            continue
-        locations.setdefault(package_path, []).append(
-            EvidenceLocation(
-                file=file,
-                line=as_line(position.get("line")),
-                method=as_str(call_site.get("symbol")) or None,
-            )
-        )
-        confidence = as_str(call_site.get("confidence"))
-        if confidence in _REPORT_CONFIDENCE:
-            # The stronger claim wins: a component whose call sites the
-            # compiled checks confirmed reports ``high``.
-            if confidence == "high" or package_path not in confidences:
-                confidences[package_path] = confidence
-    return locations, confidences, left_out
-
-
-def _purl_for_package(
-    package_path: str,
-    module_index: Dict[str, str],
-) -> Optional[str]:
-    return golem_adapter._resolve_package_path(package_path, module_index)
-
-
-def _go_path_of_purl(purl: str) -> Optional[str]:
-    """The Go package path a ``pkg:golang/`` purl names, with the version,
-    qualifiers and subpath stripped."""
-    if not purl.startswith("pkg:golang/"):
-        return None
-    return purl[len("pkg:golang/") :].split("?")[0].split("#")[0].split("@")[0] or None
-
-
-def _build_module_index(
-    golem_report: Optional[dict],
-    documents: List[dict],
-) -> Tuple[Dict[str, str], Optional[str]]:
-    """The indexes the golem report's per-package records join components
-    through, over every BOM document the scan holds: the module-path index
-    the report's own ``modules[]`` feeds, and the package-path index the
-    BOM's ``pkg:golang/`` purls give (the report dep-scan's direct run
-    wrote names no modules, so the purls are what its package paths join
-    through). The second value is the analysed root module's purl, the
-    metadata component of the first document that names one.
-    """
-    components = []
-    main_purl = None
+def _components(documents: List[dict]) -> List[dict]:
+    """Every component of the documents, each document's metadata component
+    first."""
+    components: List[dict] = []
     for document in documents:
         metadata = as_dict(document.get("metadata"))
         if isinstance(metadata.get("component"), dict):
             components.append(metadata["component"])
-            if not main_purl:
-                candidate = as_str(metadata["component"].get("purl"))
-                if candidate and candidate.startswith("pkg:golang/"):
-                    main_purl = candidate
-        components.extend(as_list(document.get("components")))
+        components.extend(c for c in as_list(document.get("components")) if isinstance(c, dict))
+    return components
+
+
+def _root_purls(documents: List[dict]) -> List[str]:
+    """The purls of the documents' metadata components: the analysed
+    project's own component, which a signal of the project's own files
+    belongs to."""
+    purls = []
+    for document in documents:
+        purl = as_str(as_dict(as_dict(document.get("metadata")).get("component")).get("purl"))
+        if purl and purl not in purls:
+            purls.append(purl)
+    return purls
+
+
+def _run_property(documents: List[dict], name: str) -> str:
+    """The first value of a run-level property, from a document's metadata
+    properties or its metadata component, where cdxgen writes the run's
+    facts."""
+    for document in documents:
+        metadata = as_dict(document.get("metadata"))
+        for properties in (
+            [p for p in as_list(metadata.get("properties")) if isinstance(p, dict)],
+            _properties(metadata.get("component")),
+        ):
+            values = _values(properties, name)
+            if values:
+                return values[0]
+    return ""
+
+
+def _under(path: str, directory: str) -> bool:
+    """Whether ``path`` is ``directory`` or below it, comparing whole path
+    segments so a sibling sharing a prefix does not match."""
+    if not (path and directory):
+        return False
+    path = posixpath.normpath(path.replace("\\", "/"))
+    directory = posixpath.normpath(directory.replace("\\", "/"))
+    return path == directory or path.startswith(directory.rstrip("/") + "/")
+
+
+def _site(
+    paths: SourcePaths, file: Any, line: Any, method: Any = None
+) -> Optional[EvidenceLocation]:
+    relative = paths.relative(file)
+    if not relative:
+        return None
+    return EvidenceLocation(file=relative, line=as_line(line), method=as_str(method) or None)
+
+
+# ---------------------------------------------------------------------------
+# golem
+
+
+def _golem_main_purl(
+    report: dict, bom_index: Dict[str, str], root_purls: List[str]
+) -> Optional[str]:
+    """The BOM purl of the module golem analysed: the report's main module,
+    else the documents' metadata component when it is a Go purl."""
+    for module in as_list(report.get("modules")) + as_list(report.get("rootModules")):
+        module = as_dict(module)
+        if module.get("main"):
+            purl = golem_adapter.reconcile_purl(module.get("purl"), bom_index)
+            if purl:
+                return purl
+    for purl in root_purls:
+        if purl.startswith("pkg:golang/"):
+            return purl
+    return None
+
+
+def _golem_module_dirs(report: dict, module_index: Dict[str, str]) -> List[Tuple[str, str]]:
+    """``(directory, purl)`` of every module the report names a directory
+    for, longest first, so a file joins the innermost module."""
+    dirs = []
+    for module in as_list(report.get("modules")) + as_list(report.get("rootModules")):
+        module = as_dict(module)
+        directory = as_str(module.get("dir"))
+        purl = golem_adapter._resolve_package_path(as_str(module.get("path")), module_index)
+        if directory and purl:
+            dirs.append((directory, purl))
+    dirs.sort(key=lambda pair: len(pair[0]), reverse=True)
+    return dirs
+
+
+def _read_golem(
+    report: dict,
+    components: List[dict],
+    root_purls: List[str],
+    inventory: _Inventory,
+    source_root: Optional[str],
+) -> Tuple[str, int]:
+    """The boundaries one golem report names, into ``inventory``. Returns
+    the report's cgo mode and the count of sites no root could spell."""
     bom_index = golem_adapter.build_bom_purl_index(components)
     module_index = golem_adapter._build_module_path_index(
-        as_list(as_dict(golem_report).get("modules")), bom_index
+        as_list(report.get("modules")) + as_list(report.get("rootModules")), bom_index
     )
     for purl in bom_index.values():
-        path = _go_path_of_purl(purl)
+        path = golem_adapter._purl_without_version(purl)[len("pkg:golang/") :]
         if path:
             module_index.setdefault(path, purl)
-    return module_index, main_purl
+    main_purl = _golem_main_purl(report, bom_index, root_purls)
+    module_dirs = _golem_module_dirs(report, module_index)
+    analysed = as_str(as_dict(report.get("options")).get("directory")) or as_str(
+        as_dict(report.get("runtime")).get("workingDir")
+    )
+    paths = golem_adapter._source_paths(report, source_root)
+
+    def owner(package_path: str, file: str) -> Optional[str]:
+        if package_path:
+            return golem_adapter._resolve_package_path(package_path, module_index)
+        # A textual signal golem could not tie to a loaded package names no
+        # package path; the module whose directory holds the file owns it.
+        for directory, purl in module_dirs:
+            if _under(file, directory):
+                return purl
+        return main_purl if _under(file, analysed) else None
+
+    left_out = 0
+    allowed = BOUNDARY_KINDS["golem"]
+    for signal in as_list(report.get("securitySignals")):
+        signal = as_dict(signal)
+        category = as_str(signal.get("category"))
+        if category not in allowed:
+            continue
+        start = as_dict(as_dict(signal.get("range")).get("start"))
+        filename = as_str(start.get("filename"))
+        purl = owner(as_str(signal.get("packagePath")), filename)
+        if not purl:
+            continue
+        entry = inventory.entry("golem", purl)
+        entry.from_report = True
+        entry.add_kind(category)
+        entry.signals += 1
+        site = _site(paths, filename, start.get("line"), signal.get("symbol"))
+        if site is None:
+            left_out += 1 if filename else 0
+        else:
+            entry.add_site(site)
+    cgo = as_dict(report.get("cgo"))
+    for summary in as_list(cgo.get("packages")):
+        summary = as_dict(summary)
+        purl = golem_adapter._resolve_package_path(
+            as_str(summary.get("modulePath")) or as_str(summary.get("packagePath")), module_index
+        )
+        if not purl:
+            continue
+        entry = inventory.entry("golem", purl)
+        entry.from_report = True
+        entry.cgo = True
+        files = summary.get("fileCount")
+        if isinstance(files, int) and not isinstance(files, bool) and files > 0:
+            entry.cgo_files += files
+        for category in as_list(summary.get("riskCategories")):
+            category = as_str(category)
+            if category in allowed:
+                entry.add_kind(category)
+            elif category in CGO_BUILD_INPUT_CATEGORIES and category not in entry.build_inputs:
+                entry.build_inputs.append(category)
+    for call_site in as_list(cgo.get("callSites")):
+        call_site = as_dict(call_site)
+        position = as_dict(call_site.get("position"))
+        filename = as_str(position.get("filename"))
+        purl = owner(as_str(call_site.get("packagePath")), filename)
+        if not purl:
+            continue
+        entry = inventory.entry("golem", purl)
+        entry.from_report = True
+        entry.cgo = True
+        site = _site(paths, filename, position.get("line"), call_site.get("symbol"))
+        if site is None:
+            left_out += 1 if filename else 0
+            continue
+        arguments = []
+        for argument in as_list(call_site.get("arguments")):
+            argument = as_dict(argument)
+            shape: Dict[str, Any] = {
+                key: as_str(argument.get(key))
+                for key in ("shape", "owner")
+                if as_str(argument.get(key))
+            }
+            index = argument.get("index")
+            if isinstance(index, int) and not isinstance(index, bool):
+                shape["index"] = index
+            if isinstance(argument.get("pinned"), bool):
+                shape["pinned"] = argument["pinned"]
+            arguments.append(shape)
+        record: Dict[str, Any] = {
+            "file": site.file,
+            "line": site.line,
+            "symbol": site.method,
+        }
+        confidence = as_str(call_site.get("confidence"))
+        if confidence:
+            record["confidence"] = confidence
+        if arguments:
+            record["arguments"] = arguments
+        if record not in entry.call_sites:
+            entry.call_sites.append(record)
+    return as_str(cgo.get("mode")), left_out
 
 
+# ---------------------------------------------------------------------------
+# rusi and kosi
+
+
+def _read_rusi(
+    report: dict,
+    components: List[dict],
+    inventory: _Inventory,
+    source_root: Optional[str],
+) -> int:
+    """The boundaries one rusi report names, into ``inventory``. Returns the
+    count of sites no root could spell."""
+    bom_index = rusi_adapter.build_bom_purl_index(components)
+    paths = rusi_adapter._source_paths(report, source_root)
+    left_out = 0
+    for signal in as_list(report.get("security_signals")):
+        signal = as_dict(signal)
+        category = as_str(signal.get("category"))
+        if category not in BOUNDARY_KINDS["rusi"]:
+            continue
+        purl = rusi_adapter.reconcile_purl(as_str(signal.get("purl")), bom_index)
+        if not purl:
+            continue
+        entry = inventory.entry("rusi", purl)
+        entry.from_report = True
+        entry.add_kind(category)
+        entry.signals += 1
+        position = as_dict(signal.get("position"))
+        filename = as_str(signal.get("file_path")) or as_str(position.get("filename"))
+        site = _site(paths, filename, position.get("line"))
+        if site is None:
+            left_out += 1 if filename else 0
+        else:
+            entry.add_site(site)
+    return left_out
+
+
+def _read_kosi(
+    report: dict,
+    components: List[dict],
+    root_purls: List[str],
+    inventory: _Inventory,
+    source_root: Optional[str],
+) -> int:
+    """The boundaries one kosi report names, into ``inventory``. Returns the
+    count of sites no root could spell.
+
+    A signal kosi gives no purl (a cinterop ``.def`` file, which is not
+    module source) is a file of the analysed project, so it belongs to the
+    project's own component."""
+    roots = [c for c in components if as_str(c.get("purl")) in root_purls]
+    bom_index = kosi_adapter.build_bom_purl_index(components, roots)
+    runtime = as_dict(report.get("runtime"))
+    paths = SourcePaths(
+        [runtime.get("workingDirectory"), as_dict(report.get("options")).get("dir"), source_root],
+        anchor=source_root,
+    )
+    root_purl = next((purl for purl in root_purls if purl in bom_index.values()), None)
+    left_out = 0
+    for signal in as_list(report.get("securitySignals")):
+        signal = as_dict(signal)
+        code = as_str(signal.get("code"))
+        if code not in BOUNDARY_KINDS["kosi"]:
+            continue
+        named = as_str(signal.get("purl"))
+        purl = kosi_adapter.reconcile_purl(named, bom_index) if named else root_purl
+        if not purl:
+            continue
+        entry = inventory.entry("kosi", purl)
+        entry.from_report = True
+        entry.add_kind(code)
+        entry.signals += 1
+        position = as_dict(signal.get("position"))
+        filename = as_str(signal.get("filePath")) or as_str(position.get("filename"))
+        site = _site(paths, filename, position.get("line"), signal.get("symbol"))
+        if site is None:
+            left_out += 1 if filename else 0
+        else:
+            entry.add_site(site)
+    return left_out
+
+
+# ---------------------------------------------------------------------------
+# BOM properties
+
+
+def _read_properties(components: List[dict], inventory: _Inventory) -> Dict[str, bool]:
+    """The boundaries cdxgen's per-component properties name, into
+    ``inventory``. Returns, per producer, whether the BOM carries any of its
+    properties at all: a BOM with the producer's properties and no
+    boundary among them was assessed and found none."""
+    seen = {producer: False for producer in PRODUCERS}
+    for component in components:
+        purl = as_str(component.get("purl"))
+        properties = _properties(component)
+        for producer in PRODUCERS:
+            prefix = f"cdx:{producer}:"
+            if any(as_str(p.get("name")).startswith(prefix) for p in properties):
+                seen[producer] = True
+        if not purl:
+            continue
+        for producer in PRODUCERS:
+            kinds = [
+                kind
+                for kind in _values(properties, _SIGNAL_PROPERTIES[producer])
+                if kind in BOUNDARY_KINDS[producer]
+            ]
+            categories: List[str] = []
+            cgo = False
+            if producer == "golem":
+                categories = _values(properties, _GOLEM_CGO_CATEGORIES)
+                cgo = bool(_values(properties, _GOLEM_CGO_MODULE) or categories)
+            if not (kinds or cgo):
+                continue
+            entry = inventory.entry(producer, purl)
+            entry.from_properties = True
+            for kind in kinds:
+                entry.add_kind(kind)
+            if cgo:
+                entry.cgo = True
+            for category in categories:
+                if category in BOUNDARY_KINDS["golem"]:
+                    entry.add_kind(category)
+                elif category in CGO_BUILD_INPUT_CATEGORIES and category not in entry.build_inputs:
+                    entry.build_inputs.append(category)
+    return seen
+
+
+# ---------------------------------------------------------------------------
+# records
+
+
+def _compiled_only_reason(mode: str, report_held: bool) -> str:
+    if mode and mode != "enabled":
+        return (
+            f"golem loaded the packages with cgo {mode}, and the cgo-unpinned-reachable "
+            "category needs the compiled view of cgo's checks that only a run with cgo "
+            "enabled has, so it was not assessed"
+        )
+    if report_held:
+        return (
+            "the golem report names no cgo mode, and the cgo-unpinned-reachable category "
+            "needs the compiled view of cgo's checks, so it was not assessed"
+        )
+    return (
+        "the scan holds no golem report and the BOM names no cgo mode, and the "
+        "cgo-unpinned-reachable category needs the compiled view of cgo's checks, so it "
+        "was not assessed"
+    )
+
+
+def _record(
+    producer: str,
+    purl: str,
+    entry: _Entry,
+    *,
+    source: str,
+    version: str,
+    report_held: bool,
+    cgo_mode: str,
+):
+    kinds = list(entry.kinds)
+    attributes: Dict[str, Any] = {
+        "inventory": BOUNDARY_MARKER,
+        "title": f"{producer} unsafe boundaries in {purl}",
+        "kinds": kinds,
+    }
+    counts: Dict[str, int] = {}
+    if entry.from_report:
+        counts["signals"] = entry.signals
+        if producer == "golem" and entry.cgo:
+            counts["cgoCallSites"] = len(entry.call_sites)
+            if entry.cgo_files:
+                counts["cgoFiles"] = entry.cgo_files
+    if counts:
+        attributes["counts"] = counts
+    if entry.build_inputs:
+        attributes["cgoBuildInputs"] = list(entry.build_inputs)
+    if producer == "golem" and entry.cgo and cgo_mode != "enabled":
+        attributes["notAssessed"] = _compiled_only_reason(cgo_mode, report_held)
+    sites = list(entry.sites)
+    call_sites = list(entry.call_sites)
+    omitted = max(0, len(sites) - MAX_SITES) + max(0, len(call_sites) - MAX_SITES)
+    sites, call_sites = sites[:MAX_SITES], call_sites[:MAX_SITES]
+    if call_sites:
+        attributes["callSites"] = call_sites
+        confidences = sorted({site["confidence"] for site in call_sites if site.get("confidence")})
+        if confidences:
+            attributes["confidence"] = ", ".join(confidences)
+    if omitted:
+        attributes["sitesOmitted"] = omitted
+    locations = list(sites)
+    for site in call_sites:
+        location = EvidenceLocation(
+            file=site["file"], line=site.get("line"), method=site.get("symbol")
+        )
+        if location not in locations:
+            locations.append(location)
+    caveats = []
+    if not entry.from_report:
+        caveats.append(
+            EvidenceCaveat(
+                kind="coverage-gap",
+                detail=(
+                    f"the BOM's {producer} properties name these boundaries, but the scan "
+                    f"holds no {producer} report, so their sites were not read and the "
+                    "finding carries no location"
+                ),
+            )
+        )
+    return build_record(
+        source=source,
+        producer=EvidenceProducer(
+            name=producer, version=version or "unknown", report_schema_version="unknown"
+        ),
+        kind="annotation",
+        discriminator=f"{BOUNDARY_MARKER}:{producer}:{purl}",
+        purls=(purl,),
+        locations=tuple(locations),
+        attributes=attributes,
+        caveats=tuple(caveats),
+    )
+
+
+def _report_version(report: dict) -> str:
+    tool = as_dict(report.get("tool"))
+    return as_str(tool.get("version"))
+
+
+@guard_extract("unsafe-boundary inventory")
 def extract(
     bom_documents: Iterable[Any],
     *,
     source: str,
-    producer_version: str = "",
-    golem_report=None,
+    golem_reports: Iterable[Any] = (),
+    rusi_reports: Iterable[Any] = (),
+    kosi_reports: Iterable[Any] = (),
     source_root: Optional[str] = None,
 ) -> AdapterResult:
-    """The unsafe-boundary inventory of the scan's BOM documents.
+    """The unsafe-boundary inventory of the scan's BOM documents and raw
+    reports.
 
-    ``bom_documents`` are the parsed CycloneDX documents the scan read;
-    every component that carries a ``cdx:golem:*``, ``cdx:rusi:*`` or
-    ``cdx:kosi:*`` boundary property gets one record per producer. When a
-    component carries no boundary property it gets no record: a component
-    with no boundary is not an inventory entry. ``golem_report`` is the
-    parsed golem report of the same scan when the scan holds one, whose
-    ``cgo.callSites[]`` records give the Go inventory its locations and
-    per-call-site confidence. ``source`` is the scan-directory-relative
-    path the records name as their source, the BOM the properties were
-    read from. ``producer_version`` spells the version the BOM's
-    ``metadata.tools`` gives for a tool whose properties the scan carries;
-    each record names its own tool, so one version serves all three.
+    ``bom_documents`` are the parsed CycloneDX documents the scan read, and
+    the ``*_reports`` the parsed raw reports of each producer this scan
+    holds (one per project it analysed). Every component a boundary kind or
+    golem's cgo evidence names gets one record per producer; a component
+    with no boundary gets none. ``source`` is the scan-directory-relative
+    path of the BOM the records name as their source, and ``source_root``
+    the scanned tree, against which the report paths are spelled.
 
-    A component whose kinds name the compiled-only cgo category gets the
-    reason in its ``notAssessed`` attribute, never a count of the category.
+    A report this module cannot read is left out with a ``coverage-gap``
+    caveat naming its producer, so one malformed report does not lose the
+    others.
     """
-    records = []
-    caveats: List[EvidenceCaveat] = []
     documents = [document for document in bom_documents if isinstance(document, dict)]
-    call_sites, call_site_confidence, sites_left_out = _call_site_locations(
-        golem_report, source_root
-    )
-    if sites_left_out:
+    components = _components(documents)
+    root_purls = _root_purls(documents)
+    inventory = _Inventory()
+    caveats: List[EvidenceCaveat] = []
+    held = {producer: False for producer in PRODUCERS}
+    versions: Dict[str, str] = {}
+    modes: List[str] = []
+    left_out = 0
+    for producer, reports in (
+        ("golem", golem_reports),
+        ("rusi", rusi_reports),
+        ("kosi", kosi_reports),
+    ):
+        for report in reports or ():
+            if not isinstance(report, dict):
+                continue
+            mode = ""
+            try:
+                if producer == "golem":
+                    mode, skipped = _read_golem(
+                        report, components, root_purls, inventory, source_root
+                    )
+                elif producer == "rusi":
+                    skipped = _read_rusi(report, components, inventory, source_root)
+                else:
+                    skipped = _read_kosi(report, components, root_purls, inventory, source_root)
+            except _GUARDED as exc:
+                caveats.append(
+                    EvidenceCaveat(
+                        kind="coverage-gap",
+                        detail=(
+                            f"a {producer} report has a shape the inventory cannot read "
+                            f"({type(exc).__name__}), so the boundaries it names were not "
+                            "assessed"
+                        ),
+                    )
+                )
+                continue
+            held[producer] = True
+            versions.setdefault(producer, _report_version(report))
+            if mode:
+                modes.append(mode)
+            left_out += skipped
+    if left_out:
         caveats.append(
             EvidenceCaveat(
                 kind="location-outside-root",
                 detail=(
-                    f"{sites_left_out} cgo call-site record(s) name a file outside every "
-                    "directory the golem report names, and carry no location"
+                    f"{left_out} boundary site(s) name a file outside every directory the "
+                    "reports name, and carry no location"
                 ),
             )
         )
-    report_held = isinstance(golem_report, dict)
-    tool_versions = {}
-    for document in documents:
-        for name in ("golem", "rusi", "kosi"):
-            if name not in tool_versions:
-                version = bom_tool_version(document, name)
-                if version:
-                    tool_versions[name] = version
-    # The kinds a held golem report carries, per resolved purl: the scan
-    # whose language analysis dep-scan ran itself (cdxgen's evinse pass did
-    # not write the properties into the BOM) still shows its boundaries. A
-    # signal that names no package belongs to the analysed root's module,
-    # whose file the analysed directory holds.
-    report_kinds: Dict[str, List[str]] = {}
-    report_counts: Dict[str, Dict[str, int]] = {}
-    if report_held:
-        module_index, main_purl = _build_module_index(golem_report, documents)
-        options = as_dict(golem_report.get("options"))
-        analysed_root = as_str(options.get("directory"))
-        for signal in as_list(golem_report.get("securitySignals")):
-            if not isinstance(signal, dict):
-                continue
-            category = as_str(signal.get("category"))
-            if not category:
-                continue
-            purl = None
-            package_path = as_str(signal.get("packagePath"))
-            if package_path:
-                purl = _purl_for_package(package_path, module_index)
-            else:
-                filename = as_str(as_dict(signal.get("range")).get("start", {}).get("filename"))
-                if main_purl and analysed_root and filename and filename.startswith(analysed_root):
-                    purl = main_purl
-            if purl:
-                kinds = report_kinds.setdefault(purl, [])
-                if category not in kinds:
-                    kinds.append(category)
-        for summary in as_list(as_dict(golem_report.get("cgo")).get("packages")):
-            if not isinstance(summary, dict):
-                continue
-            purl = _purl_for_package(
-                as_str(summary.get("modulePath")) or as_str(summary.get("packagePath")),
-                module_index,
-            )
-            if not purl:
-                continue
-            kinds = report_kinds.setdefault(purl, [])
-            for category in as_list(summary.get("riskCategories")):
-                category = as_str(category)
-                if category and category not in kinds:
-                    kinds.append(category)
-            files = _as_int(summary.get("fileCount"))
-            if files:
-                counts = report_counts.setdefault(purl, {})
-                counts["cgoFiles"] = max(counts.get("cgoFiles", 0), files)
-    seen: set = set()
-    for document in documents:
-        components = as_list(document.get("components"))
-        metadata = as_dict(document.get("metadata"))
-        components = components + [metadata.get("component")]
-        bom_index = golem_adapter.build_bom_purl_index(
-            [component for component in components if isinstance(component, dict)]
+    seen = _read_properties(components, inventory)
+    for producer in PRODUCERS:
+        if not versions.get(producer):
+            versions[producer] = _run_property(documents, _TOOL_VERSION.format(producer))
+    # The compiled view is there only when every golem run had cgo enabled.
+    if modes:
+        cgo_mode = (
+            "enabled"
+            if all(mode == "enabled" for mode in modes)
+            else next(mode for mode in modes if mode != "enabled")
         )
-        module_index = golem_adapter._build_module_path_index(
-            as_list(as_dict(golem_report).get("modules")) if report_held else [],
-            bom_index,
-        )
-        for purl_key in bom_index.values():
-            path = _go_path_of_purl(purl_key)
-            if path:
-                module_index.setdefault(path, purl_key)
-        for component in components:
-            if not isinstance(component, dict):
-                continue
-            purl = as_str(component.get("purl"))
-            if not purl:
-                continue
-            properties = _component_properties(component)
-            golem_kinds = _property_values(properties, _GOLEM_SIGNAL_CATEGORY)
-            golem_kinds += [
-                category
-                for category in _property_values(properties, _GOLEM_CGO_CATEGORIES)
-                if category not in golem_kinds
-            ]
-            golem_kinds += [
-                kind for kind in report_kinds.get(purl, []) if kind not in golem_kinds
-            ]
-            rusi_kinds = _property_values(properties, _RUSI_SIGNAL_CATEGORY)
-            kosi_kinds = _property_values(properties, _KOSI_SIGNAL_CODE)
-            for producer_kind, kinds in (
-                ("golem", golem_kinds),
-                ("rusi", rusi_kinds),
-                ("kosi", kosi_kinds),
-            ):
-                if not kinds:
-                    continue
-                key = (purl, producer_kind)
-                if key in seen:
-                    continue
-                seen.add(key)
-                compiled_only = COMPILED_ONLY_CATEGORY in kinds
-                present = [kind for kind in kinds if kind != COMPILED_ONLY_CATEGORY]
-                if not present and not compiled_only:
-                    continue
-                attributes: Dict[str, Any] = {
-                    "inventory": BOUNDARY_MARKER,
-                    "title": (
-                        f"{producer_kind} unsafe boundaries in {purl}"
+    else:
+        cgo_mode = _run_property(documents, _GOLEM_CGO_MODE)
+    for producer in PRODUCERS:
+        if held[producer] or seen[producer]:
+            continue
+        prefix = _ECOSYSTEMS[producer]
+        if any(as_str(c.get("purl")).startswith(prefix) for c in components):
+            caveats.append(
+                EvidenceCaveat(
+                    kind="coverage-gap",
+                    detail=(
+                        f"the BOM carries {_ECOSYSTEM_NAMES[producer]} components, but the "
+                        f"scan holds no {producer} report and the BOM no cdx:{producer} "
+                        "properties, so their unsafe boundaries were not assessed"
                     ),
-                    "kinds": present,
-                }
-                counts: Dict[str, int] = dict(report_counts.get(purl, {}))
-                signal_count = _property_number(properties, _GOLEM_SIGNAL_COUNT)
-                if producer_kind == "golem" and signal_count:
-                    counts["signals"] = signal_count
-                cgo_files = _property_number(properties, _GOLEM_CGO_FILES)
-                if producer_kind == "golem" and cgo_files:
-                    counts["cgoFiles"] = max(counts.get("cgoFiles", 0), cgo_files)
-                if counts:
-                    attributes["counts"] = counts
-                record_caveats = []
-                if compiled_only:
-                    attributes["notAssessed"] = COMPILED_ONLY_REASON
-                if producer_kind == "golem":
-                    package_sites = [
-                        (package_path, site_locations)
-                        for package_path, site_locations in call_sites.items()
-                        if _purl_for_package(package_path, module_index) == purl
-                    ]
-                    locations = [
-                        site for _package, sites in package_sites for site in sites
-                    ]
-                    if report_held:
-                        if counts.get("cgoFiles") and not package_sites:
-                            record_caveats.append(
-                                EvidenceCaveat(
-                                    kind="coverage-gap",
-                                    detail=(
-                                        "the scan holds golem's report, but no cgo call-site "
-                                        "record of it resolves to this component, so the "
-                                        "inventory carries no location"
-                                    ),
-                                )
-                            )
-                        confidences = [
-                            call_site_confidence[package_path]
-                            for package_path, _sites in package_sites
-                            if package_path in call_site_confidence
-                        ]
-                        if confidences:
-                            attributes["confidence"] = (
-                                "high" if "high" in confidences else confidences[0]
-                            )
-                    elif counts.get("cgoFiles"):
-                        record_caveats.append(
-                            EvidenceCaveat(
-                                kind="coverage-gap",
-                                detail=(
-                                    "the scan holds no golem report, so the cgo call-site "
-                                    "records were not read and the inventory carries no "
-                                    "location"
-                                ),
-                            )
-                        )
-                else:
-                    locations = []
-                records.append(
-                    build_record(
-                        source=source,
-                        producer=EvidenceProducer(
-                            # The properties carry the tool's own analysis; the
-                            # record is the tool's, spelled as it names itself.
-                            name=producer_kind,
-                            version=tool_versions.get(producer_kind) or "unknown",
-                            report_schema_version="1",
-                        ),
-                        kind="annotation",
-                        discriminator=f"{BOUNDARY_MARKER}:{producer_kind}:{purl}",
-                        purls=(purl,),
-                        locations=tuple(location for location in locations if location.file),
-                        confidence=attributes.get("confidence"),
-                        attributes=attributes,
-                        caveats=tuple(record_caveats),
-                    )
                 )
+            )
+    records = []
+    for (producer, purl), entry in inventory.entries.items():
+        if producer == "golem" and cgo_mode != "enabled" and COMPILED_ONLY_CATEGORY in entry.kinds:
+            # A category the compiled view alone reports cannot come from a
+            # run without it; the notAssessed reason stands in its place.
+            entry.kinds.remove(COMPILED_ONLY_CATEGORY)
+        if not entry.kinds and not entry.cgo:
+            continue
+        records.append(
+            _record(
+                producer,
+                purl,
+                entry,
+                source=source,
+                version=versions.get(producer, ""),
+                report_held=held[producer],
+                cgo_mode=cgo_mode,
+            )
+        )
     return AdapterResult(status=STATUS_COMPLETED, records=records, caveats=caveats)
 
 
-__all__ = ["BOUNDARY_MARKER", "COMPILED_ONLY_CATEGORY", "COMPILED_ONLY_REASON", "extract"]
+__all__ = [
+    "BOUNDARY_KINDS",
+    "BOUNDARY_MARKER",
+    "CGO_BUILD_INPUT_CATEGORIES",
+    "COMPILED_ONLY_CATEGORY",
+    "MAX_SITES",
+    "PRODUCERS",
+    "extract",
+]

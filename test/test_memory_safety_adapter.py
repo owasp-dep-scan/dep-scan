@@ -83,9 +83,9 @@ def test_the_record_id_survives_a_moved_root(real_findings):
 
 
 def test_atom_s_purl_is_kept_when_the_producer_named_one(real_findings):
-    findings = [dict(real_findings[0], purl="pkg:generic/sqlite-amalgamation@3.0.0")]
+    findings = [dict(real_findings[0], purl="pkg:generic/example/tinylib@1.0.0")]
     result = _extract(findings)
-    assert result.records[0].subject.purls == ["pkg:generic/sqlite-amalgamation@3.0.0"]
+    assert result.records[0].subject.purls == ["pkg:generic/example/tinylib@1.0.0"]
 
 
 def test_the_vendored_path_attributes_when_atom_named_none(real_findings):

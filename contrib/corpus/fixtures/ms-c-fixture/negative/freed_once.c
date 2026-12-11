@@ -1,15 +1,15 @@
 #include <stdlib.h>
+#include <string.h>
 
-/* Negative control: allocated, used, released once, never touched again.
-   The allocation size is uncontrolled (MS-ALLOC-008 reports it at low), so
-   the default-confidence run this suite checks finds nothing; a run asked
-   for low confidence finds that one rule here, on this file only. */
-char release_once(int size) {
-    char *buf = (char *)malloc((size_t)size);
+/* Negative control: a buffer of a fixed size is allocated, filled within
+   its bounds, read, released once and never touched again. No finding may
+   fire here at any confidence. */
+char release_once(void) {
+    char *buf = (char *)malloc(16);
     if (!buf) {
         return '\0';
     }
-    buf[0] = 'a';
+    memset(buf, 'a', 16);
     char first = buf[0];
     free(buf);
     return first;

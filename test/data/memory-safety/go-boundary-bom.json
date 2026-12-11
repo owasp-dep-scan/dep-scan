@@ -1,36 +1,340 @@
 {
- "bomFormat": "CycloneDX",
- "specVersion": "1.6",
- "version": 1,
- "metadata": {
-  "component": {
-   "name": "example.com/golem/corpus/cgo-benign",
-   "type": "application",
-   "purl": "pkg:golang/example.com/golem/corpus/cgo-benign",
-   "bom-ref": "pkg:golang/example.com/golem/corpus/cgo-benign",
-   "properties": [
-    {
-     "name": "cdx:crypto:tls:defaultGroups",
-     "value": "X25519MLKEM768,x25519,secp256r1,secp384r1,secp521r1"
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "go",
+          "version": "1.27.4"
+        },
+        {
+          "group": "@cdxgen",
+          "name": "cdxgen",
+          "version": "13.10.0",
+          "purl": "pkg:npm/%40cdxgen/cdxgen@13.10.0",
+          "type": "application",
+          "bom-ref": "pkg:npm/@cdxgen/cdxgen@13.10.0",
+          "publisher": "OWASP Foundation",
+          "authors": [
+            {
+              "name": "OWASP Foundation"
+            }
+          ]
+        }
+      ]
     },
-    {
-     "name": "cdx:crypto:tls:defaultKeyExchange",
-     "value": "hybrid-pq"
-    },
-    {
-     "name": "cdx:crypto:tls:defaultSource",
-     "value": "go@>=1.24.0,<1.26.0"
-    },
-    {
-     "name": "cdx:go:goDirective",
-     "value": "1.25"
-    },
-    {
-     "name": "cdx:go:stdlibVersionSource",
-     "value": "go-directive"
+    "component": {
+      "type": "application",
+      "name": "example.com/ms-go-fixture",
+      "purl": "pkg:golang/example.com/ms-go-fixture",
+      "bom-ref": "pkg:golang/example.com/ms-go-fixture",
+      "properties": [
+        {
+          "name": "cdx:go:goDirective",
+          "value": "1.25"
+        },
+        {
+          "name": "cdx:go:indirect",
+          "value": "false"
+        },
+        {
+          "name": "cdx:go:moduleGoVersion",
+          "value": "1.25"
+        },
+        {
+          "name": "cdx:go:resolvedToolchain",
+          "value": "1.27.4"
+        },
+        {
+          "name": "cdx:go:stdlibVersionSource",
+          "value": "go-directive"
+        },
+        {
+          "name": "cdx:golem:callGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:callGraphNodeCount",
+          "value": "5"
+        },
+        {
+          "name": "cdx:golem:cgoFileCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cgoMode",
+          "value": "disabled"
+        },
+        {
+          "name": "cdx:golem:cgoPackageCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainPatched",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainVersion",
+          "value": "go1.27.4"
+        },
+        {
+          "name": "cdx:golem:dataFlowCallGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:dataFlowElapsedMillis",
+          "value": "56"
+        },
+        {
+          "name": "cdx:golem:dataFlowMode",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:dataFlowPacks",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:declarationCount",
+          "value": "3"
+        },
+        {
+          "name": "cdx:golem:diagnosticCount",
+          "value": "3"
+        },
+        {
+          "name": "cdx:golem:fileCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:goDirectiveVersion",
+          "value": "1.25"
+        },
+        {
+          "name": "cdx:golem:goModReplaceCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:goVersion",
+          "value": "1.25"
+        },
+        {
+          "name": "cdx:golem:importCount",
+          "value": "4"
+        },
+        {
+          "name": "cdx:golem:includeAllFlows",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:localReplacementPresent",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:mainModule",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:moduleCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:modulePath",
+          "value": "example.com/ms-go-fixture"
+        },
+        {
+          "name": "cdx:golem:noRecurse",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:occurrenceEvidenceKinds",
+          "value": "symbolCall"
+        },
+        {
+          "name": "cdx:golem:packageCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:replaceModule",
+          "value": "example.com/ms-go-fixture/nativedep"
+        },
+        {
+          "name": "cdx:golem:replaceTargetPathKind",
+          "value": "relative"
+        },
+        {
+          "name": "cdx:golem:runtimeUsageCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategories",
+          "value": "http-client,native-interop,unsafe"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "http-client"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "unsafe"
+        },
+        {
+          "name": "cdx:golem:securitySignalCount",
+          "value": "4"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverities",
+          "value": "high,medium"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "high"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:golem:symbolCallOccurrenceCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:symbolKind",
+          "value": "function"
+        },
+        {
+          "name": "cdx:golem:testOnly",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:toolVersion",
+          "value": "4.5.0"
+        },
+        {
+          "name": "cdx:golem:usageCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:usageKind",
+          "value": "call"
+        },
+        {
+          "name": "cdx:golem:usageScope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:golem:usageScopes",
+          "value": "runtime"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "main.go",
+            "line": 34
+          },
+          {
+            "location": "main.go",
+            "line": 37
+          }
+        ]
+      }
     }
-   ]
-  }
- },
- "components": []
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "example.com/ms-go-fixture/nativedep",
+      "purl": "pkg:golang/example.com/ms-go-fixture/nativedep",
+      "bom-ref": "pkg:golang/example.com/ms-go-fixture/nativedep",
+      "properties": [
+        {
+          "name": "cdx:go:indirect",
+          "value": "false"
+        },
+        {
+          "name": "cdx:go:local_dir",
+          "value": "./nativedep"
+        },
+        {
+          "name": "cdx:go:moduleGoVersion",
+          "value": "1.25"
+        },
+        {
+          "name": "cdx:go:replaces",
+          "value": "example.com/ms-go-fixture/nativedep@v0.1.0"
+        },
+        {
+          "name": "cdx:golem:cgo:modulePath",
+          "value": "example.com/ms-go-fixture/nativedep"
+        },
+        {
+          "name": "cdx:golem:goVersion",
+          "value": "1.25"
+        },
+        {
+          "name": "cdx:golem:importAliasKind",
+          "value": "default"
+        },
+        {
+          "name": "cdx:golem:importDirect",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:importOccurrenceCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:localReplacement",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:modulePath",
+          "value": "example.com/ms-go-fixture/nativedep"
+        },
+        {
+          "name": "cdx:golem:occurrenceEvidenceKinds",
+          "value": "import"
+        },
+        {
+          "name": "cdx:golem:replacementModule",
+          "value": "./nativedep"
+        },
+        {
+          "name": "cdx:golem:runtimeUsageCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "native-interop"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "high"
+        },
+        {
+          "name": "cdx:golem:testOnly",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:usageScopes",
+          "value": "runtime"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "go.mod"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "main.go",
+            "line": 8
+          }
+        ]
+      }
+    }
+  ]
 }

@@ -380,10 +380,21 @@ def brief(finding: dict, **extra) -> dict:
     }
 
 
+def finding_files(finding: dict) -> set:
+    """The files a finding's locations name, as written in the finding."""
+    return {
+        str(location.get("file"))
+        for location in finding.get("locations") or []
+        if isinstance(location, dict) and location.get("file")
+    }
+
+
 def finding_matches(finding: dict, entry: dict) -> bool:
     """Whether a finding is of a label entry's category, carries one of its
-    rules (any rule when the entry names none) and sits on its purl (any
-    purl when it names none)."""
+    rules (any rule when the entry names none), sits on its purl (any purl
+    when it names none) and has a location in its file (any file when it
+    names none). A file is how a label names a finding in the scanned
+    project's own source, which carries no purl of its own."""
     rules = {str(rule).lower() for rule in entry.get("rules") or []}
     return (
         finding.get("category") == entry["category"]
@@ -391,6 +402,7 @@ def finding_matches(finding: dict, entry: dict) -> bool:
         and (
             not entry.get("purl") or label_key(entry["purl"]) in keys_of(finding.get("components"))
         )
+        and (not entry.get("file") or entry["file"] in finding_files(finding))
     )
 
 
@@ -420,22 +432,34 @@ def score_findings(findings: list, expected: list, forbidden: list) -> dict:
         for finding in findings
         if finding_matches(finding, control)
     ]
-    # A finding on a purl an expected entry names is a true positive of the
-    # label even when its rule id differs: the rules list proves the
-    # advisory, it does not bound it. Any other finding on a purl the same
-    # category's controls name is unexpected; a forbidden purl is controlled
-    # for its own category only.
-    expected_keys = label_keys(e["purl"] for e in expected)
-    controlled = {}
+    # A finding on a purl or in a file an expected entry names is a true
+    # positive of the label even when its rule id differs: the rules list
+    # proves the advisory, it does not bound it. Any other finding on a purl
+    # or in a file the same category's controls name is unexpected; a
+    # forbidden purl or file is controlled for its own category only.
+    expected_keys = label_keys(e["purl"] for e in expected if e.get("purl"))
+    expected_files = {e["file"] for e in expected if e.get("file")}
+    controlled: dict = {}
+    controlled_files: dict = {}
     for control in forbidden:
         if control.get("purl"):
             controlled.setdefault(control["category"], set()).add(label_key(control["purl"]))
+        if control.get("file"):
+            controlled_files.setdefault(control["category"], set()).add(control["file"])
+
+    def is_unexpected(finding: dict) -> bool:
+        keys, files = keys_of(finding.get("components")), finding_files(finding)
+        category = finding.get("category")
+        if keys & expected_keys or files & expected_files:
+            return False
+        return bool(
+            keys & controlled.get(category, set()) or files & controlled_files.get(category, set())
+        )
+
     unexpected = [
         brief(finding)
         for index, finding in enumerate(findings)
-        if index not in matched_findings
-        and not keys_of(finding.get("components")) & expected_keys
-        and keys_of(finding.get("components")) & controlled.get(finding.get("category"), set())
+        if index not in matched_findings and is_unexpected(finding)
     ]
     return {
         "expected": len(expected),
@@ -461,7 +485,10 @@ def stage_outcome(scan: ItemScan, category: str):
     stage (blint's binary review, once its ``binary-review`` stage) is read
     from its analyzer entries instead: a completed entry is the stage that
     completed and a failed one the stage that failed, the two outcomes the
-    stage recorded, so the scorer gates the category as it always did.
+    stage recorded, so the scorer gates the category as it always did. A
+    not-assessed entry is a stage that did not complete, with the entry's
+    reason: an analyzer whose type the inventory dropped never ran, and its
+    category is not assessed rather than scored as a miss.
     """
     names = [name for name, cats in stage_categories().items() if category in cats]
     stages = [stage for stage in scan.stages if stage.get("name") in names]
@@ -477,7 +504,7 @@ def stage_outcome(scan: ItemScan, category: str):
         for entry in entries:
             if not isinstance(entry, dict) or entry.get("name") not in gated:
                 continue
-            if entry.get("status") not in ("completed", "failed"):
+            if entry.get("status") not in ("completed", "failed", "not-assessed"):
                 continue
             stages.append(
                 {

@@ -19,7 +19,7 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "site-packages/nativepkg/_accel.c",
+            "location": "lib/python3.12/site-packages/nativepkg/_accel.c",
             "line": 1
           }
         ]

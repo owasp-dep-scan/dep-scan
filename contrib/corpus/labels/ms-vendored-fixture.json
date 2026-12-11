@@ -1,0 +1,32 @@
+{
+  "item": "ms-vendored-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "memory-safety",
+        "file": "src/app.c",
+        "rules": [
+          "MS-ALLOC-002"
+        ],
+        "citation": "src/app.c:13 reads buf[0] after the free at line 12, in the application's own source, which no vendored path covers"
+      },
+      {
+        "category": "memory-safety",
+        "purl": "pkg:generic/example/tinylib@1.0.0",
+        "file": "vendor/tinylib/vendored.c",
+        "rules": [
+          "MS-BOUND-002"
+        ],
+        "citation": "vendor/tinylib/vendored.c:10 copies the caller's len bytes into the eight-byte fixed buffer with no bound; bom.json names vendor/tinylib as the cdx:vendored:path of pkg:generic/example/tinylib@1.0.0"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "memory-safety",
+        "file": "src/ok.c",
+        "reason": "src/ok.c:7 bounds the copy by sizeof(fixed) before memcpy, so no memory-safety finding may fire in it"
+      }
+    ]
+  }
+}

@@ -48,9 +48,10 @@ PY
 
 ### What a failing scan looks like
 # A requested capability that cannot run exits 4; the error document is on
-# stdout in json format.
+# stdout in json format. The mobile check is one this version does not
+# implement, so the refusal is the same on every machine.
 set +e
-depscan scan pkg:pypi/requests@2.31.0 --checks memory-safety --format json \
+depscan scan pkg:pypi/requests@2.31.0 --checks mobile --format json \
   --no-banner -o "$SCANS/refused" > "$SCANS/refused.json" 2>/dev/null
 rc=$?
 echo "refused scan exit code: $rc"

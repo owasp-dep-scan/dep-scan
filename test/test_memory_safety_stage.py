@@ -452,7 +452,7 @@ def test_the_boundary_inventory_is_read_from_the_bom(tmp_path, monkeypatch):
     # The compiled-only category is never a present boundary.
     assert "cgo-unpinned-reachable" not in values["boundary:kinds"]
     not_assessed = values.get("boundary:notAssessed", "")
-    assert "CGO_ENABLED=1" in not_assessed
+    assert "cgo-unpinned-reachable" in not_assessed
     assert not any(f.rule == "MS-ALLOC-002" for f in findings)
 
 

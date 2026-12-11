@@ -1,0 +1,353 @@
+{
+  "tool": {
+    "name": "golem",
+    "version": "4.5.0",
+    "description": "Go Library Evidence Mapper: semantic Go source evidence and call graph analyzer"
+  },
+  "runtime": {
+    "goos": "darwin",
+    "goarch": "arm64",
+    "goVersion": "go1.27.4",
+    "languageVersion": "go1.27",
+    "workingDir": "/scan/root",
+    "patterns": [
+      "./..."
+    ],
+    "tests": false,
+    "targetGoos": "darwin",
+    "targetGoarch": "arm64"
+  },
+  "options": {
+    "directory": "/scan/root",
+    "noRecurse": false,
+    "includeAllFlows": false,
+    "patterns": [
+      "./..."
+    ],
+    "tests": false,
+    "includeStdlib": false,
+    "includeLocal": true,
+    "callGraphMode": "static",
+    "dataFlowMode": "all",
+    "dataFlowCallGraphMode": "static",
+    "dataFlowPacks": [
+      "all"
+    ],
+    "dataFlowWorkers": 4,
+    "dataFlowLargeRepoFunctions": 1000,
+    "dataFlowMaxFunctionInstructions": 200,
+    "dataFlowMaxTraceNodes": 64,
+    "dataFlowMaxTraceEdges": 128,
+    "dataFlowSkipGenerated": true,
+    "dataFlowSkipTests": true,
+    "maxProcs": 4,
+    "includeSsa": false,
+    "includeSources": false
+  },
+  "rootModules": [
+    {
+      "path": "example.com/ms-go-fixture",
+      "dir": "/scan/root",
+      "goMod": "/scan/root/go.mod",
+      "goVersion": "1.25",
+      "main": true,
+      "purl": "pkg:golang/example.com/ms-go-fixture"
+    }
+  ],
+  "modules": [
+    {
+      "path": "example.com/ms-go-fixture",
+      "dir": "/scan/root",
+      "goMod": "/scan/root/go.mod",
+      "goVersion": "1.25",
+      "main": true,
+      "purl": "pkg:golang/example.com/ms-go-fixture"
+    },
+    {
+      "path": "example.com/ms-go-fixture/nativedep",
+      "version": "v0.1.0",
+      "dir": "/scan/root/nativedep",
+      "goMod": "/scan/root/nativedep/go.mod",
+      "goVersion": "1.25",
+      "purl": "pkg:golang/example.com/ms-go-fixture/nativedep@v0.1.0",
+      "replace": {
+        "path": "./nativedep",
+        "dir": "/scan/root/nativedep",
+        "goMod": "/scan/root/nativedep/go.mod",
+        "goVersion": "1.25"
+      }
+    }
+  ],
+  "securitySignals": [
+    {
+      "id": "cgo-untyped-check|sha256:43a0359a4cb9d6aa2534f18db2c806b59253afcb0b622a73f8e44e0f75b769e9",
+      "category": "cgo-pointer-check-untyped",
+      "severity": "high",
+      "confidence": "high",
+      "packagePath": "example.com/ms-go-fixture/nativedep",
+      "symbol": "C.consume",
+      "description": "cgo checks this argument with no type information: the runtime scans the entire heap object behind the pointer and panics when any pointer field of that object holds an unpinned Go pointer.",
+      "recommendation": "Take the address inside the call, for example C.f(unsafe.Pointer(&s.field)), so cgo checks only that field, or pass memory C owns.",
+      "range": {
+        "start": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "line": 31,
+          "column": 23
+        },
+        "end": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "line": 31,
+          "column": 23
+        }
+      },
+      "properties": {
+        "panicRisk": "true",
+        "pointerSlots": "1"
+      }
+    },
+    {
+      "id": "example.com/ms-go-fixture|http-client|net/http.Get|/scan/root/main.go|23|19",
+      "category": "http-client",
+      "severity": "medium",
+      "confidence": "type-resolved",
+      "usageScope": "runtime",
+      "packagePath": "example.com/ms-go-fixture",
+      "symbol": "net/http.Get",
+      "description": "Uses package-level HTTP client defaults.",
+      "recommendation": "Prefer configured clients with timeouts and transport policy.",
+      "range": {
+        "start": {
+          "filename": "/scan/root/main.go",
+          "offset": 536,
+          "line": 23,
+          "column": 19
+        },
+        "end": {
+          "filename": "/scan/root/main.go",
+          "offset": 544,
+          "line": 23,
+          "column": 27
+        }
+      }
+    },
+    {
+      "id": "example.com/ms-go-fixture|unsafe|unsafe.Pointer|/scan/root/main.go|17|20",
+      "category": "unsafe",
+      "severity": "high",
+      "confidence": "type-resolved",
+      "usageScope": "runtime",
+      "packagePath": "example.com/ms-go-fixture",
+      "symbol": "unsafe.Pointer",
+      "description": "Uses Go unsafe APIs that bypass type and memory safety.",
+      "recommendation": "Review memory safety, pointer arithmetic, and data lifetime assumptions.",
+      "range": {
+        "start": {
+          "filename": "/scan/root/main.go",
+          "offset": 324,
+          "line": 17,
+          "column": 20
+        },
+        "end": {
+          "filename": "/scan/root/main.go",
+          "offset": 338,
+          "line": 17,
+          "column": 34
+        }
+      }
+    },
+    {
+      "id": "example.com/ms-go-fixture|unsafe|unsafe|/scan/root/main.go|6|2",
+      "category": "unsafe",
+      "severity": "high",
+      "confidence": "type-resolved",
+      "usageScope": "runtime",
+      "packagePath": "example.com/ms-go-fixture",
+      "symbol": "unsafe",
+      "description": "Uses Go unsafe APIs that bypass type and memory safety.",
+      "recommendation": "Review memory safety, pointer arithmetic, and data lifetime assumptions.",
+      "range": {
+        "start": {
+          "filename": "/scan/root/main.go",
+          "offset": 43,
+          "line": 6,
+          "column": 2
+        },
+        "end": {
+          "filename": "/scan/root/main.go",
+          "offset": 51,
+          "line": 6,
+          "column": 10
+        }
+      }
+    },
+    {
+      "id": "textual|sha256:225db714398e2de576d768fe5a843b50afa0783f7c214b1d4f474bb8df209eed",
+      "category": "native-interop",
+      "severity": "high",
+      "confidence": "textual",
+      "packagePath": "example.com/ms-go-fixture/nativedep",
+      "symbol": "C",
+      "description": "Imports cgo package C.",
+      "recommendation": "Review native build flags, linked libraries, and C memory safety.",
+      "range": {
+        "start": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "line": 3
+        },
+        "end": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "line": 3
+        }
+      }
+    }
+  ],
+  "cgo": {
+    "mode": "enabled",
+    "toolchainVersion": "go1.27.4",
+    "toolchainPatched": true,
+    "packageCount": 1,
+    "fileCount": 1,
+    "directiveCount": 0,
+    "riskyFlagCount": 0,
+    "riskCategories": [
+      "cgo-pointer-check-untyped"
+    ],
+    "pkgConfigCount": 0,
+    "sysoCount": 0,
+    "sysoInvalidCount": 0,
+    "unloadedPackageCount": 0,
+    "packages": [
+      {
+        "packagePath": "example.com/ms-go-fixture/nativedep",
+        "modulePath": "example.com/ms-go-fixture/nativedep",
+        "loaded": true,
+        "fileCount": 1,
+        "directiveCount": 0,
+        "riskCategories": [
+          "cgo-pointer-check-untyped"
+        ]
+      }
+    ],
+    "untypedPointerCheckCount": 1,
+    "callSites": [
+      {
+        "id": "cgo-call-site|example.com/ms-go-fixture/nativedep|/scan/root/nativedep/shim.go|491",
+        "packagePath": "example.com/ms-go-fixture/nativedep",
+        "symbol": "C.CString",
+        "position": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "offset": 490,
+          "line": 24,
+          "column": 8
+        },
+        "confidence": "textual",
+        "arguments": [
+          {
+            "index": 0,
+            "shape": "unchecked",
+            "owner": "unknown",
+            "position": {
+              "filename": "/scan/root/nativedep/shim.go",
+              "offset": 500,
+              "line": 24,
+              "column": 18
+            }
+          }
+        ]
+      },
+      {
+        "id": "cgo-call-site|example.com/ms-go-fixture/nativedep|/scan/root/nativedep/shim.go|514",
+        "packagePath": "example.com/ms-go-fixture/nativedep",
+        "symbol": "C.free",
+        "position": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "offset": 513,
+          "line": 25,
+          "column": 8
+        },
+        "confidence": "high",
+        "arguments": [
+          {
+            "index": 0,
+            "shape": "untyped",
+            "owner": "c",
+            "position": {
+              "filename": "/scan/root/nativedep/shim.go",
+              "offset": 520,
+              "line": 25,
+              "column": 15
+            }
+          }
+        ]
+      },
+      {
+        "id": "cgo-call-site|example.com/ms-go-fixture/nativedep|/scan/root/nativedep/shim.go|553",
+        "packagePath": "example.com/ms-go-fixture/nativedep",
+        "symbol": "C.strlen",
+        "position": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "offset": 552,
+          "line": 26,
+          "column": 13
+        },
+        "confidence": "textual",
+        "arguments": [
+          {
+            "index": 0,
+            "shape": "unchecked",
+            "owner": "c",
+            "position": {
+              "filename": "/scan/root/nativedep/shim.go",
+              "offset": 561,
+              "line": 26,
+              "column": 22
+            }
+          }
+        ]
+      },
+      {
+        "id": "cgo-call-site|example.com/ms-go-fixture/nativedep|/scan/root/nativedep/shim.go|675",
+        "packagePath": "example.com/ms-go-fixture/nativedep",
+        "symbol": "C.consume",
+        "position": {
+          "filename": "/scan/root/nativedep/shim.go",
+          "offset": 674,
+          "line": 31,
+          "column": 13
+        },
+        "confidence": "high",
+        "arguments": [
+          {
+            "index": 0,
+            "shape": "untyped",
+            "owner": "go",
+            "position": {
+              "filename": "/scan/root/nativedep/shim.go",
+              "offset": 684,
+              "line": 31,
+              "column": 23
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "dataFlow": {
+    "engine": "seam",
+    "mode": "all",
+    "stats": {
+      "sourceCount": 1,
+      "sinkCount": 1,
+      "sliceCount": 1,
+      "nodeCount": 2,
+      "edgeCount": 1,
+      "summaryCount": 0,
+      "functionCount": 270,
+      "instructionCount": 0,
+      "elapsedMillis": 234,
+      "uniqueFlowCount": 1,
+      "maxPathLength": 1,
+      "averagePathLength": 1
+    }
+  }
+}

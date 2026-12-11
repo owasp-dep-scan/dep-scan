@@ -1,8 +1,9 @@
 # ms-cpp-fixture
 
 A small C++ fixture for the memory-safety check, with labelled findings and
-a negative control. The sources were written for this fixture; atom 4.0.7
-reports the labels below, verified by hand.
+a negative control. The sources were written for this fixture and are under
+the MIT licence in `LICENSE`; atom 4.0.7 reports the labels below, verified
+by hand.
 
 Labels:
 

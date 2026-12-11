@@ -1,0 +1,44 @@
+{
+  "item": "ms-c-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "memory-safety",
+        "file": "src/double_free.c",
+        "rules": [
+          "MS-ALLOC-001"
+        ],
+        "citation": "src/double_free.c:10-11 releases buf twice with free; MS-ALLOC-001 is atom's double-free rule"
+      },
+      {
+        "category": "memory-safety",
+        "file": "src/use_after_free.c",
+        "rules": [
+          "MS-ALLOC-002"
+        ],
+        "citation": "src/use_after_free.c:11 reads buf[0] after the free at line 10; MS-ALLOC-002 is atom's use-after-free rule"
+      },
+      {
+        "category": "memory-safety",
+        "file": "src/oob_write.c",
+        "rules": [
+          "MS-BOUND-002"
+        ],
+        "citation": "src/oob_write.c:12 copies the caller's len bytes into the eight-byte fixed buffer with no bound; MS-BOUND-002 is atom's unbounded-copy rule"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "memory-safety",
+        "file": "negative/checked_copy.c",
+        "reason": "negative/checked_copy.c:7 bounds the copy by sizeof(fixed) before memcpy, so no memory-safety finding may fire in it"
+      },
+      {
+        "category": "memory-safety",
+        "file": "negative/freed_once.c",
+        "reason": "negative/freed_once.c allocates 16 bytes, writes 16 with memset, reads the first byte before the single free and never touches the buffer again, so no memory-safety finding may fire in it"
+      }
+    ]
+  }
+}

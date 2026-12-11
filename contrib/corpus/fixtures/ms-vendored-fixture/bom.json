@@ -13,13 +13,15 @@
   "components": [
     {
       "type": "library",
-      "name": "sqlite-amalgamation",
-      "purl": "pkg:generic/sqlite-amalgamation@3.0.0",
+      "group": "example",
+      "name": "tinylib",
+      "version": "1.0.0",
+      "purl": "pkg:generic/example/tinylib@1.0.0",
       "bom-ref": "vendored-1",
       "properties": [
         {
           "name": "cdx:vendored:path",
-          "value": "vendor/sqlite-amalg"
+          "value": "vendor/tinylib"
         }
       ]
     }

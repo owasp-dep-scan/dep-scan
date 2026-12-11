@@ -204,6 +204,12 @@
         }
       }
     },
+    "labelFile": {
+      "type": "string",
+      "pattern": "^[^/\\\\]",
+      "minLength": 1,
+      "description": "A path relative to the scanned project's root, with forward slashes, as the finding's location writes it."
+    },
     "findings": {
       "type": "object",
       "required": ["source"],
@@ -216,7 +222,8 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["category", "purl", "rules"],
+            "required": ["category", "rules"],
+            "anyOf": [{ "required": ["purl"] }, { "required": ["file"] }],
             "additionalProperties": false,
             "properties": {
               "category": {
@@ -224,6 +231,10 @@
               },
               "purl": {
                 "$ref": "#/$defs/purl"
+              },
+              "file": {
+                "$ref": "#/$defs/labelFile",
+                "description": "A file one of the finding's locations names. A finding in the scanned project's own source carries no purl, so its label names the file instead."
               },
               "rules": {
                 "type": "array",
@@ -253,6 +264,10 @@
               "purl": {
                 "$ref": "#/$defs/purl",
                 "description": "The negative control: no finding of this category on this purl. Omit to forbid the rules on every purl."
+              },
+              "file": {
+                "$ref": "#/$defs/labelFile",
+                "description": "The negative control by file: no finding of this category with a location in this file. Omit to forbid the rules in every file."
               },
               "rules": {
                 "type": "array",
@@ -284,7 +299,7 @@
             "properties": {
               "expected": {
                 "items": {
-                  "required": ["category", "purl", "rules", "citation"]
+                  "required": ["category", "rules", "citation"]
                 }
               }
             }

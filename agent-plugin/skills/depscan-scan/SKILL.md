@@ -162,7 +162,9 @@ gates; checks that cannot run become not-assessed entries in the manifest.
 | `license` | License analysis. |
 | `reachability` | Reachability enrichment; needs cdxgen 13.8.0 or newer. |
 | `supply-chain` | The supply-chain audit through cdxgen's cdx-audit (cdxgen 13.9.0 or newer). |
-| `binary`, `memory-safety`, `mobile`, `code`, `crypto` | Present as names, but several are not implemented in this version and exit 4 with the reason. Probe with `depscan doctor` before promising one. |
+| `binary` | Binary hardening through blint; exits 4 without blint. |
+| `memory-safety` | C and C++ defects through atom and the unsafe-boundary inventory of Go, Rust and Kotlin code; exits 4 without atom. See `depscan-memory-safety`. |
+| `mobile`, `code`, `crypto` | Present as names, but not implemented in this version: naming one exits 4 with the reason. Probe with `depscan doctor` before promising one. |
 | `all` | Every check; the ones that cannot run are recorded, not refused. |
 
 Other options worth knowing: `--exclude-type <type>` drops a detected
