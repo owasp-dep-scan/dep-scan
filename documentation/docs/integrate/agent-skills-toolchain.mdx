@@ -56,6 +56,10 @@ installation and [the MCP server](../integrate/mcp) for the read tools.
 
 ## "Are there memory-safety defects in our native code?"
 
+- Scan a source tree for them: the `memory-safety` check
+  (`depscan scan --checks memory-safety`) runs atom's memory-safety
+  command over the C and C++ sources and reads the unsafe-boundary
+  inventory of the scan's BOM
 - Find them and rank by reach: `depscan-memory-safety` (atom and chen's
   37 rules, compile commands, SARIF)
 - Inventory the unsafe boundaries in Go, Rust and Android apps: the same

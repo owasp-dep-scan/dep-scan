@@ -597,6 +597,82 @@ def _read_reachability_tool_report(
     )
 
 
+def _read_memory_safety_report(
+    scan_dir,
+    files,
+    entry,
+    relative,
+    path,
+    document,
+    source_root,
+    versions,
+    reads,
+):
+    """One atom memory-safety findings document as evidence records.
+
+    The document validates against atom's published schema exactly as it
+    did when the scan read it; a rebuild that cannot validate it reads no
+    records from it, the same not-assessed outcome the scan had. The BOM
+    documents the manifest lists feed the vendored-path index, and the
+    parse report beside the findings file feeds the coverage caveats.
+    """
+    from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+    from analysis_lib.evidence.adapters import not_assessed
+
+    document, problem = _validated_memory_safety(document)
+    if problem:
+        reads.append((relative, not_assessed(problem)))
+        return True
+    components = []
+    for candidate in files:
+        if candidate.get("role") != "bom":
+            continue
+        bom_path = os.path.join(scan_dir, *str(candidate.get("path")).split("/"))
+        bom_document = _read_json(bom_path)
+        if not isinstance(bom_document, dict):
+            continue
+        metadata = bom_document.get("metadata")
+        if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
+            components.append(metadata["component"])
+        components.extend(c for c in bom_document.get("components") or [] if isinstance(c, dict))
+    group = _group_of(entry)
+    project_root = _project_root_of(scan_dir, group, source_root) if group[1] else source_root
+    parse_report = None
+    stem = str(entry.get("path") or "")
+    if stem.endswith("-memory-safety.json"):
+        parse_path = os.path.join(scan_dir, *stem[: -len("-memory-safety.json")].split("/")) + (
+            "-parse-report.json"
+        )
+        parse_document = _read_json(parse_path)
+        if isinstance(parse_document, dict):
+            parse_report = parse_document
+    reads.append(
+        (
+            relative,
+            memory_safety_adapter.extract(
+                document,
+                source=relative,
+                producer_version=versions.get("atom", ""),
+                source_root=project_root,
+                bom_components=components,
+                parse_report=parse_report,
+            ),
+        )
+    )
+    return True
+
+
+def _validated_memory_safety(document):
+    """The findings document as the adapter takes it, with the reason it is
+    unusable when the JSON holds something else."""
+    if isinstance(document, list) or isinstance(document, dict):
+        return document, None
+    return None, (
+        "the atom memory-safety findings were not assessed: the file holds a "
+        f"{type(document).__name__}, not the JSON array atom writes"
+    )
+
+
 #: The rebuild's raw-report readers, by analyzer name. The registry
 #: decides which analyzers' raw reports the rebuild reads
 #: (``reports.rebuild``); this table is the reader each one uses.
@@ -604,6 +680,7 @@ _RAW_REPORT_READERS = {
     "blint": _read_blint_report,
     "cdx-audit": _read_cdx_audit_report,
     "tracebom": _read_tracebom_report,
+    "memory-safety": _read_memory_safety_report,
     "rusi": _read_reachability_tool_report,
     "golem": _read_reachability_tool_report,
     "kosi": _read_reachability_tool_report,

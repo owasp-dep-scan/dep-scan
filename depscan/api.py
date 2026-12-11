@@ -777,6 +777,19 @@ def _run_stage_sequence(
             )
             _stage(
                 ctx,
+                "memory-safety",
+                pipeline.stage_memory_safety,
+                ctx,
+                tscan,
+                project_type=project_type,
+                capabilities=["memory-safety"],
+                skipped=bool(not getattr(options, "memory_safety", False)),
+                skipped_reason="the memory-safety check was not requested; add memory-safety "
+                "to --checks",
+                analyzer=("memory-safety", tscan),
+            )
+            _stage(
+                ctx,
                 "matching",
                 pipeline.stage_matching,
                 ctx,

@@ -40,7 +40,15 @@ from depscan.lib.scan_directory import SCAN_LOG_FILE
 
 #: Stages a project type goes through, in the order the pipeline runs them;
 #: the overall bar counts them. ``explain`` runs only when the scan renders.
-TYPE_STAGES = ("inventory", "licenses", "risk", "enrichment", "matching", "vdr")
+TYPE_STAGES = (
+    "inventory",
+    "licenses",
+    "risk",
+    "enrichment",
+    "memory-safety",
+    "matching",
+    "vdr",
+)
 
 #: The longest list of running tools the display draws before it folds the
 #: rest into a count.

@@ -252,9 +252,10 @@
             "minimal-api",
             "record-skipped",
             "location-outside-root",
-            "attributed"
+            "attributed",
+            "run-config"
           ],
-          "description": "budget and timeout when the producer stopped early; collapsed-edges and unresolved-call-sites when the producer's own analysis was imprecise; coverage-gap when a part of the scan had no analysis; path-truncated when a witness path was cut at 64 nodes; minimal-api for an entry point whose attribution the producer may have misplaced; record-skipped for a producer object that could not become a record; location-outside-root for a file the producer named outside the scanned source root, which the record leaves out rather than carry as an absolute path; attributed for a record dep-scan made by joining a producer's record, which names no package, to the packages that occur in its file."
+          "description": "budget and timeout when the producer stopped early; collapsed-edges and unresolved-call-sites when the producer's own analysis was imprecise; coverage-gap when a part of the scan had no analysis; path-truncated when a witness path was cut at 64 nodes; minimal-api for an entry point whose attribution the producer may have misplaced; record-skipped for a producer object that could not become a record; location-outside-root for a file the producer named outside the scanned source root, which the record leaves out rather than carry as an absolute path; attributed for a record dep-scan made by joining a producer's record, which names no package, to the packages that occur in its file. run-config states how a run was configured: the atom file it reused or built, the library profiles it followed, the defines its macro census chose, the digest of the configuration file it was given; it is a fact about the run, not a part of the scan that went unassessed, so the coverage readers skip it."
         },
         "detail": {
           "type": "string",

@@ -844,7 +844,7 @@ def _one_document(capsys):
     return json.loads(captured.out), captured
 
 
-@pytest.mark.parametrize("required", ["reachability:rust", "memory-safety:c"])
+@pytest.mark.parametrize("required", ["reachability:rust", "mobile:android"])
 def test_require_unavailable_capability_exits_four_in_text(fixed_report, capsys, required):
     """Unavailable and not-implemented capabilities both fail ``--require``,
     and the text report is still printed next to the message."""
@@ -858,7 +858,7 @@ def test_require_unavailable_capability_exits_four_in_text(fixed_report, capsys,
     assert "vulnerabilities" not in captured.err
 
 
-@pytest.mark.parametrize("required", ["reachability:rust", "memory-safety:c"])
+@pytest.mark.parametrize("required", ["reachability:rust", "mobile:android"])
 def test_require_unavailable_capability_exits_four_with_the_error_document(
     fixed_report, capsys, required
 ):

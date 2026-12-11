@@ -1,0 +1,196 @@
+"""The memory-safety findings converter.
+
+The converter reads only records: atom's weakness records become defect
+findings, the boundary inventory records become the informational
+findings. Every test here carries a positive control, so a converter that
+stops reading records cannot pass by returning nothing.
+"""
+
+from analysis_lib.evidence import EvidenceCaveat
+from analysis_lib.evidence.adapters import boundaries as boundaries_adapter
+from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+
+def _atom_record(**overrides):
+    finding = {
+        "rule": "MS-ALLOC-002",
+        "cwe": "CWE-416",
+        "kind": "use-after-free",
+        "file": "ms-c-fixture/src/ua.c",
+        "line": 11,
+        "column": 12,
+        "severity": "high",
+        "confidence": "high",
+        "message": "buf: a pointer already freed is read or written",
+        "function": "probe_after_release",
+        "flow": [
+            {"file": "src/ua.c", "line": 11, "code": "buf[0]", "role": "memory-operation"},
+            {"file": "src/ua.c", "line": 10, "code": "free(buf)", "role": "definition"},
+        ],
+        "fingerprint": "1ddb4646823cd5e3ee30c6c64b5810ece9dead3037d68dbea6d9a096178b7999",
+        "atom": "app.atom",
+        **overrides,
+    }
+    result = memory_safety_adapter.extract(
+        [finding],
+        source="analysis/memory-safety/c-root-memory-safety.json",
+        producer_version="4.0.7",
+        source_root="/checkout/ms-c-fixture",
+    )
+    assert result.status == "completed"
+    return result.records[0]
+
+
+def test_an_atom_record_becomes_a_finding_with_every_field():
+    finding = findings_from_memory_safety_records([_atom_record()])
+    assert len(finding) == 1
+    document = finding[0].to_dict()
+    assert document["category"] == "memory-safety"
+    assert document["rule"] == "MS-ALLOC-002"
+    assert document["cwes"] == [416]
+    assert document["severity"] == "high"
+    assert document["confidence"] == "high"
+    assert document["producer"] == {"name": "atom", "version": "4.0.7"}
+    assert document["title"].startswith("buf:")
+    assert document["locations"][0]["file"] == "src/ua.c"
+    assert document["locations"][0]["function"] == "probe_after_release"
+    assert document.get("components") is None
+
+
+def test_the_id_is_dsf1_and_the_atom_fingerprint_rides_in_the_evidence():
+    finding = findings_from_memory_safety_records([_atom_record()])
+    document = finding[0].to_dict()
+    assert document["id"].startswith("dsf1:")
+    assert document["evidence"] == [
+        "atom/memorySafety/v1=1ddb4646823cd5e3ee30c6c64b5810ece9dead3037d68dbea6d9a096178b7999"
+    ]
+
+
+def test_the_id_survives_a_moved_root_and_a_line_change():
+    first = findings_from_memory_safety_records([_atom_record()])
+    moved = memory_safety_adapter.extract(
+        [{
+            "rule": "MS-ALLOC-002",
+            "cwe": "CWE-416",
+            "kind": "use-after-free",
+            "file": "ms-c-fixture/src/ua.c",
+            "line": 99,
+            "column": 12,
+            "severity": "high",
+            "confidence": "high",
+            "message": "buf: a pointer already freed is read or written",
+            "function": "probe_after_release",
+            "flow": [
+                {"file": "src/ua.c", "line": 11, "code": "buf[0]", "role": "memory-operation"},
+            ],
+            "fingerprint": "2ddb4646823cd5e3ee30c6c64b5810ece9dead3037d68dbea6d9a096178b7999",
+            "atom": "app.atom",
+        }],
+        source="analysis/memory-safety/c-root-memory-safety.json",
+        producer_version="4.0.7",
+        source_root="/checkout/other/ms-c-fixture",
+    )
+    second = findings_from_memory_safety_records(moved.records)
+    # The analysed directory's name is stripped from the file, and the line
+    # is not part of the id, so the same finding in a moved tree keeps it.
+    assert second[0].locations
+    assert second[0].locations[0].file == "src/ua.c"
+    assert first[0].id == second[0].id
+
+
+def test_a_mutated_record_changes_the_finding():
+    """Positive control: the converter reads the records, so a record whose
+    rule differs produces a different finding."""
+    finding = findings_from_memory_safety_records([_atom_record(rule="MS-ALLOC-009")])
+    assert finding[0].rule == "MS-ALLOC-009"
+    assert finding[0].id != findings_from_memory_safety_records([_atom_record()])[0].id
+
+
+def test_an_empty_record_list_yields_no_finding():
+    """Positive control: the converter maps records, not atmosphere."""
+    assert findings_from_memory_safety_records([]) == []
+    assert findings_from_memory_safety_records(None) == []
+
+
+def test_instances_become_the_property_and_are_never_grouped():
+    record = _atom_record(instances=["int", "long"])
+    finding = findings_from_memory_safety_records([record])
+    document = finding[0].to_dict()
+    values = {p["name"]: p["value"] for p in document["properties"]}
+    assert values["atom:instances"] == "int, long"
+    assert values["atom:kind"] == "use-after-free"
+
+
+def test_a_non_integer_cwe_keeps_the_finding_without_the_cwe():
+    finding = findings_from_memory_safety_records([_atom_record(cwe="CWE-?")])
+    assert finding[0].cwes is None
+    assert finding[0].rule == "MS-ALLOC-002"
+
+
+def test_the_component_purl_and_the_coverage_reasons_travel():
+    record = _atom_record()
+    record.subject.purls = ["pkg:generic/sqlite@3"]
+    record.caveats = list(record.caveats or []) + [
+        EvidenceCaveat(kind="coverage-gap", detail="src/partial.c: partial (syntax error)")
+    ]
+    finding = findings_from_memory_safety_records([record])
+    document = finding[0].to_dict()
+    assert document["components"] == ["pkg:generic/sqlite@3"]
+    reasons = document["coverage"]["reasons"]
+    assert reasons and reasons[-1]["detail"] == "src/partial.c: partial (syntax error)"
+    assert document["coverage"]["state"] == "assessed"
+
+
+def test_a_boundary_record_becomes_one_informational_finding():
+    bom = {
+        "components": [
+            {
+                "purl": "pkg:golang/github.com/example/cgo-lib@v1.0.0",
+                "properties": [
+                    {"name": "cdx:golem:securitySignalCategory", "value": "native-interop"},
+                    {"name": "cdx:golem:securitySignalCategory", "value": "unsafe-pointer"},
+                    {"name": "cdx:golem:cgo:riskCategories", "value": "cgo-pointer-check-untyped"},
+                    {"name": "cdx:golem:securitySignalCount", "value": "3"},
+                ],
+            }
+        ],
+        "metadata": {
+            "tools": {"components": [{"name": "golem", "version": "4.5.0"}]}
+        },
+    }
+    result = boundaries_adapter.extract([bom], source="boms/go-bom.json")
+    findings = findings_from_memory_safety_records(result.records)
+    assert len(findings) == 1
+    document = findings[0].to_dict()
+    assert document["rule"] == "MS-BOUNDARY-GOLEM"
+    assert document["severity"] == "info"
+    assert document["producer"] == {"name": "golem", "version": "4.5.0"}
+    assert document["components"] == ["pkg:golang/github.com/example/cgo-lib@v1.0.0"]
+    values = {p["name"]: p["value"] for p in document["properties"]}
+    assert values["boundary:kinds"] == "native-interop, unsafe-pointer, cgo-pointer-check-untyped"
+    assert values["boundary:count:signals"] == "3"
+
+
+def test_a_boundary_record_without_the_marker_is_not_ours():
+    bom = {
+        "components": [
+            {
+                "purl": "pkg:golang/github.com/example/cgo-lib@v1.0.0",
+                "properties": [
+                    {"name": "cdx:golem:securitySignalCategory", "value": "native-interop"},
+                ],
+            }
+        ]
+    }
+    result = boundaries_adapter.extract([bom], source="boms/go-bom.json")
+    record = result.records[0]
+    assert record.attributes is not None
+    record.attributes.pop("inventory")
+    assert findings_from_memory_safety_records([record]) == []
+
+
+def test_a_weakness_record_of_another_producer_stays_out():
+    record = _atom_record()
+    record.producer.name = "dosai"
+    assert findings_from_memory_safety_records([record]) == []

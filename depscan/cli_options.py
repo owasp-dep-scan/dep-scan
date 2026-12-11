@@ -182,6 +182,64 @@ def build_parser():
         help="Run the supply-chain audit through cdx-audit (the supply-chain check sets this).",
     )
     parser.add_argument(
+        "--memory-safety-deps",
+        action="store_true",
+        default=False,
+        dest="memory_safety_deps",
+        help="With the memory-safety check, also run atom memory-safety on the "
+        "installed dependency directories that carry C or C++ sources, one budget "
+        "per package. Nothing is installed to get here: the packages come from "
+        "cdxgen's occurrence evidence, and a tree without installs reports its "
+        "native dependencies as not assessed.",
+    )
+    parser.add_argument(
+        "--memory-safety-min-confidence",
+        default="medium",
+        choices=("high", "medium", "low"),
+        dest="memory_safety_min_confidence",
+        help="Drop memory-safety findings below this confidence (default: medium).",
+    )
+    parser.add_argument(
+        "--memory-external-paths",
+        dest="memory_external_paths",
+        help="Regular expression of vendored input paths atom marks as external "
+        "beside the directories the BOM already names (passed to atom as "
+        "--external-paths).",
+    )
+    parser.add_argument(
+        "--memory-api-config",
+        dest="memory_api_config",
+        help="Path to a memory-apis.json declaring in-house allocation and copy "
+        "wrappers (passed to atom as --memory-api-config; its digest is recorded "
+        "in the manifest).",
+    )
+    parser.add_argument(
+        "--memory-api-profiles",
+        default="auto",
+        dest="memory_api_profiles",
+        help="Which declared memory-API library profiles the memory-safety overlay "
+        "applies: auto selects per translation unit, none turns profiles off, or a "
+        "comma list forces exactly those (default: auto).",
+    )
+    parser.add_argument(
+        "--c-build-contexts",
+        default="first",
+        choices=("first", "all"),
+        dest="c_build_contexts",
+        help="With a compilation database that compiles one file more than once, "
+        "analyse the first entry's build context (first, the default) or every "
+        "distinct one (all, at a multiplied cost).",
+    )
+    parser.add_argument(
+        "--memory-safety-configure",
+        action="store_true",
+        default=False,
+        dest="memory_safety_configure",
+        help="Allow running CMake to export a compilation database when the project "
+        "carries none. Off by default: the default scan never runs a configure step "
+        "in the scanned project.",
+    )
+    parser.add_argument(
         "--fail-on-error",
         action="store_true",
         default=os.getenv("DEPSCAN_FAIL_ON_ERROR", "") in ("true", "1"),
