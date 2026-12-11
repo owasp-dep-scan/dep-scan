@@ -1,0 +1,25 @@
+packages/analysis-lib/src/analysis_lib/findings/fingerprint.py
+  s_7318da1b9edd46::t_c204add7e79155 34-40,50,130-138,157-162,180-185,188
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding-fingerprint-vectors.json
+  s_7318da1b9edd46::t_ef3de068195c30 475,481,784,788-876
+packages/analysis-lib/tests/test_findings_assets.py
+  s_7318da1b9edd46::t_a4dbde238ed5ce 8,12-14,18,22-24,39,58-203
+packages/analysis-lib/tests/test_findings_fingerprint.py
+  s_7318da1b9edd46::t_5531b7d61cf6ce 131-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "865042084f386d253742236df9428c2026fd932d",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
