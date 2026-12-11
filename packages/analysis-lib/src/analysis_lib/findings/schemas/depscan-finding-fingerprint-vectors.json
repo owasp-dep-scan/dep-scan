@@ -472,13 +472,13 @@
       "components": [
         "pkg:generic/shopapp@2.4.1"
       ],
-      "file": "src/men\u00fc/main.c",
+      "file": "src/menü/main.c",
       "function": "wmain",
       "symbols": [
         "printf"
       ]
     },
-    "canonical": "[\"dsf\",1,\"code\",\"CODE-FMT-STRING-001\",[\"pkg:generic/shopapp\"],\"src/men\u00fc/main.c\",\"wmain\",[\"printf\"]]",
+    "canonical": "[\"dsf\",1,\"code\",\"CODE-FMT-STRING-001\",[\"pkg:generic/shopapp\"],\"src/menü/main.c\",\"wmain\",[\"printf\"]]",
     "id": "dsf1:64f6ea5d7ac5625f5ebb999a2842b405d6dbe5ad836ebd8291c0c83b042fbae4"
   },
   {
@@ -781,11 +781,98 @@
         {
           "ref": null,
           "type": "host",
-          "identity": "id=9f2c1e77ab"
+          "identity": "id=39e28ef58b8eed6f0a907ac522de985bc62d9a9b13ad718c4f7de140d77bf7ac"
         }
       ]
     },
-    "canonical": "[\"dsf\",1,\"isolation\",\"HOST-TENANCY\",[],\"\",\"\",[\"asset/host/id=9f2c1e77ab\"]]",
-    "id": "dsf1:9cc53d69200ecc32ffdd66ae8462b420076485f30c9cc7542553a4dad53e0510"
+    "canonical": "[\"dsf\",1,\"isolation\",\"HOST-TENANCY\",[],\"\",\"\",[\"asset/host/id=39e28ef58b8eed6f0a907ac522de985bc62d9a9b13ad718c4f7de140d77bf7ac\"]]",
+    "id": "dsf1:506352e7860e140334085273abd74f254179557fe5c7e6562cdb6b39826d7e2d"
+  },
+  {
+    "name": "asset-two-assets",
+    "input": {
+      "category": "isolation",
+      "rule": "ISO-GPU-SHARED",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "urn:cdxgen:component:device:gpu:GX-2:1.4.1",
+          "type": "device",
+          "identity": "vendor=Acme;model=GX-2;class=gpu"
+        },
+        {
+          "ref": "urn:example:kernel:6.8.0-45-generic",
+          "type": "kernel",
+          "identity": "release=6.8.0-45-generic;arch=arm64"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"ISO-GPU-SHARED\",[],\"\",\"\",[\"asset/device/vendor=Acme;model=GX-2;class=gpu\",\"asset/kernel/release=6.8.0-45-generic;arch=arm64\"]]",
+    "id": "dsf1:687f75a381c0475aa6ab3305b3372712d8ac41aedc433d37b207d86dfd7800a0"
+  },
+  {
+    "name": "asset-two-assets-reversed",
+    "input": {
+      "category": "isolation",
+      "rule": "ISO-GPU-SHARED",
+      "components": [],
+      "file": "",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "urn:example:kernel:6.8.0-45-generic",
+          "type": "kernel",
+          "identity": "release=6.8.0-45-generic;arch=arm64"
+        },
+        {
+          "ref": "urn:cdxgen:component:device:gpu:GX-2:1.4.1",
+          "type": "device",
+          "identity": "vendor=Acme;model=GX-2;class=gpu"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"isolation\",\"ISO-GPU-SHARED\",[],\"\",\"\",[\"asset/device/vendor=Acme;model=GX-2;class=gpu\",\"asset/kernel/release=6.8.0-45-generic;arch=arm64\"]]",
+    "id": "dsf1:687f75a381c0475aa6ab3305b3372712d8ac41aedc433d37b207d86dfd7800a0"
+  },
+  {
+    "name": "asset-beside-a-purl",
+    "input": {
+      "category": "crypto",
+      "rule": "CBS-001",
+      "components": [
+        "pkg:npm/md5@2.3.0"
+      ],
+      "file": "package-lock.json",
+      "function": "",
+      "symbols": [],
+      "assets": [
+        {
+          "ref": "crypto/algorithm/md5@1.2.840.113549.2.5",
+          "type": "crypto-asset",
+          "identity": "oid=1.2.840.113549.2.5"
+        }
+      ]
+    },
+    "canonical": "[\"dsf\",1,\"crypto\",\"CBS-001\",[\"pkg:npm/md5\"],\"package-lock.json\",\"\",[]]",
+    "id": "dsf1:3a5b6138c7fa6cb13bae7626aa33724dc4adbe7ea8c13903a372a4ed6e60f0ed"
+  },
+  {
+    "name": "asset-beside-a-purl-without-the-asset",
+    "input": {
+      "category": "crypto",
+      "rule": "CBS-001",
+      "components": [
+        "pkg:npm/md5@2.3.0"
+      ],
+      "file": "package-lock.json",
+      "function": "",
+      "symbols": []
+    },
+    "canonical": "[\"dsf\",1,\"crypto\",\"CBS-001\",[\"pkg:npm/md5\"],\"package-lock.json\",\"\",[]]",
+    "id": "dsf1:3a5b6138c7fa6cb13bae7626aa33724dc4adbe7ea8c13903a372a4ed6e60f0ed"
   }
 ]

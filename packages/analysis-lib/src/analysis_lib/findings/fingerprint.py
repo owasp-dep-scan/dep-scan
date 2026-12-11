@@ -31,10 +31,13 @@ schema reproduce every id from their raw inputs alone, which is what a
 TypeScript or Go implementation needs.
 
 Assets. A finding whose subject is an asset (a crypto algorithm, a kernel, a
-workload) has no purl; its identity is what stays stable across runs, so the
-identity joins the symbols, spelled ``asset/<type>/<identity>`` and never the
-bom-ref that named the asset. Two runs whose bom-refs differ hash one id; the
-vectors carry one per asset type.
+workload) and that names no purl is identified by the asset: its identity joins
+the symbols, spelled ``asset/<type>/<identity>`` and never the bom-ref that
+named the asset, sorted, after the path symbols. Two runs whose bom-refs differ
+hash one id, and so do two runs that list the same assets in another order. A
+finding that names a purl ignores its assets in the id, so the id of a package
+finding never moves when a producer starts naming assets beside it. The vectors
+carry one per asset type, a reversed pair and a purl-plus-asset case.
 """
 
 import hashlib
@@ -44,6 +47,7 @@ from typing import Any, Iterable, List
 
 from packageurl import PackageURL
 
+from analysis_lib.findings.assets import asset_key, fingerprint_symbol, parse_identity
 from analysis_lib.findings.categories import category_enum
 
 FINGERPRINT_VERSION = 1
@@ -123,9 +127,15 @@ def _canonical_payload(
     components are sorted and de-duplicated after normalisation, and symbols
     keep their first occurrence in path order. Both are collections, so a
     plain string would iterate one character at a time; the type checks below
-    turn that mistake into an error instead of a silently wrong id. An
-    asset enters the symbols as its identity, spelled ``asset/<type>/<identity>``
-    and never by its bom-ref, so two runs whose bom-refs differ hash one id.
+    turn that mistake into an error instead of a silently wrong id.
+
+    An asset enters the symbols as its identity, spelled
+    ``asset/<type>/<identity>`` and never by its bom-ref, so two runs whose
+    bom-refs differ hash one id. Asset symbols are sorted and follow the path
+    symbols, so the order a producer lists assets in never moves the id. They
+    enter only when the finding names no purl: a finding about a package is
+    identified by the package, and adding an asset to it later must not
+    change its id.
     """
     if category not in CATEGORIES:
         raise ValueError(f"unknown finding category {category!r}")
@@ -144,11 +154,12 @@ def _canonical_payload(
         if symbol not in seen_symbols:
             seen_symbols.add(symbol)
             symbol_list.append(symbol)
-    for asset in assets:
-        symbol = _asset_symbol(asset)
-        if symbol not in seen_symbols:
-            seen_symbols.add(symbol)
-            symbol_list.append(symbol)
+    asset_symbols = sorted({_asset_symbol(asset) for asset in assets})
+    if not component_set:
+        for symbol in asset_symbols:
+            if symbol not in seen_symbols:
+                seen_symbols.add(symbol)
+                symbol_list.append(symbol)
     return [
         "dsf",
         FINGERPRINT_VERSION,
@@ -166,17 +177,15 @@ def _asset_symbol(asset: Any) -> str:
 
     An asset arrives as an :class:`analysis_lib.findings.assets.Asset` or as
     the raw ``{ref, type, identity}`` document, which is the shape the test
-    vectors carry and the shape another implementation reads."""
-    if isinstance(asset, dict):
-        identity = str(asset.get("identity") or "")
-        type_ = str(asset.get("type") or "")
+    vectors carry and the shape another implementation reads. Either way the
+    identity is read back through the asset builder's rules, so an identity
+    that names a hostname as a host id, or is out of canonical order, raises
+    instead of entering an id."""
+    if isinstance(asset, dict) or (hasattr(asset, "identity") and hasattr(asset, "type")):
+        type_, identity = asset_key(asset)
         if not identity or not type_:
             raise ValueError("an asset needs its type and identity")
-        return f"asset/{type_}/{identity}"
-    from analysis_lib.findings.assets import fingerprint_symbol
-
-    if hasattr(asset, "identity") and hasattr(asset, "type"):
-        return fingerprint_symbol(asset)
+        return fingerprint_symbol(parse_identity(type_, identity))
     raise ValueError("assets must be analysis_lib.findings.assets.Asset objects")
 
 

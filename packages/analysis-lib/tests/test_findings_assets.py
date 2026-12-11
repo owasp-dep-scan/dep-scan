@@ -5,16 +5,23 @@ import json
 
 import pytest
 
+from analysis_lib.findings import assets as assets_lib
 from analysis_lib.findings.assets import (
     ASSET_TYPES,
     asset_from_bom_ref,
+    asset_from_component,
+    asset_handle,
+    asset_matches,
     fingerprint_symbol,
     identity_fields,
     make_asset,
+    parse_identity,
 )
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import Asset, Coverage, Finding, Producer
-from analysis_lib.findings.schemas import validate
+from analysis_lib.findings.schemas import load_schema, validate, validation_errors
+
+HOST_ID = "9f2c1e77ab" * 4
 
 
 def test_every_type_builds_and_validates_on_a_finding():
@@ -29,7 +36,7 @@ def test_every_type_builds_and_validates_on_a_finding():
         make_asset("kernel", release="6.8.0-45-generic", arch="arm64"),
         make_asset("workload", kind="Pod", namespace="web", name="api", container="proxy"),
         make_asset("service", kind="ClusterIP", namespace="web", name="api"),
-        make_asset("host", id="9f2c1e77ab"),
+        make_asset("host", id=HOST_ID),
     ]
     assert [asset.type for asset in assets] == list(ASSET_TYPES)
     for asset in assets:
@@ -46,6 +53,152 @@ def test_every_type_builds_and_validates_on_a_finding():
         document = finding.to_dict()
         validate("depscan-finding", document)
         assert Finding.from_dict(document) == finding
+
+
+def test_the_asset_types_are_the_schemas():
+    """The Python tuple, the builder's field table and the finding schema
+    name the same types in the same order; the evidence schema refers to
+    the finding schema's definition."""
+    enum = load_schema("finding")["$defs"]["asset"]["properties"]["type"]["enum"]
+    assert list(ASSET_TYPES) == enum
+    assert list(assets_lib._IDENTITY_FIELDS) == enum
+
+
+@pytest.mark.parametrize(
+    "value", ["node-7.corp.example", "NODE7", "9f2c1e77ab", "9F2C1E77AB" * 4, "id-" + "a" * 40]
+)
+def test_a_host_identity_is_a_hash(value):
+    with pytest.raises(ValueError, match="salted hash"):
+        make_asset("host", id=value)
+    document = {"type": "host", "identity": f"id={value}"}
+    assert validation_errors("depscan-finding", _finding_with(document))
+
+
+def test_a_hashed_host_identity_validates():
+    asset = make_asset("host", id=HOST_ID)
+    assert not validation_errors("depscan-finding", _finding_with(asset.to_dict()))
+
+
+@pytest.mark.parametrize("value", ["web;name=x", "a=b", "api,web", "line\nbreak"])
+def test_an_identity_value_refuses_the_separators(value):
+    with pytest.raises(ValueError, match="may not carry"):
+        make_asset("workload", kind="Pod", namespace="web", name=value)
+    if ";" in value:
+        # The schema reads "name=web;name=x" as one more field; only the
+        # builder, which knows the type's fields, can refuse it.
+        return
+    document = {"type": "workload", "identity": f"kind=Pod;namespace=web;name={value}"}
+    assert validation_errors("depscan-finding", _finding_with(document))
+
+
+@pytest.mark.parametrize("value", ["SN-ACME-000123", "S/N: 0042", "serial 7", "Serial No. 88"])
+def test_a_value_that_reads_as_a_serial_is_refused(value):
+    with pytest.raises(ValueError, match="serial number"):
+        make_asset("device", vendor="Acme", model=value, **{"class": "gpu"})
+
+
+@pytest.mark.parametrize("value", ["SN750", "WD Black SN750", "serial-port"])
+def test_a_model_name_that_starts_like_a_serial_marker_is_kept(value):
+    assert make_asset("device", vendor="Acme", model=value, **{"class": "gpu"})
+
+
+def test_parse_identity_reads_back_what_make_asset_writes():
+    asset = make_asset("workload", kind="Pod", namespace="web", name="api", container="proxy")
+    assert parse_identity("workload", asset.identity) == asset
+    with pytest.raises(ValueError, match="canonical"):
+        parse_identity("workload", "name=api;kind=Pod;namespace=web")
+    with pytest.raises(ValueError, match="key=value"):
+        parse_identity("workload", "kind=Pod;kind=Job;namespace=web;name=api")
+
+
+def test_type_and_identity_together_name_an_asset():
+    """A workload and a service may spell one identity: the handle and the
+    fingerprint symbol keep them apart, a bare identity matches both."""
+    workload = make_asset("workload", kind="Pod", namespace="web", name="api", ref="w")
+    service = make_asset("service", kind="Pod", namespace="web", name="api", ref="s")
+    assert workload.identity == service.identity
+    assert asset_handle(workload.type, workload.identity) == "workload/kind=Pod;namespace=web;name=api"
+    handle = asset_handle(workload.type, workload.identity)
+    assert asset_matches(workload, handle)
+    assert not asset_matches(service, handle)
+    assert asset_matches(service.to_dict(), "asset/service/" + service.identity)
+    assert not asset_matches(workload.to_dict(), "asset/service/" + service.identity)
+    assert asset_matches(workload, workload.identity) and asset_matches(service, service.identity)
+    assert asset_matches(workload, "w") and not asset_matches(service, "w")
+    assert finding_fingerprint("isolation", "ISO-1", [], assets=[workload]) != finding_fingerprint(
+        "isolation", "ISO-1", [], assets=[service]
+    )
+
+
+@pytest.mark.parametrize(
+    ("ref", "identity"),
+    [
+        (
+            "crypto/algorithm/ML-KEM-768@2.16.840.1.101.3.4.4.2#OQS_KEM_encaps",
+            "oid=2.16.840.1.101.3.4.4.2",
+        ),
+        ("crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256#EVP_PKEY_derive", "oid=1.2.840.10045.2.1;params=P256"),
+        ("crypto/algorithm/ML-KEM-768@2.16.840.1.101.3.4.4.2", "oid=2.16.840.1.101.3.4.4.2"),
+        ("crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256", "oid=1.2.840.10045.2.1;params=P256"),
+    ],
+)
+def test_a_function_suffix_on_a_bom_ref_is_no_part_of_the_identity(ref, identity):
+    """cdxgen's scalasem spells a native binding's algorithm with the C
+    function after a ``#``; the identity is the same as without it, and the
+    ref keeps the producer's spelling."""
+    asset = asset_from_bom_ref(ref)
+    assert asset is not None
+    assert asset.identity == identity
+    assert asset.ref == ref
+
+
+def test_an_algorithm_component_builds_its_asset():
+    component = {
+        "type": "cryptographic-asset",
+        "bom-ref": "urn:uuid:7c3e6f0a-1b4e-4f6a-9c8d-2e7f1a0b3c4d",
+        "name": "ECDSA",
+        "cryptoProperties": {
+            "assetType": "algorithm",
+            "oid": "1.2.840.10045.2.1",
+            "algorithmProperties": {"parameterSetIdentifier": "P256"},
+        },
+    }
+    asset = asset_from_component(component)
+    assert asset is not None and asset.identity == "oid=1.2.840.10045.2.1;params=P256"
+    assert asset.ref is None
+
+
+def test_a_device_component_builds_its_asset_from_vendor_model_and_class():
+    component = {
+        "type": "device",
+        "bom-ref": "urn:cdxgen:component:device:gpu:GX-2:1.4.1",
+        "name": "GX-2",
+        "manufacturer": {"name": "Acme"},
+        "properties": [
+            {"name": "cdx:hbom:hardwareClass", "value": "gpu"},
+            {"name": "cdx:hbom:serialNumber", "value": "SN-ACME-000123"},
+            {"name": "cdx:hbom:macAddress", "value": "00:1b:21:3a:4f:5c"},
+        ],
+    }
+    asset = asset_from_component(component)
+    assert asset is not None
+    assert asset.identity == "vendor=Acme;model=GX-2;class=gpu"
+    # A device without a class, or whose model is its serial, builds none.
+    assert asset_from_component({**component, "properties": []}) is None
+    assert asset_from_component({**component, "name": "SN-ACME-000123"}) is None
+
+
+def _finding_with(asset_document):
+    return {
+        "id": "dsf1:" + "a" * 64,
+        "category": "isolation",
+        "rule": "ISO-TEST",
+        "title": "A finding about an asset",
+        "severity": "medium",
+        "assets": [asset_document],
+        "coverage": {"state": "assessed"},
+        "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
+    }
 
 
 def test_identity_field_order_is_canonical():

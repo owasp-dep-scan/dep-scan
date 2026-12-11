@@ -128,6 +128,36 @@ def test_asset_identity_hashes_and_ref_does_not():
     assert "asset/crypto-asset/oid=1.2.840.113549.2.5" in vectors["asset-crypto-oid"]["canonical"]
 
 
+def test_asset_order_does_not_move_the_id():
+    vectors = {v["name"]: v for v in _vectors()}
+    assert vectors["asset-two-assets"]["id"] == vectors["asset-two-assets-reversed"]["id"]
+    canonical = vectors["asset-two-assets-reversed"]["canonical"]
+    # Sorted: the device symbol before the kernel symbol, whatever the input order.
+    assert canonical.index("asset/device/") < canonical.index("asset/kernel/")
+
+
+def test_an_asset_beside_a_purl_leaves_the_id_alone():
+    vectors = {v["name"]: v for v in _vectors()}
+    with_asset = vectors["asset-beside-a-purl"]
+    assert with_asset["id"] == vectors["asset-beside-a-purl-without-the-asset"]["id"]
+    assert "asset/" not in with_asset["canonical"]
+
+
+@pytest.mark.parametrize(
+    ("type_", "identity"),
+    [
+        ("host", "id=node-7.corp.example"),
+        ("workload", "name=api;kind=Pod;namespace=web"),
+        ("device", "vendor=Acme;model=SN-ACME-000123;class=gpu"),
+        ("crypto-asset", "oid=1.2.840.113549.2.5,1.3.14.3.2.26"),
+        ("algorithm", "oid=1.2.840.113549.2.5"),
+    ],
+)
+def test_a_raw_asset_is_held_to_the_identity_rules(type_, identity):
+    with pytest.raises(ValueError):
+        finding_fingerprint("crypto", "CBS-001", [], assets=[{"type": type_, "identity": identity}])
+
+
 def test_an_asset_is_one_symbol_per_identity():
     payload = _canonical_payload(
         "crypto",
