@@ -45,7 +45,7 @@ def default_scan_dir() -> str:
 def register(subparsers) -> None:
     parser = subparsers.add_parser(
         "why",
-        help="Explain one finding, component, file, project or unit of a saved scan.",
+        help="Explain one finding, component, asset, file, project or unit of a saved scan.",
         description=(
             "Explain one subject of a saved scan from the scan directory alone: why a "
             "finding has its grade, why a package is in the scan and where it is used, "

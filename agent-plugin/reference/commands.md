@@ -12,7 +12,7 @@ reaching for flags.
 | --- | --- | --- |
 | `depscan scan [target]` | Scan a source directory, container image, rootfs, BOM, BOM directory, purl or binary | `{"scans": [entry, ...]}`, one entry per target, each with `manifest` and `findings` |
 | `depscan report <scan-dir>` | Read a saved scan directory back | `{"scanDir", "manifest", "findings"}` |
-| `depscan why <subject> [scan-dir]` | Explain one finding, component, file, project or unit of a saved scan: the grade and the rule that set it, why a package is in the scan, and what could not be assessed, each with the record ids it rests on | the `depscan-why` document |
+| `depscan why <subject> [scan-dir]` | Explain one finding, component, asset, file, project or unit of a saved scan: the grade and the rule that set it, why a package is in the scan, and what could not be assessed, each with the record ids it rests on | the `depscan-why` document |
 | `depscan query [scan-dir]` | Filter the findings of a saved scan with the selectors of `--fail-on` (`--where "grade=high,reach=reached"`, `--unit`, `--project`, `--rule`, `--purl`); an empty answer exits 0 | the `depscan-query` document (`--format json`) |
 | `depscan diff <old> <new>` | Compare two saved scans by finding fingerprint: new, fixed with the reason, changed, and the differences between the scans that could explain a change alone; exits 0 whatever it finds | the `depscan-diff` document |
 | `depscan validate <file>` | Validate a CSAF VEX or CycloneDX VDR/VEX document | `{"results": [{"file", "format", "valid", "errors"}]}` |
