@@ -113,11 +113,9 @@ POLARITIES = ("positive", "negative")
 #: producer itself may have misplaced, ``path-truncated`` a witness path
 #: cut at :data:`MAX_PATH_NODES`, and ``location-outside-root`` a file the
 #: producer named outside the scanned source root, which the record leaves
-#: out rather than carry as an absolute path. ``run-config`` states how a
-#: run was configured: the atom file it reused or built, the library
-#: profiles it followed, the defines its macro census chose, the digest of
-#: the configuration file it was given. It is a fact about the run, not a
-#: part of the scan that went unassessed, so the coverage readers skip it.
+#: out rather than carry as an absolute path. Every kind states a
+#: limitation of the analysis; how a run was configured is recorded in the
+#: ``run`` object of its manifest analyzer entry instead.
 CAVEAT_KINDS = (
     "budget",
     "timeout",
@@ -129,7 +127,6 @@ CAVEAT_KINDS = (
     "record-skipped",
     "location-outside-root",
     "attributed",
-    "run-config",
 )
 
 

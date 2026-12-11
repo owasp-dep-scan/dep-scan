@@ -220,9 +220,8 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
         the caveats of an analyzer that serves a capability. The inventory
         producers (cdxgen, tracebom) serve none, so a caveat on evidence they
         skipped leaves no capability unassessed and is not a gap.
-        ``not-applicable`` never counts, and a ``run-config`` caveat is a fact
-        about how the run was configured, not a part of the scan that went
-        unassessed, so it is not a gap either."""
+        ``not-applicable`` never counts. How a run was configured is the
+        entry's ``run`` object, which is not read here."""
         status = str(analyzer.get("status") or "")
         aname = str(analyzer.get("name") or "")
         acap = str(analyzer.get("capability") or "") or fallback_cap
@@ -239,8 +238,6 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
             if aname in inventory_only:
                 continue
             if not isinstance(caveat, Mapping) or not caveat.get("detail"):
-                continue
-            if caveat.get("kind") == "run-config":
                 continue
             record(
                 stage_name,

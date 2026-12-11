@@ -667,9 +667,245 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. Absent for an analyzer with no findings converter."
+        },
+        "run": {
+          "$ref": "#/$defs/analyzerRun",
+          "description": "How the analyzer's runs were configured and how each ended, for the memory-safety analyzer: the atom runs, the memory-API configuration and the dependency package counts. Facts about the runs, never a limitation (the caveats state those). Absent for every other analyzer."
         }
       },
       "description": "One analyzer run, accounted for: what it completed, what it could not assess, what does not apply to this target and why, what it spent and what it covered."
+    },
+    "analyzerRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "atomRuns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/atomRun"
+          },
+          "description": "One entry per atom memory-safety run: the application roots first, then the dependency packages."
+        },
+        "memoryApiConfig": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "sha256"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The file name of the memory-apis.json passed with --memory-api-config, without its directory."
+            },
+            "sha256": {
+              "type": "string",
+              "description": "The file's SHA-256 hex digest, or unreadable when it could not be read."
+            }
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "packagesFound": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Installed dependency directories with C or C++ sources the BOM's install locations named."
+            },
+            "packagesRun": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many of them atom was started on."
+            },
+            "packageCap": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The most packages one scan runs atom on."
+            },
+            "budgetMs": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The budget all dependency runs share, in milliseconds."
+            },
+            "budgetCuts": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Packages the package cap, the shared budget or their own budget left not assessed."
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Packages whose run failed or whose findings could not be read."
+            }
+          }
+        }
+      },
+      "description": "How the analyzer's runs were configured and how each one ended, for the memory-safety analyzer: facts about the runs, never a limitation of the analysis (the caveats state those). Nothing that counts coverage gaps reads it. No value is an absolute path."
+    },
+    "atomRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "status"
+      ],
+      "properties": {
+        "directory": {
+          "type": "string",
+          "description": "The analysed directory: the root's label for an application root, the package directory relative to the scanned tree for a dependency."
+        },
+        "inputName": {
+          "type": "string",
+          "description": "The analysed directory's own name, which atom writes in front of the paths inside it; store rebuild strips it as the scan did."
+        },
+        "purl": {
+          "type": "string",
+          "description": "For a dependency run, the package every finding is attributed to unless atom named another."
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "c",
+            "cpp"
+          ],
+          "description": "The -l value: cpp when the directory holds any C++ source, else c."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "timed-out",
+            "failed",
+            "unreadable"
+          ],
+          "description": "completed when atom finished and its findings were read; timed-out when ATOM_TIMEOUT or the package budget stopped it (exit 124 or atom's timeout line); failed for any other non-zero exit; unreadable when the findings document could not be read."
+        },
+        "exitCode": {
+          "type": "integer",
+          "description": "atom's exit status."
+        },
+        "budgetMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The ATOM_TIMEOUT the run was given, in milliseconds."
+        },
+        "atom": {
+          "type": "string",
+          "enum": [
+            "built",
+            "reused"
+          ],
+          "description": "built when the run built its own atom file; reused when it read the atom file this scan's cdxgen run wrote, with --reuse-atom."
+        },
+        "reusedFrom": {
+          "type": "string",
+          "description": "The reused atom file, relative to the scan directory."
+        },
+        "reuseFailed": {
+          "type": "string",
+          "description": "Why --reuse-atom did not work, after which the run built its own atom file."
+        },
+        "reuseRefused": {
+          "type": "string",
+          "description": "Why the cdxgen atom file was not reused."
+        },
+        "compileCommands": {
+          "type": "string",
+          "description": "found when the tree carries a compilation database, exported when CMake exported one, configure-failed when the allowed configure produced none, else none with --auto-defines."
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The directories atom left out, relative to the analysed directory: install directories and a reports directory inside the tree."
+        },
+        "profiles": {
+          "type": "string",
+          "description": "The memory-API library profiles atom reported following."
+        },
+        "defines": {
+          "type": "string",
+          "description": "What atom's macro census reported choosing with --auto-defines."
+        },
+        "findings": {
+          "type": "string",
+          "description": "The findings document, relative to the scan directory."
+        },
+        "parseReport": {
+          "type": "string",
+          "description": "The parse report, relative to the scan directory."
+        },
+        "atomFile": {
+          "type": "string",
+          "description": "The atom file the run built, relative to the scan directory."
+        },
+        "sarif": {
+          "type": "string",
+          "description": "atom's own SARIF of the same findings, relative to the scan directory, or why it was not written."
+        },
+        "units": {
+          "type": "object",
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "counts": {
+              "type": "object"
+            },
+            "omitted": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Units past the cap of 200, or named by an absolute path, which are counted and not listed."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "frontend": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "standard": {
+                    "type": "string"
+                  },
+                  "macroSource": {
+                    "type": "string"
+                  },
+                  "macroFingerprint": {
+                    "type": "string"
+                  },
+                  "includeDirectoryCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "forcedIncludeCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "ownedHeaderCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "description": "The parse report's units section: the settings atom gave each translation unit, with the include directories, forced includes and owned headers counted rather than listed, since they are paths of the machine that ran atom."
+        }
+      },
+      "description": "One atom memory-safety run."
     },
     "stageOutput": {
       "type": "object",
