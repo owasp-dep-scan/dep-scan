@@ -1630,8 +1630,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "list_findings",
         "List the findings of a dep-scan scan directory, one page at a time, "
         "filtered by category, severity, purl or cmp- component handle (pass the "
-        "handle when you have one), CWE, rule id, grade, reach, triage state or "
-        "recorded reachability. Pass nextCursor from the previous page to read on. "
+        "handle when you have one), CWE, rule id, grade, reach, triage state, "
+        "recorded reachability, or the asset a finding is about (asset_type and "
+        "asset). Pass nextCursor from the previous page to read on. "
         "A finding whose exploitability carries a witness names the id of "
         "the evidence record whose witness path the reach verdict names.",
         list_findings_tool,
@@ -1651,7 +1652,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "with the facts that tell them apart (kind, handle, purl and version, "
         "the units and projects that declare a component, finding count). The "
         "text is a handle, a finding id, an advisory id or alias, a purl, a bare "
-        "package name, a unit or project name, or a file path. It never picks one: "
+        "package name, a unit or project name, a file path, or an asset a finding "
+        "is about (its <type>/<identity> handle, its ref or its identity, such as "
+        "oid=1.2.840.113549.2.5). It never picks one: "
         "when two fit, both come back, and you choose by handle. Pass the handle "
         "to why, get_evidence and list_findings.",
         resolve_tool,
@@ -1661,8 +1664,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "Explain one subject of a scan from the scan directory alone: why a "
         "finding has its grade (the rule row, the four axes and the evidence ids "
         "behind each), why a package is in the scan (the projects that declare "
-        "it, direct or transitive, one path), what a file uses, and what a "
-        "project, a unit or the scan is made of. Every list is capped with its "
+        "it, direct or transitive, one path), what a file uses, which findings "
+        "name an asset (a crypto algorithm, a device, a workload) and the evidence "
+        "they cite, and what a project, a unit or the scan is made of. Every list is capped with its "
         "full count beside it; a fact the scan could not establish is stated with "
         "the reason. A subject that fits several things returns the candidates "
         "and explains none; findings that share an id, one advisory on two "
