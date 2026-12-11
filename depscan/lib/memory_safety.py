@@ -10,20 +10,30 @@ The scanned project is untrusted, so the argument list always carries
 ``atom.json`` from the project, and never ``--include-system-headers``:
 from atom 4.0.4 the command drops findings located outside the analysed
 directory by itself, and a second filter here could only hide project
-findings. The findings file is named with ``-s`` at a path inside the scan
-directory; without it atom writes ``slices.json`` into the scanned tree.
+findings. Every file atom writes or reads on its own is named here, so
+nothing comes from or lands in the scanned tree: the findings file with
+``-s`` (without it atom writes ``slices.json`` into the tree), the AST
+cache with ``--cache-dir`` (without it atom reads and writes ``.chen``
+inside the tree, so a cache the project ships would stand in for its
+sources), and the BOM with ``--bom-file`` (without it atom reads a
+``bom.json`` the project ships and attributes findings to the components
+that file names). A scan with no BOM of its own passes an empty one.
 
 The run sits under ``ATOM_TIMEOUT``, the same budget cdxgen gives its own
 atom runs: the value the environment sets, else twenty minutes. atom's own
-wrapper enforces the budget and exits 124 when it stopped atom, and the
-wait here is the budget plus a grace period as the last resort, so a run
-the budget stopped is reported as not assessed instead of half-read.
+wrapper enforces the budget, prints ``stopped after exceeding ATOM_TIMEOUT``
+and exits 124 when it stopped atom; either sign makes the run timed out.
+The wait here is the budget plus a grace period as the last resort, so a
+run the budget stopped is reported as not assessed instead of half-read.
 """
 
+import json
 import os
+import signal
 import subprocess
+import sys
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from xbom_lib.process import build_command, tool_env
 
@@ -46,9 +56,10 @@ DEFAULT_ATOM_TIMEOUT_MS = 20 * 60 * 1000
 #: stop atom and exit before killing the run itself.
 TIMEOUT_GRACE_MS = 40_000
 
-#: The atom version that accepts an atom file another command built, for
-#: the ``--reuse-atom`` decision.
-REUSE_ATOM_MIN_VERSION = (4, 0, 4)
+#: The exit status atom's wrapper uses when ``ATOM_TIMEOUT`` stopped atom,
+#: and the line it prints then.
+ATOM_TIMEOUT_EXIT = 124
+ATOM_TIMEOUT_LINE = "stopped after exceeding ATOM_TIMEOUT"
 
 #: The compilation database files the scan looks for, in look-up order.
 COMPILE_COMMANDS_NAMES = ("compile_commands.json",)
@@ -57,30 +68,22 @@ COMPILE_COMMANDS_NAMES = ("compile_commands.json",)
 #: tree root.
 CMAKE_BUILD_DIRS = ("build", "out", ".build", "cmake-build-debug", "cmake-build-release")
 
+#: The directory names package managers install dependencies into. Their
+#: contents are other packages' code: the application run excludes them,
+#: and the dependency runs read them one package at a time.
+INSTALL_DIR_NAMES = ("node_modules", "site-packages", "dist-packages")
 
-def atom_version_tuple(version: str) -> Optional[Tuple[int, ...]]:
-    """The numeric parts of an atom version string, or None.
+#: The most dependency packages one scan runs atom on, and the share of
+#: ``ATOM_TIMEOUT`` all of them together may spend. A package past the cap,
+#: or one that would start after the shared budget is spent, is not
+#: assessed, and the scan names it.
+MAX_DEPENDENCY_PACKAGES = 25
+DEPENDENCY_BUDGET_FACTOR = 1
 
-    ``4.0.7`` is ``(4, 0, 7)``; a version that carries no numbers, or one
-    the run never read, decides nothing and the caller keeps the safe
-    path (a separate build).
-    """
-    parts = []
-    for token in str(version or "").strip().split("."):
-        if token.isdigit():
-            parts.append(int(token))
-        else:
-            break
-    return tuple(parts) if parts else None
-
-
-def accepts_reuse_atom(version: str) -> bool:
-    """Whether the atom of ``version`` accepts ``--reuse-atom`` on an atom
-    file another command built: 4.0.4 and later do."""
-    parts = atom_version_tuple(version)
-    if parts is None:
-        return False
-    return parts >= REUSE_ATOM_MIN_VERSION
+#: The shortest budget a dependency run is started with; less than this
+#: is not enough for atom to start, so the package is reported as cut by
+#: the budget instead.
+MIN_PACKAGE_BUDGET_MS = 30_000
 
 
 def atom_timeout_ms() -> int:
@@ -104,6 +107,12 @@ class NativeSources:
         """The languages the tree holds, in atom's order."""
         return tuple(lang for lang in ("c", "cpp") if self.files.get(lang))
 
+    def language(self) -> str:
+        """The one language a run of this tree passes with ``-l``: ``cpp``
+        when any C++ file is present (the C++ front end reads C too), else
+        ``c``."""
+        return "cpp" if self.files.get("cpp") else "c"
+
     def count(self) -> int:
         return sum(len(files) for files in self.files.values())
 
@@ -117,9 +126,15 @@ def _native_language(name: str) -> Optional[str]:
     return None
 
 
-def find_native_sources(tree: str, max_files: int = 0) -> NativeSources:
-    """The C and C++ sources of ``tree``, walked like the inventory's own
-    walk: ignored directories and dot directories stay out.
+def find_native_sources(tree: str, max_files: int = 0, *, package: bool = False) -> NativeSources:
+    """The C and C++ sources of ``tree``.
+
+    An application tree is walked like the inventory's own walk: ignored
+    directories and dot directories stay out. A dependency package
+    (``package`` True) is walked whole, because its ``src`` or ``build``
+    directory is where its native code lives. In both walks the install
+    directories, which hold other packages, stay out: their native code is
+    the dependency runs' to read.
 
     ``max_files`` stops the walk once that many files were found (a
     presence check), with the languages the files seen so far named.
@@ -128,7 +143,9 @@ def find_native_sources(tree: str, max_files: int = 0) -> NativeSources:
 
     sources = NativeSources()
     for root, dirs, files in os.walk(tree):
-        filter_ignored_dirs(dirs)
+        dirs[:] = [d for d in dirs if d not in INSTALL_DIR_NAMES]
+        if not package:
+            filter_ignored_dirs(dirs)
         for name in files:
             language = _native_language(name)
             if not language:
@@ -142,9 +159,29 @@ def find_native_sources(tree: str, max_files: int = 0) -> NativeSources:
     return sources
 
 
-def has_native_sources(tree: str) -> bool:
+def has_native_sources(tree: str, *, package: bool = False) -> bool:
     """Whether ``tree`` holds any C or C++ source or header."""
-    return bool(find_native_sources(tree, max_files=1).count())
+    return bool(find_native_sources(tree, max_files=1, package=package).count())
+
+
+def install_dirs(tree: str) -> List[str]:
+    """The install directories under ``tree``, as absolute paths, sorted.
+
+    Every ``node_modules``, ``site-packages`` and ``dist-packages``
+    directory is one entry, and the walk does not descend into one, so a
+    nested ``node_modules`` is covered by its outermost ancestor. A
+    symbolic link is not followed.
+    """
+    found = []
+    for root, dirs, _files in os.walk(tree):
+        kept = []
+        for name in dirs:
+            if name in INSTALL_DIR_NAMES:
+                found.append(os.path.abspath(os.path.join(root, name)))
+            else:
+                kept.append(name)
+        dirs[:] = kept
+    return sorted(found)
 
 
 @dataclass
@@ -175,45 +212,108 @@ def find_compile_commands(tree: str) -> Optional[str]:
     return None
 
 
+@dataclass
+class ProcessRun:
+    """One child process, as :func:`run_process` reports it."""
+
+    returncode: int
+    output: str
+    #: Whether the wait ran out and the process group was killed.
+    killed: bool = False
+    #: Why the process could not be started, when it could not.
+    start_error: Optional[str] = None
+
+
+def _kill_group(proc: subprocess.Popen) -> None:
+    """Kill ``proc`` and every process it started in its group."""
+    try:
+        if sys.platform == "win32":
+            proc.kill()
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+def run_process(
+    args: Sequence[str], *, cwd: str, env: Dict[str, str], timeout_s: float
+) -> ProcessRun:
+    """Run ``args`` in a process group of its own, under ``timeout_s``.
+
+    The child starts a new session (a new process group on Windows), so a
+    run that outlives the wait is killed with every process it started:
+    a CMake configure's compilers, atom's Java runtime. Output is the
+    combined stdout and stderr, kept for the log. A command that cannot
+    be built or started is reported through ``start_error``; nothing here
+    raises.
+    """
+    try:
+        command = build_command(list(args))
+    except (OSError, subprocess.SubprocessError) as exc:
+        # UnsafeCommandError is a SubprocessError: a Windows batch file
+        # that would receive an argument cmd.exe interprets is not run.
+        return ProcessRun(returncode=127, output="", start_error=str(exc))
+    windows = sys.platform == "win32"
+    try:
+        proc = subprocess.Popen(
+            command,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=env,
+            shell=False,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if windows else 0,
+            start_new_session=not windows,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return ProcessRun(returncode=127, output="", start_error=str(exc))
+    try:
+        output, _ = proc.communicate(timeout=timeout_s)
+        return ProcessRun(returncode=proc.returncode, output=output or "")
+    except subprocess.TimeoutExpired:
+        _kill_group(proc)
+        try:
+            output, _ = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            output = ""
+        return ProcessRun(returncode=ATOM_TIMEOUT_EXIT, output=output or "", killed=True)
+
+
 def export_compile_commands_cmake(
     tree: str, build_dir: str, timeout_ms: int
 ) -> Optional[str]:
     """A compilation database CMake exports for ``tree``, or None.
 
     This runs the project's CMake configure, which the user allows with
-    the configure option; the caller checks that before calling. The
-    configure writes into ``build_dir``, outside the scanned tree, and the
-    database it names carries the tree's own source paths. A CMake that is
-    missing, fails or runs past the timeout leaves None behind, and the
-    scan says the database was not built.
+    the configure option on the command line or in the environment; the
+    caller checks that before calling. The configure runs in ``build_dir``
+    and writes there, outside the scanned tree, in a process group of its
+    own so a configure that outlives the timeout is stopped with the
+    compilers it started. A CMake that is missing, fails or runs past the
+    timeout leaves None behind, and the scan says the database was not
+    built.
     """
     from depscan.lib.logger import LOG
 
-    cmd = build_command(
-        ["cmake", "-S", tree, "-B", build_dir, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
+    os.makedirs(build_dir, exist_ok=True)
+    run = run_process(
+        ["cmake", "-S", tree, "-B", build_dir, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"],
+        cwd=build_dir,
+        env=tool_env(),
+        timeout_s=timeout_ms / 1000,
     )
-    try:
-        completed = subprocess.run(
-            cmd,
-            cwd=tree,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env=tool_env(),
-            shell=False,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=timeout_ms / 1000,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        LOG.debug("The CMake configure for %s could not run: %s", tree, exc)
-        return None
     database = os.path.join(build_dir, COMPILE_COMMANDS_NAMES[0])
-    if completed.returncode != 0 or not os.path.isfile(database):
+    if run.start_error or run.killed or run.returncode != 0 or not os.path.isfile(database):
         LOG.debug(
-            "The CMake configure for %s exited %s; no compilation database was exported.",
+            "The CMake configure for %s produced no compilation database (exit %s%s).",
             tree,
-            completed.returncode,
+            run.returncode,
+            f", {run.start_error}" if run.start_error else "",
         )
         return None
     return database
@@ -238,17 +338,25 @@ def find_atom() -> Optional[str]:
     return find_executable("atom")
 
 
-def run_atom(
-    args: List[str], *, work_dir: str, timeout_ms: int
-) -> AtomRun:
+def atom_timed_out(returncode: int, output: str) -> bool:
+    """Whether an atom run's exit status or output says ``ATOM_TIMEOUT``
+    stopped it."""
+    return returncode == ATOM_TIMEOUT_EXIT or ATOM_TIMEOUT_LINE in (output or "")
+
+
+def run_atom(args: List[str], *, work_dir: str, timeout_ms: int) -> AtomRun:
     """Run ``atom`` with the subcommand and flags ``args`` name, under
     ``timeout_ms``.
 
-    The child sees the scan's tool environment with ``ATOM_TIMEOUT`` set to
-    the budget, so atom's own wrapper stops the run and exits 124 when the
-    budget is spent; the wait here is the budget plus the grace period, and
-    a run still going then is killed and reported timed out. The command's
-    combined output is kept for the log, never for the findings.
+    ``work_dir`` is the directory the run's outputs land in, never the
+    scanned tree: a relative path atom resolves on its own lands there.
+    The child sees the scan's tool environment with ``ATOM_TIMEOUT`` set
+    to the budget, so atom's wrapper stops the run and exits 124 when the
+    budget is spent, and ``ATOM_PARENT_PID`` set to this process, so atom
+    stops when dep-scan goes away. The wait here is the budget plus the
+    grace period; a run still going then is killed with its process group
+    and reported timed out. The command's combined output is kept for the
+    log, never for the findings.
     """
     atom_path = find_atom()
     if not atom_path:
@@ -259,27 +367,36 @@ def run_atom(
         )
     env = tool_env()
     env["ATOM_TIMEOUT"] = str(timeout_ms)
-    try:
-        completed = subprocess.run(
-            build_command([atom_path, *args]),
-            cwd=work_dir,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env=env,
-            shell=False,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=(timeout_ms + TIMEOUT_GRACE_MS) / 1000,
+    env["ATOM_PARENT_PID"] = str(os.getpid())
+    run = run_process(
+        [atom_path, *args],
+        cwd=work_dir,
+        env=env,
+        timeout_s=(timeout_ms + TIMEOUT_GRACE_MS) / 1000,
+    )
+    if run.start_error:
+        return AtomRun(
+            returncode=127, output=f"atom could not be started: {run.start_error}", timed_out=False
         )
-        return AtomRun(returncode=completed.returncode, output=completed.stdout or "", timed_out=False)
-    except subprocess.TimeoutExpired as exc:
-        output = exc.stdout or ""
-        if isinstance(output, bytes):
-            output = output.decode("utf-8", errors="replace")
-        return AtomRun(returncode=124, output=output, timed_out=True)
-    except OSError as exc:
-        return AtomRun(returncode=127, output=f"atom could not be started: {exc}", timed_out=False)
+    return AtomRun(
+        returncode=run.returncode,
+        output=run.output,
+        timed_out=run.killed or atom_timed_out(run.returncode, run.output),
+    )
+
+
+#: The empty CycloneDX document a run passes with ``--bom-file`` when the
+#: scan has no BOM of its own, so atom never falls back to a BOM in the
+#: scanned tree.
+EMPTY_BOM = {"bomFormat": "CycloneDX", "specVersion": "1.7", "version": 1, "components": []}
+
+
+def write_empty_bom(path: str) -> str:
+    """Write :data:`EMPTY_BOM` at ``path`` and return the path."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fp:
+        json.dump(EMPTY_BOM, fp)
+    return path
 
 
 def build_atom_args(
@@ -288,52 +405,65 @@ def build_atom_args(
     tree: str,
     findings_file: str,
     atom_file: str,
-    parse_report_file: str,
-    bom_file: Optional[str],
+    parse_report_file: Optional[str],
+    bom_file: str,
+    cache_dir: str,
     options: MemorySafetyOptions,
+    excludes: Iterable[str] = (),
+    output_format: str = "json",
     reuse_atom: bool = False,
     with_edga: bool = False,
     compile_commands: Optional[str] = None,
 ) -> List[str]:
     """The argument list of one ``atom memory-safety`` run.
 
-    The list always carries ``--no-build-tools`` and names every output
-    with an explicit path, so atom never writes into the scanned tree. It
-    never carries ``--project-config``, which reads the project's
-    ``atom.json``, nor ``--include-system-headers``, whose findings atom
-    drops by itself from 4.0.4. ``--c-frontend edg-fallback`` is passed
-    only when the scan's doctor report found edga, ``--compile-commands``
-    only when a database exists (or CMake exported one, which the caller
-    arranged), ``--auto-defines`` only when none does, and
-    ``--c-build-contexts all`` only when the scan's configuration chose
-    it. ``--reuse-atom`` is passed when the caller decided the atom file
-    at ``atom_file`` can be reused, which an atom before 4.0.4 refuses,
-    so the caller leaves the flag off there.
+    The list always carries ``--no-build-tools``, ``--cache-dir`` and
+    ``--bom-file``, and names every output with an explicit path, so atom
+    neither reads from nor writes into the scanned tree beyond its
+    sources. It never carries ``--project-config``, which reads the
+    project's ``atom.json``, nor ``--include-system-headers``, whose
+    findings atom drops by itself from 4.0.4. ``excludes`` are absolute
+    directories atom leaves out of the analysis (the install directories
+    and a reports directory inside the tree); a path with a comma cannot
+    ride in atom's comma-separated list and is left to the caller.
+    ``--c-frontend edg-fallback`` is passed only when the scan's doctor
+    report found edga, ``--compile-commands`` only when a database exists
+    (or CMake exported one, which the caller arranged), ``--auto-defines``
+    only when none does, and ``--c-build-contexts all`` only when the
+    scan's configuration chose it. ``--reuse-atom`` reads the atom file at
+    ``atom_file`` instead of building one; the caller decides it.
+    ``parse_report_file`` None leaves the parse report out, for a render
+    of an atom whose parse report the first run already wrote.
     """
     args = [
         "memory-safety",
         "-l",
         language,
         "--format",
-        "json",
+        output_format,
         "--no-build-tools",
         "-o",
         os.path.abspath(atom_file),
         "--slice-outfile",
         os.path.abspath(findings_file),
-        "--parse-report",
-        os.path.abspath(parse_report_file),
+        "--cache-dir",
+        os.path.abspath(cache_dir),
+        "--bom-file",
+        os.path.abspath(bom_file),
     ]
+    if parse_report_file:
+        args.extend(["--parse-report", os.path.abspath(parse_report_file)])
     if reuse_atom:
         args.append("--reuse-atom")
+    excluded = [os.path.abspath(path) for path in excludes if path and "," not in path]
+    if excluded:
+        args.extend(["--exclude", ",".join(excluded)])
     if with_edga:
         args.extend(["--c-frontend", "edg-fallback"])
     if compile_commands:
         args.extend(["--compile-commands", os.path.abspath(compile_commands)])
     else:
         args.append("--auto-defines")
-    if bom_file:
-        args.extend(["--bom-file", os.path.abspath(bom_file)])
     if options.external_paths:
         args.extend(["--external-paths", options.external_paths])
     if options.memory_api_config:
@@ -358,52 +488,142 @@ class NativePackage:
     name: str = ""
 
 
-def _installed_package_dir(location: str, tree: str) -> Optional[str]:
-    """The installed package directory one occurrence's location names, or
-    None.
+#: The BOM properties that name where a component is installed or read
+#: from, as cdxgen writes them: the manifest a package was read from
+#: (``internal:SrcFile``, an installed ``package.json`` or a wheel's
+#: ``METADATA``), the installed ``package.json`` files of an npm package,
+#: and the directory a ``file:`` dependency resolves to.
+LOCATION_PROPERTIES = (
+    "internal:SrcFile",
+    "SrcFile",
+    "cdx:npm:package_json",
+    "cdx:npm:resolvedPath",
+)
 
-    A location inside an installed dependency tree names its package
-    directory: the nearest ``node_modules`` segment for a Node package,
-    ``site-packages`` (or ``dist-packages``) for a Python one, and the
-    location's own directory otherwise. A location outside ``tree``, or
-    one that names no installed directory, gives None: a tree without
-    installs has no native packages to run, and the scan says so.
+#: The property whose value is the package directory itself, not a file in
+#: it.
+_DIRECTORY_PROPERTIES = ("cdx:npm:resolvedPath",)
+
+
+def _within(path: str, root: str) -> bool:
+    """Whether the real path ``path`` lies inside the real path ``root``."""
+    try:
+        return os.path.commonpath([path, root]) == root and path != root
+    except ValueError:
+        return False
+
+
+def _dist_info_dirs(dist_info: str) -> List[str]:
+    """The top-level directories a wheel installed, from its ``RECORD`` (or
+    ``top_level.txt`` when the record is missing), beside the
+    ``.dist-info`` directory."""
+    site = os.path.dirname(dist_info)
+    names: List[str] = []
+    record = os.path.join(dist_info, "RECORD")
+    top_level = os.path.join(dist_info, "top_level.txt")
+    try:
+        if os.path.isfile(record):
+            with open(record, encoding="utf-8", errors="replace") as fp:
+                for line in fp:
+                    path = line.split(",", 1)[0].strip().replace("\\", "/")
+                    first = path.split("/", 1)[0]
+                    if "/" not in path or not first or first.startswith((".", "..")):
+                        continue
+                    if first.endswith((".dist-info", ".data")) or first == "__pycache__":
+                        continue
+                    if first not in names:
+                        names.append(first)
+        elif os.path.isfile(top_level):
+            with open(top_level, encoding="utf-8", errors="replace") as fp:
+                for line in fp:
+                    name = line.strip()
+                    if name and "/" not in name and not name.startswith(".") and name not in names:
+                        names.append(name)
+    except OSError:
+        return []
+    return [os.path.join(site, name) for name in names]
+
+
+def _package_dirs_for_location(location: str, tree: str, directory: bool) -> List[str]:
+    """The installed package directories one install location names.
+
+    A location inside an install directory names its package by the
+    segment after the last ``node_modules``, ``site-packages`` or
+    ``dist-packages`` segment, with a scope segment (``@scope/name``) kept,
+    so a nested ``node_modules`` and pnpm's
+    ``node_modules/.pnpm/<name>@<version>/node_modules/<name>`` both name
+    the package itself and never its parent. A wheel's ``.dist-info``
+    directory names the directories its ``RECORD`` installed. A
+    ``directory`` location (``cdx:npm:resolvedPath``) is the package
+    directory itself. Anything else names no installed package.
     """
-    root = os.path.abspath(tree)
-    path = os.path.abspath(os.path.join(root, location.replace("\\", "/")))
-    if os.path.commonpath([path, root]) != root or path == root:
-        return None
-    parts = path[len(root) + 1 :].split(os.sep) if path.startswith(root + os.sep) else None
-    if parts is None:
-        return None
-    for index, part in enumerate(parts):
-        marker = part.lower()
-        if marker in ("node_modules", "site-packages", "dist-packages") and index + 1 < len(parts):
-            # The first segment after the marker is the package directory;
-            # a scoped name keeps its namespace segment with it.
-            package_parts = parts[: index + 2]
-            if index + 2 < len(parts) and parts[index + 2] and not parts[index + 2].endswith(
-                tuple(NATIVE_EXTS)
-            ) and parts[index + 1].startswith("@"):
-                package_parts = parts[: index + 3]
-            return os.path.join(root, *package_parts)
-    return None
+    normalised = location.replace("\\", "/").strip()
+    if not normalised:
+        return []
+    path = normalised if os.path.isabs(normalised) else os.path.join(tree, normalised)
+    parts = os.path.normpath(os.path.relpath(path, tree)).replace(os.sep, "/").split("/")
+    if not parts or parts[0] == "..":
+        return []
+    for index in range(len(parts) - 1, -1, -1):
+        if parts[index].endswith(".dist-info"):
+            return _dist_info_dirs(os.path.join(tree, *parts[: index + 1]))
+    marker = None
+    for index in range(len(parts) - 1, -1, -1):
+        if parts[index] in INSTALL_DIR_NAMES:
+            marker = index
+            break
+    if marker is None:
+        if directory:
+            return [os.path.join(tree, *parts)]
+        return []
+    rest = parts[marker + 1 :]
+    if not rest or not rest[0] or rest[0].startswith("."):
+        return []
+    # A name that is a file directly inside the install directory (a
+    # ``six.py``) is dropped by the caller's directory check.
+    if rest[0].startswith("@"):
+        if len(rest) < 2 or not rest[1]:
+            return []
+        return [os.path.join(tree, *parts[: marker + 3])]
+    return [os.path.join(tree, *parts[: marker + 2])]
+
+
+def _component_locations(component: dict) -> List[Tuple[str, bool]]:
+    """The install locations of one component, as (location, is directory)
+    pairs: its evidence occurrences and its location properties."""
+    locations: List[Tuple[str, bool]] = []
+    evidence = component.get("evidence")
+    occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
+    for occurrence in occurrences if isinstance(occurrences, list) else []:
+        if isinstance(occurrence, dict) and occurrence.get("location"):
+            locations.append((str(occurrence["location"]), False))
+    for prop in component.get("properties") or []:
+        if not isinstance(prop, dict):
+            continue
+        name = str(prop.get("name") or "")
+        value = str(prop.get("value") or "")
+        if name in LOCATION_PROPERTIES and value:
+            locations.append((value, name in _DIRECTORY_PROPERTIES))
+    return locations
 
 
 def package_dirs_with_native_sources(
-    bom_documents: List[dict], tree: str, max_packages: int = 0
+    bom_documents: List[dict], tree: str
 ) -> List[NativePackage]:
     """The installed dependency directories of ``bom_documents`` that carry
-    C or C++ sources.
+    C or C++ sources, in the BOM's component order.
 
-    The packages come from cdxgen's evidence: every component's
-    ``evidence.occurrences`` locations resolved against ``tree``, and the
-    component's own purl and name. A package directory is scanned once
-    even when several components' occurrences point into it (a scoped
-    package and its child). Nothing is installed, downloaded or built to
-    get here: the occurrences name what is already on disk, and a tree
-    without installs yields nothing.
+    The locations come from cdxgen's own records of where a package sits:
+    the components' ``evidence.occurrences`` and their location properties
+    (:data:`LOCATION_PROPERTIES`), resolved against ``tree``. A directory
+    whose real path leaves the tree (a symbolic link to elsewhere on the
+    machine) is never read. A package directory is scanned once even when
+    several components point into it; the first component names it. The
+    package is walked whole for its sources, without the application's
+    ignore list. Nothing is installed, downloaded or built to get here: a
+    tree without installs yields nothing.
     """
+    real_tree = os.path.realpath(tree)
     packages: Dict[str, NativePackage] = {}
     for document in bom_documents:
         if not isinstance(document, dict):
@@ -412,28 +632,20 @@ def package_dirs_with_native_sources(
             if not isinstance(component, dict):
                 continue
             purl = str(component.get("purl") or "")
-            evidence = component.get("evidence")
-            occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
-            if not purl or not isinstance(occurrences, list):
+            if not purl:
                 continue
-            for occurrence in occurrences:
-                if not isinstance(occurrence, dict):
-                    continue
-                location = str(occurrence.get("location") or "")
-                if not location:
-                    continue
-                package_dir = _installed_package_dir(location, tree)
-                if not package_dir or not os.path.isdir(package_dir):
-                    continue
-                if package_dir in packages:
-                    continue
-                if not has_native_sources(package_dir):
-                    continue
-                packages[package_dir] = NativePackage(
-                    purl=purl,
-                    directory=package_dir,
-                    name=str(component.get("name") or ""),
-                )
-                if max_packages and len(packages) >= max_packages:
-                    return list(packages.values())
+            for location, directory in _component_locations(component):
+                for package_dir in _package_dirs_for_location(location, tree, directory):
+                    real_dir = os.path.realpath(package_dir)
+                    if real_dir in packages or not _within(real_dir, real_tree):
+                        continue
+                    if not os.path.isdir(real_dir):
+                        continue
+                    if not has_native_sources(real_dir, package=True):
+                        continue
+                    packages[real_dir] = NativePackage(
+                        purl=purl,
+                        directory=real_dir,
+                        name=str(component.get("name") or ""),
+                    )
     return list(packages.values())
