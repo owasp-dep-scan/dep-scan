@@ -98,7 +98,7 @@ def test_two_scans_of_different_content_have_different_handles(tmp_path):
 def test_findings_record_the_handle_of_each_component(tmp_path):
     reports = _single_scan(tmp_path / "scan")
     document = json.loads((reports / scan_directory.FINDINGS_FILE).read_text(encoding="utf-8"))
-    assert document["schemaVersion"] == scan_directory.FINDINGS_SCHEMA_VERSION == "2.2"
+    assert "schemaVersion" not in document
     finding = document["findings"][0]
     assert finding["components"] == [LODASH]
     # The expected handle is the documented rule applied to a hand-typed
@@ -132,26 +132,6 @@ def test_the_manifest_layout_moves_to_its_next_minor():
     assert scan_directory.LAYOUT_VERSION == "3.2"
 
 
-@pytest.mark.parametrize(
-    "version,supported",
-    [
-        ("2", True),
-        ("2.0", True),
-        ("2.1", True),
-        ("2.10", True),
-        ("3", False),
-        ("3.0", False),
-        ("1", False),
-        ("2.x", False),
-        ("2.", False),
-        (2, False),
-        (None, False),
-    ],
-)
-def test_findings_of_major_two_are_read_with_any_minor(version, supported):
-    assert scan_directory.findings_version_supported(version) is supported
-
-
 # --- a scan directory written before handles existed ------------------------------
 
 
@@ -167,7 +147,6 @@ def test_an_older_scan_directory_loads_with_the_handles_computed_on_read(tmp_pat
 
     result = api.load_scan(str(copy))
     assert result.findings, "the directory carries findings"
-    assert result.findings_version == "2"
     # The scan handle is the one the manifest computes to by the rule.
     manifest = json.loads(manifest_before)
     canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

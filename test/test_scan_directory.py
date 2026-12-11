@@ -362,8 +362,7 @@ def test_findings_are_the_conversion_of_the_vdr_entries(scan_stubs, tmp_path):
     assert finding["id"].startswith("dsf1:")
     # The written file carries the same array the result holds.
     written = json.loads((Path(result.reports_dir) / "depscan.findings.json").read_text())
-    assert written["schemaVersion"] == scan_directory.FINDINGS_SCHEMA_VERSION
-    assert written["findings"] == result.findings
+    assert written == {"findings": result.findings}
 
 
 def test_fingerprints_are_stable_across_runs(scan_stubs, tmp_path):
@@ -602,9 +601,6 @@ def test_fixture_is_a_valid_scan_directory():
         assert entry["sha256"] == actual, f"the digest of {path}"
 
     findings = json.loads((FIXTURE_DIR / "depscan.findings.json").read_text())
-    # The fixture is a directory an earlier version wrote, findings 2; this
-    # version reads it as it reads its own 2.1.
-    assert scan_directory.findings_version_supported(findings["schemaVersion"])
     assert len(findings["findings"]) == 1
     finding = findings["findings"][0]
     validate("finding", finding)

@@ -227,12 +227,6 @@ def side_from_result(result: Any, label: str) -> Side:
             raise DiffInputError(f"the {label} scan's findings cannot be read: {exc}") from exc
         if isinstance(document.get("findings"), list):
             raw_findings = document["findings"]
-    version = getattr(result, "findings_version", None)
-    if version is not None and not scan_directory.findings_version_supported(version):
-        raise DiffInputError(
-            f"the {label} scan's findings document has schema version {version!r}; this "
-            f"version of dep-scan reads {scan_directory.FINDINGS_SCHEMA_MAJOR} and its minor versions"
-        )
     findings, skipped = _valid_findings(raw_findings)
     expectations, reason = _read_expectations(result.expectations, reports_dir)
     placement, placement_reason = _placement(reports_dir)
@@ -255,8 +249,8 @@ def side_from_file(path: str, label: str) -> Side:
     """The side a findings file is: its findings and nothing about the scan
     that wrote them.
 
-    :raises DiffInputError: When the file cannot be read, is not a findings
-        document, or has a schema version this version does not read.
+    :raises DiffInputError: When the file cannot be read or is not a findings
+        document.
     """
     try:
         with open(path, encoding="utf-8") as handle:
@@ -268,12 +262,6 @@ def side_from_file(path: str, label: str) -> Side:
     if not isinstance(document, dict) or not isinstance(document.get("findings"), list):
         raise DiffInputError(
             f"the {label} input '{_slashes(path)}' is not a findings document: it has no findings array"
-        )
-    version = document.get("schemaVersion")
-    if not scan_directory.findings_version_supported(version):
-        raise DiffInputError(
-            f"the {label} findings file '{_slashes(path)}' has schema version {version!r}; this "
-            f"version of dep-scan reads {scan_directory.FINDINGS_SCHEMA_MAJOR} and its minor versions"
         )
     findings, skipped = _valid_findings(document["findings"])
     return Side(

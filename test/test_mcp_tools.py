@@ -795,23 +795,6 @@ def test_the_grade_filter_rejects_bad_input_and_skips_ungraded_findings(
     assert outcomes["ungraded"]["findings"] == []
 
 
-def test_findings_of_an_older_schema_version_are_refused_by_name(open_session, make_scan_dir):
-    """A scan written before the Pressure axis was removed says which
-    version it is instead of failing on a schema error per finding."""
-    scan_dir = make_scan_dir("older", vulns=[VULN_HIGH])
-    findings_path = scan_dir / "depscan.findings.json"
-    document = json.loads(findings_path.read_text(encoding="utf-8"))
-    document["schemaVersion"] = "1"
-    findings_path.write_text(json.dumps(document), encoding="utf-8")
-
-    async def scenario(session):
-        return await call_error(session, "list_findings", {"scan_dir": str(scan_dir)})
-
-    message = drive(open_session, scenario, (scan_dir.parent,))
-    assert "findings schema version 1" in message
-    assert "scan the project again" in message
-
-
 class _StubReachability:
     """A reachability engine that reports the purls the test hands it."""
 

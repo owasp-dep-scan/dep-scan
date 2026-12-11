@@ -181,8 +181,8 @@ def _document(scan_root: str, parsed: ParsedResourceUri) -> Any:
 
     A missing manifest, a missing findings file, a document that does not
     parse or parses without the fields the writer always writes (the
-    manifest's ``layoutVersion``, the findings document's ``schemaVersion``
-    and ``findings``), and an id no finding carries are errors, never empty
+    manifest's ``layoutVersion`` and the findings document's ``findings``),
+    and an id no finding carries are errors, never empty
     documents: a resource read must not dress a missing or broken result up
     as a clean one.
     """
@@ -204,21 +204,9 @@ def _document(scan_root: str, parsed: ParsedResourceUri) -> Any:
         raise MCPError(code=types.INVALID_PARAMS, message=str(exc)) from exc
     if findings_document is None:
         raise _missing_document_error(scan_root, scan_directory.FINDINGS_FILE)
-    if not isinstance(findings_document.get("schemaVersion"), str) or not isinstance(
-        findings_document.get("findings"), list
-    ):
+    if not isinstance(findings_document.get("findings"), list):
         raise _unreadable_document_error(
-            scan_root, scan_directory.FINDINGS_FILE, "schemaVersion and findings array"
-        )
-    version = findings_document["schemaVersion"]
-    if not scan_directory.findings_version_supported(version):
-        raise MCPError(
-            code=types.INVALID_PARAMS,
-            message=(
-                f"{scan_directory.FINDINGS_FILE} of '{scan_root}' uses findings schema "
-                f"version {version}, and this dep-scan reads version "
-                f"{scan_directory.FINDINGS_SCHEMA_MAJOR} with any minor; scan the project again"
-            ),
+            scan_root, scan_directory.FINDINGS_FILE, "findings array"
         )
     if parsed.kind == "findings":
         return findings_document

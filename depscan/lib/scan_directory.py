@@ -33,18 +33,6 @@ from custom_json_diff.lib.utils import json_load
 
 from depscan.lib.doctor import DoctorReport
 
-#: The version of the ``depscan.findings.json`` document shape, as
-#: major.minor. Version 2 dropped the Pressure axis from exploitability and
-#: added its sources; 2.1 added each finding's component handles; 2.2 added
-#: each finding's assets, the isolation category and exploitability blocks on
-#: the categories the grading grades. A reader
-#: accepts the version 2 a scan wrote before the minor existed and any minor
-#: of major 2, and refuses any other major (:func:`findings_version_supported`).
-FINDINGS_SCHEMA_VERSION = "2.2"
-
-#: The findings major this version reads.
-FINDINGS_SCHEMA_MAJOR = "2"
-
 #: The scan directory layout this version writes. A reader never refuses a
 #: directory because of the version the manifest names: a directory is read
 #: by what it contains, so the scan directories of the earlier alphas load,
@@ -1112,10 +1100,7 @@ def write_findings(
     before the write.
     Returns the document written.
     """
-    document = {
-        "schemaVersion": FINDINGS_SCHEMA_VERSION,
-        "findings": findings or [],
-    }
+    document = {"findings": findings or []}
     atomic_write_json(os.path.join(reports_dir, FINDINGS_FILE), document)
     return document
 
@@ -1154,17 +1139,6 @@ def read_manifest(reports_dir: str) -> Optional[Dict[str, Any]]:
     if not isinstance(document, dict):
         raise ValueError(f"The manifest at '{path}' is not a JSON object.")
     return document
-
-
-def findings_version_supported(version: Any) -> bool:
-    """Whether this version reads a findings document of ``version``: the
-    major it knows (``2``) with any minor (``2.1``). Anything else, a number
-    or a text that is no major.minor, is refused, so a document of another
-    major is never read as the shape this version expects."""
-    if not isinstance(version, str):
-        return False
-    major, dot, minor = version.partition(".")
-    return major == FINDINGS_SCHEMA_MAJOR and (not dot or minor.isdigit())
 
 
 def read_findings(reports_dir: str) -> Optional[Dict[str, Any]]:
