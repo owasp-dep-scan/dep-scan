@@ -252,7 +252,7 @@ def test_install_directories_are_excluded_from_the_application_run(tmp_path):
 
 
 def test_a_nested_node_modules_package_is_attributed_to_itself(tmp_path):
-    """The D2 path for an npm tree: the BOM names the nested package by its
+    """The dependency package path for an npm tree: the BOM names the nested package by its
     ``internal:SrcFile`` package.json, the way cdxgen writes it, and the
     finding goes to that package, not its parent."""
     tree = tmp_path / "app"
@@ -309,7 +309,7 @@ def test_a_nested_node_modules_package_is_attributed_to_itself(tmp_path):
 
 
 def test_the_dependency_package_finding_is_attributed_to_the_package(tmp_path):
-    """The D2 path for a Python tree: the installed package's C source is
+    """The dependency package path for a Python tree: the installed package's C source is
     read in place, and the finding carries the package purl the BOM's
     occurrence names."""
     tree = tmp_path / "tree"
