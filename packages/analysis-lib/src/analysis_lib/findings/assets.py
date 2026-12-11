@@ -79,6 +79,12 @@ _REFUSED_FIELDS = frozenset(
 #: cdxgen crypto bom-ref spell it.
 _OID = re.compile(r"^\d+(\.\d+)+$")
 
+#: The longest leading OID of a bom-ref tail, for the tails that carry the
+#: parameter set after it: cdxgen spells an algorithm with parameters as
+#: ``crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256``, the OID followed by
+#: the parameter set separated by a hyphen.
+_LEADING_OID = re.compile(r"^(\d+(?:\.\d+)+)(?:-(.+))?$")
+
 #: A cdxgen crypto bom-ref: ``crypto/<assetType>/<name>@<oid>``, as the
 #: cbom-security pack's findings carry. The oid is the stable identity.
 _CRYPTO_REF = re.compile(r"^crypto/([a-z0-9-]+)/[^@]+@([^@\s]+)$")
@@ -158,19 +164,28 @@ def make_asset(type: str, *, ref: Optional[str] = None, **fields) -> Asset:
 def asset_from_bom_ref(ref: str) -> Optional[Asset]:
     """The asset a cdxgen crypto bom-ref names, or None.
 
-    A bom-ref of the form ``crypto/<assetType>/<name>@<oid>`` names a crypto
-    asset whose identity is the OID; a tail that is not an OID is no stable
-    identity, so the answer is None and the caller keeps today's treatment
-    of the ref.
+    A bom-ref of the form ``crypto/algorithm/<name>@<oid>`` names a crypto
+    asset whose identity is the OID; a tail that carries the parameter set
+    after the OID, the way cdxgen spells an algorithm with one
+    (``crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256``), carries it as
+    the identity's ``params``. A tail with no OID in it (a hash, a serial)
+    is no OID identity, so the answer is None and the caller keeps today's
+    treatment of the ref.
     """
     if not isinstance(ref, str):
         return None
     match = _CRYPTO_REF.match(ref.strip())
-    if match is None:
+    if match is None or match.group(1) != "algorithm":
         return None
-    oid = match.group(2).strip()
-    if not _OID.match(oid):
+    tail = match.group(2).strip()
+    if _OID.match(tail):
+        return make_asset("crypto-asset", ref=ref.strip(), oid=tail)
+    leading = _LEADING_OID.match(tail)
+    if leading is None:
         return None
+    oid, params = leading.group(1), leading.group(2)
+    if params:
+        return make_asset("crypto-asset", ref=ref.strip(), oid=oid, params=params)
     return make_asset("crypto-asset", ref=ref.strip(), oid=oid)
 
 

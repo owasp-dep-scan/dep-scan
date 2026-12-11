@@ -106,6 +106,26 @@ def test_a_crypto_bom_ref_builds_an_asset_whose_identity_is_the_oid():
     assert "node7" not in asset.identity and "alice" not in asset.identity
 
 
+def test_a_bom_ref_with_a_parameter_set_tail_builds_an_asset():
+    """The shapes cdxgen master spells for an algorithm with parameters:
+    the OID in the bom-ref tail, the parameter set after it, separated by
+    a hyphen. These refs are cut verbatim from a container BOM cdxgen
+    13.10.0 recorded of python:3.14-alpine, whose 548 components carry 250
+    crypto assets."""
+    asset = asset_from_bom_ref("crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256")
+    assert asset is not None
+    assert asset.identity == "oid=1.2.840.10045.2.1;params=P256"
+    asset = asset_from_bom_ref("crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048")
+    assert asset is not None
+    assert asset.identity == "oid=1.2.840.113549.1.1.1;params=2048"
+    # A related-crypto-material ref carries a hash, not an OID: no asset.
+    assert asset_from_bom_ref(
+        "crypto/related-crypto-material/public-key/"
+        "%2Fetc%2Fapk%2Fkeys%2Falpine-devel%40lists.alpinelinux.org-58199dcc.rsa.pub"
+        "@sha256:73867d92083f2f8ab899a26ccda7ef63dfaa0032a938620eda605558958a8041"
+    ) is None
+
+
 def test_a_bom_ref_without_an_oid_tail_builds_no_asset():
     for ref in ("file:/usr/bin/su", "urn:uuid:0d9f3c2a-1b4e-4f6a-9c8d-2e7f1a0b3c4d",
                 "crypto/certificate/store@not-an-oid", "crypto/algorithm/md5"):
