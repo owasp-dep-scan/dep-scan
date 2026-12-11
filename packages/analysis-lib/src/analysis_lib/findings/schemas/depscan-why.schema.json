@@ -1728,11 +1728,17 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
+                "handle",
                 "identity",
                 "type",
                 "refs"
               ],
               "properties": {
+                "handle": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The asset's handle, its type and identity joined by a slash: pass it back to name this asset and no other type that spells the same identity."
+                },
                 "identity": {
                   "type": "string",
                   "description": "The canonical identity, the stable name the asset answers to."
@@ -1749,7 +1755,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "The producer refs the findings spell it with, when any carried one."
+                  "description": "The producer refs the findings spell it with, when any carried one, at most eight; notAssessed says how many more there are."
                 }
               }
             },

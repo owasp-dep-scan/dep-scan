@@ -774,9 +774,7 @@ def test_a_finding_with_a_wrong_type_one_level_down_never_breaks_why(workspace, 
         assert document["finding"]["cwes"] == []
 
 
-def test_why_explains_an_asset(tmp_path):
-    """The subject an asset names is explained by its identity: the findings
-    that name it and the evidence they cite, with the asset's refs beside."""
+def _asset_scan(tmp_path, extra_findings):
     from test.scan_fixtures import Dep, Project, ScanFixture
 
     fixture = ScanFixture(tmp_path / "scan")
@@ -792,26 +790,41 @@ def test_why_explains_an_asset(tmp_path):
     scan_dir = fixture.write()
     findings_path = scan_dir / "depscan.findings.json"
     document = json.loads(findings_path.read_text(encoding="utf-8"))
-    identity = "kind=Pod;namespace=web;name=api;container=proxy"
-    finding_id = "dsf1:" + "e" * 64
-    document["findings"].append(
-        {
-            "id": finding_id,
-            "category": "isolation",
-            "rule": "ISO-POD-HOST-NAMESPACE",
-            "title": "The pod shares the host's process namespace",
-            "severity": "high",
-            "assets": [{"ref": "workload/web/api", "type": "workload", "identity": identity}],
-            "coverage": {"state": "assessed"},
-            "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
-        }
-    )
+    document["findings"].extend(extra_findings)
     findings_path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
-    scan = api.load_scan(str(scan_dir))
-    document = _why(scan, identity)
+    return api.load_scan(str(scan_dir))
+
+
+_WORKLOAD_IDENTITY = "kind=Pod;namespace=web;name=api"
+
+
+def _asset_finding(finding_id, type_, rule, ref):
+    return {
+        "id": finding_id,
+        "category": "isolation",
+        "rule": rule,
+        "title": f"A finding about the {type_}",
+        "severity": "high",
+        "assets": [{"ref": ref, "type": type_, "identity": _WORKLOAD_IDENTITY}],
+        "coverage": {"state": "assessed"},
+        "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
+    }
+
+
+def test_why_explains_an_asset(tmp_path):
+    """The subject an asset names is explained by its type and identity: the
+    findings that name it and the evidence they cite, with the asset's refs
+    beside, and the text and Markdown views print it."""
+    finding_id = "dsf1:" + "e" * 64
+    scan = _asset_scan(
+        tmp_path,
+        [_asset_finding(finding_id, "workload", "ISO-POD-HOST-NAMESPACE", "workload/web/api")],
+    )
+    document = _why(scan, _WORKLOAD_IDENTITY)
     assert document["kind"] == "asset"
     assert document["asset"] == {
-        "identity": identity,
+        "handle": f"workload/{_WORKLOAD_IDENTITY}",
+        "identity": _WORKLOAD_IDENTITY,
         "type": "workload",
         "refs": ["workload/web/api"],
     }
@@ -820,3 +833,36 @@ def test_why_explains_an_asset(tmp_path):
     # The evidence listing says what the store answers, without inventing
     # records the finding does not cite.
     assert document["evidence"]["total"] == 0
+    text, markdown = _views_agree(document)
+    for rendered in (text, markdown):
+        assert f"Asset workload/{_WORKLOAD_IDENTITY}" in rendered
+        assert "refs workload/web/api" in rendered
+        assert finding_id in rendered
+        assert "ISO-POD-HOST-NAMESPACE" in rendered
+    assert "## Asset " in markdown
+
+
+def test_why_keeps_a_workload_and_a_service_of_one_identity_apart(tmp_path):
+    """A workload and a service that spell the same identity are two assets:
+    the bare identity is ambiguous and lists both, and each handle explains
+    only its own findings."""
+    workload_id, service_id = "dsf1:" + "e" * 64, "dsf1:" + "f" * 64
+    scan = _asset_scan(
+        tmp_path,
+        [
+            _asset_finding(workload_id, "workload", "ISO-POD-HOST-NAMESPACE", "workload/web/api"),
+            _asset_finding(service_id, "service", "ISO-SVC-NODEPORT", "service/web/api"),
+        ],
+    )
+    resolved = api.resolve(scan, _WORKLOAD_IDENTITY)
+    assert sorted(c["handle"] for c in resolved["candidates"]) == [
+        f"service/{_WORKLOAD_IDENTITY}",
+        f"workload/{_WORKLOAD_IDENTITY}",
+    ]
+    for type_, finding_id in (("workload", workload_id), ("service", service_id)):
+        document = _why(scan, f"{type_}/{_WORKLOAD_IDENTITY}")
+        assert document["kind"] == "asset"
+        assert document["asset"]["type"] == type_
+        items = document["findings"]["list"]["items"]
+        assert [item["handle"] for item in items] == [finding_id]
+        _views_agree(document)

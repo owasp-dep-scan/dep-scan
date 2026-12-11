@@ -392,6 +392,31 @@ def _component(document: Dict[str, Any]) -> List[Section]:
     return sections
 
 
+def _asset(document: Dict[str, Any]) -> List[Section]:
+    asset = document["asset"]
+    head: List[Line] = [f"{asset.get('type') or 'asset'} {asset['identity']}"]
+    refs = asset.get("refs") or []
+    head.append("refs " + ", ".join(refs) if refs else "no producer ref")
+    sections = [Section(f"Asset {asset.get('handle') or asset['identity']}", head)]
+    findings = document["findings"]
+    lines: List[Line] = [f"by grade: {_grade_counts(findings['byGrade'])}"]
+    lines += _findings_table(findings["list"])
+    sections.append(Section(f"Findings ({findings['list']['total']})", lines))
+    evidence = document.get("evidence")
+    if evidence is not None:
+        lines = [_evidence_line(item) for item in evidence["items"]]
+        more = _more(evidence)
+        if more:
+            lines.append(more)
+        sections.append(
+            Section(
+                f"Evidence the findings cite ({evidence['total']})",
+                lines or ["no record is shown"],
+            )
+        )
+    return sections
+
+
 def _file(document: Dict[str, Any]) -> List[Section]:
     file = document["file"]
     head = [f"{file['records']} record(s) located here"]
@@ -648,6 +673,7 @@ def _candidates(document: Dict[str, Any]) -> List[Section]:
 _KIND_RENDERERS = {
     "finding": _finding,
     "component": _component,
+    "asset": _asset,
     "file": _file,
     "evidence": _evidence,
     "project": _project,
