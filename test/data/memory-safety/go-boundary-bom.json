@@ -1,0 +1,36 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "component": {
+   "name": "example.com/golem/corpus/cgo-benign",
+   "type": "application",
+   "purl": "pkg:golang/example.com/golem/corpus/cgo-benign",
+   "bom-ref": "pkg:golang/example.com/golem/corpus/cgo-benign",
+   "properties": [
+    {
+     "name": "cdx:crypto:tls:defaultGroups",
+     "value": "X25519MLKEM768,x25519,secp256r1,secp384r1,secp521r1"
+    },
+    {
+     "name": "cdx:crypto:tls:defaultKeyExchange",
+     "value": "hybrid-pq"
+    },
+    {
+     "name": "cdx:crypto:tls:defaultSource",
+     "value": "go@>=1.24.0,<1.26.0"
+    },
+    {
+     "name": "cdx:go:goDirective",
+     "value": "1.25"
+    },
+    {
+     "name": "cdx:go:stdlibVersionSource",
+     "value": "go-directive"
+    }
+   ]
+  }
+ },
+ "components": []
+}
