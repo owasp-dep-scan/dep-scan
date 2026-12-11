@@ -247,7 +247,7 @@ def test_package_dirs_come_from_occurrences_inside_the_tree(tmp_path):
         tmp_path,
         _component("pkg:pypi/nativepkg@0.1", occurrences=["site-packages/nativepkg/_accel.c"]),
         _component("pkg:pypi/purepy@1.0", occurrences=["site-packages/purepy/mod.py"]),
-    ) == [("pkg:pypi/nativepkg@0.1", os.path.join("site-packages", "nativepkg"))]
+    ) == [("pkg:pypi/nativepkg@0.1", "site-packages/nativepkg")]
 
 
 def test_a_tree_without_installs_names_no_package(tmp_path):
@@ -334,7 +334,7 @@ def test_a_file_dependency_s_resolved_path_is_the_package_directory(tmp_path):
     assert _purls(
         tmp_path,
         _component("pkg:npm/addon@1.0.0", properties=[("cdx:npm:resolvedPath", "packages/addon")]),
-    ) == [("pkg:npm/addon@1.0.0", os.path.join("packages", "addon"))]
+    ) == [("pkg:npm/addon@1.0.0", "packages/addon")]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="symbolic links need privileges on Windows")

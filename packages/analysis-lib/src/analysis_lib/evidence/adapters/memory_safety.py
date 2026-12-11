@@ -468,7 +468,7 @@ def extract(
             dropped.append(f"finding {index}: {problem}")
             continue
         file = _strip_input_prefix(as_str(item.get("file")), input_name)
-        outside = bool(file) and os.path.isabs(file.replace("\\", "/"))
+        outside = bool(file) and _is_absolute(file)
         function = as_str(item.get("function")) or None
         line = as_line(item.get("line"))
         flow = as_list(item.get("flow"))
