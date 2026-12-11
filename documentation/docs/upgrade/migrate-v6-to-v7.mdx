@@ -72,6 +72,13 @@ Every v6 option and its v7 equivalent:
 | `--dotnet-analyzer-mode` | `(removed)` | dosai has no source or assembly mode switch, so the flag never changed what dosai ran. dosai reads sources and assemblies from the same path on its own. Drop the flag and the DEPSCAN_DOTNET_ANALYZER_MODE variable. |
 | `--no-suggest` | `depscan scan --no-suggest` | Unchanged. |
 | `--risk-audit` | `depscan scan --checks supply-chain` | The package risk audit became the supply-chain check, which runs cdx-audit. |
+| `--memory-safety-deps` | `depscan scan --memory-safety-deps` | Unchanged. |
+| `--memory-safety-min-confidence` | `depscan scan --memory-safety-min-confidence` | Unchanged. |
+| `--memory-external-paths` | `depscan scan --memory-external-paths` | Unchanged. |
+| `--memory-api-config` | `depscan scan --memory-api-config` | Unchanged. |
+| `--memory-api-profiles` | `depscan scan --memory-api-profiles` | Unchanged. |
+| `--c-build-contexts` | `depscan scan --c-build-contexts` | Unchanged. |
+| `--memory-safety-configure` | `depscan scan --memory-safety-configure` | Unchanged. |
 | `--fail-on-error` | `depscan scan --fail-on-error` | Unchanged. |
 | `--cdxgen-args` | `depscan scan --cdxgen-args` | Unchanged. |
 | `--spec-version` | `(removed)` | dep-scan writes CycloneDX 1.7 only, the VDR and the VEX documents alike. Drop the flag and the CDX_SPEC_VERSION variable; a consumer that needs another version converts the document with cdx-convert. |

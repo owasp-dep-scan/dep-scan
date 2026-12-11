@@ -89,15 +89,14 @@ Capabilities
   supply-chain         available
     note: container scans emit crypto findings from the cbom-security pack while the crypto capability is not implemented in this version
   binary               available
-  memory-safety        not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/613)
-  memory-safety:c      not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/613)
+  memory-safety        unavailable: tool:atom
   mobile               not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/625)
   mobile:android       not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/625)
   code                 not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/605)
   crypto               not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/606)
 ```
 
-The version of each tool is reported as the tool printed it, and a tool whose version could not be read is reported as `version unknown`. dep-scan never compares a tool's version with a minimum: cdxgen, cdx-audit, atom, blint, golem, rusi, kosi, dosai and the rest are used whatever version they report, or none. The one exception follows the checks a scan makes: a scan skips Go or .NET analysis when `go version` or `dotnet --version` fails, so the report marks those runtimes unusable in the same case. cdx-audit, which the supply-chain check runs and the cdxgen npm package ships, is found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. A tool that dep-scan does not use yet, edga for example, is still listed so the capability table can name it.
+The version of each tool is reported as the tool printed it, and a tool whose version could not be read is reported as `version unknown`. dep-scan never compares a tool's version with a minimum: cdxgen, cdx-audit, atom, blint, golem, rusi, kosi, dosai and the rest are used whatever version they report, or none. The one exception follows the checks a scan makes: a scan skips Go or .NET analysis when `go version` or `dotnet --version` fails, so the report marks those runtimes unusable in the same case. cdx-audit, which the supply-chain check runs and the cdxgen npm package ships, is found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. edga, which the memory-safety check uses as the C and C++ front end when it is present, is listed whether or not it is installed, so the capability table can name it.
 
 ## The JSON document
 
@@ -130,8 +129,7 @@ Regenerate it with that command when the table changes. -->
 | `mcp` | The MCP server over stdio (`depscan mcp`) for agents. | `python:mcp` |
 | `supply-chain` | Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting. Note: container scans emit crypto findings from the cbom-security pack while the crypto capability is not implemented in this version. | `tool:cdx-audit` |
 | `binary` | Binary analysis with blint. | `tool:blint` |
-| `memory-safety` | Memory-safety findings for C and C++ sources. | not implemented yet ([dep-scan#613](https://github.com/owasp-dep-scan/dep-scan/issues/613)) |
-| `memory-safety:c` | Memory-safety analysis of C sources with atom memory-safety. | not implemented yet ([dep-scan#613](https://github.com/owasp-dep-scan/dep-scan/issues/613)) |
+| `memory-safety` | Memory-safety findings for C and C++ sources through atom memory-safety, with the EDG front end when edga is present. | `tool:atom` |
 | `mobile` | Android and iOS app analysis. | not implemented yet ([dep-scan#625](https://github.com/owasp-dep-scan/dep-scan/issues/625)) |
 | `mobile:android` | Android app analysis with blint, atom and kosi. | not implemented yet ([dep-scan#625](https://github.com/owasp-dep-scan/dep-scan/issues/625)) |
 | `code` | Findings from the analyzers' own code rules. | not implemented yet ([dep-scan#605](https://github.com/owasp-dep-scan/dep-scan/issues/605)) |

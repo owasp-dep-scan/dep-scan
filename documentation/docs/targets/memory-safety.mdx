@@ -5,53 +5,44 @@ title: Memory safety
 
 # C and C++ memory safety
 
-Memory-safety defects, out-of-bounds writes, use-after-free and the rest, are the largest class of exploited vulnerabilities in native code, and most of them never get a CVE before they get exploited. A dependency scanner that only reports advisories says nothing about them, which is why dep-scan's plan adds memory-safety analysis as a check. In this version the check is not implemented yet, and this page shows what works today and how to get the answer anyway.
-
-## The check today
-
-Naming the check stops the scan before any work runs, with the reason and the issue that tracks it:
+Memory-safety defects, out-of-bounds writes, use-after-free and the rest, are the largest class of exploited vulnerabilities in native code, and most of them never get a CVE before they get exploited. The `memory-safety` check runs atom's memory-safety command over the C and C++ sources of the scanned tree, maps each finding into a dep-scan finding of the `memory-safety` category, and reads the unsafe-boundary inventory of the scan's BOM. It needs `atom` on the PATH; naming the check without it stops the scan before any work runs, with the doctor's reason.
 
 ```bash
-$ depscan scan ./my-c-project --checks memory-safety --no-banner
-ERROR The memory-safety check cannot run on this machine:
-      memory-safety is not implemented in this version
-      (https://github.com/owasp-dep-scan/dep-scan/issues/613)
+depscan scan ./my-c-project --checks memory-safety --no-banner
 ```
 
-The refusal is honest rather than a silently skipped check: `--checks all` also leaves the check off and records the reason in the manifest, so a scan never reads as memory-safe just because nobody asked ([coverage](../results/coverage)).
+The `vulnerabilities` check always runs beside it; add other checks to `--checks` as needed, and `--checks all` selects the memory-safety check wherever atom is installed.
 
-## What to use today
+## What the check runs
 
-The analyzer behind the planned check already exists: `atom memory-safety`, the command from atom 4 (bundled with cdxgen) that checks C and C++ code for out-of-bounds, integer, allocation-state, null, format-string and the other rule families, writing JSON with a flow for each finding. The agent plugin's `depscan-memory-safety` skill drives it; run directly, the shape is:
+The stage runs `atom memory-safety` once per language the tree holds (one run for C, one for C++), with the flags built in code:
 
-```bash
-atom memory-safety -l c ./my-c-project --auto-defines --no-build-tools \
-  --format json -o ./reports/ms.atom --parse-report ./reports/parse-report.json
-```
+- `--no-build-tools` always: the project's build system never runs.
+- `--project-config` never: the project's own `atom.json` is never read, because the scanned project is untrusted input.
+- `--include-system-headers` never: atom drops findings located outside the analysed directory by itself, and a second filter could only hide project findings.
+- `--parse-report` names a file in the scan directory; every file it lists as unparsed, dropped or partial becomes a not-assessed entry for that file on the analyzer entry, so a project atom could not parse is never reported as free of defects.
+- `--bom-file` names the scan's BOM, so atom marks the directories of the components whose properties name a vendored path (`cdx:vendored:path`, `cdx:cmake:sourceDir`) as external and attributes their findings to the component.
+- `--compile-commands` when the tree carries a `compile_commands.json` (the root or a common build directory); `--auto-defines` otherwise, whose macro census changes what is analysed, and whose outcome the manifest records.
+- `--c-frontend edg-fallback` when `depscan doctor` finds `edga` on the PATH.
+- `--min-confidence medium` by default, `--memory-safety-min-confidence` to choose another.
+- `--reuse-atom` when an atom file of an earlier run of the same scan is on disk and the atom that built it is 4.0.4 or later; anything else builds its own, and the manifest records which path ran.
 
-The output is one JSON array of findings, each with its rule id (`MS-ALLOC-009` and the rest), CWE, severity, confidence, message and the flow that reached it:
+The run sits under `ATOM_TIMEOUT`, the same budget cdxgen gives its own atom runs: the value the environment sets, else twenty minutes. A run the budget stopped marks the files it covered as not assessed, never clean. The findings JSON, the atom file and the parse report are written into the scan directory, never into the scanned tree.
 
-```json
-[
-  {
-    "rule": "MS-ALLOC-009",
-    "cwe": "CWE-680",
-    "kind": "overflow-sized-allocation",
-    "file": "c23/unreachable.c",
-    "line": 24,
-    "severity": "high",
-    "confidence": "low",
-    "message": "xy * xy * sizeof(struct Color): an allocation size computed from attacker-influenced arithmetic with no guard bounding an operand",
-    "flow": [
-      { "file": "c23/unreachable.c", "line": 24, "role": "length-argument" },
-      { "file": "c23/unreachable.c", "line": 24, "role": "memory-operation" }
-    ]
-  }
-]
-```
+The findings document is validated against the JSON Schema atom publishes before a single finding is read; a document that does not validate is not assessed, with the validator's reason. Each finding becomes a dep-scan finding with the rule id, the CWE as a number, the severity and confidence atom reported, the message as the title, the flow as the evidence path, and the function it sits in. A finding the instances of one C++ template share carries the template arguments as the `atom:instances` property; dep-scan never groups or splits what atom grouped. Atom's own line-free fingerprint rides beside dep-scan's `dsf1` id in the finding's evidence, so a reader can match the finding back to atom's SARIF output. A finding whose file sits under a vendored path the BOM names carries that component's purl; every other finding is the application's.
 
-Three rules keep the run safe and honest on untrusted code, and dep-scan's planned check passes them for you: `--no-build-tools` never runs the project's build system, `--auto-defines` changes what is analysed (a macro census defines the build-option macros that hide `#if` code), and the parse report names every file the front end left out or only partly read, so a project atom could not parse is never reported as free of defects. A compilation database (`--compile-commands compile_commands.json`) improves the results where one exists; the `--memory-api-config` and `--memory-api-profiles` options teach the allocator rules about in-house wrappers and known libraries.
+## Native code inside dependencies
+
+`--memory-safety-deps` runs the same analysis on the installed dependency directories that carry C or C++ sources. The packages come from cdxgen's occurrence evidence (`evidence.occurrences` on the BOM's components); nothing is installed, downloaded or built to get there, and a tree without installs reports its native dependencies as not assessed. Each package gets its own `ATOM_TIMEOUT` budget, and a package whose run the budget stopped reports its remaining files as not assessed with the budget in the reason. Findings attribute to the package's purl.
+
+## The unsafe-boundary inventory
+
+The check also reads where code leaves memory-safe territory: golem's Go `unsafe` and `native-interop` signals and cgo evidence, rusi's Rust signals, and kosi's JNI and foreign-function boundary codes, which cdxgen writes as `cdx:golem:*`, `cdx:rusi:*` and `cdx:kosi:*` component properties, and the golem report's cgo call-site records with golem's confidence (`textual`, or `high` where the compiled checks confirmed the record). Each component with a boundary becomes one informational `memory-safety` finding (`MS-BOUNDARY-GOLEM`, `MS-BOUNDARY-RUSI`, `MS-BOUNDARY-KOSI`) carrying the counts, the kinds and the locations.
+
+The properties exist when the scan's BOM step ran the language analysis, which the reachability check drives. A scan that asked only for `memory-safety` on a tree with no C or C++ sources states the gap on the analyzer entry instead of an inventory nobody ran. The `cgo-unpinned-reachable` category needs the compiled view, and dep-scan never runs golem with `CGO_ENABLED=1` on an untrusted project, so that category is reported as not assessed with that reason, never as a count.
+
+A policy can filter the inventory findings out; the selector is `unsafe-boundary-inventory` in the analyzer registry.
 
 ## Binary hardening in the meantime
 
-What a memory-safety bug can do is limited by the binary's hardening, and that half of the story is available now: the [binary check](binaries) reports PIE, RELRO, NX, stack canaries and the rest as `binary-hardening` findings, on a directory of binaries or, on a source scan, beside the inventory. Correlation between the advisories, the hardening facts and the planned memory-safety findings is [the plan's D6](https://github.com/owasp-dep-scan/dep-scan/issues/618).
+What a memory-safety bug can do is limited by the binary's hardening: the [binary check](binaries) reports PIE, RELRO, NX, stack canaries and the rest as `binary-hardening` findings, on a directory of binaries or, on a source scan, beside the inventory. Correlation between the advisories, the hardening facts and the memory-safety findings is [the plan's D6](https://github.com/owasp-dep-scan/dep-scan/issues/618).
