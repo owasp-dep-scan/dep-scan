@@ -99,3 +99,44 @@ def test_a_moved_scan_root_gives_the_same_record(go_bom, go_golem_report):
         [go_bom], source="sbom-go.cdx.json", golem_report=moved, source_root="/elsewhere/tree"
     )
     assert [r.id for r in first.records] == [r.id for r in second.records]
+
+
+def test_the_rusi_and_kosi_property_families_become_their_own_records():
+    """Synthetic BOM documents, since no recorded rusi or kosi run was cut
+    for the corpus: the rusi and kosi property families read through the
+    same property loop as golem's, so each producer gets its own record
+    with the kinds its properties name and nothing it does not state."""
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "version": 1,
+        "components": [
+            {
+                "type": "library",
+                "name": "memcrate",
+                "purl": "pkg:cargo/memcrate@1.2.0",
+                "bom-ref": "pkg:cargo/memcrate@1.2.0",
+                "properties": [
+                    {"name": "cdx:rusi:securitySignalCategory", "value": "unsafe-code"},
+                ],
+            },
+            {
+                "type": "library",
+                "name": "jni-bridge",
+                "purl": "pkg:maven/com.example/jni-bridge@0.4.0",
+                "bom-ref": "pkg:maven/com.example/jni-bridge@0.4.0",
+                "properties": [
+                    {"name": "cdx:kosi:securitySignalCode", "value": "JNI"},
+                ],
+            },
+        ],
+    }
+    result = boundaries_adapter.extract([bom], source="sbom.cdx.json")
+    by_producer = {record.producer.name: record for record in result.records}
+    assert set(by_producer) == {"rusi", "kosi"}
+    assert by_producer["rusi"].attributes is not None
+    assert by_producer["rusi"].attributes["kinds"] == ["unsafe-code"]
+    assert by_producer["rusi"].subject.purls == ["pkg:cargo/memcrate@1.2.0"]
+    assert "counts" not in by_producer["rusi"].attributes
+    assert by_producer["kosi"].attributes is not None
+    assert by_producer["kosi"].attributes["kinds"] == ["JNI"]
