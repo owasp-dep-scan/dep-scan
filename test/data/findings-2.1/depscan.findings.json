@@ -1,0 +1,548 @@
+{
+  "schemaVersion": "2.1",
+  "findings": [
+    {
+      "id": "dsf1:5e6f5b7a9f96031b3bb1a8c1312b6af7cf34fd7d8deef3b704ffd74bf78a69f1",
+      "category": "binary-hardening",
+      "rule": "CHECK_CANARY",
+      "title": "Missing Canary Protection",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.0.1"
+      },
+      "locations": [
+        {
+          "binary": "corpus/fortified-libc-demo.elf"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "genericbinary"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "0d534158c6e6430c7b58b4afd945e25b"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "corpus/fortified-libc-demo.elf"
+        }
+      ]
+    },
+    {
+      "id": "dsf1:fba6581dd6ebe8ff5ffce5735cacca8b9219e1c7f196441fd468a75176ef59f6",
+      "category": "binary-hardening",
+      "rule": "CHECK_ABI_FLOOR",
+      "title": "Requires a Newer Runtime Than the Deployment Baseline (GLIBC floor 2.34 exceeds the built-in default baseline 2.28; set --glibc-baseline or BLINT_GLIBC_BASELINE to your deployment target to make this a policy finding)",
+      "severity": "info",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.0.1"
+      },
+      "locations": [
+        {
+          "binary": "corpus/fortified-libc-demo.elf"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "genericbinary"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "27ef6a560f059a570deb3930892a0e59"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "corpus/fortified-libc-demo.elf"
+        }
+      ]
+    },
+    {
+      "id": "dsf1:8269c8793a5d4bd0190139d6783ff309efeb4bb4394fc1c1e49e072727a375f2",
+      "category": "binary-hardening",
+      "rule": "CHECK_ABI_FLOOR",
+      "title": "Requires a Newer Runtime Than the Deployment Baseline (GLIBC floor 2.34 exceeds the built-in default baseline 2.28; set --glibc-baseline or BLINT_GLIBC_BASELINE to your deployment target to make this a policy finding)",
+      "severity": "info",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.0.1"
+      },
+      "locations": [
+        {
+          "binary": "corpus/plain-libc-demo.elf"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "genericbinary"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "7353638ece12802f2859c401cfa1ade6"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "corpus/plain-libc-demo.elf"
+        }
+      ]
+    },
+    {
+      "id": "dsf1:e8bc528374a25653dbfe97a839785b9836d0a215328dace2248efa07475a0332",
+      "category": "supply-chain",
+      "rule": "INT-005",
+      "title": "npm deprecated package",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/request@2.88.0"
+      ],
+      "locations": [
+        {
+          "file": "svc-b/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"deprecationNotice\": \"request has been deprecated, see https://github.com/request/request/issues/3142\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'request@2.88.0' is deprecated: request has been deprecated, see https://github.com/request/request/issues/3142"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/request@2.88.0"
+        }
+      ],
+      "component_handles": [
+        "cmp-2a60e144953d"
+      ]
+    },
+    {
+      "id": "dsf1:cac1e9d7794cfd02204b660a33cd69409eef541bdcc44a03f2d9bfdbdb74b2df",
+      "category": "supply-chain",
+      "rule": "INT-005",
+      "title": "npm deprecated package",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/left-pad@1.3.0"
+      ],
+      "locations": [
+        {
+          "file": "svc-a/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"deprecationNotice\": \"use String.prototype.padStart()\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'left-pad@1.3.0' is deprecated: use String.prototype.padStart()"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/left-pad@1.3.0"
+        }
+      ],
+      "component_handles": [
+        "cmp-13df810e9c4f"
+      ]
+    },
+    {
+      "id": "dsf1:724216271a66842f445fcadc96f01e4a67c39f16dae73a352a08815f4f7d8d21",
+      "category": "supply-chain",
+      "rule": "INT-005",
+      "title": "npm deprecated package",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/left-pad@1.3.0"
+      ],
+      "locations": [
+        {
+          "file": "svc-b/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"deprecationNotice\": \"use String.prototype.padStart()\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'left-pad@1.3.0' is deprecated: use String.prototype.padStart()"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/left-pad@1.3.0"
+        }
+      ],
+      "component_handles": [
+        "cmp-13df810e9c4f"
+      ]
+    },
+    {
+      "id": "dsf1:24ad9e72368225bfd75aa3a6fa77909ebb62e973ec5edbfe38851d5cdc5d9693",
+      "category": "supply-chain",
+      "rule": "INT-005",
+      "title": "npm deprecated package",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/request@2.88.2"
+      ],
+      "locations": [
+        {
+          "file": "svc-a/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"deprecationNotice\": \"request has been deprecated, see https://github.com/request/request/issues/3142\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'request@2.88.2' is deprecated: request has been deprecated, see https://github.com/request/request/issues/3142"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/request@2.88.2"
+        }
+      ],
+      "component_handles": [
+        "cmp-daacecaa4dba"
+      ]
+    },
+    {
+      "id": "dsf1:f5ea52e94edb64fbcb4ddbc4d5561586cd9184803eea812833be5ebf91b90a7e",
+      "category": "supply-chain",
+      "rule": "INT-026",
+      "title": "npm package without any release in six years",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/request@2.88.0"
+      ],
+      "locations": [
+        {
+          "file": "svc-b/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"lastModifiedTime\": \"2026-11-16T13:52:33.894Z\", \"latestPublishTime\": \"2020-02-11T16:35:36.122Z\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'request' has had no release since 2020-02-11T16:35:36.122Z"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/request@2.88.0"
+        }
+      ],
+      "component_handles": [
+        "cmp-2a60e144953d"
+      ]
+    },
+    {
+      "id": "dsf1:152f2fe9201ab320c560239e3799996bf46fb830d1b522c64e79e0cf92dcd1bd",
+      "category": "supply-chain",
+      "rule": "INT-026",
+      "title": "npm package without any release in six years",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/left-pad@1.3.0"
+      ],
+      "locations": [
+        {
+          "file": "svc-a/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"lastModifiedTime\": \"2026-11-18T13:37:02.787Z\", \"latestPublishTime\": \"2018-04-09T01:10:45.796Z\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'left-pad' has had no release since 2018-04-09T01:10:45.796Z"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/left-pad@1.3.0"
+        }
+      ],
+      "component_handles": [
+        "cmp-13df810e9c4f"
+      ]
+    },
+    {
+      "id": "dsf1:7326b74ad93b01b16b4b29d27ac246456dd2c520e736fc19b79cf00d34f3307b",
+      "category": "supply-chain",
+      "rule": "INT-026",
+      "title": "npm package without any release in six years",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/left-pad@1.3.0"
+      ],
+      "locations": [
+        {
+          "file": "svc-b/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"lastModifiedTime\": \"2026-11-18T13:37:02.787Z\", \"latestPublishTime\": \"2018-04-09T01:10:45.796Z\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'left-pad' has had no release since 2018-04-09T01:10:45.796Z"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/left-pad@1.3.0"
+        }
+      ],
+      "component_handles": [
+        "cmp-13df810e9c4f"
+      ]
+    },
+    {
+      "id": "dsf1:5c33143a6747506cd930f07cd89f79f1e39ca2a5da970b8ed0439c1bae0c902c",
+      "category": "supply-chain",
+      "rule": "INT-026",
+      "title": "npm package without any release in six years",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "components": [
+        "pkg:npm/request@2.88.2"
+      ],
+      "locations": [
+        {
+          "file": "svc-a/package-lock.json"
+        }
+      ],
+      "evidence": [
+        "{\"lastModifiedTime\": \"2026-11-16T13:52:33.894Z\", \"latestPublishTime\": \"2020-02-11T16:35:36.122Z\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "package-integrity"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "npm package 'request' has had no release since 2020-02-11T16:35:36.122Z"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:npm/request@2.88.2"
+        }
+      ],
+      "component_handles": [
+        "cmp-daacecaa4dba"
+      ]
+    },
+    {
+      "id": "dsf1:7eaf012f3a49287fc19b2452ee05b50c81c7417b41ab7fa04f4f2253f19b0e83",
+      "category": "supply-chain",
+      "rule": "CI-003",
+      "title": "Action pinned to mutable tag",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "supply-chain",
+            "reason": "coverage-gap",
+            "detail": "the audit's target cap left 12 target(s) unanalyzed"
+          },
+          {
+            "capability": "supply-chain",
+            "reason": "coverage-gap",
+            "detail": "the audit's time budget was spent before every target started"
+          },
+          {
+            "capability": "supply-chain",
+            "reason": "coverage-gap",
+            "detail": "the predictive audit did not audit pkg:pypi/django-otp@1.7.5; it was skipped: Unable to resolve repository URL from purl metadata."
+          },
+          {
+            "capability": "supply-chain",
+            "reason": "coverage-gap",
+            "detail": "the audit did not select pkg:golang/github.com/x/mod@1.0.0 for analysis: unsupported-ecosystem"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.9.0"
+      },
+      "confidence": "high",
+      "components": [
+        "pkg:pypi/django-grappelli@5.0.1"
+      ],
+      "evidence": [
+        "{\"currentVersion\": \"v5\", \"isOfficial\": \"true\"}"
+      ],
+      "properties": [
+        {
+          "name": "cdx-audit:category",
+          "value": "ci-permission"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "predictive"
+        },
+        {
+          "name": "cdx-audit:targetPurl",
+          "value": "pkg:pypi/django-grappelli@5.0.1"
+        },
+        {
+          "name": "cdx-audit:auditSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx-audit:auditScore",
+          "value": "32"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "GitHub Action 'actions/checkout@v5' pinned to mutable tag (not SHA)"
+        },
+        {
+          "name": "cdx-audit:findingPurl",
+          "value": "pkg:github/actions/checkout@v5"
+        }
+      ],
+      "component_handles": [
+        "cmp-bf6fdc8dcfa1"
+      ]
+    }
+  ]
+}
