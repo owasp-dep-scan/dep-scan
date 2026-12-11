@@ -605,7 +605,7 @@ def test_list_findings_serves_an_isolation_finding(open_session, make_scan_dir):
             "boundary": await total(boundary="container-host"),
             "other_boundary": await total(boundary="hardware"),
             "presence": await total(category="isolation", presence="proven"),
-            "exposure": await total(category="isolation", exposure="not_assessed"),
+            "exposure": await total(category="isolation", exposure="likely"),
             "producer": await total(producer=["dep-scan"]),
             "other_producer": await total(producer=["blint", "atom"]),
             "cwe": await total(cwe=[250, 79]),

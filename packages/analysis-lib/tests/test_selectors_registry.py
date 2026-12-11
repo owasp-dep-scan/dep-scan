@@ -394,3 +394,24 @@ def test_a_spec_selector_names_a_declared_key():
     )
     with pytest.raises(ValueError, match="unsafe-boundary-inventory"):
         analyzers.Registry((bad,))
+
+
+def test_the_asset_key_tells_types_apart_by_handle():
+    from analysis_lib.findings.decisions import finding_matches_selectors
+
+    identity = "kind=Svc;namespace=web;name=api"
+    workload = {
+        "category": "isolation",
+        "assets": [{"ref": "r0", "type": "workload", "identity": identity}],
+    }
+    service = {
+        "category": "isolation",
+        "assets": [{"ref": "r1", "type": "service", "identity": identity}],
+    }
+    handle = f"workload/{identity}"
+    assert finding_matches_selectors(workload, {"asset": handle})
+    assert not finding_matches_selectors(service, {"asset": handle})
+    # A bare identity names every type that spells it; a ref names one asset.
+    assert finding_matches_selectors(service, {"asset": identity})
+    assert finding_matches_selectors(service, {"asset": "r1"})
+    assert not finding_matches_selectors(workload, {"asset": "r1"})

@@ -148,7 +148,7 @@
         "asset": {
           "type": "string",
           "minLength": 1,
-          "description": "Matches findings that name this asset, by its ref or by its canonical identity, exactly as a finding or a depscan why answer spells it."
+          "description": "Matches findings that name this asset, by its type/identity handle, its ref or its canonical identity, exactly as a finding or a depscan why answer spells it. A bare identity matches every asset type that spells it."
         },
         "boundary": {
           "$ref": "depscan-finding.schema.json#/$defs/isolation/properties/boundary",

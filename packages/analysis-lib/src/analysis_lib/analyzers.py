@@ -846,6 +846,7 @@ MATCH_KINDS = (
     "is",
     "intersects",
     "item",
+    "asset",
     "fact",
     "narrows",
     "query",
@@ -874,6 +875,10 @@ class SelectorMatch:
       selector's list.
     - ``item``: an object in the list at the path has one of ``fields``
       equal to the selector value.
+    - ``asset``: an asset in the list at the path is the one the selector
+      value names, by its ``<type>/<identity>`` handle, its ref or its
+      identity, so a workload and a service that spell one identity stay
+      apart when the handle names the type.
     - ``fact``: the evaluator's named function ``fact`` decides, for the
       facts a finding's own fields cannot answer alone (advisory aliases, the
       baseline, the usage slices, the workspace placement).
@@ -985,9 +990,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         values=("critical", "high", "moderate", "low", "shielded", "unassessed"),
         reads="the finding's exploitability grade",
-        match=SelectorMatch(
-            kind="floor", path=("exploitability", "grade"), default="unassessed"
-        ),
+        match=SelectorMatch(kind="floor", path=("exploitability", "grade"), default="unassessed"),
         description="A floor on the exploitability grade: matches findings graded at this grade or more severe.",
     ),
     SelectorKey(
@@ -1224,11 +1227,12 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="string",
         min_length=1,
         reads="the refs and identities of the assets the finding is about",
-        match=SelectorMatch(kind="item", path=("assets",), fields=("ref", "identity")),
+        match=SelectorMatch(kind="asset", path=("assets",)),
         surfaces=("gate", "query", "mcp"),
         description=(
-            "Matches findings that name this asset, by its ref or by its canonical "
-            "identity, exactly as a finding or a depscan why answer spells it."
+            "Matches findings that name this asset, by its type/identity handle, its ref "
+            "or its canonical identity, exactly as a finding or a depscan why answer "
+            "spells it. A bare identity matches every asset type that spells it."
         ),
     ),
     SelectorKey(
@@ -1419,7 +1423,7 @@ def _property_fragment(key: SelectorKey, style: str, indent: str) -> str:
     """
     if style == "ref":
         body = f'"$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/{key.name}"'
-        return f'{{\n{indent}{body}\n{indent[:-2]}}}'
+        return f"{{\n{indent}{body}\n{indent[:-2]}}}"
     lines = []
     if key.ref:
         lines.append(f'"$ref": {json.dumps(key.ref, ensure_ascii=False)}')
@@ -1434,7 +1438,7 @@ def _property_fragment(key: SelectorKey, style: str, indent: str) -> str:
     if key.description:
         lines.append(f'"description": {_json_string(key.description)}')
     body = (f",\n{indent}").join(lines)
-    return f'{{\n{indent}{body}\n{indent[:-2]}}}'
+    return f"{{\n{indent}{body}\n{indent[:-2]}}}"
 
 
 #: The three entry fields of an ``[[expect]]`` entry that are not selector
@@ -1462,7 +1466,7 @@ def _properties_block(keys: Tuple[SelectorKey, ...], style: str, base_indent: st
     entries = []
     for key in keys:
         fragment = _property_fragment(key, style, inner + "  ")
-        entries.append(f'{inner}{_json_string(key.name)}: {fragment}')
+        entries.append(f"{inner}{_json_string(key.name)}: {fragment}")
     return "{\n" + ",\n".join(entries) + f"\n{base_indent}}}"
 
 
@@ -1570,7 +1574,9 @@ def selectors_schema_text(schema_text: str, region: str) -> str:
         # opening brace.
         block = block.replace("{\n", "{\n" + _EXPECT_ENTRY_FIELDS + "\n", 1)
         text = _replace_block(schema_text, "expect", "properties", block)
-        return _replace_block(text, "expect", "anyOf", _any_of_block(_standalone(gate), "        "))
+        return _replace_block(
+            text, "expect", "anyOf", _any_of_block(_standalone(gate), "        ")
+        )
     if region == "focus-rules-match":
         gate = tuple(key for key in SELECTOR_KEYS if "gate" in key.surfaces)
         return _replace_block(

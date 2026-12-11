@@ -1412,6 +1412,12 @@ def _key_matches(
             isinstance(item, dict) and any(item.get(name) == wanted_text for name in match.fields)
             for item in (found if isinstance(found, list) else [])
         )
+    if kind == "asset":
+        from analysis_lib.findings.assets import asset_matches
+
+        return any(
+            asset_matches(item, str(value)) for item in (found if isinstance(found, list) else [])
+        )
     raise ValueError(
         f"the selector key {declaration.name} names the match kind {kind!r}, which no "
         "evaluator answers"
