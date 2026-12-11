@@ -15,14 +15,26 @@ The rules the identity follows:
   name is spelling;
 - a device is its vendor, model and class;
 - a workload is its kind, namespace, name and container;
+- a host is a salted hash of its machine identifier, 32 to 64 lower-case
+  hex digits, never the hostname itself;
 - never a serial number, a hostname or a user name: the builder refuses
-  those fields outright, so a producer cannot spell an identity that ties
-  the finding to one person or one machine.
+  those fields outright, refuses a value that a serial-number marker
+  starts, and refuses a host id that is not a hash, so a producer cannot
+  spell an identity that ties the finding to one person or one machine;
+- no value carries ``;``, ``=`` or ``,``: the first two would let two
+  different field sets spell one identity, and the comma separates the
+  values of a selector list such as ``--fail-on asset=...``.
+
+Two assets are the same asset only when their type and their identity
+agree: a workload and a service may spell the same identity, so every
+reader keys an asset by the pair, and :func:`asset_handle` spells the pair
+as ``<type>/<identity>`` for the surfaces that take one string.
 """
 
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Mapping, Optional, Tuple
+from urllib.parse import unquote
 
 #: The asset types the finding schema publishes, in the schema's order.
 ASSET_TYPES = (
@@ -74,6 +86,20 @@ _REFUSED_FIELDS = frozenset(
         "email",
     }
 )
+
+#: The characters no identity value may carry: the field separator, the
+#: key separator, the selector list separator and control characters.
+_REFUSED_VALUE_CHARACTERS = re.compile(r"[;=,\x00-\x1f\x7f]")
+
+#: A value that starts like a serial number (``SN-ACME-000123``,
+#: ``S/N: 0042``, ``serial 7``): a producer that put the serial where the
+#: model goes would otherwise pass the field-name check.
+_SERIAL_MARKER = re.compile(
+    r"^\s*(?:s/?n|serial(?:\s*(?:no|number))?)(?:\s+|\s*[:#./_-]\s*)[0-9a-z-]*\d", re.I
+)
+
+#: A host identity is a salted hash, never the hostname it was made from.
+_HOST_ID = re.compile(r"^[0-9a-f]{32,64}$")
 
 #: An OID: digits with dots, as `cryptoProperties.oid` and the tail of a
 #: cdxgen crypto bom-ref spell it.
@@ -157,8 +183,97 @@ def make_asset(type: str, *, ref: Optional[str] = None, **fields) -> Asset:
             continue
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"the identity field {name} must be a non-empty string")
-        pairs.append(f"{name}={value.strip()}")
+        value = value.strip()
+        if _REFUSED_VALUE_CHARACTERS.search(value):
+            raise ValueError(
+                f"the identity field {name} may not carry ';', '=', ',' or a control "
+                "character: they separate the fields of an identity and the values "
+                "of a selector list"
+            )
+        if _SERIAL_MARKER.match(value):
+            raise ValueError(
+                f"the identity field {name} reads as a serial number, which no identity "
+                "may carry"
+            )
+        if type == "host" and name == "id" and not _HOST_ID.match(value):
+            raise ValueError(
+                "a host identity is a salted hash of 32 to 64 lower-case hex digits, "
+                "never a hostname or another readable machine name"
+            )
+        pairs.append(f"{name}={value}")
     return Asset(ref=ref or None, type=type, identity=";".join(pairs))
+
+
+def parse_identity(type: str, identity: str) -> Asset:
+    """The asset a stored ``{type, identity}`` pair names, checked by the
+    same rules :func:`make_asset` applies.
+
+    A finding or a test vector carries the identity as text; this reads the
+    ``key=value`` fields back and builds them again, so an identity that
+    another producer wrote by hand is held to the privacy and shape rules,
+    and an identity whose fields are out of the canonical order raises
+    instead of hashing a second id for the same asset.
+    """
+    if not isinstance(identity, str) or not identity:
+        raise ValueError("an asset needs its identity")
+    fields = {}
+    for part in identity.split(";"):
+        name, separator, value = part.partition("=")
+        if not separator or not name or name in fields:
+            raise ValueError(f"the identity {identity!r} is not a key=value list")
+        fields[name] = value
+    built = make_asset(type, **fields)
+    if built.identity != identity:
+        raise ValueError(
+            f"the identity {identity!r} is not in canonical form; expected {built.identity!r}"
+        )
+    return built
+
+
+def asset_key(asset: Any) -> Tuple[str, str]:
+    """The ``(type, identity)`` pair that names one asset, from an
+    :class:`Asset` or from the ``{type, identity}`` document a finding
+    carries."""
+    if isinstance(asset, Mapping):
+        return str(asset.get("type") or ""), str(asset.get("identity") or "")
+    return str(getattr(asset, "type", "") or ""), str(getattr(asset, "identity", "") or "")
+
+
+def asset_handle(type: str, identity: str) -> str:
+    """One string for one asset, ``<type>/<identity>``: what ``depscan why``
+    prints as the asset's handle and what a selector or a lookup takes
+    when a bare identity would match assets of two types."""
+    return f"{type}/{identity}"
+
+
+def asset_matches(asset: Any, wanted: str) -> bool:
+    """Whether ``asset`` is the asset ``wanted`` names.
+
+    ``wanted`` is the asset's handle (``workload/kind=Pod;...``), its
+    fingerprint symbol (``asset/workload/kind=Pod;...``), its ref, or its
+    bare identity. The handle and the symbol name the type, so a workload
+    and a service that spell the same identity stay apart; a bare identity
+    matches every type that spells it, and a caller that needs one type
+    pairs it with ``asset_type``.
+    """
+    if not isinstance(wanted, str) or not wanted:
+        return False
+    type_, identity = asset_key(asset)
+    if not type_ or not identity:
+        return False
+    if wanted in (asset_handle(type_, identity), f"asset/{type_}/{identity}", identity):
+        return True
+    ref = asset.get("ref") if isinstance(asset, Mapping) else getattr(asset, "ref", None)
+    return bool(ref) and wanted == ref
+
+
+def _strip_fragment(ref: str) -> str:
+    """A bom-ref without its ``#...`` suffix. cdxgen's scalasem adds the C
+    function a native binding resolves to after a ``#``
+    (``crypto/algorithm/ML-KEM-768@2.16.840.1.101.3.4.4.2#OQS_KEM_encaps``),
+    which keeps the component apart per binding but is no part of the
+    algorithm's identity."""
+    return ref.split("#", 1)[0]
 
 
 def asset_from_bom_ref(ref: str) -> Optional[Asset]:
@@ -174,7 +289,7 @@ def asset_from_bom_ref(ref: str) -> Optional[Asset]:
     """
     if not isinstance(ref, str):
         return None
-    match = _CRYPTO_REF.match(ref.strip())
+    match = _CRYPTO_REF.match(_strip_fragment(ref.strip()))
     if match is None or match.group(1) != "algorithm":
         return None
     tail = match.group(2).strip()
@@ -184,9 +299,83 @@ def asset_from_bom_ref(ref: str) -> Optional[Asset]:
     if leading is None:
         return None
     oid, params = leading.group(1), leading.group(2)
-    if params:
-        return make_asset("crypto-asset", ref=ref.strip(), oid=oid, params=params)
-    return make_asset("crypto-asset", ref=ref.strip(), oid=oid)
+    try:
+        if params:
+            # cdxgen percent-encodes the parameter set in the ref.
+            return make_asset("crypto-asset", ref=ref.strip(), oid=oid, params=unquote(params))
+        return make_asset("crypto-asset", ref=ref.strip(), oid=oid)
+    except ValueError:
+        return None
+
+
+def _property(component: Mapping, *names: str) -> str:
+    """The first non-empty value of the named CycloneDX properties."""
+    properties = component.get("properties")
+    for name in names:
+        for prop in properties if isinstance(properties, list) else []:
+            if isinstance(prop, Mapping) and prop.get("name") == name:
+                value = prop.get("value")
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+    return ""
+
+
+def _organisation(component: Mapping, key: str) -> str:
+    value = component.get(key)
+    if isinstance(value, Mapping):
+        value = value.get("name")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def asset_from_component(component: Any, ref: Optional[str] = None) -> Optional[Asset]:
+    """The asset a CycloneDX component names, or None.
+
+    Two component shapes carry the fields an identity needs. A
+    ``cryptographic-asset`` component of asset type ``algorithm`` names its
+    OID in ``cryptoProperties.oid`` and its parameter set in
+    ``algorithmProperties.parameterSetIdentifier``. A ``device`` component
+    of a hardware BOM names its vendor (``manufacturer``, else
+    ``publisher`` or ``supplier``), its model (the ``cdx:hbom:model`` or
+    ``cdx:hbom:modelNumber`` property, else its name) and its class (the
+    ``cdx:hbom:hardwareClass`` property). The serial number, the MAC
+    address, the hostname and the rest of the component's properties are
+    never read. A component that lacks a field, or whose field breaks an
+    identity rule, builds no asset.
+    """
+    if not isinstance(component, Mapping):
+        return None
+    kind = component.get("type")
+    try:
+        if kind == "cryptographic-asset":
+            crypto = component.get("cryptoProperties")
+            crypto = crypto if isinstance(crypto, Mapping) else {}
+            oid = str(crypto.get("oid") or "").strip()
+            if crypto.get("assetType") != "algorithm" or not _OID.match(oid):
+                return None
+            algorithm = crypto.get("algorithmProperties")
+            algorithm = algorithm if isinstance(algorithm, Mapping) else {}
+            params = str(algorithm.get("parameterSetIdentifier") or "").strip()
+            if params:
+                return make_asset("crypto-asset", ref=ref, oid=oid, params=params)
+            return make_asset("crypto-asset", ref=ref, oid=oid)
+        if kind == "device":
+            vendor = (
+                _organisation(component, "manufacturer")
+                or _organisation(component, "publisher")
+                or _organisation(component, "supplier")
+            )
+            model = _property(component, "cdx:hbom:model", "cdx:hbom:modelNumber") or str(
+                component.get("name") or ""
+            ).strip()
+            hardware_class = _property(component, "cdx:hbom:hardwareClass")
+            if not (vendor and model and hardware_class):
+                return None
+            return make_asset(
+                "device", ref=ref, vendor=vendor, model=model, **{"class": hardware_class}
+            )
+    except ValueError:
+        return None
+    return None
 
 
 def fingerprint_symbol(asset: Asset) -> str:

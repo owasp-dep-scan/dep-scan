@@ -157,36 +157,8 @@
       }
     },
     "asset": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "identity"],
-      "description": "One asset a record is about: the same shape the finding schema's $defs/asset defines. The identity is the canonical key=value string analysis_lib.findings.assets builds, stable across runs and free of person or machine identifiers by construction.",
-      "properties": {
-        "ref": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The producer's own reference for the asset, a bom-ref when the BOM carried one."
-        },
-        "type": {
-          "type": "string",
-          "enum": [
-            "crypto-asset",
-            "device",
-            "firmware",
-            "operating-system",
-            "kernel",
-            "workload",
-            "service",
-            "host"
-          ],
-          "description": "What the asset is, with the identity fields the finding schema documents per type."
-        },
-        "identity": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The canonical identity, key=value fields joined with semicolons in the type's field order. Never a serial number, a hostname or a user name."
-        }
-      }
+      "$ref": "depscan-finding.schema.json#/$defs/asset",
+      "description": "One asset a record is about: the finding schema's $defs/asset, the one definition of the shape, the types and the identity rules."
     },
     "location": {
       "type": "object",

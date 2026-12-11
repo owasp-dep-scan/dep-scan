@@ -170,14 +170,28 @@
             "service",
             "host"
           ],
-          "description": "What the asset is. The identity fields each type carries: a crypto-asset its OID and, when stated, its parameter set; a device its vendor, model and class; a firmware its vendor, model and version; an operating system its family, name and version; a kernel its release and architecture; a workload its kind, namespace, name and container; a service its kind, namespace and name; a host its salted identity hash (reserved; nothing in this release produces one)."
+          "description": "What the asset is. The identity fields each type carries: a crypto-asset its OID and, when stated, its parameter set; a device its vendor, model and class; a firmware its vendor, model and version; an operating system its family, name and version; a kernel its release and architecture; a workload its kind, namespace, name and container; a service its kind, namespace and name; a host its salted identity hash, never its hostname (reserved; nothing in this release produces one)."
         },
         "identity": {
           "type": "string",
           "minLength": 1,
-          "description": "The canonical identity, key=value fields joined with semicolons in the type's field order: an algorithm as oid=1.2.840.113549.2.5, a workload as kind=Pod;namespace=web;name=api;container=proxy. Never a serial number, a hostname or a user name."
+          "pattern": "^[a-z]+=[^;=,\\u0000-\\u001f\\u007f]+(;[a-z]+=[^;=,\\u0000-\\u001f\\u007f]+)*$",
+          "description": "The canonical identity, key=value fields joined with semicolons in the type's field order: an algorithm as oid=1.2.840.113549.2.5, a workload as kind=Pod;namespace=web;name=api;container=proxy. No value carries a semicolon, an equals sign, a comma or a control character. Never a serial number, a hostname or a user name: a host's identity is id= and a salted hash of 32 to 64 lower-case hex digits."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["type"],
+            "properties": {"type": {"const": "host"}}
+          },
+          "then": {
+            "properties": {
+              "identity": {"pattern": "^id=[0-9a-f]{32,64}$"}
+            }
+          }
+        }
+      ]
     },
     "isolation": {
       "type": "object",

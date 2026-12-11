@@ -88,8 +88,24 @@ def test_every_property_has_a_description():
     for name, prop in schema["properties"].items():
         assert prop.get("description"), f"property {name} has no description"
     for def_name, definition in schema["$defs"].items():
-        for name, prop in definition["properties"].items():
+        assert definition.get("description"), f"$defs/{def_name} has no description"
+        for name, prop in definition.get("properties", {}).items():
             assert prop.get("description"), f"$defs/{def_name} property {name} has no description"
+
+
+def test_the_asset_is_the_finding_schemas_asset():
+    """The evidence schema defines no asset of its own: it refers to the
+    finding schema's, so the types and the identity rules have one copy."""
+    assert _schema()["$defs"]["asset"]["$ref"] == "depscan-finding.schema.json#/$defs/asset"
+
+
+def _definition(schema: Dict[str, Any], name: str) -> Dict[str, Any]:
+    """A ``$defs`` entry, following a reference into the finding schema."""
+    definition = schema["$defs"][name]
+    ref = definition.get("$ref", "")
+    if ref.startswith("depscan-finding.schema.json#/$defs/"):
+        return load_schema("finding")["$defs"][ref.rsplit("/", 1)[-1]]
+    return definition
 
 
 # --- the example records ----------------------------------------------------------
@@ -323,11 +339,11 @@ def test_schema_and_model_agree():
 
     assert set(schema["properties"]) == set(json_keys(Evidence))
     object_defs = {
-        name for name, definition in schema["$defs"].items() if "properties" in definition
+        name for name in schema["$defs"] if "properties" in _definition(schema, name)
     }
     assert object_defs == set(mapping)
     for def_name, model_class in mapping.items():
-        definition = schema["$defs"][def_name]
+        definition = _definition(schema, def_name)
         assert definition["additionalProperties"] is False, def_name
         assert set(definition["properties"]) == set(json_keys(model_class))
     assert schema["additionalProperties"] is False
