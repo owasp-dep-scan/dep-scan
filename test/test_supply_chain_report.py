@@ -53,9 +53,10 @@ def test_the_table_names_rule_severity_packages_and_message():
     assert "pkg:npm/left-pad@1.3.0" in text
     assert "(svc-a/package-lock.json)" in text, "the lockfile names the monorepo copy"
     assert "is deprecated" in text
-    # A finding located by a bom-ref names the bom-ref; the most severe
-    # findings come first.
-    assert "crypto/algorithm/md5@1.2.840.113549.2.5" in text
+    # A finding about a crypto asset names the asset's identity; the most
+    # severe findings come first.
+    assert "oid=1.2.840.113549.2.5" in text
+    assert "oid=1.3.14.3.2.26" in text
     assert text.index("CBS-001") < text.index("INT-005")
 
 

@@ -57,9 +57,17 @@ def supply_chain_rows(findings: Optional[Iterable[Any]]) -> List[Dict[str, Any]]
 
 
 def _packages(finding: Dict[str, Any]) -> str:
-    """The packages a finding names: its components, else the bom-ref of the
-    component it was located by, with the declaring file when it has one."""
+    """The packages a finding names: its components, else the identity of
+    the asset it is about, else the bom-ref of the component it was located
+    by, with the declaring file when it has one."""
     names = [str(component) for component in finding.get("components") or []]
+    if not names:
+        assets = finding.get("assets") if isinstance(finding.get("assets"), list) else []
+        names = [
+            str(asset.get("identity"))
+            for asset in assets
+            if isinstance(asset, dict) and asset.get("identity")
+        ]
     if not names:
         ref = _property(finding, "cdx-audit:bomRef")
         if ref:

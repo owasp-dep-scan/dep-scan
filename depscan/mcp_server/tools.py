@@ -543,6 +543,19 @@ def _filtered_findings(args: Dict[str, Any], findings: List[Dict[str, Any]]):
             continue
         if "cwe" in args and args["cwe"] not in (finding.get("cwes") or []):
             continue
+        if "asset_type" in args and not any(
+            isinstance(asset, dict) and asset.get("type") == str(args["asset_type"])
+            for asset in (finding.get("assets") or [])
+        ):
+            continue
+        if "asset" in args:
+            wanted = str(args["asset"])
+            assets = finding.get("assets") if isinstance(finding.get("assets"), list) else []
+            if not any(
+                isinstance(asset, dict) and wanted in (asset.get("ref"), asset.get("identity"))
+                for asset in assets
+            ):
+                continue
         if "rule" in args and finding.get("rule") != args["rule"]:
             continue
         if "reachable" in args and not _matches_reachable(finding, bool(args["reachable"])):

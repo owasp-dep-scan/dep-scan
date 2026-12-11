@@ -25,6 +25,7 @@
         "enum": [
           "component",
           "finding",
+          "asset",
           "unit",
           "project",
           "file",

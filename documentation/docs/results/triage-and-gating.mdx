@@ -172,7 +172,12 @@ The same statements appear as the suppressions of [the SARIF log](../integrate/s
 
 `[[expect]]` entries select findings with selectors that combine with AND:
 `category`, `severity` (a floor, so `"unknown"`, the lowest, matches every
-finding that has a severity), `grade` (a floor on the exploitability grade), `reach`, `malware`, `rule` (an array of advisory and rule ids,
+finding that has a severity), `grade` (a floor on the exploitability grade), `reach`, `presence` and `exposure` (the axis value itself, `not_assessed`
+matching a finding without the axis), `producer` (the analyzer whose block
+names the finding), `cwe` (one or more CWE numbers joined by `|`),
+`asset_type`, `asset` and `boundary` (findings that name an asset, by the
+finding schema's asset types, by a ref or canonical identity, and findings
+that describe an isolation boundary), `malware`, `rule` (an array of advisory and rule ids,
 aliases included), `purl` with an optional `version_range`, `confidence` (a
 floor), `unit`, `project` and `new` (true selects only findings the baseline
 does not contain, false only those it does). `unit` and `project` select by

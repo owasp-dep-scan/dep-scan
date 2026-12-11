@@ -490,6 +490,7 @@ def test_propose_triage_takes_the_component_handle_for_the_package(root, tmp_pat
     "tool,argument,bad,valid",
     [
         ("list_findings", "category", "vuln", "vulnerability"),
+        ("list_findings", "asset_type", "algorithm", "crypto-asset"),
         ("list_findings", "severity", "serious", "critical"),
         ("list_findings", "grade", ["urgent"], "moderate"),
         ("list_findings", "reach", ["maybe"], "unlikely"),
@@ -514,11 +515,18 @@ def test_a_value_outside_a_closed_set_is_refused_with_the_valid_values(
         "explain_finding": {"finding_id": "dsf1:" + "0" * 64},
     }[tool]
     schema = load_schema(f"depscan-mcp-{tool}-input")["properties"][argument]
-    # The schema names the set, so a refusal can list it; a category names
-    # the finding schema's definition, which is where the set lives.
-    values = schema.get("enum") or schema.get("$ref") or schema["items"]["enum"]
-    if isinstance(values, str):
-        values = load_schema("finding")["$defs"]["category"]["enum"]
+    # The schema names the set, so a refusal can list it; a key that names
+    # the finding schema's definition instead of copying it has the set
+    # read from there.
+    values = schema.get("enum")
+    ref = schema.get("$ref")
+    if ref:
+        target = load_schema("finding")
+        for part in ref.split("#/", 1)[1].split("/"):
+            target = target[part]
+        values = target["enum"]
+    elif values is None:
+        values = schema["items"]["enum"]
     assert valid in values
 
     async def scenario(session):

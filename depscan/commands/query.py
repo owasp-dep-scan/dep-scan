@@ -29,6 +29,7 @@ from analysis_lib.findings.decisions import (
     SEVERITY_ORDER,
     TRIAGE_STATES,
 )
+from analysis_lib.findings.assets import ASSET_TYPES
 from analysis_lib.findings.fingerprint import CATEGORIES
 
 from depscan import api
@@ -119,6 +120,15 @@ def register(subparsers) -> None:
     )
     parser.add_argument("--malware", action="store_true", default=None, help="Malware findings.")
     parser.add_argument(
+        "--asset-type",
+        choices=ASSET_TYPES,
+        help="Findings that name an asset of this type, the finding schema's asset types.",
+    )
+    parser.add_argument(
+        "--asset",
+        help='Findings that name this asset, by ref or identity, for example "oid=1.2.840.113549.2.5".',
+    )
+    parser.add_argument(
         "--cwe", action="append", type=int, help="A CWE number, for example 79. Repeatable."
     )
     parser.add_argument(
@@ -182,6 +192,8 @@ def run(args: argparse.Namespace) -> int:
             project=args.project,
             new=_new_state(args),
             malware=args.malware,
+            asset_type=args.asset_type,
+            asset=args.asset,
             cwe=args.cwe,
             triage=args.triage,
             component=args.component,

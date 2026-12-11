@@ -113,53 +113,34 @@ BARRIER_SELECTOR_VALUES = {
 #: never matched by a ceiling because an unrated finding is not low impact).
 MAX_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
 
-#: Selector keys whose value is a boolean in TOML, YAML and ``key=true|false``.
+#: Selector keys whose value is a boolean in TOML, YAML and ``key=true|false``:
+#: the boolean keys of the registry's selector table.
 BOOLEAN_SELECTOR_KEYS = frozenset(
-    {
-        "malware",
-        "new",
-        "known_exploits",
-        "poc",
-        "endpoint_reached",
-        "direct",
-        "deployed",
-        "usage_data",
-        "fixable",
-    }
+    key.name for key in analyzers_lib.SELECTOR_KEYS if key.type == "boolean"
 )
 
-#: The selector keys of an expect entry, the --fail-on grammar and focus rules,
-#: in the order the documentation lists them. ``version_range`` narrows
-#: ``purl`` and is not a selector on its own. ``unit`` and ``project`` select
-#: by where a finding lives in a workspace (see
-#: :mod:`analysis_lib.findings.placement`). There are no exploit-likelihood
+#: The selector keys whose value is a list the grammar spells with the key's
+#: ``list_separator``: the array keys of the table.
+LIST_SELECTOR_KEYS = {
+    key.name: (key.list_separator or "|", key.item_type)
+    for key in analyzers_lib.SELECTOR_KEYS
+    if key.type == "array"
+}
+
+#: The selector keys of an expect entry, the --fail-on grammar and focus
+#: rules, in the order the registry's selector table publishes them.
+#: ``version_range`` narrows ``purl`` and is not a selector on its own.
+#: ``unit`` and ``project`` select by where a finding lives in a workspace
+#: (see :mod:`analysis_lib.findings.placement`). There are no exploit-likelihood
 #: selectors: the vulnerability database carries neither a KEV flag nor an
 #: EPSS score, and a selector nothing can satisfy would only ever read as a
 #: silent clean result.
-SELECTOR_KEYS = (
-    "category",
-    "severity",
-    "max_severity",
-    "grade",
-    "reach",
-    "barrier",
-    "malware",
-    "known_exploits",
-    "poc",
-    "endpoint_reached",
-    "direct",
-    "deployed",
-    "usage_data",
-    "audit_mode",
-    "fixable",
-    "rule",
-    "purl",
-    "version_range",
-    "confidence",
-    "unit",
-    "project",
-    "new",
-)
+SELECTOR_KEYS = analyzers_lib.GATE_SELECTOR_KEYS
+
+#: The gate keys the shipped registry publishes, captured here so a test or
+#: a caller that extends the table gets the decisions entries checked against
+#: the schema that table generates, not against the shipped file.
+_SHIPPED_SELECTOR_KEYS = analyzers_lib.GATE_SELECTOR_KEYS
 
 #: Why ``focus`` is refused wherever a gate reads selectors. The focus set
 #: is capped, so whether a finding is in it depends on the cap and on every
@@ -211,18 +192,23 @@ def requirement_capabilities(
 
 def _decisions_schema_errors(document: Dict[str, Any]) -> List[Any]:
     """The schema violations of a decisions document, against the
-    published schema for the shipped registry and against the schema the
-    registry generates for any other (its ``require.capability`` enum)."""
+    published schema for the shipped registry and selector table, and
+    against the schema the registry generates for any other (its
+    ``require.capability`` enum and its selector grammar)."""
     registry = analyzers_lib.default()
-    if registry is analyzers_lib.REGISTRY:
+    if registry is analyzers_lib.REGISTRY and (
+        analyzers_lib.GATE_SELECTOR_KEYS == _SHIPPED_SELECTOR_KEYS
+    ):
         return validation_errors(DECISIONS_SCHEMA, document)
     from jsonschema import Draft202012Validator
 
-    schema = json.loads(
-        analyzers_lib.decisions_schema_text(
-            schema_text(f"{DECISIONS_SCHEMA}.schema.json"), registry
-        )
-    )
+    text = schema_text(f"{DECISIONS_SCHEMA}.schema.json")
+    if analyzers_lib.GATE_SELECTOR_KEYS != _SHIPPED_SELECTOR_KEYS:
+        # An extended selector table gets the grammar it generates: the
+        # probe keys a test or a caller adds are checked by the schema that
+        # carries them.
+        text = analyzers_lib.selectors_schema_text(text, "decisions-expect")
+    schema = json.loads(analyzers_lib.decisions_schema_text(text, registry))
     validator = Draft202012Validator(
         schema, registry=_schema_registry(), format_checker=FORMAT_CHECKER
     )
@@ -991,6 +977,18 @@ def _reach_of(finding: Dict[str, Any]) -> Optional[str]:
     return axes.get("reach")
 
 
+def _axis_of(finding: Dict[str, Any], axis: str) -> Optional[str]:
+    """One exploitability axis value of a finding, None without an
+    exploitability assessment."""
+    exploitability = finding.get("exploitability")
+    if not isinstance(exploitability, dict):
+        return None
+    axes = exploitability.get("axes")
+    if not isinstance(axes, dict):
+        return None
+    return axes.get(axis)
+
+
 def _barrier_of(finding: Dict[str, Any]) -> Optional[str]:
     """The barrier axis value of a finding, None without an exploitability
     assessment."""
@@ -1323,6 +1321,47 @@ def finding_matches_selectors(
         elif key == "barrier":
             barrier = _barrier_of(finding) or "not_assessed"
             if barrier not in BARRIER_SELECTOR_VALUES.get(str(value), frozenset()):
+                return False
+        elif key in ("presence", "exposure"):
+            # These two match the axis value itself; a finding without the
+            # axis was not assessed for it.
+            if (_axis_of(finding, key) or "not_assessed") != str(value):
+                return False
+        elif key == "producer":
+            producer = finding.get("producer")
+            name = producer.get("name") if isinstance(producer, dict) else None
+            if name != str(value):
+                return False
+        elif key == "cwe":
+            wanted = {c for c in value if isinstance(c, int) and not isinstance(c, bool)}
+            carried = {
+                c
+                for c in (finding.get("cwes") if isinstance(finding.get("cwes"), list) else [])
+                if isinstance(c, int) and not isinstance(c, bool)
+            }
+            if not wanted & carried:
+                return False
+        elif key == "asset_type":
+            assets = finding.get("assets") if isinstance(finding.get("assets"), list) else []
+            if not any(
+                isinstance(asset, dict) and asset.get("type") == str(value) for asset in assets
+            ):
+                return False
+        elif key == "asset":
+            assets = finding.get("assets") if isinstance(finding.get("assets"), list) else []
+            wanted = str(value)
+            if not any(
+                isinstance(asset, dict)
+                and wanted in (asset.get("ref"), asset.get("identity"))
+                for asset in assets
+            ):
+                return False
+        elif key == "boundary":
+            isolation = finding.get("isolation")
+            boundary = (
+                isolation.get("boundary") if isinstance(isolation, dict) else None
+            )
+            if boundary != str(value):
                 return False
         elif key == "malware":
             if (finding.get("category") == "malware") is not bool(value):
@@ -2338,11 +2377,21 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
             )
         if key in entry:
             raise DecisionsError(
-                f"--fail-on: {key} is given twice; give each selector once (rule takes "
-                "several ids joined by |)"
+                f"--fail-on: {key} is given twice; give each selector once (a list "
+                "selector takes several values joined by |)"
             )
-        if key == "rule":
-            entry[key] = [item.strip() for item in value.split("|") if item.strip()]
+        if key in LIST_SELECTOR_KEYS:
+            separator, item_type = LIST_SELECTOR_KEYS[key]
+            items = [item.strip() for item in value.split(separator) if item.strip()]
+            if item_type == "integer":
+                try:
+                    items = [int(item) for item in items]
+                except ValueError:
+                    raise DecisionsError(
+                        f"--fail-on: {key} takes whole numbers joined by {separator}; "
+                        f"got {value!r}"
+                    ) from None
+            entry[key] = items
         elif key in BOOLEAN_SELECTOR_KEYS and value.lower() in ("true", "false"):
             entry[key] = value.lower() == "true"
         else:

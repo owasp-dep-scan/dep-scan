@@ -772,3 +772,51 @@ def test_a_finding_with_a_wrong_type_one_level_down_never_breaks_why(workspace, 
         assert document["fix"]["fixedVersions"] == []
     if field == "cwes":
         assert document["finding"]["cwes"] == []
+
+
+def test_why_explains_an_asset(tmp_path):
+    """The subject an asset names is explained by its identity: the findings
+    that name it and the evidence they cite, with the asset's refs beside."""
+    from test.scan_fixtures import Dep, Project, ScanFixture
+
+    fixture = ScanFixture(tmp_path / "scan")
+    fixture.project(
+        Project(
+            unit="app",
+            project_type="js",
+            token="root",
+            root="app",
+            components=[Dep(purl=LODASH, occurrences=[("src/index.js", 3)])],
+        )
+    )
+    scan_dir = fixture.write()
+    findings_path = scan_dir / "depscan.findings.json"
+    document = json.loads(findings_path.read_text(encoding="utf-8"))
+    identity = "kind=Pod;namespace=web;name=api;container=proxy"
+    finding_id = "dsf1:" + "e" * 64
+    document["findings"].append(
+        {
+            "id": finding_id,
+            "category": "isolation",
+            "rule": "ISO-POD-HOST-NAMESPACE",
+            "title": "The pod shares the host's process namespace",
+            "severity": "high",
+            "assets": [{"ref": "workload/web/api", "type": "workload", "identity": identity}],
+            "coverage": {"state": "assessed"},
+            "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
+        }
+    )
+    findings_path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    scan = api.load_scan(str(scan_dir))
+    document = _why(scan, identity)
+    assert document["kind"] == "asset"
+    assert document["asset"] == {
+        "identity": identity,
+        "type": "workload",
+        "refs": ["workload/web/api"],
+    }
+    assert document["findings"]["list"]["total"] == 1
+    assert document["findings"]["list"]["items"][0]["handle"] == finding_id
+    # The evidence listing says what the store answers, without inventing
+    # records the finding does not cite.
+    assert document["evidence"]["total"] == 0

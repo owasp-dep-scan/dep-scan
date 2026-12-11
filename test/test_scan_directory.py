@@ -362,7 +362,7 @@ def test_findings_are_the_conversion_of_the_vdr_entries(scan_stubs, tmp_path):
     assert finding["id"].startswith("dsf1:")
     # The written file carries the same array the result holds.
     written = json.loads((Path(result.reports_dir) / "depscan.findings.json").read_text())
-    assert written["schemaVersion"] == "2.1"
+    assert written["schemaVersion"] == scan_directory.FINDINGS_SCHEMA_VERSION
     assert written["findings"] == result.findings
 
 

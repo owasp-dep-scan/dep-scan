@@ -30,6 +30,15 @@
       "minimum": 1,
       "description": "Keep only findings whose cwes include this CWE number, for example 77 for command injection."
     },
+    "asset_type": {
+      "$ref": "depscan-finding.schema.json#/$defs/asset/properties/type",
+      "description": "Keep only findings that name an asset of this type, the finding schema's asset type definition."
+    },
+    "asset": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Keep only findings that name this asset, by its ref or by its canonical identity, exactly as a finding spells it."
+    },
     "rule": {
       "type": "string",
       "minLength": 1,

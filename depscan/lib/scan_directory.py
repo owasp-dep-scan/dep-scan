@@ -35,10 +35,12 @@ from depscan.lib.doctor import DoctorReport
 
 #: The version of the ``depscan.findings.json`` document shape, as
 #: major.minor. Version 2 dropped the Pressure axis from exploitability and
-#: added its sources; 2.1 added each finding's component handles. A reader
+#: added its sources; 2.1 added each finding's component handles; 2.2 added
+#: each finding's assets, the isolation category and exploitability blocks on
+#: the categories the grading grades. A reader
 #: accepts the version 2 a scan wrote before the minor existed and any minor
 #: of major 2, and refuses any other major (:func:`findings_version_supported`).
-FINDINGS_SCHEMA_VERSION = "2.1"
+FINDINGS_SCHEMA_VERSION = "2.2"
 
 #: The findings major this version reads.
 FINDINGS_SCHEMA_MAJOR = "2"
@@ -1040,6 +1042,7 @@ def build_findings(
     vuln_findings: List[Dict[str, Any]],
     converters: Iterable[str] = (),
     evidence_records: Optional[Iterable[Any]] = None,
+    grading_rules: Optional[Any] = None,
 ) -> List[Dict[str, Any]]:
     """Build the findings list of ``depscan.findings.json`` without writing
     it, one document per finding.
@@ -1049,7 +1052,12 @@ def build_findings(
     ``converters`` names the analyzers whose findings are built here from
     the evidence records, in the given order; each name is a registry
     entry with a findings converter (blint's binary-hardening findings,
-    cdx-audit's supply-chain findings). The caller applies the triage
+    cdx-audit's supply-chain findings). ``grading_rules`` grades the
+    findings of those analyzers that declare the exploitability axes they
+    can fill: a finding whose producer declares axes and carries none yet
+    takes the block its declared axes and the rule table give it. The
+    vulnerability findings arrive graded from the matching stage and are
+    not graded again. The caller applies the triage
     decisions and the baseline to the returned documents before they are
     written, so a decisions file runs on plain finding documents the same
     way in the scan, in ``depscan report`` and in the server tools.
@@ -1065,6 +1073,23 @@ def build_findings(
         if convert is None:
             continue
         findings.extend(_document(finding) for finding in convert(evidence_records))
+    if grading_rules is not None:
+        from analysis_lib.findings.exploitability import assess_finding_axes
+
+        for finding in findings:
+            if finding.get("exploitability"):
+                continue
+            producer = finding.get("producer")
+            spec = (
+                analyzers_lib.default().by_name(str(producer.get("name")))
+                if isinstance(producer, dict)
+                else None
+            )
+            assessment = (
+                assess_finding_axes(finding, spec, grading_rules) if spec else None
+            )
+            if assessment is not None:
+                finding["exploitability"] = assessment.to_dict()
     for finding in findings:
         components = finding.get("components")
         if components:

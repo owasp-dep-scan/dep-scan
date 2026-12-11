@@ -457,3 +457,48 @@ def test_a_purl_with_an_encoded_question_mark_keeps_its_name():
 
     assert comparable_purl("pkg:generic/a%3Fb@1?arch=x") == "pkg:generic/a?b@1"
     assert comparable_purl("pkg:npm/%40babel/core@7.0.0?x=y#sub") == "pkg:npm/@babel/core@7.0.0"
+
+
+def test_an_asset_is_a_candidate_and_why_explains_it(tmp_path):
+    """A finding that names an asset resolves by the asset's identity and by
+    its ref, one candidate per identity, and ``depscan why`` explains the
+    asset: the findings that name it and the evidence they cite."""
+    from test.scan_fixtures import Dep, Project, ScanFixture
+
+    fixture = ScanFixture(tmp_path / "scan")
+    fixture.project(
+        Project(
+            unit="app",
+            project_type="js",
+            token="root",
+            root="app",
+            components=[Dep(purl=LODASH, occurrences=[("src/index.js", 3)])],
+        )
+    )
+    scan_dir = fixture.write()
+    findings_path = scan_dir / "depscan.findings.json"
+    document = json.loads(findings_path.read_text(encoding="utf-8"))
+    identity = "kind=Pod;namespace=web;name=api;container=proxy"
+    document["findings"].append(
+        {
+            "id": "dsf1:" + "e" * 64,
+            "category": "isolation",
+            "rule": "ISO-POD-HOST-NAMESPACE",
+            "title": "The pod shares the host's process namespace",
+            "severity": "high",
+            "assets": [{"ref": "workload/web/api", "type": "workload", "identity": identity}],
+            "coverage": {"state": "assessed"},
+            "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
+        }
+    )
+    findings_path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    scan = api.load_scan(str(scan_dir))
+    by_identity = api.resolve(scan, identity)
+    assert [c["kind"] for c in by_identity["candidates"]] == ["asset"]
+    candidate = by_identity["candidates"][0]
+    assert candidate["assetType"] == "workload"
+    assert candidate["refs"] == ["workload/web/api"]
+    assert document["findings"][-1]["id"] in candidate["findingIds"]
+    by_ref = api.resolve(scan, "workload/web/api")
+    assert [c["handle"] for c in by_ref["candidates"]] == [identity]
+    assert api.resolve(scan, "not-an-asset-we-know")["candidates"] == []

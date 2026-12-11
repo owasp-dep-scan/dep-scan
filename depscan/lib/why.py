@@ -871,6 +871,52 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
 # --- the component view -----------------------------------------------------------------
 
 
+def why_asset(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
+    """Explain one asset a finding names: the findings about it and the
+    evidence records of those findings. The subject is found by its
+    identity, which is what stays stable across runs, never by the bom-ref
+    that spelled it."""
+    identity = candidate["identity"]
+    findings = []
+    record_ids: List[str] = []
+    for finding, _where in ctx.placed_findings():
+        for asset in as_list(finding.get("assets")):
+            if not isinstance(asset, dict) or asset.get("identity") != identity:
+                continue
+            findings.append(finding)
+            for record_id in as_list(finding.get("evidence")):
+                if isinstance(record_id, str) and record_id not in record_ids:
+                    record_ids.append(record_id)
+            break
+    document: Dict[str, Any] = {
+        "asset": {
+            "identity": identity,
+            "type": candidate.get("assetType"),
+            "refs": [ref for ref in as_list(candidate.get("refs")) if isinstance(ref, str)],
+        },
+        "findings": {
+            "byGrade": count_by(findings, grade_of),
+            "list": top_findings(findings, ctx.limit, f"findings of the scan that name {identity}"),
+        },
+    }
+    if ctx.need_store("the evidence the findings cite"):
+        rows = []
+        for record_id in record_ids[: ctx.limit]:
+            row = lookup.evidence_row(ctx.db(), record_id)
+            if row is not None:
+                rows.append(row)
+        document["evidence"] = listing(
+            _evidence_items(rows),
+            len(record_ids),
+            "evidence.db: the records the findings about this asset cite",
+        )
+    else:
+        document["evidence"] = listing(
+            [], len(record_ids), "the evidence store, which this scan does not carry"
+        )
+    return document
+
+
 def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     comparable = candidate["comparablePurl"]
     document: Dict[str, Any] = {
@@ -1227,6 +1273,7 @@ def why(
     builders = {
         "finding": why_finding,
         "component": why_component,
+        "asset": why_asset,
         "file": why_file,
         "evidence": why_evidence,
         "project": why_scope.why_project,

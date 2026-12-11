@@ -21,7 +21,7 @@ import pytest
 from analysis_lib.findings.schemas import validate
 from depscan import api, cli
 from depscan.lib import doctor as doctor_mod
-from depscan.lib import pipeline, scan_diff, scan_diff_render, vdb_setup
+from depscan.lib import pipeline, scan_directory, scan_diff, scan_diff_render, vdb_setup
 from depscan.lib import html_report
 from test.scan_fixtures import Dep, Project, ScanFixture
 
@@ -764,6 +764,35 @@ def test_a_scan_directory_and_a_findings_file_can_be_compared(two_commits, tmp_p
     # The old scan's components are known; the new input's are not.
     assert document["new"]["findings"][0]["reason"]["code"] == "component-added"
     assert document["fixed"]["findings"][0]["reason"]["code"] == "not-determined"
+
+
+def test_a_finding3_baseline_diffs_against_a_finding4_scan(two_commits, tmp_path):
+    """The findings file of a scan before the schema moved (document version
+    2.1, findings without assets) stays readable as the old side: the move
+    is strictly additive, so a diff across it compares the fields both
+    sides carry."""
+    first, second = two_commits
+    # The same findings, spelled the way a scan wrote them before the move:
+    # document version 2.1, no assets on any finding.
+    old_findings = json.loads((first / "depscan.findings.json").read_text(encoding="utf-8"))
+    assert all("assets" not in f for f in old_findings["findings"])
+    old_findings["schemaVersion"] = "2.1"
+    new_findings = json.loads((second / "depscan.findings.json").read_text(encoding="utf-8"))
+    assert new_findings["schemaVersion"] == scan_directory.FINDINGS_SCHEMA_VERSION
+    baseline = tmp_path / "finding3-baseline.json"
+    baseline.write_text(json.dumps(old_findings, indent=2) + "\n", encoding="utf-8")
+    relabelled = api.diff(str(baseline), str(second)).document()
+    plain = api.diff(str(first), str(second)).document()
+    assert relabelled["summary"]["oldFindings"] == len(old_findings["findings"])
+    # Relabelling the old side as 2.1 changes nothing: the same findings are
+    # new, fixed and changed, by the same ids.
+    assert relabelled["summary"] == plain["summary"]
+    assert [f["id"] for f in relabelled["new"]["findings"]] == [
+        f["id"] for f in plain["new"]["findings"]
+    ]
+    assert [f["id"] for f in relabelled["fixed"]["findings"]] == [
+        f["id"] for f in plain["fixed"]["findings"]
+    ]
 
 
 @pytest.mark.parametrize(

@@ -137,6 +137,10 @@
           {"required": ["grade"]},
           {"required": ["reach"]},
           {"required": ["barrier"]},
+          {"required": ["presence"]},
+          {"required": ["exposure"]},
+          {"required": ["producer"]},
+          {"required": ["cwe"]},
           {"required": ["malware"]},
           {"required": ["known_exploits"]},
           {"required": ["poc"]},
@@ -148,6 +152,9 @@
           {"required": ["fixable"]},
           {"required": ["rule"]},
           {"required": ["purl"]},
+          {"required": ["asset_type"]},
+          {"required": ["asset"]},
+          {"required": ["boundary"]},
           {"required": ["confidence"]},
           {"required": ["unit"]},
           {"required": ["project"]},
@@ -170,8 +177,7 @@
             "description": "fail exits 3 when the expectation matches a finding; warn reports the match and keeps the exit code."
           },
           "category": {
-            "$ref": "depscan-finding.schema.json#/$defs/category",
-            "description": "Matches findings of this category, by the finding schema's category definition."
+            "$ref": "depscan-finding.schema.json#/$defs/category"
           },
           "severity": {
             "type": "string",
@@ -197,6 +203,26 @@
             "type": "string",
             "enum": ["proven", "likely", "none", "not_assessed"],
             "description": "Matches findings by the barrier axis: proven matches proven, likely matches proven or likely, none matches unlikely or refuted, not_assessed matches not_assessed or absent."
+          },
+          "presence": {
+            "type": "string",
+            "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+            "description": "Matches findings by the presence axis, the axis value itself: proven means the defect is proven in what ships, not_assessed means the axis was not assessed, and a finding without the axis matches not_assessed."
+          },
+          "exposure": {
+            "type": "string",
+            "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+            "description": "Matches findings by the exposure axis, the axis value itself: proven or likely means untrusted input reaches the code, not_assessed means the axis was not assessed, and a finding without the axis matches not_assessed."
+          },
+          "producer": {
+            "type": "string",
+            "description": "Matches findings whose producer block names this analyzer, as depscan doctor names it, for example blint or cdx-audit."
+          },
+          "cwe": {
+            "type": "array",
+            "items": {"type": "integer"},
+            "minItems": 1,
+            "description": "Matches findings whose CWE numbers include one of these."
           },
           "malware": {
             "type": "boolean",
@@ -243,13 +269,21 @@
           },
           "purl": {
             "type": "string",
-            "pattern": "^pkg:",
             "description": "Matches findings whose affected component is this package, compared with comparable_purl. A version in the purl pins the component version."
           },
           "version_range": {
             "type": "string",
-            "minLength": 1,
             "description": "Narrows the purl selection to versions inside this range, in vers syntax with the scheme of the purl type. Requires purl."
+          },
+          "asset_type": {
+            "$ref": "depscan-finding.schema.json#/$defs/asset/properties/type"
+          },
+          "asset": {
+            "type": "string",
+            "description": "Matches findings that name this asset, by its ref or by its canonical identity, exactly as a finding or a depscan why answer spells it."
+          },
+          "boundary": {
+            "$ref": "depscan-finding.schema.json#/$defs/isolation/properties/boundary"
           },
           "confidence": {
             "type": "string",
@@ -258,12 +292,10 @@
           },
           "unit": {
             "type": "string",
-            "minLength": 1,
             "description": "Matches findings that live in this unit, the repository of a workspace scan whose BOMs declare the finding's component. A finding with no component is placed by the unit its first location is in, and a finding that cannot be placed matches no unit."
           },
           "project": {
             "type": "string",
-            "minLength": 1,
             "description": "Matches findings that live in this project: the project's token, its type and token joined by a slash, or its unit, type and token joined by slashes. Together with unit, both name one project."
           },
           "new": {

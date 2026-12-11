@@ -291,9 +291,10 @@ class AnalyzerSpec:
     evidence adapter that reads the analyzer's reports; an analyzer with an
     adapter whose check is not reachability is an evidence collector.
     ``categories`` are the finding categories the analyzer emits; ``axes``
-    the exploitability axes it can fill, from which evidence kinds, and
-    ``selectors`` the selector keys it adds, both typed and empty until the
-    grading and selector deliverables declare them.
+    maps each exploitability axis the analyzer can fill to the evidence kind
+    that fills it, and ``selectors`` names the selector keys it adds, from
+    the registry's selector table; both are empty until an analyzer fills
+    them.
     """
 
     name: str
@@ -589,6 +590,7 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
     adapter="cdx_audit",
     findings="findings_from_cdx_audit_records",
     categories=("supply-chain",),
+    axes={"presence": "annotation"},
     docs=Docs(
         doctor="Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting.",
         caveat=(
@@ -612,6 +614,7 @@ _BLINT_SPEC = AnalyzerSpec(
     adapter="blint",
     findings="findings_from_blint_records",
     categories=("binary-hardening",),
+    axes={"presence": "presence"},
     docs=Docs(doctor="Binary analysis with blint."),
     corpus=CorpusSpec(stage="binary-review"),
 )
@@ -723,6 +726,536 @@ CAPABILITY_DECLARATIONS: Tuple[CapabilityDeclaration, ...] = (
         issue=625,
     ),
 )
+
+
+@dataclass(frozen=True)
+class SelectorKey:
+    """One selector key of the gate and query grammar, described once.
+
+    ``type`` is the JSON shape the schemas publish: ``string``, ``boolean``,
+    ``integer`` or ``array`` (of strings or of integers, as ``item_type``
+    says). ``values`` are the allowed values of a constrained key, and
+    ``ref`` names the finding-schema definition a schema may point at
+    instead of copying the list. ``reads`` says which finding property or
+    fact the key matches on. ``surfaces`` names where the key is published:
+    ``gate`` puts it in the decisions file's ``[[expect]]`` entries and the
+    focus rules' ``match`` (and the ``--fail-on`` grammar), ``query`` in the
+    query document's selectors block. ``list_separator`` is the character a
+    grammar expression joins several values with, for the array keys a
+    caller may spell inline.
+    """
+
+    name: str
+    type: str
+    reads: str
+    values: Tuple[str, ...] = ()
+    ref: str = ""
+    surfaces: Tuple[str, ...] = ("gate", "query")
+    description: str = ""
+    item_type: str = ""
+    list_separator: str = ""
+
+
+#: The selector keys, in the order the schemas and the grammar publish
+#: them. The gate keys are the grammar of an ``[[expect]]`` entry, a focus
+#: rule's ``match`` and ``--fail-on``; the query-only keys are the query
+#: verb's own filters, refused wherever a gate reads selectors. Nothing in
+#: the vulnerability database carries a KEV flag or an EPSS score, so there
+#: are no keys for them: a selector nothing can satisfy would only ever read
+#: as a silent clean result.
+SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
+    SelectorKey(
+        name="category",
+        type="string",
+        ref="depscan-finding.schema.json#/$defs/category",
+        reads="the finding's category",
+        description="Matches findings of this category, by the finding schema's category definition.",
+    ),
+    SelectorKey(
+        name="severity",
+        type="string",
+        values=("critical", "high", "medium", "low", "info", "unknown"),
+        reads="the finding's severity",
+        description="A floor: matches findings at this severity or more severe.",
+    ),
+    SelectorKey(
+        name="max_severity",
+        type="string",
+        values=("critical", "high", "medium", "low", "info"),
+        reads="the finding's severity",
+        description="A ceiling: matches findings at this severity or less severe (unknown never matches).",
+    ),
+    SelectorKey(
+        name="grade",
+        type="string",
+        values=("critical", "high", "moderate", "low", "shielded", "unassessed"),
+        reads="the finding's exploitability grade",
+        description="A floor on the exploitability grade: matches findings graded at this grade or more severe.",
+    ),
+    SelectorKey(
+        name="reach",
+        type="string",
+        values=("reached", "not_reached", "not_assessed"),
+        reads="the finding's reach axis",
+        description=(
+            "Matches findings by the reachability axis: reached means proven or likely, "
+            "not_reached means unlikely or refuted, not_assessed means the axis was not "
+            "assessed. A reach assessed as unknown matches none of the three."
+        ),
+    ),
+    SelectorKey(
+        name="barrier",
+        type="string",
+        values=("proven", "likely", "none", "not_assessed"),
+        reads="the finding's barrier axis",
+        description=(
+            "Matches findings by the barrier axis: proven matches proven, likely matches "
+            "proven or likely, none matches unlikely or refuted, not_assessed matches "
+            "not_assessed or absent."
+        ),
+    ),
+    SelectorKey(
+        name="presence",
+        type="string",
+        values=("proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"),
+        reads="the finding's presence axis",
+        description=(
+            "Matches findings by the presence axis, the axis value itself: proven means "
+            "the defect is proven in what ships, not_assessed means the axis was not "
+            "assessed, and a finding without the axis matches not_assessed."
+        ),
+    ),
+    SelectorKey(
+        name="exposure",
+        type="string",
+        values=("proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"),
+        reads="the finding's exposure axis",
+        description=(
+            "Matches findings by the exposure axis, the axis value itself: proven or "
+            "likely means untrusted input reaches the code, not_assessed means the axis "
+            "was not assessed, and a finding without the axis matches not_assessed."
+        ),
+    ),
+    SelectorKey(
+        name="producer",
+        type="string",
+        reads="the finding's producer name",
+        description=(
+            "Matches findings whose producer block names this analyzer, as depscan doctor "
+            "names it, for example blint or cdx-audit."
+        ),
+    ),
+    SelectorKey(
+        name="cwe",
+        type="array",
+        item_type="integer",
+        list_separator="|",
+        reads="the finding's cwes",
+        description="Matches findings whose CWE numbers include one of these.",
+    ),
+    SelectorKey(
+        name="malware",
+        type="boolean",
+        reads="whether the finding's category is malware",
+        description="true matches findings of the malware category.",
+    ),
+    SelectorKey(
+        name="known_exploits",
+        type="boolean",
+        reads="the finding's exploit intelligence",
+        description="true matches findings with known-exploit intelligence (known exploits or CISA KEV).",
+    ),
+    SelectorKey(
+        name="poc",
+        type="boolean",
+        reads="the finding's advisory links",
+        description="true matches findings with a published proof of concept or bug-bounty advisory link.",
+    ),
+    SelectorKey(
+        name="endpoint_reached",
+        type="boolean",
+        reads="the Endpoint-Reachable insight of the finding's component",
+        description=(
+            "Matches by whether the finding's component is reached from an exposed "
+            "endpoint, as the Endpoint-Reachable insights record it. An Endpoint-Reachable "
+            "insight is written for an advisory that links a vendor, a proof of concept or "
+            "a known exploit. A finding whose scan found no endpoint-reached package has "
+            "no answer and matches neither true nor false; the query and the gate report "
+            "it as not assessed."
+        ),
+    ),
+    SelectorKey(
+        name="direct",
+        type="boolean",
+        reads="the usage slices' direct-use fact of the finding's component",
+        description=(
+            "Matches by whether the finding's component is used directly in the scanned "
+            "code (the usage slices name it). A finding whose scan collected no usage data "
+            "has no answer and matches neither true nor false; the query and the gate "
+            "report it as not assessed."
+        ),
+    ),
+    SelectorKey(
+        name="deployed",
+        type="boolean",
+        reads="the post-build BOM's deployment fact of the finding's component",
+        description=(
+            "Matches by whether the finding's component appears in a post-build BOM. A "
+            "finding whose scan had no post-build BOM has no answer and matches neither "
+            "true nor false; the query and the gate report it as not assessed."
+        ),
+    ),
+    SelectorKey(
+        name="usage_data",
+        type="boolean",
+        reads="whether the scan collected usage or reachability data for the finding",
+        description=(
+            "Matches by whether the scan's usage or reachability analysis produced reached "
+            "or directly used packages for the finding's project type (for a finding of no "
+            "project type, for any type of the scan)."
+        ),
+    ),
+    SelectorKey(
+        name="audit_mode",
+        type="string",
+        values=("direct", "predictive"),
+        reads="the cdx-audit mode property of the finding",
+        description=(
+            "Matches supply-chain findings by the cdx-audit mode that produced them: "
+            "direct for findings about the scanned project itself, predictive for findings "
+            "about a dependency's own upstream repository. Findings of other producers "
+            "never match."
+        ),
+    ),
+    SelectorKey(
+        name="fixable",
+        type="boolean",
+        reads="the finding's fix block",
+        description="Matches by whether the finding records at least one fixed version.",
+    ),
+    SelectorKey(
+        name="rule",
+        type="array",
+        item_type="string",
+        list_separator="|",
+        reads="the finding's rule id and its advisory aliases",
+        description="Matches findings whose rule id, advisory id or an advisory alias is named here.",
+    ),
+    SelectorKey(
+        name="purl",
+        type="string",
+        reads="the finding's components, compared as package URLs",
+        description=(
+            "Matches findings whose affected component is this package, compared with "
+            "comparable_purl. A version in the purl pins the component version."
+        ),
+    ),
+    SelectorKey(
+        name="version_range",
+        type="string",
+        surfaces=("gate", "query"),
+        reads="the finding's component versions, against a vers range",
+        description=(
+            "Narrows the purl selection to versions inside this range, in vers syntax "
+            "with the scheme of the purl type. Requires purl."
+        ),
+    ),
+    SelectorKey(
+        name="asset_type",
+        type="string",
+        ref="depscan-finding.schema.json#/$defs/asset/properties/type",
+        reads="the types of the assets the finding is about",
+        description=(
+            "Matches findings that name an asset of this type, the finding schema's asset "
+            "type definition. A finding about packages only never matches."
+        ),
+    ),
+    SelectorKey(
+        name="asset",
+        type="string",
+        reads="the refs and identities of the assets the finding is about",
+        description=(
+            "Matches findings that name this asset, by its ref or by its canonical "
+            "identity, exactly as a finding or a depscan why answer spells it."
+        ),
+    ),
+    SelectorKey(
+        name="boundary",
+        type="string",
+        ref="depscan-finding.schema.json#/$defs/isolation/properties/boundary",
+        reads="the isolation boundary of the finding",
+        description=(
+            "Matches findings by the isolation boundary they describe, the finding "
+            "schema's isolation boundary definition. A finding of another category never "
+            "matches."
+        ),
+    ),
+    SelectorKey(
+        name="confidence",
+        type="string",
+        values=("high", "medium", "low"),
+        reads="the finding's producer confidence",
+        description="A floor on the producer confidence. A finding without confidence matches no floor.",
+    ),
+    SelectorKey(
+        name="unit",
+        type="string",
+        reads="the workspace unit the finding lives in",
+        description=(
+            "Matches findings that live in this unit, the repository of a workspace scan "
+            "whose BOMs declare the finding's component. A finding with no component is "
+            "placed by the unit its first location is in, and a finding that cannot be "
+            "placed matches no unit."
+        ),
+    ),
+    SelectorKey(
+        name="project",
+        type="string",
+        reads="the workspace project the finding lives in",
+        description=(
+            "Matches findings that live in this project: the project's token, its type and "
+            "token joined by a slash, or its unit, type and token joined by slashes. "
+            "Together with unit, both name one project."
+        ),
+    ),
+    SelectorKey(
+        name="new",
+        type="boolean",
+        reads="the finding's baseline state",
+        description=(
+            "true selects only findings the baseline does not contain; false selects only "
+            "findings it does. The run needs a baseline, or the expectation is reported as "
+            "not evaluated."
+        ),
+    ),
+    SelectorKey(
+        name="grades",
+        type="array",
+        item_type="string",
+        values=("critical", "high", "moderate", "low", "shielded", "unassessed"),
+        surfaces=("query",),
+        reads="the finding's exploitability grade",
+        description="A set of exploitability grades, not a floor.",
+    ),
+    SelectorKey(
+        name="triage",
+        type="array",
+        item_type="string",
+        values=(
+            "resolved",
+            "resolved_with_pedigree",
+            "exploitable",
+            "in_triage",
+            "false_positive",
+            "not_affected",
+            "none",
+        ),
+        surfaces=("query",),
+        reads="the finding's triage state",
+        description="Triage states; none selects findings no decision selects.",
+    ),
+    SelectorKey(
+        name="component",
+        type="string",
+        surfaces=("query",),
+        reads="the finding's components, by handle",
+        description="A component handle (cmp-) the finding names.",
+    ),
+    SelectorKey(
+        name="scan",
+        type="string",
+        surfaces=("query",),
+        reads="the scan the finding belongs to, by handle",
+        description="A scan handle (sc-) the finding belongs to.",
+    ),
+    SelectorKey(
+        name="focus",
+        type="string",
+        values=("in", "candidate", "excluded"),
+        surfaces=("query",),
+        reads="the finding's focus-set membership",
+        description="Focus set membership (query-only; not valid in a gate).",
+    ),
+)
+
+
+#: The selector keys a gate reads, in publication order; the grammar of an
+#: [[expect]] entry, a focus rule and ``--fail-on``.
+GATE_SELECTOR_KEYS: Tuple[str, ...] = tuple(
+    key.name for key in SELECTOR_KEYS if "gate" in key.surfaces
+)
+
+#: The selector keys the query document's selectors block may carry, in
+#: publication order.
+QUERY_SELECTOR_KEYS: Tuple[str, ...] = tuple(
+    key.name for key in SELECTOR_KEYS if "query" in key.surfaces
+)
+
+
+def selector_key(name: str) -> Optional[SelectorKey]:
+    """The declaration of ``name``, or None."""
+    for key in SELECTOR_KEYS:
+        if key.name == name:
+            return key
+    return None
+
+
+def _json_string(text: str) -> str:
+    """One JSON string literal, escaped the way ``json.dumps`` escapes it."""
+    return json.dumps(text, ensure_ascii=False)
+
+
+def _property_fragment(key: SelectorKey, style: str, indent: str) -> str:
+    """The JSON text of one selector key's property definition.
+
+    ``style`` is ``full`` (the decisions schema's entries, with their type
+    and description) or ``terse`` (the query document's, the same shape
+    with its description) or ``ref`` (a reference to the decisions schema's
+    definition, which is how the focus rules' ``match`` reuses the grammar).
+    """
+    if style == "ref":
+        body = f'"$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/{key.name}"'
+        return f'{{\n{indent}{body}\n{indent[:-2]}}}'
+    lines = []
+    if key.ref:
+        lines.append(f'"$ref": {json.dumps(key.ref, ensure_ascii=False)}')
+    else:
+        lines.append(f'"type": "{key.type}"')
+        if key.type == "array":
+            item = f'{{"type": "{key.item_type}"'
+            if key.item_type == "string":
+                item += ', "minLength": 1'
+            item += "}"
+            lines.append(f'"items": {item}')
+            lines.append('"minItems": 1')
+        elif key.values:
+            lines.append(f'"enum": [{", ".join(_json_string(v) for v in key.values)}]')
+        if style == "full" and key.description:
+            lines.append(f'"description": {_json_string(key.description)}')
+    body = (f",\n{indent}").join(lines)
+    return f'{{\n{indent}{body}\n{indent[:-2]}}}'
+
+
+#: The three entry fields of an ``[[expect]]`` entry that are not selector
+#: keys: the decisions-expect region generates them ahead of the selector
+#: keys, in the text below, so the whole properties object is generated.
+_EXPECT_ENTRY_FIELDS = """          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+            "description": "The expectation's id, named by the gate result: letters, digits, dot, underscore and hyphen. Ids are unique across the expect and require entries; --fail-on entries take ids of the form fail-on:<n>, which this pattern cannot produce."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the expectation asks for, in one sentence."
+          },
+          "action": {
+            "type": "string",
+            "enum": ["fail", "warn"],
+            "description": "fail exits 3 when the expectation matches a finding; warn reports the match and keeps the exit code."
+          },"""
+
+
+def _properties_block(keys: Tuple[SelectorKey, ...], style: str, base_indent: str) -> str:
+    """The JSON text of a ``properties`` object carrying ``keys``."""
+    inner = base_indent + "  "
+    entries = []
+    for key in keys:
+        fragment = _property_fragment(key, style, inner + "  ")
+        entries.append(f'{inner}{_json_string(key.name)}: {fragment}')
+    return "{\n" + ",\n".join(entries) + f"\n{base_indent}}}"
+
+
+def _any_of_block(keys: Tuple[SelectorKey, ...], base_indent: str) -> str:
+    """The JSON text of the decisions schema's ``anyOf`` required list: one
+    alternative per selector key that may stand alone. ``version_range``
+    narrows ``purl`` and stands for nothing on its own, so it is not here;
+    ``dependentRequired`` states that below the list."""
+    inner = base_indent + "  "
+    entries = [f'{inner}{{"required": [{_json_string(key.name)}]}}' for key in keys]
+    return "[\n" + ",\n".join(entries) + f"\n{base_indent}]"
+
+
+def _replace_block(text: str, anchor_key: str, property_key: str, replacement: str) -> str:
+    """Replace the object value of ``property_key`` inside the object value
+    of ``anchor_key``, found by brace matching from the anchor, with
+    ``replacement``."""
+    anchor = text.find(f'"{anchor_key}": {{')
+    if anchor < 0:
+        raise ValueError(f"no {anchor_key!r} object to generate into")
+    depth = 0
+    end = anchor
+    for index in range(text.find("{", anchor), len(text)):
+        char = text[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                end = index + 1
+                break
+    block = text[anchor:end]
+    start = block.find(f'"{property_key}": ')
+    if start < 0:
+        raise ValueError(f"no {property_key!r} inside {anchor_key!r} to generate into")
+    open_char = min(
+        (pos for pos in (block.find("{", start), block.find("[", start)) if pos >= 0),
+        default=-1,
+    )
+    depth = 0
+    close = open_char
+    for index in range(open_char, len(block)):
+        char = block[index]
+        if char in "{[":
+            depth += 1
+        elif char in "}]":
+            depth -= 1
+            if depth == 0:
+                close = index + 1
+                break
+    return text[: anchor + start] + f'"{property_key}": {replacement}' + text[anchor + close :]
+
+
+def _standalone(keys: Tuple[SelectorKey, ...]) -> Tuple[SelectorKey, ...]:
+    """The keys that may stand alone in a selector object: every gate key
+    but ``version_range``, which narrows ``purl``."""
+    return tuple(key for key in keys if key.name != "version_range")
+
+
+def selectors_schema_text(schema_text: str, region: str) -> str:
+    """The schema text with the selector grammar of ``region`` generated
+    from :data:`SELECTOR_KEYS`.
+
+    ``region`` is one of ``decisions-expect`` (the decisions file's
+    ``[[expect]]`` selector properties and their ``anyOf`` required list),
+    ``focus-rules-match`` (the focus rules' ``match``, which reuses the
+    decisions grammar by reference) or ``query-selectors`` (the query
+    document's selectors block, gate keys plus the query-only ones). The
+    test suite compares the checked-in files with this function's output,
+    so a key added to a file by hand, or added to the table and not
+    regenerated, fails there.
+
+    :raises ValueError: when the text carries no region this function
+        generates into.
+    """
+    if region == "decisions-expect":
+        gate = tuple(key for key in SELECTOR_KEYS if "gate" in key.surfaces)
+        block = _properties_block(gate, "full", "        ")
+        # The entry envelope rides inside the generated object, after its
+        # opening brace.
+        block = block.replace("{\n", "{\n" + _EXPECT_ENTRY_FIELDS + "\n", 1)
+        text = _replace_block(schema_text, "expect", "properties", block)
+        return _replace_block(text, "expect", "anyOf", _any_of_block(_standalone(gate), "        "))
+    if region == "focus-rules-match":
+        gate = tuple(key for key in SELECTOR_KEYS if "gate" in key.surfaces)
+        return _replace_block(
+            schema_text, "match", "properties", _properties_block(gate, "ref", "          ")
+        )
+    if region == "query-selectors":
+        query = tuple(key for key in SELECTOR_KEYS if "query" in key.surfaces)
+        return _replace_block(
+            schema_text, "selectors", "properties", _properties_block(query, "full", "      ")
+        )
+    raise ValueError(f"unknown selector schema region {region!r}")
 
 
 def default() -> Registry:

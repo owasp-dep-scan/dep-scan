@@ -39,14 +39,16 @@ DEFAULT_LIMIT = 25
 MAX_PROJECTS_PER_CANDIDATE = 8
 
 #: The kinds a candidate can be, in the order ties between kinds are broken.
-KINDS = ("component", "finding", "unit", "project", "file", "evidence", "scan")
+KINDS = ("component", "finding", "asset", "unit", "project", "file", "evidence", "scan")
 
 #: The rule the candidates are ordered by, as the document states it.
 ORDER = (
     "by how the text matched (a handle or id, then an exact purl with a version, then an "
-    "advisory id or alias, a purl without a version, a unit or project name or an exact "
-    "path, then a bare package name or a path relative to a unit), then by kind "
-    "(component, finding, unit, project, file, evidence, scan), then components by finding "
+    "advisory id or alias, an asset ref or identity, a purl without a version, a unit or "
+    "project name or an exact path, then a bare package name or a path relative to a "
+    "unit), then by kind "
+    "(component, finding, asset, unit, project, file, evidence, scan), then components by "
+    "finding "
     "count descending and findings by grade and severity, then by handle"
 )
 
@@ -56,6 +58,7 @@ _MATCH_RANK = {
     "purl": 1,
     "advisory": 2,
     "alias": 2,
+    "asset": 2,
     "purl-without-version": 2,
     "unit-name": 2,
     "project-name": 2,
@@ -281,6 +284,48 @@ def _finding_candidates(
             candidate["narrowedBy"] = {"component": component_handles[0]}
         out.append(candidate)
     return out
+
+
+def _asset_candidates(result: Any, text: str, scan: Optional[str]) -> List[Dict[str, Any]]:
+    """Candidates for the assets a finding names: one per identity, matched
+    by the asset's ref or by its canonical identity, exactly as a finding
+    or a ``depscan why`` answer spells it. A finding about packages only
+    names no asset, so a scan without assets resolves no asset candidate."""
+    out: List[Dict[str, Any]] = {}
+    for finding in result.findings:
+        if not isinstance(finding, dict):
+            continue
+        assets = finding.get("assets")
+        if not isinstance(assets, list):
+            continue
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            identity = str(asset.get("identity") or "")
+            refs = [str(asset.get("ref"))] if asset.get("ref") else []
+            if text not in (identity, *refs):
+                continue
+            entry = out.setdefault(
+                identity,
+                {
+                    "kind": "asset",
+                    "handle": identity,
+                    "label": f"{asset.get('type')} {identity}",
+                    "matched": "asset",
+                    "assetType": asset.get("type"),
+                    "identity": identity,
+                    "refs": list(refs),
+                    "findingIds": [],
+                    "scan": scan,
+                },
+            )
+            for ref in refs:
+                if ref not in entry["refs"]:
+                    entry["refs"].append(ref)
+            finding_id = str(finding.get("id") or "")
+            if finding_id and finding_id not in entry["findingIds"]:
+                entry["findingIds"].append(finding_id)
+    return list(out.values())
 
 
 def _findings_by_text(result: Any, text: str) -> Tuple[List[Dict[str, Any]], str]:
@@ -677,6 +722,8 @@ def _free_text(
     reports_dir: str,
 ) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
+    # An asset a finding names, by its ref or its identity.
+    out += _asset_candidates(result, text, scan)
     # An advisory id or an alias of one: its findings.
     wanted, how = _findings_by_text(result, text)
     out += _finding_candidates(result, wanted, how, scan)
