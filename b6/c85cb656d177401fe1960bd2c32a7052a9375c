@@ -1,0 +1,25 @@
+.github/workflows/lessons.yml
+  s_7318da1b9edd46::t_5d93c2bbf24aca 92
+documentation/docs/lessons/05-memory-safety-c.mdx
+  s_7318da1b9edd46::t_5386813baf37b2 8,10,20-23,25-27,31-32,35-39,41-49,52-61,67,70-76,79,81,85-87
+documentation/lessons/05-memory-safety-c/expect.txt
+  s_7318da1b9edd46::t_9e553a63bf8eca 1-7
+documentation/lessons/05-memory-safety-c/run.sh
+  s_7318da1b9edd46::t_54ec4901a22547 4-7,9-11,15-16,19-23,25,27-30,32-33,36-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b6c85cb656d177401fe1960bd2c32a7052a9375c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
