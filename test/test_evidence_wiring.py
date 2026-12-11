@@ -163,9 +163,12 @@ BOM_DIR_PRESENCE_WITH_REACHABILITY_OFF = {
 # to differ per binary, and the coverage is assessed because the recording's
 # coverage report names no failed or skipped unit. Each finding also carries
 # the exploitability block its blint records grade: the registry declares
-# presence from those records, so presence is proven, the axes blint never
-# measures are not_assessed and listed as unassessed, and the
-# hardening-present row grades the block moderate.
+# presence from blint's presence records. The failed canary check proves
+# the missing protection is in the binary, so presence is proven, the axes
+# blint never measures are not_assessed and listed as unassessed, and the
+# hardening-present row grades the block moderate. The two ABI floor
+# findings are info-severity facts about the binary, not defects, so no
+# record proves a presence and they grade unassessed.
 RECORDED_BINARY_FINDINGS = [
     {
         "id": "dsf1:5e6f5b7a9f96031b3bb1a8c1312b6af7cf34fd7d8deef3b704ffd74bf78a69f1",
@@ -208,15 +211,14 @@ RECORDED_BINARY_FINDINGS = [
         "producer": {"name": "blint", "version": "4.0.1"},
         "exploitability": {
             "axes": {
-                "presence": "proven",
+                "presence": "not_assessed",
                 "reach": "not_assessed",
                 "exposure": "not_assessed",
                 "barrier": "not_assessed",
             },
-            "grade": "moderate",
-            "rule": "hardening-present",
-            "unassessed": ["reach", "exposure", "barrier"],
-            "sources": {"presence": ["blint"]},
+            "grade": "unassessed",
+            "rule": "unassessed-cap",
+            "unassessed": ["presence", "reach", "exposure", "barrier"],
         },
         "locations": [{"binary": "corpus/fortified-libc-demo.elf"}],
         "properties": [
@@ -239,15 +241,14 @@ RECORDED_BINARY_FINDINGS = [
         "producer": {"name": "blint", "version": "4.0.1"},
         "exploitability": {
             "axes": {
-                "presence": "proven",
+                "presence": "not_assessed",
                 "reach": "not_assessed",
                 "exposure": "not_assessed",
                 "barrier": "not_assessed",
             },
-            "grade": "moderate",
-            "rule": "hardening-present",
-            "unassessed": ["reach", "exposure", "barrier"],
-            "sources": {"presence": ["blint"]},
+            "grade": "unassessed",
+            "rule": "unassessed-cap",
+            "unassessed": ["presence", "reach", "exposure", "barrier"],
         },
         # The plain binary is the blint-written SBOM's metadata component,
         # so its record reconciles to that component's purl; the fortified
