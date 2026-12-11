@@ -1,0 +1,250 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "group": "@cdxgen",
+          "name": "cdxgen",
+          "version": "13.10.0",
+          "purl": "pkg:npm/%40cdxgen/cdxgen@13.10.0",
+          "type": "application",
+          "bom-ref": "pkg:npm/@cdxgen/cdxgen@13.10.0",
+          "publisher": "OWASP Foundation",
+          "authors": [
+            {
+              "name": "OWASP Foundation"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "ms-rust-fixture",
+      "version": "0.1.0",
+      "purl": "pkg:cargo/ms-rust-fixture@0.1.0",
+      "bom-ref": "pkg:cargo/ms-rust-fixture@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:rusi:analysisScope",
+          "value": "default"
+        },
+        {
+          "name": "cdx:rusi:backend",
+          "value": "stable"
+        },
+        {
+          "name": "cdx:rusi:callGraphEdgeCount",
+          "value": "9"
+        },
+        {
+          "name": "cdx:rusi:callGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:rusi:callGraphNodeCount",
+          "value": "12"
+        },
+        {
+          "name": "cdx:rusi:cargoVersion",
+          "value": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+        },
+        {
+          "name": "cdx:rusi:dataFlowEdgeCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:rusi:dataFlowMode",
+          "value": "security"
+        },
+        {
+          "name": "cdx:rusi:dataFlowNodeCount",
+          "value": "6"
+        },
+        {
+          "name": "cdx:rusi:declarationCount",
+          "value": "4"
+        },
+        {
+          "name": "cdx:rusi:fileCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:rusi:host",
+          "value": "aarch64-macos"
+        },
+        {
+          "name": "cdx:rusi:importCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:rusi:packageCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:rusi:rustcVersion",
+          "value": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+        },
+        {
+          "name": "cdx:rusi:securitySignalCategory",
+          "value": "unsafe-code"
+        },
+        {
+          "name": "cdx:rusi:securitySignalCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:rusi:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:rusi:toolVersion",
+          "value": "4.5.0"
+        },
+        {
+          "name": "cdx:rusi:usageCount",
+          "value": "9"
+        },
+        {
+          "name": "cdx:rusi:usageKind",
+          "value": "call"
+        },
+        {
+          "name": "cdx:rusi:usageKind",
+          "value": "method-call"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib.rs",
+            "line": 10
+          },
+          {
+            "location": "src/lib.rs",
+            "line": 15
+          },
+          {
+            "location": "src/lib.rs",
+            "line": 20
+          },
+          {
+            "location": "src/lib.rs",
+            "line": 6
+          }
+        ]
+      }
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "ffi-shim",
+      "version": "0.1.0",
+      "purl": "pkg:cargo/ffi-shim@0.1.0",
+      "bom-ref": "pkg:cargo/ffi-shim@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:rusi:importPath",
+          "value": "std::ffi::CString"
+        },
+        {
+          "name": "cdx:rusi:importPath",
+          "value": "std::os::raw::c_char"
+        },
+        {
+          "name": "cdx:rusi:securitySignalCategory",
+          "value": "unsafe-code"
+        },
+        {
+          "name": "cdx:rusi:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:rusi:usageKind",
+          "value": "call"
+        },
+        {
+          "name": "cdx:rusi:usageKind",
+          "value": "method-call"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "ffi-shim/src/lib.rs",
+            "line": 12
+          },
+          {
+            "location": "ffi-shim/src/lib.rs",
+            "line": 14
+          },
+          {
+            "location": "ffi-shim/src/lib.rs",
+            "line": 3
+          },
+          {
+            "location": "ffi-shim/src/lib.rs",
+            "line": 4
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "name": "ms-rust-fixture",
+      "version": "0.1.0",
+      "purl": "pkg:cargo/ms-rust-fixture@0.1.0",
+      "bom-ref": "pkg:cargo/ms-rust-fixture@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:rusi:securitySignalCategory",
+          "value": "unsafe-code"
+        },
+        {
+          "name": "cdx:rusi:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:rusi:usageKind",
+          "value": "call"
+        },
+        {
+          "name": "cdx:rusi:usageKind",
+          "value": "method-call"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib.rs",
+            "line": 10
+          },
+          {
+            "location": "src/lib.rs",
+            "line": 15
+          },
+          {
+            "location": "src/lib.rs",
+            "line": 20
+          },
+          {
+            "location": "src/lib.rs",
+            "line": 6
+          }
+        ]
+      }
+    }
+  ]
+}

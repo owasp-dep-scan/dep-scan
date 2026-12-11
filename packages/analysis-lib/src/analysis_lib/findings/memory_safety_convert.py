@@ -18,10 +18,12 @@ as an ``atom:instances`` property; dep-scan never groups or splits what
 atom grouped.
 
 The unsafe-boundary inventory records (:mod:`analysis_lib.evidence.adapters.boundaries`)
-become one informational finding per component: the producer's boundary
-rule id, severity ``info``, the counts and kinds in the properties, and the
-locations the producer gave. A record the ``unsafe-boundary`` marker does
-not name is another producer's annotation and stays out.
+become one informational finding per component and producer: the
+producer's boundary rule id, severity ``info``, an id over the category,
+the rule and the purl alone, the kinds, counts, golem call sites and the
+not-assessed cgo category in the properties, and the locations the
+producer gave. A record the ``unsafe-boundary`` marker does not name is
+another producer's annotation and stays out.
 
 Every finding's coverage is ``assessed``: the analysis ran and reported.
 The coverage caveats the records carry (files atom's parse report left out,
@@ -146,13 +148,50 @@ def _atom_finding(record: Evidence) -> Optional[Finding]:
     return finding
 
 
+def _call_site_text(site: dict) -> str:
+    """One golem call-site record as text: the place, the C symbol, golem's
+    confidence and each argument's shape, owner and pinned state, for
+    example ``nativedep/shim.go:31 C.consume (high): arg0 shape=untyped
+    owner=go``."""
+    text = str(site.get("file") or "")
+    if site.get("line"):
+        text += f":{site['line']}"
+    if site.get("symbol"):
+        text += f" {site['symbol']}"
+    if site.get("confidence"):
+        text += f" ({site['confidence']})"
+    parts = []
+    for argument in site.get("arguments") or []:
+        if not isinstance(argument, dict):
+            continue
+        words = [f"arg{argument['index']}" if "index" in argument else "arg"]
+        for key in ("shape", "owner"):
+            if argument.get(key):
+                words.append(f"{key}={argument[key]}")
+        if isinstance(argument.get("pinned"), bool):
+            words.append(f"pinned={'true' if argument['pinned'] else 'false'}")
+        parts.append(" ".join(words))
+    if parts:
+        text += ": " + "; ".join(parts)
+    return text
+
+
 def _boundary_finding(record: Evidence) -> Optional[Finding]:
-    """The informational inventory finding of one boundary record."""
+    """The informational inventory finding of one boundary record.
+
+    The id is the ``dsf1`` fingerprint over the category, the producer's
+    rule and the component's purl, and nothing else: a component has one
+    inventory finding per producer, whichever site the producer names
+    first. golem's call-site confidence (``textual`` or ``high``) is not one
+    of the finding schema's confidence values, so it stays in the
+    ``boundary:confidence`` property and the finding states no confidence.
+    """
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     producer_name = record.producer.name
     rule = _BOUNDARY_RULES.get(producer_name)
     if not rule:
         return None
+    components = sorted(record.subject.purls)
     locations = [
         Location(file=location.file, line=location.line, function=location.method)
         for location in record.locations or []
@@ -170,8 +209,9 @@ def _boundary_finding(record: Evidence) -> Optional[Finding]:
             )
     for name, key in (
         ("boundary:confidence", "confidence"),
-        ("boundary:cgoCategories", "cgoCategories"),
+        ("boundary:cgoBuildInputs", "cgoBuildInputs"),
         ("boundary:notAssessed", "notAssessed"),
+        ("boundary:sitesOmitted", "sitesOmitted"),
     ):
         value = attributes.get(key)
         if value:
@@ -183,25 +223,20 @@ def _boundary_finding(record: Evidence) -> Optional[Finding]:
                     else str(value),
                 )
             )
+    for site in attributes.get("callSites") or []:
+        if isinstance(site, dict) and site.get("file"):
+            properties.append(
+                FindingProperty(name="boundary:callSite", value=_call_site_text(site))
+            )
     finding = Finding(
-        id=finding_fingerprint(
-            "memory-safety",
-            rule,
-            sorted(record.subject.purls),
-            file=(locations[0].file or "") if locations else "",
-            function="",
-            symbols=(),
-        ),
+        id=finding_fingerprint("memory-safety", rule, components),
         category="memory-safety",
         rule=rule,
         title=str(attributes.get("title") or "") or rule,
         severity="info",
         coverage=_coverage(record),
         producer=Producer(name=producer_name, version=record.producer.version),
-        confidence=attributes.get("confidence")
-        if attributes.get("confidence") in _CONFIDENCES
-        else None,
-        components=sorted(record.subject.purls) or None,
+        components=components or None,
         locations=locations or None,
         properties=properties or None,
     )

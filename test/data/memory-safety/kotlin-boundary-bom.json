@@ -1,0 +1,390 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "gradle",
+          "version": "9.6.1"
+        },
+        {
+          "group": "@cdxgen",
+          "name": "cdxgen",
+          "version": "13.10.0",
+          "purl": "pkg:npm/%40cdxgen/cdxgen@13.10.0",
+          "type": "application",
+          "bom-ref": "pkg:npm/@cdxgen/cdxgen@13.10.0",
+          "publisher": "OWASP Foundation",
+          "authors": [
+            {
+              "name": "OWASP Foundation"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "group": "dev.depscan.fixture",
+      "name": "ms-kotlin-fixture",
+      "version": "0.1.0",
+      "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0?type=jar",
+      "bom-ref": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0?type=jar",
+      "properties": [
+        {
+          "name": "cdx:kosi:diagnostic:taint-unnameable-invoke",
+          "value": "2"
+        },
+        {
+          "name": "cdx:kosi:kotlinVersion",
+          "value": "2.4.20"
+        },
+        {
+          "name": "cdx:kosi:reachableFromRoots",
+          "value": "true"
+        },
+        {
+          "name": "cdx:kosi:securitySignal",
+          "value": "native-interop"
+        },
+        {
+          "name": "cdx:kosi:securitySignal",
+          "value": "unsafe-interop"
+        },
+        {
+          "name": "cdx:kosi:securitySignalCode",
+          "value": "native-interop"
+        },
+        {
+          "name": "cdx:kosi:securitySignalCode",
+          "value": "unsafe-interop"
+        },
+        {
+          "name": "cdx:kosi:securitySignalCount",
+          "value": "6"
+        },
+        {
+          "name": "cdx:kosi:securitySignalSeverity",
+          "value": "info"
+        },
+        {
+          "name": "cdx:kosi:securitySignalSymbol",
+          "value": "dev.kosi.native.NativeBridge.<clinit>"
+        },
+        {
+          "name": "cdx:kosi:securitySignalSymbol",
+          "value": "dev.kosi.native.NativeBridge.load"
+        },
+        {
+          "name": "cdx:kosi:securitySignalSymbol",
+          "value": "dev.kosi.native.externalHash"
+        },
+        {
+          "name": "cdx:kosi:sourceCoverageDiscovered",
+          "value": "1"
+        },
+        {
+          "name": "cdx:kosi:sourceCoverageNonTestRatio",
+          "value": "1"
+        },
+        {
+          "name": "cdx:kosi:sourceCoveragePresent",
+          "value": "1"
+        },
+        {
+          "name": "cdx:kosi:sourceCoverageRatio",
+          "value": "1"
+        },
+        {
+          "name": "cdx:kosi:sourceCoverageTestPresent",
+          "value": "0"
+        },
+        {
+          "name": "cdx:kosi:toolVersion",
+          "value": "4.5.0"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/main/kotlin/Native.kt",
+            "line": 13
+          },
+          {
+            "location": "src/main/kotlin/Native.kt",
+            "line": 20
+          },
+          {
+            "location": "src/main/kotlin/Native.kt",
+            "line": 24
+          },
+          {
+            "location": "src/main/kotlin/Native.kt",
+            "line": 26
+          },
+          {
+            "location": "src/main/kotlin/Native.kt",
+            "line": 28
+          }
+        ]
+      }
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-stdlib",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains",
+      "name": "annotations",
+      "version": "13.0",
+      "purl": "pkg:maven/org.jetbrains/annotations@13.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains/annotations@13.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-build-tools-compat",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-compat@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-compat@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-tooling-core",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-tooling-core@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-tooling-core@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-build-tools-impl",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-impl@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-impl@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-build-tools-api",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-api@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-api@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-stdlib",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-build-tools-cri-impl",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-cri-impl@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-cri-impl@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-compiler-embeddable",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-embeddable@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-embeddable@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-script-runtime",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-script-runtime@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-script-runtime@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-reflect",
+      "version": "1.6.10",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-reflect@1.6.10?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-reflect@1.6.10?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-daemon-embeddable",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-embeddable@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-embeddable@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlinx",
+      "name": "kotlinx-coroutines-core-jvm",
+      "version": "1.8.0",
+      "purl": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm@1.8.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm@1.8.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-compiler-runner",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-runner@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-runner@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-daemon-client",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-client@2.4.0?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-client@2.4.0?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-build-tools-impl",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-impl@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-impl@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-build-tools-api",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-api@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-api@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-build-tools-cri-impl",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-cri-impl@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-build-tools-cri-impl@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-compiler-embeddable",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-embeddable@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-embeddable@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-script-runtime",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-script-runtime@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-script-runtime@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-daemon-embeddable",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-embeddable@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-embeddable@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-compiler-runner",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-runner@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-compiler-runner@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-daemon-client",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-client@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-daemon-client@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-scripting-compiler-embeddable",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-compiler-embeddable@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-compiler-embeddable@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-scripting-common",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-common@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-common@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-scripting-jvm",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-jvm@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-jvm@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-scripting-compiler-impl-embeddable",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-compiler-impl-embeddable@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-scripting-compiler-impl-embeddable@2.4.20?type=jar",
+      "properties": []
+    },
+    {
+      "type": "library",
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-klib-commonizer-embeddable",
+      "version": "2.4.20",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-klib-commonizer-embeddable@2.4.20?type=jar",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin/kotlin-klib-commonizer-embeddable@2.4.20?type=jar",
+      "properties": []
+    }
+  ]
+}
