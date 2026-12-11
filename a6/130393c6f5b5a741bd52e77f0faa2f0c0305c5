@@ -1,0 +1,32 @@
+packages/analysis-lib/tests/test_cdx_audit_convert.py
+  s_a4c253b9a1f275::t_413649f15a226e 126-134
+  s_a4c253b9a1f275::t_0251dff2a76cb0 79
+  s_a4c253b9a1f275::t_635dd29f952770 122-124
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_a4c253b9a1f275::t_fc69d309fb15b7 36
+packages/analysis-lib/tests/test_selectors_registry.py
+  s_a4c253b9a1f275::t_b1ceedfbf3c56f 22
+depscan/lib/resolve.py
+  s_a4c253b9a1f275::t_d09d87b7478c1a 294
+packages/analysis-lib/tests/test_findings_assets.py
+  s_a4c253b9a1f275::t_9b33ba3aec2eae 228
+  s_a4c253b9a1f275::t_87c1e970abcdad 184-186
+packages/analysis-lib/tests/test_exploitability.py
+  s_a4c253b9a1f275::t_73933c2e8fb1e2 156,164,171-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6130393c6f5b5a741bd52e77f0faa2f0c0305c5",
+  "prompts": {},
+  "sessions": {
+    "s_a4c253b9a1f275": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_345612a6-843f-4f20-890b-f3c169010a95",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
