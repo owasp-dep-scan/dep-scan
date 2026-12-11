@@ -233,7 +233,10 @@ def _purls(tree, *components):
     packages = memory_safety_lib.package_dirs_with_native_sources(
         [{"components": list(components)}], str(tree)
     )
-    return [(p.purl, os.path.relpath(p.directory, os.path.realpath(tree))) for p in packages]
+    return [
+        (p.purl, os.path.relpath(p.directory, os.path.realpath(tree)).replace(os.sep, "/"))
+        for p in packages
+    ]
 
 
 def test_package_dirs_come_from_occurrences_inside_the_tree(tmp_path):

@@ -10,14 +10,15 @@ other value is the run's own.
 """
 
 import json
+import os
 
 import pytest
 
 from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
 
-_HERE = __file__.rsplit("/", 1)[0]
-_C_FINDINGS = f"{_HERE}/data/memory-safety/ms-c-findings.json"
-_C_PARSE_REPORT = f"{_HERE}/data/memory-safety/ms-c-parse-report.json"
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_C_FINDINGS = os.path.join(_HERE, "data", "memory-safety", "ms-c-findings.json")
+_C_PARSE_REPORT = os.path.join(_HERE, "data", "memory-safety", "ms-c-parse-report.json")
 
 
 @pytest.fixture

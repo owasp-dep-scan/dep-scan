@@ -3931,6 +3931,13 @@ def _memory_safety_excludes(ctx, tree: str) -> Tuple[List[str], List[str]]:
     return kept, refused
 
 
+#: File times on some filesystems (NTFS among them) come from a coarser clock
+#: than time.time(), so a file written just after the scan started can carry
+#: a time a little before it. Two seconds covers that and is far shorter
+#: than any earlier scan could be.
+_MTIME_SLACK = 2.0
+
+
 def _cdxgen_atom_file(ctx, scan, root: "_MemorySafetyRoot") -> Optional[str]:
     """The atom file this scan's own cdxgen run wrote for ``root``, or None.
 
@@ -3961,7 +3968,10 @@ def _cdxgen_atom_file(ctx, scan, root: "_MemorySafetyRoot") -> Optional[str]:
         parts += [ptype, root.token, CDXGEN_ATOM_FILE]
         candidate = os.path.join(*parts)
         try:
-            if os.path.isfile(candidate) and os.path.getmtime(candidate) >= started:
+            if (
+                os.path.isfile(candidate)
+                and os.path.getmtime(candidate) >= started - _MTIME_SLACK
+            ):
                 return candidate
         except OSError:
             continue

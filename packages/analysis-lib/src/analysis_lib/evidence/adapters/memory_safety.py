@@ -318,6 +318,17 @@ _UNIT_FIELDS = ("frontend", "file", "language", "standard", "macroSource", "macr
 UNIT_CAP = 200
 
 
+def _is_absolute(path: str) -> bool:
+    """Whether ``path`` is absolute on any platform atom runs on: a POSIX
+    path such as ``/usr/include/stdio.h`` is not absolute to Windows'
+    ``os.path.isabs``, yet it names a machine path all the same."""
+    return (
+        path.startswith(("/", "\\"))
+        or os.path.isabs(path)
+        or (len(path) > 2 and path[1] == ":" and path[2] in "/\\")
+    )
+
+
 def parse_units(parse_report: Any, cap: int = UNIT_CAP) -> Optional[Dict[str, Any]]:
     """The ``units`` section of one parse report as the manifest keeps it,
     or None when the report has none.
@@ -341,7 +352,7 @@ def parse_units(parse_report: Any, cap: int = UNIT_CAP) -> Optional[Dict[str, An
     for record in as_list(units.get("records")):
         record = as_dict(record)
         file = as_str(record.get("file")).replace("\\", "/")
-        if not file or os.path.isabs(file) or len(kept) >= cap:
+        if not file or _is_absolute(file) or len(kept) >= cap:
             omitted += 1
             continue
         unit: Dict[str, Any] = {
