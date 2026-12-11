@@ -5,9 +5,18 @@ This module is the only code that knows the JSON output of atom's
 JSON Schema at ``specification/schemas/MemorySafetyFinding.json`` in the
 atom repository (the copy under ``analysis_lib/evidence/schemas/atom/`` is
 that file, taken unchanged from atom at commit ``2ad2d2ff029cb48de5f415aefe056834acaec6b5``,
-2026-11-22, atom 4.0.7). A document that does not validate against it is
-not assessed, with the validator's reason: half a report is never read as
-findings.
+2026-11-22, atom 4.0.7).
+
+The output is read by shape, one finding at a time, and never by the
+version that wrote it. The published schema's types decide each property,
+but only the core properties (:data:`CORE_PROPERTIES`) are required, and a
+property the schema does not name is ignored, so a newer atom that adds a
+field is read like the one that did not. A finding that is not an object,
+lacks a core property or carries one of the wrong type is dropped, and the
+result names how many were dropped and the first reason in a
+``record-skipped`` caveat; the other findings of the run are kept. A
+document that is not an array, or whose every finding was dropped, is not
+assessed with the reason.
 
 Each finding becomes one ``weakness`` record of producer ``atom``. The
 producer's own values are kept as given: the rule id, the CWE string, the
@@ -95,6 +104,12 @@ _CALL_SHAPE = re.compile(r"([A-Za-z_][A-Za-z0-9_:.>\\-]*)\s*\(")
 _OUTCOMES = ("unparsed", "dropped", "partial")
 
 
+#: The properties every finding must carry, with the types the published
+#: schema gives them. The rest of the schema's properties are optional
+#: here and checked only when present.
+CORE_PROPERTIES = ("rule", "cwe", "kind", "file", "line", "severity", "confidence", "message")
+
+
 def _schema() -> Dict[str, Any]:
     """The published finding schema, read from the vendored copy."""
     text = (
@@ -105,28 +120,60 @@ def _schema() -> Dict[str, Any]:
     return json.loads(text)
 
 
-def validate_findings_document(document: Any) -> Optional[str]:
-    """The first reason ``document`` is not atom's findings output, or None.
+def _shape_schema() -> Dict[str, Any]:
+    """The published schema read by shape: the core properties required,
+    unknown properties allowed, every named property typed as published."""
+    schema = _schema()
+    definitions = schema.get("definitions") or {}
+    for definition in definitions.values():
+        if isinstance(definition, dict):
+            definition.pop("additionalProperties", None)
+    finding = definitions.get("MemorySafetyFinding")
+    if isinstance(finding, dict):
+        finding["required"] = list(CORE_PROPERTIES)
+    return schema
 
-    The command writes a JSON array of the published finding objects; the
-    published schema describes one object, so the array shape and every
-    item are checked here against it. A document of another kind, an item
-    that is not an object, and every property or type the schema refuses
-    are reasons, and the first one is returned.
+
+_VALIDATOR: Optional[Draft4Validator] = None
+
+
+def _validator() -> Draft4Validator:
+    global _VALIDATOR
+    if _VALIDATOR is None:
+        _VALIDATOR = Draft4Validator(_shape_schema())
+    return _VALIDATOR
+
+
+def finding_problem(item: Any) -> Optional[str]:
+    """Why one finding cannot be read, or None when it can.
+
+    The finding must be an object with every core property, each of the
+    type the published schema gives it; a property the schema names is
+    checked for its type when present, and an unknown one is ignored.
+    """
+    if not isinstance(item, dict):
+        return f"a {type(item).__name__}, not the published object"
+    if not str(item.get("rule") or "").strip():
+        return "no rule id"
+    errors = sorted(_validator().iter_errors(item), key=lambda error: list(error.path))
+    if errors:
+        error = errors[0]
+        where = ".".join(str(part) for part in error.path) or "the finding"
+        return f"{where}: {error.message}"
+    return None
+
+
+def validate_findings_document(document: Any) -> Optional[str]:
+    """The reason ``document`` is not atom's findings output, or None.
+
+    The command writes a JSON array of the published finding objects. A
+    value of another kind is a reason; an array is atom's output whatever
+    its items hold, and :func:`finding_problem` decides each item.
     """
     if isinstance(document, (str, bytes)):
         return "the findings file is JSON text, not the parsed array"
     if not isinstance(document, list):
         return f"the findings file is a {type(document).__name__}, not the JSON array atom writes"
-    validator = Draft4Validator(_schema())
-    for index, item in enumerate(document):
-        if not isinstance(item, dict):
-            return f"finding {index} is a {type(item).__name__}, not the published object"
-        errors = sorted(validator.iter_errors(item), key=lambda error: list(error.path))
-        if errors:
-            error = errors[0]
-            where = ".".join(str(part) for part in error.path) or "the finding"
-            return f"finding {index} does not match the published schema at {where}: {error.message}"
     return None
 
 
@@ -261,6 +308,67 @@ def parse_gaps(parse_report: Any) -> Tuple[Tuple[str, str, str], ...]:
     return tuple(gaps)
 
 
+#: The per-unit settings :func:`parse_units` keeps, each a string. The
+#: include directories and forced includes are counted instead: they are
+#: paths of the machine that ran atom, which the manifest never carries.
+_UNIT_FIELDS = ("frontend", "file", "language", "standard", "macroSource", "macroFingerprint")
+
+#: How many units one run keeps in the manifest before the rest are
+#: counted.
+UNIT_CAP = 200
+
+
+def parse_units(parse_report: Any, cap: int = UNIT_CAP) -> Optional[Dict[str, Any]]:
+    """The ``units`` section of one parse report as the manifest keeps it,
+    or None when the report has none.
+
+    atom 4.0.4 and later write, per translation unit, the settings the
+    front end gave it: the language and standard, where its macros came
+    from and their fingerprint, the include directories and the forced
+    includes. Each unit keeps its file (relative to the analysed input, as
+    atom wrote it) and those settings, with the include directories, the
+    forced includes and the owned headers counted rather than listed. The
+    counts atom wrote are kept, and units past ``cap`` are counted in
+    ``omitted``. A unit whose file is an absolute path is counted, not
+    listed.
+    """
+    report = parse_report if isinstance(parse_report, dict) else None
+    units = as_dict(report.get("units")) if report is not None else {}
+    if not units:
+        return None
+    kept: List[Dict[str, Any]] = []
+    omitted = 0
+    for record in as_list(units.get("records")):
+        record = as_dict(record)
+        file = as_str(record.get("file")).replace("\\", "/")
+        if not file or os.path.isabs(file) or len(kept) >= cap:
+            omitted += 1
+            continue
+        unit: Dict[str, Any] = {
+            name: as_str(record.get(name)) for name in _UNIT_FIELDS if as_str(record.get(name))
+        }
+        unit["file"] = file
+        for name, key in (
+            ("includeDirectories", "includeDirectoryCount"),
+            ("forcedIncludes", "forcedIncludeCount"),
+            ("ownedHeaders", "ownedHeaderCount"),
+        ):
+            values = record.get(name)
+            if isinstance(values, list):
+                unit[key] = len(values)
+        kept.append(unit)
+    section: Dict[str, Any] = {"records": kept}
+    total = units.get("total")
+    if isinstance(total, int) and not isinstance(total, bool):
+        section["total"] = total
+    counts = units.get("counts")
+    if isinstance(counts, dict):
+        section["counts"] = counts
+    if omitted:
+        section["omitted"] = omitted
+    return section
+
+
 def _gap_caveats(gaps: Tuple[Tuple[str, str, str], ...]) -> List[EvidenceCaveat]:
     """One coverage caveat per outcome, with the files it counted."""
     caveats = []
@@ -312,9 +420,11 @@ def extract(
     on every record, and :func:`parse_gaps` gives them to the caller for
     the not-assessed entries.
 
-    A document that fails the published schema, or JSON text that does not
-    parse, is not assessed with the reason; the records are built only from
-    a document that validated.
+    A finding that cannot be read is dropped and counted in a
+    ``record-skipped`` caveat on the result. A document that is not an
+    array, JSON text that does not parse, and a document whose every
+    finding was dropped are not assessed, with the reason. An empty array
+    is a complete run that found nothing, and completes with no record.
     """
     if isinstance(report, (str, bytes)):
         try:
@@ -340,7 +450,12 @@ def extract(
     caveats: List[EvidenceCaveat] = _gap_caveats(gaps)
 
     records = []
-    for item in report:
+    dropped: List[str] = []
+    for index, item in enumerate(report):
+        problem = finding_problem(item)
+        if problem:
+            dropped.append(f"finding {index}: {problem}")
+            continue
         file = _strip_input_prefix(as_str(item.get("file")), input_name)
         outside = bool(file) and os.path.isabs(file.replace("\\", "/"))
         function = as_str(item.get("function")) or None
@@ -396,11 +511,22 @@ def extract(
                 caveats=tuple(record_caveats),
             )
         )
-    if not records:
+    if dropped and not records:
+        return AdapterResult(
+            status=STATUS_NOT_ASSESSED,
+            reason=(
+                f"the atom memory-safety findings were not assessed: none of the "
+                f"{len(dropped)} finding(s) could be read ({dropped[0]})"
+            ),
+        )
+    if dropped:
         caveats.append(
             EvidenceCaveat(
-                kind="coverage-gap",
-                detail="the atom memory-safety findings document carries no finding",
+                kind="record-skipped",
+                detail=(
+                    f"{len(dropped)} of {len(report)} atom memory-safety finding(s) could not "
+                    f"be read and were dropped; the first: {dropped[0]}"
+                ),
             )
         )
     return AdapterResult(status=STATUS_COMPLETED, records=records, caveats=caveats)
@@ -408,10 +534,13 @@ def extract(
 
 __all__ = [
     "ATOM_FINDING_SCHEMA",
+    "CORE_PROPERTIES",
     "PRODUCER_NAME",
     "VENDORED_PATH_PROPERTIES",
     "build_vendored_index",
     "extract",
+    "finding_problem",
     "parse_gaps",
+    "parse_units",
     "validate_findings_document",
 ]
