@@ -134,7 +134,13 @@ def test_the_shipped_registry_lists_every_analyzer_in_order():
 
 def test_the_reachability_and_evidence_groups():
     assert default().reachability_names() == ("atom", "rusi", "golem", "kosi", "dosai")
-    assert default().evidence_names() == ("cdxgen", "tracebom", "cdx-audit", "blint")
+    assert default().evidence_names() == (
+        "cdxgen",
+        "tracebom",
+        "cdx-audit",
+        "blint",
+        "memory-safety",
+    )
 
 
 def test_the_check_lists():
@@ -155,8 +161,9 @@ def test_the_check_lists():
         "license",
         "supply-chain",
         "binary",
+        "memory-safety",
     )
-    assert default().unassessed_checks() == ("memory-safety", "mobile", "code", "crypto")
+    assert default().unassessed_checks() == ("mobile", "code", "crypto")
 
 
 def test_the_doctor_rows_in_the_doctors_order():
@@ -172,7 +179,6 @@ def test_the_doctor_rows_in_the_doctors_order():
         "supply-chain",
         "binary",
         "memory-safety",
-        "memory-safety:c",
         "mobile",
         "mobile:android",
         "code",
@@ -232,15 +238,15 @@ def test_the_generated_enum_follows_the_registry():
     )
     updated = analyzers.decisions_schema_text(schema_text, default())
     assert (
-        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary"]'
-        in updated
+        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", '
+        '"memory-safety"]' in updated
     )
-    assert "memory-safety, mobile, code and crypto are not assessed" in updated
+    assert "mobile, code and crypto are not assessed" in updated
     probe = Registry(default().specs + (_spec("probe", check="probe", capability="probe:other"),))
     updated = analyzers.decisions_schema_text(schema_text, probe)
     assert (
-        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", "probe"]'
-        in updated
+        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", '
+        '"memory-safety", "probe"]' in updated
     )
     with pytest.raises(ValueError):
         analyzers.decisions_schema_text('{"capability": {"enum": []}}', default())

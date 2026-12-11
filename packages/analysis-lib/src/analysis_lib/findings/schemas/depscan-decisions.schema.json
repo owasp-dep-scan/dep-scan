@@ -304,8 +304,8 @@
           },
           "capability": {
             "type": "string",
-            "enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary"],
-            "description": "A check that must have been assessed by the scan the gate reads: a --checks name that a scan stage records in the manifest when it assessed it. memory-safety, mobile, code and crypto are not assessed by dep-scan yet and are refused."
+            "enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", "memory-safety"],
+            "description": "A check that must have been assessed by the scan the gate reads: a --checks name that a scan stage records in the manifest when it assessed it. mobile, code and crypto are not assessed by dep-scan yet and are refused."
           },
           "project_type": {
             "type": "string",

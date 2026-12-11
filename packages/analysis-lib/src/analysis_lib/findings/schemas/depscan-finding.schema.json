@@ -219,7 +219,7 @@
       "properties": {
         "capability": {
           "type": "string",
-          "description": "The capability that could not run, named the way depscan doctor names them, for example memory-safety:c or reachability:dotnet."
+          "description": "The capability that could not run, named the way depscan doctor names them, for example reachability:rust or reachability:dotnet."
         },
         "reason": {
           "type": "string",

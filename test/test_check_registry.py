@@ -79,7 +79,8 @@ def test_doctor_capabilities_match_the_registry():
     }
     rows = {row.name: row for row in doctor_lib.CAPABILITIES}
     assert not rows["crypto"].implemented
-    assert not rows["memory-safety"].implemented
+    assert rows["memory-safety"].implemented
+    assert rows["memory-safety"].requirements == ("tool:atom",)
 
 
 def test_the_doctor_row_states_the_registry_caveat():
@@ -115,7 +116,13 @@ def test_the_decisions_schema_enum_matches_the_registry():
 
 def test_the_producer_groups_match_the_registry():
     assert analyzers.default().reachability_names() == ("atom", "rusi", "golem", "kosi", "dosai")
-    assert analyzers.default().evidence_names() == ("cdxgen", "tracebom", "cdx-audit", "blint")
+    assert analyzers.default().evidence_names() == (
+        "cdxgen",
+        "tracebom",
+        "cdx-audit",
+        "blint",
+        "memory-safety",
+    )
 
 
 def test_the_store_rebuild_readers_cover_the_rebuild_specs():

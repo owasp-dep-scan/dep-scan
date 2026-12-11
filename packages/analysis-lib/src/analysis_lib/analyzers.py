@@ -154,14 +154,17 @@ class TargetInfo:
     """What :func:`AnalyzerSpec.applies` sees of one scan's target.
 
     ``kind`` is the detected or forced target kind, ``project_types`` the
-    scan's project-type tokens, and the two flags say whether the scan read
-    BOM documents or holds raw reports of the analyzers' producers.
+    scan's project-type tokens, the two flags say whether the scan read
+    BOM documents or holds raw reports of the analyzers' producers, and
+    ``has_native_sources`` says whether the scan's tree holds C or C++
+    source files, which the memory-safety analyzer decides on.
     """
 
     kind: str = "source"
     project_types: Tuple[str, ...] = ()
     has_boms: bool = False
     has_reports: bool = False
+    has_native_sources: bool = False
 
 
 @dataclass(frozen=True)
@@ -335,6 +338,14 @@ def _slices_apply(target: TargetInfo) -> bool:
     analysis. A BOM or BOM directory scan reads whatever the directory or
     the BOM's directory holds, so it always applies."""
     return target.kind in _SOURCE_LIKE
+
+
+def _memory_safety_applies(target: TargetInfo) -> bool:
+    """Whether the scan's target has C or C++ sources for the memory-safety
+    analyzer to read: any source-like target kind whose tree holds at least
+    one C or C++ source file. A target without one is not applicable, which
+    the manifest states instead of an assessed-clean run nobody ran."""
+    return target.kind in _SOURCE_LIKE and target.has_native_sources
 
 
 _VDB_SPEC = AnalyzerSpec(
@@ -514,9 +525,23 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     check="memory-safety",
     capability="memory-safety",
     issue=613,
-    implemented=False,
+    implemented=True,
+    target_kinds=_SOURCE_LIKE,
+    applies=_memory_safety_applies,
+    requirements=("tool:atom",),
+    optional=("tool:edga",),
+    reports=ReportSpec(role="raw-report", rebuild=True),
+    adapter="memory_safety",
+    findings="findings_from_memory_safety_records",
     categories=("memory-safety",),
-    docs=Docs(doctor="Memory-safety findings for C and C++ sources."),
+    selectors=("unsafe-boundary-inventory",),
+    docs=Docs(
+        doctor=(
+            "Memory-safety findings for C and C++ sources through atom memory-safety, "
+            "with the EDG front end when edga is present."
+        )
+    ),
+    corpus=CorpusSpec(stage="memory-safety"),
 )
 
 _MOBILE_SPEC = AnalyzerSpec(
@@ -602,12 +627,6 @@ CAPABILITY_DECLARATIONS: Tuple[CapabilityDeclaration, ...] = (
         issue=631,
         requirements=("python:mcp",),
         implemented=True,
-    ),
-    CapabilityDeclaration(
-        capability="memory-safety:c",
-        after="memory-safety",
-        description="Memory-safety analysis of C sources with atom memory-safety.",
-        issue=613,
     ),
     CapabilityDeclaration(
         capability="mobile:android",
@@ -719,6 +738,7 @@ def capability_rows(
 _FINDINGS_CONVERTER_MODULES = {
     "findings_from_blint_records": "analysis_lib.findings.blint_convert",
     "findings_from_cdx_audit_records": "analysis_lib.findings.cdx_audit_convert",
+    "findings_from_memory_safety_records": "analysis_lib.findings.memory_safety_convert",
     "build_vuln_findings": "analysis_lib.findings.build",
 }
 
