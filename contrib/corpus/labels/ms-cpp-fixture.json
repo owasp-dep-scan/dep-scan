@@ -1,0 +1,31 @@
+{
+  "item": "ms-cpp-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "memory-safety",
+        "file": "src/plain.cpp",
+        "rules": [
+          "MS-BOUND-006"
+        ],
+        "citation": "src/plain.cpp:7 copies 64 bytes into the eight-byte fixed buffer; MS-BOUND-006 is atom's out-of-bounds write rule for a copy larger than its destination"
+      },
+      {
+        "category": "memory-safety",
+        "file": "src/template.cpp",
+        "rules": [
+          "MS-BOUND-006"
+        ],
+        "citation": "src/template.cpp:14 copies 64 bytes into the eight-byte staged buffer inside the template overfill, instantiated at line 22; the same out-of-bounds write as plain.cpp"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "memory-safety",
+        "file": "negative/checked.cpp",
+        "reason": "negative/checked.cpp:7 bounds the copy by sizeof(fixed) before memcpy, so no memory-safety finding may fire in it"
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:7a4d0c2b-3d5e-4f6a-9b8c-0d1e2f3a4b5c",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "ms-python-ext-fixture",
+      "bom-ref": "app-1"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "nativepkg",
+      "purl": "pkg:pypi/nativepkg@0.1",
+      "bom-ref": "nativepkg-1",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "lib/python3.12/site-packages/nativepkg/_accel.c",
+            "line": 1
+          }
+        ]
+      }
+    }
+  ]
+}

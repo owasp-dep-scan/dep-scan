@@ -65,7 +65,14 @@ FINDINGS_FILE = "findings-file"
 
 #: The fields whose change makes a finding "changed", in the order they are
 #: listed. ``gate`` is compared only when both scans recorded a gate result.
+#: A grade the old scan did not record is not compared: a finding written
+#: before its category was graded gains a grade on upgrade without anything
+#: about it changing.
 CHANGE_FIELDS = ("grade", "severity", "reach", "exposure", "triage", "gate", "components")
+
+#: What an axis a finding does not record reads as: no analyzer assessed it,
+#: which is what a finding written before the axis existed says too.
+_MISSING_AXIS = "not_assessed"
 
 #: The codes of a reason: why a finding is new, fixed or not scanned.
 REASON_CODES = (
@@ -398,8 +405,8 @@ def _row(entry: DiffEntry, kind: str) -> Dict[str, Any]:
         "title": finding.get("title"),
         "severity": finding.get("severity"),
         "grade": grade_of(finding),
-        "reach": axes.get("reach"),
-        "exposure": axes.get("exposure"),
+        "reach": axes.get("reach") or _MISSING_AXIS,
+        "exposure": axes.get("exposure") or _MISSING_AXIS,
         "triage": triage.get("state"),
         "components": [c for c in finding.get("components") or [] if isinstance(c, str)],
         "componentHandles": handles.finding_component_handles(finding),
@@ -555,8 +562,8 @@ def _values(finding: Dict[str, Any], gate: Optional[Dict[str, str]]) -> Dict[str
     values: Dict[str, Any] = {
         "grade": grade_of(finding),
         "severity": finding.get("severity"),
-        "reach": axes.get("reach"),
-        "exposure": axes.get("exposure"),
+        "reach": axes.get("reach") or _MISSING_AXIS,
+        "exposure": axes.get("exposure") or _MISSING_AXIS,
         "triage": _triage_state(finding),
         "components": _component_purls(finding),
     }
@@ -1085,7 +1092,9 @@ class _Comparison:
         return [
             {"field": name, "old": before[name], "new": after[name]}
             for name in CHANGE_FIELDS
-            if name in before and before[name] != after[name]
+            if name in before
+            and before[name] != after[name]
+            and not (name == "grade" and before[name] is None)
         ]
 
     def run(self) -> ScanDiff:

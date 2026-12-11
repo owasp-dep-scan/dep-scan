@@ -1101,7 +1101,7 @@ def test_checks_named_alongside_all_still_gate_a_capability_no_inventory_lifts(
 ):
     """The inventory exception covers only the tools that produce BOMs. A
     named check whose capability stays unavailable for a BOM directory, such
-    as the not-implemented memory-safety, still refuses the run."""
+    as memory-safety with atom off the path, still refuses the run."""
     fake_tools["remove"]("cdxgen")
     bom_dir = tmp_path / "boms"
     bom_dir.mkdir()
@@ -1122,7 +1122,8 @@ def test_checks_named_alongside_all_still_gate_a_capability_no_inventory_lifts(
         )
     assert code == 4
     message = " ".join(record.getMessage() for record in caplog.records)
-    assert "memory-safety is not implemented" in message
+    assert "memory-safety check cannot run on this machine" in message
+    assert "tool:atom" in message
     assert not reports.exists(), "the gate must not create the reports directory"
     # Positive control of the hidden-tool stub: the scan never ran.
     assert scan_stubs["matching"] == []

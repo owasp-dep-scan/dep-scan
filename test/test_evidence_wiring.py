@@ -161,7 +161,14 @@ BOM_DIR_PRESENCE_WITH_REACHABILITY_OFF = {
 # finding id is the report's own value, the producer version is the one the
 # blint-written SBOM's metadata.tools names, the fingerprints were verified
 # to differ per binary, and the coverage is assessed because the recording's
-# coverage report names no failed or skipped unit.
+# coverage report names no failed or skipped unit. Each finding also carries
+# the exploitability block its blint records grade: the registry declares
+# presence from blint's presence records. The failed canary check proves
+# the missing protection is in the binary, so presence is proven, the axes
+# blint never measures are not_assessed and listed as unassessed, and the
+# hardening-present row grades the block moderate. The two ABI floor
+# findings are info-severity facts about the binary, not defects, so no
+# record proves a presence and they grade unassessed.
 RECORDED_BINARY_FINDINGS = [
     {
         "id": "dsf1:5e6f5b7a9f96031b3bb1a8c1312b6af7cf34fd7d8deef3b704ffd74bf78a69f1",
@@ -171,6 +178,18 @@ RECORDED_BINARY_FINDINGS = [
         "severity": "medium",
         "coverage": {"state": "assessed"},
         "producer": {"name": "blint", "version": "4.0.1"},
+        "exploitability": {
+            "axes": {
+                "presence": "proven",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "grade": "moderate",
+            "rule": "hardening-present",
+            "unassessed": ["reach", "exposure", "barrier"],
+            "sources": {"presence": ["blint"]},
+        },
         "locations": [{"binary": "corpus/fortified-libc-demo.elf"}],
         "properties": [
             {"name": "blint:exeType", "value": "genericbinary"},
@@ -190,6 +209,17 @@ RECORDED_BINARY_FINDINGS = [
         "severity": "info",
         "coverage": {"state": "assessed"},
         "producer": {"name": "blint", "version": "4.0.1"},
+        "exploitability": {
+            "axes": {
+                "presence": "not_assessed",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "grade": "unassessed",
+            "rule": "unassessed-cap",
+            "unassessed": ["presence", "reach", "exposure", "barrier"],
+        },
         "locations": [{"binary": "corpus/fortified-libc-demo.elf"}],
         "properties": [
             {"name": "blint:exeType", "value": "genericbinary"},
@@ -209,6 +239,17 @@ RECORDED_BINARY_FINDINGS = [
         "severity": "info",
         "coverage": {"state": "assessed"},
         "producer": {"name": "blint", "version": "4.0.1"},
+        "exploitability": {
+            "axes": {
+                "presence": "not_assessed",
+                "reach": "not_assessed",
+                "exposure": "not_assessed",
+                "barrier": "not_assessed",
+            },
+            "grade": "unassessed",
+            "rule": "unassessed-cap",
+            "unassessed": ["presence", "reach", "exposure", "barrier"],
+        },
         # The plain binary is the blint-written SBOM's metadata component,
         # so its record reconciles to that component's purl; the fortified
         # binary has no component in the SBOM.
@@ -1209,9 +1250,10 @@ def test_the_binary_findings_equal_the_recorded_findings(scan_stubs, tmp_path):
     """The binary-hardening findings a scan writes from the blint records
     equal, id for id and field for field, the findings recorded from the
     blint recording and checked against it by hand: the fingerprints,
-    severities, locations and properties are the report's own, and the
+    severities, locations and properties are the report's own, the
     producer version is the one the blint-written BOM's metadata.tools
-    names. The same three findings are pinned field by field at the unit
+    names, and the exploitability block is the one the blint records grade.
+    The same three findings are pinned field by field at the unit
     level in packages/analysis-lib/tests/test_blint_convert.py."""
     bom_dir = _evidence_producers_dir(tmp_path)
     result = api.scan(

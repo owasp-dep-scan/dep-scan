@@ -1,0 +1,12 @@
+[package]
+name = "ms-rust-fixture"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+ffi-shim = { path = "ffi-shim", version = "0.1.0" }
+
+[workspace]
+members = ["ffi-shim"]

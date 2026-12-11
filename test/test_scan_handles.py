@@ -98,7 +98,7 @@ def test_two_scans_of_different_content_have_different_handles(tmp_path):
 def test_findings_record_the_handle_of_each_component(tmp_path):
     reports = _single_scan(tmp_path / "scan")
     document = json.loads((reports / scan_directory.FINDINGS_FILE).read_text(encoding="utf-8"))
-    assert document["schemaVersion"] == scan_directory.FINDINGS_SCHEMA_VERSION == "2.1"
+    assert document["schemaVersion"] == scan_directory.FINDINGS_SCHEMA_VERSION == "2.2"
     finding = document["findings"][0]
     assert finding["components"] == [LODASH]
     # The expected handle is the documented rule applied to a hand-typed

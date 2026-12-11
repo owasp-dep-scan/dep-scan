@@ -82,6 +82,18 @@
             "barrier": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/barrier"
             },
+            "presence": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/presence"
+            },
+            "exposure": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/exposure"
+            },
+            "producer": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/producer"
+            },
+            "cwe": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/cwe"
+            },
             "malware": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/malware"
             },
@@ -117,6 +129,15 @@
             },
             "version_range": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/version_range"
+            },
+            "asset_type": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/asset_type"
+            },
+            "asset": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/asset"
+            },
+            "boundary": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/boundary"
             },
             "confidence": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/confidence"

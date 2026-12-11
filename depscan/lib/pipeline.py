@@ -19,7 +19,8 @@ Stage order, which reproduces the order the previous single function used:
 6. per project type: ``stage_inventory`` (BOM generation or loading),
    ``stage_analysis_licenses`` and ``stage_analysis_risk`` (the analysis
    steps that run before the search), ``announce_scan_targets``,
-   ``stage_enrichment`` (reachability), ``stage_matching`` (the vulnerability
+   ``stage_enrichment`` (reachability), ``stage_memory_safety`` (the C and
+   C++ memory-safety scan), ``stage_matching`` (the vulnerability
    lookup), ``stage_analysis_vdr`` (the VDR file and summary),
    ``stage_render_explain`` (explanation and CSAF export)
 7. ``stage_render_reports`` - the text export, template reports and VDR
@@ -35,6 +36,7 @@ import contextlib
 import glob
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -58,7 +60,7 @@ from analysis_lib.output import (
 )
 from analysis_lib.packages import get_all_pkg_list, get_pkg_list
 from analysis_lib.evidence import store as evidence_store
-from analysis_lib.evidence.adapters import bom_tool_version
+from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.vdr_write import render_entries
 from analysis_lib.reachability import get_reachability_impl
@@ -105,6 +107,8 @@ from depscan.lib.config import (
 )
 from depscan.lib.license import build_license_data, bulk_lookup, packages_without_license_data
 from depscan.lib.logger import DEBUG, LOG, console, log_console
+from depscan.lib import boundary_inventory
+from depscan.lib import memory_safety as memory_safety_lib
 from depscan.lib.progress import tool_activity
 
 LOGO = """
@@ -333,6 +337,10 @@ class ScanContext:
     #: reports it wrote, so the rendering states the review's coverage
     #: whatever the inventory outcome of the type that ran it was.
     blint_review_ran: bool = False
+    #: Whether the memory-safety stage read atom's findings or the boundary
+    #: inventory, so a C tree whose inventory found no packages still
+    #: writes its findings file.
+    memory_safety_ran: bool = False
     blint_coverage_files: List[str] = field(default_factory=list)
     #: The blint report directories an analyzer entry already accounts
     #: for: a type that reads another type's review gets no entry of its
@@ -398,6 +406,14 @@ class ScanContext:
     #: with that type's run markers (an atom timeout) as caveats; later types
     #: reuse the group's records instead of reading the file again.
     atom_results: Dict[Tuple[str, ...], "AdapterResult"] = field(default_factory=dict)
+    #: When the scan started, as a ``time.time()`` value. The memory-safety
+    #: stage reuses an atom file only when this scan's cdxgen run wrote it,
+    #: which a file older than this cannot be.
+    started_at: float = field(default_factory=time.time)
+    #: The trees the memory-safety stage already ran atom on, by real path,
+    #: with the project type whose entry accounts for the run: one atom run
+    #: per tree per scan, whatever the number of project types.
+    memory_safety_trees: Dict[str, str] = field(default_factory=dict)
     #: The rule table this scan grades with, loaded once before matching.
     grading_rules: Optional[Any] = None
     #: The focus rule table and optional limit override, loaded once in setup.
@@ -1260,6 +1276,7 @@ def restore_scanned_tree(ctx) -> None:
 _FINDINGS_WHEN = {
     "blint": lambda ctx: _scan_requested_blint_reviews(ctx),
     "cdx-audit": lambda ctx: ctx.perform_risk_audit,
+    "memory-safety": lambda ctx: bool(ctx.depscan_options.get("memory_safety")),
 }
 
 
@@ -1286,6 +1303,7 @@ def build_findings_args(ctx):
         getattr(ctx, "all_findings", []),
         converters=_finding_converters(ctx),
         evidence_records=ctx.evidence_records,
+        grading_rules=getattr(ctx, "grading_rules", None),
     )
 
 
@@ -1338,7 +1356,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     if decisions is not None:
         scan_dir.decisions_record = decisions.record_for(str(ctx.reports_dir))
     if getattr(ctx, "decisions_outcome", "pending") == "pending" and (
-        ctx.scans or ctx.blint_review_ran
+        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False)
     ):
         findings_document = scan_directory.write_findings(
             ctx.reports_dir,
@@ -1376,7 +1394,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         )
     # The SARIF files render from the final findings, decisions included;
     # the manifest lists them among the reports.
-    if ctx.scans or ctx.blint_review_ran or findings:
+    if ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or findings:
         from depscan.lib import sarif as sarif_lib
 
         sarif_files = sarif_lib.write_scan_sarif(
@@ -1408,7 +1426,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             )
     focus_doc = None
     if (
-        (ctx.scans or ctx.blint_review_ran or findings)
+        (ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or findings)
         and ctx.reports_dir
         and os.path.isdir(str(ctx.reports_dir))
     ):
@@ -1622,13 +1640,16 @@ def stage_decisions(ctx) -> bool:
     scan_dir = ctx.scan_dir
     if scan_dir is None or ctx.decisions is None or ctx.decisions_outcome != "pending":
         return False
-    wrote_findings = bool(ctx.scans or ctx.blint_review_ran)
+    wrote_findings = bool(
+        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False)
+    )
     findings: List[Dict[str, Any]] = []
     if wrote_findings:
         findings = scan_directory.build_findings(
             ctx.all_findings,
             converters=_finding_converters(ctx),
             evidence_records=ctx.evidence_records,
+            grading_rules=getattr(ctx, "grading_rules", None),
         )
     try:
         document = decisions_mod.apply_run_decisions(
@@ -2056,14 +2077,21 @@ UNWRITTEN_OPTIONS = scan_directory.INTERNAL_OPTIONS
 
 def write_config_file(options: Dict[str, Any], run_config_file: str) -> bool:
     """Write an options dict as a TOML config file, without the internal
-    options in :data:`UNWRITTEN_OPTIONS`.
+    options in :data:`UNWRITTEN_OPTIONS` and the keys a config file cannot
+    set (:data:`depscan.lib.tomlparse.CLI_ONLY_KEYS`).
 
     The sample config a scan writes and the file ``depscan config init``
     writes are the same document: the effective options minus those.
     Options whose value is None are dropped by the TOML encoder.
     Returns False when the file could not be written.
     """
-    run_config = {key: value for key, value in options.items() if key not in UNWRITTEN_OPTIONS}
+    from depscan.lib.tomlparse import CLI_ONLY_KEYS
+
+    run_config = {
+        key: value
+        for key, value in options.items()
+        if key not in UNWRITTEN_OPTIONS and key not in CLI_ONLY_KEYS
+    }
     try:
         import toml as _toml
 
@@ -3689,6 +3717,984 @@ def stage_enrichment(ctx, scan):
     record_enrichment_analyzers(ctx, scan)
 
 
+# --- the memory-safety stage ---------------------------------------------------
+
+
+#: How many per-file parse-report caveats one atom run adds to the analyzer
+#: entry before the rest fold into a count. A project with thousands of
+#: partly-read files still names the first ones a reader can act on.
+MEMORY_SAFETY_FILE_CAVEAT_CAP = 200
+
+_PROFILES_LINE_RE = re.compile(r"MemoryApiPass: memory-api profiles:\s*(.+)")
+_DEFINES_LINE_RE = re.compile(r"Macro census:\s*(.+)")
+
+#: The name cdxgen gives the atom file of a C or C++ project: it runs atom
+#: with ``-l c`` for both, and :func:`xbom_lib.cdxgen.collect_side_files`
+#: moves the file under ``analysis/atom/<type>/<token>/``.
+CDXGEN_ATOM_FILE = "c-app.atom"
+
+
+def _memory_safety_options(ctx) -> "memory_safety_lib.MemorySafetyOptions":
+    """The scan's memory-safety options, from the internal namespace."""
+    return memory_safety_lib.MemorySafetyOptions(
+        min_confidence=ctx.depscan_options.get("memory_safety_min_confidence") or "medium",
+        external_paths=ctx.depscan_options.get("memory_external_paths"),
+        memory_api_config=ctx.depscan_options.get("memory_api_config"),
+        memory_api_profiles=ctx.depscan_options.get("memory_api_profiles") or "auto",
+        build_contexts=ctx.depscan_options.get("c_build_contexts"),
+        allow_configure=bool(ctx.depscan_options.get("memory_safety_configure")),
+    )
+
+
+def _file_digest(path: str) -> Optional[str]:
+    """The SHA-256 hex digest of a file, or None when it cannot be read."""
+    import hashlib
+
+    try:
+        with open(path, "rb") as fp:
+            return hashlib.sha256(fp.read()).hexdigest()
+    except OSError:
+        return None
+
+
+@dataclass
+class _MemorySafetyRoot:
+    """One directory the memory-safety stage runs atom on."""
+
+    root: str
+    #: The root's path below the scan root, as reasons name it.
+    label: str
+    #: The root's token in the layout (``root`` for the scan root).
+    token: str
+    #: The workspace repository the root belongs to, or None.
+    unit: Optional[str] = None
+    #: The BOM documents written for this root, the first of which atom
+    #: reads with ``--bom-file``.
+    bom_files: List[str] = field(default_factory=list)
+
+
+def _memory_safety_tree(ctx) -> Tuple[Optional[str], Optional[str]]:
+    """The tree the memory-safety stage analyses, or None with the reason.
+
+    A scan that ran cdxgen analyses the directory it scanned. A scan of
+    stored BOMs ran nothing in a tree, and the source directory option
+    defaults to the working directory, which says nothing about where the
+    BOM came from: the stage analyses a tree only when the user named the
+    source directory, and otherwise says why nothing was analysed."""
+    args = getattr(ctx, "args", None)
+    if args is not None and _reads_stored_analysis(args):
+        root = getattr(ctx, "source_root", None)
+        if root and os.path.isdir(root):
+            return root, None
+        return None, (
+            "the scan read stored BOMs and named no source directory, so atom had no tree to "
+            "analyse; scan the source directory with --target-kind source (or name it with "
+            "DEPSCAN_SOURCE_DIR_IMAGE) to run the memory-safety analysis"
+        )
+    src_dir = getattr(ctx, "src_dir", None)
+    if not src_dir or not os.path.isdir(src_dir):
+        return None, "the scan target is not a directory, so atom had no tree to analyse"
+    return src_dir, None
+
+
+def _memory_safety_root_runs(ctx, scan) -> List[_MemorySafetyRoot]:
+    """The directories the memory-safety stage runs on.
+
+    A scan that ran one project per root runs the stage on each of them,
+    the way the reachability step read their slices; any other scan runs
+    the tree :func:`_memory_safety_tree` names once.
+    """
+    root_results = getattr(scan, "root_results", None) or []
+    if root_results:
+        runs = []
+        for result in root_results:
+            if not getattr(result, "success", False):
+                continue
+            runs.append(
+                _MemorySafetyRoot(
+                    root=result.root,
+                    label=result.label or "the scan root",
+                    token=result.safe_name or "root",
+                    unit=getattr(result, "unit", None),
+                    bom_files=list(getattr(result, "bom_files", None) or []),
+                )
+            )
+        return runs
+    tree, _reason = _memory_safety_tree(ctx)
+    if not tree:
+        return []
+    return [
+        _MemorySafetyRoot(
+            root=tree,
+            label="the scan root",
+            token="root",
+            bom_files=list(getattr(scan, "bom_files", None) or []),
+        )
+    ]
+
+
+def _memory_safety_bom_components(scan) -> List[dict]:
+    """The components of the scan's BOM documents, for the vendored-path
+    index; a BOM that cannot be read contributes nothing and the entries
+    built without it name the gap."""
+    components: List[dict] = []
+    for bom_file in getattr(scan, "bom_files", None) or []:
+        document = _bom_document(scan, bom_file)
+        if not isinstance(document, dict):
+            continue
+        metadata = document.get("metadata")
+        if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
+            components.append(metadata["component"])
+        for component in document.get("components") or []:
+            if isinstance(component, dict):
+                components.append(component)
+    return components
+
+
+def _parse_report_gaps(subject: str, document: Any):
+    """The parse report atom wrote for one run, as (file, outcome, message)
+    triples, with the reason the report itself could not be read.
+
+    ``subject`` names the run in the reason (``the c run``, a package's
+    purl); ``document`` is the parsed report, or None when it could not be
+    read or parsed."""
+    from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+
+    if not isinstance(document, dict):
+        return (), f"the parse report of {subject} could not be read"
+    gaps = memory_safety_adapter.parse_gaps(document)
+    if not gaps and ("records" not in document or "total" not in document):
+        # A report with no record is a complete parse; a document that is
+        # not the parse report's shape is not, and says so.
+        return (), f"the parse report of {subject} is not the parse report's shape"
+    return gaps, None
+
+
+def _parse_gap_caveats(prefix: str, gaps) -> List[Dict[str, str]]:
+    """The coverage-gap caveats of one run's parse gaps, capped at
+    :data:`MEMORY_SAFETY_FILE_CAVEAT_CAP` with the rest counted."""
+    caveats = []
+    for file, outcome, message in gaps[:MEMORY_SAFETY_FILE_CAVEAT_CAP]:
+        detail = f"{file}: {outcome} ({message})" if message else f"{file}: {outcome}"
+        caveats.append({"kind": "coverage-gap", "detail": f"{prefix}{detail}"})
+    if len(gaps) > MEMORY_SAFETY_FILE_CAVEAT_CAP:
+        caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": (
+                    f"{prefix}and {len(gaps) - MEMORY_SAFETY_FILE_CAVEAT_CAP} more file(s) the "
+                    "parse report lists as not fully read"
+                ),
+            }
+        )
+    return caveats
+
+
+def _read_json_file(path: str) -> Any:
+    """The parsed JSON at ``path``, or None when it cannot be read or parsed."""
+    text = _read_report_text(path)
+    if text is None:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def _inside(path: str, root: str) -> bool:
+    """Whether ``path`` lies inside ``root``, comparing real paths."""
+    real_path = os.path.realpath(path)
+    real_root = os.path.realpath(root)
+    try:
+        return os.path.commonpath([real_path, real_root]) == real_root
+    except ValueError:
+        return False
+
+
+def _memory_safety_excludes(ctx, tree: str) -> Tuple[List[str], List[str]]:
+    """The directories atom leaves out of one tree's run, and the ones it
+    could not be told to leave out.
+
+    The install directories under the tree hold dependencies, which the
+    dependency runs read one package at a time and attribute to their
+    package; the application run must not read them as the application's
+    code. The reports directory is left out when it sits inside the tree,
+    as the default ``./reports`` of a scan started in the tree does. atom
+    takes the list comma-separated, so a directory whose path carries a
+    comma is returned as the second list instead."""
+    excludes = memory_safety_lib.install_dirs(tree)
+    reports_dir = str(getattr(ctx, "reports_dir", "") or "")
+    if reports_dir and os.path.isdir(reports_dir) and _inside(reports_dir, tree):
+        excludes.append(os.path.abspath(reports_dir))
+    kept = [path for path in excludes if "," not in path]
+    refused = [path for path in excludes if "," in path]
+    return kept, refused
+
+
+#: File times on some filesystems (NTFS among them) come from a coarser clock
+#: than time.time(), so a file written just after the scan started can carry
+#: a time a little before it. Two seconds covers that and is far shorter
+#: than any earlier scan could be.
+_MTIME_SLACK = 2.0
+
+
+def _cdxgen_atom_file(ctx, scan, root: "_MemorySafetyRoot") -> Optional[str]:
+    """The atom file this scan's own cdxgen run wrote for ``root``, or None.
+
+    cdxgen builds the atom of a C or C++ project when it runs atom for
+    the reachability slices, and the scan moves it to
+    ``analysis/atom/<type>/<token>/c-app.atom``. The file is looked up by
+    that path only, for this scan's project types, and only when this scan
+    ran cdxgen and wrote the file after it started: a file an earlier scan
+    left in the reports directory is never read as this one's. Nothing
+    reads the version of the atom that built it; a file ``--reuse-atom``
+    cannot load falls back to a fresh build."""
+    from depscan.lib.scan_directory import ANALYSIS_DIR
+
+    args = getattr(ctx, "args", None)
+    if args is not None and _reads_stored_analysis(args):
+        return None
+    reports_dir = str(getattr(ctx, "reports_dir", "") or "")
+    if not reports_dir:
+        return None
+    types = [str(scan.project_type or "")] + [
+        str(ptype) for ptype in getattr(ctx, "project_types", None) or [] if ptype
+    ]
+    started = float(getattr(ctx, "started_at", 0) or 0)
+    for ptype in dict.fromkeys(t for t in types if t):
+        parts = [reports_dir, ANALYSIS_DIR, "atom"]
+        if root.unit:
+            parts.append(root.unit)
+        parts += [ptype, root.token, CDXGEN_ATOM_FILE]
+        candidate = os.path.join(*parts)
+        try:
+            if (
+                os.path.isfile(candidate)
+                and os.path.getmtime(candidate) >= started - _MTIME_SLACK
+            ):
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+@dataclass
+class _AtomRunReport:
+    """One atom memory-safety run over one directory, as the stage records
+    it."""
+
+    #: The adapter result, or None when the run gave nothing to read.
+    result: Optional["AdapterResult"] = None
+    caveats: List[Dict[str, str]] = field(default_factory=list)
+    targets: List[str] = field(default_factory=list)
+    #: Why the directory's files are not assessed, when they are not.
+    reason: Optional[str] = None
+    #: ``completed``, ``timed-out``, ``failed`` or ``unreadable``.
+    outcome: str = "completed"
+    #: The facts of the run for the manifest entry's ``run`` object.
+    run: Dict[str, Any] = field(default_factory=dict)
+
+
+def _scan_relative(ctx, path: Optional[str]) -> Optional[str]:
+    """``path`` relative to the scan directory, or None outside it."""
+    return _relative_path(path, ctx.reports_dir) if path else None
+
+
+def _remove_stale(*paths: str) -> None:
+    """Remove the outputs an earlier run left at these paths, so a run that
+    writes nothing is never read as one that wrote them."""
+    for path in paths:
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+
+def _memory_safety_atom(
+    ctx,
+    scan,
+    *,
+    tree: str,
+    producer_dir: str,
+    stem: str,
+    subject: str,
+    options: "memory_safety_lib.MemorySafetyOptions",
+    atom_version: str,
+    with_edga: bool,
+    bom_file: Optional[str],
+    excludes: List[str],
+    timeout_ms: int,
+    language: str,
+    purl: Optional[str] = None,
+    reuse_from: Optional[str] = None,
+    compile_commands: Optional[str] = None,
+    bom_components: Optional[List[dict]] = None,
+) -> _AtomRunReport:
+    """One ``atom memory-safety`` run over ``tree``, read into an adapter
+    result.
+
+    Every file the run writes or reads on its own lands in
+    ``producer_dir``, never in the scanned tree: the atom file, the
+    findings JSON, the parse report, the SARIF, the AST cache and, when
+    the scan has no BOM, the empty BOM atom reads instead of one in the
+    tree. ``reuse_from`` names an atom file this scan's cdxgen run built;
+    atom loads it with ``--reuse-atom`` and a run that cannot is repeated
+    as a fresh build. A run ``ATOM_TIMEOUT`` stopped, a run that failed,
+    and a findings document that cannot be read leave the directory not
+    assessed, with the reason. A complete run reads the findings by shape,
+    turns the parse report's files into coverage gaps, keeps the report's
+    per-unit settings for the manifest, and renders atom's SARIF from the
+    same atom file for the scan directory.
+
+    ``purl`` attributes every finding the vendored paths do not to that
+    package, as a dependency run does.
+    """
+
+    report = _AtomRunReport()
+    atom_file = os.path.join(producer_dir, f"{stem}.atom")
+    findings_file = os.path.join(producer_dir, f"{stem}-memory-safety.json")
+    parse_report_file = os.path.join(producer_dir, f"{stem}-parse-report.json")
+    sarif_file = os.path.join(producer_dir, f"{stem}-memory-safety.sarif")
+    cache_dir = os.path.join(producer_dir, f"{stem}-cache")
+    _remove_stale(atom_file, findings_file, parse_report_file, sarif_file)
+    if not bom_file:
+        bom_file = memory_safety_lib.write_empty_bom(os.path.join(producer_dir, "no-bom.json"))
+    run: Dict[str, Any] = {
+        "inputName": os.path.basename(os.path.abspath(tree)),
+        "language": language,
+        "budgetMs": timeout_ms,
+        "findings": _scan_relative(ctx, findings_file),
+    }
+    if purl:
+        run["purl"] = purl
+    report.run = run
+    started = time.monotonic()
+
+    def _atom(reuse: Optional[str], budget_ms: int, output_format: str = "json"):
+        args = memory_safety_lib.build_atom_args(
+            language=language,
+            tree=tree,
+            findings_file=findings_file if output_format == "json" else sarif_file,
+            atom_file=reuse or atom_file,
+            parse_report_file=parse_report_file if output_format == "json" else None,
+            bom_file=bom_file,
+            cache_dir=cache_dir,
+            options=options,
+            excludes=excludes,
+            output_format=output_format,
+            reuse_atom=bool(reuse),
+            with_edga=with_edga,
+            compile_commands=compile_commands,
+        )
+        return memory_safety_lib.run_atom(args, work_dir=producer_dir, timeout_ms=budget_ms)
+
+    used_atom = atom_file
+    result = None
+    if reuse_from:
+        result = _atom(reuse_from, timeout_ms)
+        if result.timed_out or result.returncode == 0:
+            used_atom = reuse_from
+            run["atom"] = "reused"
+            run["reusedFrom"] = _scan_relative(ctx, reuse_from)
+        else:
+            run["reuseFailed"] = f"atom exited {result.returncode} on --reuse-atom"
+            _remove_stale(findings_file, parse_report_file)
+            result = None
+    if result is None:
+        elapsed = int((time.monotonic() - started) * 1000)
+        # The fresh build gets what the failed reuse attempt left of the
+        # budget; a spent budget ends as a timeout, never as extra time.
+        result = _atom(None, max(timeout_ms - elapsed, 1))
+        run["atom"] = "built"
+    try:
+        return _read_atom_run(
+            ctx,
+            report,
+            result,
+            subject=subject,
+            purl=purl,
+            timeout_ms=timeout_ms,
+            findings_file=findings_file,
+            parse_report_file=parse_report_file,
+            sarif_file=sarif_file,
+            atom_file=atom_file,
+            used_atom=used_atom,
+            tree=tree,
+            atom_version=atom_version,
+            bom_components=bom_components,
+            render_sarif=lambda budget: _atom(used_atom, budget, output_format="sarif"),
+            started=started,
+        )
+    finally:
+        # The AST cache served this run only; the scan directory keeps the
+        # outputs, not the cache.
+        shutil.rmtree(cache_dir, ignore_errors=True)
+
+
+def _read_atom_run(
+    ctx,
+    report: _AtomRunReport,
+    result,
+    *,
+    subject: str,
+    purl: Optional[str],
+    timeout_ms: int,
+    findings_file: str,
+    parse_report_file: str,
+    sarif_file: str,
+    atom_file: str,
+    used_atom: str,
+    tree: str,
+    atom_version: str,
+    bom_components: Optional[List[dict]],
+    render_sarif: Callable[[int], Any],
+    started: float,
+) -> _AtomRunReport:
+    """The outcome of one atom run, read into ``report``: see
+    :func:`_memory_safety_atom`."""
+    from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+
+    run = report.run
+    run["exitCode"] = result.returncode
+    for name, pattern in (("profiles", _PROFILES_LINE_RE), ("defines", _DEFINES_LINE_RE)):
+        match = pattern.search(result.output or "")
+        if match:
+            run[name] = match.group(1).strip()
+    if result.timed_out:
+        run["status"] = report.outcome = "timed-out"
+        report.caveats.append(
+            {
+                "kind": "timeout" if not purl else "budget",
+                "detail": (
+                    f"the memory-safety run of {subject} did not finish within its "
+                    f"budget ({timeout_ms} ms) and was stopped"
+                ),
+            }
+        )
+        report.reason = (
+            f"the memory-safety run of {subject} did not finish within its budget and was "
+            "stopped; its files are not assessed"
+        )
+        return report
+    if result.returncode != 0:
+        run["status"] = report.outcome = "failed"
+        report.caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": (
+                    f"the memory-safety run of {subject} exited {result.returncode}; its "
+                    "findings are not assessed"
+                ),
+            }
+        )
+        report.reason = (
+            f"the memory-safety run of {subject} exited {result.returncode}; its files are "
+            "not assessed"
+        )
+        return report
+    findings_text = _read_report_text(findings_file)
+    if findings_text is None:
+        run["status"] = report.outcome = "unreadable"
+        report.caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": f"the findings document of {subject} could not be read",
+            }
+        )
+        report.reason = (
+            f"the findings document of {subject} could not be read; its files are not assessed"
+        )
+        return report
+    parse_report = _read_json_file(parse_report_file)
+    adapter_result = memory_safety_adapter.extract(
+        findings_text,
+        source=_scan_relative(ctx, findings_file) or os.path.basename(findings_file),
+        producer_version=atom_version or "",
+        source_root=tree,
+        bom_components=bom_components,
+        parse_report=parse_report if isinstance(parse_report, dict) else None,
+        attribution_purl=purl,
+    )
+    if adapter_result.status != "completed":
+        run["status"] = report.outcome = "unreadable"
+        report.caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": adapter_result.reason or f"the findings of {subject} were not assessed",
+            }
+        )
+        report.reason = adapter_result.reason or (
+            f"the findings of {subject} could not be read; its files are not assessed"
+        )
+        return report
+    run["status"] = "completed"
+    report.result = adapter_result
+    report.caveats.extend(
+        {"kind": caveat.kind, "detail": caveat.detail}
+        for caveat in adapter_result.caveats or []
+        if caveat.kind == "record-skipped"
+    )
+    gaps, gap_problem = _parse_report_gaps(subject, parse_report)
+    if gap_problem:
+        report.caveats.append({"kind": "coverage-gap", "detail": gap_problem})
+    report.caveats.extend(_parse_gap_caveats(f"{purl} " if purl else "", gaps))
+    units = memory_safety_adapter.parse_units(parse_report)
+    if units is not None:
+        run["units"] = units
+    if os.path.isfile(parse_report_file):
+        run["parseReport"] = _scan_relative(ctx, parse_report_file)
+    if os.path.isfile(used_atom) and used_atom == atom_file:
+        run["atomFile"] = _scan_relative(ctx, atom_file)
+    # atom writes one format per run, so the SARIF is a second render of
+    # the same atom file: the overlay atom already ran is read back, not
+    # run again, when atom built the file here.
+    remaining = timeout_ms - int((time.monotonic() - started) * 1000)
+    if remaining < memory_safety_lib.MIN_PACKAGE_BUDGET_MS:
+        run["sarif"] = "not written: the run's budget was spent"
+    else:
+        sarif_run = render_sarif(remaining)
+        if sarif_run.returncode == 0 and not sarif_run.timed_out and os.path.isfile(sarif_file):
+            run["sarif"] = _scan_relative(ctx, sarif_file)
+        else:
+            _remove_stale(sarif_file)
+            ending = (
+                "ran out of budget" if sarif_run.timed_out else f"exited {sarif_run.returncode}"
+            )
+            run["sarif"] = f"not written: the SARIF render {ending}"
+    for path in (findings_file, parse_report_file, sarif_file, atom_file):
+        if os.path.isfile(path):
+            report.targets.append(_scan_relative(ctx, path) or os.path.basename(path))
+    return report
+
+
+def _memory_safety_root_run(
+    ctx,
+    scan,
+    root: "_MemorySafetyRoot",
+    options: "memory_safety_lib.MemorySafetyOptions",
+    atom_version: str,
+    with_edga: bool,
+) -> Tuple[_AtomRunReport, "memory_safety_lib.NativeSources"]:
+    """The atom run of one application root: ``-l cpp`` when the root
+    holds any C++ (the C++ front end reads C too), else ``-l c``; the
+    root's compilation database when it carries one, or one CMake exports
+    when the user allowed the configure step; the atom file this scan's
+    cdxgen run built when there is one and nothing atom would have to
+    leave out of it; and the install directories and an in-tree reports
+    directory excluded."""
+    from depscan.lib.bom import analysis_producer_dir
+
+    sources = memory_safety_lib.find_native_sources(root.root)
+    language = sources.language()
+    timeout_ms = memory_safety_lib.atom_timeout_ms()
+    producer_dir = analysis_producer_dir(
+        str(ctx.reports_dir), "memory-safety", str(scan.project_type), root.token, root.unit
+    )
+    stem = f"{language}-{root.token}"
+    excludes, refused = _memory_safety_excludes(ctx, root.root)
+    compile_commands = memory_safety_lib.find_compile_commands(root.root)
+    compile_source = "found" if compile_commands else None
+    if not compile_commands and options.allow_configure:
+        compile_commands = memory_safety_lib.export_compile_commands_cmake(
+            root.root,
+            os.path.join(producer_dir, f"{stem}-cmake-build"),
+            min(timeout_ms, 10 * 60 * 1000),
+        )
+        compile_source = "exported" if compile_commands else "configure-failed"
+    # The cdxgen atom was built without dep-scan's exclusions and with the
+    # tree's own AST cache, so it is reused only for a tree where neither
+    # matters: no install or reports directory to leave out, and no .chen
+    # directory the tree held before the scan.
+    reuse_from = _cdxgen_atom_file(ctx, scan, root)
+    reuse_refused = None
+    if reuse_from:
+        chen_before = getattr(ctx, "chen_dirs_before", None)
+        if excludes or refused:
+            reuse_refused = "the tree holds directories the run excludes"
+        elif chen_before is None or any(_inside(path, root.root) for path in chen_before):
+            reuse_refused = "the tree held an atom cache (.chen) before the scan"
+        if reuse_refused:
+            reuse_from = None
+    bom_file = root.bom_files[0] if root.bom_files else None
+    report = _memory_safety_atom(
+        ctx,
+        scan,
+        tree=root.root,
+        producer_dir=producer_dir,
+        stem=stem,
+        subject=root.label,
+        options=options,
+        atom_version=atom_version,
+        with_edga=with_edga,
+        bom_file=bom_file,
+        excludes=excludes,
+        timeout_ms=timeout_ms,
+        language=language,
+        reuse_from=reuse_from,
+        compile_commands=compile_commands,
+        bom_components=_memory_safety_bom_components(scan),
+    )
+    report.run["directory"] = root.label
+    report.run["compileCommands"] = compile_source or "none, --auto-defines"
+    if reuse_refused:
+        report.run["reuseRefused"] = reuse_refused
+    if excludes:
+        report.run["excluded"] = sorted(
+            _relative_path(path, root.root) or os.path.basename(path) for path in excludes
+        )
+    if refused:
+        report.caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": (
+                    f"{len(refused)} install or reports director(ies) under {root.label} have a "
+                    "comma in their path, which atom's exclude list cannot carry; their files "
+                    "were analysed as the application's"
+                ),
+            }
+        )
+    return report, sources
+
+
+def stage_memory_safety(ctx, scan) -> bool:
+    """Run the C and C++ memory-safety scan for this project type, when the
+    check was requested.
+
+    The stage runs atom's ``memory-safety`` command directly (cdxgen does
+    not run it), once per tree per scan whatever the number of project
+    types, maps its findings into ``memory-safety`` findings, and turns
+    every file atom left out or partly read into a not-assessed entry.
+    With ``--memory-safety-deps`` it also runs atom on every installed
+    dependency directory that carries C or C++ sources, whether or not
+    the application has any, each package under its own budget and all of
+    them under a shared one. The unsafe-boundary inventory of the scan's
+    BOM documents is read here too, as informational findings a policy can
+    filter out, whatever the tree's languages.
+
+    Returns False when the check was not requested, so the manifest records
+    the stage as skipped rather than silent. The entry's status comes from
+    what the runs read: ``completed`` when every run that applied finished
+    and was read, a clean run included; ``failed`` when an application
+    run did not finish or could not be read but other records were;
+    ``not-assessed`` when nothing was read, with the reason; and
+    ``not-applicable`` when the tree holds no C or C++ source, no
+    dependency run was asked for, and the BOM carries no boundary. How
+    each run was configured goes to the entry's ``run`` object, never to
+    its caveats, which state only what was not assessed.
+    """
+    if not ctx.depscan_options.get("memory_safety"):
+        return False
+    registry = analyzers_lib.default()
+    spec = registry.by_name("memory-safety")
+    if spec is None:  # pragma: no cover - the shipped registry carries it
+        return False
+    bom_files = list(getattr(scan, "bom_files", None) or [])
+    boundary = boundary_inventory.boundary_result(ctx, scan, bom_files)
+    target = _scan_target_info(ctx, scan)
+    options = _memory_safety_options(ctx)
+    atom_version = _doctor_analyzer_version("atom", ctx)
+    with_edga = False
+    if ctx.doctor_report is not None:
+        edga = ctx.doctor_report.tools_by_name().get("edga")
+        with_edga = bool(edga and edga.usable)
+    deps_requested = bool(ctx.depscan_options.get("memory_safety_deps"))
+    tree, no_tree_reason = _memory_safety_tree(ctx)
+    results: List[AdapterResult] = []
+    caveats: List[Dict[str, str]] = []
+    targets: List[str] = []
+    not_assessed: List[str] = []
+    atom_runs: List[Dict[str, Any]] = []
+    run_info: Dict[str, Any] = {}
+    applies = registry.applies_to(spec, target)
+    if boundary is not None:
+        caveats.extend(
+            {"kind": caveat.kind, "detail": caveat.detail} for caveat in boundary.caveats
+        )
+        if boundary.records:
+            results.append(boundary)
+    if no_tree_reason and (target.kind in ("bom", "bom-dir")):
+        # A scan of stored BOMs reads the boundary inventory from them, but
+        # atom has no tree: that is a gap, never "no C or C++ sources".
+        not_assessed.append(no_tree_reason)
+        caveats.append({"kind": "coverage-gap", "detail": no_tree_reason})
+    elif not applies and not deps_requested and not any(r.records for r in results):
+        gaps = boundary_inventory.gap_details(boundary)
+        put_analyzer_entry(
+            ctx,
+            scan,
+            _manifest_entry(
+                ctx,
+                scan,
+                spec,
+                status="not-assessed" if gaps else "not-applicable",
+                reason="; ".join(gaps)
+                if gaps
+                else (
+                    "the scan's tree holds no C or C++ sources, which gives the "
+                    "memory-safety analyzer nothing to read"
+                ),
+                caveats=caveats,
+            ),
+        )
+        return True
+    root_failures: List[str] = []
+    covered_by = None
+    if applies and not no_tree_reason:
+        for root in _memory_safety_root_runs(ctx, scan):
+            key = os.path.realpath(root.root)
+            earlier = ctx.memory_safety_trees.get(key)
+            if earlier is not None:
+                covered_by = earlier
+                continue
+            if not memory_safety_lib.has_native_sources(root.root):
+                continue
+            ctx.memory_safety_trees[key] = str(scan.project_type or "")
+            report, _sources = _memory_safety_root_run(
+                ctx, scan, root, options, atom_version, with_edga
+            )
+            atom_runs.append(report.run)
+            caveats.extend(report.caveats)
+            targets.extend(report.targets)
+            if report.result is not None:
+                results.append(report.result)
+            if report.reason:
+                not_assessed.append(f"{root.label}: {report.reason}")
+                root_failures.append(f"{root.label}: {report.reason}")
+    if deps_requested and tree and not no_tree_reason:
+        deps_key = "deps:" + os.path.realpath(tree)
+        earlier = ctx.memory_safety_trees.get(deps_key)
+        if earlier is not None:
+            covered_by = covered_by or earlier
+        else:
+            ctx.memory_safety_trees[deps_key] = str(scan.project_type or "")
+            run_info["dependencies"] = _memory_safety_deps_run(
+                ctx,
+                scan,
+                tree,
+                options,
+                atom_version,
+                with_edga,
+                results,
+                caveats,
+                targets,
+                not_assessed,
+                atom_runs,
+            )
+    if atom_runs:
+        run_info["atomRuns"] = atom_runs
+    if options.memory_api_config and atom_runs:
+        run_info["memoryApiConfig"] = {
+            "name": os.path.basename(options.memory_api_config),
+            "sha256": _file_digest(options.memory_api_config) or "unreadable",
+        }
+    ran_anything = bool(atom_runs) or any(r.records for r in results)
+    if covered_by is not None and not ran_anything and not not_assessed:
+        put_analyzer_entry(
+            ctx,
+            scan,
+            _manifest_entry(
+                ctx,
+                scan,
+                spec,
+                status="not-applicable",
+                reason=(
+                    f"the memory-safety analysis of this tree ran once for the scan, and the "
+                    f"{covered_by} project type's entry accounts for it"
+                ),
+                caveats=caveats,
+            ),
+        )
+        return True
+    read_results = [result for result in results if result is not None]
+    completed_runs = [run for run in atom_runs if run.get("status") == "completed"]
+    if not completed_runs and not any(result.records for result in read_results):
+        reason = "; ".join(not_assessed) or (
+            "the memory-safety analysis produced no readable findings document"
+        )
+        entry = _manifest_entry(
+            ctx, scan, spec, status="not-assessed", reason=reason, caveats=caveats
+        )
+        if run_info:
+            entry["run"] = run_info
+        put_analyzer_entry(ctx, scan, entry)
+        scan.not_assessed.extend(not_assessed)
+        return True
+    from analysis_lib.findings import memory_safety_convert as memory_safety_convert_lib
+
+    records = [record for result in read_results for record in result.records]
+    combined = AdapterResult(status="completed", records=records)
+    scan.adapter_results["memory-safety"] = combined
+    ctx.memory_safety_ran = True
+    _write_evidence_store(
+        ctx,
+        os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_DB_FILE),
+        scan.adapter_results,
+    )
+    findings = memory_safety_convert_lib.findings_from_memory_safety_records(records)
+    status = "failed" if root_failures else "completed"
+    entry = _manifest_entry(
+        ctx,
+        scan,
+        spec,
+        status=status,
+        reason="; ".join(root_failures) if root_failures else None,
+        findings=len(findings),
+        targets=sorted(set(targets)),
+        caveats=caveats,
+    )
+    entry["recordCount"] = len(records)
+    if run_info:
+        entry["run"] = run_info
+    put_analyzer_entry(ctx, scan, entry)
+    scan.not_assessed.extend(not_assessed)
+    return True
+
+
+def _memory_safety_deps_run(
+    ctx,
+    scan,
+    tree: str,
+    options: "memory_safety_lib.MemorySafetyOptions",
+    atom_version: str,
+    with_edga: bool,
+    results: List["AdapterResult"],
+    caveats: List[Dict[str, str]],
+    targets: List[str],
+    not_assessed: List[str],
+    atom_runs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Run the memory-safety scan on the installed dependency directories
+    of ``tree`` that carry C or C++ sources, and extend the stage's
+    collections. Returns the dependency facts for the entry's ``run``
+    object.
+
+    The packages come from cdxgen's records of where each one is installed
+    (:func:`memory_safety_lib.package_dirs_with_native_sources`); the scan
+    never installs anything to get here, and a tree without installs
+    reports its native dependencies as not assessed. At most
+    :data:`memory_safety_lib.MAX_DEPENDENCY_PACKAGES` packages run, in the
+    BOM's order, and together they share a budget of
+    ``ATOM_TIMEOUT`` times
+    :data:`memory_safety_lib.DEPENDENCY_BUDGET_FACTOR`: each package is
+    given an equal share of what is left, at most ``ATOM_TIMEOUT``, and a
+    package left with less than
+    :data:`memory_safety_lib.MIN_PACKAGE_BUDGET_MS` is not started. A
+    package past the cap, a package the shared budget did not reach and a
+    package whose run its budget stopped are budget cuts; a run that
+    failed is a coverage gap of its own. Every finding a package run yields
+    belongs to the package's purl unless atom named another.
+    """
+    from depscan.lib.bom import analysis_producer_dir
+
+    documents = [
+        document
+        for document in (
+            _bom_document(scan, bom_file) for bom_file in getattr(scan, "bom_files", None) or []
+        )
+        if isinstance(document, dict)
+    ]
+    packages = memory_safety_lib.package_dirs_with_native_sources(documents, tree)
+    per_package_ms = memory_safety_lib.atom_timeout_ms()
+    total_ms = per_package_ms * memory_safety_lib.DEPENDENCY_BUDGET_FACTOR
+    summary: Dict[str, Any] = {
+        "packagesFound": len(packages),
+        "packageCap": memory_safety_lib.MAX_DEPENDENCY_PACKAGES,
+        "budgetMs": total_ms,
+    }
+    if not packages:
+        not_assessed.append(
+            "native dependencies: the tree carries no installed dependency directory with "
+            "C or C++ sources, so the native code inside dependencies is not assessed"
+        )
+        return summary
+    to_run = packages[: memory_safety_lib.MAX_DEPENDENCY_PACKAGES]
+    capped = packages[memory_safety_lib.MAX_DEPENDENCY_PACKAGES :]
+    producer_dir = analysis_producer_dir(
+        str(ctx.reports_dir), "memory-safety", str(scan.project_type), "deps"
+    )
+    cuts: List[str] = []
+    failed = 0
+    remaining = total_ms
+    started_runs = 0
+    stems: Set[str] = set()
+    for index, package in enumerate(to_run):
+        budget = min(per_package_ms, remaining // max(len(to_run) - index, 1))
+        if budget < memory_safety_lib.MIN_PACKAGE_BUDGET_MS:
+            budget = min(per_package_ms, remaining)
+        if budget < memory_safety_lib.MIN_PACKAGE_BUDGET_MS:
+            cuts.append(package.purl)
+            not_assessed.append(
+                f"{package.purl}: the dependency runs' shared budget was spent before this "
+                "package's run; its files are not assessed"
+            )
+            continue
+        stem = _safe_name(package.purl)
+        if stem in stems:
+            stem = f"{stem}-{index}"
+        stems.add(stem)
+        language = memory_safety_lib.find_native_sources(
+            package.directory, package=True
+        ).language()
+        started = time.monotonic()
+        started_runs += 1
+        report = _memory_safety_atom(
+            ctx,
+            scan,
+            tree=package.directory,
+            producer_dir=producer_dir,
+            stem=stem,
+            subject=package.purl,
+            options=options,
+            atom_version=atom_version,
+            with_edga=with_edga,
+            bom_file=None,
+            excludes=memory_safety_lib.install_dirs(package.directory),
+            timeout_ms=budget,
+            language=language,
+            purl=package.purl,
+        )
+        remaining -= int((time.monotonic() - started) * 1000)
+        report.run["directory"] = (
+            _relative_path(package.directory, os.path.realpath(tree)) or package.name
+        )
+        atom_runs.append(report.run)
+        caveats.extend(report.caveats)
+        targets.extend(report.targets)
+        if report.result is not None:
+            results.append(report.result)
+        if report.reason:
+            not_assessed.append(f"{package.purl}: {report.reason}")
+            if report.outcome == "timed-out":
+                cuts.append(package.purl)
+            else:
+                failed += 1
+    for package in capped:
+        cuts.append(package.purl)
+    if capped:
+        shown = ", ".join(package.purl for package in capped[:5])
+        more = f" and {len(capped) - 5} more" if len(capped) > 5 else ""
+        not_assessed.append(
+            f"native dependencies: {len(capped)} package(s) past the cap of "
+            f"{memory_safety_lib.MAX_DEPENDENCY_PACKAGES} were not assessed: {shown}{more}"
+        )
+    summary["packagesRun"] = started_runs
+    if cuts:
+        summary["budgetCuts"] = len(cuts)
+        caveats.append(
+            {
+                "kind": "budget",
+                "detail": (
+                    f"{len(cuts)} dependency package(s) were cut by the per-package budget, "
+                    "the shared budget or the package cap, and their files are not assessed"
+                ),
+            }
+        )
+    if failed:
+        summary["failed"] = failed
+    return summary
+
+
 def _attribute_atom_result(ctx, scan, result):
     """atom's adapter result with dep-scan's attributed usage records added.
 
@@ -4126,11 +5132,18 @@ def _scan_target_info(ctx, scan) -> "analyzers_lib.TargetInfo":
         kind = "ios"
     else:
         kind = "source"
+    native_root = None
+    for root in _memory_safety_root_runs(ctx, scan):
+        native_root = root.root
+        break
     return analyzers_lib.TargetInfo(
         kind=kind,
         project_types=(project_type,) if project_type else (),
         has_boms=bool(scan.bom_files),
         has_reports=bool(scan.adapter_results),
+        has_native_sources=bool(
+            native_root and memory_safety_lib.has_native_sources(native_root)
+        ),
     )
 
 
@@ -4209,12 +5222,15 @@ def _manifest_entry(
     findings=None,
     targets=None,
     gaps=None,
+    caveats=None,
 ):
     """One analyzer entry for the manifest, as the schema defines it.
 
     ``findings`` is the count the analyzer's findings converter built, and
     is written whenever the converter ran, zero included; ``targets`` are
-    the files it covered."""
+    the files it covered. ``gaps`` are the stage's own lines, carried as
+    coverage-gap caveats; ``caveats`` are whole caveat dictionaries with
+    their own kinds, for a stage that states more kinds than the gap."""
     entry: Dict[str, Any] = {"name": spec.name, "status": status}
     if spec.capability:
         entry["capability"] = spec.capability
@@ -4223,10 +5239,11 @@ def _manifest_entry(
         entry["projectType"] = project_type
     if reason:
         entry["reason"] = reason
-    caveats = _analyzer_caveats(result) if result is not None else []
-    caveats = caveats + _gap_caveats(gaps)
-    if caveats:
-        entry["caveats"] = caveats
+    entry_caveats = _analyzer_caveats(result) if result is not None else []
+    entry_caveats = entry_caveats + (caveats or [])
+    entry_caveats = entry_caveats + _gap_caveats(gaps)
+    if entry_caveats:
+        entry["caveats"] = entry_caveats
     if result is not None and result.status == "completed":
         entry["recordCount"] = len(result.records)
     if findings is not None:
@@ -4300,6 +5317,8 @@ def stage_analyzers(ctx, scan, stage: str) -> List[str]:
             *_reachability_asked(ctx, scan),
             *(["blint"] if _blint_requested(ctx, scan) else []),
         ]
+    if stage == "memory-safety":
+        return ["memory-safety"] if ctx.depscan_options.get("memory_safety") else []
     if stage == "matching":
         return ["vdb"]
     return []
@@ -4307,7 +5326,7 @@ def stage_analyzers(ctx, scan, stage: str) -> List[str]:
 
 #: The stages whose analyzers a type scan accounts for, in the order the
 #: stages run.
-ANALYZER_STAGES = ("licenses", "risk", "enrichment", "matching")
+ANALYZER_STAGES = ("licenses", "risk", "enrichment", "memory-safety", "matching")
 
 
 def record_unrun_analyzers(
@@ -4467,6 +5486,10 @@ def _enrichment_analyzer_entries(ctx, scan) -> List[Dict[str, Any]]:
             entry = _blint_entry(ctx, scan, spec, target)
             if entry is not None:
                 entries.append(entry)
+            continue
+        if spec.name == "memory-safety":
+            # The memory-safety stage runs after enrichment and records its
+            # own entry, with the run's caveats and targets.
             continue
         result = scan.adapter_results.get(spec.name)
         if result is not None:
@@ -5101,6 +6124,7 @@ _ADAPTER_RESULTS_ELSEWHERE = {
     "kosi": "the inventory stage's BOM step runs the tool or reads its stored report",
     "dosai": "the inventory stage's BOM step runs the tool or reads its stored report",
     "cdx-audit": "the risk stage reads the audit's own reports after it ran",
+    "memory-safety": "the memory-safety stage runs atom and the boundary adapters (stage_memory_safety)",
 }
 
 
@@ -5910,8 +6934,9 @@ def _render_binary_review(ctx, *, target=None) -> None:
     """Print the blint review's binary-hardening findings on the console.
 
     The rows are the findings :func:`finish_scan_directory` writes to
-    ``depscan.findings.json``, built from the same records under the same
-    review gate, so the table's count agrees with the file. A review that
+    ``depscan.findings.json``, built and graded from the same records under
+    the same review gate, so the table's count and grades agree with the
+    file. A review that
     completed is followed by one line stating its coverage from blint's own
     report, so a clean review never reads as a scan that found nothing to
     check; the line is printed even when the tables are off. The printing
@@ -5921,10 +6946,13 @@ def _render_binary_review(ctx, *, target=None) -> None:
     """
     if not _scan_requested_blint_reviews(ctx):
         return
-    from analysis_lib.findings.blint_convert import findings_from_blint_records
-
     out = target if target is not None else console
-    rows = [finding.to_dict() for finding in findings_from_blint_records(ctx.evidence_records)]
+    rows = scan_directory.build_findings(
+        [],
+        converters=("blint",),
+        evidence_records=ctx.evidence_records,
+        grading_rules=getattr(ctx, "grading_rules", None),
+    )
     if rows and not ctx.args.no_vuln_table:
         out.print(binary_review.binary_hardening_table(rows))
     if ctx.blint_review_ran:
@@ -5940,17 +6968,21 @@ def _render_supply_chain(ctx, *, target=None) -> None:
     """Print the supply-chain audit's findings on the console.
 
     The rows are the findings :func:`finish_scan_directory` writes to
-    ``depscan.findings.json`` from the same cdx-audit records under the
-    same gate, so the table's count agrees with the file. The table is left
+    ``depscan.findings.json``, built and graded from the same cdx-audit
+    records under the same gate, so the table's count and grades agree with
+    the file. The table is left
     out with the other tables under ``--no-vuln-table``, and a scan that
     did not run the audit prints nothing here."""
     if not ctx.perform_risk_audit or ctx.args.no_vuln_table:
         return
-    from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
-
     out = target if target is not None else console
     rows = supply_chain_review.supply_chain_rows(
-        finding.to_dict() for finding in findings_from_cdx_audit_records(ctx.evidence_records)
+        scan_directory.build_findings(
+            [],
+            converters=("cdx-audit",),
+            evidence_records=ctx.evidence_records,
+            grading_rules=getattr(ctx, "grading_rules", None),
+        )
     )
     if rows:
         out.print(supply_chain_review.supply_chain_table(rows))

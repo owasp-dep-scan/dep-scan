@@ -420,8 +420,8 @@ def test_scan_summary_reports_the_manifest_summary(open_session, make_scan_dir):
     assert summary["layoutVersion"] == scan_directory.LAYOUT_VERSION
     assert summary["projectTypes"] == ["python"]
     assert set(summary["stagesByStatus"]) == {"completed", "skipped"}
-    assert summary["stagesByStatus"] == {"completed": 8, "skipped": 3}
-    assert summary["stageCount"] == 11
+    assert summary["stagesByStatus"] == {"completed": 8, "skipped": 4}
+    assert summary["stageCount"] == 12
     assert summary["inputCount"] == 1
     assert summary["fileCount"] == 7, "includes depscan.focus.json and depscan.sarif"
     assert summary["startUtc"]
@@ -564,6 +564,76 @@ def test_a_page_past_the_end_is_empty_without_a_cursor(open_session, make_scan_d
     assert "nextCursor" not in third
 
 
+def test_list_findings_serves_an_isolation_finding(open_session, make_scan_dir):
+    """An isolation finding, a category nothing produces in this release,
+    lists like any other and answers the category filter, so the surfaces
+    name no older category list."""
+    scan_dir = make_scan_dir("isolation")
+    from test.test_isolation_category import ISOLATION_FINDING
+    from depscan.lib import scan_directory
+
+    scanned = json.loads((scan_dir / "depscan.findings.json").read_text(encoding="utf-8"))
+    scan_directory.write_findings(
+        str(scan_dir),
+        findings=[dict(ISOLATION_FINDING)] + scanned["findings"],
+    )
+
+    async def scenario(session):
+        listed = await call_document(
+            session,
+            "list_findings",
+            {"scan_dir": str(scan_dir), "category": "isolation"},
+            "depscan-mcp-list_findings-output",
+        )
+        every = await call_document(
+            session,
+            "list_findings",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_findings-output",
+        )
+
+        async def total(**extra):
+            document = await call_document(
+                session,
+                "list_findings",
+                {"scan_dir": str(scan_dir), **extra},
+                "depscan-mcp-list_findings-output",
+            )
+            return document["total"]
+
+        filtered = {
+            "boundary": await total(boundary="container-host"),
+            "other_boundary": await total(boundary="hardware"),
+            "presence": await total(category="isolation", presence="proven"),
+            "exposure": await total(category="isolation", exposure="likely"),
+            "producer": await total(producer=["dep-scan"]),
+            "other_producer": await total(producer=["blint", "atom"]),
+            "cwe": await total(cwe=[250, 79]),
+        }
+        return listed, every, filtered
+
+    listed, every, filtered = drive(open_session, scenario, (scan_dir.parent,))
+    assert listed["total"] == 1
+    finding = listed["findings"][0]
+    assert finding["category"] == "isolation"
+    assert finding["rule"] == "ISO-POD-HOST-NAMESPACE"
+    assert finding["id"] == ISOLATION_FINDING["id"]
+    assert finding["title"] == ISOLATION_FINDING["title"]
+    assert finding["isolation"] == ISOLATION_FINDING["isolation"]
+    assert finding["exploitability"]["grade"] == "high"
+    assert every["total"] == 2
+    # The selector arguments match as the gate's evaluator does.
+    assert filtered == {
+        "boundary": 1,
+        "other_boundary": 0,
+        "presence": 1,
+        "exposure": 1,
+        "producer": 2,
+        "other_producer": 0,
+        "cwe": 1,
+    }
+
+
 def test_list_findings_filters_by_the_finding_fields(open_session, make_scan_dir):
     scan_dir = make_scan_dir("two", vulns=[VULN_HIGH, VULN_LOW])
 
@@ -585,7 +655,7 @@ def test_list_findings_filters_by_the_finding_fields(open_session, make_scan_dir
             "purl_versionless": rules(await page(purl="pkg:pypi/requests")),
             "purl_versioned": rules(await page(purl="pkg:pypi/requests@2.32.1")),
             "purl_other": rules(await page(purl="pkg:npm/lodash@4.17.21")),
-            "cwe": rules(await page(cwe=79)),
+            "cwe": rules(await page(cwe=[79])),
             "rule": rules(await page(rule="CVE-2024-2222")),
         }
 
@@ -1134,6 +1204,7 @@ def test_coverage_reports_stages_reasons_and_checks_not_run(open_session, make_s
         "licenses",
         "risk",
         "enrichment",
+        "memory-safety",
         "matching",
         "vdr",
         "explain",

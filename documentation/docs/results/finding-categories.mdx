@@ -6,8 +6,9 @@ description: Every category dep-scan reports, what a finding of it means, and wh
 # Finding categories
 
 Every finding carries a `category`, the one word that says what kind of
-result it is: `vulnerability`, `malware`, `memory-safety`, `supply-chain`,
-`binary-hardening`, `mobile`, `code`, `license`, `crypto` or `health`. The
+result it is. Each section below is one category, in the order the reports
+list them; the finding schema's `$defs/category` is the one list of the
+names, and every other schema refers to it. The
 SARIF log's rules link here per category, the selectors of the query verb
 and the decisions file filter on it, and the console groups the tables by
 it. Each section says what a finding of the category means and what to do
@@ -53,3 +54,7 @@ A cryptographic use the CBOM records that the crypto rules flag: a broken or dep
 ## Health
 
 A maintenance fact that is not a defect: a dependency far behind its latest release, a project the registry considers abandoned, an upgrade the ecosystem has moved past. Plan the upgrade the finding asks for; the finding is maintenance, not an exploit, and the gate treats it accordingly.
+
+## Isolation
+
+A weakness in the boundary between a workload and what it should not reach: a container and its host, a pod and its node, a guest and its hypervisor, one tenant and another on shared hardware, or an agent and the machine it runs on. The category is reserved for the isolation analyzers, and nothing in this release produces an isolation finding; the category and the finding's `isolation` boundary object exist so the finding schema changes once. When the analyzers land, a finding here must name its `isolation.boundary` (`container-host`, `host-kernel`, `hypervisor`, `hardware` or `agent-sandbox`) and its `isolation.kind` (`configuration`, `runtime`, `kernel`, `hardware` or `firmware`); the schema refuses an isolation finding without the object and a finding of any other category with it. Close the boundary the finding names: tighten the isolation setting, move the workload, or accept the risk in writing. An isolation finding joins the focus set only when the exploitability rules grade it high or critical.

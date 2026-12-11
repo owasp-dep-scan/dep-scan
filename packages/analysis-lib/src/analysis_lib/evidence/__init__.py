@@ -113,7 +113,9 @@ POLARITIES = ("positive", "negative")
 #: producer itself may have misplaced, ``path-truncated`` a witness path
 #: cut at :data:`MAX_PATH_NODES`, and ``location-outside-root`` a file the
 #: producer named outside the scanned source root, which the record leaves
-#: out rather than carry as an absolute path.
+#: out rather than carry as an absolute path. Every kind states a
+#: limitation of the analysis; how a run was configured is recorded in the
+#: ``run`` object of its manifest analyzer entry instead.
 CAVEAT_KINDS = (
     "budget",
     "timeout",
@@ -253,12 +255,25 @@ class EvidenceProducer(_RecordObject):
 
 
 @dataclass
+class EvidenceAsset(_RecordObject):
+    """One asset a record is about: the same fields the finding schema's
+    asset definition carries. The identity is the canonical string
+    analysis_lib.findings.assets builds."""
+
+    type: str = ""
+    identity: str = ""
+    ref: Optional[str] = None
+
+
+@dataclass
 class EvidenceSubject(_RecordObject):
-    """What the record is about: the package purls and, when the adapter
-    resolved one, the BOM component ``bom-ref``."""
+    """What the record is about: the package purls, the BOM component
+    ``bom-ref`` when the adapter resolved one, and the assets the record is
+    about when its subject is not a package."""
 
     purls: List[str] = field(default_factory=list)
     component_ref: Optional[str] = None
+    assets: Optional[List[EvidenceAsset]] = None
 
     _KEYS: ClassVar[Dict[str, str]] = {"component_ref": "componentRef"}
 
@@ -461,6 +476,7 @@ __all__ = [
     "CAVEAT_KINDS",
     "EVIDENCE_SCHEMA_VERSION",
     "Evidence",
+    "EvidenceAsset",
     "EvidenceCaveat",
     "EvidenceLocation",
     "EvidencePathNode",

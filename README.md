@@ -128,7 +128,7 @@ positional arguments:
   {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
     report              Render the reports of a saved scan directory.
-    why                 Explain one finding, component, file, project or unit of a saved scan.
+    why                 Explain one finding, component, asset, file, project or unit of a saved scan.
     query               Filter the findings of a saved scan, for scripts and agents.
     diff                Compare two saved scans: what is new, fixed and changed.
     triage              Record, review and check triage decisions and the gate.

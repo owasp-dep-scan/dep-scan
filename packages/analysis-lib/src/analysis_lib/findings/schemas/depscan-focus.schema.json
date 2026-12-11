@@ -247,19 +247,7 @@
         "id": {"type": "string", "pattern": "^dsf1:[0-9a-f]{64}$"},
         "rule": {"type": "string", "minLength": 1},
         "category": {
-          "type": "string",
-          "enum": [
-            "vulnerability",
-            "malware",
-            "memory-safety",
-            "supply-chain",
-            "binary-hardening",
-            "mobile",
-            "code",
-            "license",
-            "crypto",
-            "health"
-          ]
+          "$ref": "depscan-finding.schema.json#/$defs/category"
         },
         "title": {"type": "string"},
         "severity": {

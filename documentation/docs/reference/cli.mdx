@@ -15,7 +15,7 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 | --- | --- |
 | `scan` | Scan a project, BOM, purl or container image for vulnerabilities. |
 | `report` | Render the reports of a saved scan directory. |
-| `why` | Explain one finding, component, file, project or unit of a saved scan. |
+| `why` | Explain one finding, component, asset, file, project or unit of a saved scan. |
 | `query` | Filter the findings of a saved scan, for scripts and agents. |
 | `diff` | Compare two saved scans: what is new, fixed and changed. |
 | `triage` | Record, review and check triage decisions and the gate. |
@@ -42,7 +42,7 @@ positional arguments:
   {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
     report              Render the reports of a saved scan directory.
-    why                 Explain one finding, component, file, project or unit of a saved scan.
+    why                 Explain one finding, component, asset, file, project or unit of a saved scan.
     query               Filter the findings of a saved scan, for scripts and agents.
     diff                Compare two saved scans: what is new, fixed and changed.
     triage              Record, review and check triage decisions and the gate.
@@ -75,9 +75,10 @@ usage: depscan scan [-h] [--target-kind {purl,git,container,bom,bom-dir,binary,a
                     [--technique {auto,source-code-analysis,binary-analysis,manifest-analysis,hash-comparison,instrumentation,filename} [{auto,source-code-analysis,binary-analysis,manifest-analysis,hash-comparison,instrumentation,filename} ...]]
                     [--bom-engine {auto,CdxgenGenerator,CdxgenServerGenerator,CdxgenImageBasedGenerator,BlintGenerator} | --vulnerability-analyzer {auto,VDRAnalyzer,LifecycleAnalyzer}]
                     [--reachability-analyzer {off,FrameworkReachability,SemanticReachability}] [--cdxgen-args CDXGEN_ARGS] [--cdxgen-server CDXGEN_SERVER]
-                    [--exploitability-rules EXPLOITABILITY_RULES] [--focus-rules FOCUS_RULES] [--focus-limit FOCUS_LIMIT] [--level {0,1,2,3}] [--no-suggest] [--fail-on-error] [--install-deps]
-                    [--include-fixtures] [-t PROJECT_TYPE [PROJECT_TYPE ...]] [--private-ns PRIVATE_NS] [--fuzzy-search] [--search-order {purl,pcu,cpe,cpu,url}]
-                    [--severity {low,medium,high,critical}] [--malware-only]
+                    [--exploitability-rules EXPLOITABILITY_RULES] [--focus-rules FOCUS_RULES] [--focus-limit FOCUS_LIMIT] [--level {0,1,2,3}] [--memory-safety-deps]
+                    [--memory-safety-min-confidence {high,medium,low}] [--memory-external-paths MEMORY_EXTERNAL_PATHS] [--memory-api-config MEMORY_API_CONFIG]
+                    [--memory-api-profiles MEMORY_API_PROFILES] [--c-build-contexts {first,all}] [--memory-safety-configure] [--no-suggest] [--fail-on-error] [--install-deps] [--include-fixtures]
+                    [-t PROJECT_TYPE [PROJECT_TYPE ...]] [--private-ns PRIVATE_NS] [--fuzzy-search] [--search-order {purl,pcu,cpe,cpu,url}] [--severity {low,medium,high,critical}] [--malware-only]
                     [--vdb-flavor {full,full-extended,full-2y,full-2y-extended,full-10y,full-10y-extended,app-only,app-extended,app-2y,app-2y-extended,app-10y,app-10y-extended}]
                     [--vdb-scope {app,app+os}] [--vdb-time {2y,default,10y}] [--vdb-extended] [--vdb-compression {xz,zst}] [--vdb-distro {alpine,debian,redhat,alma,rocky,ubuntu}]
                     [--vdb-image VDB_IMAGE] [--no-universal] [--no-vuln-table] [--export-evidence-jsonl] [--explanation-mode {Endpoints,EndpointsAndReachables,NonReachables,LLMPrompts}] [--annotate]
@@ -153,6 +154,23 @@ options:
                         Maximum number of findings in the focus set (5 to 12; default 10 or the limit set by the focus rule table).
   --level {0,1,2,3}     Console report detail level: 0 verdict only, 1 adds the focus set, remedy clusters and coverage panel (default), 2 restores the full per-category tables, 3 adds evidence ids
                         and focus rule rows.
+  --memory-safety-deps  With the memory-safety check, also run atom memory-safety on the installed dependency directories that carry C or C++ sources, one budget per package. Nothing is installed to
+                        get here: the packages come from cdxgen's occurrence evidence, and a tree without installs reports its native dependencies as not assessed.
+  --memory-safety-min-confidence {high,medium,low}
+                        Drop memory-safety findings below this confidence (default: medium).
+  --memory-external-paths MEMORY_EXTERNAL_PATHS
+                        Regular expression of vendored input paths atom marks as external beside the directories the BOM already names (passed to atom as --external-paths).
+  --memory-api-config MEMORY_API_CONFIG
+                        Path to a memory-apis.json declaring in-house allocation and copy wrappers (passed to atom as --memory-api-config; its digest is recorded in the manifest).
+  --memory-api-profiles MEMORY_API_PROFILES
+                        Which declared memory-API library profiles the memory-safety overlay applies: auto selects per translation unit, none turns profiles off, or a comma list forces exactly those
+                        (default: auto).
+  --c-build-contexts {first,all}
+                        With a compilation database that compiles one file more than once, analyse the first entry's build context (first, the default) or every distinct one (all, at a multiplied
+                        cost).
+  --memory-safety-configure
+                        Allow running CMake to export a compilation database when the project carries none. Off by default: the default scan never runs a configure step in the scanned project.
+                        Accepted from the command line and DEPSCAN_MEMORY_SAFETY_CONFIGURE only, never from a depscan.toml.
   --no-suggest          Disable suggest mode
   --fail-on-error       Abort the scan with a non-zero exit code instead of silently degrading. Passed through to cdxgen so extractor failures fail BOM generation, and applied to blint, rusi, golem,
                         and dosai failures, unreadable reachability reports, empty slices, and empty package lists.
@@ -251,7 +269,7 @@ When the user passed no `-t`, the kind names the project type too: a `container`
 | `license` | appends the `license` pseudo type, which triggers the license analysis | `license` |
 | `supply-chain` | the supply-chain audit through cdxgen's `cdx-audit` (the options dep-scan passes arrived in cdxgen 13.9.0; the version is not checked) | `supply-chain` (needs `cdx-audit`) |
 | `binary` | adds the `binary-analysis` technique: a binary or apk target is scanned through blint's own BOM, a source target keeps its cdxgen inventory with blint's security review running beside it, and a container target today gives the review no units to attempt | `binary` (needs the blint package) |
-| `memory-safety` | not implemented in this version | exits 4 when named explicitly |
+| `memory-safety` | the memory-safety analysis: atom memory-safety over the C and C++ sources of the scanned tree, the unsafe-boundary inventory of the scan's BOM, and with `--memory-safety-deps` the installed dependency directories that carry C or C++ sources | `memory-safety` (needs `atom`) |
 | `mobile` | not implemented in this version | exits 4 when named explicitly |
 | `code` | not implemented in this version | exits 4 when named explicitly |
 | `crypto` | not implemented in this version | exits 4 when named explicitly |
@@ -406,7 +424,7 @@ depscan report reports --focus-rules focus.yaml --focus-limit 8 --format json
 
 ## The why verb
 
-`depscan why` explains one subject of a saved scan from the scan directory alone: it runs no analyzer, reads no vulnerability database and needs no network. The subject is a finding id (`dsf1:...`), an advisory id or an alias of one, a purl, a package name, a handle (`sc-`, `cmp-`, `unit:`, `project:`, `file:`, `ev-`), a unit or project name, or a file path relative to the scanned tree. The scan directory follows the subject and defaults to `DEPSCAN_REPORTS_DIR`, then `./reports`. [Finding out why](../results/finding-out-why) shows what it prints for each kind of subject. The explainer of `--explain` and `--explanation-mode` stays on `scan` and `report` and explains the whole scan; `why` explains one subject.
+`depscan why` explains one subject of a saved scan from the scan directory alone: it runs no analyzer, reads no vulnerability database and needs no network. The subject is a finding id (`dsf1:...`), an advisory id or an alias of one, a purl, a package name, a handle (`sc-`, `cmp-`, `unit:`, `project:`, `file:`, `ev-`), a unit or project name, a file path relative to the scanned tree, or an asset a finding is about, by its `<type>/<identity>` handle (`crypto-asset/oid=1.2.840.113549.2.5`), its ref or its bare identity. The scan directory follows the subject and defaults to `DEPSCAN_REPORTS_DIR`, then `./reports`. [Finding out why](../results/finding-out-why) shows what it prints for each kind of subject. The explainer of `--explain` and `--explanation-mode` stays on `scan` and `report` and explains the whole scan; `why` explains one subject.
 
 ```bash
 depscan why dsf1:e439f019... reports
@@ -418,7 +436,7 @@ A text that fits one thing explains it and exits 0. A text that fits more than o
 
 ## The query verb
 
-`depscan query` filters the findings of a saved scan and prints the matches, highest grade first; with `--focus in` or `--focus candidate` it prints them in focus order instead. It reads and does not explain; use `depscan why` for one subject. `--where` takes the expression `--fail-on` takes (`grade=high,reach=reached`), plus the query-only `focus=in|candidate|excluded` selector, and each of the other options adds one condition in the same vocabulary: `--category`, `--severity` and `--grade` (floors), `--grades` (a set), `--reach`, `--rule` (an advisory id, an alias of one or an analyzer rule id; repeatable), `--purl` with `--version-range`, `--confidence`, `--unit`, `--project`, `--new` or `--existing`, `--malware`, `--cwe`, `--triage`, `--component` (a `cmp-` handle), `--scan` (an `sc-` handle, which must be the scan's own) and `--focus` (`in`, `candidate` or `excluded`, query-only and refused in a gate). The shared selector grammar also accepts `max_severity`, `barrier`, `known_exploits`, `poc`, `endpoint_reached`, `direct`, `deployed`, `usage_data`, `audit_mode` (`direct` or `predictive`, the cdx-audit mode of a supply-chain finding) and `fixable` (a fixed version is known). `endpoint_reached`, `direct` and `deployed` match only findings whose scan measured the fact; the others are counted under `notAssessed`, and a gate entry on such a fact is reported `not_evaluated`. The conditions combine by AND, and the selectors are the ones the gate matches findings with, so a query and a gate expectation that say the same thing select the same findings, except that the gate leaves out the findings a decision suppresses (`not_affected`, `false_positive` and `resolved`), which a query lists with their triage state.
+`depscan query` filters the findings of a saved scan and prints the matches, highest grade first; with `--focus in` or `--focus candidate` it prints them in focus order instead. It reads and does not explain; use `depscan why` for one subject. `--where` takes the expression `--fail-on` takes (`grade=high,reach=reached`), plus the query-only `focus=in|candidate|excluded` selector, and each of the other options adds one condition in the same vocabulary: `--category`, `--severity` and `--grade` (floors), `--grades` (a set), `--reach`, `--rule` (an advisory id, an alias of one or an analyzer rule id; repeatable), `--purl` with `--version-range`, `--confidence`, `--unit`, `--project`, `--new` or `--existing`, `--malware`, `--asset-type` and `--asset` (findings that name an asset, by the finding schema's asset types and by a ref or canonical identity; an identity carries no comma, so a list of assets joins them with commas), `--cwe`, `--triage`, `--component` (a `cmp-` handle), `--scan` (an `sc-` handle, which must be the scan's own) and `--focus` (`in`, `candidate` or `excluded`, query-only and refused in a gate). The shared selector grammar also accepts `max_severity`, `barrier`, `presence` and `exposure` (the axis value itself), `producer` (one or more producer names joined by `|`: `dep-scan` for the vulnerability, malware and license findings, otherwise the tool that reported the finding, such as `blint`, `cdx-audit` or `atom`), `cwe` (one or more numbers joined by `|`), `asset_type`, `asset`, `boundary` (the isolation boundary an isolation finding describes), `known_exploits`, `poc`, `endpoint_reached`, `direct`, `deployed`, `usage_data`, `audit_mode` (`direct` or `predictive`, the cdx-audit mode of a supply-chain finding) and `fixable` (a fixed version is known). `endpoint_reached`, `direct` and `deployed` match only findings whose scan measured the fact; the others are counted under `notAssessed`, and a gate entry on such a fact is reported `not_evaluated`. The conditions combine by AND, and the selectors are the ones the gate matches findings with, so a query and a gate expectation that say the same thing select the same findings, except that the gate leaves out the findings a decision suppresses (`not_affected`, `false_positive` and `resolved`), which a query lists with their triage state.
 
 ```bash
 # The findings the expectation grade=high,reach=reached would fail on

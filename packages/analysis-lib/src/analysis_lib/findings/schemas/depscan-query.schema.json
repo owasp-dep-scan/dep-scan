@@ -38,170 +38,166 @@
       "description": "The filters in force, as the gate's grammar and the query-only filters spell them. Every filter combines with the others by AND.",
       "properties": {
         "category": {
-          "enum": [
-            "vulnerability",
-            "malware",
-            "memory-safety",
-            "supply-chain",
-            "binary-hardening",
-            "mobile",
-            "code",
-            "license",
-            "crypto",
-            "health"
-          ]
+          "$ref": "depscan-finding.schema.json#/$defs/category",
+          "description": "Matches findings of this category, by the finding schema's category definition."
         },
         "severity": {
-          "enum": [
-            "critical",
-            "high",
-            "medium",
-            "low",
-            "info",
-            "unknown"
-          ],
-          "description": "A floor: this severity or more severe."
+          "type": "string",
+          "enum": ["critical", "high", "medium", "low", "info", "unknown"],
+          "description": "A floor: matches findings at this severity or more severe."
         },
         "max_severity": {
-          "enum": [
-            "critical",
-            "high",
-            "medium",
-            "low",
-            "info"
-          ],
-          "description": "A ceiling: this severity or less severe."
+          "type": "string",
+          "enum": ["critical", "high", "medium", "low", "info"],
+          "description": "A ceiling: matches findings at this severity or less severe (unknown never matches)."
         },
         "grade": {
-          "enum": [
-            "critical",
-            "high",
-            "moderate",
-            "low",
-            "shielded",
-            "unassessed"
-          ],
-          "description": "A floor on the exploitability grade."
+          "type": "string",
+          "enum": ["critical", "high", "moderate", "low", "shielded", "unassessed"],
+          "description": "A floor on the exploitability grade: matches findings graded at this grade or more severe."
         },
         "reach": {
-          "enum": [
-            "reached",
-            "not_reached",
-            "not_assessed"
-          ]
+          "type": "string",
+          "enum": ["reached", "not_reached", "not_assessed"],
+          "description": "Matches findings by the reachability axis: reached means proven or likely, not_reached means unlikely or refuted, not_assessed means the axis was not assessed. A reach assessed as unknown matches none of the three."
         },
         "barrier": {
-          "enum": [
-            "proven",
-            "likely",
-            "none",
-            "not_assessed"
-          ]
-        },
-        "malware": {
-          "type": "boolean"
-        },
-        "known_exploits": {
-          "type": "boolean"
-        },
-        "poc": {
-          "type": "boolean"
-        },
-        "endpoint_reached": {
-          "type": "boolean"
-        },
-        "direct": {
-          "type": "boolean"
-        },
-        "deployed": {
-          "type": "boolean"
-        },
-        "usage_data": {
-          "type": "boolean"
-        },
-        "rule": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "description": "Advisory ids, aliases and rule ids."
-        },
-        "purl": {
           "type": "string",
-          "pattern": "^pkg:"
+          "enum": ["proven", "likely", "none", "not_assessed"],
+          "description": "Matches findings by the barrier axis: proven matches proven, likely matches proven or likely, none matches unlikely or refuted, not_assessed matches not_assessed or absent."
         },
-        "version_range": {
-          "type": "string"
+        "presence": {
+          "type": "string",
+          "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+          "description": "Matches findings by the presence axis, the axis value itself: proven means the defect is proven in what ships, not_assessed means the axis was not assessed, and a finding without the axis matches not_assessed."
         },
-        "confidence": {
-          "enum": [
-            "high",
-            "medium",
-            "low"
-          ]
+        "exposure": {
+          "type": "string",
+          "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+          "description": "Matches findings by the exposure axis, the axis value itself: proven or likely means untrusted input reaches the code, not_assessed means the axis was not assessed, and a finding without the axis matches not_assessed."
         },
-        "unit": {
-          "type": "string"
-        },
-        "project": {
-          "type": "string"
-        },
-        "new": {
-          "type": "boolean"
-        },
-        "grades": {
+        "producer": {
           "type": "array",
-          "items": {
-            "enum": [
-              "critical",
-              "high",
-              "moderate",
-              "low",
-              "shielded",
-              "unassessed"
-            ]
-          },
+          "items": {"type": "string", "enum": ["dep-scan", "vdb", "atom", "rusi", "golem", "kosi", "dosai", "license", "cdxgen", "tracebom", "cdx-audit", "blint", "memory-safety", "mobile", "code", "crypto"]},
           "minItems": 1,
-          "description": "A set of exploitability grades, not a floor."
+          "description": "Matches findings whose producer block names one of these producers: dep-scan for the vulnerability, malware and license findings dep-scan builds from its own matching, otherwise the tool that reported the finding, for example blint, cdx-audit, or atom for the C and C++ memory-safety findings."
         },
         "cwe": {
           "type": "array",
-          "items": {
-            "type": "integer"
-          },
-          "minItems": 1
+          "items": {"type": "integer", "minimum": 1},
+          "minItems": 1,
+          "description": "Matches findings whose CWE numbers include one of these, for example 77 for command injection."
+        },
+        "malware": {
+          "type": "boolean",
+          "description": "true matches findings of the malware category."
+        },
+        "known_exploits": {
+          "type": "boolean",
+          "description": "true matches findings with known-exploit intelligence (known exploits or CISA KEV)."
+        },
+        "poc": {
+          "type": "boolean",
+          "description": "true matches findings with a published proof of concept or bug-bounty advisory link."
+        },
+        "endpoint_reached": {
+          "type": "boolean",
+          "description": "Matches by whether the finding's component is reached from an exposed endpoint, as the Endpoint-Reachable insights record it. An Endpoint-Reachable insight is written for an advisory that links a vendor, a proof of concept or a known exploit. A finding whose scan found no endpoint-reached package has no answer and matches neither true nor false; the query and the gate report it as not assessed."
+        },
+        "direct": {
+          "type": "boolean",
+          "description": "Matches by whether the finding's component is used directly in the scanned code (the usage slices name it). A finding whose scan collected no usage data has no answer and matches neither true nor false; the query and the gate report it as not assessed."
+        },
+        "deployed": {
+          "type": "boolean",
+          "description": "Matches by whether the finding's component appears in a post-build BOM. A finding whose scan had no post-build BOM has no answer and matches neither true nor false; the query and the gate report it as not assessed."
+        },
+        "usage_data": {
+          "type": "boolean",
+          "description": "Matches by whether the scan's usage or reachability analysis produced reached or directly used packages for the finding's project type (for a finding of no project type, for any type of the scan)."
+        },
+        "audit_mode": {
+          "type": "string",
+          "enum": ["direct", "predictive"],
+          "description": "Matches supply-chain findings by the cdx-audit mode that produced them: direct for findings about the scanned project itself, predictive for findings about a dependency's own upstream repository. Findings of other producers never match."
+        },
+        "fixable": {
+          "type": "boolean",
+          "description": "Matches by whether the finding records at least one fixed version."
+        },
+        "rule": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "minItems": 1,
+          "description": "Matches findings whose rule id, advisory id or an advisory alias is named here."
+        },
+        "purl": {
+          "type": "string",
+          "pattern": "^pkg:",
+          "description": "Matches findings whose affected component is this package, compared with comparable_purl. A version in the purl pins the component version."
+        },
+        "version_range": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Narrows the purl selection to versions inside this range, in vers syntax with the scheme of the purl type. Requires purl."
+        },
+        "asset_type": {
+          "$ref": "depscan-finding.schema.json#/$defs/asset/properties/type",
+          "description": "Matches findings that name an asset of this type, the finding schema's asset type definition. A finding about packages only never matches."
+        },
+        "asset": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches findings that name this asset, by its type/identity handle, its ref or its canonical identity, exactly as a finding or a depscan why answer spells it. A bare identity matches every asset type that spells it."
+        },
+        "boundary": {
+          "$ref": "depscan-finding.schema.json#/$defs/isolation/properties/boundary",
+          "description": "Matches findings by the isolation boundary they describe, the finding schema's isolation boundary definition. A finding of another category never matches."
+        },
+        "confidence": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "A floor on the producer confidence. A finding without confidence matches no floor."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches findings that live in this unit, the repository of a workspace scan whose BOMs declare the finding's component. A finding with no component is placed by the unit its first location is in, and a finding that cannot be placed matches no unit."
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches findings that live in this project: the project's token, its type and token joined by a slash, or its unit, type and token joined by slashes. Together with unit, both name one project."
+        },
+        "new": {
+          "type": "boolean",
+          "description": "true selects only findings the baseline does not contain; false selects only findings it does. The run needs a baseline, or the expectation is reported as not evaluated."
+        },
+        "grades": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["critical", "high", "moderate", "low", "shielded", "unassessed"]},
+          "minItems": 1,
+          "description": "A set of exploitability grades, not a floor."
         },
         "triage": {
           "type": "array",
-          "items": {
-            "enum": [
-              "resolved",
-              "resolved_with_pedigree",
-              "exploitable",
-              "in_triage",
-              "false_positive",
-              "not_affected",
-              "none"
-            ]
-          },
+          "items": {"type": "string", "enum": ["resolved", "resolved_with_pedigree", "exploitable", "in_triage", "false_positive", "not_affected", "none"]},
           "minItems": 1,
           "description": "Triage states; none selects findings no decision selects."
         },
         "component": {
           "type": "string",
-          "pattern": "^cmp-[0-9a-f]{12,64}$"
+          "pattern": "^cmp-[0-9a-f]{12,64}$",
+          "description": "A component handle (cmp-) the finding names."
         },
         "scan": {
           "type": "string",
-          "pattern": "^sc-[0-9a-f]{12,64}$"
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "A scan handle (sc-) the finding belongs to."
         },
         "focus": {
-          "enum": [
-            "in",
-            "candidate",
-            "excluded"
-          ],
+          "type": "string",
+          "enum": ["in", "candidate", "excluded"],
           "description": "Focus set membership (query-only; not valid in a gate)."
         }
       }

@@ -206,6 +206,28 @@ class FindingProperty(_SchemaObject):
 
 
 @dataclass
+class Asset(_SchemaObject):
+    """One asset a finding is about, when the subject is not a package: a
+    cryptographic algorithm, a device, a kernel, a workload. The identity is
+    the canonical string analysis_lib.findings.assets builds; the
+    fingerprint uses it and never the ref."""
+
+    ref: Optional[str] = None
+    type: str = ""
+    identity: str = ""
+
+
+@dataclass
+class Isolation(_SchemaObject):
+    """The boundary between a workload and what it should not reach that an
+    isolation finding describes. Nothing in this release produces an
+    isolation finding; the object exists so the finding schema changes once."""
+
+    boundary: Optional[str] = None
+    kind: Optional[str] = None
+
+
+@dataclass
 class Finding(_SchemaObject):
     """One result dep-scan reports, of any category. The id carries the
     line-free fingerprint that baselines and suppressions key on."""
@@ -221,9 +243,11 @@ class Finding(_SchemaObject):
     cwes: Optional[List[int]] = None
     components: Optional[List[str]] = None
     component_handles: Optional[List[str]] = None
+    assets: Optional[List[Asset]] = None
     locations: Optional[List[Location]] = None
     evidence: Optional[List[str]] = None
     exploitability: Optional[Exploitability] = None
+    isolation: Optional[Isolation] = None
     triage: Optional[Triage] = None
     baseline: Optional[str] = None
     fix: Optional[Fix] = None

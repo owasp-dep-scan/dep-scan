@@ -21,7 +21,7 @@ import pytest
 from analysis_lib.findings.schemas import validate
 from depscan import api, cli
 from depscan.lib import doctor as doctor_mod
-from depscan.lib import pipeline, scan_diff, scan_diff_render, vdb_setup
+from depscan.lib import pipeline, scan_directory, scan_diff, scan_diff_render, vdb_setup
 from depscan.lib import html_report
 from test.scan_fixtures import Dep, Project, ScanFixture
 
@@ -766,6 +766,35 @@ def test_a_scan_directory_and_a_findings_file_can_be_compared(two_commits, tmp_p
     assert document["fixed"]["findings"][0]["reason"]["code"] == "not-determined"
 
 
+def test_a_finding3_baseline_diffs_against_a_finding4_scan(two_commits, tmp_path):
+    """The findings file of a scan before the schema moved (document version
+    2.1, findings without assets) stays readable as the old side: the move
+    is strictly additive, so a diff across it compares the fields both
+    sides carry."""
+    first, second = two_commits
+    # The same findings, spelled the way a scan wrote them before the move:
+    # document version 2.1, no assets on any finding.
+    old_findings = json.loads((first / "depscan.findings.json").read_text(encoding="utf-8"))
+    assert all("assets" not in f for f in old_findings["findings"])
+    old_findings["schemaVersion"] = "2.1"
+    new_findings = json.loads((second / "depscan.findings.json").read_text(encoding="utf-8"))
+    assert new_findings["schemaVersion"] == scan_directory.FINDINGS_SCHEMA_VERSION
+    baseline = tmp_path / "finding3-baseline.json"
+    baseline.write_text(json.dumps(old_findings, indent=2) + "\n", encoding="utf-8")
+    relabelled = api.diff(str(baseline), str(second)).document()
+    plain = api.diff(str(first), str(second)).document()
+    assert relabelled["summary"]["oldFindings"] == len(old_findings["findings"])
+    # Relabelling the old side as 2.1 changes nothing: the same findings are
+    # new, fixed and changed, by the same ids.
+    assert relabelled["summary"] == plain["summary"]
+    assert [f["id"] for f in relabelled["new"]["findings"]] == [
+        f["id"] for f in plain["new"]["findings"]
+    ]
+    assert [f["id"] for f in relabelled["fixed"]["findings"]] == [
+        f["id"] for f in plain["fixed"]["findings"]
+    ]
+
+
 @pytest.mark.parametrize(
     "content,message",
     [
@@ -1476,3 +1505,62 @@ def test_a_findings_file_with_a_wrong_type_one_level_down_still_diffs(tmp_path, 
     rows = [r for key in ("new", "fixed", "changed") for r in result[key]["findings"]]
     for row in rows:
         assert all(isinstance(c, str) and c.startswith("pkg:") for c in row["components"])
+
+
+def test_a_real_2_1_baseline_shows_no_change_from_the_upgrade_alone(tmp_path):
+    """A findings file written before the analyzer categories were graded
+    (document version 2.1, from the master code of commit 2894c993, see
+    test/data/findings-2.1/README.md) against the same recordings built and
+    graded by the current code: the findings gain a grade and their axes,
+    and nothing about them changed, so the diff reports every finding
+    unchanged. A missing axis reads as not_assessed and a grade the old
+    scan never recorded is not a change."""
+    from analysis_lib.evidence.adapters import blint as blint_adapter
+    from analysis_lib.evidence.adapters import cdx_audit as audit_adapter
+    from analysis_lib.findings.exploitability import load_rules
+
+    root = Path(__file__).parent.parent
+    baseline = Path(__file__).parent / "data" / "findings-2.1" / "depscan.findings.json"
+    blint_dir = root / "packages" / "analysis-lib" / "tests" / "data" / "blint"
+
+    def load(path):
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+
+    records = list(
+        blint_adapter.extract(
+            load(blint_dir / "findings.json"),
+            source="blint/findings.json",
+            producer_version="4.0.1",
+            reviews_document=load(blint_dir / "reviews.json"),
+            reviews_source="blint/reviews.json",
+            coverage_document=load(blint_dir / "analysis-coverage.json"),
+            coverage_source="blint/analysis-coverage.json",
+            bom_components=load(blint_dir / "sbom-blint.json").get("components") or [],
+        ).records
+    )
+    for mode in ("direct", "predictive"):
+        records += audit_adapter.extract(
+            load(Path(__file__).parent / "data" / "cdx-audit" / f"{mode}-report.json"),
+            source=f"cdx-audit/{mode}-report.json",
+            producer_version="13.9.0",
+            mode=mode,
+        ).records
+    findings = scan_directory.build_findings(
+        [], ["blint", "cdx-audit"], records, grading_rules=load_rules()
+    )
+    old = load(baseline)
+    assert old["schemaVersion"] == "2.1"
+    assert not any(f.get("exploitability") for f in old["findings"])
+    assert all(f.get("exploitability") for f in findings)
+    current = tmp_path / "current.json"
+    current.write_text(
+        json.dumps(
+            {"schemaVersion": scan_directory.FINDINGS_SCHEMA_VERSION, "findings": findings}
+        ),
+        encoding="utf-8",
+    )
+    document = api.diff(str(baseline), str(current)).document()
+    assert document["summary"]["oldFindings"] == document["summary"]["newFindings"] == 12
+    assert document["changed"]["findings"] == []
+    assert document["new"]["findings"] == []
+    assert document["fixed"]["findings"] == []

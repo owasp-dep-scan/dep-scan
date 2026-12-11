@@ -172,7 +172,16 @@ The same statements appear as the suppressions of [the SARIF log](../integrate/s
 
 `[[expect]]` entries select findings with selectors that combine with AND:
 `category`, `severity` (a floor, so `"unknown"`, the lowest, matches every
-finding that has a severity), `grade` (a floor on the exploitability grade), `reach`, `malware`, `rule` (an array of advisory and rule ids,
+finding that has a severity), `grade` (a floor on the exploitability grade), `reach`, `presence` and `exposure` (the axis value itself, `not_assessed`
+matching a finding without the axis), `producer` (one or more producer
+names joined by `|`, or a TOML array: `dep-scan` for the vulnerability,
+malware and license findings dep-scan builds itself, otherwise the tool that
+reported the finding, such as `blint`, `cdx-audit`, or `atom` for the C and
+C++ memory-safety findings; the schema lists every name the analyzer
+registry knows), `cwe` (one or more CWE numbers joined by `|`),
+`asset_type`, `asset` and `boundary` (findings that name an asset, by the
+finding schema's asset types, by a ref or canonical identity, and findings
+that describe an isolation boundary), `malware`, `rule` (an array of advisory and rule ids,
 aliases included), `purl` with an optional `version_range`, `confidence` (a
 floor), `unit`, `project` and `new` (true selects only findings the baseline
 does not contain, false only those it does). `unit` and `project` select by
@@ -202,12 +211,13 @@ or digit, and is unique across the expect and require entries.
 
 `[[require]]` entries name a capability that must have been assessed:
 `vulnerabilities`, `reachability`, `license`, `supply-chain` (the risk stage
-records it when the cdx-audit supply-chain audit ran) or `binary` (the
-`blint` analyzer entry records it when blint's review ran). Only an analyzer
+records it when the cdx-audit supply-chain audit ran), `binary` (the
+`blint` analyzer entry records it when blint's review ran) or
+`memory-safety` (the memory-safety analyzer entry records it when atom's
+memory-safety command ran). Only an analyzer
 entry with status `completed` meets a requirement; `not-applicable` and
-`not-assessed` do not. `memory-safety`,
-`mobile`, `code` and `crypto` are refused, because dep-scan does not assess
-them yet. `project_type` restricts a requirement to the project type the
+`not-assessed` do not. `mobile`, `code` and `crypto` are refused, because
+dep-scan does not assess them yet. `project_type` restricts a requirement to the project type the
 manifest's stages record: `js` for a scan run with `-t js`, `java` for one
 with `-t java`, and `universal` for a scan without `-t`. A type no stage ran
 for leaves the requirement `not_evaluated`. The database stage runs once for

@@ -20,6 +20,7 @@ The subject is anything the scan knows by name. A subject that fits one thing is
 | --- | --- | --- |
 | A finding | `dsf1:e439f019...`, `CVE-2024-29041` | Why the finding has its grade, and where it lives. |
 | A component | `cmp-9dd68cd0898b`, `pkg:npm/express@4.18.2` | Why the package is in the scan, and where it is used. |
+| An asset | `crypto-asset/oid=1.2.840.113549.2.5`, `oid=1.2.840.113549.2.5`, `crypto/algorithm/md5@1.2.840.113549.2.5` | The findings that name the asset, and the evidence they cite. |
 | A file | `caxa/examples/web-application/source/index.mts` | What the file uses. |
 | A project | `project:caxa/js/caxa_examples_web-application` | What one project is made of. |
 | A unit | `unit:caxa` | What one repository of a workspace is made of. |
@@ -41,6 +42,7 @@ A handle names one thing in a scan. Every answer prints the handles of what it n
 | `project:<unit>/<type>/<token>` | A project of a workspace scan; `project:<type>/<token>` in a scan of one repository. |
 | `file:<path>` | A file, relative to the scanned tree. |
 | `ev-<id>` | An evidence record. |
+| `<type>/<identity>` | An asset a finding is about: its asset type and its canonical identity, such as `workload/kind=Pod;namespace=web;name=api`. |
 
 The scan and component handles are computed from content, so they do not change when the scan directory is copied to another place or machine. A scan written before handles existed has them too: they are computed when the scan is read and never written back. A handle carries twelve hex digits, and a longer form of the same digest is accepted.
 
@@ -177,6 +179,16 @@ Not assessed
 ```
 
 Each declaration names its project, the file that declares it and, where the BOM records the path, the chain of packages that pulls it in. The last lines say that no record locates the package in source, and that because the analyzers that read usage completed, it is declared and no usage was found.
+
+## An asset
+
+A finding whose subject is not a package names an asset: a crypto algorithm, a device, a kernel, a workload and the other types [the finding model](finding-model) lists. The asset answers to its handle, `<type>/<identity>`, to the producer's ref for it, and to its bare identity. The type and the identity name the asset together: a workload and a service that spell the same identity are two assets, so their bare identity prints both as candidates and the handle chooses one.
+
+```bash
+depscan why crypto-asset/oid=1.2.840.113549.2.5 reports
+```
+
+The answer prints the asset's handle and the refs the findings spell it with (at most eight, with a line under "Not assessed" when there are more), the findings that name it by grade with the highest ranked first, and the evidence records those findings cite. The identity is what stays the same across runs; two scans whose BOMs spell the ref differently answer with the same asset.
 
 ## A file
 

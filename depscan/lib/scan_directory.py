@@ -35,10 +35,12 @@ from depscan.lib.doctor import DoctorReport
 
 #: The version of the ``depscan.findings.json`` document shape, as
 #: major.minor. Version 2 dropped the Pressure axis from exploitability and
-#: added its sources; 2.1 added each finding's component handles. A reader
+#: added its sources; 2.1 added each finding's component handles; 2.2 added
+#: each finding's assets, the isolation category and exploitability blocks on
+#: the categories the grading grades. A reader
 #: accepts the version 2 a scan wrote before the minor existed and any minor
 #: of major 2, and refuses any other major (:func:`findings_version_supported`).
-FINDINGS_SCHEMA_VERSION = "2.1"
+FINDINGS_SCHEMA_VERSION = "2.2"
 
 #: The findings major this version reads.
 FINDINGS_SCHEMA_MAJOR = "2"
@@ -111,6 +113,9 @@ _PATH_OPTIONS = (
     "config",
     "exploitability_rules",
     "focus_rules",
+    # Named by its file name and digest in the memory-safety analyzer
+    # entry's run object instead.
+    "memory_api_config",
 )
 
 #: The suffixes of the cdxgen slice files, for role and project type parsing.
@@ -1040,6 +1045,7 @@ def build_findings(
     vuln_findings: List[Dict[str, Any]],
     converters: Iterable[str] = (),
     evidence_records: Optional[Iterable[Any]] = None,
+    grading_rules: Optional[Any] = None,
 ) -> List[Dict[str, Any]]:
     """Build the findings list of ``depscan.findings.json`` without writing
     it, one document per finding.
@@ -1049,7 +1055,13 @@ def build_findings(
     ``converters`` names the analyzers whose findings are built here from
     the evidence records, in the given order; each name is a registry
     entry with a findings converter (blint's binary-hardening findings,
-    cdx-audit's supply-chain findings). The caller applies the triage
+    cdx-audit's supply-chain findings). ``grading_rules`` grades those
+    findings: the registry entry that grades a finding's category declares
+    the axes it can fill and the evidence kinds they are read from, and a
+    finding that carries no block yet takes the one its own records and the
+    rule table give it (an informational finding, such as a boundary
+    inventory entry, takes none). The vulnerability findings arrive graded
+    from the matching stage and are not graded again. The caller applies the triage
     decisions and the baseline to the returned documents before they are
     written, so a decisions file runs on plain finding documents the same
     way in the scan, in ``depscan report`` and in the server tools.
@@ -1059,12 +1071,27 @@ def build_findings(
         return finding.to_dict() if hasattr(finding, "to_dict") else dict(finding)
 
     findings: List[Any] = [_document(finding) for finding in vuln_findings or []]
+    records = list(evidence_records or [])
+    converted: List[Any] = []
     for name in converters:
         spec = analyzers_lib.default().by_name(name)
         convert = analyzers_lib.import_findings_converter(spec) if spec else None
         if convert is None:
             continue
-        findings.extend(_document(finding) for finding in convert(evidence_records))
+        converted.extend(_document(finding) for finding in convert(records))
+    if grading_rules is not None:
+        from analysis_lib.findings.exploitability import assess_finding_axes
+
+        for finding in converted:
+            if finding.get("exploitability"):
+                continue
+            spec = analyzers_lib.default().grader_for(str(finding.get("category") or ""))
+            assessment = (
+                assess_finding_axes(finding, spec, grading_rules, records) if spec else None
+            )
+            if assessment is not None:
+                finding["exploitability"] = assessment.to_dict()
+    findings.extend(converted)
     for finding in findings:
         components = finding.get("components")
         if components:

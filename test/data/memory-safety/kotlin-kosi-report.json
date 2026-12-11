@@ -1,0 +1,174 @@
+{
+  "tool": {
+    "commit": "2bc9b74faabc3c3ebd2f98be6a60a0db493b30ef",
+    "description": "kosi \u2014 Kotlin Source Inspector (static analysis for cdxgen)",
+    "name": "kosi",
+    "version": "4.5.0"
+  },
+  "runtime": {
+    "host": "darwin-aarch64",
+    "jvmVersion": "26.0.2",
+    "kotlinVersion": "2.4.20",
+    "languageVersionRange": {
+      "first": "2.0",
+      "firstNonDeprecated": "2.2",
+      "latestStable": "2.4"
+    },
+    "nativeImage": false,
+    "workingDirectory": "/scan/root"
+  },
+  "options": {
+    "accessPathDepth": 5,
+    "apiVersion": null,
+    "backend": "resolved",
+    "callgraph": "auto",
+    "callgraphTimeoutSeconds": 60,
+    "classpath": [],
+    "classpathFile": null,
+    "classpathStrategy": "auto",
+    "dataflow": "security",
+    "dataflowMaxFunctionInstructions": 20000,
+    "dataflowMaxSlices": 1000,
+    "dataflowMaxSummarySinkEffects": 8192,
+    "dataflowMaxTraceEdges": 128,
+    "dataflowMaxTraceNodes": 64,
+    "dataflowPathWidening": false,
+    "dataflowSkipGenerated": true,
+    "dataflowWorkers": 1,
+    "dependencyDetail": "collapse",
+    "deps": false,
+    "depsMaxClasses": 500,
+    "endpointSources": false,
+    "format": "json",
+    "includeStdlib": false,
+    "jdkHome": null,
+    "jvmTarget": null,
+    "languageVersion": null,
+    "maxPathsPerSymbol": 3,
+    "multiplatformTarget": null,
+    "optIn": [],
+    "pretty": false,
+    "progressive": false,
+    "roots": [
+      "main"
+    ],
+    "unknownCall": "propagate"
+  },
+  "modules": [
+    {
+      "declaredApiVersion": null,
+      "declaredLanguageVersion": null,
+      "effectiveLanguageVersion": "2.4",
+      "jvmTarget": null,
+      "modulePath": ".",
+      "name": "ms-kotlin-fixture",
+      "platform": "jvm",
+      "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "sourceRoots": [
+        "src/main/kotlin"
+      ],
+      "workspaceMember": ":"
+    }
+  ],
+  "securitySignals": [
+    {
+      "code": "native-interop",
+      "filePath": "src/main/kotlin/Native.kt",
+      "modulePath": ".",
+      "position": {
+        "column": 1,
+        "filename": "src/main/kotlin/Native.kt",
+        "line": 13
+      },
+      "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "symbol": "dev.kosi.native.NativeBridge.load"
+    },
+    {
+      "code": "native-interop",
+      "filePath": "src/main/kotlin/Native.kt",
+      "modulePath": ".",
+      "position": {
+        "column": 1,
+        "filename": "src/main/kotlin/Native.kt",
+        "line": 20
+      },
+      "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "symbol": "dev.kosi.native.NativeBridge.<clinit>"
+    },
+    {
+      "code": "native-interop",
+      "filePath": "src/main/kotlin/Native.kt",
+      "modulePath": ".",
+      "position": {
+        "column": 14,
+        "filename": "src/main/kotlin/Native.kt",
+        "line": 24
+      },
+      "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "symbol": "dev.kosi.native.externalHash"
+    },
+    {
+      "code": "native-interop",
+      "filePath": "src/nativeInterop/cinterop/nativehash.def",
+      "modulePath": "",
+      "position": {
+        "column": 1,
+        "filename": "src/nativeInterop/cinterop/nativehash.def",
+        "line": 1
+      },
+      "purl": "",
+      "symbol": "src/nativeInterop/cinterop/nativehash.def"
+    },
+    {
+      "code": "unsafe-interop",
+      "filePath": "src/main/kotlin/Native.kt",
+      "modulePath": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "position": {
+        "column": 1,
+        "filename": "src/main/kotlin/Native.kt",
+        "line": 13
+      },
+      "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "symbol": "dev.kosi.native.NativeBridge.load"
+    },
+    {
+      "code": "unsafe-interop",
+      "filePath": "src/main/kotlin/Native.kt",
+      "modulePath": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "position": {
+        "column": 1,
+        "filename": "src/main/kotlin/Native.kt",
+        "line": 20
+      },
+      "purl": "pkg:maven/dev.depscan.fixture/ms-kotlin-fixture@0.1.0",
+      "symbol": "dev.kosi.native.NativeBridge.<clinit>"
+    }
+  ],
+  "dataFlow": {
+    "mode": "security",
+    "stats": {
+      "bytecodeSummaries": 0,
+      "connectivity": 1,
+      "crossDependencyBytecodeSlices": 0,
+      "crossDependencySlices": 0,
+      "crossModuleSlices": 0,
+      "defaultOriginSlices": 0,
+      "depthHistogram": {},
+      "dispatchJoins": {},
+      "dispatchWidthHistogram": {},
+      "integrityViolations": 0,
+      "maxObservedDepth": 0,
+      "reachableSlices": 0,
+      "skips": {},
+      "sliceCount": 0,
+      "summariesByOrigin": {
+        "computed": 4
+      },
+      "summariesComputed": 4,
+      "summaryCrossingSlices": 0,
+      "suspendCrossingSlices": 0,
+      "truncations": {},
+      "uniqueFlows": 0
+    }
+  }
+}

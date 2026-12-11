@@ -1,0 +1,36 @@
+{
+  "item": "ms-rust-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "memory-safety",
+        "purl": "pkg:cargo/ms-rust-fixture@0.1.0",
+        "file": "src/lib.rs",
+        "rules": [
+          "MS-BOUNDARY-RUSI"
+        ],
+        "citation": "src/lib.rs:10 calls get_unchecked inside an unsafe block in the root crate ms-rust-fixture 0.1.0"
+      },
+      {
+        "category": "memory-safety",
+        "purl": "pkg:cargo/ffi-shim@0.1.0",
+        "file": "ffi-shim/src/lib.rs",
+        "rules": [
+          "MS-BOUNDARY-RUSI"
+        ],
+        "citation": "ffi-shim/src/lib.rs:14 calls the extern \"C\" strlen declared at line 6 inside an unsafe block, in the path crate ffi-shim 0.1.0"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "memory-safety",
+        "rules": [
+          "MS-BOUNDARY-GOLEM",
+          "MS-BOUNDARY-KOSI"
+        ],
+        "reason": "the tree holds Rust sources only, so neither the Go nor the Kotlin inventory may name a boundary in it"
+      }
+    ]
+  }
+}

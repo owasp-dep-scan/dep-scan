@@ -12,6 +12,7 @@
       "enum": [
         "finding",
         "component",
+        "asset",
         "file",
         "project",
         "unit",
@@ -51,6 +52,21 @@
       },
       "then": {
         "$ref": "#/$defs/component_view"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "asset"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/asset_view"
       }
     },
     {
@@ -743,6 +759,7 @@
           "enum": [
             "finding",
             "component",
+            "asset",
             "file",
             "project",
             "unit",
@@ -1691,6 +1708,83 @@
         }
       ],
       "unevaluatedProperties": false
+    },
+    "asset_view": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/explained"
+        },
+        {
+          "type": "object",
+          "required": [
+            "asset",
+            "findings"
+          ],
+          "properties": {
+            "asset": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "handle",
+                "identity",
+                "type",
+                "refs"
+              ],
+              "properties": {
+                "handle": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The asset's handle, its type and identity joined by a slash: pass it back to name this asset and no other type that spells the same identity."
+                },
+                "identity": {
+                  "type": "string",
+                  "description": "The canonical identity, the stable name the asset answers to."
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The finding schema's asset type."
+                },
+                "refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The producer refs the findings spell it with, when any carried one, at most eight; notAssessed says how many more there are."
+                }
+              }
+            },
+            "findings": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "byGrade": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "description": "Findings of the asset by grade."
+                },
+                "list": {
+                  "$ref": "#/$defs/findings_listing"
+                }
+              },
+              "required": [
+                "byGrade",
+                "list"
+              ]
+            },
+            "evidence": {
+              "$ref": "#/$defs/evidence_listing"
+            }
+          }
+        }
+      ]
     },
     "component_view": {
       "allOf": [

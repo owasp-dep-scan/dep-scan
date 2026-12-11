@@ -53,9 +53,10 @@ def test_the_table_names_rule_severity_packages_and_message():
     assert "pkg:npm/left-pad@1.3.0" in text
     assert "(svc-a/package-lock.json)" in text, "the lockfile names the monorepo copy"
     assert "is deprecated" in text
-    # A finding located by a bom-ref names the bom-ref; the most severe
-    # findings come first.
-    assert "crypto/algorithm/md5@1.2.840.113549.2.5" in text
+    # A finding about a crypto asset names the asset's identity; the most
+    # severe findings come first.
+    assert "oid=1.2.840.113549.2.5" in text
+    assert "oid=1.3.14.3.2.26" in text
     assert text.index("CBS-001") < text.index("INT-005")
 
 
@@ -154,6 +155,11 @@ def test_a_scan_prints_the_table_unless_tables_are_off(
         else:
             assert "Supply-Chain Audit Results" in text
             assert f"Supply-chain findings count: {len(supply)}" in text
+            # The table shows the grade the findings file records.
+            table = text[text.index("Supply-Chain Audit Results") :]
+            assert "Grade" in table
+            for finding in supply:
+                assert finding["exploitability"]["grade"] in table
 
 
 #: Finding text that Rich would read as markup, and that a report must not
@@ -219,7 +225,7 @@ def test_long_purls_and_urls_fold_instead_of_being_cut():
         for line in text.splitlines()
         if line.strip().startswith("║") and "Package(s)" not in line
     ]
-    packages = "".join(columns[2].strip() for columns in rows_text)
-    message = "".join(columns[3].strip() for columns in rows_text)
+    packages = "".join(columns[3].strip() for columns in rows_text)
+    message = "".join(columns[4].strip() for columns in rows_text)
     assert purl in packages
     assert url in message

@@ -490,6 +490,7 @@ def test_propose_triage_takes_the_component_handle_for_the_package(root, tmp_pat
     "tool,argument,bad,valid",
     [
         ("list_findings", "category", "vuln", "vulnerability"),
+        ("list_findings", "asset_type", "algorithm", "crypto-asset"),
         ("list_findings", "severity", "serious", "critical"),
         ("list_findings", "grade", ["urgent"], "moderate"),
         ("list_findings", "reach", ["maybe"], "unlikely"),
@@ -514,8 +515,18 @@ def test_a_value_outside_a_closed_set_is_refused_with_the_valid_values(
         "explain_finding": {"finding_id": "dsf1:" + "0" * 64},
     }[tool]
     schema = load_schema(f"depscan-mcp-{tool}-input")["properties"][argument]
-    # The schema names the set, so a refusal can list it.
-    values = schema.get("enum") or schema["items"]["enum"]
+    # The schema names the set, so a refusal can list it; a key that names
+    # the finding schema's definition instead of copying it has the set
+    # read from there.
+    values = schema.get("enum")
+    ref = schema.get("$ref")
+    if ref:
+        target = load_schema("finding")
+        for part in ref.split("#/", 1)[1].split("/"):
+            target = target[part]
+        values = target["enum"]
+    elif values is None:
+        values = schema["items"]["enum"]
     assert valid in values
 
     async def scenario(session):
@@ -538,7 +549,8 @@ def test_the_closed_sets_of_the_tools_are_the_sets_the_data_model_names():
         tool: load_schema(f"depscan-mcp-{tool}-input")["properties"]
         for tool in ("list_findings", "list_components", "get_evidence", "get_slices", "resolve")
     }
-    assert properties["list_findings"]["category"]["enum"] == list(CATEGORIES)
+    assert properties["list_findings"]["category"]["$ref"] == "depscan-finding.schema.json#/$defs/category"
+    assert load_schema("finding")["$defs"]["category"]["enum"] == list(CATEGORIES)
     assert properties["list_findings"]["grade"]["items"]["enum"] == list(GRADE_ORDER)
     assert properties["list_findings"]["triage"]["items"]["enum"] == [*TRIAGE_STATES, "none"]
     assert properties["list_findings"]["reach"]["items"]["enum"] == [

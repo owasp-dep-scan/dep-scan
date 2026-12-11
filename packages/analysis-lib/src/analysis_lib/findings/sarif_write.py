@@ -63,6 +63,7 @@ from hashlib import sha256
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 from urllib.parse import quote
 
+from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.findings.decisions import SUPPRESSING_STATES
 from analysis_lib.purls import comparable_purl
 
@@ -133,34 +134,13 @@ _SEVERITY_SCORES = {
     "unknown": "0.0",
 }
 
-#: The dep-scan documentation page of each rule family that has one. A
-#: vulnerability rule links the advisory itself.
-_RULE_HELP_URIS = {
-    "supply-chain": "https://depscan.readthedocs.io/targets/supply-chain/",
-    "binary-hardening": "https://depscan.readthedocs.io/targets/binaries/",
-    "memory-safety": "https://depscan.readthedocs.io/targets/memory-safety/",
-    "mobile": "https://depscan.readthedocs.io/targets/mobile-apps/",
-    "vulnerability": "https://depscan.readthedocs.io/results/finding-categories/#vulnerability",
-    "malware": "https://depscan.readthedocs.io/results/finding-categories/#malware",
-    "crypto": "https://depscan.readthedocs.io/results/finding-categories/#crypto",
-    "license": "https://depscan.readthedocs.io/results/finding-categories/#license",
-    "code": "https://depscan.readthedocs.io/results/finding-categories/#code",
-    "health": "https://depscan.readthedocs.io/results/finding-categories/#health",
-}
+#: The dep-scan documentation page of each rule family that has one, and the
+#: next step a rule family names when the finding carries no fix. Both come
+#: from the analyzer registry's category table, which is where the surfaces'
+#: per-category text lives. A vulnerability rule links the advisory itself.
+_RULE_HELP_URIS = {entry.name: entry.help_uri for entry in analyzers_lib.CATEGORY_DOCS}
 
-#: The next step a rule family names when the finding carries no fix.
-_CATEGORY_ACTION = {
-    "vulnerability": "Upgrade the package to a version the advisory names as unaffected.",
-    "malware": "Remove the package and review everything it had access to.",
-    "supply-chain": "Review the finding on the package and pin, update or replace it.",
-    "binary-hardening": "Rebuild the binary with the hardening option the check names.",
-    "memory-safety": "Review the unsafe code the finding names.",
-    "crypto": "Move the cryptographic use to the algorithm or key length the finding names.",
-    "license": "Check the licence against the project's policy and replace or approve the package.",
-    "code": "Change the code the finding names the way its rule describes.",
-    "health": "Plan the upgrade the finding asks for; the finding is maintenance, not an exploit.",
-    "mobile": "Fix or declare the mobile check the finding names before the next release.",
-}
+_CATEGORY_ACTION = {entry.name: entry.action for entry in analyzers_lib.CATEGORY_DOCS}
 
 #: The manifest and lockfile names a scanned root itself may carry, the
 #: last file a finding with nothing of its own points at.

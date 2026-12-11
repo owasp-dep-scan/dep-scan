@@ -62,6 +62,7 @@ from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.evidence import lookup
+from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import SchemaValidationError, load_schema, validate
 from mcp import types
@@ -527,21 +528,27 @@ def _matches_purl(finding: Dict[str, Any], wanted_purl: str) -> bool:
 def _filtered_findings(args: Dict[str, Any], findings: List[Dict[str, Any]]):
     """The findings that match every filter the call carried.
 
-    Only the finding schema's fields filter; the input schema refuses any
-    other argument name before this runs, so no filter is ever silently
-    ignored.
+    The arguments the selector table publishes for this tool (category,
+    the presence and exposure axes, producer, cwe, asset_type, asset,
+    boundary) are matched by the gate's own evaluator, so a filter means
+    here what it means in a decisions file. The tool's other filters are
+    its own: an exact severity, a purl or ``cmp-`` handle, one rule id, the
+    recorded reach values, a set of grades and of triage states. The input
+    schema refuses any other argument name before this runs, so no filter
+    is ever silently ignored.
     """
+    selectors = {
+        key: args[key] for key in analyzers_lib.mcp_selector_keys() if key in args
+    }
     matched = []
     for finding in findings:
         if not isinstance(finding, dict):
             continue
-        if "category" in args and finding.get("category") != args["category"]:
+        if selectors and not decision_lib.finding_matches_selectors(finding, selectors):
             continue
         if "severity" in args and finding.get("severity") != args["severity"]:
             continue
         if "purl" in args and not _matches_purl(finding, str(args["purl"])):
-            continue
-        if "cwe" in args and args["cwe"] not in (finding.get("cwes") or []):
             continue
         if "rule" in args and finding.get("rule") != args["rule"]:
             continue
@@ -1617,8 +1624,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "list_findings",
         "List the findings of a dep-scan scan directory, one page at a time, "
         "filtered by category, severity, purl or cmp- component handle (pass the "
-        "handle when you have one), CWE, rule id, grade, reach, triage state or "
-        "recorded reachability. Pass nextCursor from the previous page to read on. "
+        "handle when you have one), CWE, rule id, grade, reach, triage state, "
+        "recorded reachability, or the asset a finding is about (asset_type and "
+        "asset). Pass nextCursor from the previous page to read on. "
         "A finding whose exploitability carries a witness names the id of "
         "the evidence record whose witness path the reach verdict names.",
         list_findings_tool,
@@ -1638,7 +1646,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "with the facts that tell them apart (kind, handle, purl and version, "
         "the units and projects that declare a component, finding count). The "
         "text is a handle, a finding id, an advisory id or alias, a purl, a bare "
-        "package name, a unit or project name, or a file path. It never picks one: "
+        "package name, a unit or project name, a file path, or an asset a finding "
+        "is about (its <type>/<identity> handle, its ref or its identity, such as "
+        "oid=1.2.840.113549.2.5). It never picks one: "
         "when two fit, both come back, and you choose by handle. Pass the handle "
         "to why, get_evidence and list_findings.",
         resolve_tool,
@@ -1648,8 +1658,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "Explain one subject of a scan from the scan directory alone: why a "
         "finding has its grade (the rule row, the four axes and the evidence ids "
         "behind each), why a package is in the scan (the projects that declare "
-        "it, direct or transitive, one path), what a file uses, and what a "
-        "project, a unit or the scan is made of. Every list is capped with its "
+        "it, direct or transitive, one path), what a file uses, which findings "
+        "name an asset (a crypto algorithm, a device, a workload) and the evidence "
+        "they cite, and what a project, a unit or the scan is made of. Every list is capped with its "
         "full count beside it; a fact the scan could not establish is stated with "
         "the reason. A subject that fits several things returns the candidates "
         "and explains none; findings that share an id, one advisory on two "

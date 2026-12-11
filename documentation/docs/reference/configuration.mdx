@@ -23,6 +23,21 @@ vdb_compression = "zst"
 
 The database options (`vdb_flavor`, `vdb_compression`, `vdb_image`) and the check and analyzer options are the ones most often persisted. The `offline = true` key carries the [offline guarantee](../start/offline) on whatever profile the file names, exactly as `--offline` does on the command line, and a file that also sets `cdxgen_server`, `install_deps = true` or a server or image `bom_engine` stops the scan with a usage error, because those reach the network. The offline settings are applied after the `[tools.cdxgen]` environment, so a table cannot turn a fetch back on. Rule-table overrides (`exploitability_rules` and `focus_rules`) accept paths; a relative path in `depscan.toml` resolves against the directory holding `depscan.toml`. `focus_limit` sets the focus cap (5 to 12) and `report_level` sets the default console level (0 to 3). Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the configuration file or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
 
+### Memory-safety keys
+
+The [memory-safety check](../targets/memory-safety) reads these keys, each named after its option:
+
+| Key | Option | Value |
+| --- | --- | --- |
+| `memory_safety_deps` | `--memory-safety-deps` | `true` to also run atom on the installed dependency directories that carry C or C++ sources. |
+| `memory_safety_min_confidence` | `--memory-safety-min-confidence` | `high`, `medium` (the default) or `low`. |
+| `memory_external_paths` | `--memory-external-paths` | A regular expression of vendored paths atom marks as external, beside the directories the BOM names. |
+| `memory_api_config` | `--memory-api-config` | The path of a `memory-apis.json` declaring in-house allocation and copy wrappers. A relative path in `depscan.toml` resolves against the directory holding `depscan.toml`; on the command line, against the working directory. The manifest records the file's name and SHA-256 digest, never its path. |
+| `memory_api_profiles` | `--memory-api-profiles` | `auto` (the default), `none`, or a comma list of library profiles. |
+| `c_build_contexts` | `--c-build-contexts` | `first` (the default) or `all`. |
+
+`memory_safety_configure` is not read from a configuration file: it lets the scan run the scanned project's CMake configure, and the default configuration file is `.config/depscan.toml` in the directory the scan starts in, which is often the project itself. Pass `--memory-safety-configure` or set `DEPSCAN_MEMORY_SAFETY_CONFIGURE=true`; a file that sets the key is warned about and the key is ignored, and `depscan config init` and `depscan.toml.sample` never write it. The other keys are honoured from the configuration file the scan reads, so a scan that starts in a project directory it does not trust should name its own file with `--config` or `DEPSCAN_CONFIG`: a project's file can raise `memory_safety_min_confidence` or mark its own paths external with `memory_external_paths`, which leaves findings out.
+
 ## Settings for the tools dep-scan runs
 
 The configuration file can give each external tool dep-scan runs its own command line arguments and environment variables. There is one table per tool, `[tools.<name>]`, with two keys: `args`, a list of strings, and `env`, a table of strings to strings. The tool-specific command line options of earlier alphas (`--go-analyzer-network`, `--go-analyzer-cgo` and `--rust-analyzer-backend`) are gone; this is where their settings live now.
@@ -125,6 +140,7 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 | `DEPSCAN_DECISIONS` | Alternative to `--decisions`: the decisions file a scan or report applies. |
 | `DEPSCAN_SEVERITY` | Alternative to `--severity`: `low`, `medium`, `high` or `critical`. With no pinned image or chosen flavor it also selects the metadata flavor. |
 | `DEPSCAN_FAIL_ON_ERROR` | Alternative to `--fail-on-error`. `true` or `1` aborts on failed tools, unreadable reports, empty slices or empty package lists instead of silently degrading. |
+| `DEPSCAN_MEMORY_SAFETY_CONFIGURE` | Alternative to `--memory-safety-configure`. `true` or `1` lets the memory-safety check run the project's CMake configure to export a compilation database; a configuration file cannot set it. |
 | `OSV_EXCLUDE_MALWARE` | `true` or `1` excludes malware (`MAL-*`) advisories from the results. |
 | `DEPSCAN_SOURCE_IMAGE` | Source image name for lifecycle analysis; also the `source_image` config key. |
 | `DEPSCAN_BUILD_DIR` | Build directory for lifecycle analysis; blint's SBOM command runs against it. Defaults to the scanned source directory; also the `build_dir` config key. |

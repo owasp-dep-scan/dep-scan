@@ -545,6 +545,15 @@ V7_INTERNAL_DESTS: frozenset[str] = frozenset(
         "export_evidence_jsonl",
         "install_deps",
         "include_fixtures",
+        # The memory-safety options are new in v7; no v6 command line
+        # carries them.
+        "memory_safety_deps",
+        "memory_safety_min_confidence",
+        "memory_external_paths",
+        "memory_api_config",
+        "memory_api_profiles",
+        "c_build_contexts",
+        "memory_safety_configure",
     }
 )
 

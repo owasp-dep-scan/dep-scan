@@ -1,0 +1,206 @@
+[
+ {
+  "rule": "MS-ALLOC-001",
+  "cwe": "CWE-415",
+  "kind": "double-free",
+  "file": "ms-c-fixture/src/double_free.c",
+  "line": 10,
+  "column": 10,
+  "severity": "high",
+  "confidence": "high",
+  "message": "buf: a pointer already freed on some path reaching this point is freed again - the free-and-reset idiom (p = NULL) is what makes the second free safe",
+  "function": "release_twice",
+  "flow": [
+   {
+    "file": "src/double_free.c",
+    "line": 10,
+    "code": "buf",
+    "role": "length-argument"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 10,
+    "code": "free(buf)",
+    "role": "memory-operation"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 6,
+    "code": "(char *)malloc((size_t)size)",
+    "role": "definition"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 6,
+    "code": "malloc((size_t)size)",
+    "role": "definition"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 6,
+    "code": "(size_t)size",
+    "role": "definition"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 5,
+    "code": "int size",
+    "role": "definition"
+   }
+  ],
+  "fingerprint": "097075e74a46f66e75d28b9d74e0b902fd3fa7b99ca3cd4579a1056e2ee9d475",
+  "atom": "app.atom"
+ },
+ {
+  "rule": "MS-ALLOC-001",
+  "cwe": "CWE-415",
+  "kind": "double-free",
+  "file": "ms-c-fixture/src/double_free.c",
+  "line": 11,
+  "column": 10,
+  "severity": "high",
+  "confidence": "high",
+  "message": "buf: a pointer already freed on some path reaching this point is freed again - the free-and-reset idiom (p = NULL) is what makes the second free safe",
+  "function": "release_twice",
+  "flow": [
+   {
+    "file": "src/double_free.c",
+    "line": 11,
+    "code": "buf",
+    "role": "length-argument"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 11,
+    "code": "free(buf)",
+    "role": "memory-operation"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 6,
+    "code": "(char *)malloc((size_t)size)",
+    "role": "definition"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 6,
+    "code": "malloc((size_t)size)",
+    "role": "definition"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 6,
+    "code": "(size_t)size",
+    "role": "definition"
+   },
+   {
+    "file": "src/double_free.c",
+    "line": 5,
+    "code": "int size",
+    "role": "definition"
+   }
+  ],
+  "fingerprint": "b0b83a58d4be2387ac3f66769e3d7714c8a3138f08c1a0fcc44d7e44fbb3a982",
+  "atom": "app.atom"
+ },
+ {
+  "rule": "MS-BOUND-002",
+  "cwe": "CWE-787",
+  "kind": "unbounded-copy",
+  "file": "ms-c-fixture/src/oob_write.c",
+  "line": 12,
+  "column": 25,
+  "severity": "high",
+  "confidence": "medium",
+  "message": "(size_t)len: attacker-controlled copy length with no guard bounding it against the destination's capacity",
+  "function": "copy_request",
+  "flow": [
+   {
+    "file": "src/oob_write.c",
+    "line": 12,
+    "code": "(size_t)len",
+    "role": "length-argument"
+   },
+   {
+    "file": "src/oob_write.c",
+    "line": 12,
+    "code": "memcpy(fixed, body, (size_t)len)",
+    "role": "memory-operation"
+   },
+   {
+    "code": "origin: caller-param",
+    "role": "origin"
+   },
+   {
+    "code": "destination extent const:8",
+    "role": "destination"
+   }
+  ],
+  "fingerprint": "1ac0cfd69b25f41e9eb036a6ca53a217d6b6c14ea959deb6a37450687edeee47",
+  "atom": "app.atom"
+ },
+ {
+  "rule": "MS-ALLOC-002",
+  "cwe": "CWE-416",
+  "kind": "use-after-free",
+  "file": "ms-c-fixture/src/use_after_free.c",
+  "line": 11,
+  "column": 12,
+  "severity": "high",
+  "confidence": "high",
+  "message": "buf: a pointer that is already freed on some path reaching this point is read or written - freed memory must not be used before it is replaced",
+  "function": "probe_after_release",
+  "flow": [
+   {
+    "file": "src/use_after_free.c",
+    "line": 11,
+    "code": "buf",
+    "role": "length-argument"
+   },
+   {
+    "file": "src/use_after_free.c",
+    "line": 11,
+    "code": "buf[0]",
+    "role": "memory-operation"
+   },
+   {
+    "file": "src/use_after_free.c",
+    "line": 9,
+    "code": "buf[0]",
+    "role": "definition"
+   },
+   {
+    "file": "src/use_after_free.c",
+    "line": 9,
+    "code": "'a'",
+    "role": "definition"
+   },
+   {
+    "file": "src/use_after_free.c",
+    "line": 5,
+    "code": "(char *)malloc((size_t)size)",
+    "role": "definition"
+   },
+   {
+    "file": "src/use_after_free.c",
+    "line": 5,
+    "code": "malloc((size_t)size)",
+    "role": "definition"
+   },
+   {
+    "file": "src/use_after_free.c",
+    "line": 5,
+    "code": "(size_t)size",
+    "role": "definition"
+   },
+   {
+    "file": "src/use_after_free.c",
+    "line": 4,
+    "code": "int size",
+    "role": "definition"
+   }
+  ],
+  "fingerprint": "733cf32c181c903c721f6014d27d70d8748e09aa5be4830f270e0647be94221f",
+  "atom": "app.atom"
+ }
+]

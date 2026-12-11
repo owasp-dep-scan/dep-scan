@@ -1,0 +1,44 @@
+{
+ "atomVersion": "4.0.7",
+ "language": "c",
+ "inputRoot": "<input>",
+ "total": 4,
+ "counts": {
+  "byOutcome": {
+   "partial": 4
+  },
+  "byFrontend": {
+   "c": 4
+  }
+ },
+ "records": [
+  {
+   "frontend": "c",
+   "file": "negative/freed_once.c",
+   "outcome": "partial",
+   "stage": "parse",
+   "message": "6 problem nodes, 0 preprocessor problems: Syntax error (line 298)"
+  },
+  {
+   "frontend": "c",
+   "file": "src/double_free.c",
+   "outcome": "partial",
+   "stage": "parse",
+   "message": "6 problem nodes, 0 preprocessor problems: Syntax error (line 298)"
+  },
+  {
+   "frontend": "c",
+   "file": "src/oob_write.c",
+   "outcome": "partial",
+   "stage": "parse",
+   "message": "6 problem nodes, 0 preprocessor problems: Syntax error (line 298)"
+  },
+  {
+   "frontend": "c",
+   "file": "src/use_after_free.c",
+   "outcome": "partial",
+   "stage": "parse",
+   "message": "6 problem nodes, 0 preprocessor problems: Syntax error (line 298)"
+  }
+ ]
+}

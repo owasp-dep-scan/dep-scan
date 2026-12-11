@@ -214,7 +214,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The capability name, a check name or a qualified name such as reachability:dotnet or memory-safety:c."
+          "description": "The capability name, a check name or a qualified name such as reachability:dotnet or reachability:rust."
         },
         "status": {
           "type": "string",

@@ -159,6 +159,8 @@ def build_selectors(
     project: Optional[str] = None,
     new: Optional[bool] = None,
     malware: Optional[bool] = None,
+    asset_type: Optional[str] = None,
+    asset: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The shared selectors a call gives, from an expression and from
     keywords; a key given by both, or twice, is refused.
@@ -183,6 +185,8 @@ def build_selectors(
         "project": project,
         "new": new,
         "malware": malware,
+        "asset_type": asset_type,
+        "asset": asset,
     }
     values = {key: value for key, value in given.items() if value not in (None, "")}
     for key in values:
@@ -415,6 +419,8 @@ def query(
     project: Optional[str] = None,
     new: Optional[bool] = None,
     malware: Optional[bool] = None,
+    asset_type: Optional[str] = None,
+    asset: Optional[str] = None,
     cwe: Optional[Sequence[int]] = None,
     triage: Optional[Sequence[str]] = None,
     component: Optional[str] = None,
@@ -460,6 +466,8 @@ def query(
         project=project,
         new=new,
         malware=malware,
+        asset_type=asset_type,
+        asset=asset,
     )
     where_focus = selectors.pop("focus", None)
     if where_focus is not None and focus is not None:
@@ -468,6 +476,12 @@ def query(
         )
     effective_focus = focus if focus is not None else where_focus
     only = _check_only(grades, cwe, triage, component, scan, focus=effective_focus)
+    # The cwe filter exists on both sides, the gate grammar and the query's
+    # own option, under the one name: given by both is given twice.
+    if "cwe" in selectors and "cwe" in only:
+        raise QueryError(
+            "the selector cwe is given twice, in the expression and as an option; give it once"
+        )
     if (
         not isinstance(offset, int)
         or isinstance(offset, bool)

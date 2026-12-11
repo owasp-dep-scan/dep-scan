@@ -1,11 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:owasp:depscan:schema:finding:3",
+  "$id": "urn:owasp:depscan:schema:finding:4",
   "title": "dep-scan finding",
   "description": "One result reported by dep-scan. Every category dep-scan writes, from classic vulnerabilities through memory-safety defects, binary hardening and license issues, uses this one shape. The id field carries the line-free fingerprint (dsf1) that baselines and suppressions key on; locations and evidence carry the reasons; coverage says whether the analysis that owns the finding actually ran. Extensions go in the properties array, which is why the objects stay closed.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "category", "rule", "title", "severity", "coverage", "producer"],
+  "allOf": [
+    {
+      "if": {
+        "required": ["category"],
+        "properties": {"category": {"const": "isolation"}}
+      },
+      "then": {
+        "required": ["isolation"],
+        "properties": {
+          "isolation": {"required": ["boundary", "kind"]}
+        }
+      }
+    },
+    {
+      "if": {"required": ["isolation"]},
+      "then": {
+        "properties": {"category": {"const": "isolation"}}
+      }
+    }
+  ],
   "properties": {
     "id": {
       "type": "string",
@@ -13,19 +33,7 @@
       "description": "The finding fingerprint: dsf1 followed by the SHA-256 hex digest of the canonical payload described in analysis_lib.findings.fingerprint. The id never contains line or column numbers, so baselines and suppressions survive unrelated edits. A future change to the algorithm would produce dsf2 ids and never alter a dsf1 id."
     },
     "category": {
-      "type": "string",
-      "enum": [
-        "vulnerability",
-        "malware",
-        "memory-safety",
-        "supply-chain",
-        "binary-hardening",
-        "mobile",
-        "code",
-        "license",
-        "crypto",
-        "health"
-      ],
+      "$ref": "#/$defs/category",
       "description": "The kind of result. vulnerability covers advisory-backed findings; the other categories come from analyzers, binary analysis, code review and project health checks."
     },
     "rule": {
@@ -63,6 +71,14 @@
       },
       "description": "The affected components as package URLs. Versions are allowed here; the fingerprint that the id is built from strips them."
     },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset",
+        "description": "One asset the finding is about."
+      },
+      "description": "The assets the finding is about, beside any components: a cryptographic algorithm, a device, a kernel, a workload, and the rest of the asset types the schema defines. A finding names an asset when its subject is not a package; the fingerprint that the id is built from uses the asset's identity, never its ref."
+    },
     "component_handles": {
       "type": "array",
       "items": {
@@ -94,6 +110,10 @@
     "exploitability": {
       "$ref": "#/$defs/exploitability",
       "description": "The exploitability assessment across the four axes, filled by the exploitability grading rules."
+    },
+    "isolation": {
+      "$ref": "#/$defs/isolation",
+      "description": "The boundary a finding of the isolation category is about, with its boundary and kind: required on an isolation finding and refused on a finding of any other category."
     },
     "triage": {
       "$ref": "#/$defs/triage",
@@ -130,6 +150,86 @@
     }
   },
   "$defs": {
+    "category": {
+      "type": "string",
+      "enum": [
+        "vulnerability",
+        "malware",
+        "memory-safety",
+        "supply-chain",
+        "binary-hardening",
+        "mobile",
+        "code",
+        "license",
+        "crypto",
+        "health",
+        "isolation"
+      ],
+      "description": "The kind of result. vulnerability covers advisory-backed findings; the other categories come from analyzers, binary analysis, code review and project health checks. Every other schema names its categories by referring to this definition, which is the only copy of the list."
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "identity"],
+      "description": "One asset: a thing a finding is about that is not a package. The identity is the canonical key=value string the builders in analysis_lib.findings.assets write, in the type's field order, stable across runs and free of person or machine identifiers by construction; the fingerprint uses it and never the ref.",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The producer's own reference for the asset, a bom-ref when the BOM carried one. Two runs of the same tree may spell it differently; the identity is the stable name."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "crypto-asset",
+            "device",
+            "firmware",
+            "operating-system",
+            "kernel",
+            "workload",
+            "service",
+            "host"
+          ],
+          "description": "What the asset is. The identity fields each type carries: a crypto-asset its OID and, when stated, its parameter set; a device its vendor, model and class; a firmware its vendor, model and version; an operating system its family, name and version; a kernel its release and architecture; a workload its kind, namespace, name and container; a service its kind, namespace and name; a host its salted identity hash, never its hostname (reserved; nothing in this release produces one)."
+        },
+        "identity": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z]+=[^;=,\\u0000-\\u001f\\u007f]+(;[a-z]+=[^;=,\\u0000-\\u001f\\u007f]+)*$",
+          "description": "The canonical identity, key=value fields joined with semicolons in the type's field order: an algorithm as oid=1.2.840.113549.2.5, a workload as kind=Pod;namespace=web;name=api;container=proxy. No value carries a semicolon, an equals sign, a comma or a control character. Never a serial number, a hostname or a user name: a host's identity is id= and a salted hash of 32 to 64 lower-case hex digits."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["type"],
+            "properties": {"type": {"const": "host"}}
+          },
+          "then": {
+            "properties": {
+              "identity": {"pattern": "^id=[0-9a-f]{32,64}$"}
+            }
+          }
+        }
+      ]
+    },
+    "isolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The boundary between a workload and what it should not reach that an isolation finding describes. Nothing in this release produces an isolation finding: the analyzers that will are later work, and the category and this object exist so the finding schema changes once.",
+      "properties": {
+        "boundary": {
+          "type": "string",
+          "enum": ["container-host", "host-kernel", "hypervisor", "hardware", "agent-sandbox"],
+          "description": "The boundary the finding describes: a container and its host, a pod and its node's kernel, a guest and its hypervisor, one tenant and another on shared hardware, or an agent and the machine it runs on."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["configuration", "runtime", "kernel", "hardware", "firmware"],
+          "description": "Where the weakness the finding describes lives: a setting, running state, the kernel, the hardware or the firmware."
+        }
+      }
+    },
     "location": {
       "type": "object",
       "additionalProperties": false,
@@ -219,7 +319,7 @@
       "properties": {
         "capability": {
           "type": "string",
-          "description": "The capability that could not run, named the way depscan doctor names them, for example memory-safety:c or reachability:dotnet."
+          "description": "The capability that could not run, named the way depscan doctor names them, for example reachability:rust or reachability:dotnet."
         },
         "reason": {
           "type": "string",

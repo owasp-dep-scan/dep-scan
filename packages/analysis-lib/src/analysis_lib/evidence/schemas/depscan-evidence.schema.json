@@ -145,8 +145,20 @@
           "type": "string",
           "minLength": 1,
           "description": "The BOM component bom-ref the adapter resolved for the subject, present only when one was resolved."
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset",
+            "description": "One asset the record is about."
+          },
+          "description": "The assets the record is about, beside any purls: a subject that is not a package, a crypto asset a bom-ref named, is kept here with its canonical identity, never in a free-string property."
         }
       }
+    },
+    "asset": {
+      "$ref": "depscan-finding.schema.json#/$defs/asset",
+      "description": "One asset a record is about: the finding schema's $defs/asset, the one definition of the shape, the types and the identity rules."
     },
     "location": {
       "type": "object",

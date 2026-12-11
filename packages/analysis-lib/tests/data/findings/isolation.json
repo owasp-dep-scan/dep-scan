@@ -1,0 +1,29 @@
+{
+  "id": "dsf1:b48a5a783249e5789c56375e7dae791213f20de1b66ff54e184e2c00e9508d13",
+  "category": "isolation",
+  "rule": "ISO-POD-HOST-NAMESPACE",
+  "title": "The pod shares the host's process namespace",
+  "severity": "high",
+  "cwes": [250],
+  "isolation": {
+    "boundary": "container-host",
+    "kind": "configuration"
+  },
+  "exploitability": {
+    "axes": {
+      "presence": "proven",
+      "reach": "proven",
+      "exposure": "likely",
+      "barrier": "unknown"
+    },
+    "grade": "high",
+    "rule": "anonymous-route-reached"
+  },
+  "locations": [
+    {"file": "deploy/api.yaml", "line": 41}
+  ],
+  "coverage": {
+    "state": "assessed"
+  },
+  "producer": {"name": "dep-scan", "version": "7.0.0.dev0"}
+}

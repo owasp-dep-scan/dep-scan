@@ -3,10 +3,6 @@
   "description": "dep-scan's labelled corpus: the inputs the scorer measures dep-scan against, one item per row. Repository items are the callsites ground-truth projects and Juice Shop, pinned by commit and checked by the digest of git archive; fixture items are committed beside this manifest; the image is pinned by digest. Labels live in labels/<item>.json and every label names its source.",
   "notProduced": [
     {
-      "category": "memory-safety",
-      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/613"
-    },
-    {
       "category": "mobile",
       "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/625"
     },
@@ -1122,6 +1118,140 @@
       "labels": "labels/tar-reach-fixture.json",
       "subset": "ci",
       "notes": "This item guards the reach of tar's advisories in a project that calls tar the way cdxgen does. The cdxgen repository item pins tar 7.5.22, above the CVE-2026-26960 fix, so it cannot show that advisory reached; this fixture pins 7.5.7. The scan needs no install and no network beyond the database, and runs in seconds."
+    },
+    {
+      "name": "ms-c-fixture",
+      "description": "Three small C sources with a double free, a use after free and an unbounded copy, and two negative controls that allocate, copy and release within bounds; atom's memory-safety rules label them by file.",
+      "source": "fixture:ms-c-fixture",
+      "sha256": "dcf8c3388b13aceb7830a404d9aef6396f0caf300f7976a3cfb98f2b66903fc3",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ms-c-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "c"
+        ],
+        "args": [
+          "--target-kind",
+          "source",
+          "--checks",
+          "memory-safety",
+          "--offline"
+        ]
+      },
+      "labels": "labels/ms-c-fixture.json",
+      "notes": "The tree has no package manifest, so its findings carry no purl and the labels name files. atom.json in the tree is the project-config file dep-scan never passes to atom."
+    },
+    {
+      "name": "ms-cpp-fixture",
+      "description": "Two small C++ sources with an out-of-bounds copy, one inside a template, and a bounded negative control; atom's memory-safety rules label them by file.",
+      "source": "fixture:ms-cpp-fixture",
+      "sha256": "49655e552cf4944889c5c29fbf55d633c109280f13b5ca99b27a3af5718051c8",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ms-cpp-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "cpp"
+        ],
+        "args": [
+          "--target-kind",
+          "source",
+          "--checks",
+          "memory-safety",
+          "--offline"
+        ]
+      },
+      "labels": "labels/ms-cpp-fixture.json",
+      "notes": "The tree has no package manifest, so its findings carry no purl and the labels name files."
+    },
+    {
+      "name": "ms-go-fixture",
+      "description": "A Go module whose own code converts through unsafe.Pointer, beside a local dependency module that calls into C through cgo; golem's signals become one unsafe-boundary finding per module.",
+      "source": "fixture:ms-go-fixture",
+      "sha256": "f679706f01c02058561881cbf5f7fdd427262e1496288f192755e1123e2dbddc",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ms-go-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "go"
+        ],
+        "args": [
+          "--checks",
+          "memory-safety",
+          "--profile",
+          "research",
+          "--offline"
+        ]
+      },
+      "labels": "labels/ms-go-fixture.json",
+      "notes": "go.mod replaces the dependency with the local nativedep directory, so the scan downloads nothing. golem runs inside cdxgen's research BOM run, with cgo off, so the cgo-unpinned-reachable category is recorded as not assessed on the nativedep finding."
+    },
+    {
+      "name": "ms-rust-fixture",
+      "description": "A Cargo workspace whose root crate reads with get_unchecked in an unsafe block and whose path crate calls C's strlen; rusi's unsafe-code signals become one unsafe-boundary finding per crate.",
+      "source": "fixture:ms-rust-fixture",
+      "sha256": "72047282c831cb3ee8250d2c5749d0b14ac21f9f794292d74e2df694e7f91de5",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ms-rust-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "rust"
+        ],
+        "args": [
+          "--checks",
+          "memory-safety,reachability",
+          "--reachability-analyzer",
+          "SemanticReachability",
+          "--profile",
+          "research",
+          "--offline"
+        ]
+      },
+      "labels": "labels/ms-rust-fixture.json",
+      "notes": "Cargo.lock names no registry crate, so the scan downloads nothing. rusi runs with semantic reachability, so the item enables the reachability check beside memory-safety."
+    },
+    {
+      "name": "ms-kotlin-fixture",
+      "description": "A Gradle project in Kotlin that loads native code with System.loadLibrary and declares an external fun, with names that only look native and a stray .def file as negative controls; kosi's signals become one unsafe-boundary finding.",
+      "source": "fixture:ms-kotlin-fixture",
+      "sha256": "fe28296abf7ea6b1e4a1f34777bfd10c35793669451d9da49fd5e2167b073650",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ms-kotlin-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "kotlin"
+        ],
+        "args": [
+          "--checks",
+          "memory-safety,reachability",
+          "--reachability-analyzer",
+          "SemanticReachability",
+          "--profile",
+          "research",
+          "--offline"
+        ]
+      },
+      "labels": "labels/ms-kotlin-fixture.json",
+      "notes": "Gradle resolves the Kotlin plugin and standard library from its own cache. With the cache empty and the scan offline, cdxgen lists no component and the item is not assessed with the inventory's reason."
     }
   ]
 }

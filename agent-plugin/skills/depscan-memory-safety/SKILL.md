@@ -1,22 +1,43 @@
 ---
 name: depscan-memory-safety
-description: 'Finds memory-safety defects in C and C++ with atom and its bundled chen engine under the 37-rule family set, with confidence levels, compile-command support, SARIF output, and reachability ranking; and inventories the unsafe boundaries other languages carry (golem cgo and native interop, rusi unsafe-code and FFI, blint JNI joins). Use when asked to find memory-safety defects, review native code, audit unsafe boundaries, or check whether a memory-safety defect is reachable.'
+description: 'Finds memory-safety defects in C and C++ with dep-scan''s memory-safety check, which runs atom and its bundled chen engine under the 37-rule family set, with confidence levels, compile-command support and reachability ranking; and inventories the unsafe boundaries Go, Rust and Kotlin code carries (golem unsafe and cgo, rusi unsafe-code, kosi native interop). Use when asked to find memory-safety defects, review native code, audit unsafe boundaries, or check whether a memory-safety defect is reachable.'
 ---
 
 # Memory-safety analysis
 
-Use this skill for native code. dep-scan's memory-safety check is not
-implemented yet (a scan that asks for it exits 4 with the reason), so atom
-is run directly; chen is atom's bundled AST engine, not a separate binary
-to find (`atom --version` prints both versions). This is the same analyzer
-dep-scan plans to use, and the skill moves to the dep-scan path when that
-lands.
+Use this skill for native code. dep-scan's memory-safety check runs atom
+over the C and C++ sources of the tree and turns each defect into a
+`memory-safety` finding; chen is atom's bundled AST engine, not a separate
+binary to find (`atom --version` prints both versions). Without atom on
+the PATH, naming the check exits 4 with the reason.
 
 The rules in [reference/safety.md](../../reference/safety.md) apply, and
 [reference/tools.md](../../reference/tools.md) says where atom is found.
-atom reads the project; `--fetch-deps`, the build tools and a CMake
-configure step would run project tooling and need the user's consent.
-`--no-build-tools` below keeps them off.
+The check never runs the project's build system and never reads the
+project's own `atom.json`. atom's `--fetch-deps`, the build tools and a
+CMake configure step would run project tooling and need the user's
+consent.
+
+## The dep-scan check
+
+```bash
+depscan scan /absolute/path/to/project -t c --checks memory-safety \
+  --no-banner -o /absolute/path/to/ms-reports
+```
+
+Use `-t cpp` for C++. The findings are in `depscan.findings.json` with
+the category `memory-safety`, atom's rule id, severity and confidence, the
+flow as the evidence path, and the purl of a vendored component when the
+file sits under a vendored path the BOM names. The `memory-safety` entry
+of `analyzers` in `depscan.manifest.json` says whether the check
+completed and lists every file atom could not parse as not assessed.
+`--memory-safety-min-confidence` changes the floor from `medium`, and
+`--memory-safety-deps` adds the installed dependencies that carry C or C++
+sources. To gate a build, `--fail-on "category=memory-safety"`.
+
+Running atom directly, below, is for what the check does not do: ranking
+the defects by reach, or a project the user wants analysed with options
+dep-scan does not pass.
 
 ## Which atom
 
@@ -85,28 +106,40 @@ not "unreachable".
 
 ## Unsafe boundaries elsewhere
 
-Memory-safe languages still cross into unsafe code, and the engines report
-exactly where:
+Memory-safe languages still cross into unsafe code. The same check lists
+those crossings for Go, Rust and Kotlin from the reports golem, rusi and
+kosi write during the scan's BOM step: one informational finding per
+component, `MS-BOUNDARY-GOLEM`, `MS-BOUNDARY-RUSI` or `MS-BOUNDARY-KOSI`,
+with the kinds, the signal count and the sites.
 
 ```bash
-CGO_ENABLED=0 GOFLAGS=-mod=readonly golem analyze -dir /absolute/path/to/go-project \
-  -dataflow security -out /tmp/golem.json
-rusi analyze --dir /absolute/path/to/rust-project --out /tmp/rusi.json
+depscan scan /absolute/path/to/go-project -t go --checks memory-safety \
+  --profile research --no-banner -o /absolute/path/to/ms-reports
+depscan scan /absolute/path/to/rust-project -t rust \
+  --checks memory-safety,reachability --reachability-analyzer SemanticReachability \
+  --profile research --no-banner -o /absolute/path/to/ms-reports
 ```
 
-golem reads the project from `-dir` and ignores positional paths, and
-neither golem nor rusi is on `PATH` by default:
-[reference/tools.md](../../reference/tools.md) gives the lookup order for
-both. With cgo off, packages that import "C" still appear with their `#cgo`
-variables, flag names and risk categories, read from source rather than
-compiled; the crossings in `nativeBoundary[]` need the cgo build
-(`CGO_ENABLED=1`), which runs the host C compiler with flags the project
-chooses and needs the user's consent, stated at the step. rusi reports
-`unsafe-code`, `native-interop`, `ffi-wrapper` and `pointer-arithmetic`
-signals with purl and position; blint's Android analysis joins DEX to the
-native libraries it loads (see `depscan-mobile-app`). Inventory these per
-component as boundary evidence, and treat a boundary as a place a
-memory-safety defect can live, not as a defect.
+golem runs inside cdxgen's research BOM run; rusi and kosi run with
+semantic reachability, so Rust and Kotlin projects need the reachability
+check beside memory-safety. Only the categories that cross into unsafe
+code count: golem's `unsafe`, `native-interop`, `native-symbol` and its
+cgo pointer-check categories, rusi's `unsafe-code` and `native-interop`,
+and kosi's `native-interop` and `unsafe-interop`. golem's cgo call sites
+are on the finding as `boundary:callSite` properties with each argument's
+shape, owner and pinned state. When the BOM has Go, Rust or Maven
+components and the producer's report never ran, the analyzer entry says
+so as a coverage gap: report that as not assessed, never as no
+boundaries.
+
+golem runs with cgo off unless the user opts in with `CGO_ENABLED = "1"`
+in the `[tools.golem]` table of `depscan.toml`, which runs the host C
+compiler with flags the project chooses and needs the user's consent. With
+cgo off, the `cgo-unpinned-reachable` category is listed in
+`boundary:notAssessed` on every finding with cgo evidence. blint's Android
+analysis joins DEX to the native libraries it loads (see
+`depscan-mobile-app`). Treat a boundary as a place a memory-safety defect
+can live, not as a defect.
 
 ## What this proves and what it does not
 

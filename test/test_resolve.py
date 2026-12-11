@@ -457,3 +457,108 @@ def test_a_purl_with_an_encoded_question_mark_keeps_its_name():
 
     assert comparable_purl("pkg:generic/a%3Fb@1?arch=x") == "pkg:generic/a?b@1"
     assert comparable_purl("pkg:npm/%40babel/core@7.0.0?x=y#sub") == "pkg:npm/@babel/core@7.0.0"
+
+
+def test_an_asset_is_a_candidate_and_why_explains_it(tmp_path):
+    """A finding that names an asset resolves by the asset's identity and by
+    its ref, one candidate per identity, and ``depscan why`` explains the
+    asset: the findings that name it and the evidence they cite."""
+    from test.scan_fixtures import Dep, Project, ScanFixture
+
+    fixture = ScanFixture(tmp_path / "scan")
+    fixture.project(
+        Project(
+            unit="app",
+            project_type="js",
+            token="root",
+            root="app",
+            components=[Dep(purl=LODASH, occurrences=[("src/index.js", 3)])],
+        )
+    )
+    scan_dir = fixture.write()
+    findings_path = scan_dir / "depscan.findings.json"
+    document = json.loads(findings_path.read_text(encoding="utf-8"))
+    identity = "kind=Pod;namespace=web;name=api;container=proxy"
+    document["findings"].append(
+        {
+            "id": "dsf1:" + "e" * 64,
+            "category": "isolation",
+            "rule": "ISO-POD-HOST-NAMESPACE",
+            "title": "The pod shares the host's process namespace",
+            "severity": "high",
+            "assets": [{"ref": "workload/web/api", "type": "workload", "identity": identity}],
+            "isolation": {"boundary": "container-host", "kind": "configuration"},
+            "coverage": {"state": "assessed"},
+            "producer": {"name": "dep-scan", "version": "7.0.0.dev0"},
+        }
+    )
+    findings_path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    scan = api.load_scan(str(scan_dir))
+    by_identity = api.resolve(scan, identity)
+    assert [c["kind"] for c in by_identity["candidates"]] == ["asset"]
+    candidate = by_identity["candidates"][0]
+    assert candidate["assetType"] == "workload"
+    assert candidate["refs"] == ["workload/web/api"]
+    assert document["findings"][-1]["id"] in candidate["findingIds"]
+    assert candidate["handle"] == f"workload/{identity}"
+    by_ref = api.resolve(scan, "workload/web/api")
+    assert [c["handle"] for c in by_ref["candidates"]] == [f"workload/{identity}"]
+    by_handle = api.resolve(scan, f"workload/{identity}")
+    assert [c["handle"] for c in by_handle["candidates"]] == [f"workload/{identity}"]
+    assert api.resolve(scan, f"service/{identity}")["candidates"] == []
+    assert api.resolve(scan, "not-an-asset-we-know")["candidates"] == []
+
+
+def test_an_asset_candidate_caps_its_refs_and_finding_ids(tmp_path):
+    """An asset that many findings name, each with its own ref, lists at
+    most the cap of refs and finding ids and counts them all."""
+    from depscan.lib import resolve as resolve_lib
+    from test.scan_fixtures import Dep, Project, ScanFixture
+
+    fixture = ScanFixture(tmp_path / "scan")
+    fixture.project(
+        Project(
+            unit="app",
+            project_type="js",
+            token="root",
+            root="app",
+            components=[Dep(purl=LODASH, occurrences=[("src/index.js", 3)])],
+        )
+    )
+    scan_dir = fixture.write()
+    findings_path = scan_dir / "depscan.findings.json"
+    document = json.loads(findings_path.read_text(encoding="utf-8"))
+    identity = "oid=1.2.840.113549.2.5"
+    total = resolve_lib.MAX_ASSET_FINDING_IDS + 5
+    for index in range(total):
+        document["findings"].append(
+            {
+                "id": f"dsf1:{index:064x}",
+                "category": "crypto",
+                "rule": "CBS-001",
+                "title": "Broken hash function",
+                "severity": "high",
+                "assets": [
+                    {
+                        "ref": f"crypto/algorithm/md5-{index}@1.2.840.113549.2.5",
+                        "type": "crypto-asset",
+                        "identity": identity,
+                    }
+                ],
+                "coverage": {"state": "assessed"},
+                "producer": {"name": "cdx-audit", "version": "13.10.0"},
+            }
+        )
+    findings_path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    scan = api.load_scan(str(scan_dir))
+    (candidate,) = api.resolve(scan, identity)["candidates"]
+    assert len(candidate["findingIds"]) == resolve_lib.MAX_ASSET_FINDING_IDS
+    assert candidate["findingCount"] == total
+    assert len(candidate["refs"]) == resolve_lib.MAX_ASSET_REFS
+    assert candidate["refCount"] == total
+    explained = api.why(scan, identity)
+    assert explained["findings"]["list"]["total"] == total
+    assert any(
+        gap["fact"] == "the refs the findings spell the asset with"
+        for gap in explained.get("notAssessed") or []
+    )

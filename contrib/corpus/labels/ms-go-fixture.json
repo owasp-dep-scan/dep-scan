@@ -1,0 +1,36 @@
+{
+  "item": "ms-go-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "memory-safety",
+        "purl": "pkg:golang/example.com/ms-go-fixture",
+        "file": "main.go",
+        "rules": [
+          "MS-BOUNDARY-GOLEM"
+        ],
+        "citation": "main.go:17 converts &buf[0] through unsafe.Pointer, and main.go:6 imports unsafe, in the root module example.com/ms-go-fixture"
+      },
+      {
+        "category": "memory-safety",
+        "purl": "pkg:golang/example.com/ms-go-fixture/nativedep@v0.1.0",
+        "file": "nativedep/shim.go",
+        "rules": [
+          "MS-BOUNDARY-GOLEM"
+        ],
+        "citation": "nativedep/shim.go:11 imports C and lines 24-26 and 31 call C.CString, C.free, C.strlen and C.consume, in the dependency module go.mod requires at v0.1.0"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "memory-safety",
+        "rules": [
+          "MS-BOUNDARY-RUSI",
+          "MS-BOUNDARY-KOSI"
+        ],
+        "reason": "the tree holds Go sources only, so neither the Rust nor the Kotlin inventory may name a boundary in it"
+      }
+    ]
+  }
+}

@@ -64,9 +64,10 @@ PY
 
 ### What a failing scan looks like
 # A requested capability that cannot run exits 4; the error document is on
-# stdout in json format.
+# stdout in json format. The mobile check is one this version does not
+# implement, so the refusal is the same on every machine.
 set +e
-depscan scan pkg:pypi/requests@2.31.0 --checks memory-safety --format json \
+depscan scan pkg:pypi/requests@2.31.0 --checks mobile --format json \
   --no-banner -o "$SCANS/refused" > "$SCANS/refused.json" 2>/dev/null
 rc=$?
 echo "refused scan exit code: $rc"
@@ -96,7 +97,7 @@ assessed critical findings: 0
 findings total: 3, not assessed: 0
 ```
 
-A critical finding whose deciding analysis never ran carries `coverage.state: not_assessed` with the reason, and the gate counts it apart from the assessed ones. The negative case shows the other half of the contract: a requested capability that cannot run is exit code 4, and in json format the error document is on stdout, so the job that asked for it parses the refusal like any other document:
+A critical finding whose deciding analysis never ran carries `coverage.state: not_assessed` with the reason, and the gate counts it apart from the assessed ones. The negative case shows the other half of the contract: a requested capability that cannot run, here the `mobile` check this version does not implement, is exit code 4, and in json format the error document is on stdout, so the job that asked for it parses the refusal like any other document:
 
 ```text
 refused scan exit code: 4

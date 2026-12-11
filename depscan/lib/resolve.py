@@ -26,6 +26,7 @@ from analysis_lib.evidence import lookup
 from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError, open_current
 from analysis_lib.evidence.store import comparable_of
 from analysis_lib.findings import handles
+from analysis_lib.findings.assets import asset_handle, asset_key, asset_matches
 from analysis_lib.findings.decisions import alias_map_from_vulns, alias_map_key
 from analysis_lib.findings.exploitability import GRADES
 
@@ -38,15 +39,22 @@ DEFAULT_LIMIT = 25
 #: How many declaring projects one component candidate details.
 MAX_PROJECTS_PER_CANDIDATE = 8
 
+#: How many producer refs and finding ids one asset candidate lists; the
+#: candidate counts the rest in ``refCount`` and ``findingCount``.
+MAX_ASSET_REFS = 8
+MAX_ASSET_FINDING_IDS = 20
+
 #: The kinds a candidate can be, in the order ties between kinds are broken.
-KINDS = ("component", "finding", "unit", "project", "file", "evidence", "scan")
+KINDS = ("component", "finding", "asset", "unit", "project", "file", "evidence", "scan")
 
 #: The rule the candidates are ordered by, as the document states it.
 ORDER = (
     "by how the text matched (a handle or id, then an exact purl with a version, then an "
-    "advisory id or alias, a purl without a version, a unit or project name or an exact "
-    "path, then a bare package name or a path relative to a unit), then by kind "
-    "(component, finding, unit, project, file, evidence, scan), then components by finding "
+    "advisory id or alias, an asset handle, ref or identity, a purl without a version, a unit or "
+    "project name or an exact path, then a bare package name or a path relative to a "
+    "unit), then by kind "
+    "(component, finding, asset, unit, project, file, evidence, scan), then components by "
+    "finding "
     "count descending and findings by grade and severity, then by handle"
 )
 
@@ -56,6 +64,7 @@ _MATCH_RANK = {
     "purl": 1,
     "advisory": 2,
     "alias": 2,
+    "asset": 2,
     "purl-without-version": 2,
     "unit-name": 2,
     "project-name": 2,
@@ -281,6 +290,66 @@ def _finding_candidates(
             candidate["narrowedBy"] = {"component": component_handles[0]}
         out.append(candidate)
     return out
+
+
+def _asset_candidates(result: Any, text: str, scan: Optional[str]) -> List[Dict[str, Any]]:
+    """Candidates for the assets a finding names: one per type and identity,
+    matched by the asset's handle (``<type>/<identity>``), its ref or its
+    bare identity, exactly as a finding or a ``depscan why`` answer spells
+    it. A bare identity that two types spell (a workload and a service of
+    one name) resolves to one candidate per type, and the handle tells them
+    apart. A finding about packages only names no asset, so a scan without
+    assets resolves no asset candidate. Each candidate lists at most
+    :data:`MAX_ASSET_REFS` refs and :data:`MAX_ASSET_FINDING_IDS` finding
+    ids, and counts them all."""
+    out: Dict[tuple, Dict[str, Any]] = {}
+    for finding in result.findings:
+        if not isinstance(finding, dict):
+            continue
+        assets = finding.get("assets")
+        if not isinstance(assets, list):
+            continue
+        for asset in assets:
+            if not isinstance(asset, dict) or not asset_matches(asset, text):
+                continue
+            key = asset_key(asset)
+            type_, identity = key
+            entry = out.setdefault(
+                key,
+                {
+                    "kind": "asset",
+                    "handle": asset_handle(type_, identity),
+                    "label": f"{type_} {identity}",
+                    "matched": "asset",
+                    "assetType": type_,
+                    "identity": identity,
+                    "refs": [],
+                    "refCount": 0,
+                    "findingIds": [],
+                    "findingCount": 0,
+                    "scan": scan,
+                    "_seenRefs": set(),
+                    "_seenFindings": set(),
+                },
+            )
+            ref = asset.get("ref")
+            if isinstance(ref, str) and ref and ref not in entry["_seenRefs"]:
+                entry["_seenRefs"].add(ref)
+                entry["refCount"] += 1
+                if len(entry["refs"]) < MAX_ASSET_REFS:
+                    entry["refs"].append(ref)
+            finding_id = str(finding.get("id") or "")
+            if finding_id and finding_id not in entry["_seenFindings"]:
+                entry["_seenFindings"].add(finding_id)
+                entry["findingCount"] += 1
+                if len(entry["findingIds"]) < MAX_ASSET_FINDING_IDS:
+                    entry["findingIds"].append(finding_id)
+    candidates = []
+    for entry in out.values():
+        entry.pop("_seenRefs")
+        entry.pop("_seenFindings")
+        candidates.append(entry)
+    return candidates
 
 
 def _findings_by_text(result: Any, text: str) -> Tuple[List[Dict[str, Any]], str]:
@@ -677,6 +746,8 @@ def _free_text(
     reports_dir: str,
 ) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
+    # An asset a finding names, by its handle, its ref or its identity.
+    out += _asset_candidates(result, text, scan)
     # An advisory id or an alias of one: its findings.
     wanted, how = _findings_by_text(result, text)
     out += _finding_candidates(result, wanted, how, scan)

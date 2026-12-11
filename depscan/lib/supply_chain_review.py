@@ -15,6 +15,8 @@ from rich import box
 from rich.markup import escape
 from rich.table import Table
 
+from depscan.lib.binary_review import grade_cell
+
 #: The producer name the supply-chain findings carry.
 PRODUCER = "cdx-audit"
 
@@ -57,9 +59,17 @@ def supply_chain_rows(findings: Optional[Iterable[Any]]) -> List[Dict[str, Any]]
 
 
 def _packages(finding: Dict[str, Any]) -> str:
-    """The packages a finding names: its components, else the bom-ref of the
-    component it was located by, with the declaring file when it has one."""
+    """The packages a finding names: its components, else the identity of
+    the asset it is about, else the bom-ref of the component it was located
+    by, with the declaring file when it has one."""
     names = [str(component) for component in finding.get("components") or []]
+    if not names:
+        assets = finding.get("assets") if isinstance(finding.get("assets"), list) else []
+        names = [
+            str(asset.get("identity"))
+            for asset in assets
+            if isinstance(asset, dict) and asset.get("identity")
+        ]
     if not names:
         ref = _property(finding, "cdx-audit:bomRef")
         if ref:
@@ -91,7 +101,7 @@ def supply_chain_table(rows: List[Dict[str, Any]]) -> Table:
         min_width=150,
         caption=f"{COUNT_CAPTION}: {len(rows)}",
     )
-    for header in ("Rule", "Severity", "Package(s)", "Message"):
+    for header in ("Rule", "Severity", "Grade", "Package(s)", "Message"):
         # A purl or a URL in a message is one long word; fold it onto the
         # next line instead of cutting it with an ellipsis, so depscan.txt
         # carries it whole.
@@ -111,6 +121,7 @@ def supply_chain_table(rows: List[Dict[str, Any]]) -> Table:
         table.add_row(
             escape(str(finding.get("rule") or "")),
             escape(str(finding.get("severity") or "").upper()),
+            escape(grade_cell(finding)),
             escape(_packages(finding)),
             escape(message),
         )

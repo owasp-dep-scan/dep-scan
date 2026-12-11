@@ -8,7 +8,10 @@ from typing import Any, Dict
 import pytest
 from jsonschema import Draft202012Validator
 
+from analysis_lib.findings.categories import category_enum
+
 from analysis_lib.findings.model import (
+    Asset,
     Coverage,
     CoverageReason,
     Exploitability,
@@ -16,6 +19,7 @@ from analysis_lib.findings.model import (
     Finding,
     FindingProperty,
     Fix,
+    Isolation,
     Location,
     Producer,
     Reference,
@@ -125,7 +129,7 @@ def test_schema_names():
 def test_load_schema_metadata():
     schema = load_schema("finding")
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-    assert schema["$id"] == "urn:owasp:depscan:schema:finding:3"
+    assert schema["$id"] == "urn:owasp:depscan:schema:finding:4"
     assert schema["additionalProperties"] is False
 
 
@@ -145,7 +149,7 @@ def test_every_property_has_a_description():
     for name, prop in schema["properties"].items():
         assert prop.get("description"), f"property {name} has no description"
     for def_name, definition in schema["$defs"].items():
-        for name, prop in definition["properties"].items():
+        for name, prop in definition.get("properties", {}).items():
             assert prop.get("description"), f"$defs/{def_name} property {name} has no description"
 
 
@@ -160,6 +164,8 @@ def test_schema_and_model_agree():
         "coverage-reason": CoverageReason,
         "exploitability": Exploitability,
         "exploitability-axes": ExploitabilityAxes,
+        "asset": Asset,
+        "isolation": Isolation,
         "triage": Triage,
         "fix": Fix,
         "producer": Producer,
@@ -193,7 +199,7 @@ def test_example_validates(path):
 )
 def test_examples_cover_every_category(name):
     example = _example(name)
-    assert example["category"] in load_schema("finding")["properties"]["category"]["enum"]
+    assert example["category"] in load_schema("finding")["$defs"]["category"]["enum"]
 
 
 def test_examples_have_one_per_category():
@@ -203,6 +209,7 @@ def test_examples_have_one_per_category():
         "code",
         "crypto",
         "health",
+        "isolation",
         "license",
         "malware",
         "memory-safety",
@@ -237,6 +244,238 @@ def test_unknown_category_rejected():
     document = _base_finding()
     document["category"] = "typo"
     _rejects(document, "category", "not one of")
+
+
+def test_the_isolation_object_belongs_to_the_isolation_category():
+    """An isolation finding names its boundary and kind, and no other
+    category carries the object."""
+    document = _base_finding()
+    document["category"] = "isolation"
+    _rejects(document, "isolation", "required")
+    document["isolation"] = {"boundary": "container-host"}
+    _rejects(document, "kind", "required")
+    other = _base_finding()
+    other["isolation"] = {"boundary": "container-host", "kind": "configuration"}
+    _rejects(other, "category", "isolation")
+
+
+def test_isolation_category_accepted():
+    """The isolation category and its boundary object validate, and a
+    boundary value outside the enum is refused."""
+    document = _base_finding()
+    document["category"] = "isolation"
+    document["isolation"] = {"boundary": "container-host", "kind": "configuration"}
+    validate("finding", document)
+    document["isolation"] = {"boundary": "tent-host", "kind": "configuration"}
+    _rejects(document, "isolation", "boundary", "not one of")
+
+
+#: The category names, read from the schema the guard protects.
+_CATEGORY_SET = set(category_enum())
+
+#: How many category names one literal list may carry before it reads as a
+#: copy of the enum. A list of three is a scope (the categories one
+#: analyzer reports); four or more, making up at least three quarters of the
+#: list, is a partial copy that will drift. The check names share six words
+#: with the categories but are their own list, and stay under the share.
+_COPY_THRESHOLD = 4
+
+
+def _is_copy(values) -> bool:
+    values = [value for value in values if isinstance(value, str)]
+    hits = len(set(values) & _CATEGORY_SET)
+    return hits >= _COPY_THRESHOLD and hits * 4 >= len(set(values)) * 3
+
+#: How many backticked category names one documentation paragraph may carry.
+#: The check and capability names share some words with the categories
+#: (``license``, ``supply-chain``, ``crypto``), so a paragraph listing the
+#: checks names six; a paragraph that names eight is a copy of the enum.
+_DOC_COPY_THRESHOLD = 8
+
+_REPO = Path(__file__).parents[3]
+
+
+def _category_lists(node: Any, path=()):
+    """Every list of strings a schema carries in one place: an ``enum``, or
+    the ``const`` values of a ``oneOf`` or ``anyOf``, with its path."""
+    if isinstance(node, dict):
+        enum = node.get("enum")
+        if isinstance(enum, list):
+            yield path + ("enum",), [value for value in enum if isinstance(value, str)]
+        for key in ("oneOf", "anyOf"):
+            options = node.get(key)
+            if isinstance(options, list):
+                consts = [
+                    option.get("const")
+                    for option in options
+                    if isinstance(option, dict) and isinstance(option.get("const"), str)
+                ]
+                yield path + (key,), consts
+        for key, value in node.items():
+            yield from _category_lists(value, path + (key,))
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _category_lists(value, path + (index,))
+
+
+def _schema_copies(filename: str, schema: Any):
+    for path, values in _category_lists(schema):
+        if filename == "depscan-finding.schema.json" and path == ("$defs", "category", "enum"):
+            continue
+        if _is_copy(values):
+            yield f"{filename} at {'/'.join(map(str, path))}: {values}"
+
+
+def test_no_schema_carries_a_literal_category_list():
+    """The category enum is published once, as the finding schema's
+    ``$defs/category``; every other schema refers to it. A schema that grows
+    its own copy, whole or partial, as an enum or as a list of consts,
+    fails here."""
+    from analysis_lib.findings.schemas import published_files, schema_text
+
+    copies = []
+    for filename in published_files():
+        copies += _schema_copies(filename, json.loads(schema_text(filename)))
+    for filename in ("depscan-corpus.schema.json", "depscan-labels.schema.json"):
+        path = _REPO / "contrib" / "corpus" / filename
+        copies += _schema_copies(filename, json.loads(path.read_text(encoding="utf-8")))
+    assert not copies, copies
+
+
+def test_the_guard_sees_partial_and_const_copies():
+    """The guard's own positive controls: a partial enum and a oneOf of
+    consts are both copies."""
+    partial = {"properties": {"c": {"enum": ["vulnerability", "malware", "code", "crypto"]}}}
+    consts = {"oneOf": [{"const": name} for name in ("code", "crypto", "health", "mobile")]}
+    scope = {"enum": ["code", "crypto", "mobile"]}
+    checks = {"enum": ["all", "vulnerabilities", "reachability", "license", "supply-chain",
+                       "binary", "memory-safety", "mobile", "code", "crypto"]}
+    assert not list(_schema_copies("x.json", checks))
+    assert list(_schema_copies("x.json", partial))
+    assert list(_schema_copies("x.json", consts))
+    assert not list(_schema_copies("x.json", scope))
+    assert _python_copies("t.py", "X = ('code', 'crypto', 'health', 'mobile')\n")
+    assert _python_copies("t.py", "X = {'code': 1, 'crypto': 2, 'health': 3, 'mobile': 4}\n")
+    assert not _python_copies("t.py", "X = ('code', 'crypto', 'mobile')\n")
+    assert _flow_list_copies("t.ts", 'const c = ["code", "crypto", "health", "mobile"];')
+    assert _flow_list_copies("r.yaml", "category: [code, crypto, health, mobile]")
+    paragraph = ", ".join(f"`{name}`" for name in sorted(_CATEGORY_SET)[:8])
+    assert _doc_copies("d.mdx", f"Intro.\n\nOne of {paragraph}.\n")
+
+
+def _python_copies(name: str, text: str):
+    import ast
+
+    out = []
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            items = node.elts
+        elif isinstance(node, ast.Dict):
+            items = [key for key in node.keys if key is not None]
+        else:
+            continue
+        names = [
+            item.value
+            for item in items
+            if isinstance(item, ast.Constant) and isinstance(item.value, str)
+        ]
+        if _is_copy(names):
+            out.append(f"{name}:{node.lineno}")
+    return out
+
+
+def _flow_list_copies(name: str, text: str):
+    import re
+
+    out = []
+    for match in re.finditer(r"\[[^\[\]]*\]", text):
+        names = re.findall(r"[A-Za-z][A-Za-z-]*", match.group(0))
+        if _is_copy(names):
+            out.append(f"{name}:{text[: match.start()].count(chr(10)) + 1}")
+    return out
+
+
+def _doc_copies(name: str, text: str):
+    import re
+
+    out = []
+    line = 1
+    for paragraph in re.split(r"(\n\s*\n)", text):
+        names = set(re.findall(r"`([a-z-]+)`", paragraph))
+        if len(names & _CATEGORY_SET) >= _DOC_COPY_THRESHOLD:
+            out.append(f"{name}:{line}")
+        line += paragraph.count("\n")
+    return out
+
+
+def _source_files():
+    """The repository's own sources, documentation and agent plugin, when
+    the tests run from a checkout; tests and test data are left out, since
+    a test that lists categories is checking them."""
+    skip_parts = {"tests", "test", "node_modules", "build", "fixtures"}
+    skip_prefixes = ("contrib/corpus/results/",)
+    roots = [
+        _REPO / "depscan",
+        _REPO / "contrib",
+        _REPO / "agent-plugin",
+        _REPO / "documentation" / "docs",
+        _REPO / "documentation" / "src",
+    ]
+    roots += sorted((_REPO / "packages").glob("*/src"))
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*")):
+            relative = path.relative_to(_REPO)
+            if (
+                path.is_file()
+                and not skip_parts & set(relative.parts)
+                and not relative.as_posix().startswith(skip_prefixes)
+            ):
+                yield path
+    for name in ("README.md",):
+        if (_REPO / name).is_file():
+            yield _REPO / name
+
+
+def test_no_source_or_page_carries_a_literal_category_list():
+    """No Python tuple, list, set or dict, no TypeScript, JavaScript or YAML
+    list, and no documentation paragraph copies the category enum; code
+    reads :func:`analysis_lib.findings.categories.category_enum` and pages
+    link to the finding categories page."""
+    copies = []
+    for path in _source_files():
+        name = str(path.relative_to(_REPO))
+        suffix = path.suffix
+        if suffix not in (".py", ".ts", ".tsx", ".js", ".mjs", ".yaml", ".yml", ".md", ".mdx"):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if suffix == ".py":
+            copies += _python_copies(name, text)
+        elif suffix in (".md", ".mdx"):
+            copies += _doc_copies(name, text)
+        else:
+            copies += _flow_list_copies(name, text)
+    assert not copies, copies
+
+
+def test_the_category_table_names_the_enum():
+    """The registry's display table carries one entry per category, no more
+    and no fewer, and every category has its section on the finding
+    categories page."""
+    from analysis_lib.analyzers import CATEGORY_DOCS
+
+    names = [entry.name for entry in CATEGORY_DOCS]
+    assert len(names) == len(set(names))
+    assert set(names) == set(category_enum())
+    page = _REPO / "documentation" / "docs" / "results" / "finding-categories.mdx"
+    if page.is_file():
+        headings = {
+            line[3:].strip().lower()
+            for line in page.read_text(encoding="utf-8").splitlines()
+            if line.startswith("## ")
+        }
+        assert set(category_enum()) <= headings
 
 
 def test_extra_property_rejected():

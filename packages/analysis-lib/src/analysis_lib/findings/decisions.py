@@ -92,74 +92,75 @@ CONFIDENCE_ORDER = tuple(_EXPECT_KEYS["confidence"]["enum"])
 #: records in the manifest when it assessed them.
 REQUIRE_CAPABILITIES = tuple(_PROPERTIES["require"]["items"]["properties"]["capability"]["enum"])
 
-#: The reach axis values each reach selector matches. A reach assessed as
-#: ``unknown`` (analyzers ran, the package was not observed) matches none,
-#: because an unobserved package is not a refuted one.
+#: The reach axis values each reach selector matches, as the selector
+#: table declares them. A reach assessed as ``unknown`` (analyzers ran, the
+#: package was not observed) matches none, because an unobserved package is
+#: not a refuted one.
 REACH_SELECTOR_VALUES = {
-    "reached": frozenset({"proven", "likely"}),
-    "not_reached": frozenset({"unlikely", "refuted"}),
-    "not_assessed": frozenset({"not_assessed"}),
+    name: frozenset(values)
+    for name, values in analyzers_lib.selector_key("reach").match.classes.items()  # type: ignore[union-attr]
 }
 
-#: The barrier axis values each barrier selector matches.
+#: The barrier axis values each barrier selector matches, as the selector
+#: table declares them.
 BARRIER_SELECTOR_VALUES = {
-    "proven": frozenset({"proven"}),
-    "likely": frozenset({"proven", "likely"}),
-    "none": frozenset({"unlikely", "refuted"}),
-    "not_assessed": frozenset({"not_assessed"}),
+    name: frozenset(values)
+    for name, values in analyzers_lib.selector_key("barrier").match.classes.items()  # type: ignore[union-attr]
 }
 
 #: Severities that may appear as a ``max_severity`` ceiling (``unknown`` is
 #: never matched by a ceiling because an unrated finding is not low impact).
-MAX_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+MAX_SEVERITY_ORDER = analyzers_lib.selector_key("max_severity").values  # type: ignore[union-attr]
 
-#: Selector keys whose value is a boolean in TOML, YAML and ``key=true|false``.
-BOOLEAN_SELECTOR_KEYS = frozenset(
-    {
-        "malware",
-        "new",
-        "known_exploits",
-        "poc",
-        "endpoint_reached",
-        "direct",
-        "deployed",
-        "usage_data",
-        "fixable",
+
+def boolean_selector_keys() -> frozenset:
+    """Selector keys whose value is a boolean in TOML, YAML and
+    ``key=true|false``: the boolean keys of the registry's selector table,
+    read from the table on every call."""
+    return frozenset(key.name for key in analyzers_lib.SELECTOR_KEYS if key.type == "boolean")
+
+
+def list_selector_keys() -> Dict[str, Tuple[str, str]]:
+    """The selector keys whose value is a list the grammar spells with the
+    key's ``list_separator``, with that separator and the item type: the
+    array keys of the table, read from the table on every call."""
+    return {
+        key.name: (key.list_separator or "|", key.item_type)
+        for key in analyzers_lib.SELECTOR_KEYS
+        if key.type == "array"
     }
-)
 
-#: The selector keys of an expect entry, the --fail-on grammar and focus rules,
-#: in the order the documentation lists them. ``version_range`` narrows
-#: ``purl`` and is not a selector on its own. ``unit`` and ``project`` select
-#: by where a finding lives in a workspace (see
-#: :mod:`analysis_lib.findings.placement`). There are no exploit-likelihood
-#: selectors: the vulnerability database carries neither a KEV flag nor an
-#: EPSS score, and a selector nothing can satisfy would only ever read as a
-#: silent clean result.
-SELECTOR_KEYS = (
-    "category",
-    "severity",
-    "max_severity",
-    "grade",
-    "reach",
-    "barrier",
-    "malware",
-    "known_exploits",
-    "poc",
-    "endpoint_reached",
-    "direct",
-    "deployed",
-    "usage_data",
-    "audit_mode",
-    "fixable",
-    "rule",
-    "purl",
-    "version_range",
-    "confidence",
-    "unit",
-    "project",
-    "new",
-)
+
+def selector_keys() -> Tuple[str, ...]:
+    """The selector keys of an expect entry, the --fail-on grammar and focus
+    rules, in the order the registry's selector table publishes them, read
+    from the table on every call. ``version_range`` narrows ``purl`` and is
+    not a selector on its own. ``unit`` and ``project`` select by where a
+    finding lives in a workspace (see :mod:`analysis_lib.findings.placement`).
+    There are no exploit-likelihood selectors: the vulnerability database
+    carries neither a KEV flag nor an EPSS score, and a selector nothing can
+    satisfy would only ever read as a silent clean result."""
+    return analyzers_lib.gate_selector_keys()
+
+
+def __getattr__(name: str) -> Any:
+    """``SELECTOR_KEYS``, ``BOOLEAN_SELECTOR_KEYS`` and
+    ``LIST_SELECTOR_KEYS``, derived from the registry's selector table when
+    they are read rather than captured when this module loads."""
+    if name == "SELECTOR_KEYS":
+        return selector_keys()
+    if name == "BOOLEAN_SELECTOR_KEYS":
+        return boolean_selector_keys()
+    if name == "LIST_SELECTOR_KEYS":
+        return list_selector_keys()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+#: The selector table the shipped registry publishes, captured here so a
+#: test or a caller that extends the table gets the decisions entries
+#: checked against the schema that table generates, not against the shipped
+#: file.
+_SHIPPED_SELECTOR_TABLE = analyzers_lib.SELECTOR_KEYS
 
 #: Why ``focus`` is refused wherever a gate reads selectors. The focus set
 #: is capped, so whether a finding is in it depends on the cap and on every
@@ -211,18 +212,22 @@ def requirement_capabilities(
 
 def _decisions_schema_errors(document: Dict[str, Any]) -> List[Any]:
     """The schema violations of a decisions document, against the
-    published schema for the shipped registry and against the schema the
-    registry generates for any other (its ``require.capability`` enum)."""
+    published schema for the shipped registry and selector table, and
+    against the schema the registry generates for any other (its
+    ``require.capability`` enum and its selector grammar)."""
     registry = analyzers_lib.default()
-    if registry is analyzers_lib.REGISTRY:
+    shipped_table = analyzers_lib.SELECTOR_KEYS is _SHIPPED_SELECTOR_TABLE
+    if registry is analyzers_lib.REGISTRY and shipped_table:
         return validation_errors(DECISIONS_SCHEMA, document)
     from jsonschema import Draft202012Validator
 
-    schema = json.loads(
-        analyzers_lib.decisions_schema_text(
-            schema_text(f"{DECISIONS_SCHEMA}.schema.json"), registry
-        )
-    )
+    text = schema_text(f"{DECISIONS_SCHEMA}.schema.json")
+    if not shipped_table:
+        # An extended selector table gets the grammar it generates: the
+        # probe keys a test or a caller adds are checked by the schema that
+        # carries them.
+        text = analyzers_lib.selectors_schema_text(text, "decisions-expect")
+    schema = json.loads(analyzers_lib.decisions_schema_text(text, registry))
     validator = Draft202012Validator(
         schema, registry=_schema_registry(), format_checker=FORMAT_CHECKER
     )
@@ -614,7 +619,11 @@ def _schema_problems(document: Dict[str, Any]) -> List[Tuple[Tuple[Any, ...], st
             message = _selector_problem(error.instance)
         elif error.validator == "anyOf" and path[:1] == ("expect",):
             message = "needs at least one selector"
-            valid = [key for key in SELECTOR_KEYS if key != "version_range"]
+            valid = [
+                key.name
+                for key in analyzers_lib.SELECTOR_KEYS
+                if "gate" in key.surfaces and key.match.kind != "narrows"
+            ]
         elif error.validator == "dependentRequired":
             message = "version_range narrows purl and needs purl"
         elif error.validator == "required" and "then" in error.schema_path:
@@ -831,7 +840,7 @@ def decisions_from_document(document: Dict[str, Any], *, path: Optional[str] = N
         ExpectEntry(
             id=str(entry["id"]),
             action=str(entry["action"]),
-            selectors={key: entry[key] for key in SELECTOR_KEYS if key in entry},
+            selectors={key: entry[key] for key in selector_keys() if key in entry},
             description=entry.get("description"),
         )
         for entry in document.get("expect") or []
@@ -977,30 +986,6 @@ def _floor_matches(value: Optional[str], floor: str, order: Sequence[str]) -> bo
     if value not in order or floor not in order:
         return False
     return order.index(value) <= order.index(floor)
-
-
-def _reach_of(finding: Dict[str, Any]) -> Optional[str]:
-    """The reach axis value of a finding, None without an exploitability
-    assessment."""
-    exploitability = finding.get("exploitability")
-    if not isinstance(exploitability, dict):
-        return None
-    axes = exploitability.get("axes")
-    if not isinstance(axes, dict):
-        return None
-    return axes.get("reach")
-
-
-def _barrier_of(finding: Dict[str, Any]) -> Optional[str]:
-    """The barrier axis value of a finding, None without an exploitability
-    assessment."""
-    exploitability = finding.get("exploitability")
-    if not isinstance(exploitability, dict):
-        return None
-    axes = exploitability.get("axes")
-    if not isinstance(axes, dict):
-        return None
-    return axes.get("barrier")
 
 
 def finding_properties_map(finding: Dict[str, Any]) -> Dict[str, str]:
@@ -1267,11 +1252,176 @@ def finding_intelligence_signals(finding: Dict[str, Any]) -> List[str]:
     return signals
 
 
-def _ceiling_matches(value: Optional[str], ceiling: str) -> bool:
-    """Whether ``value`` is at ``ceiling`` or less severe; ``unknown`` never matches."""
-    if value not in MAX_SEVERITY_ORDER or ceiling not in MAX_SEVERITY_ORDER:
+def _value_at(document: Any, path: Sequence[str]) -> Any:
+    """The value the object keys of ``path`` lead to, None when a step is
+    missing or not an object."""
+    for step in path:
+        if not isinstance(document, dict):
+            return None
+        document = document.get(step)
+    return document
+
+
+def _ints(values: Any) -> Set[int]:
+    """The integers of a list, booleans left out."""
+    return {
+        value
+        for value in (values if isinstance(values, list) else [])
+        if isinstance(value, int) and not isinstance(value, bool)
+    }
+
+
+@dataclass(frozen=True)
+class _MatchContext:
+    """What a fact evaluator may read besides the finding: the whole
+    selector object (``version_range`` narrows ``purl``) and the scan facts
+    :func:`finding_matches_selectors` was given."""
+
+    selectors: Dict[str, Any]
+    alias_map: Optional[Dict[str, Set[str]]]
+    has_baseline: bool
+    usage_data: Optional[bool]
+
+
+def _fact_known_exploits(finding, key, value, context) -> bool:
+    return finding_has_known_exploits(finding) is bool(value)
+
+
+def _fact_poc(finding, key, value, context) -> bool:
+    return finding_has_poc(finding) is bool(value)
+
+
+def _fact_measured(finding, key, value, context) -> bool:
+    # A fact the scan did not measure matches neither value.
+    fact = selector_fact(finding, key)
+    return fact is not None and fact is bool(value)
+
+
+def _fact_usage_data(finding, key, value, context) -> bool:
+    effective = finding_usage_data(finding)
+    if effective is None:
+        effective = (
+            scan_has_usage_data([finding])
+            if context.usage_data is None
+            else bool(context.usage_data)
+        )
+    return effective is bool(value)
+
+
+def _fact_audit_mode(finding, key, value, context) -> bool:
+    return finding_audit_mode(finding) == str(value)
+
+
+def _fact_fixable(finding, key, value, context) -> bool:
+    return finding_is_fixable(finding) is bool(value)
+
+
+def _fact_rule(finding, key, value, context) -> bool:
+    return bool(
+        {alias_map_key(str(rule)) for rule in value} & _aliases_of(finding, context.alias_map)
+    )
+
+
+def _fact_purl(finding, key, value, context) -> bool:
+    components = finding.get("components")
+    return any(
+        _component_matches_purl(component, str(value), context.selectors.get("version_range"))
+        for component in (components if isinstance(components, list) else [])
+        if isinstance(component, str)
+    )
+
+
+def _fact_new(finding, key, value, context) -> bool:
+    if not context.has_baseline:
         return False
-    return MAX_SEVERITY_ORDER.index(value) >= MAX_SEVERITY_ORDER.index(ceiling)
+    return (finding.get("baseline") == "new") is bool(value)
+
+
+def _fact_placement(finding, key, value, context) -> bool:
+    # unit and project are matched together, after every other key, by the
+    # placement the caller passed.
+    return True
+
+
+#: The evaluators of the ``fact`` match kind, by the fact name a selector
+#: key's :class:`analysis_lib.analyzers.SelectorMatch` names.
+_FACT_EVALUATORS = {
+    "known_exploits": _fact_known_exploits,
+    "poc": _fact_poc,
+    "measured": _fact_measured,
+    "usage_data": _fact_usage_data,
+    "audit_mode": _fact_audit_mode,
+    "fixable": _fact_fixable,
+    "rule": _fact_rule,
+    "purl": _fact_purl,
+    "new": _fact_new,
+    "placement": _fact_placement,
+}
+
+
+def _key_matches(
+    declaration: analyzers_lib.SelectorKey,
+    finding: Dict[str, Any],
+    value: Any,
+    context: _MatchContext,
+) -> bool:
+    """Whether one finding matches one selector, by the key's declared
+    match.
+
+    :raises ValueError: when the key names a match kind or a fact this
+        evaluator does not know: a key with no evaluator must fail loudly,
+        never match every finding.
+    """
+    match = declaration.match
+    kind = match.kind
+    if kind in ("narrows", "query"):
+        return True
+    if kind == "fact":
+        evaluator = _FACT_EVALUATORS.get(match.fact)
+        if evaluator is None:
+            raise ValueError(
+                f"the selector key {declaration.name} reads the fact {match.fact!r}, "
+                "which no evaluator answers"
+            )
+        return evaluator(finding, declaration.name, value, context)
+    found = _value_at(finding, match.path)
+    if found is None and match.default:
+        found = match.default
+    if kind == "equals":
+        return found is not None and found == str(value)
+    if kind == "one-of":
+        wanted = [str(item) for item in value] if isinstance(value, list) else [str(value)]
+        return found is not None and found in wanted
+    if kind == "floor":
+        return _floor_matches(found, str(value), declaration.values)
+    if kind == "ceiling":
+        order = declaration.values
+        if found not in order or value not in order:
+            return False
+        return order.index(found) >= order.index(value)
+    if kind == "class":
+        return found in match.classes.get(str(value), ())
+    if kind == "is":
+        return (found == match.constant) is bool(value)
+    if kind == "intersects":
+        wanted_ints = _ints(value if isinstance(value, list) else [value])
+        return bool(wanted_ints & _ints(found))
+    if kind == "item":
+        wanted_text = str(value)
+        return any(
+            isinstance(item, dict) and any(item.get(name) == wanted_text for name in match.fields)
+            for item in (found if isinstance(found, list) else [])
+        )
+    if kind == "asset":
+        from analysis_lib.findings.assets import asset_matches
+
+        return any(
+            asset_matches(item, str(value)) for item in (found if isinstance(found, list) else [])
+        )
+    raise ValueError(
+        f"the selector key {declaration.name} names the match kind {kind!r}, which no "
+        "evaluator answers"
+    )
 
 
 def finding_matches_selectors(
@@ -1285,6 +1435,13 @@ def finding_matches_selectors(
 ) -> bool:
     """Whether one finding document matches every selector.
 
+    Each key is evaluated by the match its declaration in the registry's
+    selector table (:data:`analysis_lib.analyzers.SELECTOR_KEYS`) names, so
+    a key added to the table is evaluated without an edit here, and a key
+    the table does not declare is refused with ValueError rather than
+    matching every finding. The query-only keys are the query verb's to
+    evaluate and pass here.
+
     ``alias_map`` (see :func:`alias_map_from_vulns`) lets the ``rule``
     selector match an alias of the finding's advisory; without it only the
     rule id itself is compared. ``has_baseline`` says the run compared with a baseline, which
@@ -1295,82 +1452,20 @@ def finding_matches_selectors(
     match nothing without it, for the same reason. ``usage_data`` records
     whether the scan collected usage or reachability data for any package.
     """
+    context = _MatchContext(
+        selectors=selectors,
+        alias_map=alias_map,
+        has_baseline=has_baseline,
+        usage_data=usage_data,
+    )
     for key, value in selectors.items():
         if value is None:
             continue
-        if key == "category":
-            if finding.get("category") != value:
-                return False
-        elif key == "severity":
-            if not _floor_matches(finding.get("severity"), str(value), SEVERITY_ORDER):
-                return False
-        elif key == "max_severity":
-            if not _ceiling_matches(finding.get("severity"), str(value)):
-                return False
-        elif key == "grade":
-            exploitability = finding.get("exploitability")
-            grade = (
-                exploitability.get("grade") if isinstance(exploitability, dict) else None
-            ) or "unassessed"
-            if not _floor_matches(grade, str(value), GRADE_ORDER):
-                return False
-        elif key == "reach":
-            # A finding graded without a reach axis, exploitability absent
-            # included, was not assessed for reach.
-            reach = _reach_of(finding) or "not_assessed"
-            if reach not in REACH_SELECTOR_VALUES.get(str(value), frozenset()):
-                return False
-        elif key == "barrier":
-            barrier = _barrier_of(finding) or "not_assessed"
-            if barrier not in BARRIER_SELECTOR_VALUES.get(str(value), frozenset()):
-                return False
-        elif key == "malware":
-            if (finding.get("category") == "malware") is not bool(value):
-                return False
-        elif key == "known_exploits":
-            if finding_has_known_exploits(finding) is not bool(value):
-                return False
-        elif key == "poc":
-            if finding_has_poc(finding) is not bool(value):
-                return False
-        elif key in MEASURED_SELECTOR_KEYS:
-            # A fact the scan did not measure matches neither value.
-            fact = selector_fact(finding, key)
-            if fact is None or fact is not bool(value):
-                return False
-        elif key == "usage_data":
-            effective = finding_usage_data(finding)
-            if effective is None:
-                effective = (
-                    scan_has_usage_data([finding]) if usage_data is None else bool(usage_data)
-                )
-            if effective is not bool(value):
-                return False
-        elif key == "audit_mode":
-            if finding_audit_mode(finding) != str(value):
-                return False
-        elif key == "fixable":
-            if finding_is_fixable(finding) is not bool(value):
-                return False
-        elif key == "rule":
-            if not {alias_map_key(str(rule)) for rule in value} & _aliases_of(finding, alias_map):
-                return False
-        elif key == "purl":
-            components = finding.get("components")
-            if not any(
-                _component_matches_purl(component, str(value), selectors.get("version_range"))
-                for component in (components if isinstance(components, list) else [])
-                if isinstance(component, str)
-            ):
-                return False
-        elif key == "confidence":
-            if not _floor_matches(finding.get("confidence"), str(value), CONFIDENCE_ORDER):
-                return False
-        elif key == "new":
-            if not has_baseline:
-                return False
-            if (finding.get("baseline") == "new") is not bool(value):
-                return False
+        declaration = analyzers_lib.selector_key(key)
+        if declaration is None:
+            raise ValueError(f"{key!r} is not a selector key of the registry's selector table")
+        if not _key_matches(declaration, finding, value, context):
+            return False
     if selectors_need_placement(selectors):
         return placement_matches(
             placement.of(finding) if placement is not None else None, selectors
@@ -2294,9 +2389,9 @@ def check_selectors(values: Dict[str, Any], *, origin: str = "--fail-on") -> Dic
             raise DecisionsError(f"{origin}: {FOCUS_SELECTOR_REFUSAL}")
         if key in REMOVED_SELECTOR_KEYS:
             raise DecisionsError(f"{origin}: {removed_selector_message(key)}")
-        if key not in SELECTOR_KEYS:
+        if key not in selector_keys():
             raise DecisionsError(
-                f"{origin}: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"
+                f"{origin}: {key!r} is not a selector; valid values: {', '.join(selector_keys())}"
             )
     entry: Dict[str, Any] = {"id": "fail-on", "action": "fail", **values}
     return dict(_checked_entry(entry, origin).selectors)
@@ -2332,18 +2427,29 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
             raise DecisionsError(f"--fail-on: {FOCUS_SELECTOR_REFUSAL}")
         if key in REMOVED_SELECTOR_KEYS:
             raise DecisionsError(f"--fail-on: {removed_selector_message(key)}")
-        if key not in SELECTOR_KEYS:
+        if key not in selector_keys():
             raise DecisionsError(
-                f"--fail-on: {key!r} is not a selector; valid values: {', '.join(SELECTOR_KEYS)}"
+                f"--fail-on: {key!r} is not a selector; valid values: {', '.join(selector_keys())}"
             )
         if key in entry:
             raise DecisionsError(
-                f"--fail-on: {key} is given twice; give each selector once (rule takes "
-                "several ids joined by |)"
+                f"--fail-on: {key} is given twice; give each selector once (a list "
+                "selector takes several values joined by |)"
             )
-        if key == "rule":
-            entry[key] = [item.strip() for item in value.split("|") if item.strip()]
-        elif key in BOOLEAN_SELECTOR_KEYS and value.lower() in ("true", "false"):
+        list_keys = list_selector_keys()
+        if key in list_keys:
+            separator, item_type = list_keys[key]
+            items = [item.strip() for item in value.split(separator) if item.strip()]
+            if item_type == "integer":
+                try:
+                    items = [int(item) for item in items]
+                except ValueError:
+                    raise DecisionsError(
+                        f"--fail-on: {key} takes whole numbers joined by {separator}; "
+                        f"got {value!r}"
+                    ) from None
+            entry[key] = items
+        elif key in boolean_selector_keys() and value.lower() in ("true", "false"):
             entry[key] = value.lower() == "true"
         else:
             entry[key] = value

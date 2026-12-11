@@ -63,6 +63,14 @@ def _binary_name(finding: Dict[str, Any]) -> str:
     return ""
 
 
+def grade_cell(finding: Dict[str, Any]) -> str:
+    """The exploitability grade a table shows for a finding, ``-`` when the
+    finding carries none."""
+    exploitability = finding.get("exploitability")
+    grade = exploitability.get("grade") if isinstance(exploitability, dict) else None
+    return str(grade) if grade else "-"
+
+
 def binary_hardening_table(rows: List[Dict[str, Any]]) -> Table:
     """The console table of the review's binary-hardening findings.
 
@@ -77,7 +85,7 @@ def binary_hardening_table(rows: List[Dict[str, Any]]) -> Table:
         min_width=150,
         caption=f"Binary hardening findings count: {len(rows)}",
     )
-    for header in ("Binary", "Check", "Severity", "Title"):
+    for header in ("Binary", "Check", "Severity", "Grade", "Title"):
         table.add_column(header=header, vertical="top")
     for finding in rows:
         # The cells are text from the binary and the check, never markup: a
@@ -86,6 +94,7 @@ def binary_hardening_table(rows: List[Dict[str, Any]]) -> Table:
             escape(_binary_name(finding)),
             escape(str(finding.get("rule") or "")),
             escape(str(finding.get("severity") or "").upper()),
+            escape(grade_cell(finding)),
             escape(str(finding.get("title") or "")),
         )
     return table

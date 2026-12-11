@@ -962,6 +962,13 @@ FAIL_ON_SAMPLES = {
     "grade": ("high", "high"),
     "reach": ("reached", "reached"),
     "barrier": ("proven", "proven"),
+    "presence": ("proven", "proven"),
+    "exposure": ("likely", "likely"),
+    "producer": ("blint|cdx-audit", ["blint", "cdx-audit"]),
+    "cwe": ("79|89", [79, 89]),
+    "asset_type": ("crypto-asset", "crypto-asset"),
+    "asset": ("oid=1.2.840.113549.2.5", "oid=1.2.840.113549.2.5"),
+    "boundary": ("container-host", "container-host"),
     "malware": ("false", False),
     "known_exploits": ("true", True),
     "poc": ("true", True),
@@ -1086,7 +1093,7 @@ def test_the_require_capabilities_are_the_ones_a_stage_records():
     assert "supply-chain" in REQUIRE_CAPABILITIES and "binary" in REQUIRE_CAPABILITIES
 
 
-@pytest.mark.parametrize("capability", ["memory-safety", "mobile", "code", "crypto"])
+@pytest.mark.parametrize("capability", ["mobile", "code", "crypto"])
 def test_a_requirement_no_stage_can_meet_is_refused(capability):
     with pytest.raises(DecisionsError) as excinfo:
         parse_decisions_document(f'[[require]]\ncapability = "{capability}"\n')
@@ -1256,7 +1263,13 @@ def test_the_floors_compare_most_severe_first():
     assert CONFIDENCE_ORDER == ("high", "medium", "low")
     expect = load_schema("depscan-decisions")["properties"]["expect"]["items"]["properties"]
     assert tuple(expect["reach"]["enum"]) == tuple(REACH_SELECTOR_VALUES)
-    assert tuple(expect["category"]["enum"]) == CATEGORIES
+    category = expect["category"]
+    if "enum" in category:
+        assert tuple(category["enum"]) == CATEGORIES
+    else:
+        # The decisions schema names its categories by referring to the
+        # finding schema's definition, which is the one copy of the list.
+        assert category["$ref"] == "depscan-finding.schema.json#/$defs/category"
 
 
 # --- selectors on facts a scan may not have measured ---------------------------------

@@ -21,10 +21,23 @@ _NamespaceT = TypeVar("_NamespaceT", bound=argparse.Namespace)
 
 
 #: Path keys that a relative value in depscan.toml resolves against the
-#: directory of that file, so a rule table kept next to the config is found
-#: whatever directory the scan runs from. Keys older than v7 keep resolving
-#: against the working directory, as they always have.
-CONFIG_RELATIVE_PATHS = ("exploitability_rules", "focus_rules")
+#: directory of that file, so a rule table or a memory-API file kept next
+#: to the config is found whatever directory the scan runs from. Keys
+#: older than v7 keep resolving against the working directory, as they
+#: always have.
+CONFIG_RELATIVE_PATHS = ("exploitability_rules", "focus_rules", "memory_api_config")
+
+#: Keys a depscan.toml cannot set, with the way to set them instead. The
+#: default config file is ``.config/depscan.toml`` under the directory the
+#: scan starts in, which is often the scanned project, so a key that lets
+#: the scan run the project's own build steps is accepted only from the
+#: command line or the environment.
+CLI_ONLY_KEYS = {
+    "memory_safety_configure": (
+        "running the project's CMake configure is allowed only with "
+        "--memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true"
+    ),
+}
 
 #: The one table that is a setting of its own and not a group of option
 #: values: ``[tools.<name>]`` holds the arguments and environment of the
@@ -174,6 +187,11 @@ class ArgumentParser(argparse.ArgumentParser):
             if dest in IGNORED_KEYS:
                 LOG.warning(
                     "The key '%s' in %s is ignored: %s.", key, config, IGNORED_KEYS[dest]
+                )
+                continue
+            if dest in CLI_ONLY_KEYS:
+                LOG.warning(
+                    "The key '%s' in %s is ignored: %s.", key, config, CLI_ONLY_KEYS[dest]
                 )
                 continue
             if dest not in changed_args:

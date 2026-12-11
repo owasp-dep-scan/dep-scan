@@ -248,6 +248,8 @@ def resolve(
         options["reachability_analyzer"] = "off"
     if "supply-chain" in enabled:
         options["risk_audit"] = True
+    if "memory-safety" in enabled:
+        options["memory_safety"] = True
     append_project_types: List[str] = []
     append_techniques: List[str] = []
     for name, spec in table.items():

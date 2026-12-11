@@ -597,6 +597,123 @@ def _read_reachability_tool_report(
     )
 
 
+def _memory_safety_runs(scan_dir) -> Dict[str, Dict[str, Any]]:
+    """The atom runs the manifest's memory-safety entries record, by the
+    findings document each one wrote."""
+    manifest = scan_directory.read_manifest(scan_dir) or {}
+    runs: Dict[str, Dict[str, Any]] = {}
+    for analyzer in manifest.get("analyzers") or []:
+        if not isinstance(analyzer, dict) or analyzer.get("name") != "memory-safety":
+            continue
+        run = analyzer.get("run")
+        for atom_run in (run.get("atomRuns") if isinstance(run, dict) else None) or []:
+            if isinstance(atom_run, dict) and atom_run.get("findings"):
+                runs[str(atom_run["findings"])] = atom_run
+    return runs
+
+
+def _read_memory_safety_report(
+    scan_dir,
+    files,
+    entry,
+    relative,
+    path,
+    document,
+    source_root,
+    versions,
+    reads,
+):
+    """One atom memory-safety findings document as evidence records.
+
+    Only the findings documents (``*-memory-safety.json``) are read; the
+    parse reports, the SARIF, the atom files and the empty BOM beside them
+    are the run's other outputs. The document is read by shape exactly as
+    the scan read it. The manifest's ``run`` object names, per findings
+    document, the analysed directory's name (which atom wrote in front of
+    each path) and, for a dependency run, the package purl the scan
+    attributed the findings to, so the rebuilt records carry the same
+    attribution. A run the manifest does not describe (an earlier
+    version's) is read with the project root its place in the layout
+    names. The BOM documents the manifest lists feed the vendored-path
+    index of an application run, and the parse report beside the findings
+    file feeds the coverage caveats.
+    """
+    from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+    from analysis_lib.evidence.adapters import not_assessed
+
+    if not str(relative).endswith(MEMORY_SAFETY_FINDINGS_SUFFIX):
+        return False
+    document, problem = _validated_memory_safety(document)
+    if problem:
+        reads.append((relative, not_assessed(problem)))
+        return True
+    atom_run = _memory_safety_runs(scan_dir).get(str(relative)) or {}
+    purl = str(atom_run.get("purl") or "") or None
+    components = []
+    if purl is None:
+        for candidate in files:
+            if candidate.get("role") != "bom":
+                continue
+            bom_path = os.path.join(scan_dir, *str(candidate.get("path")).split("/"))
+            bom_document = _read_json(bom_path)
+            if not isinstance(bom_document, dict):
+                continue
+            metadata = bom_document.get("metadata")
+            if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
+                components.append(metadata["component"])
+            components.extend(
+                c for c in bom_document.get("components") or [] if isinstance(c, dict)
+            )
+    if atom_run.get("inputName"):
+        project_root = str(atom_run["inputName"])
+    else:
+        group = _group_of(entry)
+        project_root = _project_root_of(scan_dir, group, source_root) if group[1] else source_root
+    parse_report = None
+    parse_path = os.path.join(
+        scan_dir, *str(relative)[: -len(MEMORY_SAFETY_FINDINGS_SUFFIX)].split("/")
+    ) + "-parse-report.json"
+    parse_document = _read_json(parse_path)
+    if isinstance(parse_document, dict):
+        parse_report = parse_document
+    reads.append(
+        (
+            relative,
+            memory_safety_adapter.extract(
+                document,
+                source=relative,
+                producer_version=versions.get("atom", ""),
+                source_root=project_root,
+                bom_components=components,
+                parse_report=parse_report,
+                attribution_purl=purl,
+            ),
+        )
+    )
+    return True
+
+
+def _validated_memory_safety(document):
+    """The findings document as the adapter takes it, with the reason it is
+    unusable when the JSON holds something other than atom's array."""
+    if isinstance(document, list):
+        return document, None
+    return None, (
+        "the atom memory-safety findings were not assessed: the file holds a "
+        f"{type(document).__name__}, not the JSON array atom writes"
+    )
+
+
+#: The name every atom memory-safety findings document ends with; the
+#: other files of a run are not findings.
+MEMORY_SAFETY_FINDINGS_SUFFIX = "-memory-safety.json"
+
+#: The raw reports the rebuild reads, per analyzer, by the end of their
+#: name, when an analyzer's producer directory holds other files too. A
+#: file that does not match is not opened.
+_RAW_REPORT_NAMES = {"memory-safety": MEMORY_SAFETY_FINDINGS_SUFFIX}
+
+
 #: The rebuild's raw-report readers, by analyzer name. The registry
 #: decides which analyzers' raw reports the rebuild reads
 #: (``reports.rebuild``); this table is the reader each one uses.
@@ -604,6 +721,7 @@ _RAW_REPORT_READERS = {
     "blint": _read_blint_report,
     "cdx-audit": _read_cdx_audit_report,
     "tracebom": _read_tracebom_report,
+    "memory-safety": _read_memory_safety_report,
     "rusi": _read_reachability_tool_report,
     "golem": _read_reachability_tool_report,
     "kosi": _read_reachability_tool_report,
@@ -685,6 +803,9 @@ def _rebuild_from_manifest(
             continue
         reader = _RAW_REPORT_READERS.get(spec.name)
         if reader is None:
+            continue
+        suffix = _RAW_REPORT_NAMES.get(spec.name)
+        if suffix and not relative.endswith(suffix):
             continue
         path = os.path.join(scan_dir, *relative.split("/"))
         document = _read_json(path)

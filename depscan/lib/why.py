@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
+from analysis_lib.findings.assets import asset_handle, asset_key
 from analysis_lib.findings.decisions import alias_map_key
 from analysis_lib.findings.exploitability import (
     AXES,
@@ -871,6 +872,64 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
 # --- the component view -----------------------------------------------------------------
 
 
+def why_asset(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
+    """Explain one asset a finding names: the findings about it and the
+    evidence records of those findings. The subject is found by its type
+    and identity together, which is what stays stable across runs, never by
+    the bom-ref that spelled it; a service that spells a workload's identity
+    is another asset."""
+    identity = candidate["identity"]
+    type_ = candidate.get("assetType")
+    findings = []
+    record_ids: List[str] = []
+    for finding, _where in ctx.placed_findings():
+        for asset in as_list(finding.get("assets")):
+            if not isinstance(asset, dict) or asset_key(asset) != (type_, identity):
+                continue
+            findings.append(finding)
+            for record_id in as_list(finding.get("evidence")):
+                if isinstance(record_id, str) and record_id not in record_ids:
+                    record_ids.append(record_id)
+            break
+    refs = [ref for ref in as_list(candidate.get("refs")) if isinstance(ref, str)]
+    ref_count = candidate.get("refCount")
+    if isinstance(ref_count, int) and ref_count > len(refs):
+        ctx.note(
+            "the refs the findings spell the asset with",
+            f"{ref_count - len(refs)} of {ref_count} are not shown",
+        )
+    document: Dict[str, Any] = {
+        "asset": {
+            "handle": asset_handle(str(type_ or ""), identity),
+            "identity": identity,
+            "type": type_,
+            "refs": refs,
+        },
+        "findings": {
+            "byGrade": count_by(findings, grade_of),
+            "list": top_findings(
+                findings, ctx.limit, f"findings of the scan that name {type_} {identity}"
+            ),
+        },
+    }
+    if ctx.need_store("the evidence the findings cite"):
+        rows = []
+        for record_id in record_ids[: ctx.limit]:
+            row = lookup.evidence_row(ctx.db(), record_id)
+            if row is not None:
+                rows.append(row)
+        document["evidence"] = listing(
+            _evidence_items(rows),
+            len(record_ids),
+            "evidence.db: the records the findings about this asset cite",
+        )
+    else:
+        document["evidence"] = listing(
+            [], len(record_ids), "the evidence store, which this scan does not carry"
+        )
+    return document
+
+
 def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     comparable = candidate["comparablePurl"]
     document: Dict[str, Any] = {
@@ -1227,6 +1286,7 @@ def why(
     builders = {
         "finding": why_finding,
         "component": why_component,
+        "asset": why_asset,
         "file": why_file,
         "evidence": why_evidence,
         "project": why_scope.why_project,
