@@ -188,7 +188,7 @@ def _boundary_finding(record: Evidence) -> Optional[Finding]:
             "memory-safety",
             rule,
             sorted(record.subject.purls),
-            file=locations[0].file if locations else "",
+            file=(locations[0].file or "") if locations else "",
             function="",
             symbols=(),
         ),

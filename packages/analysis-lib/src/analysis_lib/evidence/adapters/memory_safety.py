@@ -393,7 +393,7 @@ def extract(
                 path=_flow_path(flow),
                 confidence=as_str(item.get("confidence")) or None,
                 attributes=attributes,
-                caveats=record_caveats,
+                caveats=tuple(record_caveats),
             )
         )
     if not records:

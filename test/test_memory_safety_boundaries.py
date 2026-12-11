@@ -37,6 +37,7 @@ def test_the_inventory_reads_the_real_report(go_bom, go_golem_report):
     assert result.status == "completed"
     assert len(result.records) == 1
     record = result.records[0]
+    assert record.attributes is not None
     assert record.producer.name == "golem"
     assert record.subject.purls == ["pkg:golang/example.com/golem/corpus/cgo-benign"]
     assert record.attributes["kinds"] == ["native-interop"]
@@ -81,6 +82,7 @@ def test_the_compiled_only_category_is_never_a_count(go_bom, go_golem_report):
         [go_bom], source="sbom-go.cdx.json", golem_report=report, source_root="/scan/root"
     )
     record = result.records[0]
+    assert record.attributes is not None
     assert "cgo-unpinned-reachable" not in record.attributes["kinds"]
     assert record.attributes["notAssessed"].startswith(
         "the cgo-unpinned-reachable category needs the compiled view"

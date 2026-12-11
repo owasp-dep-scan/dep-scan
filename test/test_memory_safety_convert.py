@@ -94,6 +94,7 @@ def test_the_id_survives_a_moved_root_and_a_line_change():
     second = findings_from_memory_safety_records(moved.records)
     # The analysed directory's name is stripped from the file, and the line
     # is not part of the id, so the same finding in a moved tree keeps it.
+    assert second[0].locations
     assert second[0].locations[0].file == "src/ua.c"
     assert first[0].id == second[0].id
 
@@ -184,6 +185,7 @@ def test_a_boundary_record_without_the_marker_is_not_ours():
     }
     result = boundaries_adapter.extract([bom], source="boms/go-bom.json")
     record = result.records[0]
+    assert record.attributes is not None
     record.attributes.pop("inventory")
     assert findings_from_memory_safety_records([record]) == []
 

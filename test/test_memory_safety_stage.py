@@ -120,6 +120,7 @@ def test_the_check_is_a_registry_decision(tmp_path, monkeypatch):
     """The stage runs when the check's internal option is on, and the
     registry decides the entry's statuses."""
     spec = analyzers_lib.default().by_name("memory-safety")
+    assert spec is not None
     assert spec.implemented
     assert analyzers_lib.default().applies_to(
         spec, analyzers_lib.TargetInfo(kind="source", has_native_sources=True)
@@ -445,6 +446,7 @@ def test_the_boundary_inventory_is_read_from_the_bom(tmp_path, monkeypatch):
     findings = findings_from_memory_safety_records(ctx.evidence_records)
     boundaries = [f for f in findings if f.rule.startswith("MS-BOUNDARY")]
     assert len(boundaries) == 1
+    assert boundaries[0].properties is not None
     values = {p.name: p.value for p in boundaries[0].properties}
     assert values["boundary:kinds"] == "native-interop"
     # The compiled-only category is never a present boundary.

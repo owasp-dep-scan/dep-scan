@@ -4047,7 +4047,7 @@ def _memory_safety_boundary_result(ctx, scan, bom_files: List[str]) -> Optional[
             break
     return boundaries_adapter.extract(
         documents,
-        source=_relative_path(bom_files[0], ctx.reports_dir) if bom_files else "bom",
+        source=(_relative_path(bom_files[0], ctx.reports_dir) or "bom") if bom_files else "bom",
         producer_version=_doctor_analyzer_version("golem", ctx)
         or _doctor_analyzer_version("rusi", ctx),
         golem_report=golem_report,
