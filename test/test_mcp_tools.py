@@ -420,8 +420,8 @@ def test_scan_summary_reports_the_manifest_summary(open_session, make_scan_dir):
     assert summary["layoutVersion"] == scan_directory.LAYOUT_VERSION
     assert summary["projectTypes"] == ["python"]
     assert set(summary["stagesByStatus"]) == {"completed", "skipped"}
-    assert summary["stagesByStatus"] == {"completed": 8, "skipped": 3}
-    assert summary["stageCount"] == 11
+    assert summary["stagesByStatus"] == {"completed": 8, "skipped": 4}
+    assert summary["stageCount"] == 12
     assert summary["inputCount"] == 1
     assert summary["fileCount"] == 7, "includes depscan.focus.json and depscan.sarif"
     assert summary["startUtc"]
@@ -1134,6 +1134,7 @@ def test_coverage_reports_stages_reasons_and_checks_not_run(open_session, make_s
         "licenses",
         "risk",
         "enrichment",
+        "memory-safety",
         "matching",
         "vdr",
         "explain",
