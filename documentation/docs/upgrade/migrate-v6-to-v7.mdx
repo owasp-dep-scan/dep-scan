@@ -72,13 +72,6 @@ Every v6 option and its v7 equivalent:
 | `--dotnet-analyzer-mode` | `(removed)` | dosai has no source or assembly mode switch, so the flag never changed what dosai ran. dosai reads sources and assemblies from the same path on its own. Drop the flag and the DEPSCAN_DOTNET_ANALYZER_MODE variable. |
 | `--no-suggest` | `depscan scan --no-suggest` | Unchanged. |
 | `--risk-audit` | `depscan scan --checks supply-chain` | The package risk audit became the supply-chain check, which runs cdx-audit. |
-| `--memory-safety-deps` | `depscan scan --memory-safety-deps` | Unchanged. |
-| `--memory-safety-min-confidence` | `depscan scan --memory-safety-min-confidence` | Unchanged. |
-| `--memory-external-paths` | `depscan scan --memory-external-paths` | Unchanged. |
-| `--memory-api-config` | `depscan scan --memory-api-config` | Unchanged. |
-| `--memory-api-profiles` | `depscan scan --memory-api-profiles` | Unchanged. |
-| `--c-build-contexts` | `depscan scan --c-build-contexts` | Unchanged. |
-| `--memory-safety-configure` | `depscan scan --memory-safety-configure` | Unchanged. |
 | `--fail-on-error` | `depscan scan --fail-on-error` | Unchanged. |
 | `--cdxgen-args` | `depscan scan --cdxgen-args` | Unchanged. |
 | `--spec-version` | `(removed)` | dep-scan writes CycloneDX 1.7 only, the VDR and the VEX documents alike. Drop the flag and the CDX_SPEC_VERSION variable; a consumer that needs another version converts the document with cdx-convert. |
@@ -231,3 +224,4 @@ These are not breaking, but they replace manual checks some v6 workflows did:
 - `depscan mcp` runs a Model Context Protocol server over stdio, so an MCP client can read saved scan directories and their evidence through nineteen tools instead of parsing command output, and, on a server started with `--allow-propose`, write triage proposals into a scan's decisions file. v6 had no MCP server. The server needs the optional `mcp` extra (`pip install "owasp-depscan[mcp]"`), reads only paths inside the allowed roots (`--allow-dir` and the client's roots), and keeps `run_scan` a dry run unless the server was started with `--allow-scans`. `use_scan` chooses the scan every later call reads, `get_focus` returns the verdict, focus set and remedy clusters, `resolve` turns a name, a purl or a path into the handles the scan knows, and `why` says why a finding has its grade or a package is in the scan. Every response carries `grounding`, what it holds and whether it is whole, and `next`, the calls that follow from it. See [the MCP server](../integrate/mcp).
 - `depscan store` works with the evidence store of a saved scan directory: `store rebuild` builds `evidence.db` from the files the manifest lists (a directory written by an earlier alpha gets a store this way), `store export` writes `evidence.jsonl`, and `store dump` prints every table's rows as canonical JSON lines. See [the scan directory](../results/scan-directory) and [evidence](../results/evidence).
 - `depscan triage` records, reviews and checks triage decisions in the decisions file (`.depscan/decisions.toml`), which v6 had no place for: `triage set` adds an entry with the author named, `triage review` approves or rejects an agent's proposal with the approver named, and `triage check` validates the file the way a gate would. See [triage, baselines and gating](../results/triage-and-gating).
+- The `memory-safety` check (`--checks memory-safety`) and its options are new in v7, so the option table above does not list them: `--memory-safety-deps`, `--memory-safety-min-confidence`, `--memory-external-paths`, `--memory-api-config`, `--memory-api-profiles`, `--c-build-contexts` and `--memory-safety-configure`. v6 had no memory-safety analysis. See [memory safety](../targets/memory-safety).
