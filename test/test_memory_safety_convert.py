@@ -194,3 +194,41 @@ def test_a_weakness_record_of_another_producer_stays_out():
     record = _atom_record()
     record.producer.name = "dosai"
     assert findings_from_memory_safety_records([record]) == []
+
+
+def test_distinct_atom_findings_that_share_every_dsf1_input_stay_distinct():
+    """The C fixture's two frees of one pointer agree on the rule, the file,
+    the function and the call names; atom tells them apart with its own
+    fingerprint, and so does the converter. The first keeps the id it had
+    without the ordinal, and the second gains ``occurrence/1``."""
+    import json
+    import os
+
+    from analysis_lib.findings.fingerprint import finding_fingerprint
+
+    path = os.path.join(os.path.dirname(__file__), "data", "memory-safety", "ms-c-findings.json")
+    with open(path, encoding="utf-8") as fp:
+        document = json.load(fp)
+    result = memory_safety_adapter.extract(
+        document,
+        source="analysis/memory-safety/c-root-memory-safety.json",
+        producer_version="4.0.7",
+        source_root="/checkout/ms-c-fixture",
+    )
+    findings = findings_from_memory_safety_records(result.records)
+    assert len(findings) == len(document) == 4
+    frees = [f for f in findings if f.rule == "MS-ALLOC-001"]
+    assert len(frees) == 2
+    base = finding_fingerprint(
+        "memory-safety", "MS-ALLOC-001", [], file="src/double_free.c",
+        function="release_twice", symbols=["free"],
+    )
+    second = finding_fingerprint(
+        "memory-safety", "MS-ALLOC-001", [], file="src/double_free.c",
+        function="release_twice", symbols=["free", "occurrence/1"],
+    )
+    assert [f.id for f in frees] == [base, second]
+    # A record that arrives twice (two project types read one run) is
+    # still one finding, and the ordinal does not move.
+    again = findings_from_memory_safety_records(result.records + result.records)
+    assert [f.id for f in again] == [f.id for f in findings]
