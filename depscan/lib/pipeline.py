@@ -1286,6 +1286,7 @@ def build_findings_args(ctx):
         getattr(ctx, "all_findings", []),
         converters=_finding_converters(ctx),
         evidence_records=ctx.evidence_records,
+        grading_rules=getattr(ctx, "grading_rules", None),
     )
 
 
@@ -1629,6 +1630,7 @@ def stage_decisions(ctx) -> bool:
             ctx.all_findings,
             converters=_finding_converters(ctx),
             evidence_records=ctx.evidence_records,
+            grading_rules=getattr(ctx, "grading_rules", None),
         )
     try:
         document = decisions_mod.apply_run_decisions(

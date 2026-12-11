@@ -2113,6 +2113,38 @@ def test_a_review_request_without_records_writes_no_binary_findings(tmp_path):
     assert document["findings"] == []
 
 
+def test_the_review_findings_carry_their_grade(tmp_path):
+    """A findings write with the scan's rule table grades the blint
+    findings: the block names the presence axis blint fills, the grade the
+    hardening-present row gives it and the axes blint never measured."""
+    from analysis_lib.findings.exploitability import load_rules
+
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    document = scan_directory.write_findings(
+        str(reports),
+        findings=scan_directory.build_findings(
+            [],
+            converters=("blint",),
+            evidence_records=_blint_review_records(),
+            grading_rules=load_rules(),
+        ),
+    )
+    finding = next(f for f in document["findings"] if f["rule"] == "CHECK_CANARY")
+    grade = finding["exploitability"]
+    assert grade["axes"]["presence"] == "proven"
+    assert grade["grade"] == "moderate"
+    assert grade["rule"] == "hardening-present"
+    assert grade["unassessed"] == ["reach", "exposure", "barrier"]
+    assert grade["sources"] == {"presence": ["blint"]}
+    # The same write without rules leaves the findings ungraded, as before.
+    ungraded = scan_directory.build_findings(
+        [], converters=("blint",), evidence_records=_blint_review_records()
+    )
+    finding = next(f for f in ungraded if f["rule"] == "CHECK_CANARY")
+    assert "exploitability" not in finding
+
+
 def _blint_review_records():
     """The blint adapter's records over the committed recordings, the way a
     scan that requested the review builds them: the three documents with
