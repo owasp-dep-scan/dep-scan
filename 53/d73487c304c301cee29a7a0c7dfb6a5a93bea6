@@ -1,0 +1,135 @@
+depscan/lib/html_report.py
+  s_a4c253b9a1f275::t_f076f09871fd45 40-42
+  s_a4c253b9a1f275::t_721843e0b6d577 29
+contrib/corpus/depscan-labels.schema.json
+  s_a4c253b9a1f275::t_153721a1d30fd0 301
+packages/analysis-lib/tests/test_decisions.py
+  s_a4c253b9a1f275::t_8803228ec71f7d 1259-1265
+packages/analysis-lib/tests/test_findings_schema.py
+  s_a4c253b9a1f275::t_e6896eaa965d44 12,165
+  s_a4c253b9a1f275::t_e88510275d8622 247-304
+  s_a4c253b9a1f275::t_8803228ec71f7d 130,150,166,200,210
+  s_a4c253b9a1f275::t_065a0c6761f098 20
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_a4c253b9a1f275::t_4ad04e0dee3c51 13-15
+  s_a4c253b9a1f275::t_04c6225a787530 259,267-269,271-273
+  s_a4c253b9a1f275::t_93d5be4bf7f19f 12
+  s_a4c253b9a1f275::t_62a09aa844a006 274
+packages/analysis-lib/src/analysis_lib/data/focus_rules.yaml
+  s_a4c253b9a1f275::t_ad3268b003cee2 164-173
+packages/analysis-lib/tests/test_cdx_audit_convert.py
+  s_a4c253b9a1f275::t_1097bc1cac1c36 65-68,78-82,85-92,100-109,112,114-127
+  s_a4c253b9a1f275::t_60199ef0f22c45 110-111,113
+  s_a4c253b9a1f275::t_66db83ee393749 128-129
+packages/analysis-lib/tests/test_output_schemas.py
+  s_a4c253b9a1f275::t_a7a3a43d8cd79c 77,79-81,87,117
+contrib/corpus/depscan-corpus.schema.json
+  s_a4c253b9a1f275::t_153721a1d30fd0 50
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdx_audit.py
+  s_a4c253b9a1f275::t_4439b459cfbca6 49,54,300-308,323
+test/test_mcp_tools.py
+  s_a4c253b9a1f275::t_e9784e2e8193b1 574,577
+  s_a4c253b9a1f275::t_5776964387a546 564-573,575-576,578-600
+packages/analysis-lib/src/analysis_lib/evidence/schemas/depscan-evidence.schema.json
+  s_a4c253b9a1f275::t_6c58632ba246fb 148-187
+contrib/corpus/schema_validation.py
+  s_a4c253b9a1f275::t_17740b6df09284 1-34
+packages/analysis-lib/tests/test_findings_fingerprint.py
+  s_a4c253b9a1f275::t_847d35425c4545 24,122-141
+  s_a4c253b9a1f275::t_8803228ec71f7d 161
+  s_a4c253b9a1f275::t_c48fc78d8d3a7b 142-143
+packages/analysis-lib/src/analysis_lib/findings/assets.py
+  s_a4c253b9a1f275::t_4d1aaebc5fb30c 105,125-126,128,135,139,146-148
+  s_a4c253b9a1f275::t_6b6c27f5352197 1-38,40,43,52-104,106-124,127,129-134,136-138,140-145,149-184
+  s_a4c253b9a1f275::t_4a586dfe8c2d06 39,41-42,44-51
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus.schema.json
+  s_a4c253b9a1f275::t_0f9f7d95d20720 250
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_a4c253b9a1f275::t_59b43c9c494c3d 3
+  s_a4c253b9a1f275::t_6ee587fa220550 16
+  s_a4c253b9a1f275::t_bbda0d8d0d163a 94-97
+  s_a4c253b9a1f275::t_ced1c1274b70f7 133-149,182,184-198
+  s_a4c253b9a1f275::t_12aaaa2b71cf61 54-61
+  s_a4c253b9a1f275::t_257d026f63b3f6 150-181,183
+documentation/docs/results/finding-categories.mdx
+  s_a4c253b9a1f275::t_0e61fa38cecdf2 10-11
+  s_a4c253b9a1f275::t_b09142d483f89f 57-60
+packages/analysis-lib/tests/data/findings/isolation.json
+  s_a4c253b9a1f275::t_18e898b5f826bc 1-19
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-scan_summary-output.schema.json
+  s_a4c253b9a1f275::t_0f9f7d95d20720 47
+test/test_isolation_category.py
+  s_a4c253b9a1f275::t_071c2fdbd3580e 1-94
+packages/analysis-lib/src/analysis_lib/evidence/__init__.py
+  s_a4c253b9a1f275::t_d156d2f018c482 256-265,268-270
+  s_a4c253b9a1f275::t_275cd6a1af33b8 274
+  s_a4c253b9a1f275::t_01faeb0ac8ca7a 477
+  s_a4c253b9a1f275::t_6bc9420bd86311 255
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_a4c253b9a1f275::t_d2557ffe0756fa 694
+  s_a4c253b9a1f275::t_275cd6a1af33b8 730
+  s_a4c253b9a1f275::t_bbd0eaf8f1ae4f 39
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding-fingerprint-vectors.json
+  s_a4c253b9a1f275::t_fb03415d570255 475,481,590-789
+packages/analysis-lib/src/analysis_lib/findings/fingerprint.py
+  s_a4c253b9a1f275::t_73e72b8d5160ac 32-37
+  s_a4c253b9a1f275::t_6b547af0ed19f4 47-48,53-55
+  s_a4c253b9a1f275::t_23bee1d38d6fb5 119,126-128,138-139,147-151,164,166,178,180-182,190,195-199,201
+  s_a4c253b9a1f275::t_768194ec9081eb 165,167-177,179
+test/test_mcp_session.py
+  s_a4c253b9a1f275::t_7ed1c6b15d48bf 517-521,544-545
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  s_a4c253b9a1f275::t_0f9f7d95d20720 41
+packages/analysis-lib/tests/test_evidence_schema.py
+  s_a4c253b9a1f275::t_edd5c3cde6031a 24,310
+packages/analysis-lib/tests/test_findings_assets.py
+  s_a4c253b9a1f275::t_b16ba2fedc94de 1-43,45-135,137-139,141-154,157-212
+  s_a4c253b9a1f275::t_58d277ffc46a83 44,136
+  s_a4c253b9a1f275::t_c9d0f73790a1bb 155-156
+  s_a4c253b9a1f275::t_995973eaad9396 140
+test/test_corpus_labels.py
+  s_a4c253b9a1f275::t_86641dcb113f47 271,274,605-607
+test/test_corpus_scorer.py
+  s_a4c253b9a1f275::t_2c87908211e14b 236-237,243,248,253,263
+  s_a4c253b9a1f275::t_fdd550b53e988b 696-699,710,713,722,726,729
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_a4c253b9a1f275::t_b803c400252368 34
+  s_a4c253b9a1f275::t_ac57d7bb1ec207 152-157,159,173-179,189-190,195-198,200,215-217,226
+  s_a4c253b9a1f275::t_e6896eaa965d44 158
+  s_a4c253b9a1f275::t_a66560258946cf 18-24
+packages/analysis-lib/src/analysis_lib/findings/categories.py
+  s_a4c253b9a1f275::t_21b53e6cd67fb7 1-34
+packages/analysis-lib/tests/test_focus_rules.py
+  s_a4c253b9a1f275::t_0e5e5aa02d7678 247-265
+  s_a4c253b9a1f275::t_8a40fcbccde0e2 97
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_a4c253b9a1f275::t_c6eaeefd9163c6 119-213,216-218,220-224
+  s_a4c253b9a1f275::t_0899d9181c1f8c 214-215,219
+  s_a4c253b9a1f275::t_cf2c5aff7eb320 118
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_a4c253b9a1f275::t_8642203b4e7678 66
+  s_a4c253b9a1f275::t_666d0868bd275f 137-141,143
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_findings-input.schema.json
+  s_a4c253b9a1f275::t_0f9f7d95d20720 15
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  s_a4c253b9a1f275::t_0f9f7d95d20720 173-174
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  s_a4c253b9a1f275::t_20cb2622144d17 221-229,250
+  s_a4c253b9a1f275::t_d156d2f018c482 208-220,246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "53d73487c304c301cee29a7a0c7dfb6a5a93bea6",
+  "prompts": {},
+  "sessions": {
+    "s_a4c253b9a1f275": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_345612a6-843f-4f20-890b-f3c169010a95",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
