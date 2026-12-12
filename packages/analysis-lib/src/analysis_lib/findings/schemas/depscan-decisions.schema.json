@@ -149,6 +149,7 @@
           {"required": ["deployed"]},
           {"required": ["usage_data"]},
           {"required": ["audit_mode"]},
+          {"required": ["crypto_kind"]},
           {"required": ["fixable"]},
           {"required": ["rule"]},
           {"required": ["purl"]},
@@ -217,7 +218,7 @@
           },
           "producer": {
             "type": "array",
-            "items": {"type": "string", "enum": ["dep-scan", "vdb", "atom", "rusi", "golem", "kosi", "dosai", "license", "cdxgen", "tracebom", "cdx-audit", "blint", "memory-safety", "mobile", "code", "crypto"]},
+            "items": {"type": "string", "enum": ["dep-scan", "vdb", "atom", "rusi", "golem", "kosi", "dosai", "license", "cdxgen", "tracebom", "cdx-audit", "blint", "crypto", "memory-safety", "mobile", "code"]},
             "minItems": 1,
             "description": "Matches findings whose producer block names one of these producers: dep-scan for the vulnerability, malware and license findings dep-scan builds from its own matching, otherwise the tool that reported the finding, for example blint, cdx-audit, or atom for the C and C++ memory-safety findings."
           },
@@ -259,6 +260,11 @@
             "type": "string",
             "enum": ["direct", "predictive"],
             "description": "Matches supply-chain findings by the cdx-audit mode that produced them: direct for findings about the scanned project itself, predictive for findings about a dependency's own upstream repository. Findings of other producers never match."
+          },
+          "crypto_kind": {
+            "type": "string",
+            "enum": ["misuse", "migration"],
+            "description": "Matches crypto findings by kind: misuse for a weakness exploitable today, migration for an algorithm that is correct today but must move for the post-quantum transition. Findings of other categories never match."
           },
           "fixable": {
             "type": "boolean",
@@ -334,8 +340,8 @@
           },
           "capability": {
             "type": "string",
-            "enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", "memory-safety"],
-            "description": "A check that must have been assessed by the scan the gate reads: a --checks name that a scan stage records in the manifest when it assessed it. mobile, code and crypto are not assessed by dep-scan yet and are refused."
+            "enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", "crypto", "memory-safety"],
+            "description": "A check that must have been assessed by the scan the gate reads: a --checks name that a scan stage records in the manifest when it assessed it. mobile and code are not assessed by dep-scan yet and are refused."
           },
           "project_type": {
             "type": "string",

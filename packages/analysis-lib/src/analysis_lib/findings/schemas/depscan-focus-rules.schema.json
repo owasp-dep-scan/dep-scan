@@ -118,6 +118,9 @@
             "audit_mode": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/audit_mode"
             },
+            "crypto_kind": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/crypto_kind"
+            },
             "fixable": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/fixable"
             },

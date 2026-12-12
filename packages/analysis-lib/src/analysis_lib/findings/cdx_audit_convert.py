@@ -36,6 +36,7 @@ from typing import Any, Iterable, List, Optional
 from packageurl import PackageURL
 
 from analysis_lib.evidence import Evidence
+from analysis_lib.findings.crypto_convert import crypto_kind_for_rule
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import (
     Asset,
@@ -93,6 +94,14 @@ def _is_purl(value: Any) -> bool:
     return True
 
 
+def _stable_asset_identity(asset: Any) -> bool:
+    """Whether an asset's identity names the asset itself, rather than its
+    kind alone: an OID or a fingerprint does, a bare kind (a key material
+    with no hash) does not."""
+    identity = str(getattr(asset, "identity", "") or "")
+    return "oid=" in identity or "fingerprint=" in identity
+
+
 def _category(attributes: dict) -> str:
     name = str(attributes.get("category") or "")
     if name in CATEGORY_TO_FINDING_CATEGORY:
@@ -111,6 +120,20 @@ def _evidence(value: Any) -> Optional[List[str]]:
     if isinstance(value, str):
         return [value]
     return [json.dumps(value, sort_keys=True, default=str)]
+
+
+def _finding_properties(
+    category: str, rule: str, attributes: dict, properties: List[FindingProperty]
+) -> Optional[List[FindingProperty]]:
+    """The finding's properties: the audit attributes the finding carries,
+    and, for a crypto finding, the ``crypto.kind`` the rule mapping names
+    (misuse, or migration for the rules the crypto plan names), which the
+    ``crypto_kind`` selector and the reports read."""
+    if category == "crypto":
+        properties = list(properties) + [
+            FindingProperty(name="crypto.kind", value=crypto_kind_for_rule(rule))
+        ]
+    return properties or None
 
 
 def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> List[Finding]:
@@ -177,9 +200,14 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
             value = attributes.get(key)
             if value in (None, ""):
                 continue
-            if key == "bomRef" and assets:
+            if key == "bomRef" and assets and all(
+                _stable_asset_identity(asset) for asset in assets
+            ):
                 # The bom-ref that named the asset is on the asset as its
-                # ref; the property would say it twice.
+                # ref; the property would say it twice. An asset whose
+                # identity is its kind alone (a key material with no hash)
+                # keeps the ref, because the path in it is the only place
+                # the material's location survives.
                 continue
             properties.append(FindingProperty(name=name, value=str(value)))
         reasons = [
@@ -235,7 +263,7 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
             assets=assets or None,
             locations=[Location(file=file)] if file else None,
             evidence=_evidence(attributes.get("evidence")),
-            properties=properties or None,
+            properties=_finding_properties(category, rule, attributes, properties),
         )
         earlier = by_id.get(finding.id)
         if earlier is None:
