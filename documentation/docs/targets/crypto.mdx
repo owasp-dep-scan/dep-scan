@@ -1,0 +1,66 @@
+---
+sidebar_position: 6
+title: Cryptography
+---
+
+# Cryptography inventory and findings
+
+The `crypto` check answers two questions about the scanned code: which cryptographic algorithms, keys, certificates and protocols does it use, and which of those uses are unsafe today or will have to change for the post-quantum transition. It reads what several producers report for each language, merges what they agree on, writes the inventory as a CycloneDX 1.7 CBOM, and turns the problems into findings of the `crypto` category. It needs `cdxgen` on the PATH; the language producers are optional, and a language whose producer is missing is reported as not assessed.
+
+```bash
+depscan scan ./my-service --checks crypto --no-banner
+```
+
+The `vulnerabilities` check always runs beside it. The `research` profile includes the check; the other profiles run it only through `--checks`, and `--checks all` selects it wherever cdxgen is installed.
+
+## What the check runs
+
+The check asks cdxgen for the crypto assets (`--include-crypto`), which makes cdxgen run its crypto evidence pass, and reads what the language producers report:
+
+| Language | Producer | What it reads |
+| --- | --- | --- |
+| Go | golem | the crypto section of golem's report: algorithms, key material, TLS settings and the `GOLEM-CRYPTO-*` findings |
+| Rust | rusi | the crates the sources call and rusi's `weak-crypto` findings |
+| Kotlin | kosi | the crypto operations and kosi's findings (`ecb-mode`, `weak-digest` and others) |
+| .NET | dosai | `dosai crypto`, whose report is kept as `analysis/dosai/<type>/<token>/dotnet-crypto.json` |
+| JavaScript, TypeScript, Scala | cdxgen | its source analysis of the crypto calls |
+| Java, Python | cdxgen | the algorithm names atom's data flows reach |
+
+The rule packs of cdxgen's `cdx-audit` (`cbom-security`, `cbom-compliance` and `cbom-pqc`) are read over the same BOM and add the findings about certificates, key sizes, TLS configuration and post-quantum readiness. They run through the same single audit run as the other packs, so nothing is produced twice.
+
+A language is assessed only when a producer that reads it actually read it in this scan. When the scan has no golem, rusi, kosi or dosai report for a language and the engine is installed, the check runs the engine for that language over the tree (golem for Go, rusi for Rust, kosi for Kotlin and Java, dosai for .NET); a report the scan already wrote is read instead of run again. cdxgen is credited only for the languages its own evidence pass covered. An engine that is not installed, or that fails, leaves its language not assessed with the reason.
+
+## The inventory
+
+Every asset a producer reports becomes an evidence record about one crypto asset: an algorithm is named by its OID and parameter set, a certificate or public key by the hash cdxgen keyed it on, and a key material or protocol by its kind. Records of the same asset from different producers join into one, so an MD5 that golem and the BOM both see is one asset with both producers as its evidence.
+
+`depscan.cbom.json` holds the cryptographic-asset components of the scan's BOM documents (algorithms, certificates, keys, protocols and related material) with the components that provide them, as CycloneDX 1.7. It is written once per scan, covers every project type, and is listed in the manifest's `files` with the `cbom` role.
+
+## Findings: misuse and migration
+
+Every crypto finding carries a `crypto.kind` property:
+
+- `misuse`: a weakness that can be exploited today. Examples are MD5 or SHA-1 used for security, ECB mode, a reused or predictable nonce, a hard-coded key, disabled certificate validation, a weak TLS protocol and a JWT with no signature.
+- `migration`: cryptography that is correct today and must move for the post-quantum transition, such as a TLS configuration that offers no post-quantum group or a classical-only certificate authority that stays valid past the transition.
+
+The findings of the three cdx-audit crypto packs and of the producers are always crypto findings, whether or not `--checks crypto` is on, so a finding keeps its id when the check is turned on. When two producers name the same algorithm at the same place (golem's `GOLEM-CRYPTO-WEAK-MD5` and the audit pack's `CBS-001`), one finding results: it keeps the rule of the producer that read the code, lists every other rule it merged, and takes the highest severity. A misuse and a migration about the same asset stay two findings, because their kind is part of the finding's identity.
+
+Select them in a policy with `crypto_kind`, for example `--fail-on "category=crypto,crypto_kind=misuse"`. [The finding categories page](../results/finding-categories#crypto) describes the category.
+
+## How coverage reads
+
+The manifest's `crypto` analyzer entry records, under `run.producers`, one block per producer with its status, version, the reason it did not run, and its own record and finding counts. The counts of different producers are never added together: two producers that report the same use count in both blocks. Under `run.coverage.languages` every language of the scan has one of three readings:
+
+- `assessed`, naming the producers that read it.
+- `assessed` with no finding: a producer read the language and reported nothing unsafe. This is a result, not an absence.
+- `not-assessed`, with the reason: no producer reads the language, the producer is not installed, or it failed or was skipped.
+
+A language with a not-assessed reading is never a clean one. A gate with `[[require]] capability = "crypto"` is met only when the analyzer entry is `completed`, which needs at least one language to have been read.
+
+## Confidence
+
+Producers that read structured records (golem, rusi, kosi, dosai) report a confidence of their own, and dep-scan keeps it. Java and Python algorithms come from matching algorithm names in text, because atom does not yet report structured crypto records for them. Records built from those matches carry low confidence and a `low-confidence` caveat that says so. Treat them as leads to confirm in the source, and raise the confidence floor of a gate (`confidence` selector) only knowing that these two languages sit below it.
+
+## Redaction
+
+The producers report where key material and secrets are used, never their values, and dep-scan keeps it that way. A key file is named by its location and kind, and a password in a connection string or a key in a `.env` file is not read into any record. As a second guard, every attribute a record keeps passes a filter that replaces a PEM block or a long base64 string with `<redacted material>`, drops the value of a field named `value`, `secret`, `password`, `keyMaterial` or `privateKey`, and counts each drop in a caveat. Paths are relative to the scanned tree, and a home directory in a path is written as `~`. The test suite scans a tree holding a private key, a password in a connection string and an API key in a `.env` file, then searches every file of the scan directory for the three values.

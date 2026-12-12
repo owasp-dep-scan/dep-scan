@@ -51,6 +51,7 @@ const sidebars: SidebarsConfig = {
         'targets/binaries',
         'targets/mobile-apps',
         'targets/memory-safety',
+        'targets/crypto',
         'targets/supply-chain',
         'targets/licences',
       ],
