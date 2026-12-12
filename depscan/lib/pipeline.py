@@ -44,7 +44,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 
 if TYPE_CHECKING:
     from analysis_lib.evidence.adapters import AdapterResult
@@ -4151,24 +4151,26 @@ def _plugin_memsafe_results(
 
 def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dict[str, str]]):
     """The binary memory-safety records of this type as one result for the
-    memory-safety stage, and the reason the binaries were not analysed
-    when they were not.
+    memory-safety stage, with the statements the documents make about what
+    they left out.
 
     The review's per-binary memory-safety documents are read by the blint
     collector from the review directory it resolved; the weakness records
     among them are the memory-safety analyzer's to grade and count, so
     they join this stage's results and the entry states them. The review's
     own records (the checks and the hardening facts) stay with the blint
-    entry. The records are read whether the review's own result stood or
+    entry. The documents are read whether the review's own result stood or
     was refused: a findings document the adapter could not read says
     nothing about the memory-safety documents beside it.
 
-    The memory-safety check asks the review for blint's memory-safety
-    pipeline with every run. A blint release without the pipeline reviews
-    the binaries and writes no memory-safety document, which the entry
-    states instead of a clean run. A scan that reads an earlier run's
-    reports runs no review, so the installed blint says nothing about
-    those.
+    A document's gaps (a binary no rule ran over, the places the pipeline
+    could not assess) and a document that could not be read are the
+    memory-safety entry's not-assessed lines and caveats. The memory-safety
+    check asks the review for blint's memory-safety pipeline with every
+    run; a blint release without the pipeline reviews the binaries and
+    writes no memory-safety document, which the entry states too instead
+    of a clean run. A scan that reads an earlier run's reports runs no
+    review, so the installed blint says nothing about those.
     """
     records = []
     for _source, result in getattr(scan, "blint_memsafe_reads", None) or []:
@@ -4178,14 +4180,19 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
                 for record in result.records
                 if record.kind == "weakness" and record.producer.name == "blint"
             )
-    results: List[AdapterResult] = []
-    if records:
-        results.append(AdapterResult(status="completed", records=records))
+        else:
+            not_assessed.append(f"blint memory-safety: {result.reason}")
+        for caveat in result.caveats or []:
+            if caveat.kind == "coverage-gap":
+                not_assessed.append(caveat.detail)
+                caveats.append({"kind": caveat.kind, "detail": caveat.detail})
     reason = _blint_memsafe_unavailable(ctx, scan)
     if reason:
         not_assessed.append(reason)
         caveats.append({"kind": "coverage-gap", "detail": reason})
-    return results
+    if not records:
+        return []
+    return [AdapterResult(status="completed", records=records)]
 
 
 def _blint_memsafe_unavailable(ctx, scan) -> Optional[str]:
@@ -6473,14 +6480,10 @@ def _blint_memsafe_reads(ctx, scan, directory: str, base: str) -> List[Any]:
     The documents exist when the review ran with the memory-safety check
     on (one ``<name>-memory-safety.json`` per binary blint parsed; the
     review removes stale copies before it starts), and they are read by
-    the adapter that owns their format. Each document's own statements
-    about its run (a binary whose coverage names no rule that ran, the
-    places blint could not assess) become not-assessed entries and
-    ``coverage-gap`` caveats on the result, never a clean run. A document
-    that cannot be read costs its own records and no others: its result is
-    the refusal, with the reason.
+    the adapter that owns their format, which states each document's own
+    gaps on its result. A document that cannot be read costs its own
+    records and no others: its result is the refusal, with the reason.
     """
-    from analysis_lib.evidence import EvidenceCaveat
     from analysis_lib.evidence.adapters import blint_memory_safety as memsafe_adapter
 
     reads: List[Any] = []
@@ -6506,11 +6509,6 @@ def _blint_memsafe_reads(ctx, scan, directory: str, base: str) -> List[Any]:
             extra_components=_bom_metadata_components(scan),
             install_index=_install_path_index(ctx, scan),
         )
-        if memsafe_result.status == "completed":
-            for gap in memsafe_adapter.coverage_gaps(document, ctx.source_root):
-                detail = f"blint memory-safety: {gap}"
-                scan.not_assessed.append(detail)
-                memsafe_result.caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
         reads.append((source, memsafe_result))
     return reads
 
@@ -6590,12 +6588,9 @@ def _blint_adapter_result(ctx, scan):
         source_root=ctx.source_root,
         install_index=_install_path_index(ctx, scan),
     )
-    reads = _blint_memsafe_reads(ctx, scan, directory, base)
-    scan.blint_memsafe_reads = reads
-    if reads and result.status == "completed":
-        # A refused memory-safety document is a caveat on the review's
-        # records, as any refused document of a producer with several is.
-        result = _merge_adapter_results([("", result), *reads])
+    # The memory-safety documents beside the review's reports are the
+    # memory-safety stage's, not this entry's; they are kept for it.
+    scan.blint_memsafe_reads = _blint_memsafe_reads(ctx, scan, directory, base)
     if result.status != "completed":
         LOG.warning("blint evidence was not assessed: %s", result.reason)
     else:
@@ -6653,20 +6648,33 @@ _ROOT_COMPONENT_DEPTH = 8
 
 def _bom_metadata_components(scan) -> List[Dict]:
     """The root ``metadata.component`` of this type's BOM documents and the
-    components nested below it.
+    components nested below it, as :func:`root_components` walks them."""
+    documents = []
+    for bom_file in scan.bom_files or []:
+        if os.path.basename(str(bom_file)).endswith(".introspection.json"):
+            continue
+        data = _bom_document(scan, bom_file)
+        if isinstance(data, dict):
+            documents.append(data)
+    return root_components(documents)
+
+
+def root_components(documents: Iterable[dict]) -> List[Dict]:
+    """The root ``metadata.component`` of BOM documents and the components
+    nested below it.
 
     The package loader walks past them by design, but a binary scan's BOM
     names the scanned binaries there, which are exactly the components a
     blint finding's binary reconciles to: a single-file target is the root
     component itself, and a directory target lists each binary as a
     component nested in the root. The walk stops at
-    :data:`_ROOT_COMPONENT_DEPTH` levels and visits each object once."""
+    :data:`_ROOT_COMPONENT_DEPTH` levels and visits each object once. The
+    store rebuild walks the same documents the same way, so a rebuilt
+    record keeps the id the scan wrote.
+    """
     components = []
     seen = set()
-    for bom_file in scan.bom_files or []:
-        if os.path.basename(str(bom_file)).endswith(".introspection.json"):
-            continue
-        data = _bom_document(scan, bom_file)
+    for data in documents:
         metadata = data.get("metadata") if isinstance(data, dict) else None
         stack = [(metadata.get("component"), 0)] if isinstance(metadata, dict) else []
         while stack:

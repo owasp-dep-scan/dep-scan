@@ -28,13 +28,14 @@ it. A binary that matches nothing reconciles to no subject and its
 location carries it.
 
 The coverage record's statements are what :func:`coverage_gaps` reads, as
-sentences the caller records as not-assessed entries: a binary whose
-coverage names no rule that ran had no memory-safety rule to assess it (a
-run with an empty rule registry writes exactly that), and each
-``not_assessed`` entry (a binary the instruction models do not cover, the
-functions a budget cut off) states its reason. The statements are capped
-per document with blint's own per-reason counts, so a large binary states
-its gaps without flooding the scan.
+sentences the result carries as ``coverage-gap`` caveats, on itself and
+on every record: a binary whose coverage names no rule that ran had no
+memory-safety rule to assess it (a run with an empty rule registry writes
+exactly that), and each ``not_assessed`` entry (a binary the instruction
+models do not cover, the functions a budget cut off) states its reason.
+The statements are capped per document, so a large binary states its gaps
+without flooding the scan; a result with no record and a gap caveat is a
+binary that was not assessed, never a clean one.
 
 A document of another format version, without a usable binary block, or
 whose findings cannot be read, is not assessed with the reason, never
@@ -56,6 +57,7 @@ from analysis_lib.evidence.adapters import (
     STATUS_NOT_ASSESSED,
     AdapterResult,
     SourcePaths,
+    add_caveat,
     as_dict,
     as_int_or_none,
     as_list,
@@ -234,8 +236,14 @@ def extract(
 
     from analysis_lib.evidence.adapters.blint import binary_subject
 
-    components = [component for component in bom_components or [] if isinstance(component, dict)]
-    extra = [component for component in extra_components or [] if isinstance(component, dict)]
+    # The BOM's components and the components nested under its root, where
+    # a binary scan's SBOM lists the scanned binaries, as the review
+    # records read them.
+    components = [
+        component
+        for component in (*(bom_components or []), *(extra_components or []))
+        if isinstance(component, dict)
+    ]
     producer_block = EvidenceProducer(
         name=PRODUCER_NAME,
         version=as_str(document.get("blint_version")) or producer_version or "unknown",
@@ -310,6 +318,14 @@ def extract(
             ),
             caveats=caveats,
         )
+    # What the document says it left out rides on the result, for the
+    # analyzer entry, and on every record, so a finding of a run that was
+    # cut short never reads as the whole story.
+    for gap in coverage_gaps(document, source_root):
+        detail = f"blint memory-safety: {gap}"
+        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
+        for record in records:
+            add_caveat(record, "coverage-gap", detail)
     return AdapterResult(status="completed", records=records, caveats=caveats)
 
 

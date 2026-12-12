@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -345,19 +346,41 @@ def test_the_memory_safety_document_keeps_the_shape_blint_s_cli_writes(monkeypat
     assert not (reports / "libnone.so-memory-safety.json").exists()
 
 
+def _tiny_library(tmp_path):
+    """A small native library built for the test, or None where no C
+    compiler is installed."""
+    compiler = shutil.which("cc")
+    if compiler is None:
+        return None
+    source = tmp_path / "tiny.c"
+    source.write_text("int add(int a, int b) { return a + b; }\n", encoding="utf-8")
+    target = tmp_path / ("libtiny.dylib" if sys.platform == "darwin" else "libtiny.so")
+    subprocess.run(
+        [compiler, "-dynamiclib" if sys.platform == "darwin" else "-shared", "-o", str(target), str(source)],
+        check=True,
+        capture_output=True,
+    )
+    return target
+
+
 def test_the_memory_safety_document_equals_blint_s_own(tmp_path, monkeypatch):
     """Positive control against blint itself: on a blint that carries the
     memory-safety pipeline, the document the review composes from a real
-    report is the one blint's own writer composes from the same report.
-    A release without the pipeline has nothing to compare and skips."""
+    report is the one blint's own writer composes from the same report. The
+    binary is a library of one function built for the test; a release
+    without the pipeline, or a machine without a C compiler, has nothing
+    to compare and skips."""
     output = pytest.importorskip("blint.lib.memsafe.output")
+    binary = _tiny_library(tmp_path)
+    if binary is None:
+        pytest.skip("no C compiler to build the library with")
     from blint.api import analyze
 
     monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
     # The keyword belongs to the blint that carries the pipeline, which the
     # import above established; a release's signature does not name it.
     options: dict = {"memory_safety": True, "quiet": True}
-    analyzed = analyze(str(_copy_binary(tmp_path) / os.path.basename(sys.executable)), **options)
+    analyzed = analyze(str(binary), **options)
     report = getattr(analyzed, "memory_safety", None)
     assert report is not None, "the pipeline left no report for the binary"
     monkeypatch.setattr(blint_mod, "package_version", lambda name: output.get_version())

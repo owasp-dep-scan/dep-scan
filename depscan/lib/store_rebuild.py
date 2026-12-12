@@ -470,6 +470,43 @@ def _read_tool_report_records(
     return True
 
 
+#: The name the review gives its per-binary facts document, which the blint
+#: adapter reads through its own parameters beside its findings.
+BLINT_FACTS_NAME = "binary-facts.json"
+
+
+def _project_bom_documents(scan_dir, files, group) -> List[Dict[str, Any]]:
+    """The BOM documents of the project one manifest entry's ``(unit, type,
+    token)`` group names: the BOM entries whose group has the type and the
+    token, a unit missing on either side matching any. A scan resolves a
+    binary's component against the package list of its own project type,
+    so the rebuild reads the same project's documents and no other's."""
+    documents: List[Dict[str, Any]] = []
+    for entry in files:
+        if entry.get("role") != "bom":
+            continue
+        bom_group = _group_of(entry)
+        same_unit = not bom_group[0] or not group[0] or bom_group[0] == group[0]
+        if bom_group[1:] != group[1:] or not same_unit:
+            continue
+        document = _read_json(os.path.join(str(scan_dir), *str(entry.get("path")).split("/")))
+        if isinstance(document, dict):
+            documents.append(document)
+    return documents
+
+
+def _components_of(documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The components of BOM documents."""
+    components: List[Dict[str, Any]] = []
+    for document in documents:
+        components.extend(
+            component
+            for component in document.get("components") or []
+            if isinstance(component, dict)
+        )
+    return components
+
+
 def _read_blint_report(
     scan_dir,
     files,
@@ -481,70 +518,50 @@ def _read_blint_report(
     versions,
     reads,
 ):
-    """One blint review report as evidence records.
+    """One document of a blint review as evidence records.
 
-    The review directory holds the per-binary memory-safety documents
-    beside the review's own reports; the file's name tells them apart, and
-    each reader gets the subject resolution's inputs (the BOM components
-    and, where the tree is reachable, the installed-package index) the
-    scan itself read them with, so a rebuild spells the same record ids
-    the scan wrote.
+    A review directory holds the review's reports (the findings and the
+    reviews), the per-binary facts document and the per-binary memory-safety
+    documents; the file's name tells them apart, and each is read by the
+    adapter that owns its format. Every one of them is resolved against the
+    project's BOM components and, where the tree is reachable, the
+    installed-package index, the inputs the scan itself read them with, so
+    a rebuild spells the same record ids the scan wrote.
     """
     from analysis_lib.evidence.adapters import blint as blint_adapter
     from analysis_lib.evidence.adapters import blint_memory_safety as memsafe_adapter
 
-    if str(relative).endswith(memsafe_adapter.MEMSAFE_SUFFIX):
+    from depscan.lib.pipeline import root_components
+
+    bom_documents = _project_bom_documents(scan_dir, files, _group_of(entry))
+    install_index: Dict[str, str] = {}
+    if source_root and bom_documents:
         from depscan.lib import memory_safety as memory_safety_lib
 
-        group = _group_of(entry)
-        documents = []
-        for bom_entry in _bom_entries_of(files, group):
-            bom_path = os.path.join(str(scan_dir), *str(bom_entry.get("path")).split("/"))
-            bom_document = _read_json(bom_path)
-            if isinstance(bom_document, dict):
-                documents.append(bom_document)
-        components = []
-        extra = []
-        for bom_document in documents:
-            components.extend(
-                component
-                for component in bom_document.get("components") or []
-                if isinstance(component, dict)
-            )
-            metadata = bom_document.get("metadata")
-            if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
-                extra.append(metadata["component"])
-        install_index = (
-            memory_safety_lib.install_path_index(documents, str(source_root))
-            if source_root and documents
-            else {}
+        install_index = memory_safety_lib.install_path_index(bom_documents, str(source_root))
+    common: Dict[str, Any] = dict(
+        producer_version=versions.get("blint", ""),
+        source_root=source_root,
+        bom_components=_components_of(bom_documents),
+        extra_components=root_components(bom_documents),
+        install_index=install_index,
+    )
+    name = os.path.basename(str(relative))
+    if name.endswith(memsafe_adapter.MEMSAFE_SUFFIX):
+        reads.append(
+            (relative, memsafe_adapter.extract(document, source=relative, **common))
         )
+    elif name == BLINT_FACTS_NAME:
         reads.append(
             (
                 relative,
-                memsafe_adapter.extract(
-                    document,
-                    source=relative,
-                    producer_version=versions.get("blint", ""),
-                    source_root=source_root,
-                    bom_components=components,
-                    extra_components=extra,
-                    install_index=install_index,
+                blint_adapter.extract(
+                    None, source=relative, facts_document=document, facts_source=relative, **common
                 ),
             )
         )
-        return True
-    reads.append(
-        (
-            relative,
-            blint_adapter.extract(
-                document,
-                source=relative,
-                producer_version=versions.get("blint", ""),
-                source_root=source_root,
-            ),
-        )
-    )
+    else:
+        reads.append((relative, blint_adapter.extract(document, source=relative, **common)))
     return True
 
 

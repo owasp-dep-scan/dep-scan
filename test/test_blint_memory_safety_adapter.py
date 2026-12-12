@@ -8,9 +8,12 @@ run found its functions and wrote two findings of rule ``BLINT-MS-TOY-001``
 (the two the fixture keeps), and the i386 library's run could not assess
 the binary at all, the instruction models not covering it. The
 ``empty-registry`` document is the same x86_64 library analysed with no
-rule registered, the state blint 4.1.1 ships in. This file is about the
-adapter, the finding converter and the wiring; the runner's own write path
-is covered by ``test_blint_reviews.py``.
+rule registered, the state blint 4.1.1 ships in. The ``libsizes-budget``
+document is a run of the registered rule under a per-function budget of
+ten instructions: two functions were assessed and reported (the one the
+fixture keeps) and nineteen were cut off, each stated. This file is about
+the adapter, the finding converter and the wiring; the runner's own write
+path is covered by ``test_blint_reviews.py``.
 """
 
 import json
@@ -110,6 +113,31 @@ def test_the_install_path_and_the_name_match_attribute_the_binary():
         bom_components=[{"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes@1"}],
     )
     assert by_name.records[0].subject.purls == ["pkg:generic/libsizes@1"]
+    # A binary scan's SBOM lists the scanned binaries under its root
+    # component, not among the components the package loader walks; the
+    # scan hands the adapter the root and what is nested below it.
+    from depscan.lib.pipeline import root_components
+
+    bom = {
+        "metadata": {
+            "component": {
+                "type": "application",
+                "name": "tree",
+                "purl": "pkg:generic/tree",
+                "components": [
+                    {"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes@2"}
+                ],
+            }
+        }
+    }
+    nested = _extract(
+        _load("libsizes.so-memory-safety.json"),
+        extra_components=root_components([bom]),
+    )
+    assert [record.subject.purls for record in nested.records] == [
+        ["pkg:generic/libsizes@2"],
+        ["pkg:generic/libsizes@2"],
+    ]
     unattributed = _extract(_load("libsizes.so-memory-safety.json"))
     assert unattributed.records[0].subject.purls == []
 
@@ -144,6 +172,34 @@ def test_an_empty_registry_is_not_a_clean_run():
         "no memory-safety rule ran over lib/libsizes.so; the binary's memory safety "
         "is not assessed"
     ]
+
+
+def test_a_document_with_findings_and_cut_functions_states_both():
+    """A run whose instruction budget cut most functions off reports the
+    ones it assessed and states the rest: the per-function statements are
+    capped, the count of the remainder closes the list, and each statement
+    is on the result and on the finding, whose coverage never reads as the
+    whole story."""
+    from analysis_lib.evidence.adapters import blint_memory_safety as adapter
+    from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+    result = _extract(_load("libsizes-budget-10-memory-safety.json"))
+    assert result.status == "completed"
+    assert len(result.records) == 1
+    gaps = [caveat.detail for caveat in result.caveats if caveat.kind == "coverage-gap"]
+    assert gaps[0] == (
+        "blint memory-safety: function bad_memcpy_large_const was not assessed: "
+        "budget-exhausted (function work 15 exceeds the per-function limit of 10 instructions)"
+    )
+    assert len(gaps) == adapter._MAX_NOT_ASSESSED_STATEMENTS + 1
+    assert gaps[-1] == (
+        "blint memory-safety: 14 more place(s) in lib/libsizes.so were not assessed "
+        "(budget-exhausted)"
+    )
+    assert [caveat.detail for caveat in result.records[0].caveats] == gaps
+    finding = findings_from_memory_safety_records(result.records)[0]
+    assert finding.coverage.state == "assessed"
+    assert [reason.detail for reason in finding.coverage.reasons or []] == gaps
 
 
 def test_a_document_that_cannot_be_read_is_not_assessed():
@@ -196,14 +252,17 @@ def test_a_document_that_cannot_be_read_is_not_assessed():
     assert partly.caveats[0].kind == "record-skipped"
 
 
-def test_the_review_directorys_documents_reach_the_memory_safety_entry(tmp_path):
-    """The blint collector merges the review directory's memory-safety
-    documents into its result, and the memory-safety stage owns the
-    weakness records: the entry is completed, counts the findings, and the
-    not-assessed statements the documents make are the scan's."""
+def test_the_review_directorys_documents_reach_the_memory_safety_entry(tmp_path, monkeypatch):
+    """The blint collector reads the review directory's memory-safety
+    documents for the memory-safety stage and keeps them off the review's
+    own entry: the memory-safety entry is completed, counts the findings,
+    and carries the statements the documents make about what they left
+    out; the review's entry says nothing of them."""
     from depscan.cli_options import build_parser
     from depscan.lib import pipeline
+    from xbom_lib import blint as blint_mod
 
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
     src = tmp_path / "tree-root"
     src.mkdir()
     reports_dir = tmp_path / "reports"
@@ -243,39 +302,51 @@ def test_the_review_directorys_documents_reach_the_memory_safety_entry(tmp_path)
     scan.pkg_list = [{"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes@1"}]
     ctx.scans.append(scan)
 
-    blint_result = pipeline._blint_adapter_result(ctx, scan)
-    assert blint_result is not None and blint_result.status == "completed"
-    scan.adapter_results["blint"] = blint_result
+    blint_result = _collect(ctx, scan)
+    assert blint_result.status == "completed"
+    assert not [record for record in blint_result.records if record.kind == "weakness"]
+    assert not blint_result.caveats
     weakness = [
-        record for record in blint_result.records if record.kind == "weakness"
+        record
+        for _source, result in scan.blint_memsafe_reads
+        for record in result.records
+        if record.kind == "weakness"
     ]
     assert len(weakness) == 2
     assert weakness[0].subject.purls == ["pkg:generic/libsizes@1"]
 
+    pipeline.record_enrichment_analyzers(ctx, scan)
     assert pipeline.stage_memory_safety(ctx, scan)
     entry = scan.analyzer_entries["memory-safety"]
     assert entry["status"] == "completed"
     assert entry["findingCount"] == 2
+    assert entry["recordCount"] == 2
+    gap_details = [caveat["detail"] for caveat in entry["caveats"]]
+    assert (
+        "blint memory-safety: lib/libgap.so was not assessed: unknown-architecture "
+        "(no instruction model for i386)"
+    ) in gap_details
+    assert (
+        "blint memory-safety: no memory-safety rule ran over lib/libgap.so; the binary's "
+        "memory safety is not assessed"
+    ) in gap_details
+    assert {line for line in scan.not_assessed} >= set(gap_details)
+    assert not scan.analyzer_entries["blint"].get("caveats"), "the review's entry carries them"
     assert any(
         record.kind == "weakness" and record.producer.name == "blint"
         for record in ctx.evidence_records
     )
-    assert any(
-        "blint memory-safety: lib/libgap.so was not assessed: unknown-architecture"
-        in line
-        for line in scan.not_assessed
-    )
-    assert any(
-        caveat.kind == "coverage-gap"
-        and "no memory-safety rule ran over lib/libgap.so" in caveat.detail
-        for caveat in blint_result.caveats
-    )
+    finding_caveats = [record.caveats for record in weakness]
+    assert all(caveat.kind == "coverage-gap" for caveats in finding_caveats for caveat in caveats)
 
 
-def test_a_rebuild_reads_the_memory_safety_documents(tmp_path):
-    """``depscan store rebuild`` reads the review directory's memory-safety
-    documents through the same adapter the scan read them with, beside the
-    review's own reports."""
+def test_a_rebuild_reads_the_review_documents_with_the_project_s_bom(tmp_path):
+    """``depscan store rebuild`` reads the review directory's documents
+    through the same adapter the scan read them with, and resolves each
+    binary against the project's BOM the way the scan did: a binary scan's
+    blint SBOM lists the scanned binaries as components nested under its
+    root, and the rebuild's records carry their purls. The check finding,
+    the hardening facts and the memory-safety finding are all read."""
     from analysis_lib.evidence import store as evidence_store
     from depscan.lib import scan_directory
     from depscan.lib.store_rebuild import rebuild_store
@@ -286,28 +357,70 @@ def test_a_rebuild_reads_the_memory_safety_documents(tmp_path):
     scan = tmp_path / "out"
     review = scan / "analysis" / "blint" / "binary" / "root"
     review.mkdir(parents=True)
+    binary = str(tree / "lib" / "libsizes.so")
     (review / "libsizes.so-memory-safety.json").write_text(
         json.dumps(_for_tree("libsizes.so-memory-safety.json", tree))
     )
+    (review / "binary-facts.json").write_text(
+        json.dumps(_for_tree("libsizes-binary-facts.json", tree))
+    )
+    (review / "findings.json").write_text(
+        json.dumps(
+            {
+                "findings": [
+                    {
+                        "id": "CHECK_CANARY",
+                        "title": "Stack Canary",
+                        "severity": "high",
+                        "filename": binary,
+                        "finding_id": "abc",
+                    }
+                ]
+            }
+        )
+    )
+    (scan / "sbom-binary.cdx.json").write_text(
+        json.dumps(
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "metadata": {
+                    "component": {
+                        "type": "application",
+                        "name": "tree",
+                        "purl": "pkg:generic/tree",
+                        "components": [
+                            {"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes.so"}
+                        ],
+                    }
+                },
+                "components": [],
+            }
+        )
+    )
+    reports = ("findings.json", "binary-facts.json", "libsizes.so-memory-safety.json")
     (scan / scan_directory.MANIFEST_FILE).write_text(
         json.dumps(
             {
                 "sourceRoot": "../tree",
                 "files": [
-                    {
-                        "path": "analysis/blint/binary/root/libsizes.so-memory-safety.json",
-                        "role": "raw-report",
-                        "producer": "blint",
-                        "projectType": "binary",
-                    }
+                    {"path": "sbom-binary.cdx.json", "role": "bom", "producer": "blint", "projectType": "binary"},
+                    *(
+                        {
+                            "path": f"analysis/blint/binary/root/{name}",
+                            "role": "raw-report",
+                            "producer": "blint",
+                            "projectType": "binary",
+                            "projectToken": "root",
+                        }
+                        for name in reports
+                    ),
                 ],
-                "analyzers": [
-                    {"name": "blint", "status": "completed", "projectType": "binary"}
-                ],
+                "analyzers": [{"name": "blint", "status": "completed", "projectType": "binary"}],
             }
         )
     )
-    rebuild_store(str(scan))
+    summary = rebuild_store(str(scan))
     conn = evidence_store.open_ro(str(scan / "evidence.db"))
     try:
         records = [
@@ -316,14 +429,22 @@ def test_a_rebuild_reads_the_memory_safety_documents(tmp_path):
         ]
     finally:
         conn.close()
+    assert summary["records"] == 4, records
+    assert {tuple(record["subject"]["purls"]) for record in records} == {
+        ("pkg:generic/libsizes.so",)
+    }, "every record of the binary names the nested component"
     weakness = [r for r in records if r.get("kind") == "weakness"]
-    assert len(weakness) == 2, records
-    assert {r["producer"]["name"] for r in weakness} == {"blint"}
+    assert len(weakness) == 2
     assert {r["attributes"]["fingerprint"] for r in weakness} == {
         TOY_FINGERPRINT,
         "25c14b194360d95f14ac3ee919806b9d",
     }
     assert {r["locations"][0]["file"] for r in weakness} == {LIBSIZES}
+    checks = [r for r in records if r.get("polarity") == "negative"]
+    assert [r["attributes"]["id"] for r in checks] == ["CHECK_CANARY"]
+    facts = [r for r in records if "hardening" in (r.get("attributes") or {})]
+    assert len(facts) == 1
+    assert facts[0]["attributes"]["symbols"]["names"]
 
 
 def _binary_type_context(tmp_path, review_files, name="reports"):
