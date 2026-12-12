@@ -116,6 +116,20 @@ FULL_VDB_DATA = {
 }
 
 
+#: The environment variables that name an engine binary, which a machine
+#: may export and which the doctor reads before it looks anywhere else.
+ENGINE_ENV_OVERRIDES = (
+    "GOLEM_CMD",
+    "DEPSCAN_GOLEM_BINARY",
+    "RUSI_CMD",
+    "DEPSCAN_RUSI_BINARY",
+    "KOSI_CMD",
+    "DEPSCAN_KOSI_BINARY",
+    "DOSAI_CMD",
+    "DEPSCAN_DOSAI_BINARY",
+)
+
+
 @pytest.fixture
 def clean_env(tmp_path, monkeypatch):
     """Strip every tool override and the real PATH so only the fakes resolve.
@@ -131,12 +145,7 @@ def clean_env(tmp_path, monkeypatch):
     for var in (
         "CDXGEN_PLUGINS_DIR",
         "CDXGEN_CMD",
-        "GOLEM_CMD",
-        "DEPSCAN_GOLEM_BINARY",
-        "RUSI_CMD",
-        "DEPSCAN_RUSI_BINARY",
-        "DOSAI_CMD",
-        "DEPSCAN_DOSAI_BINARY",
+        *ENGINE_ENV_OVERRIDES,
         "TRUSTINSPECTOR_CMD",
         "SCALASEM_CMD",
         "GLOBAL_NODE_MODULES_PATH",
@@ -493,6 +502,12 @@ def plugins_env(fakes, monkeypatch):
     them there, and the go, dotnet, node and atom lookups answer from fakes.
     """
     monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
+    # A machine that exports the engines' overrides would keep a removed
+    # tool reachable through them, and name binaries outside the plugins
+    # directory the cases build: the overrides come off for every user of
+    # this fixture.
+    for var in ENGINE_ENV_OVERRIDES:
+        monkeypatch.delenv(var, raising=False)
     target = doctor_mod.get_plugins_bin_target()
     base = fakes.record.parent / "plugins-root"
     plugins_dir = base / "plugins"
@@ -581,7 +596,7 @@ def test_plugin_matrix_baseline(plugins_env, fakes):
 
 
 @pytest.mark.parametrize("plugin", ALL_PLUGIN_TOOLS)
-def test_removing_one_plugin_changes_only_its_dependents(plugin, plugins_env):
+def test_removing_one_plugin_changes_only_its_dependents(plugin, plugins_env, monkeypatch):
     """Removing one binary flips exactly the capabilities that need it.
 
     The expected set comes from the capability table itself, so this checks
@@ -628,10 +643,8 @@ def test_supply_chain_needs_cdx_audit_and_binary_follows_blint(fakes, monkeypatc
     assert by_name["supply-chain"].description == (
         "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
     )
-    assert by_name["supply-chain"].caveats == (
-        "container scans emit crypto findings from the cbom-security pack while "
-        "the crypto capability is not implemented in this version",
-    )
+    assert by_name["supply-chain"].caveats == ()
+    assert by_name["crypto"].description.startswith("Cryptographic inventory and findings")
     assert by_name["binary"].description == "Binary analysis with blint."
 
     # An old cdx-audit answers the version probe and the capability is
@@ -1331,8 +1344,9 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert supply_chain.description == (
         "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
     )
-    assert len(supply_chain.caveats) == 1
-    assert "cbom-security" in supply_chain.caveats[0]
+    # No shipped analyzer carries a caveat today: the registry builds the
+    # rows, and a caveat a row carries again shows up here.
+    assert supply_chain.caveats == ()
     assert doctor_mod.run_doctor_command(["--format", "json"]) == 0
     document = json.loads(capsys.readouterr().out)
     validate("depscan-doctor", document)
@@ -1341,5 +1355,4 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert rows["supply-chain"]["caveats"] == list(supply_chain.caveats)
     assert rows["vulnerabilities"]["caveats"] == []
     assert doctor_mod.run_doctor_command([]) == 0
-    text = capsys.readouterr().out
-    assert f"    note: {supply_chain.caveats[0]}" in text
+    assert "    note: " not in capsys.readouterr().out

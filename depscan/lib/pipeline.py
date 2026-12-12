@@ -51,7 +51,8 @@ if TYPE_CHECKING:
 
     from depscan.lib.projects import ProjectRoot
 
-from analysis_lib import ReachabilityAnalysisKV, VdrAnalysisKV, get_all_bom_files
+from analysis_lib import ReachabilityAnalysisKV, VdrAnalysisKV
+from analysis_lib import get_all_bom_files as _all_bom_files
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.output import (
     exploitability_grade_stats,
@@ -75,7 +76,14 @@ from xbom_lib import tool_settings
 from xbom_lib.cdxgen import remove_stale_slices
 
 from depscan import get_version
-from depscan.lib import binary_review, cdx_audit, explainer, supply_chain_review, utils
+from depscan.lib import (
+    binary_review,
+    cdx_audit,
+    crypto_review,
+    explainer,
+    supply_chain_review,
+    utils,
+)
 from depscan.lib.exclusions import ExclusionSet
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import html_report
@@ -110,6 +118,17 @@ from depscan.lib.logger import DEBUG, LOG, console, log_console
 from depscan.lib import boundary_inventory
 from depscan.lib import memory_safety as memory_safety_lib
 from depscan.lib.progress import tool_activity
+
+def get_all_bom_files(from_dir):
+    """The BOM files under ``from_dir``, without the CBOM the crypto stage
+    wrote there: it holds crypto components only and is an output of the
+    scan, never an input of the next one."""
+    return [
+        path
+        for path in _all_bom_files(from_dir)
+        if os.path.basename(path) != scan_directory.CBOM_FILE
+    ]
+
 
 LOGO = """
   _|  _  ._   _  _  _. ._
@@ -179,6 +198,15 @@ class TypeScan:
     audit_caveats: List[str] = field(default_factory=list)
     #: How many supply-chain findings dep-scan writes from the audit.
     audit_findings_count: int = 0
+    #: The finding ids each counting analyzer's converter built for this
+    #: type, keyed by analyzer name. The final findings list decides the
+    #: counts the manifest and the console state (see
+    #: :func:`sync_finding_counts`); these ids say which of its findings
+    #: belong to this type when a scan has several.
+    converter_finding_ids: Dict[str, Set[str]] = field(default_factory=dict)
+    #: The console line the audit prints once the final findings exist:
+    #: the stage title and the cdx-audit version.
+    audit_console: Optional[Tuple[str, str]] = None
     #: The documents the generator wrote for this type, before a lifecycle
     #: run widens ``bom_files`` to the whole reports directory; the
     #: supply-chain audit reads only this type's own.
@@ -341,6 +369,18 @@ class ScanContext:
     #: inventory, so a C tree whose inventory found no packages still
     #: writes its findings file.
     memory_safety_ran: bool = False
+    #: Whether the crypto stage read the CBOM producers' reports, so a tree
+    #: whose inventory found no packages still writes its findings file
+    #: when the crypto check ran.
+    crypto_ran: bool = False
+    #: The trees the crypto stage already ran the dosai crypto pass on, by
+    #: real path, with the project type whose entry accounts for the run:
+    #: one dosai run per tree per scan, whatever the number of project
+    #: types.
+    crypto_dosai_trees: Dict[str, str] = field(default_factory=dict)
+    #: The BOM documents the crypto stage has seen, so the CBOM it writes
+    #: at each type's pass carries every type's crypto components.
+    crypto_bom_files: Set[str] = field(default_factory=set)
     blint_coverage_files: List[str] = field(default_factory=list)
     #: The blint report directories an analyzer entry already accounts
     #: for: a type that reads another type's review gets no entry of its
@@ -1275,7 +1315,8 @@ def restore_scanned_tree(ctx) -> None:
 #: converter; this table says what in the scan's state turns each one on.
 _FINDINGS_WHEN = {
     "blint": lambda ctx: _scan_requested_blint_reviews(ctx),
-    "cdx-audit": lambda ctx: ctx.perform_risk_audit,
+    "cdx-audit": lambda ctx: _audit_requested(ctx),
+    "crypto": lambda ctx: bool(ctx.depscan_options.get("include_crypto")) or _audit_requested(ctx),
     "memory-safety": lambda ctx: bool(ctx.depscan_options.get("memory_safety")),
 }
 
@@ -1298,13 +1339,73 @@ def _finding_converters(ctx) -> Tuple[str, ...]:
 def build_findings_args(ctx):
     """The findings document array for a write outside the decisions stage:
     the analyzer's findings plus the converters the scan turned on, with
-    the component handles attached."""
+    the component handles attached. The audit's crypto-pack findings always
+    belong to the crypto converter, which merges them with the engine
+    findings on the same algorithm, so their ids and fingerprints do not
+    depend on which checks the scan named."""
     return scan_directory.build_findings(
         getattr(ctx, "all_findings", []),
         converters=_finding_converters(ctx),
         evidence_records=ctx.evidence_records,
         grading_rules=getattr(ctx, "grading_rules", None),
+        converter_kwargs=_finding_converter_kwargs(ctx),
     )
+
+
+def _finding_converter_kwargs(ctx) -> Dict[str, Dict[str, Any]]:
+    """The per-converter arguments a findings write runs with. The cdx-audit
+    converter leaves the crypto packs' annotations to the crypto converter
+    in every scan."""
+    return {"cdx-audit": {"skip_crypto_packs": True}}
+
+
+def _final_count_filter(name: str):
+    """The test a final finding must pass to count for the analyzer
+    ``name``: the crypto analyzer counts the findings of the crypto
+    category, whoever produced them, and cdx-audit those it produced."""
+    if name == "crypto":
+        return lambda finding: finding.get("category") == "crypto"
+    return lambda finding: (finding.get("producer") or {}).get("name") == name
+
+
+def sync_finding_counts(ctx, findings) -> None:
+    """Make the finding counts of the crypto and cdx-audit analyzer entries,
+    and the audit's console line, come from the scan's final findings list.
+
+    The converters count before the findings of every producer have been
+    merged and before decisions apply, so their counts could differ from
+    ``depscan.findings.json``. The entries are completed in place, and the
+    manifest, the console and the findings file then agree. A scan with
+    several project types counts, for each type, the final findings whose
+    ids that type's converter built."""
+    final = [f for f in findings or [] if isinstance(f, dict)]
+    for name in ("crypto", "cdx-audit"):
+        wanted = _final_count_filter(name)
+        mine = [f for f in final if wanted(f)]
+        entries = [
+            (scan, scan.analyzer_entries[name])
+            for scan in ctx.scans
+            if name in (getattr(scan, "analyzer_entries", None) or {})
+            and "findingCount" in scan.analyzer_entries[name]
+        ]
+        for scan, entry in entries:
+            ids = getattr(scan, "converter_finding_ids", {}).get(name)
+            if len(entries) > 1 and ids is not None:
+                entry["findingCount"] = sum(1 for f in mine if f.get("id") in ids)
+            else:
+                entry["findingCount"] = len(mine)
+    for scan in ctx.scans:
+        console_line = getattr(scan, "audit_console", None)
+        entry = (getattr(scan, "analyzer_entries", None) or {}).get("cdx-audit")
+        if not console_line or entry is None:
+            continue
+        title, version = console_line
+        caveats = len(scan.audit_caveats or [])
+        log_console.print(
+            f"[green]{title}[/green] ({scan.project_type}): "
+            f"{entry.get('findingCount', 0)} finding(s) from cdx-audit {version}"
+            + (f", {caveats} coverage caveat(s)" if caveats else "")
+        )
 
 
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
@@ -1356,7 +1457,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     if decisions is not None:
         scan_dir.decisions_record = decisions.record_for(str(ctx.reports_dir))
     if getattr(ctx, "decisions_outcome", "pending") == "pending" and (
-        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False)
+        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False)
     ):
         findings_document = scan_directory.write_findings(
             ctx.reports_dir,
@@ -1386,6 +1487,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             ):
                 scan_directory.write_findings(ctx.reports_dir, findings=findings)
         ctx.findings_list = findings
+    sync_finding_counts(ctx, findings)
     if findings:
         from depscan.lib import focus as focus_lib
 
@@ -1394,7 +1496,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         )
     # The SARIF files render from the final findings, decisions included;
     # the manifest lists them among the reports.
-    if ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or findings:
+    if ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False) or findings:
         from depscan.lib import sarif as sarif_lib
 
         sarif_files = sarif_lib.write_scan_sarif(
@@ -1426,7 +1528,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             )
     focus_doc = None
     if (
-        (ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or findings)
+        (ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False) or findings)
         and ctx.reports_dir
         and os.path.isdir(str(ctx.reports_dir))
     ):
@@ -1641,7 +1743,7 @@ def stage_decisions(ctx) -> bool:
     if scan_dir is None or ctx.decisions is None or ctx.decisions_outcome != "pending":
         return False
     wrote_findings = bool(
-        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False)
+        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False)
     )
     findings: List[Dict[str, Any]] = []
     if wrote_findings:
@@ -1650,6 +1752,7 @@ def stage_decisions(ctx) -> bool:
             converters=_finding_converters(ctx),
             evidence_records=ctx.evidence_records,
             grading_rules=getattr(ctx, "grading_rules", None),
+            converter_kwargs=_finding_converter_kwargs(ctx),
         )
     try:
         document = decisions_mod.apply_run_decisions(
@@ -3102,6 +3205,9 @@ CONTAINER_AUDIT_CATEGORIES = (
 #: crates) the package-integrity pack lacks.
 CARGO_AUDIT_CATEGORIES = _AUDIT_PACKS["cargo"]
 
+#: The packs the crypto check adds to every audit, or runs alone.
+CRYPTO_AUDIT_CATEGORIES = _AUDIT_PACKS["crypto"]
+
 #: The project types that name a container image or root filesystem: the
 #: aliases cdxgen accepts for its ``oci`` type (``lib/core/env.js``
 #: ``PROJECT_TYPE_ALIASES``) and the type dep-scan's container target runs
@@ -3165,13 +3271,25 @@ def _audit_categories(ctx, scan, bom: _AuditBom) -> tuple:
     component is a container) adds the image packs. A BOM that carries
     Cargo crates also gets the cargo-security pack, which holds the crate
     rules (vendored native libraries, alternate registries, proc-macro
-    crates) the package-integrity pack lacks."""
+    crates) the package-integrity pack lacks. The crypto check adds the
+    cbom-security pack to every target kind whatever the supply-chain
+    check's own pack list: its findings are the crypto misuse and
+    certificate findings of D2, and one audit run carries them, so the
+    container scans that already had the pack see it once."""
     types = {str(ptype).lower() for ptype in [*ctx.project_types, scan.project_type]}
+    crypto_on = bool(ctx.depscan_options.get("include_crypto"))
+    supply_chain = ctx.perform_risk_audit
+    if not supply_chain:
+        # The audit runs for the crypto check alone: its packs are the crypto
+        # pack, never the supply-chain ones.
+        return CRYPTO_AUDIT_CATEGORIES if crypto_on else ()
     categories = list(DIRECT_AUDIT_CATEGORIES)
     if bom.container or types & CONTAINER_PROJECT_TYPES:
         categories = list(CONTAINER_AUDIT_CATEGORIES)
     if "cargo" in bom.purl_types:
         categories.extend(CARGO_AUDIT_CATEGORIES)
+    if crypto_on:
+        categories.extend(c for c in CRYPTO_AUDIT_CATEGORIES if c not in categories)
     return tuple(categories)
 
 
@@ -3481,6 +3599,26 @@ def _run_predictive_audit_once(
     caveats.extend(adapter_result.caveats)
 
 
+def _missing_packs_caveat(dropped):
+    """The coverage gap for audit packs the installed cdx-audit lacks."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    names = ", ".join(dict.fromkeys(dropped))
+    return EvidenceCaveat(
+        kind="coverage-gap",
+        detail=f"the installed cdx-audit does not have the audit packs {names}, so they did "
+        "not run and their findings were not assessed",
+    )
+
+
+def _supply_chain_gap(detail: str) -> bool:
+    """Whether a cdx-audit coverage line is about the registry lookups or
+    the upstream audit, the parts of the audit only the supply-chain check
+    runs."""
+    text = str(detail or "").lower()
+    return "registry" in text or "upstream" in text
+
+
 def stage_analysis_risk(ctx, scan) -> bool:
     """Run cdxgen's cdx-audit over this type scan's BOMs.
 
@@ -3512,7 +3650,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
     never read as a complete audit.
     """
     args = ctx.args
-    if not ctx.perform_risk_audit:
+    if not _audit_requested(ctx):
         return False
     cmd = cdx_audit.find_cdx_audit_cmd()
     if not cmd:
@@ -3527,8 +3665,8 @@ def stage_analysis_risk(ctx, scan) -> bool:
             ctx,
             scan,
             not_assessed=(
-                f"the supply-chain audit was requested, but the {scan.project_type} scan "
-                "produced no BOM and holds no packages to build one from"
+                "the audit was requested, but the "
+                f"{scan.project_type} scan produced no BOM and holds no packages to build one from"
             ),
         )
         return False
@@ -3538,13 +3676,19 @@ def stage_analysis_risk(ctx, scan) -> bool:
         scan.audit_built_files.extend(bom_files)
     scan_profile = ctx.depscan_options.get("scan_profile")
     offline = bool(scan_profile == "offline" or ctx.depscan_options.get("vdb_offline", False))
-    predictive = scan_profile in PREDICTIVE_PROFILES and not offline
+    # The predictive audit and the registry lookups are the supply-chain
+    # check's; an audit that runs for the crypto packs alone reads the BOM
+    # and nothing else.
+    supply_chain = bool(ctx.perform_risk_audit)
+    predictive = supply_chain and scan_profile in PREDICTIVE_PROFILES and not offline
     private_ns = getattr(args, "private_ns", None)
     suffixes = _audit_report_suffixes(bom_files) if len(bom_files) > 1 else {}
     boms = [_read_audit_bom(scan, bom_file) for bom_file in bom_files]
     records = []
     caveats = []
     failures = []
+    unassessed = []
+    ran = 0
     predictive_boms = [
         bom for bom in boms if predictive and bom.purl_types & set(PREDICTIVE_PURL_TYPES)
     ]
@@ -3556,7 +3700,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
             direct=True,
             categories=list(_audit_categories(ctx, scan, bom)),
             private_ns=private_ns,
-            fetch_registry_metadata=True,
+            fetch_registry_metadata=supply_chain,
             offline=offline,
         )
         try:
@@ -3569,9 +3713,23 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 ctx=ctx,
                 project_root=_project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir),
             )
+        except cdx_audit.CdxAuditNoCategoriesError as e:
+            caveats.append(_missing_packs_caveat(e.dropped))
+            unassessed.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
+            continue
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
             continue
+        # Only a cdx-audit run result reports dropped packs; a runner that
+        # returns no result dropped none.
+        dropped = getattr(_result, "dropped_categories", None) or ()
+        if dropped:
+            caveats.append(_missing_packs_caveat(dropped))
+            LOG.warning(
+                "The installed cdx-audit does not have the audit packs %s, so they did not run.",
+                ", ".join(dropped),
+            )
+        ran += 1
         scan.audit_output_files.append(report_file)
         records.extend(adapter_result.records)
         caveats.extend(adapter_result.caveats)
@@ -3586,10 +3744,15 @@ def stage_analysis_risk(ctx, scan) -> bool:
             records,
             caveats,
         )
+    if not supply_chain:
+        # The registry rules and the upstream audit belong to the
+        # supply-chain check; a run for the crypto packs alone never asked
+        # for them, so their gaps are not its own.
+        caveats = [caveat for caveat in caveats if not _supply_chain_gap(caveat.detail)]
     # Kept in the order the reports stated them, so a rescan of the same
     # tree writes the same list.
     scan.audit_caveats = list(dict.fromkeys(caveat.detail for caveat in caveats))
-    if offline:
+    if offline and supply_chain:
         # The audit ran, but only the part of it that reads the BOM alone.
         # What it left out is said first, in the words every offline gap
         # uses, and at error level, so the run never reads as a full audit.
@@ -3612,7 +3775,14 @@ def stage_analysis_risk(ctx, scan) -> bool:
         )
     from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
 
-    scan.audit_findings_count = len(findings_from_cdx_audit_records(records))
+    audit_findings = findings_from_cdx_audit_records(records, skip_crypto_packs=True)
+    scan.audit_findings_count = len(audit_findings)
+    scan.converter_finding_ids["cdx-audit"] = {f.id for f in audit_findings}
+    if unassessed and not ran and not failures:
+        # Every requested pack is missing from this cdx-audit: nothing was
+        # assessed, which is a limitation and not a failed run.
+        record_risk_analyzers(ctx, scan, not_assessed="; ".join(dict.fromkeys(unassessed)))
+        return True
     if failures:
         scan.risk_error = "the supply-chain audit was not successful: " + "; ".join(failures)
         LOG.error(
@@ -3622,11 +3792,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
         )
         record_risk_analyzers(ctx, scan)
         return True
-    log_console.print(
-        f"[green]Supply-chain audit[/green] ({scan.project_type}): "
-        f"{scan.audit_findings_count} finding(s) from cdx-audit {version}"
-        + (f", {len(scan.audit_caveats)} coverage caveat(s)" if scan.audit_caveats else "")
-    )
+    scan.audit_console = ("Supply-chain audit" if supply_chain else "Crypto audit", str(version))
     for detail in scan.audit_caveats:
         LOG.debug("Audit coverage caveat: %s", detail)
     record_risk_analyzers(ctx, scan)
@@ -4551,6 +4717,122 @@ def stage_memory_safety(ctx, scan) -> bool:
     return True
 
 
+def _crypto_findings_count(scan, combined) -> int:
+    """How many crypto findings the converter builds from this type's
+    records: the producers' own and the cdx-audit crypto packs' annotations,
+    merged where they describe the same algorithm at the same place. This
+    is the count before the scan's final findings exist; the manifest keeps
+    the count of the final list (see :func:`sync_finding_counts`)."""
+    from analysis_lib.findings import crypto_convert as crypto_convert_lib
+
+    records = list(combined.records)
+    audit = scan.adapter_results.get("cdx-audit")
+    if audit is not None:
+        records.extend(audit.records)
+    built = crypto_convert_lib.findings_from_crypto_records(records)
+    scan.converter_finding_ids["crypto"] = {f.id for f in built}
+    return len(built)
+
+
+def stage_crypto(ctx, scan) -> bool:
+    """Run the crypto inventory and findings pass for this project type,
+    when the check was requested.
+
+    The stage reads what the CBOM producers reported: the cryptographic
+    components of the type's BOM documents, the crypto sections of the
+    golem, rusi and kosi reports this scan wrote, and the ``dosai crypto``
+    pass, run once per tree whatever the number of project types. It writes
+    ``depscan.cbom.json`` from the scan's BOM documents, puts the records in
+    the evidence store, and records the manifest entry with the
+    per-producer and per-language coverage: a language a producer read is
+    assessed, ``assessed, none found`` included, and every other language
+    is not assessed with a reason.
+
+    Returns False when the check was not requested, so the manifest records
+    the stage as skipped rather than silent.
+    """
+    if not ctx.depscan_options.get("include_crypto"):
+        return False
+    from depscan.lib import crypto_inventory
+
+    registry = analyzers_lib.default()
+    spec = registry.by_name("crypto")
+    if spec is None:  # pragma: no cover - the shipped registry carries it
+        return False
+    target = _scan_target_info(ctx, scan)
+    bom_files = list(getattr(scan, "bom_files", None) or [])
+    caveats: List[Dict[str, str]] = []
+    if not bom_files and target.kind in ("bom", "bom-dir", "purl"):
+        caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": "the scan's BOM documents could not be read, so no crypto "
+                "inventory was kept",
+            }
+        )
+    combined, run, stage_caveats, detected = crypto_inventory.crypto_result(
+        ctx, scan, bom_files
+    )
+    caveats.extend(stage_caveats)
+    completed = [
+        name
+        for name, block in run.items()
+        if isinstance(block, dict) and block.get("status") == "completed"
+    ]
+    hard_failures = [
+        name
+        for name, block in run.items()
+        if isinstance(block, dict) and block.get("status") == "failed"
+    ]
+    if combined is not None:
+        scan.adapter_results["crypto"] = combined
+        ctx.crypto_ran = True
+        _write_evidence_store(
+            ctx,
+            os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_DB_FILE),
+            scan.adapter_results,
+        )
+    cbom = crypto_inventory.write_cbom(ctx, scan, sorted(ctx.crypto_bom_files | set(bom_files)))
+    ctx.crypto_bom_files.update(bom_files)
+    findings_count = None
+    if combined is not None:
+        findings_count = _crypto_findings_count(scan, combined)
+    if completed:
+        status = "completed"
+        reason = None
+    elif hard_failures:
+        status = "failed"
+        reason = "; ".join(
+            f"{name}: {run[name].get('reason')}" for name in hard_failures if run[name].get("reason")
+        )
+    else:
+        status = "not-assessed"
+        reason = "; ".join(
+            f"{name}: {block.get('reason') or 'produced nothing readable'}"
+            for name, block in sorted(run.items())
+            if isinstance(block, dict)
+        ) or "no crypto producer ran for this scan"
+    entry = _manifest_entry(
+        ctx,
+        scan,
+        spec,
+        status=status,
+        reason=reason,
+        findings=findings_count,
+        caveats=caveats,
+    )
+    entry["run"] = {
+        "producers": run,
+        "coverage": crypto_inventory.coverage_block(
+            run, [str(scan.project_type or "")], detected
+        ),
+    }
+    if cbom:
+        entry["cbom"] = cbom
+    put_analyzer_entry(ctx, scan, entry)
+    return True
+
+
 def _memory_safety_deps_run(
     ctx,
     scan,
@@ -5223,8 +5505,12 @@ def _manifest_entry(
     targets=None,
     gaps=None,
     caveats=None,
+    capability=None,
 ):
     """One analyzer entry for the manifest, as the schema defines it.
+
+    ``capability`` replaces the analyzer's own capability for a run that
+    serves another one (the audit run for the crypto check alone).
 
     ``findings`` is the count the analyzer's findings converter built, and
     is written whenever the converter ran, zero included; ``targets`` are
@@ -5232,8 +5518,8 @@ def _manifest_entry(
     coverage-gap caveats; ``caveats`` are whole caveat dictionaries with
     their own kinds, for a stage that states more kinds than the gap."""
     entry: Dict[str, Any] = {"name": spec.name, "status": status}
-    if spec.capability:
-        entry["capability"] = spec.capability
+    if capability or spec.capability:
+        entry["capability"] = capability or spec.capability
     project_type = getattr(scan, "project_type", None)
     if project_type:
         entry["projectType"] = project_type
@@ -5305,18 +5591,27 @@ def _blint_requested(ctx, scan) -> bool:
     return blint_reviews_requested({**ctx.depscan_options, "project_type": [scan.project_type]})
 
 
+def _audit_requested(ctx) -> bool:
+    """Whether the risk stage runs the audit at all: the supply-chain check
+    asked for it, or the crypto check needs the cbom-security pack's
+    findings, which one audit run carries for both."""
+    return bool(ctx.perform_risk_audit or ctx.depscan_options.get("include_crypto"))
+
+
 def stage_analyzers(ctx, scan, stage: str) -> List[str]:
     """The analyzers one stage of this type runs or accounts for and that
     the scan asked for, in the order their entries are recorded."""
     if stage == "licenses":
         return ["license"] if _license_requested(ctx) else []
     if stage == "risk":
-        return ["cdx-audit"] if ctx.perform_risk_audit else []
+        return ["cdx-audit"] if _audit_requested(ctx) else []
     if stage == "enrichment":
         return [
             *_reachability_asked(ctx, scan),
             *(["blint"] if _blint_requested(ctx, scan) else []),
         ]
+    if stage == "crypto":
+        return ["crypto"] if ctx.depscan_options.get("include_crypto") else []
     if stage == "memory-safety":
         return ["memory-safety"] if ctx.depscan_options.get("memory_safety") else []
     if stage == "matching":
@@ -5326,7 +5621,7 @@ def stage_analyzers(ctx, scan, stage: str) -> List[str]:
 
 #: The stages whose analyzers a type scan accounts for, in the order the
 #: stages run.
-ANALYZER_STAGES = ("licenses", "risk", "enrichment", "memory-safety", "matching")
+ANALYZER_STAGES = ("licenses", "risk", "enrichment", "crypto", "memory-safety", "matching")
 
 
 def record_unrun_analyzers(
@@ -5657,18 +5952,32 @@ def record_licenses_analyzers(
     )
 
 
+def audit_capability(ctx) -> str:
+    """The capability the audit run serves: supply-chain, except when the
+    audit runs only for the crypto packs, which is the crypto capability's
+    work."""
+    if not ctx.perform_risk_audit and ctx.depscan_options.get("include_crypto"):
+        return "crypto"
+    return "supply-chain"
+
+
 def record_risk_analyzers(ctx, scan, *, not_assessed: Optional[str] = None) -> None:
     """Record the cdx-audit analyzer's entry from the risk stage.
 
     ``not_assessed`` is why the audit assessed nothing. Otherwise a direct
     run that failed records the entry as failed, and an audit that ran
     records it as completed; both carry the coverage caveats, the finding
-    count and the reports the audit wrote and the adapter read."""
+    count and the reports the audit wrote and the adapter read. An audit
+    that runs only for the crypto check is recorded under the crypto
+    capability, so it never counts as a supply-chain assessment."""
     spec = analyzers_lib.default().by_name("cdx-audit")
     if spec is None:
         return
+    capability = audit_capability(ctx)
     if not_assessed:
-        entry = _manifest_entry(ctx, scan, spec, status="not-assessed", reason=not_assessed)
+        entry = _manifest_entry(
+            ctx, scan, spec, status="not-assessed", reason=not_assessed, capability=capability
+        )
     else:
         entry = _manifest_entry(
             ctx,
@@ -5679,6 +5988,7 @@ def record_risk_analyzers(ctx, scan, *, not_assessed: Optional[str] = None) -> N
             gaps=list(scan.audit_caveats or []),
             findings=scan.audit_findings_count,
             targets=_file_targets(ctx, scan, scan.audit_output_files),
+            capability=capability,
         )
     put_analyzer_entry(ctx, scan, entry)
 
@@ -6124,6 +6434,7 @@ _ADAPTER_RESULTS_ELSEWHERE = {
     "kosi": "the inventory stage's BOM step runs the tool or reads its stored report",
     "dosai": "the inventory stage's BOM step runs the tool or reads its stored report",
     "cdx-audit": "the risk stage reads the audit's own reports after it ran",
+    "crypto": "the crypto stage reads the CBOM components and the producers' crypto reports (stage_crypto)",
     "memory-safety": "the memory-safety stage runs atom and the boundary adapters (stage_memory_safety)",
 }
 
@@ -6982,10 +7293,36 @@ def _render_supply_chain(ctx, *, target=None) -> None:
             converters=("cdx-audit",),
             evidence_records=ctx.evidence_records,
             grading_rules=getattr(ctx, "grading_rules", None),
+            converter_kwargs=_finding_converter_kwargs(ctx),
         )
     )
     if rows:
         out.print(supply_chain_review.supply_chain_table(rows))
+
+
+def _render_crypto(ctx, *, target=None) -> None:
+    """Print the crypto findings on the console.
+
+    The rows are the findings :func:`finish_scan_directory` writes to
+    ``depscan.findings.json`` with the category ``crypto``, built from the
+    same records by the crypto converter, so the table's count agrees with
+    the file. The table is left out with the other tables under
+    ``--no-vuln-table``, and a scan with no crypto findings prints nothing
+    here."""
+    if ctx.args.no_vuln_table or not _FINDINGS_WHEN["crypto"](ctx):
+        return
+    out = target if target is not None else console
+    rows = crypto_review.crypto_rows(
+        scan_directory.build_findings(
+            [],
+            converters=("crypto",),
+            evidence_records=ctx.evidence_records,
+            grading_rules=getattr(ctx, "grading_rules", None),
+            converter_kwargs=_finding_converter_kwargs(ctx),
+        )
+    )
+    if rows:
+        out.print(crypto_review.crypto_table(rows))
 
 
 def prints_focus_summary() -> bool:
@@ -7003,6 +7340,7 @@ def stage_render_reports(ctx):
     rec.record = True
     _render_binary_review(ctx, target=rec)
     _render_supply_chain(ctx, target=rec)
+    _render_crypto(ctx, target=rec)
     # The decisions and gate block prints last into the recorded level-2 report.
     decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
     # The level-2 text above joins the sections the console recorded since

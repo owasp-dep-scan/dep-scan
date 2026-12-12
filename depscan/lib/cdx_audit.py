@@ -162,6 +162,9 @@ class CdxAuditResult:
     #: states it: whether the registry lookups ran, and how many
     #: registry-eligible components a registry answered for.
     coverage: List[Dict[str, Any]] = field(default_factory=list)
+    #: Categories this cdx-audit rejected as unknown and the run left out,
+    #: in the order they were dropped.
+    dropped_categories: List[str] = field(default_factory=list)
 
 
 def build_audit_args(
@@ -247,7 +250,90 @@ def _summary_count(summary: Dict[str, Any], key: str, optional: bool = False) ->
     return int(value)
 
 
+_UNKNOWN_CATEGORY_RE = re.compile(r"Unknown BOM audit category:\s*([\w:.-]*\w)")
+_VALID_CATEGORIES_RE = re.compile(r"Valid categories:\s*([^\n]*)")
+
+#: The most reruns a run makes after dropping categories its cdx-audit does
+#: not know.
+MAX_CATEGORY_RETRIES = 5
+
+
+def unknown_categories(output: str, requested: List[str]) -> List[str]:
+    """The requested categories a failed run's output reports as unknown.
+
+    The output names one unknown category and, when it lists them, the valid
+    ones; every requested category missing from that list is unknown too.
+    Aliases the list spells with a parenthesised note (``cbom (alias for
+    ...)``) count as valid under their own name. Without a list, only the
+    named category is returned.
+    """
+    named = _UNKNOWN_CATEGORY_RE.search(output or "")
+    if not named:
+        return []
+    unknown = {named.group(1)}
+    listed = _VALID_CATEGORIES_RE.search(output)
+    if listed:
+        text = re.sub(r"\([^)]*\)", "", listed.group(1))
+        valid = {part.strip().rstrip(".") for part in text.split(",") if part.strip()}
+        if valid:
+            unknown.update(name for name in requested if name not in valid)
+    return [name for name in requested if name in unknown]
+
+
 def run_cdx_audit(
+    cmd: str, args: List[str], env: Optional[Dict[str, str]] = None
+) -> CdxAuditResult:
+    """Run cdx-audit, leaving out the categories it does not know.
+
+    A cdx-audit that lacks a requested category exits 1 with ``Unknown BOM
+    audit category: <name>`` (and the valid ones). The run is repeated
+    without the unknown categories, a bounded number of times, and the
+    dropped names are on the result's ``dropped_categories``. When no
+    requested category is left, :class:`CdxAuditNoCategoriesError` is
+    raised. Only the tool's output is read, never its version.
+    """
+    dropped: List[str] = []
+    for _ in range(MAX_CATEGORY_RETRIES + 1):
+        try:
+            result = _run_cdx_audit_once(cmd, args, env)
+        except CdxAuditError as e:
+            requested = _requested_categories(args)
+            unknown = unknown_categories(e.output, requested) if requested else []
+            if not unknown:
+                raise
+            dropped.extend(unknown)
+            remaining = [name for name in requested if name not in unknown]
+            if not remaining:
+                raise CdxAuditNoCategoriesError(
+                    "this cdx-audit has none of the requested audit categories "
+                    f"({', '.join(dropped)})",
+                    dropped,
+                ) from e
+            args = _with_categories(args, remaining)
+            continue
+        result.dropped_categories = dropped
+        return result
+    raise CdxAuditError(
+        "cdx-audit kept reporting unknown audit categories after "
+        f"{MAX_CATEGORY_RETRIES} reruns without {', '.join(dropped)}"
+    )
+
+
+def _requested_categories(args: List[str]) -> List[str]:
+    if "--categories" not in args:
+        return []
+    index = args.index("--categories") + 1
+    if index >= len(args):
+        return []
+    return [name for name in args[index].split(",") if name]
+
+
+def _with_categories(args: List[str], categories: List[str]) -> List[str]:
+    index = args.index("--categories") + 1
+    return [*args[:index], ",".join(categories), *args[index + 1 :]]
+
+
+def _run_cdx_audit_once(
     cmd: str, args: List[str], env: Optional[Dict[str, str]] = None
 ) -> CdxAuditResult:
     """Run cdx-audit once and read its JSON report back.
@@ -293,7 +379,8 @@ def run_cdx_audit(
     output = (proc.stdout or "") + (proc.stderr or "")
     if proc.returncode not in COMPLETED_EXIT_CODES:
         raise CdxAuditError(
-            f"cdx-audit exited with {proc.returncode}; its output ends: {_output_tail(output)}"
+            f"cdx-audit exited with {proc.returncode}; its output ends: {_output_tail(output)}",
+            output=output,
         )
     if not os.path.isfile(report_file):
         raise CdxAuditError(
@@ -343,4 +430,19 @@ def run_cdx_audit(
 
 
 class CdxAuditError(RuntimeError):
-    """cdx-audit could not run or produced no readable report."""
+    """cdx-audit could not run or produced no readable report.
+
+    ``output`` is the failed run's whole output, when there was one."""
+
+    def __init__(self, message: str, output: str = ""):
+        super().__init__(message)
+        self.output = output
+
+
+class CdxAuditNoCategoriesError(CdxAuditError):
+    """Every category the run asked for is unknown to this cdx-audit.
+    ``dropped`` names them."""
+
+    def __init__(self, message: str, dropped: List[str]):
+        super().__init__(message)
+        self.dropped = list(dropped)

@@ -46,6 +46,9 @@ MANIFEST_FILE = "depscan.manifest.json"
 #: digests are taken, and it records the run rather than its results.
 SCAN_LOG_FILE = "scan.log"
 FINDINGS_FILE = "depscan.findings.json"
+#: The cryptographic bill of materials the crypto stage writes from the
+#: scan's BOM documents, as CycloneDX 1.7.
+CBOM_FILE = "depscan.cbom.json"
 EXPECTATIONS_FILE = "depscan.expectations.json"
 FOCUS_FILE = "depscan.focus.json"
 
@@ -581,6 +584,9 @@ def _classify_file(
     if name == FINDINGS_FILE:
         entry.update(role="findings", producer="dep-scan")
         return entry
+    if name == CBOM_FILE:
+        entry.update(role="cbom", producer="dep-scan")
+        return entry
     if name == EXPECTATIONS_FILE:
         entry.update(role="expectations", producer="dep-scan")
         return entry
@@ -1034,6 +1040,7 @@ def build_findings(
     converters: Iterable[str] = (),
     evidence_records: Optional[Iterable[Any]] = None,
     grading_rules: Optional[Any] = None,
+    converter_kwargs: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """Build the findings list of ``depscan.findings.json`` without writing
     it, one document per finding.
@@ -1066,7 +1073,8 @@ def build_findings(
         convert = analyzers_lib.import_findings_converter(spec) if spec else None
         if convert is None:
             continue
-        converted.extend(_document(finding) for finding in convert(records))
+        kwargs = (converter_kwargs or {}).get(name) or {}
+        converted.extend(_document(finding) for finding in convert(records, **kwargs))
     if grading_rules is not None:
         from analysis_lib.findings.exploitability import assess_finding_axes
 

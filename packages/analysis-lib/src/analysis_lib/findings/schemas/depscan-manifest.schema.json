@@ -666,7 +666,7 @@
         "findingCount": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. Absent for an analyzer with no findings converter."
+          "description": "How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. The crypto and cdx-audit entries count the findings of the final list in `depscan.findings.json`: crypto counts the findings of the `crypto` category whichever producer made them, and cdx-audit those it produced, so an audit rule merged into a golem finding is counted once, under crypto. Absent for an analyzer with no findings converter."
         },
         "run": {
           "$ref": "#/$defs/analyzerRun",

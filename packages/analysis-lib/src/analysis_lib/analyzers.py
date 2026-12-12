@@ -674,6 +674,10 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
             "direct": ("package-integrity", "dependency-source"),
             "container": ("container-risk", "rootfs-hardening", "cbom-security"),
             "cargo": ("cargo-security",),
+            # What the crypto check adds to every target kind: misuse and
+            # certificate findings, compliance findings and the post-quantum
+            # migration findings.
+            "crypto": ("cbom-security", "cbom-compliance", "cbom-pqc"),
         },
     ),
     reports=ReportSpec(role="raw-report", rebuild=True),
@@ -684,10 +688,6 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
     selectors=("audit_mode",),
     docs=Docs(
         doctor="Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting.",
-        caveat=(
-            "container scans emit crypto findings from the cbom-security pack while the "
-            "crypto capability is not implemented in this version"
-        ),
     ),
     corpus=CorpusSpec(stage="risk"),
 )
@@ -737,6 +737,38 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     corpus=CorpusSpec(stage="memory-safety"),
 )
 
+_CRYPTO_SPEC = AnalyzerSpec(
+    name="crypto",
+    check="crypto",
+    capability="crypto",
+    issue=718,
+    implemented=True,
+    target_kinds=TARGET_KINDS,
+    requirements=("tool:cdxgen",),
+    optional=("tool:golem", "tool:rusi", "tool:kosi", "tool:dosai"),
+    reports=ReportSpec(role="raw-report", rebuild=True),
+    adapter="crypto",
+    findings="findings_from_crypto_records",
+    categories=("crypto",),
+    # An engine's finding proves the use was there; the cbom-security pack's
+    # annotation proves it through the audit. Reach, exposure and barrier
+    # wait for the crypto reachability and exploitability work.
+    axes={"presence": ("weakness", "annotation")},
+    selectors=("crypto_kind",),
+    docs=Docs(
+        doctor=(
+            "Cryptographic inventory and findings: cdxgen's CBOM components and the "
+            "golem, rusi, kosi and dosai crypto reports for Go, Rust, Kotlin and .NET, "
+            "cdxgen's source analysis for JavaScript, TypeScript, Scala and the atom "
+            "flows for Java and Python, cdx-audit's cbom-security, cbom-compliance and cbom-pqc packs for the "
+            "misuse, certificate and post-quantum findings, and the certificates and TLS configuration of "
+            "every target. Java and Python algorithms come from text matching and are "
+            "low-confidence until atom ships structured records."
+        ),
+    ),
+    corpus=CorpusSpec(stage="crypto"),
+)
+
 _MOBILE_SPEC = AnalyzerSpec(
     name="mobile",
     check="mobile",
@@ -757,19 +789,6 @@ _CODE_SPEC = AnalyzerSpec(
     docs=Docs(doctor="Findings from the analyzers' own code rules."),
 )
 
-_CRYPTO_SPEC = AnalyzerSpec(
-    name="crypto",
-    check="crypto",
-    capability="crypto",
-    issue=606,
-    implemented=False,
-    categories=("crypto",),
-    # The crypto findings come from cdx-audit's cbom-security pack, as
-    # annotation records, until a crypto analyzer of its own ships.
-    axes={"presence": ("annotation",)},
-    docs=Docs(doctor="Crypto findings from the cbom-security audit pack."),
-)
-
 
 #: The shipped specs: every analyzer dep-scan runs or will run, in the
 #: order the doctor's capability rows, the check table and the producer
@@ -787,10 +806,10 @@ _SHIPPED_SPECS: Tuple[AnalyzerSpec, ...] = (
     _TRACEBOM_SPEC,
     _CDX_AUDIT_SPEC,
     _BLINT_SPEC,
+    _CRYPTO_SPEC,
     _MEMORY_SAFETY_SPEC,
     _MOBILE_SPEC,
     _CODE_SPEC,
-    _CRYPTO_SPEC,
 )
 
 
@@ -1169,6 +1188,18 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
             "direct for findings about the scanned project itself, predictive for findings "
             "about a dependency's own upstream repository. Findings of other producers "
             "never match."
+        ),
+    ),
+    SelectorKey(
+        name="crypto_kind",
+        type="string",
+        values=("misuse", "migration"),
+        reads="the crypto.kind property of the finding",
+        match=SelectorMatch(kind="fact", fact="crypto_kind"),
+        description=(
+            "Matches crypto findings by kind: misuse for a weakness exploitable today, "
+            "migration for an algorithm that is correct today but must move for the "
+            "post-quantum transition. Findings of other categories never match."
         ),
     ),
     SelectorKey(
@@ -1694,6 +1725,7 @@ _FINDINGS_CONVERTER_MODULES = {
     "findings_from_blint_records": "analysis_lib.findings.blint_convert",
     "findings_from_cdx_audit_records": "analysis_lib.findings.cdx_audit_convert",
     "findings_from_memory_safety_records": "analysis_lib.findings.memory_safety_convert",
+    "findings_from_crypto_records": "analysis_lib.findings.crypto_convert",
     "build_vuln_findings": "analysis_lib.findings.build",
 }
 

@@ -2660,3 +2660,63 @@ def test_one_blint_review_is_one_entry_in_a_multi_type_scan(tmp_path):
     assert blint[0]["findingCount"] == 0
     assert "findingCount" not in blint[1]
     assert "apk" in blint[1]["reason"]
+
+
+def _crypto_audit_scan(tmp_path, monkeypatch, unknown):
+    """The crypto-only audit stage over a cdx-audit that lacks the packs in
+    ``unknown``. Returns the category lists it was asked for, the scan and
+    the stage's return value."""
+    asked = []
+    report = json.loads((DATA_DIR / "cdx-audit" / "container-report.json").read_text())
+
+    def fake_once(cmd, args, env=None):
+        categories = args[args.index("--categories") + 1].split(",")
+        asked.append(categories)
+        for name in categories:
+            if name in unknown:
+                raise cdx_audit.CdxAuditError(
+                    f"cdx-audit exited with 1; its output ends: Unknown BOM audit category: "
+                    f"{name}. Valid categories: ai-agent, cbom-security",
+                    output=f"Unknown BOM audit category: {name}. Valid categories: "
+                    "ai-agent, cbom (alias for cbom-security,cbom-compliance), cbom-security",
+                )
+        Path(args[args.index("--report-file") + 1]).write_text(json.dumps(report))
+        return cdx_audit.CdxAuditResult(report=report, results=report["results"])
+
+    monkeypatch.setattr(cdx_audit, "find_cdx_audit_cmd", lambda: "cdx-audit-fake")
+    monkeypatch.setattr(cdx_audit, "cdx_audit_version", lambda cmd: "13.9.0")
+    monkeypatch.setattr(cdx_audit, "_run_cdx_audit_once", fake_once)
+    ctx = _ctx(tmp_path, ["-t", "npm"])
+    ctx.perform_risk_audit = False
+    ctx.depscan_options["include_crypto"] = True
+    scan = pipeline.TypeScan(project_type="npm")
+    scan.nominated_bom_file = _write_bom(
+        Path(ctx.reports_dir) / "sbom-npm.cdx.json", _NPM_COMPONENTS
+    )
+    return asked, scan, pipeline.stage_analysis_risk(ctx, scan)
+
+
+def test_a_cdx_audit_without_two_crypto_packs_still_runs_the_one_it_has(tmp_path, monkeypatch):
+    asked, scan, ran = _crypto_audit_scan(tmp_path, monkeypatch, {"cbom-pqc", "cbom-compliance"})
+    assert ran is True
+    assert asked[0] == ["cbom-security", "cbom-compliance", "cbom-pqc"]
+    assert asked[-1] == ["cbom-security"]
+    assert scan.risk_error is None
+    entry = scan.analyzer_entries["cdx-audit"]
+    assert entry["status"] == "completed"
+    details = _caveat_details(entry)
+    assert len(details) == 1
+    assert "cbom-compliance" in details[0] and "cbom-pqc" in details[0]
+    assert scan.adapter_results["cdx-audit"].records, "the cbom-security findings are kept"
+
+
+def test_a_cdx_audit_with_none_of_the_crypto_packs_is_not_assessed(tmp_path, monkeypatch):
+    _asked, scan, ran = _crypto_audit_scan(
+        tmp_path, monkeypatch, {"cbom-security", "cbom-pqc", "cbom-compliance"}
+    )
+    assert ran is True
+    assert scan.risk_error is None
+    entry = scan.analyzer_entries["cdx-audit"]
+    assert entry["status"] == "not-assessed"
+    assert "none of the requested audit categories" in entry["reason"]
+    assert "cbom-security" in entry["reason"]

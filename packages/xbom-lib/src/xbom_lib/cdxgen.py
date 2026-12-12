@@ -571,6 +571,11 @@ class CdxgenGenerator(XBOMGenerator):
             args.append("--deep")
         if options.get("fail_on_error"):
             args.append("--fail-on-error")
+        if options.get("include_crypto"):
+            # cdxgen writes the cryptographic-asset components into the BOM
+            # and runs its crypto evidence pass, whose golem, rusi, kosi and
+            # dosai reports carry the crypto sections the crypto stage reads.
+            args.append("--include-crypto")
         if options.get("profile"):
             args.append("--profile")
             args.append(options.get("profile", ""))
@@ -697,9 +702,12 @@ class CdxgenServerGenerator(CdxgenGenerator):
             payload = {
                 key: value
                 for key, value in options.items()
-                if key not in ("install_deps", "tools")
+                if key not in ("install_deps", "include_crypto", "tools")
             }
             payload["installDeps"] = bool(options.get("install_deps"))
+            # The crypto collection is asked for under its own name, and
+            # only when the scan runs the crypto check.
+            payload["includeCrypto"] = bool(options.get("include_crypto"))
             try:
                 r = client.post(
                     sbom_url,
@@ -943,6 +951,8 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args.append("--deep")
         if self.options.get("fail_on_error"):
             run_command_args.append("--fail-on-error")
+        if self.options.get("include_crypto"):
+            run_command_args.append("--include-crypto")
         if self.options.get("no_recurse"):
             run_command_args.append("--no-recurse")
         # Install behaviour follows the local generator: off unless the

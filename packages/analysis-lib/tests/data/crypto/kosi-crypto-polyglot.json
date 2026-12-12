@@ -1,0 +1,175 @@
+{
+ "tool": {
+  "commit": "2bc9b74faabc3c3ebd2f98be6a60a0db493b30ef",
+  "description": "kosi \u2014 Kotlin Source Inspector (static analysis for cdxgen)",
+  "name": "kosi",
+  "version": "4.5.0"
+ },
+ "runtime": {
+  "host": "darwin-aarch64",
+  "jvmVersion": "26.0.2",
+  "kotlinVersion": "2.4.20",
+  "languageVersionRange": {
+   "first": "2.0",
+   "firstNonDeprecated": "2.2",
+   "latestStable": "2.4"
+  },
+  "nativeImage": false,
+  "workingDirectory": "/private/tmp/p32-kosi-data"
+ },
+ "crypto": {
+  "assets": [
+   {
+    "algorithm": "AES/ECB/PKCS5Padding",
+    "algorithmFamily": "symmetric",
+    "curve": null,
+    "form": "literal",
+    "keySizeBits": null,
+    "mode": "ECB",
+    "operation": "Cipher",
+    "padding": "PKCS5Padding",
+    "primitive": "block-cipher",
+    "resolution": "literal"
+   },
+   {
+    "algorithm": "MD5",
+    "algorithmFamily": "digest",
+    "curve": null,
+    "form": "literal",
+    "keySizeBits": 128,
+    "mode": null,
+    "operation": "MessageDigest",
+    "padding": null,
+    "primitive": "hash",
+    "resolution": "literal"
+   },
+   {
+    "algorithm": "SHA-1",
+    "algorithmFamily": "digest",
+    "curve": null,
+    "form": "literal",
+    "keySizeBits": 160,
+    "mode": null,
+    "operation": "MessageDigest",
+    "padding": null,
+    "primitive": "hash",
+    "resolution": "literal"
+   },
+   {
+    "algorithm": "SHA-1",
+    "algorithmFamily": "digest",
+    "curve": null,
+    "form": "literal",
+    "keySizeBits": 160,
+    "mode": null,
+    "operation": "MessageDigest",
+    "padding": null,
+    "primitive": "hash",
+    "resolution": "literal"
+   }
+  ],
+  "findings": [
+   {
+    "asset": "AES/ECB/PKCS5Padding",
+    "code": "ecb-mode",
+    "filePath": "kotlin/src/main/kotlin/demo/Crypto.kt",
+    "message": "ECB mode provides no semantic security; the same plaintext block always encrypts to the same ciphertext block",
+    "position": {
+     "column": 15,
+     "filename": "kotlin/src/main/kotlin/demo/Crypto.kt",
+     "line": 16
+    },
+    "severity": "high"
+   },
+   {
+    "asset": "MD5",
+    "code": "weak-digest",
+    "filePath": "kotlin/src/main/kotlin/demo/Crypto.kt",
+    "message": "MD5 is a broken or deprecated hash and must not be used in new designs",
+    "position": {
+     "column": 22,
+     "filename": "kotlin/src/main/kotlin/demo/Crypto.kt",
+     "line": 23
+    },
+    "severity": "high"
+   },
+   {
+    "asset": "SHA-1",
+    "code": "weak-digest",
+    "filePath": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+    "message": "SHA-1 is a broken or deprecated hash and must not be used in new designs",
+    "position": {
+     "column": 11,
+     "filename": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+     "line": 13
+    },
+    "severity": "high"
+   },
+   {
+    "asset": "SHA-1",
+    "code": "weak-digest",
+    "filePath": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+    "message": "SHA-1 is a broken or deprecated hash and must not be used in new designs",
+    "position": {
+     "column": 11,
+     "filename": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+     "line": 14
+    },
+    "severity": "high"
+   }
+  ],
+  "libraries": [],
+  "materials": [],
+  "operations": [
+   {
+    "asset": "MD5",
+    "filePath": "kotlin/src/main/kotlin/demo/Crypto.kt",
+    "function": "demo.Crypto.rowName",
+    "kind": "MessageDigest",
+    "modulePath": "",
+    "position": {
+     "column": 22,
+     "filename": "kotlin/src/main/kotlin/demo/Crypto.kt",
+     "line": 23
+    }
+   },
+   {
+    "asset": "AES/ECB/PKCS5Padding",
+    "filePath": "kotlin/src/main/kotlin/demo/Crypto.kt",
+    "function": "demo.Crypto.storeRow",
+    "kind": "Cipher",
+    "modulePath": "",
+    "position": {
+     "column": 15,
+     "filename": "kotlin/src/main/kotlin/demo/Crypto.kt",
+     "line": 16
+    }
+   },
+   {
+    "asset": "SHA-1",
+    "filePath": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+    "function": "demo.CryptoTest.rowNameIsStableForTheSameRow",
+    "kind": "MessageDigest",
+    "modulePath": "",
+    "position": {
+     "column": 11,
+     "filename": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+     "line": 13
+    }
+   },
+   {
+    "asset": "SHA-1",
+    "filePath": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+    "function": "demo.CryptoTest.rowNameIsStableForTheSameRow",
+    "kind": "MessageDigest",
+    "modulePath": "",
+    "position": {
+     "column": 11,
+     "filename": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+     "line": 14
+    }
+   }
+  ],
+  "protocols": []
+ }
+}

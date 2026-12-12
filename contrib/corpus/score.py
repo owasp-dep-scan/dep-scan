@@ -62,6 +62,7 @@ from analysis_lib.reachability import ReachabilityAnalysisKV  # noqa: E402
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from contrib.corpus import crypto_table  # noqa: E402
 from contrib.corpus.inputs import cache_dir, fixture_digest, git, resolve_payload  # noqa: E402
 from vdb.lib.utils import parse_purl  # noqa: E402
 
@@ -389,21 +390,68 @@ def finding_files(finding: dict) -> set:
     }
 
 
+def finding_asset_identities(finding: dict) -> set:
+    """The identity strings of the crypto assets a finding names."""
+    return {
+        str(asset.get("identity"))
+        for asset in finding.get("assets") or []
+        if isinstance(asset, dict) and asset.get("identity")
+    }
+
+
+def finding_locates(finding: dict, entry: dict) -> bool:
+    """Whether the finding is of the entry's category and names one of the
+    entry's locators. A locator is the purl, the file, or the crypto
+    assets; a file is how a label names a finding in the scanned project's
+    own source, which carries no purl of its own, and an asset is how a
+    label names a finding the producers locate by what it is about (a
+    certificate by its hash, an algorithm by its OID). An entry that names
+    assets matches when any of its locators does, because producers give
+    one or the other; an entry without assets keeps the older rule that
+    every locator it names must hold."""
+    if finding.get("category") != entry["category"]:
+        return False
+    purl_ok = bool(entry.get("purl")) and label_key(entry["purl"]) in keys_of(
+        finding.get("components")
+    )
+    file_ok = bool(entry.get("file")) and entry["file"] in finding_files(finding)
+    if not entry.get("assets"):
+        return (not entry.get("purl") or purl_ok) and (not entry.get("file") or file_ok)
+    asset_ok = all(asset in finding_asset_identities(finding) for asset in entry["assets"])
+    return asset_ok or purl_ok or file_ok
+
+
 def finding_matches(finding: dict, entry: dict) -> bool:
     """Whether a finding is of a label entry's category, carries one of its
-    rules (any rule when the entry names none), sits on its purl (any purl
-    when it names none) and has a location in its file (any file when it
-    names none). A file is how a label names a finding in the scanned
-    project's own source, which carries no purl of its own."""
+    rules (any rule when the entry names none) and names one of its
+    locators, in the sense :func:`finding_locates` spells."""
     rules = {str(rule).lower() for rule in entry.get("rules") or []}
-    return (
-        finding.get("category") == entry["category"]
-        and (not rules or str(finding.get("rule") or "").lower() in rules)
-        and (
-            not entry.get("purl") or label_key(entry["purl"]) in keys_of(finding.get("components"))
-        )
-        and (not entry.get("file") or entry["file"] in finding_files(finding))
+    return finding_locates(finding, entry) and (
+        not rules or str(finding.get("rule") or "").lower() in rules
     )
+
+
+#: The finding categories whose labelled files are closed-world: a finding
+#: in a file the labels name that no expected entry accounts for, by rule
+#: as well as by place, is unexpected. Other categories keep the older
+#: reading, where the rules list proves the advisory without bounding it.
+CLOSED_WORLD_CATEGORIES = ("crypto",)
+
+
+def _no_producer_rule(entry: dict) -> bool:
+    """Whether an expected entry names a use no producer has a rule for:
+    its rules list is empty, and its misuse class says why. Such an entry
+    is recorded truth the findings cannot reach, so it counts apart from
+    recall."""
+    return "rules" in entry and not entry["rules"]
+
+
+def finding_crypto_kind(finding: dict) -> str:
+    """The ``crypto.kind`` property a finding carries, or an empty string."""
+    for prop in finding.get("properties") or []:
+        if isinstance(prop, dict) and prop.get("name") == "crypto.kind":
+            return str(prop.get("value") or "")
+    return ""
 
 
 def score_findings(findings: list, expected: list, forbidden: list) -> dict:
@@ -415,22 +463,62 @@ def score_findings(findings: list, expected: list, forbidden: list) -> dict:
     an expected entry accounts for; findings on purls no label names are
     neither hits nor misses, because the labels do not pass judgement on
     them. A fired forbidden entry (a negative control) is reported with the
-    finding's id.
+    finding's id. In a closed-world category (crypto) a labelled file is
+    judged by its rules too: a finding there that no expected entry names by
+    file and rule is unexpected. An entry with no rules (no producer has a
+    rule for the use) is listed under ``noProducerRule`` and takes no part
+    in recall.
     """
+    unreachable = [entry for entry in expected if _no_producer_rule(entry)]
+    scorable = [entry for entry in expected if not _no_producer_rule(entry)]
     matched_findings = set()
+    accounted = set()
     missed = []
-    for entry in expected:
-        index = next((i for i, f in enumerate(findings) if finding_matches(f, entry)), None)
+    kind_checked = 0
+    kind_wrong = []
+    for entry in scorable:
+        index = None
+        for i, finding in enumerate(findings):
+            if finding_matches(finding, entry):
+                accounted.add(i)
+                if index is None:
+                    index = i
         if index is None:
             missed.append(entry)
-        else:
-            matched_findings.add(index)
-    hits = len(expected) - len(missed)
-    fired = [
-        brief(finding, reason=control.get("reason"))
+            continue
+        matched_findings.add(index)
+        if entry.get("cryptoKind"):
+            kind_checked += 1
+            found = finding_crypto_kind(findings[index])
+            if found != entry["cryptoKind"]:
+                kind_wrong.append(
+                    brief(findings[index], expected=entry["cryptoKind"], found=found)
+                )
+    hits = len(scorable) - len(missed)
+    fired_pairs = [
+        (control, index)
         for control in forbidden
-        for finding in findings
+        for index, finding in enumerate(findings)
         if finding_matches(finding, control)
+    ]
+    # A control with ``trackedBy`` names an open product gap: when it fires
+    # it still counts against precision and is listed apart, but it does not
+    # fail the run. One that stays quiet is listed so the label can drop it.
+    fired = [
+        brief(findings[index], reason=control.get("reason"))
+        for control, index in fired_pairs
+        if not control.get("trackedBy")
+    ]
+    tracked_fired = [
+        brief(findings[index], reason=control.get("reason")) | {"trackedBy": control["trackedBy"]}
+        for control, index in fired_pairs
+        if control.get("trackedBy")
+    ]
+    fired_controls = {id(control) for control, _ in fired_pairs}
+    tracked_quiet = [
+        {"reason": control.get("reason"), "trackedBy": control["trackedBy"]}
+        for control in forbidden
+        if control.get("trackedBy") and id(control) not in fired_controls
     ]
     # A finding on a purl or in a file an expected entry names is a true
     # positive of the label even when its rule id differs: the rules list
@@ -439,6 +527,7 @@ def score_findings(findings: list, expected: list, forbidden: list) -> dict:
     # forbidden purl or file is controlled for its own category only.
     expected_keys = label_keys(e["purl"] for e in expected if e.get("purl"))
     expected_files = {e["file"] for e in expected if e.get("file")}
+    expected_assets = {str(asset) for e in expected for asset in e.get("assets") or []}
     controlled: dict = {}
     controlled_files: dict = {}
     for control in forbidden:
@@ -447,30 +536,126 @@ def score_findings(findings: list, expected: list, forbidden: list) -> dict:
         if control.get("file"):
             controlled_files.setdefault(control["category"], set()).add(control["file"])
 
-    def is_unexpected(finding: dict) -> bool:
+    def is_unexpected(index: int, finding: dict) -> bool:
         keys, files = keys_of(finding.get("components")), finding_files(finding)
         category = finding.get("category")
+        if category in CLOSED_WORLD_CATEGORIES:
+            labelled = expected_files | controlled_files.get(category, set())
+            return index not in accounted and bool(files & labelled)
         if keys & expected_keys or files & expected_files:
+            return False
+        if finding_asset_identities(finding) & expected_assets:
             return False
         return bool(
             keys & controlled.get(category, set()) or files & controlled_files.get(category, set())
         )
 
-    unexpected = [
-        brief(finding)
+    unexpected_indices = [
+        index
         for index, finding in enumerate(findings)
-        if index not in matched_findings and is_unexpected(finding)
+        if index not in matched_findings and is_unexpected(index, finding)
     ]
-    return {
-        "expected": len(expected),
+    unexpected = [brief(findings[index]) for index in unexpected_indices]
+    bad = set(unexpected_indices) | {index for _, index in fired_pairs}
+    scored = {
+        "expected": len(scorable),
         "hits": hits,
-        "recall": rate(hits, len(expected)),
+        "recall": rate(hits, len(scorable)),
         "unexpected": len(unexpected),
-        "precision": rate(hits, hits + len(unexpected)),
+        # A finding that fired a control is a false positive too, counted once
+        # when it is also unexpected.
+        "precision": rate(hits, hits + len(bad)),
         "missed": missed,
         "unexpectedFindings": unexpected,
         "forbiddenFired": fired,
+        "forbiddenFiredTracked": tracked_fired,
+        "trackedControlsQuiet": tracked_quiet,
+        "byRule": score_by_rule(findings, scorable, bad),
     }
+    scored["byProducer"] = score_by_producer(scored["byRule"])
+    if unreachable:
+        scored["noProducerRule"] = unreachable
+    if kind_checked:
+        scored["cryptoKind"] = {
+            "checked": kind_checked,
+            "correct": kind_checked - len(kind_wrong),
+            "wrong": kind_wrong,
+        }
+    return scored
+
+
+def _entry_language(entry: dict) -> str:
+    return crypto_table.language_of(entry.get("file") or "")
+
+
+def score_by_rule(findings: list, expected: list, bad: set) -> dict:
+    """Recall and precision per rule id an expected entry names.
+
+    A rule's recall counts the entries naming it that a finding carrying
+    exactly that rule located. An entry in a language the rule's producer
+    does not read is left out of the rule's count, because that producer
+    could not have fired it. A rule's precision counts the findings that
+    carry it and are unexpected or fired a control, each finding once,
+    against its located entries; a rule no entry names still gets a row
+    for its false positives. An entry can name several rules and a rule
+    can serve several entries; each pair counts once.
+    """
+    entries_by_rule: dict = {}
+    for index, entry in enumerate(expected):
+        language = _entry_language(entry)
+        for name in entry.get("rules") or []:
+            key = str(name).lower()
+            producer = crypto_table.producer_of_rule(key)
+            if producer and language and not crypto_table.reads(producer, language):
+                continue
+            entries_by_rule.setdefault(key, []).append(index)
+    for index in bad:
+        # A rule no entry names still shows its false positives.
+        entries_by_rule.setdefault(str(findings[index].get("rule") or "").lower(), [])
+    by_rule: dict = {}
+    for key, indices in sorted(entries_by_rule.items()):
+        hits = {
+            index
+            for index in indices
+            if any(
+                str(finding.get("rule") or "").lower() == key
+                and finding_locates(finding, expected[index])
+                for finding in findings
+            )
+        }
+        bad_carrying = sum(
+            1 for index in bad if str(findings[index].get("rule") or "").lower() == key
+        )
+        by_rule[key] = {
+            "expected": len(indices),
+            "hits": len(hits),
+            "recall": rate(len(hits), len(indices)),
+            "unexpected": bad_carrying,
+            "precision": rate(len(hits), len(hits) + bad_carrying),
+        }
+    return by_rule
+
+
+def score_by_producer(by_rule: dict) -> dict:
+    """The per-rule rows grouped by the producer each rule belongs to, with
+    a producer-wide row beside them. The producer's recall counts every
+    (entry, rule) pair its rules name, so a producer is scored on what it
+    can fire and never on another producer's hits; the categories' own
+    recall and precision sum every engine and are no floor to pin."""
+    producers: dict = {}
+    for key, row in by_rule.items():
+        producer = crypto_table.producer_of_rule(key) or "other"
+        group = producers.setdefault(
+            producer, {"expected": 0, "hits": 0, "unexpected": 0, "rules": {}}
+        )
+        group["expected"] += row["expected"]
+        group["hits"] += row["hits"]
+        group["unexpected"] += row["unexpected"]
+        group["rules"][key] = row
+    for group in producers.values():
+        group["recall"] = rate(group["hits"], group["expected"])
+        group["precision"] = rate(group["hits"], group["hits"] + group["unexpected"])
+    return dict(sorted(producers.items()))
 
 
 def stage_outcome(scan: ItemScan, category: str):
@@ -570,6 +755,8 @@ def score_categories(scan: ItemScan, labels: dict) -> dict:
             scored["reason"] = "the item labels no expected or forbidden findings of this category"
         if skipped:
             scored["notAssessedTypes"] = skipped
+        if category == "crypto":
+            gate_producer_rows(scored, scan)
         categories[category] = scored
     return categories
 
@@ -663,6 +850,359 @@ def score_reachability(scan: ItemScan, labels: dict) -> dict:
             "direct": score_purl_set(keys_of(res.direct_purls), used, unused, unmapped),
             "reached": score_purl_set(keys_of(res.reached_purls), used, unused, unmapped),
         }
+    return scores
+
+
+# ---------------------------------------------------------------------------
+# crypto inventory
+
+
+#: The producers whose crypto records the inventory scorer reads, the same
+#: names the evidence adapter and the store carry.
+CRYPTO_PRODUCERS = ("cdxgen", "golem", "dosai", "kosi", "rusi")
+
+#: The engines whose crypto pass the manifest's run block records and whose
+#: score is not assessed, never zero, when the pass did not complete.
+CRYPTO_ENGINES = ("golem", "rusi", "kosi", "dosai")
+
+
+def _identity_fields(identity: str) -> dict:
+    fields = {}
+    for part in str(identity).split(";"):
+        if "=" in part:
+            key, _, value = part.partition("=")
+            fields[key] = value
+    return fields
+
+
+def _norm_name(name) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
+
+
+def _crypto_run_block(scan: ItemScan) -> dict:
+    """The crypto analyzer entries' run block, merged across the project
+    types: a producer counts as completed when its pass completed for any
+    type, and its reasons are joined when it never did. The coverage block
+    is the languages' union."""
+    manifest = getattr(scan.result, "manifest", None) or {}
+    producers: dict = {}
+    languages: dict = {}
+    for entry in manifest.get("analyzers") or []:
+        if not (isinstance(entry, dict) and entry.get("name") == "crypto"):
+            continue
+        run = entry.get("run") or {}
+        for name, block in (run.get("producers") or {}).items():
+            known = producers.setdefault(name, {})
+            if block.get("status") == "completed" or not known:
+                producers[name] = dict(block)
+        for language, block in ((run.get("coverage") or {}).get("languages") or {}).items():
+            known = languages.setdefault(language, {})
+            if block.get("status") == "assessed" or not known:
+                languages[language] = dict(block)
+    coverage = {"languages": languages} if languages else None
+    return {"producers": producers, "coverage": coverage}
+
+
+def _producer_state(run_block: dict, producer: str, has_records: bool):
+    """A producer's pass status and reason from the run block: a producer
+    the block does not name completed when it left records, and otherwise
+    did not run at all."""
+    block = run_block["producers"].get(producer) or {}
+    status = block.get("status") or ("completed" if has_records else "not-assessed")
+    reason = block.get("reason") or f"the scan recorded no {producer} crypto pass"
+    return status, reason
+
+
+def gate_producer_rows(scored: dict, scan: ItemScan) -> None:
+    """Replace the per-producer finding rows of an engine whose crypto pass
+    did not complete with a not-assessed entry and its reason: an engine
+    that never ran has not missed anything. cdx-audit audits the CBOM and
+    has no pass of its own, so its rows stay."""
+    run_block = _crypto_run_block(scan)
+    findings = scan.findings
+    for producer in CRYPTO_ENGINES:
+        if producer not in scored.get("byProducer", {}):
+            continue
+        has_records = any(
+            (finding.get("producer") or {}).get("name") == producer for finding in findings
+        )
+        status, reason = _producer_state(run_block, producer, has_records)
+        if status != "completed":
+            scored["byProducer"][producer] = {"status": status, "reason": reason}
+
+
+def _record_assets(record):
+    """The (identity) strings of the crypto assets a record names."""
+    subject = getattr(record, "subject", None)
+    assets = getattr(subject, "assets", None) or []
+    return [str(getattr(asset, "identity", "") or "") for asset in assets]
+
+
+def _record_files(record) -> set:
+    """The files a record's locations name; an empty set for a record the
+    producer did not attribute to any file."""
+    return {
+        str(getattr(location, "file", "") or "")
+        for location in getattr(record, "locations", None) or []
+        if getattr(location, "file", None)
+    }
+
+
+def _field_value(key: str, value: str) -> str:
+    """A canonical field value for matching: case folded, and a
+    fingerprint compared without its digest-algorithm prefix, which the
+    labels and the records spell differently."""
+    value = str(value).strip().lower()
+    if key == "fingerprint":
+        _, _, tail = value.rpartition(":")
+        return tail
+    return value
+
+
+def _entry_field_sets(entry: dict) -> list:
+    """The identity field sets an inventory entry accepts: the entry's
+    asset string may spell alternatives separated by ``|`` when the same
+    algorithm has two standard identifiers (AES's generic OID and its GCM
+    one, for instance)."""
+    sets = []
+    for alternative in str(entry.get("asset") or "").split("|"):
+        fields = _identity_fields(alternative)
+        if fields:
+            sets.append(fields)
+    return sets or [{}]
+
+
+def _record_names_asset(record, entry: dict) -> bool:
+    """Whether an evidence record's crypto assets name an inventory entry's
+    asset: one of the entry's field sets is present in one of the record's
+    assets, or, when the record spells none of them, its plain name matches
+    the entry's. A fingerprint compares without its digest-algorithm
+    prefix, and its case does not matter. The file is not looked at here;
+    :func:`_record_in_scope` decides whether the record may answer for the
+    entry's file."""
+    field_sets = _entry_field_sets(entry)
+    entry_name = entry.get("name")
+
+    def spell_ok(record_fields: dict) -> bool:
+        for fields in field_sets:
+            if fields and all(
+                key in record_fields
+                and _field_value(key, record_fields[key]) == _field_value(key, value)
+                for key, value in fields.items()
+            ):
+                return True
+        if entry_name and not any(key in record_fields for fields in field_sets for key in fields):
+            return _norm_name(record_fields.get("name")) == _norm_name(entry_name)
+        return False
+
+    return any(spell_ok(_identity_fields(identity)) for identity in _record_assets(record))
+
+
+def _record_in_scope(record, entry: dict) -> bool:
+    """Whether the record may answer for the entry's file. A file-level
+    entry is answered only by a record that names the file: a record the
+    producer did not attribute to a file is reported as unlocated and
+    never satisfies the label, because a label that names a file is a
+    claim about that file. An entry with no file is answered by any
+    record."""
+    if not entry.get("file"):
+        return True
+    return str(entry["file"]) in _record_files(record)
+
+
+#: The words of a record's primitive or operation that state each label
+#: function.
+_FUNCTION_WORDS = {
+    "digest": ("hash", "digest", "message-digest"),
+    "encrypt": ("encrypt", "block-cipher", "stream-cipher", "cipher", "ae", "aead"),
+    "sign": ("sign", "signature"),
+    "key-exchange": ("key-agree", "key-agreement", "key-exchange", "kem"),
+    "mac": ("mac",),
+}
+
+
+def _stated_parameter(record):
+    """The key size or curve a record states, or None. Only the producer's
+    own attributes count; nothing is derived from the algorithm's name."""
+    attributes = getattr(record, "attributes", None)
+    if isinstance(attributes, dict):
+        for key in ("keySizeBits", "curve"):
+            if attributes.get(key):
+                return str(attributes[key]).strip().lower()
+    return None
+
+
+def _stated_function(record):
+    """The label function a record's primitive or operation states, or None
+    when it states none of them."""
+    attributes = getattr(record, "attributes", None)
+    if not isinstance(attributes, dict):
+        return None
+    for key in ("primitive", "operation"):
+        word = str(attributes.get(key) or "").strip().lower()
+        if not word:
+            continue
+        for function, words in _FUNCTION_WORDS.items():
+            if word in words:
+                return function
+    return None
+
+
+def _detail_counts(matches: dict, entries: list, key: str, stated) -> dict:
+    """How many hit entries carry the label detail, how many of those a
+    matching record states, and how many of the stated ones are right."""
+    checked = stated_count = correct = 0
+    for index, records in matches.items():
+        wanted = entries[index].get(key)
+        if not wanted:
+            continue
+        checked += 1
+        values = [value for value in (stated(record) for record in records) if value]
+        if not values:
+            continue
+        stated_count += 1
+        if str(wanted).strip().lower() in values:
+            correct += 1
+    return {"expected": checked, "stated": stated_count, "correct": correct}
+
+
+def score_inventory(scan: ItemScan, labels: dict) -> dict:
+    """The crypto inventory scored per producer against the labels.
+
+    A producer's recall counts the expected assets in the languages it
+    reads, from the corpus's producer table, that its attributed records
+    name. A record the producer did not attribute to a file never satisfies
+    a label that names one; it counts as ``unlocated``. Labelled files are
+    closed-world: a record in a file some entry or control names, whose
+    asset the labels do not list for that file, is unexpected. Precision
+    counts records: the records that match an expected entry against those
+    plus the fired controls and the unexpected records. Assets in files no
+    label names, and correct records for entries in languages the table does
+    not credit to the producer, are ``unjudged``. A producer
+    whose stage block did not complete, or that left no record, is a
+    not-assessed entry with its reason, never a zero: not having run is
+    not having missed.
+    """
+    section = labels.get("inventory") or {}
+    expected = section.get("expected") or []
+    controls = section.get("forbidden") or []
+    labelled_files = {str(e["file"]) for e in expected + controls if e.get("file")}
+    run_block = _crypto_run_block(scan)
+    records = []
+    seen = set()
+    for record in scan.evidence:
+        if getattr(getattr(record, "producer", None), "name", "") not in CRYPTO_PRODUCERS:
+            continue
+        # The inventory is what the producer perceived, not the weaknesses
+        # it judged, so the weakness records stay out.
+        if getattr(record, "kind", "") != "occurrence":
+            continue
+        assets = tuple(sorted(identity for identity in _record_assets(record) if identity))
+        # A record that names no crypto asset (cdxgen's plain component
+        # occurrences share the producer name) is not inventory.
+        if not assets:
+            continue
+        # cdxgen writes the tree's crypto into every project type's BOM, so
+        # the same use arrives once per BOM; it is one use.
+        key = (
+            record.producer.name,
+            assets,
+            tuple(
+                sorted(
+                    (
+                        str(getattr(location, "file", "") or ""),
+                        getattr(location, "line", None) or 0,
+                    )
+                    for location in getattr(record, "locations", None) or []
+                )
+            ),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        records.append(record)
+    scores = {"coverage": run_block.get("coverage"), "producers": {}}
+    fired = []
+    for producer in CRYPTO_PRODUCERS:
+        producer_records = [record for record in records if record.producer.name == producer]
+        status, reason = _producer_state(run_block, producer, bool(producer_records))
+        if status != "completed":
+            scores["producers"][producer] = {"status": status, "reason": reason}
+            continue
+        own_expected = [
+            entry for entry in expected if crypto_table.reads(producer, entry.get("language"))
+        ]
+        matches: dict = {}
+        unlocated = unjudged = unexpected = producer_fired = 0
+        for record in producer_records:
+            if not _record_files(record):
+                unlocated += 1
+            index = next(
+                (
+                    i
+                    for i, entry in enumerate(own_expected)
+                    if _record_in_scope(record, entry) and _record_names_asset(record, entry)
+                ),
+                None,
+            )
+            if index is not None:
+                matches.setdefault(index, []).append(record)
+                continue
+            if any(
+                _record_in_scope(record, entry) and _record_names_asset(record, entry)
+                for entry in expected
+            ):
+                # A correct record for an entry in a language the table does
+                # not credit to this producer: right, but not this producer's
+                # to score.
+                unjudged += 1
+                continue
+            files = _record_files(record)
+            control = next(
+                (
+                    c
+                    for c in controls
+                    if _record_names_asset(record, c)
+                    and (not c.get("file") or str(c["file"]) in files)
+                ),
+                None,
+            )
+            if control is not None:
+                producer_fired += 1
+                fired.append(
+                    {
+                        "producer": producer,
+                        "reason": control.get("reason"),
+                        "assets": sorted(
+                            identity for identity in _record_assets(record) if identity
+                        ),
+                    }
+                )
+            elif files & labelled_files:
+                unexpected += 1
+            else:
+                unjudged += 1
+        hits = len(matches)
+        scores["producers"][producer] = {
+            "status": "completed",
+            "expected": len(own_expected),
+            "hits": hits,
+            "recall": rate(hits, len(own_expected)),
+            "unlocated": unlocated,
+            "unjudged": unjudged,
+            "unexpected": unexpected,
+            # Precision counts records on both sides: a producer that reports
+            # one labelled use on five lines is right five times.
+            "precision": rate(
+                sum(len(found) for found in matches.values()),
+                sum(len(found) for found in matches.values()) + producer_fired + unexpected,
+            ),
+            "parameterSet": _detail_counts(
+                matches, own_expected, "parameterSet", _stated_parameter
+            ),
+            "function": _detail_counts(matches, own_expected, "function", _stated_function),
+        }
+    scores["forbiddenFired"] = fired
     return scores
 
 
@@ -1182,6 +1722,8 @@ def score_item(scan: ItemScan, labels: dict) -> dict:
     }
     if labels.get("reachability"):
         entry["reachability"] = score_reachability(scan, labels)
+    if labels.get("inventory"):
+        entry["inventory"] = score_inventory(scan, labels)
     entry["reachAssessedShare"] = reach_assessed_share(scan.findings)
     return entry
 
@@ -1435,6 +1977,13 @@ def selected_floors(floors_doc: dict, score_doc: dict) -> list:
     return [floor for floor in floors_doc.get("floors") or [] if floor.get("item") in names]
 
 
+#: The path segments that parent the per-producer rows. A floor under one
+#: of them whose producer did not complete is not assessed, with the
+#: producer's reason, instead of a violation: a producer that never ran
+#: has not dropped below anything.
+PRODUCER_ROW_PARENTS = ("producers", "byProducer")
+
+
 def floor_outcomes(floors_doc: dict, score_doc: dict):
     """The recorded floors of the run's items that dropped, each with its
     current value, and the floors that were not assessed.
@@ -1445,7 +1994,10 @@ def floor_outcomes(floors_doc: dict, score_doc: dict):
     None rate) is a violation too, except for a workspace item that was not
     assessed: such an item is scored only on the machine that holds its
     workspace copy and recorded scan, so elsewhere its floors are reported
-    as not assessed, with the item's reason, instead of as violations.
+    as not assessed, with the item's reason, instead of as violations. A
+    floor on a per-producer row (``inventory.producers.golem.recall``,
+    ``categories.crypto.byProducer.golem.recall``) is not assessed the same
+    way when that producer's row is a not-assessed entry.
     Floors of items the run did not select are not checked.
     """
     violations = []
@@ -1462,8 +2014,24 @@ def floor_outcomes(floors_doc: dict, score_doc: dict):
             )
             continue
         node = entry if entry.get("state") == "scored" else None
-        for part in floor["path"].split("."):
+        parts = floor["path"].split(".")
+        per_producer = any(part in PRODUCER_ROW_PARENTS for part in parts)
+        unassessed = None
+        for position, part in enumerate(parts):
             node = node.get(part) if isinstance(node, dict) else None
+            if (
+                per_producer
+                and position < len(parts) - 1
+                and isinstance(node, dict)
+                and node.get("status") not in (None, "completed", "assessed")
+            ):
+                unassessed = node.get("reason") or str(node.get("status"))
+                break
+        if unassessed is not None:
+            not_assessed.append(
+                {**{k: floor.get(k) for k in ("item", "path", "minimum")}, "reason": unassessed}
+            )
+            continue
         value = node if isinstance(node, (int, float)) and not isinstance(node, bool) else None
         if value is None or value < floor["minimum"]:
             violations.append(
@@ -1578,6 +2146,65 @@ def render_markdown(score_doc: dict) -> str:
             }
         )
         lines.append(f"| {join} | {', '.join(outcomes) or 'not labelled'} |")
+    crypto_items = [
+        entry
+        for entry in score_doc["items"]
+        if ((entry.get("categories") or {}).get("crypto") or {}).get("byProducer")
+    ]
+    if crypto_items:
+        lines += [
+            "",
+            "## Crypto findings per producer",
+            "",
+            "| Item | Producer | Recall | Precision |",
+            "| --- | --- | --- | --- |",
+        ]
+        for entry in crypto_items:
+            rows = entry["categories"]["crypto"]["byProducer"]
+            for producer, row in sorted(rows.items()):
+                if row.get("status"):
+                    reason = str(row.get("reason") or row["status"]).replace("|", "/")
+                    lines.append(
+                        f"| {entry['item']} | {producer} | not assessed ({reason[:80]}) | |"
+                    )
+                    continue
+                lines.append(
+                    f"| {entry['item']} | {producer} | "
+                    f"{row.get('hits')}/{row.get('expected')} ({_share(row.get('recall'))}) | "
+                    f"{_share(row.get('precision'))} |"
+                )
+    inventories = [entry for entry in score_doc["items"] if entry.get("inventory")]
+    if inventories:
+        lines += [
+            "",
+            "## Crypto inventory per producer",
+            "",
+            "| Item | Producer | Recall | Precision | Unlocated | Unexpected |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for entry in inventories:
+            producers = (entry.get("inventory") or {}).get("producers") or {}
+            for producer, score in sorted(producers.items()):
+                if score.get("status") != "completed":
+                    reason = str(score.get("reason") or score.get("status")).replace("|", "/")
+                    lines.append(
+                        f"| {entry['item']} | {producer} | not assessed ({reason[:80]}) | | | |"
+                    )
+                    continue
+                lines.append(
+                    f"| {entry['item']} | {producer} | "
+                    f"{score.get('hits')}/{score.get('expected')} ({_share(score.get('recall'))}) | "
+                    f"{_share(score.get('precision'))} | "
+                    f"{score.get('unlocated')} | {score.get('unexpected')} |"
+                )
+        fired = [
+            f"{entry['item']}: {control['producer']} named {', '.join(control.get('assets') or [])[:80]}"
+            for entry in inventories
+            for control in (entry.get("inventory") or {}).get("forbiddenFired") or []
+        ]
+        if fired:
+            lines += ["", "Fired inventory controls:"]
+            lines += [f"- {line}" for line in fired]
     lines += ["", "## Categories dep-scan does not produce yet", ""]
     lines += [
         f"- {e['category']}: tracked by {e['issue']}" for e in score_doc.get("notProduced") or []
@@ -1650,6 +2277,11 @@ def run(args) -> int:
         for entry in scored
         for category in (entry.get("categories") or {}).values()
         for control in category.get("forbiddenFired") or []
+    ]
+    fired += [
+        {"item": entry["item"], **control}
+        for entry in scored
+        for control in (entry.get("inventory") or {}).get("forbiddenFired") or []
     ]
     summary: dict = {
         "items": len(entries),

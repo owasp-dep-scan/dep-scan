@@ -1729,11 +1729,13 @@ def _research_scan(monkeypatch, tmp_path, *extra):
     return run_main(monkeypatch, argv), reports
 
 
-def test_profile_research_leaves_the_supply_chain_audit_out(
+def test_profile_research_runs_the_audit_for_the_crypto_pack_alone(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
     """The research profile runs license and semantic reachability with
-    cdxgen's research BOM profile, and never starts cdx-audit."""
+    cdxgen's research BOM profile. The crypto check the profile carries
+    starts cdx-audit for the cbom-security pack alone, so no supply-chain
+    finding can come out of it."""
     code, reports = _research_scan(monkeypatch, tmp_path)
     assert code == 0
     manifest = _manifest_of(reports)
@@ -1742,10 +1744,79 @@ def test_profile_research_leaves_the_supply_chain_audit_out(
     assert manifest["options"]["profile"] == "research"
     stages = {stage["name"]: stage for stage in manifest["stages"]}
     assert stages["licenses"]["status"] == "completed"
-    assert stages["risk"]["status"] == "skipped"
-    assert not scan_stubs["risk"], "the research profile started cdx-audit"
+    assert stages["risk"]["status"] == "completed", "the crypto pack's audit ran"
+    assert scan_stubs["risk"], "the research profile runs the audit for the crypto pack"
+    findings = json.loads(
+        (Path(reports) / "depscan.findings.json").read_text()
+    ).get("findings") or []
+    assert not [
+        f for f in findings if f.get("category") == "supply-chain"
+    ], "the crypto-only audit reported no supply-chain finding"
     # Positive control: the scan itself ran.
     assert scan_stubs["cdxgen"], "the cdxgen process never ran"
+
+
+def test_the_crypto_only_audit_is_the_crypto_capability_and_asks_for_no_registry_lookup(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    """The audit the research profile runs for the cbom-security pack reads
+    the BOM alone: no registry lookup, no predictive pass, and its manifest
+    entry and stage name the crypto capability, so a supply-chain gate never
+    reads it as a supply-chain assessment."""
+    code, reports = _research_scan(monkeypatch, tmp_path)
+    assert code == 0
+    assert scan_stubs["risk"], "the audit never ran"
+    for run in scan_stubs["risk"]:
+        assert "--fetch-registry-metadata" not in run
+        assert "--direct-bom-audit" in run, "no predictive pass"
+        assert run[run.index("--categories") + 1] == "cbom-security,cbom-compliance,cbom-pqc"
+    manifest = _manifest_of(reports)
+    audit = {a["name"]: a for a in manifest["analyzers"]}["cdx-audit"]
+    assert audit["capability"] == "crypto"
+    stages = {stage["name"]: stage for stage in manifest["stages"]}
+    assert stages["risk"]["capabilities"] == ["crypto"]
+
+
+def test_the_supply_chain_audit_keeps_its_capability_and_registry_lookups(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    code, reports = _research_scan(
+        monkeypatch, tmp_path, "--checks", "vulnerabilities,reachability,license,supply-chain,crypto"
+    )
+    assert code == 0
+    assert scan_stubs["risk"], "the audit never ran"
+    assert any("--fetch-registry-metadata" in run for run in scan_stubs["risk"])
+    manifest = _manifest_of(reports)
+    audit = {a["name"]: a for a in manifest["analyzers"]}["cdx-audit"]
+    assert audit["capability"] == "supply-chain"
+    stages = {stage["name"]: stage for stage in manifest["stages"]}
+    assert stages["risk"]["capabilities"] == ["supply-chain"]
+
+
+@pytest.mark.parametrize("checks, expected", [("vulnerabilities", False), ("vulnerabilities,crypto", True)])
+def test_include_crypto_reaches_cdxgen_only_with_the_crypto_check(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env, checks, expected
+):
+    code, _reports = _research_scan(monkeypatch, tmp_path, "--checks", checks)
+    assert code == 0
+    assert scan_stubs["cdxgen"], "the cdxgen process never ran"
+    assert all(("--include-crypto" in argv) is expected for argv in scan_stubs["cdxgen"])
+
+
+def test_the_crypto_entry_credits_the_language_of_the_scan_and_sums_no_counts(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    code, reports = _research_scan(monkeypatch, tmp_path)
+    assert code == 0
+    crypto = {a["name"]: a for a in _manifest_of(reports)["analyzers"]}["crypto"]
+    assert "recordCount" not in crypto, "the producers keep their own counts"
+    producers = crypto["run"]["producers"]
+    assert producers["cdxgen"]["status"] == "completed"
+    assert producers["cdxgen"]["recordCount"] == 0
+    languages = crypto["run"]["coverage"]["languages"]
+    assert list(languages) == ["js"], "a js scan names the js key, whatever the spelling"
+    assert languages["js"]["status"] == "assessed"
+    assert languages["js"]["noneFound"] is True
 
 
 def test_profile_research_runs_the_audit_when_checks_name_it(
@@ -1799,13 +1870,24 @@ def test_supply_chain_without_research_runs_no_predictive_audit(
     assert all("--direct-bom-audit" in run for run in scan_stubs["risk"]), scan_stubs["risk"]
 
 
-def test_research_profile_needs_no_cdx_audit(
+def test_research_without_cdx_audit_records_why(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """No profile implies the supply-chain check, so a machine without a
-    usable cdx-audit runs the research profile with no supply-chain entry
-    at all, while naming the check in --checks stops the verb with exit 4."""
-    fake_tools["remove"]("cdx-audit")
+    """The research profile needs cdx-audit for its crypto pack, so a
+    machine without a usable binary reads the risk stage's reason in the
+    analyzer entry and the scan still completes; naming supply-chain in
+    --checks on such a machine stops the verb with exit 4."""
+    # The doctor reads locate_cdx_audit, which is how the beside-cdxgen
+    # fallback and the PATH both stay out of the gate; the stage reads
+    # find_cdx_audit_cmd, which the scan_stubs fixture has pinned to the
+    # fake, so the missing-binary case patches that too.
+    from depscan.lib.cdx_audit import CdxAuditLocation, NOT_FOUND_REASON
+
+    monkeypatch.setattr(
+        "depscan.lib.cdx_audit.locate_cdx_audit",
+        lambda: CdxAuditLocation(reason=NOT_FOUND_REASON),
+    )
+    monkeypatch.setattr("depscan.lib.cdx_audit.find_cdx_audit_cmd", lambda: None)
     src = tmp_path / "src"
     src.mkdir()
     (src / "app.js").write_text("const leftPad = require('left-pad');\n")
@@ -1816,8 +1898,13 @@ def test_research_profile_needs_no_cdx_audit(
     manifest = _manifest_of(reports)
     stages = {stage["name"]: stage for stage in manifest["stages"]}
     assert "check-supply-chain" not in stages
-    assert stages["risk"]["status"] == "skipped"
     assert scan_stubs["risk"] == [], "the audit did not run"
+    analyzers = {
+        entry.get("name"): entry for entry in manifest.get("analyzers") or []
+    }
+    audit = analyzers.get("cdx-audit") or {}
+    assert audit.get("status") == "not-assessed", "the missing binary reads as a reason"
+    assert "cdx-audit" in str(audit.get("reason"))
     assert stages["licenses"]["status"] == "completed", "the profile's checks ran"
 
     code = run_main(

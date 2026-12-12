@@ -1,0 +1,2 @@
+# The fixture's Python code seals its export with cryptography's AES-GCM.
+cryptography==44.0.0
