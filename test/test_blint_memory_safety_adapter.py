@@ -324,3 +324,140 @@ def test_a_rebuild_reads_the_memory_safety_documents(tmp_path):
         "25c14b194360d95f14ac3ee919806b9d",
     }
     assert {r["locations"][0]["file"] for r in weakness} == {LIBSIZES}
+
+
+def _binary_type_context(tmp_path, review_files, name="reports"):
+    """A scan context for a binary type whose review directory holds
+    ``review_files`` as ``(name, text)``; ``name`` tells two contexts of one
+    test apart."""
+    from depscan.cli_options import build_parser
+    from depscan.lib import pipeline
+
+    src = tmp_path / "tree-root"
+    src.mkdir(exist_ok=True)
+    reports_dir = tmp_path / name
+    review = reports_dir / "analysis" / "blint" / "binary" / "root"
+    review.mkdir(parents=True)
+    for name, text in review_files:
+        (review / name).write_text(text)
+    args = build_parser().parse_args([])
+    args.src_dir = str(src)
+    args.reports_dir = str(reports_dir)
+    args.memory_safety = True
+    args.memory_safety_deps = True
+    ctx = pipeline.build_context(args)
+    ctx.src_dir = str(src)
+    ctx.reports_dir = str(reports_dir)
+    ctx.source_root = str(src)
+    ctx.depscan_options.update({**vars(args)})
+    scan = pipeline.TypeScan(project_type="binary")
+    ctx.scans.append(scan)
+    return ctx, scan
+
+
+def _collect(ctx, scan):
+    """Run the blint collector for the type and keep its result."""
+    from depscan.lib import pipeline
+
+    result = pipeline._blint_adapter_result(ctx, scan)
+    assert result is not None
+    scan.adapter_results["blint"] = result
+    return result
+
+
+_REVIEW_REPORTS = (
+    (
+        "findings.json",
+        json.dumps(
+            {
+                "findings": [
+                    {
+                        "id": "CHECK_NX",
+                        "title": "Missing NX",
+                        "severity": "critical",
+                        "filename": "/scan/root/app",
+                        "finding_id": "abc",
+                    }
+                ]
+            }
+        ),
+    ),
+    ("analysis-coverage.json", json.dumps({"units": {"attempted": 1, "succeeded": 1}})),
+)
+
+
+def test_a_binary_target_states_a_blint_without_the_pipeline(tmp_path, monkeypatch):
+    """The memory-safety check asks the review for blint's memory-safety
+    pipeline. A blint release without it reviews the binaries and writes no
+    memory-safety document: the review's entry stands completed with its
+    findings, the memory-safety entry is not assessed with the reason, and
+    atom, which reads sources, never starts for a binary target. A blint
+    that carries the pipeline states nothing of the kind."""
+    from depscan.lib import pipeline
+    from xbom_lib import blint as blint_mod
+
+    def no_atom_run(*args, **kwargs):
+        raise AssertionError("atom ran for a binary target")
+
+    monkeypatch.setattr(pipeline, "_memory_safety_root_run", no_atom_run)
+    monkeypatch.setattr(pipeline, "_memory_safety_deps_run", no_atom_run)
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: False)
+    ctx, scan = _binary_type_context(tmp_path, _REVIEW_REPORTS)
+    _collect(ctx, scan)
+    pipeline.record_enrichment_analyzers(ctx, scan)
+    assert pipeline.stage_memory_safety(ctx, scan)
+    assert scan.analyzer_entries["blint"]["status"] == "completed"
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "not-assessed"
+    assert entry["reason"] == (
+        "blint memory-safety: the installed blint has no memory-safety pipeline; the "
+        "binary memory-safety analysis is not assessed"
+    )
+    assert entry["caveats"] == [
+        {
+            "kind": "coverage-gap",
+            "detail": entry["reason"],
+        }
+    ]
+
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
+    ctx, scan = _binary_type_context(tmp_path, _REVIEW_REPORTS, name="reports-capable")
+    _collect(ctx, scan)
+    pipeline.record_enrichment_analyzers(ctx, scan)
+    assert pipeline.stage_memory_safety(ctx, scan)
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "not-assessed"
+    assert "has no memory-safety pipeline" not in (entry["reason"] or "")
+    assert scan.analyzer_entries["blint"]["status"] == "completed"
+
+
+def test_a_refused_review_leaves_the_memory_safety_documents_their_own_entry(tmp_path):
+    """A findings document the adapter cannot read refuses the review's own
+    result, and the refusal stands: the memory-safety documents beside it
+    were read, so the memory-safety entry is completed with their findings
+    and never reads as the review's."""
+    from depscan.lib import pipeline
+
+    malformed = (
+        ("findings.json", json.dumps({"findings": "not a list"})),
+        _REVIEW_REPORTS[1],
+    )
+    ctx, scan = _binary_type_context(tmp_path, malformed)
+    review = tmp_path / "reports" / "analysis" / "blint" / "binary" / "root"
+    document = _for_tree("libsizes.so-memory-safety.json", ctx.source_root)
+    document["binary"]["path"] = str(tmp_path / "tree-root" / "libsizes.so")
+    (review / "libsizes.so-memory-safety.json").write_text(json.dumps(document))
+    scan.pkg_list = [{"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes@1"}]
+    result = pipeline._blint_adapter_result(ctx, scan)
+    assert result is not None and result.status == "not-assessed"
+    assert len(scan.blint_memsafe_reads) == 1
+    assert scan.blint_memsafe_reads[0][1].status == "completed"
+    assert result.records == []
+
+    pipeline.record_enrichment_analyzers(ctx, scan)
+    assert pipeline.stage_memory_safety(ctx, scan)
+    assert scan.analyzer_entries["blint"]["status"] == "not-assessed"
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "completed"
+    assert entry["findingCount"] == 2
+    assert entry["recordCount"] == 2

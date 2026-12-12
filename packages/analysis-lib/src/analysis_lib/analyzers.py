@@ -516,11 +516,25 @@ def _slices_apply(target: TargetInfo) -> bool:
 
 
 def _memory_safety_applies(target: TargetInfo) -> bool:
-    """Whether the scan's target has C or C++ sources for the memory-safety
-    analyzer to read: any source-like target kind whose tree holds at least
-    one C or C++ source file. A target without one is not applicable, which
-    the manifest states instead of an assessed-clean run nobody ran."""
+    """Whether the scan's target holds something for the memory-safety
+    analyzer to read.
+
+    A binary target always does: its memory-safety findings are blint's,
+    read from the documents the review wrote. A source-like target kind
+    applies when its tree holds at least one C or C++ source file for
+    atom, or the boundary inventory has something to list; a target
+    without one is not applicable, which the manifest states instead of
+    an assessed-clean run nobody ran."""
+    if target.kind == "binary":
+        return True
     return target.kind in _SOURCE_LIKE and target.has_native_sources
+
+
+def memory_safety_reads_sources(target: TargetInfo) -> bool:
+    """Whether the memory-safety analyzer runs atom over the target's tree:
+    the source-like kinds, never a binary one, whose findings come from
+    the binaries blint read."""
+    return target.kind in _SOURCE_LIKE
 
 
 _VDB_SPEC = AnalyzerSpec(
@@ -724,7 +738,7 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     capability="memory-safety",
     issue=613,
     implemented=True,
-    target_kinds=tuple(sorted(_SOURCE_LIKE)),
+    target_kinds=tuple(sorted({*_SOURCE_LIKE, "binary"})),
     applies=_memory_safety_applies,
     requirements=("tool:atom",),
     # blint carries the binaries' memory-safety findings: its per-binary

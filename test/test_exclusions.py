@@ -156,7 +156,7 @@ def test_the_blint_review_runs_over_the_filtered_targets(tmp_path, monkeypatch):
 
     def fake_run(src_dirs, reports_dir, deep=False, exclude=(), *, memory_safety=False, min_confidence="medium"):
         seen["targets"] = list(src_dirs)
-        return type("R", (), {"success": True, "command_output": None, "memory_safety_reason": None})()
+        return type("R", (), {"success": True, "command_output": None})()
 
     import xbom_lib.blint as blint_mod
 
@@ -176,7 +176,7 @@ def test_the_exclude_argument_reaches_a_blint_that_accepts_it(tmp_path, monkeypa
 
     def fake_run(src_dirs, reports_dir, deep=False, exclude=(), *, memory_safety=False, min_confidence="medium"):
         seen["exclude"] = list(exclude)
-        return type("R", (), {"success": True, "command_output": None, "memory_safety_reason": None})()
+        return type("R", (), {"success": True, "command_output": None})()
 
     import xbom_lib.blint as blint_mod
 

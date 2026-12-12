@@ -204,9 +204,10 @@ class BlintReviewResult:
     ``files`` lists the report files written under the reports directory.
     ``findings`` are the hardening and security check findings, ``reviews``
     the capability reviews, ``facts`` the per-binary hardening and symbol
-    entries of ``binary-facts.json``. ``memory_safety_reason`` is set when
-    the memory-safety mode was asked for and the installed blint cannot run
-    it, so a caller records the analysis as not assessed instead of clean.
+    entries of ``binary-facts.json``. No file of the memory-safety
+    pipeline is among ``files`` when the installed blint does not carry
+    the pipeline; :func:`blint_memory_safety_supported` is how a caller
+    tells that case from a pipeline that found nothing.
     """
 
     success: bool = False
@@ -215,7 +216,6 @@ class BlintReviewResult:
     facts: List[Dict[str, Any]] = field(default_factory=list)
     files: List[str] = field(default_factory=list)
     command_output: Optional[str] = None
-    memory_safety_reason: Optional[str] = None
 
 
 def blint_memory_safety_supported() -> bool:
@@ -345,12 +345,9 @@ def run_blint_reviews(
         return BlintReviewResult(
             success=False, command_output="blint is not installed; no review was run."
         )
-    ms_unsupported = None
     if memory_safety and not blint_memory_safety_supported():
-        ms_unsupported = (
-            "the installed blint has no memory-safety pipeline; the binary memory-safety "
-            "analysis is not assessed"
-        )
+        # The pipeline ships with blint's main branch; a release without it
+        # is reviewed as it always was, without the memory-safety documents.
         memory_safety = False
     try:
         kwargs: Dict[str, Any] = {"exclude": list(exclude), "quiet": True}
@@ -412,7 +409,6 @@ def run_blint_reviews(
         reviews=reviews,
         facts=facts,
         files=files,
-        memory_safety_reason=ms_unsupported,
     )
 
 

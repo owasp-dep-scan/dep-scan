@@ -181,6 +181,15 @@ def test_the_check_is_a_registry_decision(tmp_path, monkeypatch):
     assert not analyzers_lib.default().applies_to(
         spec, analyzers_lib.TargetInfo(kind="source", has_native_sources=False)
     )
+    # A binary target applies whatever sources it holds: its memory-safety
+    # findings are the documents blint's pipeline wrote, and atom never
+    # runs for it.
+    binary = analyzers_lib.TargetInfo(kind="binary")
+    assert analyzers_lib.default().applies_to(spec, binary)
+    assert not analyzers_lib.memory_safety_reads_sources(binary)
+    assert analyzers_lib.memory_safety_reads_sources(
+        analyzers_lib.TargetInfo(kind="source", has_native_sources=False)
+    )
 
 
 def test_a_tree_without_c_or_cpp_is_not_applicable(tmp_path, monkeypatch):
