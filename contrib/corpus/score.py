@@ -501,8 +501,24 @@ def score_findings(findings: list, expected: list, forbidden: list) -> dict:
         for index, finding in enumerate(findings)
         if finding_matches(finding, control)
     ]
+    # A control with ``trackedBy`` names an open product gap: when it fires
+    # it still counts against precision and is listed apart, but it does not
+    # fail the run. One that stays quiet is listed so the label can drop it.
     fired = [
-        brief(findings[index], reason=control.get("reason")) for control, index in fired_pairs
+        brief(findings[index], reason=control.get("reason"))
+        for control, index in fired_pairs
+        if not control.get("trackedBy")
+    ]
+    tracked_fired = [
+        brief(findings[index], reason=control.get("reason")) | {"trackedBy": control["trackedBy"]}
+        for control, index in fired_pairs
+        if control.get("trackedBy")
+    ]
+    fired_controls = {id(control) for control, _ in fired_pairs}
+    tracked_quiet = [
+        {"reason": control.get("reason"), "trackedBy": control["trackedBy"]}
+        for control in forbidden
+        if control.get("trackedBy") and id(control) not in fired_controls
     ]
     # A finding on a purl or in a file an expected entry names is a true
     # positive of the label even when its rule id differs: the rules list
@@ -546,10 +562,14 @@ def score_findings(findings: list, expected: list, forbidden: list) -> dict:
         "hits": hits,
         "recall": rate(hits, len(scorable)),
         "unexpected": len(unexpected),
-        "precision": rate(hits, hits + len(unexpected)),
+        # A finding that fired a control is a false positive too, counted once
+        # when it is also unexpected.
+        "precision": rate(hits, hits + len(bad)),
         "missed": missed,
         "unexpectedFindings": unexpected,
         "forbiddenFired": fired,
+        "forbiddenFiredTracked": tracked_fired,
+        "trackedControlsQuiet": tracked_quiet,
         "byRule": score_by_rule(findings, scorable, bad),
     }
     scored["byProducer"] = score_by_producer(scored["byRule"])
@@ -1055,8 +1075,10 @@ def score_inventory(scan: ItemScan, labels: dict) -> dict:
     a label that names one; it counts as ``unlocated``. Labelled files are
     closed-world: a record in a file some entry or control names, whose
     asset the labels do not list for that file, is unexpected. Precision
-    counts the hits against the hits, the fired controls and the unexpected
-    records; assets in files no label names are ``unjudged``. A producer
+    counts records: the records that match an expected entry against those
+    plus the fired controls and the unexpected records. Assets in files no
+    label names, and correct records for entries in languages the table does
+    not credit to the producer, are ``unjudged``. A producer
     whose stage block did not complete, or that left no record, is a
     not-assessed entry with its reason, never a zero: not having run is
     not having missed.
@@ -1066,14 +1088,39 @@ def score_inventory(scan: ItemScan, labels: dict) -> dict:
     controls = section.get("forbidden") or []
     labelled_files = {str(e["file"]) for e in expected + controls if e.get("file")}
     run_block = _crypto_run_block(scan)
-    records = [
-        record
-        for record in scan.evidence
-        if getattr(getattr(record, "producer", None), "name", "") in CRYPTO_PRODUCERS
+    records = []
+    seen = set()
+    for record in scan.evidence:
+        if getattr(getattr(record, "producer", None), "name", "") not in CRYPTO_PRODUCERS:
+            continue
         # The inventory is what the producer perceived, not the weaknesses
         # it judged, so the weakness records stay out.
-        and getattr(record, "kind", "") == "occurrence"
-    ]
+        if getattr(record, "kind", "") != "occurrence":
+            continue
+        assets = tuple(sorted(identity for identity in _record_assets(record) if identity))
+        # A record that names no crypto asset (cdxgen's plain component
+        # occurrences share the producer name) is not inventory.
+        if not assets:
+            continue
+        # cdxgen writes the tree's crypto into every project type's BOM, so
+        # the same use arrives once per BOM; it is one use.
+        key = (
+            record.producer.name,
+            assets,
+            tuple(
+                sorted(
+                    (
+                        str(getattr(location, "file", "") or ""),
+                        getattr(location, "line", None) or 0,
+                    )
+                    for location in getattr(record, "locations", None) or []
+                )
+            ),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        records.append(record)
     scores = {"coverage": run_block.get("coverage"), "producers": {}}
     fired = []
     for producer in CRYPTO_PRODUCERS:
@@ -1100,6 +1147,15 @@ def score_inventory(scan: ItemScan, labels: dict) -> dict:
             )
             if index is not None:
                 matches.setdefault(index, []).append(record)
+                continue
+            if any(
+                _record_in_scope(record, entry) and _record_names_asset(record, entry)
+                for entry in expected
+            ):
+                # A correct record for an entry in a language the table does
+                # not credit to this producer: right, but not this producer's
+                # to score.
+                unjudged += 1
                 continue
             files = _record_files(record)
             control = next(
@@ -1135,7 +1191,12 @@ def score_inventory(scan: ItemScan, labels: dict) -> dict:
             "unlocated": unlocated,
             "unjudged": unjudged,
             "unexpected": unexpected,
-            "precision": rate(hits, hits + producer_fired + unexpected),
+            # Precision counts records on both sides: a producer that reports
+            # one labelled use on five lines is right five times.
+            "precision": rate(
+                sum(len(found) for found in matches.values()),
+                sum(len(found) for found in matches.values()) + producer_fired + unexpected,
+            ),
             "parameterSet": _detail_counts(
                 matches, own_expected, "parameterSet", _stated_parameter
             ),

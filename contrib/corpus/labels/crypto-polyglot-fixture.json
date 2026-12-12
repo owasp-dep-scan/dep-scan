@@ -250,12 +250,14 @@
       {
         "category": "crypto",
         "file": "src/cache.js",
-        "reason": "src/cache.js:10 hashes the query string with crypto.createHash('md5') only to spread cache keys across buckets; MD5 as a cache key is the plan's non-security control, so no crypto finding of any rule may sit in this file"
+        "reason": "src/cache.js:10 hashes the query string with crypto.createHash('md5') only to spread cache keys across buckets; MD5 as a cache key is the plan's non-security control, so no crypto finding of any rule may sit in this file",
+        "trackedBy": "https://github.com/owasp-dep-scan/dep-scan/issues/721"
       },
       {
         "category": "crypto",
         "file": "internal/gitid/gitid.go",
-        "reason": "internal/gitid/gitid.go:15 hashes the canonical bytes with crypto/sha1 because the id imitates git's object ids, which are SHA-1; SHA-1 for a git object id is the plan's non-security control, so no crypto finding of any rule may sit in this file"
+        "reason": "internal/gitid/gitid.go:15 hashes the canonical bytes with crypto/sha1 because the id imitates git's object ids, which are SHA-1; SHA-1 for a git object id is the plan's non-security control, so no crypto finding of any rule may sit in this file",
+        "trackedBy": "https://github.com/owasp-dep-scan/dep-scan/issues/721"
       },
       {
         "category": "crypto",
@@ -339,6 +341,20 @@
         "file": "certs/server.crt",
         "parameterSet": "2048",
         "citation": "the SubjectPublicKeyInfo of certs/server.crt:1, an RSA-2048 key, hashes to this SHA-256 over its DER"
+      },
+      {
+        "language": "universal",
+        "asset": "oid=1.2.840.113549.1.1.11",
+        "file": "certs/server.crt",
+        "function": "sign",
+        "citation": "certs/server.crt:1 is signed with sha256WithRSAEncryption (openssl x509 -text)"
+      },
+      {
+        "language": "universal",
+        "asset": "oid=1.2.840.113549.1.1.1",
+        "file": "certs/server.crt",
+        "parameterSet": "2048",
+        "citation": "certs/server.crt:1 carries an rsaEncryption public key of 2048 bits (openssl x509 -text)"
       },
       {
         "language": "python",

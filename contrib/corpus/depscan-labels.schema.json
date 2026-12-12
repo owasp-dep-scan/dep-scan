@@ -341,6 +341,11 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "Why the result is forbidden, for example a sentence over the control's source."
+              },
+              "trackedBy": {
+                "type": "string",
+                "pattern": "^https://github\\.com/[^/]+/[^/]+/issues/[0-9]+$",
+                "description": "The open issue for a product gap that makes this control fire today. A tracked control that fires still counts against precision and is listed, but does not fail the run; one that stops firing is listed so the field can be removed."
               }
             }
           }

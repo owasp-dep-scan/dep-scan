@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from contrib.corpus import crypto_table
 from contrib.corpus import inputs as corpus_inputs
 from contrib.corpus import score as corpus_score
 
@@ -814,6 +815,75 @@ def test_a_labelled_file_is_closed_world_for_assets():
     assert golem["unexpected"] == 1
     assert golem["unjudged"] == 1
     assert golem["precision"] == 0.5
+
+
+def test_inventory_counts_one_use_once_and_ignores_records_without_an_asset():
+    use = _record("cdxgen", ["oid=1.3.14.3.2.26"], ["internal/gitid/gitid.go"])
+    use.locations[0].line = 15
+    # cdxgen writes the tree's crypto into every project type's BOM, so the
+    # same use arrives once per BOM.
+    copies = [use, use, use]
+    # cdxgen's plain component occurrences share the producer name but name
+    # no crypto asset.
+    plain = _record("cdxgen", [], ["internal/gitid/gitid.go"])
+    other_line = _record("cdxgen", ["oid=1.3.14.3.2.26"], ["internal/gitid/gitid.go"])
+    other_line.locations[0].line = 20
+    run = {"cdxgen": {"status": "completed"}}
+    scores = corpus_score.score_inventory(
+        _inventory_scan([*copies, plain, other_line], run), _labels([SHA1_GO])
+    )
+    cdxgen = scores["producers"]["cdxgen"]
+    assert cdxgen["hits"] == 1 and cdxgen["unexpected"] == 0 and cdxgen["unjudged"] == 0
+    assert cdxgen["precision"] == 1.0
+
+
+def test_a_right_record_in_a_language_the_producer_is_not_credited_with_is_unjudged():
+    sha1_rust = {"language": "rust", "asset": "oid=1.3.14.3.2.26", "file": "src/job.rs"}
+    records = [_record("golem", ["oid=1.3.14.3.2.26"], ["src/job.rs"])]
+    run = {"golem": {"status": "completed"}}
+    scores = corpus_score.score_inventory(_inventory_scan(records, run), _labels([sha1_rust]))
+    golem = scores["producers"]["golem"]
+    assert golem["unexpected"] == 0 and golem["unjudged"] == 1
+
+
+def test_a_tracked_control_counts_against_precision_without_failing_the_run():
+    expected = [
+        {
+            "category": "crypto",
+            "rules": ["CBS-001"],
+            "file": "src/hash.js",
+            "reason": "MD5 password",
+        }
+    ]
+    tracked = {
+        "category": "crypto",
+        "file": "src/cache.js",
+        "reason": "MD5 as a cache key",
+        "trackedBy": "https://github.com/owasp-dep-scan/dep-scan/issues/721",
+    }
+    quiet = dict(tracked, file="src/other.js")
+    findings = [
+        _crypto_finding("CBS-001", files=["src/hash.js"]),
+        _crypto_finding("CBS-001", files=["src/cache.js"]),
+    ]
+    scored = corpus_score.score_findings(findings, expected, [tracked, quiet])
+    assert scored["forbiddenFired"] == []
+    assert [f["trackedBy"] for f in scored["forbiddenFiredTracked"]] == [tracked["trackedBy"]]
+    assert scored["trackedControlsQuiet"] == [
+        {"reason": quiet["reason"], "trackedBy": quiet["trackedBy"]}
+    ]
+    assert scored["precision"] == 0.5
+    # An untracked control that fires still fails the run.
+    untracked = {k: v for k, v in tracked.items() if k != "trackedBy"}
+    scored = corpus_score.score_findings(findings, expected, [untracked])
+    assert len(scored["forbiddenFired"]) == 1
+
+
+def test_a_rule_no_class_names_belongs_to_the_producer_its_id_names():
+    assert crypto_table.producer_of_rule("PQC-006") == "cdx-audit"
+    assert crypto_table.producer_of_rule("DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM") == "dosai"
+    assert crypto_table.producer_of_rule("GOLEM-CRYPTO-TLS-CUSTOM-ROOTS") == "golem"
+    assert crypto_table.producer_of_rule("made-up") == ""
 
 
 def test_inventory_control_fires_on_a_misattributed_asset():

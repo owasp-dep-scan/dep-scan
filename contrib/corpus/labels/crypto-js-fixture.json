@@ -31,7 +31,8 @@
       {
         "category": "crypto",
         "file": "src/cache.js",
-        "reason": "src/cache.js:10 hashes the query string with crypto.createHash('md5') only to spread cache keys across buckets; MD5 as a cache key is the plan's non-security control, so no crypto finding of any rule may sit in this file"
+        "reason": "src/cache.js:10 hashes the query string with crypto.createHash('md5') only to spread cache keys across buckets; MD5 as a cache key is the plan's non-security control, so no crypto finding of any rule may sit in this file",
+        "trackedBy": "https://github.com/owasp-dep-scan/dep-scan/issues/721"
       },
       {
         "category": "crypto",

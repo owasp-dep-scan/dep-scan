@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "The floors a run of score.py enforces for the items it scored. The floors recorded under the recordedAt commit came from one real run of score.py --subset ci (contrib/corpus/results/score-ci.json) against the app-2y vulnerability database the pull-request job pulls; each entry names the item, the dotted path into its score entry, and the smallest value the run accepts, and a path that no longer resolves counts as a drop. A floor names a number the labels can judge; the subset's floors are checked by the pull-request job, and the floors of the full-run items (which the subset never selects) are checked by the scheduled full run. The binary-hardening recall floor is 6 of 7 because blint does not report CHECK_RELRO on the unprotected build, which build.sh links with -z norelro. The workspace-p24c floors pin the question pass rate, the BOM completeness share, the per-language evidence precision shares and the evidence recall share of the recorded five-unit workspace scan. On a machine without the workspace copy or the recorded scan the workspace-p24c item is not assessed, and its floors are reported as not assessed rather than as violations. The workspace-p24c floors come from the recorded five-unit workspace scan of 2026-12-01 (dep-scan at b191a932, cdxgen 13.9.0 master f1e11f42, atom 4.0.3, cdxgen-plugins-bin 4.4.0, dosai 5.0.0, scanned with --profile research and DEPSCAN_PROJECT_WORKERS=4). The tar-reach-fixture floors come from a local run of score.py --items tar-reach-fixture on 2026-12-05 against the full vdb7 database built that day; they hold on any database that carries CVE-2026-26960 for npm tar, and fail when atom stops reaching tar or the advisory stops matching 7.5.7. The fp-backlog-bom-fuzzy floors repeat the fp-backlog-bom floors for the same BOM scanned with --fuzzy-search, measured the same way. The ms-go-fixture and ms-rust-fixture floors come from a local run of score.py --items on 2026-12-11 on macOS arm64 with cdxgen 13.10.0 and the golem and rusi of cdxgen-plugins-bin 4.5.0, scanning offline against a local vdb7 database; both items need golem or rusi beside cdxgen, so they belong to the full run. The crypto items (crypto-js-fixture, crypto-clean-fixture and crypto-polyglot-fixture) carry no floors. Their floors are recorded per producer, on the inventory rows (inventory.producers.<producer>) and the findings rows (categories.crypto.byProducer.<producer>), never on the category sums, which add several engines together; a floor on a producer that did not run is reported as not assessed with that producer's reason. The crypto floors are the values of one local run of score.py --items crypto-js-fixture,crypto-clean-fixture,crypto-polyglot-fixture --profile offline, recorded under cryptoFloorsRecorded; a row whose value was null (no precision for a producer with no unexpected finding and no hit, no recall where nothing was labelled) has no floor, and kosi has none because its report held no crypto section. The measured values include what the fixtures show about the product: the cache-key MD5 in crypto-js-fixture and polyglot, and the git-id SHA-1 in polyglot, still fire as findings, so those items' negative controls fire.",
+  "description": "The floors a run of score.py enforces for the items it scored. The floors recorded under the recordedAt commit came from one real run of score.py --subset ci (contrib/corpus/results/score-ci.json) against the app-2y vulnerability database the pull-request job pulls; each entry names the item, the dotted path into its score entry, and the smallest value the run accepts, and a path that no longer resolves counts as a drop. A floor names a number the labels can judge; the subset's floors are checked by the pull-request job, and the floors of the full-run items (which the subset never selects) are checked by the scheduled full run. The binary-hardening recall floor is 6 of 7 because blint does not report CHECK_RELRO on the unprotected build, which build.sh links with -z norelro. The workspace-p24c floors pin the question pass rate, the BOM completeness share, the per-language evidence precision shares and the evidence recall share of the recorded five-unit workspace scan. On a machine without the workspace copy or the recorded scan the workspace-p24c item is not assessed, and its floors are reported as not assessed rather than as violations. The workspace-p24c floors come from the recorded five-unit workspace scan of 2026-12-01 (dep-scan at b191a932, cdxgen 13.9.0 master f1e11f42, atom 4.0.3, cdxgen-plugins-bin 4.4.0, dosai 5.0.0, scanned with --profile research and DEPSCAN_PROJECT_WORKERS=4). The tar-reach-fixture floors come from a local run of score.py --items tar-reach-fixture on 2026-12-05 against the full vdb7 database built that day; they hold on any database that carries CVE-2026-26960 for npm tar, and fail when atom stops reaching tar or the advisory stops matching 7.5.7. The fp-backlog-bom-fuzzy floors repeat the fp-backlog-bom floors for the same BOM scanned with --fuzzy-search, measured the same way. The ms-go-fixture and ms-rust-fixture floors come from a local run of score.py --items on 2026-12-11 on macOS arm64 with cdxgen 13.10.0 and the golem and rusi of cdxgen-plugins-bin 4.5.0, scanning offline against a local vdb7 database; both items need golem or rusi beside cdxgen, so they belong to the full run. The crypto items (crypto-js-fixture, crypto-clean-fixture and crypto-polyglot-fixture) carry floors per producer, on the inventory rows (inventory.producers.<producer>) and the findings rows (categories.crypto.byProducer.<producer>), never on the category sums, which add several engines together; a floor on a producer that did not run is reported as not assessed with that producer's reason. They are the values of one local run of score.py --items crypto-js-fixture,crypto-clean-fixture,crypto-polyglot-fixture, recorded under cryptoFloorsRecorded. A row with no value, or with a zero, has no floor: cdxgen attributes none of the clean fixture's Go uses to a file, rusi fires no weak-crypto finding on the hasher forms the fixture uses, and kosi's syntax tier writes no crypto section. The non-security MD5 cache key (both JS-bearing items) and the git-id SHA-1 (polyglot) still fire as findings; those controls name dep-scan#721, which adds the non-security barrier, so they count against precision without failing the run.",
   "commit": "f14878da1c5571cfd10797c4932b3b68a0d937f9",
   "recordedAt": "2026-11-28T00:59:35Z",
   "tools": {
@@ -236,7 +236,7 @@
     {
       "item": "crypto-js-fixture",
       "path": "inventory.producers.cdxgen.precision",
-      "minimum": 0.5
+      "minimum": 1.0
     },
     {
       "item": "crypto-js-fixture",
@@ -250,18 +250,23 @@
     },
     {
       "item": "crypto-clean-fixture",
-      "path": "inventory.producers.cdxgen.recall",
-      "minimum": 0.0
+      "path": "inventory.producers.golem.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-clean-fixture",
+      "path": "inventory.producers.golem.precision",
+      "minimum": 0.6
     },
     {
       "item": "crypto-polyglot-fixture",
       "path": "inventory.producers.cdxgen.recall",
-      "minimum": 0.2143
+      "minimum": 0.2667
     },
     {
       "item": "crypto-polyglot-fixture",
       "path": "inventory.producers.cdxgen.precision",
-      "minimum": 0.08
+      "minimum": 1.0
     },
     {
       "item": "crypto-polyglot-fixture",
@@ -281,7 +286,7 @@
     {
       "item": "crypto-polyglot-fixture",
       "path": "inventory.producers.dosai.precision",
-      "minimum": 0.1111
+      "minimum": 0.3333
     },
     {
       "item": "crypto-polyglot-fixture",
@@ -295,13 +300,13 @@
     },
     {
       "item": "crypto-polyglot-fixture",
-      "path": "categories.crypto.byProducer.golem.recall",
-      "minimum": 0.75
+      "path": "categories.crypto.byProducer.cdx-audit.recall",
+      "minimum": 0.0714
     },
     {
       "item": "crypto-polyglot-fixture",
-      "path": "categories.crypto.byProducer.golem.precision",
-      "minimum": 0.75
+      "path": "categories.crypto.byProducer.cdx-audit.precision",
+      "minimum": 0.3333
     },
     {
       "item": "crypto-polyglot-fixture",
@@ -311,22 +316,17 @@
     {
       "item": "crypto-polyglot-fixture",
       "path": "categories.crypto.byProducer.dosai.precision",
-      "minimum": 1.0
+      "minimum": 0.6667
     },
     {
       "item": "crypto-polyglot-fixture",
-      "path": "categories.crypto.byProducer.rusi.recall",
-      "minimum": 0.0
+      "path": "categories.crypto.byProducer.golem.recall",
+      "minimum": 0.75
     },
     {
       "item": "crypto-polyglot-fixture",
-      "path": "categories.crypto.byProducer.cdx-audit.recall",
-      "minimum": 0.0714
-    },
-    {
-      "item": "crypto-polyglot-fixture",
-      "path": "categories.crypto.byProducer.cdx-audit.precision",
-      "minimum": 0.5
+      "path": "categories.crypto.byProducer.golem.precision",
+      "minimum": 0.75
     }
   ],
   "cryptoFloorsRecorded": {

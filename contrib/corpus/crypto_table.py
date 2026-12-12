@@ -63,7 +63,23 @@ def producer_of_rule(rule: str) -> str:
         for producer, names in by_producer.items():
             if wanted in {str(name).lower() for name in names}:
                 return producer
+    # A rule no class names (a TLS custom-validation or post-quantum rule the
+    # labels do not expect) still belongs to the producer its id names, so
+    # its false positives count against that producer.
+    for prefix, producer in _RULE_PREFIXES:
+        if wanted.startswith(prefix):
+            return producer
     return ""
+
+
+#: Rule id prefixes and the producer that owns them.
+_RULE_PREFIXES = (
+    ("golem-", "golem"),
+    ("dosai-", "dosai"),
+    ("cbs-", "cdx-audit"),
+    ("cbc-", "cdx-audit"),
+    ("pqc-", "cdx-audit"),
+)
 
 
 def language_of_scan_type(scan_type: str) -> str:

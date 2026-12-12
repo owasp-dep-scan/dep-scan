@@ -284,6 +284,20 @@
             "type": "object"
           }
         },
+        "forbiddenFiredTracked": {
+          "type": "array",
+          "description": "Negative controls that fired and name an open issue in trackedBy; they count against precision but do not fail the run.",
+          "items": {
+            "type": "object"
+          }
+        },
+        "trackedControlsQuiet": {
+          "type": "array",
+          "description": "Tracked negative controls that did not fire, so their trackedBy may be removed.",
+          "items": {
+            "type": "object"
+          }
+        },
         "notAssessedTypes": {
           "type": "array",
           "description": "The project types whose stage for this category did not complete, beside a score another type's completed stage produced.",
