@@ -318,6 +318,15 @@ def test_material_and_protocol_refs_build_kind_identities():
     assert asset_from_bom_ref("crypto/related-crypto-material/wrench/x") is None
 
 
+def test_a_key_component_ref_names_its_kind_and_spki_hash():
+    """cdxgen's ref for the public key of a certificate, as the go and js
+    recordings carry it."""
+    digest = "8b51728ad30b32f09b2d2438ab737aea912bdaf8d5f6c6948a77943e45746a6c"
+    asset = asset_from_bom_ref(f"crypto/public-key/RSA-2048@spki-sha256:{digest}")
+    assert asset is not None
+    assert asset.identity == f"fingerprint=spki-sha256:{digest};kind=public-key"
+
+
 def test_a_key_materials_path_digest_ignores_the_home_directory():
     """The same key under two users' home directories is one identity, and
     neither user name is in it."""

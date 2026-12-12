@@ -357,6 +357,11 @@ def asset_from_bom_ref(ref: str) -> Optional[Asset]:
     kind_by_ref = {
         "certificate": "certificate",
         "related-crypto-material": _MATERIAL_KINDS.get(name_head.lower()),
+        # cdxgen's refs for a key component of a certificate or a key file
+        # name the key type in the first segment.
+        "public-key": "public-key",
+        "private-key": "private-key",
+        "secret-key": "secret",
         "protocol": "protocol",
     }
     kind = kind_by_ref.get(asset_kind)
