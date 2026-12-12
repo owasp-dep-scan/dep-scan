@@ -1,0 +1,136 @@
+{
+  "auditMode": "direct",
+  "inputs": [
+    "bom.json"
+  ],
+  "results": [
+    {
+      "auditOptions": {
+        "aiProvenance": false,
+        "bomAuditCategories": "cbom-security,cbom-compliance,cbom-pqc",
+        "bomAuditMinSeverity": "low",
+        "bomAuditPolicy": "nist-ir-8547",
+        "directBomAudit": true,
+        "offline": true
+      },
+      "bomFormat": "CycloneDX",
+      "coverage": {
+        "registryMetadata": "offline",
+        "components": 10,
+        "eligible": 0,
+        "answered": 0,
+        "withoutMetadata": 0,
+        "unparseable": 0,
+        "withoutVersion": 0,
+        "skippedByTimeBudget": 0
+      },
+      "findings": [
+        {
+          "ruleId": "PQC-006",
+          "name": "Long-lived signing authority is quantum-vulnerable and valid past 2030",
+          "severity": "medium",
+          "category": "cbom-pqc",
+          "message": "p32-fixture.invalid (root) is valid past 2030 with classical algorithms only",
+          "mitigation": "Plan the CA replacement now: issue the new authority under a post-quantum or composite scheme, publish the chain, and re-issue every leaf it signed before the classical key's 2030 deprecation. ML-DSA-65 is the general-purpose signature replacement; the replacement properties of the algorithm components name the API per runtime.",
+          "location": {
+            "bomRef": "crypto/certificate/p32-fixture.invalid@sha256:4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8"
+          },
+          "evidence": {
+            "certRole": "root",
+            "keyAlgorithmOid": "1.2.840.113549.1.1.1",
+            "signatureAlgorithmOid": "1.2.840.113549.1.1.11",
+            "notValidAfter": "2036-12-09T02:41:40Z"
+          },
+          "_match": {
+            "type": "cryptographic-asset",
+            "name": "p32-fixture.invalid",
+            "bom-ref": "crypto/certificate/p32-fixture.invalid@sha256:4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8",
+            "cryptoProperties": {
+              "assetType": "certificate",
+              "certificateProperties": {
+                "fingerprint": {
+                  "alg": "SHA-256",
+                  "content": "4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8"
+                }
+              }
+            },
+            "properties": [
+              {
+                "name": "internal:SrcFile",
+                "value": "certs/server.crt"
+              }
+            ]
+          }
+        },
+        {
+          "ruleId": "CBC-005",
+          "name": "Classical-only CA certificate valid past the post-quantum transition",
+          "severity": "low",
+          "category": "cbom-security",
+          "message": "CA certificate 'p32-fixture.invalid' uses only classical algorithms but is valid past 2035, after which NIST IR 8547 disallows quantum-vulnerable algorithms",
+          "mitigation": "Plan a migration to post-quantum algorithms before the classical-only validity window ends.",
+          "location": {
+            "bomRef": "crypto/certificate/p32-fixture.invalid@sha256:4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8"
+          },
+          "evidence": {
+            "keyAlgorithmOid": "1.2.840.113549.1.1.1",
+            "signatureAlgorithmOid": "1.2.840.113549.1.1.11",
+            "notValidAfter": "2036-12-09T02:41:40Z"
+          },
+          "_match": {
+            "type": "cryptographic-asset",
+            "name": "p32-fixture.invalid",
+            "bom-ref": "crypto/certificate/p32-fixture.invalid@sha256:4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8",
+            "cryptoProperties": {
+              "assetType": "certificate",
+              "certificateProperties": {
+                "fingerprint": {
+                  "alg": "SHA-256",
+                  "content": "4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8"
+                }
+              }
+            },
+            "properties": [
+              {
+                "name": "internal:SrcFile",
+                "value": "certs/server.crt"
+              }
+            ]
+          }
+        }
+      ],
+      "serialNumber": "urn:uuid:7400831e-4f54-408d-90fb-aecba391e654",
+      "source": "bom.json",
+      "specVersion": "1.7",
+      "status": "audited",
+      "summary": {
+        "findingsBySeverity": {
+          "critical": 0,
+          "high": 0,
+          "medium": 1,
+          "low": 1
+        },
+        "findingsCount": 2,
+        "maxSeverity": "medium"
+      }
+    }
+  ],
+  "summary": {
+    "findingsBySeverity": {
+      "critical": 0,
+      "high": 2,
+      "low": 1,
+      "medium": 1
+    },
+    "inputBomCount": 1,
+    "maxSeverity": "high",
+    "totalFindings": 4,
+    "bomsWithFindings": 1,
+    "offline": true
+  },
+  "tool": {
+    "name": "cdx-audit",
+    "version": "13.10.0"
+  },
+  "version": 1
+}

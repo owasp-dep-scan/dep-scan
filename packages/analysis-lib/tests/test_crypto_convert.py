@@ -11,15 +11,19 @@ fingerprints that keep two algorithms apart.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 from analysis_lib.evidence.adapters import cdx_audit as cdx_audit_adapter
+from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
 from analysis_lib.findings.crypto_convert import (
     audit_rules,
     crypto_kind_for_rule,
     findings_from_crypto_records,
+    is_crypto_audit_annotation,
+    pqc_rules,
 )
 from analysis_lib.findings.fingerprint import crypto_finding_fingerprint
 
@@ -136,7 +140,9 @@ def test_cdx_audit_records_carry_assets_and_files():
 def test_kind_mapping_table():
     # The migration rules the plan names, and the packs' ids the shipped
     # cdxgen releases carry.
-    for rule in ("CBS-007", "CBS-008", "CBC-005", "CBC-006", "PQC-001", "PQC-010"):
+    for rule in ("CBS-007", "CBS-008", "CBC-005", "CBC-006", "PQC-001", "PQC-010", "pqc-011"):
+        assert crypto_kind_for_rule(rule) == "migration"
+    for rule in pqc_rules():
         assert crypto_kind_for_rule(rule) == "migration"
     for rule in ("CBS-001", "CBS-003", "CBC-001", "GOLEM-CRYPTO-WEAK-MD5", "weak-digest", ""):
         assert crypto_kind_for_rule(rule) == "misuse"
@@ -173,28 +179,13 @@ def _audit_sha1_record():
 
 def test_engine_findings_on_the_same_asset_and_file_merge():
     golem = _golem_sha1_record()
-    rusi_report = _load("rusi-crypto-polyglot.json")
-    result = crypto_adapter.extract_rusi(
-        rusi_report, source="analysis/rusi/rust/rusi-crypto.json", producer_version="4.5.0"
-    )
-    # The real rusi release names the SHA-1 crate use in job.rs; the merge
-    # case needs the same file, so the rusi library record's location is
-    # set to the file the golem finding carries, which is what a producer
-    # that reads the same tree would spell.
-    from dataclasses import replace
-
-    rusi_sha1 = None
-    for record in result.records:
-        if record.kind == "occurrence":
-            continue
-    # rusi fired no weakness on this tree; build the merge case from the
-    # golem record and a kosi record instead: two engines, same asset,
-    # same file.
+    # rusi fired no weakness on this tree; the merge case is built from the
+    # golem record and a kosi record instead: two engines, same asset, same
+    # file.
     kosi_report = _load("kosi-crypto-polyglot.json")
     kosi_result = crypto_adapter.extract_kosi(
         kosi_report, source="analysis/kosi/kotlin/kosi-report.json", producer_version="1.0.0"
     )
-    del rusi_sha1, result
     golem = _golem_sha1_record()
     kosi_weak = [
         r
@@ -227,8 +218,6 @@ def test_engine_and_audit_sha1_merge_into_one_finding():
     assert len(separate) == 2
     # The same file merges, the engine's rule and producer survive, and the
     # audit rule rides beside them.
-    from dataclasses import replace
-
     audit_same_file = replace(audit, locations=golem.locations)
     merged = findings_from_crypto_records([golem, audit_same_file])
     assert len(merged) == 1
@@ -251,6 +240,13 @@ def test_fingerprints_keep_algorithms_and_files_apart():
     again = crypto_finding_fingerprint((asset("oid=1.3.14.3.2.26"),), file="a.go")
     assert len({sha1, md5, other}) == 3
     assert sha1 == again
+    # The kind is in the id: a misuse and a migration item on one asset and
+    # file are two findings.
+    assert crypto_finding_fingerprint(
+        (asset("oid=1.3.14.3.2.26"),), file="a.go", kind="misuse"
+    ) != crypto_finding_fingerprint(
+        (asset("oid=1.3.14.3.2.26"),), file="a.go", kind="migration"
+    )
     cert_a = crypto_finding_fingerprint(
         (asset("fingerprint=sha256:abcd;kind=certificate"),), file="c.crt"
     )
@@ -262,8 +258,6 @@ def test_fingerprints_keep_algorithms_and_files_apart():
 
 def test_a_non_security_use_stays_on_the_finding():
     golem = _golem_sha1_record()
-    from dataclasses import replace
-
     attributes = dict(golem.attributes or {})
     attributes["crypto:non-security-use"] = "the id imitates git's object ids and guards nothing"
     marked = replace(golem, attributes=attributes)
@@ -283,3 +277,139 @@ def test_a_key_materials_bytes_never_reach_the_records():
         blob = json.dumps(record.attributes or {})
         assert "-----BEGIN" not in blob
         assert "MIIEvQ" not in blob
+
+
+# ---------------------------------------------------------------------------
+# merging: kinds, rules and severities
+
+
+def _audit_records(name, producer_version="13.10.0"):
+    result = cdx_audit_adapter.extract(
+        _load(name), source="analysis/cdx-audit/x/cdx-audit.json", producer_version=producer_version
+    )
+    return [r for r in result.records if r.kind == "annotation" and r.polarity == "negative"]
+
+
+def _audit_record(rule, file="certs/server.crt", severity="low", identity=None, producer_rule=None):
+    """A hand-built cdx-audit annotation of the certificate the recorded
+    audit reports on, so merge cases can vary the rule and the severity."""
+    base = _audit_records("cdx-audit-pqc-crypto.json")[0]
+    attributes = dict(base.attributes)
+    attributes.update({"id": rule, "severity": severity})
+    locations = [replace(base.locations[0], file=file)] if file else []
+    return replace(base, attributes=attributes, locations=locations)
+
+
+def test_the_pqc_pack_becomes_migration_crypto_findings():
+    """The recorded cbom-pqc finding (PQC-006, a root CA valid past 2030)
+    is a crypto finding of kind migration, not a supply-chain finding."""
+    records = _audit_records("cdx-audit-pqc-crypto.json")
+    assert {r.attributes["id"] for r in records} == {"PQC-006", "CBC-005"}
+    assert all(is_crypto_audit_annotation(r) for r in records)
+    findings = findings_from_cdx_audit_records(records)
+    assert {f.category for f in findings} == {"crypto"}
+    pqc = [f for f in findings if "PQC-006" in {f.rule, *(_prop(f, "crypto:audit-rules") or "").split(",")}]
+    assert pqc and _prop(pqc[0], "crypto.kind") == "migration"
+    # The cdx-audit converter and the crypto converter give one id.
+    assert {f.id for f in findings} == {f.id for f in findings_from_crypto_records(records)}
+
+
+def _prop(finding, name):
+    for prop in finding.properties or []:
+        if prop.name == name:
+            return prop.value
+    return None
+
+
+def test_the_crypto_packs_build_the_same_ids_with_and_without_the_crypto_check():
+    records = _audit_records("cdx-audit-crypto-polyglot.json")
+    without = findings_from_cdx_audit_records(records)
+    crypto_ids = {f.id for f in findings_from_crypto_records(records)}
+    assert {f.id for f in without if f.category == "crypto"} == crypto_ids
+    # With the crypto check on, the audit converter leaves them to it.
+    assert not [f for f in findings_from_cdx_audit_records(records, skip_crypto_packs=True)]
+
+
+def test_the_golem_pack_rules_that_restate_a_crypto_finding_are_skipped_with_the_check():
+    base = _audit_records("cdx-audit-pqc-crypto.json")[0]
+    attributes = dict(base.attributes)
+    attributes.update({"id": "GOLEM-SEC-003", "category": "golem-security"})
+    record = replace(base, attributes=attributes, locations=[], subject=replace(base.subject, assets=None))
+    assert [f.rule for f in findings_from_cdx_audit_records([record])] == ["GOLEM-SEC-003"]
+    assert findings_from_cdx_audit_records([record], skip_crypto_packs=True) == []
+
+
+def test_a_misuse_and_a_migration_on_one_asset_and_file_stay_two_findings():
+    misuse = _audit_record("CBS-003", severity="high")
+    migration = _audit_record("CBS-007", severity="low")
+    findings = findings_from_crypto_records([misuse, migration])
+    assert sorted(_prop(f, "crypto.kind") for f in findings) == ["migration", "misuse"]
+    by_kind = {_prop(f, "crypto.kind"): f for f in findings}
+    assert by_kind["misuse"].severity == "high" and by_kind["migration"].severity == "low"
+
+
+def test_two_rules_of_one_producer_on_one_use_are_both_recorded_at_the_highest_severity():
+    first = _audit_record("CBC-005", severity="low")
+    second = _audit_record("PQC-006", severity="medium")
+    findings = findings_from_crypto_records([first, second])
+    assert len(findings) == 1
+    finding = findings[0]
+    assert set(_prop(finding, "crypto:merged-rules").split(",")) == {"CBC-005", "PQC-006"}
+    assert finding.severity == "medium"
+    assert _prop(finding, "crypto.kind") == "migration"
+    # A finding of one rule carries no merged-rules property.
+    assert _prop(findings_from_crypto_records([first])[0], "crypto:merged-rules") is None
+
+
+def test_the_recorded_audit_and_golem_finding_for_one_asset_merge_without_a_file():
+    """The audit annotation of the go recording names no file (the BOM
+    component carries golem's attribution and no occurrence); the golem
+    report places the same SHA-1 in internal/gitid/gitid.go. One engine
+    finding is the one place the annotation can describe."""
+    bom = _load("cdxgen-go-crypto-bom.json")
+    golem = crypto_adapter.extract_golem(
+        _load("golem-crypto-polyglot.json"),
+        source="analysis/golem/go/golem-report.json",
+        producer_version="4.5.0",
+        bom_components=bom["components"],
+        dependencies=bom["dependencies"],
+    )
+    audit = _audit_records("cdx-audit-go-crypto.json")
+    assert len(audit) == 1 and not audit[0].locations
+    weaknesses = [r for r in golem.records if r.kind == "weakness"]
+    findings = findings_from_crypto_records(weaknesses + audit)
+    sha1 = [f for f in findings if f.assets and f.assets[0].identity == "oid=1.3.14.3.2.26"]
+    assert len(sha1) == 1
+    finding = sha1[0]
+    assert finding.producer.name == "golem" and finding.rule == "GOLEM-CRYPTO-WEAK-SHA1"
+    assert _prop(finding, "crypto:audit-rules") == "CBS-001"
+    assert [loc.file for loc in finding.locations] == ["internal/gitid/gitid.go"]
+    assert len(findings) == 2, "the TLS finding is its own"
+
+
+def test_a_fileless_audit_annotation_stays_apart_when_two_places_could_own_it():
+    golem = _golem_sha1_record()
+    elsewhere = replace(
+        golem,
+        locations=[replace(golem.locations[0], file="cmd/other.go", line=3)],
+    )
+    audit = _audit_records("cdx-audit-go-crypto.json")
+    findings = findings_from_crypto_records([golem, elsewhere, *audit])
+    assert len(findings) == 3
+    assert sum(1 for f in findings if f.producer.name == "cdx-audit") == 1
+
+
+def test_a_usage_scope_reaches_the_finding():
+    report = _load("golem-crypto-polyglot.json")
+    finding = report["crypto"]["findings"][0]
+    finding["usageScope"] = "test"
+    result = crypto_adapter.extract_golem(report, source="g")
+    findings = findings_from_crypto_records(r for r in result.records if r.kind == "weakness")
+    scopes = {
+        f.rule: p.value
+        for f in findings
+        for p in f.properties
+        if p.name == "crypto:usage-scope"
+    }
+    assert scopes[finding["ruleId"]] == "test"
+    assert set(scopes.values()) <= {"test", "runtime"}

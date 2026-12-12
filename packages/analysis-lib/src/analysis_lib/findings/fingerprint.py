@@ -218,8 +218,9 @@ def finding_fingerprint(
 _CRYPTO_RULE_SLOT = "crypto-asset"
 
 
-def crypto_finding_fingerprint(assets: Iterable[Any], file: str = "") -> str:
-    """The fingerprint of a crypto finding: its asset identities and the file.
+def crypto_finding_fingerprint(assets: Iterable[Any], file: str = "", kind: str = "") -> str:
+    """The fingerprint of a crypto finding: its asset identities, the file
+    and its ``crypto.kind``.
 
     Crypto findings describe an algorithm, a certificate or a key material at
     a place, and the producers name the same place by different rules (an
@@ -233,12 +234,22 @@ def crypto_finding_fingerprint(assets: Iterable[Any], file: str = "") -> str:
     finding about a material that carries no OID (a literal key) is held
     apart by its file, which is the only stable identity such a finding has.
 
+    ``kind`` (``misuse`` or ``migration``) is part of the id: a weak
+    algorithm and the same algorithm's post-quantum migration are two
+    findings with two fixes, and a misuse of one producer never merges into
+    the migration of another. An empty ``kind`` leaves it out.
+
     The payload reuses the dsf1 serialisation with the constant
     ``crypto-asset`` in the rule slot, so the id stays a dsf1 id and every
     normalisation rule of :func:`finding_fingerprint` applies unchanged.
     """
     payload = _canonical_payload(
-        "crypto", _CRYPTO_RULE_SLOT, (), file=file, symbols=(), assets=assets
+        "crypto",
+        _CRYPTO_RULE_SLOT,
+        (),
+        file=file,
+        symbols=(f"crypto.kind={kind}",) if kind else (),
+        assets=assets,
     )
     canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     return _ID_PREFIX + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
