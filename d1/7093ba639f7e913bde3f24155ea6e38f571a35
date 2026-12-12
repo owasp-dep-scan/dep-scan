@@ -1,0 +1,20 @@
+test/test_doctor.py
+  s_3c879e0117ba89::t_4c7e3d6e02526b 584,591-596
+  s_3c879e0117ba89::t_bd2a5f5571ad43 1100-1104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d17093ba639f7e913bde3f24155ea6e38f571a35",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
