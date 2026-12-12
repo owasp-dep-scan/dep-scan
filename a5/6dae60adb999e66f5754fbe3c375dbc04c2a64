@@ -1,0 +1,58 @@
+.github/workflows/csafdemo.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 35-36
+contrib/lima/depscan-ubuntu.yaml
+  s_7318da1b9edd46::t_f6907bff2fbf3e 74-79
+.github/workflows/dockertests.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 37-38,81-82,148-149,213-214,264-265
+.github/workflows/repotests-data.yml
+  s_7318da1b9edd46::t_4d561ceebbb6dc 68-69
+.github/workflows/repotests-lifecycle-dotnet.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 51-52
+.github/workflows/pythonapp.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 98-99
+.github/workflows/repotests-lifecycle-go.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 51-52
+.github/workflows/repotests-lifecycle-java.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 52-53
+.github/actions/master-tools/action.yml
+  s_7318da1b9edd46::t_388fa7b156020a 1-71
+.github/workflows/gobintests.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 36-37
+.github/workflows/lessons.yml
+  s_7318da1b9edd46::t_4d561ceebbb6dc 92,96-98
+  s_7318da1b9edd46::t_1a20af9c0bd1e8 99
+documentation/docs/lessons/02-go-service-golem.mdx
+  s_7318da1b9edd46::t_85cd3b22f8d77f 10
+.github/workflows/repotests-lifecycle-c.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 53-54
+documentation/docs/lessons/06-supply-chain-licence.mdx
+  s_7318da1b9edd46::t_3914be7d3bf914 10
+documentation/docs/lessons/01-node-source-reachability.mdx
+  s_7318da1b9edd46::t_85cd3b22f8d77f 10
+documentation/docs/lessons/03-container-image.mdx
+  s_7318da1b9edd46::t_3914be7d3bf914 10
+.github/workflows/repotests.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 87-88
+.github/workflows/join-eval.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 57-58,113-114
+.github/workflows/snapshot_tests.yml
+  s_7318da1b9edd46::t_c3d6fb887670e8 27-28
+test/test_corpus_workflow.py
+  s_7318da1b9edd46::t_1cc6b39bbf9ee3 69-71,73-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a56dae60adb999e66f5754fbe3c375dbc04c2a64",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
