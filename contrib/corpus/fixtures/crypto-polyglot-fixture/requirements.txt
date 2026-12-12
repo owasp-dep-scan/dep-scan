@@ -1,0 +1,3 @@
+# The fixture's Python code uses the standard library alone; the pin keeps
+# the manifest a manifest.
+idna==3.7

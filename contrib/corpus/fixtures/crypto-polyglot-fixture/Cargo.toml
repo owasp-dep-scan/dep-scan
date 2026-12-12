@@ -1,0 +1,12 @@
+[package]
+name = "cryptopg"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
+aes-gcm = "0.10"
+rand = "0.8"

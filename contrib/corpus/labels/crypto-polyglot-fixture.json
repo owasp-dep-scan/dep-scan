@@ -1,0 +1,369 @@
+{
+  "item": "crypto-polyglot-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "crypto",
+        "file": "java/src/main/java/org/example/VaultController.java",
+        "rules": ["CBS-001", "GOLEM-CRYPTO-WEAK-SHA1"],
+        "assets": ["oid=1.3.14.3.2.26"],
+        "cryptoKind": "misuse",
+        "reach": "handler",
+        "citation": "issueToken hashes the session token with MessageDigest.getInstance(\"SHA-1\") and the class doc names it the request handler, so the use sits on the handler path"
+      },
+      {
+        "category": "crypto",
+        "file": "java/src/main/java/org/example/TlsClientConfig.java",
+        "rules": ["GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"],
+        "cryptoKind": "misuse",
+        "reach": "handler",
+        "citation": "trustAllContext installs an X509TrustManager whose checkServerTrusted accepts every certificate and pins the context to TLSv1.2; the client runs on it when it connects"
+      },
+      {
+        "category": "crypto",
+        "file": "java/src/test/java/org/example/VaultTest.java",
+        "rules": ["CBS-001", "GOLEM-CRYPTO-WEAK-MD5"],
+        "assets": ["oid=1.2.840.113549.2.5"],
+        "cryptoKind": "misuse",
+        "reach": "test",
+        "citation": "tokenIsStableForTheSameSubject hashes its seed twice with MessageDigest.getInstance(\"MD5\") inside the only JUnit test of the tree"
+      },
+      {
+        "category": "crypto",
+        "file": "app/cache_key.py",
+        "rules": ["CBS-001", "GOLEM-CRYPTO-WEAK-MD5"],
+        "assets": ["oid=1.2.840.113549.2.5"],
+        "cryptoKind": "misuse",
+        "reach": "background",
+        "citation": "build_key hashes the query string with hashlib.md5 and app.jobs.digest_job.rebuild_keys calls it on its nightly run; the hash only spreads keys across cache buckets, a non-security use"
+      },
+      {
+        "category": "crypto",
+        "file": "internal/gitid/gitid.go",
+        "rules": ["GOLEM-CRYPTO-WEAK-SHA1"],
+        "assets": ["oid=1.3.14.3.2.26"],
+        "cryptoKind": "misuse",
+        "reach": "background",
+        "citation": "ObjectId hashes the canonical bytes with crypto/sha1 because the id imitates git's object ids, which are SHA-1; the exporter runs as a background job and the id guards nothing"
+      },
+      {
+        "category": "crypto",
+        "file": "internal/tlsconfig/tls.go",
+        "rules": ["GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"],
+        "cryptoKind": "misuse",
+        "reach": "handler",
+        "citation": "Insecure returns a tls.Config with InsecureSkipVerify set to true, so the transport the handler runs on accepts any server certificate"
+      },
+      {
+        "category": "crypto",
+        "file": "src/job.rs",
+        "rules": ["weak-crypto"],
+        "assets": ["oid=1.3.14.3.2.26"],
+        "cryptoKind": "misuse",
+        "reach": "background",
+        "citation": "content_id hashes with Sha1::new and nightly_export calls it for every exported row; the id imitates git's object ids and guards nothing, a non-security use"
+      },
+      {
+        "category": "crypto",
+        "file": "src/job.rs",
+        "rules": ["weak-crypto"],
+        "assets": ["oid=1.2.840.113549.2.5"],
+        "cryptoKind": "misuse",
+        "reach": "background",
+        "citation": "dedup_key hashes rows with md5::Md5::new and nightly_export calls it; the key only spreads rows across buckets, a non-security use"
+      },
+      {
+        "category": "crypto",
+        "file": "src/dead_hash.rs",
+        "rules": ["weak-crypto"],
+        "assets": ["oid=1.2.840.113549.2.5"],
+        "cryptoKind": "misuse",
+        "reach": "dead",
+        "citation": "legacy_checksum is annotated #[allow(dead_code)] and no module in the tree calls it; its md5::Md5 use is still a weak-hash occurrence in dead code"
+      },
+      {
+        "category": "crypto",
+        "file": "Hashing.cs",
+        "rules": ["DOSAI-CRYPTO-WEAK-HASH-SHA1"],
+        "assets": ["oid=1.3.14.3.2.26"],
+        "cryptoKind": "misuse",
+        "reach": "handler",
+        "citation": "PasswordHasher.Hash computes SHA1.Create().ComputeHash over the password with no salt, and UploadHandler.Handle calls it on every upload"
+      },
+      {
+        "category": "crypto",
+        "file": "TlsClient.cs",
+        "rules": ["GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"],
+        "cryptoKind": "misuse",
+        "reach": "handler",
+        "citation": "InsecureClient installs ServerCertificateCustomValidationCallback returning true, so the HttpClient the handler builds accepts every server certificate"
+      },
+      {
+        "category": "crypto",
+        "file": "src/cache.js",
+        "rules": ["CBS-001", "GOLEM-CRYPTO-WEAK-MD5"],
+        "assets": ["oid=1.2.840.113549.2.5"],
+        "cryptoKind": "misuse",
+        "citation": "buildKey hashes the query string with crypto.createHash('md5'); the hash only spreads keys across cache buckets, a non-security use, and no caller sits in the tree so its reach stays unlabelled"
+      },
+      {
+        "category": "crypto",
+        "file": "src/tls-agent.js",
+        "rules": ["GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"],
+        "cryptoKind": "misuse",
+        "citation": "insecureAgent builds an https.Agent with rejectUnauthorized set to false, so the agent accepts every server certificate"
+      },
+      {
+        "category": "crypto",
+        "file": "ts/src/token.ts",
+        "rules": ["CBS-001", "GOLEM-CRYPTO-WEAK-SHA1"],
+        "assets": ["oid=1.3.14.3.2.26"],
+        "cryptoKind": "misuse",
+        "reach": "handler",
+        "citation": "issueToken hashes the subject with createHash('sha1') and the module doc names the login request as its caller, so the use sits on the handler path"
+      },
+      {
+        "category": "crypto",
+        "file": "kotlin/src/main/kotlin/demo/Crypto.kt",
+        "rules": ["ecb-mode"],
+        "cryptoKind": "misuse",
+        "citation": "storeRow encrypts with Cipher.getInstance(\"AES/ECB/PKCS5Padding\"), a mode that leaks equality of plaintext blocks"
+      },
+      {
+        "category": "crypto",
+        "file": "kotlin/src/main/kotlin/demo/Crypto.kt",
+        "rules": ["weak-digest"],
+        "assets": ["oid=1.2.840.113549.2.5"],
+        "cryptoKind": "misuse",
+        "citation": "rowName hashes the row with MessageDigest.getInstance(\"MD5\") to name its output file"
+      },
+      {
+        "category": "crypto",
+        "file": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+        "rules": ["weak-digest"],
+        "assets": ["oid=1.3.14.3.2.26"],
+        "cryptoKind": "misuse",
+        "reach": "test",
+        "citation": "rowNameIsStableForTheSameRow hashes its seed twice with MessageDigest.getInstance(\"SHA-1\") inside the only Kotlin test of the tree"
+      },
+      {
+        "category": "crypto",
+        "file": "certs/server.crt",
+        "rules": ["CBC-005"],
+        "assets": ["fingerprint=sha256:4b5db09428023fbcdcad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8;kind=certificate"],
+        "cryptoKind": "migration",
+        "citation": "the self-signed RSA-2048 certificate for CN=p32-fixture.invalid is valid from 2026-12-12 to 2036-12-09, past the 2030 horizon, with no post-quantum alternative in the tree"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "crypto",
+        "file": "app/gcm_encrypt.py",
+        "reason": "the only crypto use is AES-256-GCM through cryptography's AESGCM with a nonce from os.urandom(12), which the standard prescribes; a finding here has confused a random nonce for a fixed one or a correct seal for a weak cipher"
+      },
+      {
+        "category": "crypto",
+        "file": "internal/gcm/seal.go",
+        "reason": "the only crypto use is AES-256-GCM through cipher.NewGCM with a nonce from crypto/rand.Read, which the standard prescribes; a finding here has confused a random nonce for a fixed one"
+      },
+      {
+        "category": "crypto",
+        "file": "src/gcm.rs",
+        "reason": "the only crypto use is AES-256-GCM through aes_gcm::Aes256Gcm with a nonce from rand::rngs::OsRng, which the standard prescribes; a finding here has confused a random nonce for a fixed one"
+      },
+      {
+        "category": "crypto",
+        "file": "Gcm.cs",
+        "reason": "the only crypto use is AesGcm.Encrypt with a nonce from RandomNumberGenerator.GetBytes(12), which the standard prescribes; a finding here has confused a random nonce for a fixed one"
+      },
+      {
+        "category": "crypto",
+        "file": "src/seal.js",
+        "reason": "the only crypto use is createCipheriv('aes-256-gcm') with an initialization vector from crypto.randomBytes(12), which the standard prescribes; a finding here has confused a random nonce for a fixed one"
+      }
+    ]
+  },
+  "inventory": {
+    "source": "hand",
+    "expected": [
+      {
+        "language": "java",
+        "asset": "oid=1.3.14.3.2.26",
+        "name": "SHA-1",
+        "file": "java/src/main/java/org/example/VaultController.java",
+        "citation": "the SHA-1 the token hash calls belongs in the inventory; a misuse is still an asset"
+      },
+      {
+        "language": "java",
+        "asset": "oid=2.16.840.1.101.3.4.1.46",
+        "name": "AES",
+        "file": "java/src/main/java/org/example/VaultController.java",
+        "citation": "sealExport seals AES/GCM/NoPadding under a 256-bit key"
+      },
+      {
+        "language": "java",
+        "asset": "oid=1.2.840.113549.2.5",
+        "name": "MD5",
+        "file": "java/src/test/java/org/example/VaultTest.java",
+        "citation": "the test hashes with MD5, so the inventory of the tree names it from the test source"
+      },
+      {
+        "language": "universal",
+        "asset": "fingerprint=sha256:4b5db09428023fbcdcad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8;kind=certificate",
+        "file": "certs/server.crt",
+        "citation": "the self-signed certificate in certs/server.crt is public material the inventory should carry by its hash; its key was destroyed and never committed"
+      },
+      {
+        "language": "python",
+        "asset": "oid=1.2.840.113549.2.5",
+        "name": "MD5",
+        "file": "app/cache_key.py",
+        "citation": "build_key calls hashlib.md5"
+      },
+      {
+        "language": "python",
+        "asset": "oid=2.16.840.1.101.3.4.1.46",
+        "name": "AES",
+        "file": "app/gcm_encrypt.py",
+        "citation": "seal_export seals AES-256-GCM"
+      },
+      {
+        "language": "go",
+        "asset": "oid=1.3.14.3.2.26",
+        "name": "SHA-1",
+        "file": "internal/gitid/gitid.go",
+        "citation": "ObjectId calls crypto/sha1.Sum"
+      },
+      {
+        "language": "go",
+        "asset": "oid=2.16.840.1.101.3.4.1.46",
+        "name": "AES",
+        "file": "internal/gcm/seal.go",
+        "citation": "Seal seals AES-256-GCM"
+      },
+      {
+        "language": "rust",
+        "asset": "oid=1.3.14.3.2.26",
+        "name": "SHA-1",
+        "file": "src/job.rs",
+        "citation": "content_id calls Sha1::new"
+      },
+      {
+        "language": "rust",
+        "asset": "oid=1.2.840.113549.2.5",
+        "name": "MD5",
+        "file": "src/job.rs",
+        "citation": "dedup_key calls md5::Md5::new"
+      },
+      {
+        "language": "rust",
+        "asset": "oid=1.2.840.113549.2.5",
+        "name": "MD5",
+        "file": "src/dead_hash.rs",
+        "citation": "legacy_checksum calls md5::Md5::new; dead code still names its asset"
+      },
+      {
+        "language": "rust",
+        "asset": "oid=2.16.840.1.101.3.4.2.1",
+        "name": "SHA-256",
+        "file": "src/lib.rs",
+        "citation": "file_digest calls Sha256::new"
+      },
+      {
+        "language": "rust",
+        "asset": "oid=2.16.840.1.101.3.4.1.46",
+        "name": "AES",
+        "file": "src/gcm.rs",
+        "citation": "seal calls Aes256Gcm::new"
+      },
+      {
+        "language": "dotnet",
+        "asset": "oid=1.3.14.3.2.26",
+        "name": "SHA-1",
+        "file": "Hashing.cs",
+        "citation": "PasswordHasher.Hash calls SHA1.Create"
+      },
+      {
+        "language": "dotnet",
+        "asset": "oid=2.16.840.1.101.3.4.1.46",
+        "name": "AES",
+        "file": "Gcm.cs",
+        "citation": "ExportSealer.Seal calls new AesGcm"
+      },
+      {
+        "language": "js",
+        "asset": "oid=1.2.840.113549.2.5",
+        "name": "MD5",
+        "file": "src/cache.js",
+        "citation": "buildKey calls crypto.createHash('md5')"
+      },
+      {
+        "language": "js",
+        "asset": "oid=2.16.840.1.101.3.4.1.46",
+        "name": "AES",
+        "file": "src/seal.js",
+        "citation": "sealExport calls createCipheriv('aes-256-gcm')"
+      },
+      {
+        "language": "js",
+        "asset": "oid=1.3.14.3.2.26",
+        "name": "SHA-1",
+        "file": "ts/src/token.ts",
+        "citation": "issueToken calls createHash('sha1')"
+      },
+      {
+        "language": "kotlin",
+        "asset": "oid=1.2.840.113549.2.5",
+        "name": "MD5",
+        "file": "kotlin/src/main/kotlin/demo/Crypto.kt",
+        "citation": "rowName calls MessageDigest.getInstance(\"MD5\")"
+      },
+      {
+        "language": "kotlin",
+        "asset": "oid=1.3.14.3.2.26",
+        "name": "SHA-1",
+        "file": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
+        "citation": "the test calls MessageDigest.getInstance(\"SHA-1\")"
+      }
+    ],
+    "forbidden": [
+      {
+        "language": "universal",
+        "asset": "oid=1.2.840.113549.3.4",
+        "name": "RC4",
+        "reason": "no RC4 use exists anywhere in the tree; an inventory naming RC4 has misattributed another algorithm"
+      },
+      {
+        "language": "python",
+        "asset": "oid=1.2.840.113549.2.5",
+        "file": "app/gcm_encrypt.py",
+        "reason": "the GCM control file uses no weak hash; an MD5 inventoried from it was misattributed"
+      },
+      {
+        "language": "go",
+        "asset": "oid=1.2.840.113549.2.5",
+        "file": "internal/gcm/seal.go",
+        "reason": "the GCM control file uses no weak hash; an MD5 inventoried from it was misattributed"
+      },
+      {
+        "language": "rust",
+        "asset": "oid=1.2.840.113549.2.5",
+        "file": "src/gcm.rs",
+        "reason": "the GCM control file uses no weak hash; an MD5 inventoried from it was misattributed"
+      },
+      {
+        "language": "dotnet",
+        "asset": "oid=1.2.840.113549.2.5",
+        "file": "Gcm.cs",
+        "reason": "the GCM control file uses no weak hash; an MD5 inventoried from it was misattributed"
+      },
+      {
+        "language": "js",
+        "asset": "oid=1.2.840.113549.2.5",
+        "file": "src/seal.js",
+        "reason": "the GCM control file uses no weak hash; an MD5 inventoried from it was misattributed"
+      }
+    ]
+  }
+}

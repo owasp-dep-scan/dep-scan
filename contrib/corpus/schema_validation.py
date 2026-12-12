@@ -32,3 +32,46 @@ def corpus_validator(schema_filename: str) -> Draft202012Validator:
     if schema_id:
         registry = registry.with_resource(schema_id, resource)
     return Draft202012Validator(schema, registry=registry)
+
+
+def check_item_controls(manifest: dict, corpus_dir: str) -> None:
+    """Every item whose scan runs a check keeps at least one negative
+    control of that check's category, so removing the controls fails this
+    check, not the next scan.
+
+    The labels schema already refuses a file that expects crypto findings
+    and forbids nothing; this covers the item whose labels carry controls
+    alone (the clean fixture) or whose expected entries stopped naming the
+    category. An item whose scan arguments never name the check is not
+    bound by it.
+    """
+    check_categories = {"memory-safety": "memory-safety", "crypto": "crypto"}
+    for item in manifest.get("items") or []:
+        args = (item.get("scan") or {}).get("args") or []
+        categories = {
+            check_categories[arg] for arg in args if arg in check_categories
+        }
+        if not categories:
+            continue
+        labels_path = os.path.join(corpus_dir, item.get("labels") or "")
+        try:
+            with open(labels_path, encoding="utf-8") as fp:
+                labels = json.load(fp)
+        except (OSError, ValueError):
+            continue
+        section = labels.get("findings") or {}
+        found = {
+            str(entry.get("category"))
+            for entry in (section.get("expected") or []) + (section.get("forbidden") or [])
+        }
+        for category in sorted(categories):
+            if category not in found:
+                raise ValueError(
+                    f"{item['name']}: the scan runs the {category} check, but its labels "
+                    f"name no {category} expected entry or negative control"
+                )
+            if not (section.get("forbidden") or []):
+                raise ValueError(
+                    f"{item['name']}: the scan runs the {category} check, but its labels "
+                    "carry no negative control"
+                )

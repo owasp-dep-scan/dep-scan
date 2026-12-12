@@ -1,0 +1,7 @@
+{
+  "name": "@fixture/crypto-js-fixture-ts",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The TypeScript sources of the crypto polyglot fixture"
+}

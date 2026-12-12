@@ -7,10 +7,6 @@
       "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/625"
     },
     {
-      "category": "crypto",
-      "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/630"
-    },
-    {
       "category": "code",
       "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/605"
     }
@@ -1252,6 +1248,92 @@
       },
       "labels": "labels/ms-kotlin-fixture.json",
       "notes": "Gradle resolves the Kotlin plugin and standard library from its own cache. With the cache empty and the scan offline, cdxgen lists no component and the item is not assessed with the inventory's reason."
+    },
+    {
+      "name": "crypto-polyglot-fixture",
+      "description": "A polyglot tree whose cryptographic uses carry hand-written labels: one weak hash per reach class (handler, background job, test, dead code), one insecure TLS configuration per language that carries one, an ECB cipher and an unsalted SHA-1 password hash, a self-signed certificate valid past 2030, and one AES-256-GCM seal with a random nonce per language, each the negative control its file labels forbid.",
+      "source": "fixture:crypto-polyglot-fixture",
+      "sha256": "5a55f70a5457710b1beddd117b2423ae8d8edc7e2bcb42fba4371beb729dcd1d",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/crypto-polyglot-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "java",
+          "python",
+          "go",
+          "rust",
+          "dotnet",
+          "js",
+          "kotlin"
+        ],
+        "args": [
+          "--checks",
+          "crypto",
+          "--profile",
+          "research",
+          "--offline"
+        ]
+      },
+      "labels": "labels/crypto-polyglot-fixture.json",
+      "notes": "The golem, rusi, kosi and dosai reports come from the cdxgen plugins run and the dosai crypto pass; cdx-audit's cbom-security and cbom-compliance packs audit the CBOM the crypto stage writes. Rust's Cargo.lock is committed so an offline cargo metadata resolves the pinned crates."
+    },
+    {
+      "name": "crypto-js-fixture",
+      "description": "The CI subset of the polyglot crypto fixture: the JavaScript and TypeScript sources with the same hand-written labels, a GCM negative control of their own, and no toolchain beyond Node.",
+      "source": "fixture:crypto-js-fixture",
+      "sha256": "7457960ed83355d2192eab8e137e20230037a88c7fb49f617cb7ab805a52f9a7",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/crypto-js-fixture"
+      },
+      "kind": "fixture",
+      "subset": "ci",
+      "scan": {
+        "types": [
+          "js"
+        ],
+        "args": [
+          "--checks",
+          "crypto",
+          "--profile",
+          "research",
+          "--offline"
+        ]
+      },
+      "labels": "labels/crypto-js-fixture.json",
+      "notes": "Scored on every CI run; the polyglot item is scored off CI where the other toolchains live."
+    },
+    {
+      "name": "crypto-clean-fixture",
+      "description": "The negative control of the crypto corpus: a Go module whose uses are all correct, SHA-256 digests, HMAC-SHA-256 authentication, AES-256-GCM seals with a random nonce and a TLS 1.3-only client, so no cryptographic finding may fire anywhere in it while its assets still belong in the inventory.",
+      "source": "fixture:crypto-clean-fixture",
+      "sha256": "b7b1acb8c38201903f9eedd8fa58f84be58f5445e455e81ea2b0e0dace3c0a78",
+      "license": "MIT",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/crypto-clean-fixture"
+      },
+      "kind": "fixture",
+      "subset": "ci",
+      "scan": {
+        "types": [
+          "go"
+        ],
+        "args": [
+          "--checks",
+          "crypto",
+          "--profile",
+          "research",
+          "--offline"
+        ]
+      },
+      "labels": "labels/crypto-clean-fixture.json",
+      "notes": "The whole tree is the negative control: the findings labels carry no expected entry."
     }
   ]
 }
