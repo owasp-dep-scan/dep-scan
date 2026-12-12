@@ -45,6 +45,7 @@ TYPE_STAGES = (
     "licenses",
     "risk",
     "enrichment",
+    "crypto",
     "memory-safety",
     "matching",
     "vdr",

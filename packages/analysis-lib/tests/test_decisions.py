@@ -977,6 +977,7 @@ FAIL_ON_SAMPLES = {
     "deployed": ("true", True),
     "usage_data": ("false", False),
     "audit_mode": ("direct", "direct"),
+    "crypto_kind": ("misuse", "misuse"),
     "fixable": ("true", True),
     "rule": ("CVE-2021-23337|CVE-1", ["CVE-2021-23337", "CVE-1"]),
     "purl": ("pkg:npm/lodash", "pkg:npm/lodash"),
@@ -1093,7 +1094,7 @@ def test_the_require_capabilities_are_the_ones_a_stage_records():
     assert "supply-chain" in REQUIRE_CAPABILITIES and "binary" in REQUIRE_CAPABILITIES
 
 
-@pytest.mark.parametrize("capability", ["mobile", "code", "crypto"])
+@pytest.mark.parametrize("capability", ["mobile", "code"])
 def test_a_requirement_no_stage_can_meet_is_refused(capability):
     with pytest.raises(DecisionsError) as excinfo:
         parse_decisions_document(f'[[require]]\ncapability = "{capability}"\n')

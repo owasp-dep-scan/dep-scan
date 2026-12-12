@@ -23,6 +23,8 @@ reports/
 ├── depscan.expectations.json        the gate result, when the scan ran a gate
 ├── depscan-projects.json            the projects of a per-project scan
 ├── evidence.db                      the evidence store (SQLite)
+├── depscan.cbom.json                the cryptographic bill of materials, with
+│                                    the crypto check
 ├── depscan-universal.vdr.json       the VDR, one per universal BOM or BOM directory
 ├── sbom-python.cdx.json             the BOM of a scan with a single project per type,
 │                                    with its introspection report beside it
@@ -39,8 +41,9 @@ reports/
 ├── analysis/<producer>/<type>/<token>/
 │                                    every other raw report a tool writes: atom's
 │                                    database and flowsummary files, golem, rusi,
-│                                    kosi and dosai reports, blint, cdx-audit, the
-│                                    license reports
+│                                    kosi and dosai reports (dosai's crypto report
+│                                    is analysis/dosai/<type>/<token>/dotnet-crypto.json),
+│                                    blint, cdx-audit, the license reports
 └── (a workspace scan holds the repository one level above the type:
      boms/<unit>/<type>/<token>/, slices/<unit>/<type>/<token>/,
      analysis/<producer>/<unit>/<type>/<token>/)
@@ -59,6 +62,7 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 | `vdr` | `*.vdr.json`, including `depscan-universal.vdr.json` | dep-scan |
 | `findings` | `depscan.findings.json` | dep-scan |
 | `expectations` | `depscan.expectations.json` | dep-scan |
+| `cbom` | `depscan.cbom.json`, the CBOM the crypto check writes | dep-scan |
 | `evidence` | `evidence.db` (the store; `evidence.jsonl` when `--export-evidence-jsonl` asked for the export) | dep-scan |
 | `slices` | `*.slices.json` under `slices/<type>/<token>/`, named with their `sliceKind` | cdxgen |
 | `openapi` | `openapi.json` under `slices/<type>/<token>/` | cdxgen |
@@ -94,6 +98,10 @@ documents the shapes. `depscan vex --write` leaves `depscan.vex.json` (or
 with the role `report` in the file list, so nothing reads them back as a
 VDR; the verb writes nothing into the scan directory without it
 ([VEX documents](../integrate/vex)).
+
+## The cryptographic bill of materials
+
+`depscan.cbom.json` is written by the crypto check: the cryptographic-asset components of the scan's BOM documents, and the components that provide them, as one CycloneDX 1.7 document. It is a derived file, rebuilt on every scan, and no scan reads it back as a BOM. The manifest classifies it with the `cbom` role and names it in the `crypto` analyzer entry. The same entry's `run` object holds one block per producer (cdxgen, golem, rusi, kosi, dosai) with its status, version, the reason it did not run or read nothing, and its own record and finding counts, and `coverage.languages`, which says for each language whether a producer assessed it, which one, and otherwise why not ([how coverage reads](../targets/crypto#how-coverage-reads)). Counts are per producer and are never added together. A scan whose BOMs hold no crypto asset writes no CBOM.
 
 ## The supply-chain audit report
 
@@ -174,7 +182,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `budgetSpent` | The budget the analyzer spent, in the unit its registry entry's budget names. Absent while no analyzer measures a budget. |
 | `targets` | The files the run covered, as relative paths with / separators: the reports the analyzer's adapter read as its evidence records name them, the audit reports cdx-audit wrote, or the BOM documents the vulnerability and license analyzers read, relative to the scan directory or to the BOM directory a BOM directory scan read. Absent for an analyzer that names no files. |
 | `recordCount` | How many evidence records the analyzer's adapter built. Absent for an analyzer that builds none. |
-| `findingCount` | How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. Absent for an analyzer with no findings converter. |
+| `findingCount` | How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. The crypto and cdx-audit entries count the findings of the final list in `depscan.findings.json`: crypto counts the findings of the `crypto` category whichever producer made them, and cdx-audit those it produced, so an audit rule merged into a golem finding is counted once, under crypto. Absent for an analyzer with no findings converter. |
 | `run` | How the analyzer's runs were configured and how each ended, for the memory-safety analyzer: the atom runs, the memory-API configuration and the dependency package counts. Facts about the runs, never a limitation (the caveats state those). Absent for every other analyzer. |
 
 ### stageOutput fields

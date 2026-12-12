@@ -660,3 +660,99 @@ def test_doctor_reports_the_audit_tool(tmp_path, monkeypatch):
     assert status.version == "13.8.0"
     assert status.usable
     assert status.reason is None
+
+
+#: A fake cdx-audit that lacks the packs named in FAKE_UNKNOWN: it exits 1
+#: with the message cdxgen 13.9.0 prints for the first requested category
+#: it does not have, and records the category list of every run in the file
+#: FAKE_CALLS names.
+UNKNOWN_CATEGORY_BODY = """import os
+import sys
+
+args = sys.argv[1:]
+categories = args[args.index("--categories") + 1] if "--categories" in args else ""
+with open(os.environ["FAKE_CALLS"], "a", encoding="utf-8") as handle:
+    handle.write(categories + "\\n")
+unknown = os.environ.get("FAKE_UNKNOWN", "").split(",")
+for name in categories.split(","):
+    if name in unknown:
+        if os.environ.get("FAKE_VALID_LIST"):
+            print(
+                "Unknown BOM audit category: " + name + ". Valid categories: ai-agent, "
+                "cbom (alias for cbom-security,cbom-compliance), cbom-security, "
+                "package-integrity"
+            )
+        else:
+            print("Unknown BOM audit category: " + name + ".")
+        sys.exit(1)
+report = args[args.index("--report-file") + 1]
+with open(report, "w", encoding="utf-8") as handle:
+    handle.write(os.environ["FAKE_REPORT"])
+sys.exit(0)
+"""
+
+
+def _unknown_category_audit(tmp_path, monkeypatch, unknown, valid_list=True):
+    body = tmp_path / "unknown-body.py"
+    body.write_text(UNKNOWN_CATEGORY_BODY, encoding="utf-8")
+    calls = tmp_path / "calls.txt"
+    monkeypatch.setenv("FAKE_CALLS", str(calls))
+    monkeypatch.setenv("FAKE_UNKNOWN", unknown)
+    monkeypatch.setenv("FAKE_REPORT", json.dumps({"version": 1, "results": []}))
+    if valid_list:
+        monkeypatch.setenv("FAKE_VALID_LIST", "1")
+    else:
+        monkeypatch.delenv("FAKE_VALID_LIST", raising=False)
+    monkeypatch.setattr(
+        cdx_audit, "build_command", lambda argv: [sys.executable, str(body), *argv[1:]]
+    )
+    return calls
+
+
+@pytest.mark.parametrize("valid_list", [True, False])
+def test_a_run_drops_the_categories_cdx_audit_does_not_know(tmp_path, monkeypatch, valid_list):
+    """With the valid list in the output one rerun drops every unknown
+    category; with only the named one, each rerun drops one more."""
+    calls = _unknown_category_audit(
+        tmp_path, monkeypatch, "cbom-pqc,cbom-compliance", valid_list=valid_list
+    )
+    args = [
+        "--bom",
+        "b.json",
+        "--report-file",
+        str(tmp_path / "r.json"),
+        "--categories",
+        "cbom-security,cbom-compliance,cbom-pqc",
+    ]
+    result = cdx_audit.run_cdx_audit("fake", args)
+    runs = calls.read_text().split()
+    assert runs[0] == "cbom-security,cbom-compliance,cbom-pqc"
+    assert runs[-1] == "cbom-security"
+    assert len(runs) == (2 if valid_list else 3)
+    assert sorted(result.dropped_categories) == ["cbom-compliance", "cbom-pqc"]
+
+
+def test_a_run_with_every_category_unknown_names_them(tmp_path, monkeypatch):
+    _unknown_category_audit(tmp_path, monkeypatch, "cbom-security,cbom-pqc")
+    args = [
+        "--bom",
+        "b.json",
+        "--report-file",
+        str(tmp_path / "r.json"),
+        "--categories",
+        "cbom-security,cbom-pqc",
+    ]
+    with pytest.raises(cdx_audit.CdxAuditNoCategoriesError) as raised:
+        cdx_audit.run_cdx_audit("fake", args)
+    assert sorted(raised.value.dropped) == ["cbom-pqc", "cbom-security"]
+
+
+def test_an_unrelated_failure_is_not_retried(tmp_path, monkeypatch):
+    calls = _unknown_category_audit(tmp_path, monkeypatch, "")
+    monkeypatch.setattr(
+        cdx_audit, "build_command", lambda argv: [sys.executable, "-c", "import sys; sys.exit(1)"]
+    )
+    args = ["--bom", "b.json", "--report-file", str(tmp_path / "r.json"), "--categories", "x"]
+    with pytest.raises(cdx_audit.CdxAuditError, match="exited with 1"):
+        cdx_audit.run_cdx_audit("fake", args)
+    assert not calls.exists()

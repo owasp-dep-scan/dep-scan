@@ -33,7 +33,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from logging import Logger
-from typing import Optional, Sequence
+from typing import List, Optional, Sequence
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
@@ -108,6 +108,15 @@ def find_kosi_binary(logger: Optional[Logger] = None) -> Optional[str]:
     return find_bundled_plugin("kosi", get_plugins_bin_target())
 
 
+def kosi_command(binary: str) -> List[str]:
+    """The command prefix that starts ``binary``: the binary itself, or
+    ``java -jar`` for a fat jar (a ``KOSI_CMD`` that names the jar cdxgen's
+    own plugin build produces)."""
+    if binary.lower().endswith(".jar"):
+        return [find_executable("java") or "java", "-jar", binary]
+    return [binary]
+
+
 def get_kosi_version(binary: str, logger: Optional[Logger] = None) -> Optional[str]:
     """Return kosi's version, or ``None``.
 
@@ -116,7 +125,7 @@ def get_kosi_version(binary: str, logger: Optional[Logger] = None) -> Optional[s
     """
     try:
         cp = subprocess.run(
-            build_command([binary, "--version"]),
+            build_command([*kosi_command(binary), "--version"]),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             env=tool_env(),
@@ -190,7 +199,7 @@ def run_kosi(
         )
     version = get_kosi_version(binary, logger=logger)
     abs_src_dir = os.path.abspath(src_dir)
-    full_cmd = [binary] + _build_kosi_args(
+    full_cmd = kosi_command(binary) + _build_kosi_args(
         abs_src_dir, out_path, backend=backend, extra_args=extra_args
     )
     if logger:

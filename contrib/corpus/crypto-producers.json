@@ -1,0 +1,153 @@
+{
+  "description": "Which producer reads which language, and which rule each producer fires on each class of cryptographic use. The crypto labels are written from the fixture sources: an entry's rules are the rules of this table for its misuseClass and its file's language, never the rules a run happened to fire. The scorer reads the same table to count a producer's recall over the entries of the languages it reads, and to group the per-rule rows by producer. cdx-audit audits the CBOM, so its rules apply to any language whose BOM carries the asset.",
+  "producers": {
+    "golem": {
+      "languages": [
+        "go"
+      ]
+    },
+    "rusi": {
+      "languages": [
+        "rust"
+      ]
+    },
+    "kosi": {
+      "languages": [
+        "kotlin",
+        "java"
+      ]
+    },
+    "dosai": {
+      "languages": [
+        "dotnet"
+      ]
+    },
+    "cdxgen": {
+      "languages": [
+        "js",
+        "java",
+        "python",
+        "go",
+        "rust",
+        "kotlin",
+        "dotnet",
+        "scala",
+        "universal"
+      ],
+      "inventoryOnly": true
+    },
+    "cdx-audit": {
+      "languages": [
+        "*"
+      ]
+    }
+  },
+  "extensions": {
+    ".go": "go",
+    ".rs": "rust",
+    ".kt": "kotlin",
+    ".java": "java",
+    ".cs": "dotnet",
+    ".py": "python",
+    ".js": "js",
+    ".ts": "js",
+    ".crt": "universal",
+    ".pem": "universal"
+  },
+  "scanTypes": {
+    "java": "java",
+    "kotlin": "kotlin",
+    "python": "python",
+    "go": "go",
+    "rust": "rust",
+    "dotnet": "dotnet",
+    "js": "js",
+    "npm": "js",
+    "typescript": "js"
+  },
+  "classes": {
+    "weak-md5": {
+      "golem": [
+        "GOLEM-CRYPTO-WEAK-MD5"
+      ],
+      "rusi": [
+        "weak-crypto"
+      ],
+      "kosi": [
+        "weak-digest"
+      ],
+      "dosai": [
+        "DOSAI-CRYPTO-WEAK-HASH-MD5"
+      ],
+      "cdx-audit": [
+        "CBS-001"
+      ]
+    },
+    "weak-sha1": {
+      "golem": [
+        "GOLEM-CRYPTO-WEAK-SHA1"
+      ],
+      "rusi": [
+        "weak-crypto"
+      ],
+      "kosi": [
+        "weak-digest"
+      ],
+      "dosai": [
+        "DOSAI-CRYPTO-WEAK-HASH-SHA1"
+      ],
+      "cdx-audit": [
+        "CBS-001"
+      ]
+    },
+    "ecb-mode": {
+      "kosi": [
+        "ecb-mode"
+      ],
+      "dosai": [
+        "DOSAI-CRYPTO-ECB-MODE"
+      ],
+      "cdx-audit": [
+        "CBS-002"
+      ]
+    },
+    "tls-verify-disabled": {
+      "golem": [
+        "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
+      ],
+      "kosi": [
+        "trust-all-manager"
+      ],
+      "dosai": [
+        "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED"
+      ]
+    },
+    "legacy-tls": {
+      "golem": [
+        "GOLEM-CRYPTO-TLS-LEGACY-VERSION"
+      ],
+      "kosi": [
+        "insecure-tls-version"
+      ],
+      "dosai": [
+        "DOSAI-CRYPTO-LEGACY-TLS"
+      ],
+      "cdx-audit": [
+        "CBS-004"
+      ]
+    },
+    "hardcoded-material": {
+      "golem": [
+        "GOLEM-CRYPTO-LITERAL-MATERIAL"
+      ],
+      "dosai": [
+        "DOSAI-CRYPTO-HARDCODED-MATERIAL"
+      ]
+    },
+    "certificate-migration": {
+      "cdx-audit": [
+        "CBC-005"
+      ]
+    }
+  }
+}

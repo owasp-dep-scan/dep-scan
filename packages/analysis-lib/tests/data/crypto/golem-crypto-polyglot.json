@@ -1,0 +1,458 @@
+{
+ "tool": {
+  "name": "golem",
+  "version": "4.5.0",
+  "description": "Go Library Evidence Mapper: semantic Go source evidence and call graph analyzer"
+ },
+ "runtime": {
+  "goos": "darwin",
+  "goarch": "arm64",
+  "goVersion": "go1.27.4",
+  "languageVersion": "go1.27",
+  "workingDir": "/tmp/p32-golem-data",
+  "patterns": [
+   "./..."
+  ],
+  "tests": false,
+  "targetGoos": "darwin",
+  "targetGoarch": "arm64"
+ },
+ "options": {
+  "directory": "/tmp/p32-golem-data",
+  "noRecurse": false,
+  "includeAllFlows": false,
+  "patterns": [
+   "./..."
+  ],
+  "tests": false,
+  "includeStdlib": false,
+  "includeLocal": true,
+  "callGraphMode": "none",
+  "dataFlowMode": "none",
+  "dataFlowCallGraphMode": "static",
+  "dataFlowPacks": [
+   "all"
+  ],
+  "dataFlowWorkers": 14,
+  "dataFlowLargeRepoFunctions": 1000,
+  "dataFlowMaxFunctionInstructions": 200,
+  "dataFlowMaxTraceNodes": 64,
+  "dataFlowMaxTraceEdges": 128,
+  "maxProcs": 14,
+  "includeSsa": false,
+  "includeSources": false
+ },
+ "crypto": {
+  "libraries": [
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-library|crypto/aes|/tmp/p32-golem-data/internal/gcm/seal.go|10",
+    "path": "crypto/aes",
+    "family": "symmetric",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 371,
+      "line": 10,
+      "column": 2
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 383,
+      "line": 10,
+      "column": 14
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-library|crypto/cipher|/tmp/p32-golem-data/internal/gcm/seal.go|11",
+    "path": "crypto/cipher",
+    "family": "cipher-mode",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 385,
+      "line": 11,
+      "column": 2
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 400,
+      "line": 11,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-library|crypto/rand|/tmp/p32-golem-data/internal/gcm/seal.go|12",
+    "path": "crypto/rand",
+    "family": "random",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 402,
+      "line": 12,
+      "column": 2
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 415,
+      "line": 12,
+      "column": 15
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gitid|crypto-library|crypto/sha1|/tmp/p32-golem-data/internal/gitid/gitid.go|9",
+    "path": "crypto/sha1",
+    "family": "hash-legacy",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 385,
+      "line": 9,
+      "column": 2
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 398,
+      "line": 9,
+      "column": 15
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-library|crypto/tls|/tmp/p32-golem-data/internal/tlsconfig/tls.go|6",
+    "path": "crypto/tls",
+    "family": "protocol",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 244,
+      "line": 6,
+      "column": 8
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 256,
+      "line": 6,
+      "column": 20
+     }
+    }
+   }
+  ],
+  "assets": [
+   {
+    "id": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg/internal/gcm.Seal",
+    "name": "CSPRNG",
+    "assetType": "algorithm",
+    "primitive": "drbg",
+    "strength": "strong",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/rand.Read",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 732,
+      "line": 26,
+      "column": 15
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 741,
+      "line": 26,
+      "column": 24
+     }
+    }
+   },
+   {
+    "id": "crypto-asset|algorithm|aes|block-cipher|2.16.840.1.101.3.4.1|example.com/cryptopg/internal/gcm.Seal",
+    "name": "aes",
+    "assetType": "algorithm",
+    "primitive": "block-cipher",
+    "strength": "strong",
+    "standard": "FIPS 197",
+    "oid": "2.16.840.1.101.3.4.1",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/aes.NewCipher",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 549,
+      "line": 17,
+      "column": 16
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 562,
+      "line": 17,
+      "column": 29
+     }
+    }
+   },
+   {
+    "id": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+    "name": "sha-1",
+    "assetType": "algorithm",
+    "primitive": "hash",
+    "strength": "weak",
+    "oid": "1.3.14.3.2.26",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "symbol": "crypto/sha1.Sum",
+    "function": "example.com/cryptopg/internal/gitid.ObjectId",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 533,
+      "line": 15,
+      "column": 9
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 541,
+      "line": 15,
+      "column": 17
+     }
+    }
+   }
+  ],
+  "operations": [
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-operation|encrypt/decrypt|aes|/tmp/p32-golem-data/internal/gcm/seal.go|17|16",
+    "operationType": "encrypt/decrypt",
+    "algorithm": "aes",
+    "assetId": "crypto-asset|algorithm|aes|block-cipher|2.16.840.1.101.3.4.1|example.com/cryptopg/internal/gcm.Seal",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/aes.NewCipher",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 549,
+      "line": 17,
+      "column": 16
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 562,
+      "line": 17,
+      "column": 29
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-operation|random|CSPRNG|/tmp/p32-golem-data/internal/gcm/seal.go|26|15",
+    "operationType": "random",
+    "algorithm": "CSPRNG",
+    "assetId": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg/internal/gcm.Seal",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/rand.Read",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 732,
+      "line": 26,
+      "column": 15
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gcm/seal.go",
+      "offset": 741,
+      "line": 26,
+      "column": 24
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gitid|crypto-operation|hash|sha-1|/tmp/p32-golem-data/internal/gitid/gitid.go|15|9",
+    "operationType": "hash",
+    "algorithm": "sha-1",
+    "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "symbol": "crypto/sha1.Sum",
+    "function": "example.com/cryptopg/internal/gitid.ObjectId",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 533,
+      "line": 15,
+      "column": 9
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 541,
+      "line": 15,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|configure|TLS|/tmp/p32-golem-data/internal/tlsconfig/tls.go|10|21",
+    "operationType": "configure",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 381,
+      "line": 10,
+      "column": 21
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 405,
+      "line": 10,
+      "column": 45
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|use|TLS|/tmp/p32-golem-data/internal/tlsconfig/tls.go|10|10",
+    "operationType": "use",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 370,
+      "line": 10,
+      "column": 10
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 380,
+      "line": 10,
+      "column": 20
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|use|TLS|/tmp/p32-golem-data/internal/tlsconfig/tls.go|9|18",
+    "operationType": "use",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 348,
+      "line": 9,
+      "column": 18
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 358,
+      "line": 9,
+      "column": 28
+     }
+    }
+   }
+  ],
+  "protocols": [
+   {
+    "id": "crypto-protocol|tls|",
+    "name": "TLS",
+    "type": "tls",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 348,
+      "line": 9,
+      "column": 18
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 358,
+      "line": 9,
+      "column": 28
+     }
+    }
+   }
+  ],
+  "findings": [
+   {
+    "id": "example.com/cryptopg/internal/gitid|GOLEM-CRYPTO-WEAK-SHA1|/tmp/p32-golem-data/internal/gitid/gitid.go|15|9",
+    "ruleId": "GOLEM-CRYPTO-WEAK-SHA1",
+    "severity": "high",
+    "confidence": "type-resolved",
+    "summary": "SHA-1 cryptographic primitive detected.",
+    "recommendation": "Use SHA-256 or stronger unless compatibility requires SHA-1.",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "usageScope": "runtime",
+    "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+    "operationId": "example.com/cryptopg/internal/gitid|crypto-operation|hash|sha-1|/tmp/p32-golem-data/internal/gitid/gitid.go|15|9",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 533,
+      "line": 15,
+      "column": 9
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/gitid/gitid.go",
+      "offset": 541,
+      "line": 15,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY|/tmp/p32-golem-data/internal/tlsconfig/tls.go|10|21",
+    "ruleId": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY",
+    "severity": "critical",
+    "confidence": "type-resolved",
+    "summary": "TLS certificate verification is disabled.",
+    "recommendation": "Do not set InsecureSkipVerify except in tightly controlled test code.",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "usageScope": "runtime",
+    "operationId": "example.com/cryptopg/internal/tlsconfig|crypto-operation|configure|TLS|/tmp/p32-golem-data/internal/tlsconfig/tls.go|10|21",
+    "range": {
+     "start": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 381,
+      "line": 10,
+      "column": 21
+     },
+     "end": {
+      "filename": "/tmp/p32-golem-data/internal/tlsconfig/tls.go",
+      "offset": 405,
+      "line": 10,
+      "column": 45
+     }
+    }
+   }
+  ]
+ }
+}

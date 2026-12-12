@@ -1312,6 +1312,10 @@ def _fact_audit_mode(finding, key, value, context) -> bool:
     return finding_audit_mode(finding) == str(value)
 
 
+def _fact_crypto_kind(finding, key, value, context) -> bool:
+    return finding_properties_map(finding).get("crypto.kind", "") == str(value)
+
+
 def _fact_fixable(finding, key, value, context) -> bool:
     return finding_is_fixable(finding) is bool(value)
 
@@ -1351,6 +1355,7 @@ _FACT_EVALUATORS = {
     "measured": _fact_measured,
     "usage_data": _fact_usage_data,
     "audit_mode": _fact_audit_mode,
+    "crypto_kind": _fact_crypto_kind,
     "fixable": _fact_fixable,
     "rule": _fact_rule,
     "purl": _fact_purl,

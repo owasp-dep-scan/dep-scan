@@ -78,7 +78,8 @@ def test_doctor_capabilities_match_the_registry():
         if spec.capability
     }
     rows = {row.name: row for row in doctor_lib.CAPABILITIES}
-    assert not rows["crypto"].implemented
+    assert rows["crypto"].implemented
+    assert rows["crypto"].requirements == ("tool:cdxgen",)
     assert rows["memory-safety"].implemented
     assert rows["memory-safety"].requirements == ("tool:atom",)
 
@@ -90,9 +91,7 @@ def test_the_doctor_row_states_the_registry_caveat():
     )
     cdx_audit = analyzers.REGISTRY.by_name("cdx-audit")
     assert cdx_audit is not None
-    assert supply_chain.caveats == (cdx_audit.docs.caveat,)
-    assert "cbom-security" in supply_chain.caveats[0]
-    assert "not implemented" in supply_chain.caveats[0]
+    assert supply_chain.caveats == (() if cdx_audit.docs.caveat is None else (cdx_audit.docs.caveat,))
 
 
 def test_the_requirement_capabilities_match_the_registry():
@@ -121,6 +120,7 @@ def test_the_producer_groups_match_the_registry():
         "tracebom",
         "cdx-audit",
         "blint",
+        "crypto",
         "memory-safety",
     )
 

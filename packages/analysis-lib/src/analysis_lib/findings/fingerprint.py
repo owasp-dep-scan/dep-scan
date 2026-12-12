@@ -210,3 +210,46 @@ def finding_fingerprint(
     payload = _canonical_payload(category, rule, components, file, function, symbols, assets)
     canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     return _ID_PREFIX + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+#: The constant the crypto fingerprint carries in the rule slot: the rule id
+#: is deliberately absent, because two producers name the same misuse by
+#: different rules and the two findings are one.
+_CRYPTO_RULE_SLOT = "crypto-asset"
+
+
+def crypto_finding_fingerprint(assets: Iterable[Any], file: str = "", kind: str = "") -> str:
+    """The fingerprint of a crypto finding: its asset identities, the file
+    and its ``crypto.kind``.
+
+    Crypto findings describe an algorithm, a certificate or a key material at
+    a place, and the producers name the same place by different rules (an
+    engine's ``GOLEM-CRYPTO-WEAK-MD5`` and the audit pack's ``CBS-001``), by
+    different lines and, before the registry OIDs landed, by different OIDs.
+    The id therefore carries no rule, no purl, no producer and no line: the
+    asset identities (hash inputs to the same algorithm merge) and the file
+    relative to the scan root decide it, so findings that describe the same
+    algorithm at the same place merge into one finding whichever producer
+    named it first, and two different algorithms in one file stay apart. A
+    finding about a material that carries no OID (a literal key) is held
+    apart by its file, which is the only stable identity such a finding has.
+
+    ``kind`` (``misuse`` or ``migration``) is part of the id: a weak
+    algorithm and the same algorithm's post-quantum migration are two
+    findings with two fixes, and a misuse of one producer never merges into
+    the migration of another. An empty ``kind`` leaves it out.
+
+    The payload reuses the dsf1 serialisation with the constant
+    ``crypto-asset`` in the rule slot, so the id stays a dsf1 id and every
+    normalisation rule of :func:`finding_fingerprint` applies unchanged.
+    """
+    payload = _canonical_payload(
+        "crypto",
+        _CRYPTO_RULE_SLOT,
+        (),
+        file=file,
+        symbols=(f"crypto.kind={kind}",) if kind else (),
+        assets=assets,
+    )
+    canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return _ID_PREFIX + hashlib.sha256(canonical.encode("utf-8")).hexdigest()

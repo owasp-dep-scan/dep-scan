@@ -1,0 +1,7 @@
+{
+  "name": "@fixture/crypto-polyglot-js",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The JavaScript sources of the crypto polyglot fixture"
+}

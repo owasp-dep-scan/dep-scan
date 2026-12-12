@@ -56,10 +56,10 @@
           "tracebom",
           "cdx-audit",
           "blint",
+          "crypto",
           "memory-safety",
           "mobile",
-          "code",
-          "crypto"
+          "code"
         ]
       },
       "minItems": 1,

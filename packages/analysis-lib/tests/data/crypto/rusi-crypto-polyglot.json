@@ -1,0 +1,148 @@
+{
+ "tool": {
+  "name": "rusi",
+  "version": "4.6.0",
+  "description": "Rust source analysis inspector"
+ },
+ "runtime": {
+  "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "host": "aarch64-macos",
+  "working_directory": "/private/tmp/p32-rusi-data"
+ },
+ "crypto": {
+  "libraries": [
+   {
+    "id": "crypto-library-01afb8e9fe87860e",
+    "path": "md5",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 8,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-047d99c0a0e060d0",
+    "path": "sha1",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 9,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-6cb26f29acde3e88",
+    "path": "md5",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 5,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-94a7b80c2ee4cb27",
+    "path": "sha2",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 10,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-c7779d9e1ebba9eb",
+    "path": "aes_gcm",
+    "family": "aead",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 9,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-e719c90a7c4e12db",
+    "path": "md5",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 9,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   }
+  ],
+  "components": [],
+  "materials": [
+   {
+    "id": "crypto-material-0f88e9e2a4a8185b",
+    "kind": "key",
+    "name": "keys",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "function": "cryptopg::job::nightly_export",
+    "confidence": "medium",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 29,
+     "column": 13
+    },
+    "properties": {}
+   },
+   {
+    "id": "crypto-material-cd6fdd54340c48bd",
+    "kind": "nonce",
+    "name": "nonce",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "function": "cryptopg::gcm::seal",
+    "confidence": "medium",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 16,
+     "column": 13
+    },
+    "properties": {}
+   }
+  ],
+  "findings": [],
+  "properties": {}
+ }
+}

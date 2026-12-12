@@ -41,6 +41,7 @@ from analysis_lib.output import (
 from depscan import api
 from depscan.lib import (
     binary_review,
+    crypto_review,
     decisions as decisions_lib,
     focus_render,
     supply_chain_review,
@@ -356,6 +357,14 @@ def _render_supply_chain(result) -> None:
     rows = supply_chain_review.supply_chain_rows(result.findings)
     if rows:
         console.print(supply_chain_review.supply_chain_table(rows))
+
+
+def _render_crypto(result) -> None:
+    """Print the crypto findings of a saved directory, the rows its
+    ``depscan.findings.json`` holds with the category ``crypto``."""
+    rows = crypto_review.crypto_rows(result.findings)
+    if rows:
+        console.print(crypto_review.crypto_table(rows))
 
 
 def _run_json_report(
@@ -773,6 +782,7 @@ def run_report_args(args: argparse.Namespace) -> int:
             _render_results(tscan, result.findings)
         _render_binary_review(result)
         _render_supply_chain(result)
+        _render_crypto(result)
     if args.explain:
         try:
             text = api.explain(result, mode=args.explanation_mode)

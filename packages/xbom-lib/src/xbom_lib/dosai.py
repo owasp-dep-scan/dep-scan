@@ -81,8 +81,11 @@ DOSAI_CMD_ENV = "DOSAI_CMD"
 # dosai subcommands we invoke. dataflows carries taint slices + reachability +
 # weakness/dangerous-API; methods carries the call graph + API endpoints +
 # dependency-level reachability. Both are needed for full reachability.
+# crypto is the crypto analyzer's own pass: assets, operations, materials and
+# misuse findings with per-record reachability.
 DOSAI_DATAFLOWS_COMMAND = "dataflows"
 DOSAI_METHODS_COMMAND = "methods"
+DOSAI_CRYPTO_COMMAND = "crypto"
 DOSAI_COMMANDS = (DOSAI_DATAFLOWS_COMMAND, DOSAI_METHODS_COMMAND)
 
 # Pattern packs select the source/sink categories dosai looks for. ``all``
@@ -97,6 +100,7 @@ DEFAULT_PATTERN_PACKS = "all"
 # primary path; on the fallback path we persist these two raw files.
 DOSAI_DATAFLOWS_FILE = "dotnet-dataflows.json"
 DOSAI_METHODS_FILE = "dotnet-methods.json"
+DOSAI_CRYPTO_FILE = "dotnet-crypto.json"
 
 # Wall-clock cap so a stuck dosai process can never block a scan indefinitely.
 # Generous for large .NET workspaces; override via ``DEPSCAN_DOSAI_TIMEOUT``
@@ -128,6 +132,7 @@ class DosaiResult:
     success: bool = False
     methods_path: Optional[str] = None
     dataflows_path: Optional[str] = None
+    crypto_path: Optional[str] = None
     skipped: bool = False
     command_output: str = ""
     version: Optional[str] = None
@@ -526,3 +531,56 @@ def run_dosai(
         command_output=combined_output,
         version=version,
     )
+
+
+def run_dosai_crypto(
+    src_dir: str,
+    out_dir: str,
+    *,
+    logger: Optional[Logger] = None,
+    timeout: Optional[int] = DEFAULT_TIMEOUT,
+    exclude: Sequence[str] = (),
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[dict] = None,
+) -> DosaiResult:
+    """Run dosai ``crypto`` on ``src_dir`` and persist the raw report.
+
+    Writes the native artifact to ``<out_dir>/dotnet-crypto.json`` and
+    returns a :class:`DosaiResult` with ``crypto_path`` set. The same skip
+    rules as :func:`run_dosai` apply: a missing binary or .NET runtime is a
+    skipped run, never a failed scan. The ``dataflows``/``methods`` reach
+    pass is separate; this command carries the crypto inventory and the
+    misuse findings, with each record's own reachability answer.
+    """
+    binary = find_dosai_binary(logger=logger)
+    if not binary:
+        return DosaiResult(success=False, skipped=True, command_output="dosai binary not found")
+    if not dotnet_runtime_available(binary=binary, logger=logger):
+        return DosaiResult(
+            success=False,
+            skipped=True,
+            command_output=".NET runtime not found",
+        )
+    version = get_dosai_version(binary, logger=logger)
+    os.makedirs(out_dir, exist_ok=True)
+    crypto_path = os.path.join(out_dir, DOSAI_CRYPTO_FILE)
+    ok, out, sdk_missing = _run_dosai_once(
+        binary,
+        src_dir,
+        crypto_path,
+        DOSAI_CRYPTO_COMMAND,
+        pattern_packs="",
+        logger=logger,
+        timeout=timeout,
+        version=version,
+        exclude=exclude,
+        extra_args=extra_args,
+        extra_env=extra_env,
+    )
+    if sdk_missing:
+        return DosaiResult(
+            success=False, skipped=True, command_output=out, version=version
+        )
+    if not ok:
+        return DosaiResult(success=False, command_output=out, version=version)
+    return DosaiResult(success=True, crypto_path=crypto_path, command_output=out, version=version)

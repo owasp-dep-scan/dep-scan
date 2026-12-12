@@ -60,10 +60,15 @@ RUN set -e; \
     && source "$HOME/.sdkman/bin/sdkman-init.sh" \
     && echo -e "sdkman_auto_answer=true\nsdkman_selfupdate_feature=false\nsdkman_auto_env=true\nsdkman_curl_connect_timeout=20\nsdkman_curl_max_time=0" >> $HOME/.sdkman/etc/config \
     && sdk install java $JAVA_VERSION \
-    && sdk install maven $MAVEN_VERSION \
     && sdk install gradle $GRADLE_VERSION \
     && mv /root/.sdkman/candidates/* /opt/ \
     && rm -rf /root/.sdkman \
+    && curl -fsSLo /tmp/maven.tar.gz "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
+    && echo "$(curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz.sha512" | cut -d' ' -f1)  /tmp/maven.tar.gz" | sha512sum -c - \
+    && mkdir -p "/opt/maven/${MAVEN_VERSION}" \
+    && tar -C "/opt/maven/${MAVEN_VERSION}" --strip-components=1 -xzf /tmp/maven.tar.gz \
+    && rm /tmp/maven.tar.gz \
+    && "/opt/maven/${MAVEN_VERSION}/bin/mvn" --version \
     && npm install -g @cdxgen/cdxgen@13.9.0 @appthreat/atom-parsetools@2.0.0 \
     && cdxgen --version \
     && curl -LO "https://dl.google.com/go/go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz" \

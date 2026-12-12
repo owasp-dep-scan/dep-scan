@@ -14,7 +14,9 @@ from analysis_lib.evidence.store import EVIDENCE_DB_FILE
 #: File names under a BOM directory that are scan outputs and never input
 #: BOMs: the VDR and CSAF documents, the supply-chain stage's cdx-audit
 #: reports and purl-scan input, the license report and cdxgen's
-#: introspection report. A BOM-directory scan has the project type ``bom``,
+#: introspection report, and the scan's own CBOM (``depscan.cbom.json``),
+#: which a rescan into the same directory would otherwise read as an input
+#: BOM and write again. A BOM-directory scan has the project type ``bom``,
 #: so its license report is ``license-bom.json``, and a CSAF document named
 #: after ``sbom-universal.cdx.json`` is ``sbom-universal.csaf.json``. Both
 #: match ``*bom*.json`` when the reports directory is the BOM directory.
@@ -24,6 +26,7 @@ BOM_EXCLUDE_PATTERNS = (
     "*.introspection.json",
     "cdx-audit-*",
     "license-*.json",
+    "depscan.cbom.json",
 )
 
 

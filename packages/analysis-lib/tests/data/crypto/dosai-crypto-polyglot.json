@@ -1,0 +1,374 @@
+{
+  "Metadata": {
+    "SchemaVersion": "5.1.0",
+    "AnalyzerVersion": "5.1.0.0",
+    "GeneratedAt": "2026-12-12T03:25:21.817821+00:00",
+    "InputPath": "/tmp/p32-dosai-data",
+    "AnalyzerBuild": "5.1.0+eaf34e1ea0a98653aa79a845e0efc200a18ad914",
+    "InputFullPath": "/tmp/p32-dosai-data",
+    "Tool": "Dosai"
+  },
+  "Assets": [
+    {
+      "Id": "cas1",
+      "AssetType": "algorithm",
+      "Name": "AES-GCM",
+      "Family": "symmetric",
+      "Strength": "strong",
+      "Standard": "NIST",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 16,
+        "ColumnNumber": 25
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "AES-GCM\u001fsymmetric\u001fGcm.cs\u001f16"
+      }
+    },
+    {
+      "Id": "cas2",
+      "AssetType": "algorithm",
+      "Name": "CSPRNG",
+      "Family": "random",
+      "Strength": "strong",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 17,
+        "ColumnNumber": 21
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "CSPRNG\u001frandom\u001fGcm.cs\u001f17"
+      }
+    },
+    {
+      "Id": "cas4",
+      "AssetType": "algorithm",
+      "Name": "AES-GCM",
+      "Family": "symmetric",
+      "Strength": "strong",
+      "Standard": "NIST",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 19,
+        "ColumnNumber": 28
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "csharp",
+        "dedupeKey": "AES-GCM\u001fsymmetric\u001fGcm.cs\u001f19"
+      }
+    },
+    {
+      "Id": "cas3",
+      "AssetType": "algorithm",
+      "Name": "AES-GCM",
+      "Family": "symmetric",
+      "Strength": "strong",
+      "Standard": "NIST",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 20,
+        "ColumnNumber": 9
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "AES-GCM\u001fsymmetric\u001fGcm.cs\u001f20"
+      }
+    },
+    {
+      "Id": "cas5",
+      "AssetType": "algorithm",
+      "Name": "SHA-1",
+      "Family": "hash",
+      "Strength": "weak",
+      "Location": {
+        "Path": "Hashing.cs",
+        "FileName": "Hashing.cs",
+        "LineNumber": 16,
+        "ColumnNumber": 26
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "SHA-1\u001fhash\u001fHashing.cs\u001f16"
+      }
+    },
+    {
+      "Id": "cas6",
+      "AssetType": "algorithm",
+      "Name": "X.509",
+      "Family": "certificate",
+      "Strength": "unknown",
+      "Location": {
+        "Path": "TlsClient.cs",
+        "FileName": "TlsClient.cs",
+        "LineNumber": 17,
+        "ColumnNumber": 36
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "csharp",
+        "dedupeKey": "X.509\u001fcertificate\u001fTlsClient.cs\u001f17"
+      }
+    }
+  ],
+  "Operations": [
+    {
+      "Id": "cop1",
+      "OperationType": "encrypt/decrypt",
+      "Algorithm": "AES-GCM",
+      "Symbol": "System.Security.Cryptography.AesGcm..ctor(byte[],int)",
+      "MethodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]",
+      "MethodName": "Seal",
+      "ClassName": "ExportSealer",
+      "Namespace": "CryptoFixture",
+      "Code": "new AesGcm(key, AesGcm.TagByteSizes.MaxSize)",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 16,
+        "ColumnNumber": 25
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "AES-GCM\u001fencrypt/decrypt\u001fGcm.cs\u001f16"
+      }
+    },
+    {
+      "Id": "cop2",
+      "OperationType": "random",
+      "Algorithm": "CSPRNG",
+      "Symbol": "System.Security.Cryptography.RandomNumberGenerator.GetBytes(int)",
+      "MethodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]",
+      "MethodName": "Seal",
+      "ClassName": "ExportSealer",
+      "Namespace": "CryptoFixture",
+      "Code": "RandomNumberGenerator.GetBytes(12)",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 17,
+        "ColumnNumber": 21
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "CSPRNG\u001frandom\u001fGcm.cs\u001f17"
+      }
+    },
+    {
+      "Id": "cop4",
+      "OperationType": "encrypt/decrypt",
+      "Algorithm": "AES-GCM",
+      "Symbol": "AesGcm",
+      "MethodName": "",
+      "ClassName": "",
+      "Namespace": "",
+      "Code": "var tag = new byte[AesGcm.TagByteSizes.MaxSize];",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 19,
+        "ColumnNumber": 28
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "csharp",
+        "dedupeKey": "AES-GCM\u001fencrypt/decrypt\u001fGcm.cs\u001f19"
+      }
+    },
+    {
+      "Id": "cop3",
+      "OperationType": "encrypt/decrypt",
+      "Algorithm": "AES-GCM",
+      "Symbol": "System.Security.Cryptography.AesGcm.Encrypt(byte[],byte[],byte[],byte[],byte[])",
+      "MethodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]",
+      "MethodName": "Seal",
+      "ClassName": "ExportSealer",
+      "Namespace": "CryptoFixture",
+      "Code": "aes.Encrypt(nonce, plaintext, ciphertext, tag)",
+      "Location": {
+        "Path": "Gcm.cs",
+        "FileName": "Gcm.cs",
+        "LineNumber": 20,
+        "ColumnNumber": 9
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [
+        "dfs1"
+      ],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "AES-GCM\u001fencrypt/decrypt\u001fGcm.cs\u001f20",
+        "dataFlowSliceIds": "dfs1"
+      }
+    },
+    {
+      "Id": "cop5",
+      "OperationType": "use",
+      "Algorithm": "SHA-1",
+      "Symbol": "System.Security.Cryptography.SHA1.Create()",
+      "MethodId": "CryptoFixture.PasswordHasher.Hash(string):string",
+      "MethodName": "Hash",
+      "ClassName": "PasswordHasher",
+      "Namespace": "CryptoFixture",
+      "Code": "SHA1.Create()",
+      "Location": {
+        "Path": "Hashing.cs",
+        "FileName": "Hashing.cs",
+        "LineNumber": 16,
+        "ColumnNumber": 26
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "roslyn",
+        "dedupeKey": "SHA-1\u001fuse\u001fHashing.cs\u001f16"
+      }
+    },
+    {
+      "Id": "cop6",
+      "OperationType": "certificate",
+      "Algorithm": "X.509",
+      "Symbol": "X509Certificate2",
+      "MethodName": "",
+      "ClassName": "",
+      "Namespace": "",
+      "Code": "(HttpRequestMessage _, X509Certificate2? _, X509Chain? _, SslPolicyErrors _) => true;",
+      "Location": {
+        "Path": "TlsClient.cs",
+        "FileName": "TlsClient.cs",
+        "LineNumber": 17,
+        "ColumnNumber": 36
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "Properties": {
+        "source": "csharp",
+        "dedupeKey": "X.509\u001fcertificate\u001fTlsClient.cs\u001f17"
+      }
+    }
+  ],
+  "Materials": [],
+  "Protocols": [],
+  "Findings": [
+    {
+      "Id": "cf1",
+      "RuleId": "DOSAI-CRYPTO-WEAK-HASH-SHA1",
+      "Severity": "Medium",
+      "Confidence": "High",
+      "Summary": "SHA-1 hashing was detected.",
+      "Recommendation": "Use SHA-256 or stronger, unless required only for legacy non-security identifiers.",
+      "Cwe": "CWE-328",
+      "MethodId": "CryptoFixture.PasswordHasher.Hash(string):string",
+      "AssetIds": [
+        "cas5"
+      ],
+      "OperationIds": [
+        "cop5"
+      ],
+      "MaterialIds": [],
+      "Location": {
+        "Path": "Hashing.cs",
+        "FileName": "Hashing.cs",
+        "LineNumber": 16,
+        "ColumnNumber": 26
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "SourceMaterialIds": [],
+      "SinkOperationIds": [
+        "cop5"
+      ],
+      "Properties": {
+        "dedupeKey": "DOSAI-CRYPTO-WEAK-HASH-SHA1\u001fHashing.cs\u001f16",
+        "sinkOperationIds": "cop5"
+      }
+    },
+    {
+      "Id": "cf2",
+      "RuleId": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED",
+      "Severity": "High",
+      "Confidence": "High",
+      "Summary": "TLS certificate validation callback accepts every certificate.",
+      "Recommendation": "Remove the callback, or validate the chain and pin explicitly.",
+      "Cwe": "CWE-295",
+      "MethodId": "CryptoFixture.TlsClient.InsecureClient():System.Net.Http.HttpClient",
+      "AssetIds": [],
+      "OperationIds": [],
+      "MaterialIds": [],
+      "Location": {
+        "Path": "TlsClient.cs",
+        "FileName": "TlsClient.cs",
+        "LineNumber": 16,
+        "ColumnNumber": 9
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "SourceMaterialIds": [],
+      "SinkOperationIds": [],
+      "Properties": {
+        "dedupeKey": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED\u001fTlsClient.cs\u001f16"
+      }
+    },
+    {
+      "Id": "cf3",
+      "RuleId": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM",
+      "Severity": "Medium",
+      "Confidence": "High",
+      "Summary": "A custom TLS certificate validation callback replaces platform validation.",
+      "Recommendation": "Keep platform validation (check sslPolicyErrors == None) and add pinning on top of it.",
+      "Cwe": "CWE-295",
+      "AssetIds": [],
+      "OperationIds": [],
+      "MaterialIds": [],
+      "Location": {
+        "Path": "TlsClient.cs",
+        "FileName": "TlsClient.cs",
+        "LineNumber": 16,
+        "ColumnNumber": 17
+      },
+      "ReachableFromEntryPoint": false,
+      "EntryPointIds": [],
+      "DataFlowSliceIds": [],
+      "SourceMaterialIds": [],
+      "SinkOperationIds": [],
+      "Properties": {
+        "dedupeKey": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM\u001fTlsClient.cs\u001f16"
+      }
+    }
+  ]
+}

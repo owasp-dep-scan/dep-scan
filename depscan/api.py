@@ -756,7 +756,7 @@ def _run_stage_sequence(
                 ctx,
                 tscan,
                 project_type=project_type,
-                capabilities=["supply-chain"],
+                capabilities=[pipeline.audit_capability(ctx)],
                 skipped_reason="the supply-chain audit was not requested; add supply-chain to "
                 "--checks",
                 analyzer=("cdx-audit", tscan),
@@ -787,6 +787,19 @@ def _run_stage_sequence(
                 on_raise=lambda reason: pipeline.record_unrun_analyzers(
                     ctx, tscan, "failed", reason, stage="enrichment"
                 ),
+            )
+            _stage(
+                ctx,
+                "crypto",
+                pipeline.stage_crypto,
+                ctx,
+                tscan,
+                project_type=project_type,
+                capabilities=["crypto"],
+                skipped=bool(not getattr(options, "include_crypto", False)),
+                skipped_reason="the crypto check was not requested; add crypto to --checks, "
+                "or use --profile research",
+                analyzer=("crypto", tscan),
             )
             _stage(
                 ctx,

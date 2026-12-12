@@ -18,7 +18,7 @@ from rich.console import Console
 from analysis_lib.evidence.adapters.cdx_audit import extract
 from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
 from depscan import api
-from depscan.lib import pipeline, supply_chain_review
+from depscan.lib import crypto_review, pipeline, supply_chain_review
 from depscan.lib import report as report_lib
 
 from test.conftest import fake_cdx_audit
@@ -48,16 +48,38 @@ def test_the_table_names_rule_severity_packages_and_message():
     )
     text = _text(supply_chain_review.supply_chain_table(rows))
     assert "Supply-Chain Audit Results" in text
-    assert "Supply-chain findings count: 12" in text
+    assert "Supply-chain findings count: 10" in text
     assert "INT-005" in text and "LOW" in text
     assert "pkg:npm/left-pad@1.3.0" in text
     assert "(svc-a/package-lock.json)" in text, "the lockfile names the monorepo copy"
     assert "is deprecated" in text
-    # A finding about a crypto asset names the asset's identity; the most
-    # severe findings come first.
+    # The crypto findings have their own table.
+    assert "CBS-001" not in text
+    assert "oid=1.2.840.113549.2.5" not in text
+
+
+def test_the_crypto_table_names_rule_producer_kind_asset_and_message():
+    rows = crypto_review.crypto_rows(
+        _findings("direct-report.json") + _findings("container-report.json")
+    )
+    assert {row["rule"] for row in rows} == {"CBS-001"}
+    text = _text(crypto_review.crypto_table(rows))
+    assert "Crypto Findings" in text
+    assert f"Crypto findings count: {len(rows)}" in text
+    for header in (
+        "Rule",
+        "Producer",
+        "Kind",
+        "Severity",
+        "Grade",
+        "Asset(s) and location",
+        "Message",
+    ):
+        assert header in text
+    assert "cdx-audit" in text and "misuse" in text
+    # A finding about a crypto asset names the asset's identity.
     assert "oid=1.2.840.113549.2.5" in text
     assert "oid=1.3.14.3.2.26" in text
-    assert text.index("CBS-001") < text.index("INT-005")
 
 
 def test_rows_are_cdx_audits_findings_only():
@@ -65,7 +87,7 @@ def test_rows_are_cdx_audits_findings_only():
     rows = supply_chain_review.supply_chain_rows(
         [blint, None, *_findings("container-report.json")]
     )
-    assert {row["rule"] for row in rows} == {"CBS-001", "RFS-001"}
+    assert {row["rule"] for row in rows} == {"RFS-001"}
 
 
 def test_report_verb_keeps_rootfs_findings_out_of_the_binary_table(
@@ -95,6 +117,11 @@ def test_report_verb_keeps_rootfs_findings_out_of_the_binary_table(
     assert "Binary Hardening Results" not in out
     assert "Supply-Chain Audit Results" in out
     assert "RFS-001" in out
+    crypto = [f for f in result.findings if f["category"] == "crypto"]
+    assert crypto
+    assert "Crypto Findings" in out
+    assert f"Crypto findings count: {len(crypto)}" in out
+    assert crypto[0]["rule"] in out
 
 
 def _container_bom(tmp_path):
@@ -148,11 +175,30 @@ def test_a_scan_prints_the_table_unless_tables_are_off(
             )
         )
         text = saved[str(reports / "depscan.txt")]
-        supply = [f for f in result.findings if f["producer"]["name"] == "cdx-audit"]
+        # The container report's cbom-security annotations are crypto
+        # findings, which the supply-chain table does not count.
+        supply = [
+            f
+            for f in result.findings
+            if f["producer"]["name"] == "cdx-audit" and f["category"] != "crypto"
+        ]
         assert supply
+        crypto = [f for f in result.findings if f["category"] == "crypto"]
+        assert crypto
         if no_table:
+            assert "Crypto Findings" not in text
+            assert "Crypto findings count" not in text
             assert "Supply-Chain Audit Results" not in text
         else:
+            assert "Crypto Findings" in text
+            assert f"Crypto findings count: {len(crypto)}" in text
+            assert "CBS-001" in text[text.index("Crypto Findings") :]
+            assert (
+                "CBS-001"
+                not in text[
+                    text.index("Supply-Chain Audit Results") : text.index("Crypto Findings")
+                ]
+            )
             assert "Supply-Chain Audit Results" in text
             assert f"Supply-chain findings count: {len(supply)}" in text
             # The table shows the grade the findings file records.

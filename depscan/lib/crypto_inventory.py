@@ -1,0 +1,1012 @@
+"""The crypto inventory of one project type of a scan.
+
+The crypto stage reads what the CBOM producers reported for the type's
+projects: the cryptographic-asset components of the type's BOM documents,
+the crypto sections of the golem, rusi and kosi reports the same scan wrote
+(and, for a tree no report exists for, the reports the stage asks those
+engines for), and the ``dosai crypto`` report. Everything goes through the
+crypto evidence adapter (:mod:`analysis_lib.evidence.adapters.crypto`),
+whose records the findings converter reads. The stage also writes
+``depscan.cbom.json``, the crypto components and their providing components
+as CycloneDX 1.7, and builds the manifest entry's per-producer and
+per-language coverage.
+
+A language reads as assessed only when a producer that reads it produced
+crypto output for it in this scan: an engine that read its language, or
+cdxgen for the language of its evidence pass and the languages its located
+crypto components name. An assessed language with no record from any
+producer is ``assessed, none found``; every other language is not assessed
+with a reason, never a silent zero. Counts are kept per producer and are
+never summed across producers.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import posixpath
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from analysis_lib.evidence import EvidenceCaveat
+from analysis_lib.evidence.adapters import (
+    STATUS_COMPLETED,
+    AdapterResult,
+    SkipTally,
+    SourcePaths,
+)
+from analysis_lib.evidence.adapters import crypto as crypto_adapter
+
+from depscan.lib.config import UNIVERSAL_SCAN_TYPE
+from depscan.lib.scan_directory import CBOM_FILE
+
+#: The CycloneDX version the CBOM is written at, the version the crypto
+#: components were generated for.
+CBOM_SPEC_VERSION = "1.7"
+
+#: The languages each producer reads, under the one key each language has
+#: in the coverage block. cdxgen's list is the languages its evidence pass
+#: can read; which of them one scan credits to it depends on the scan.
+PRODUCER_LANGUAGES = {
+    "golem": ("go",),
+    "rusi": ("rust",),
+    "kosi": ("kotlin", "java"),
+    "dosai": ("dotnet",),
+    "cdxgen": ("js", "java", "python", "go", "rust", "kotlin", "dotnet", "scala"),
+}
+
+#: The engines whose reports the stage reads, in the order it reads them.
+ENGINE_PRODUCERS = ("golem", "rusi", "kosi")
+
+#: Every spelling of a language or project type that the coverage block
+#: folds into one language key.
+_LANGUAGE_ALIASES = {
+    "golang": "go",
+    "cargo": "rust",
+    "crates": "rust",
+    "rs": "rust",
+    "kt": "kotlin",
+    "android": "kotlin",
+    "maven": "java",
+    "mvn": "java",
+    "gradle": "java",
+    "jvm": "java",
+    "csharp": "dotnet",
+    "cs": "dotnet",
+    "nuget": "dotnet",
+    "vb": "dotnet",
+    "fsharp": "dotnet",
+    "javascript": "js",
+    "node": "js",
+    "nodejs": "js",
+    "npm": "js",
+    "typescript": "js",
+    "ts": "js",
+    "deno": "js",
+    "bun": "js",
+    "py": "python",
+    "pypi": "python",
+    "sbt": "scala",
+}
+
+#: The scan's project-type tokens that name no language: the scan reads
+#: whatever its tree or BOM holds.
+_BLANKET_TYPES = (UNIVERSAL_SCAN_TYPE, "bom", "bom-dir", "universal", "")
+
+#: The language of a source file, by extension.
+_EXTENSION_LANGUAGES = {
+    ".go": "go",
+    ".rs": "rust",
+    ".kt": "kotlin",
+    ".kts": "kotlin",
+    ".java": "java",
+    ".cs": "dotnet",
+    ".vb": "dotnet",
+    ".fs": "dotnet",
+    ".py": "python",
+    ".js": "js",
+    ".mjs": "js",
+    ".cjs": "js",
+    ".jsx": "js",
+    ".ts": "js",
+    ".tsx": "js",
+    ".mts": "js",
+    ".cts": "js",
+    ".scala": "scala",
+    ".sc": "scala",
+}
+
+#: The language a package URL type belongs to.
+_PURL_LANGUAGES = {
+    "golang": "go",
+    "cargo": "rust",
+    "maven": "java",
+    "pypi": "python",
+    "npm": "js",
+    "nuget": "dotnet",
+}
+
+#: The project-type keys of :data:`depscan.lib.projects.PROJECT_TYPE_MARKERS`
+#: and the languages a marker of each one shows in a tree.
+_MARKER_LANGUAGES = {
+    "js": ("js",),
+    "python": ("python",),
+    "java": ("java",),
+    "gradle": ("java", "kotlin"),
+    "go": ("go",),
+    "rust": ("rust",),
+    "dotnet": ("dotnet",),
+    "php": ("php",),
+    "ruby": ("ruby",),
+    "swift": ("swift",),
+}
+
+#: The property prefix cdxgen gives a crypto component dosai reported.
+_DOSAI_PROPERTY_PREFIX = "cdx:dosai:crypto:"
+
+
+def canonical_language(token: Any) -> str:
+    """The one language key a project-type token or language name folds to:
+    ``golang`` is ``go``, ``cargo`` is ``rust``, ``node``, ``npm``,
+    ``javascript`` and ``typescript`` are ``js``, and a token that is no
+    alias keeps its own lowercase spelling."""
+    text = str(token or "").strip().lower()
+    return _LANGUAGE_ALIASES.get(text, text)
+
+
+def language_of_path(path: Any) -> Optional[str]:
+    """The language of a source file by its extension, or None for a file
+    that names none (a certificate, a configuration file)."""
+    if not isinstance(path, str) or not path:
+        return None
+    return _EXTENSION_LANGUAGES.get(posixpath.splitext(path.replace("\\", "/"))[1].lower())
+
+
+def language_of_purl(purl: Any) -> Optional[str]:
+    """The language of a package URL by its type, or None."""
+    if not isinstance(purl, str) or not purl.startswith("pkg:"):
+        return None
+    return _PURL_LANGUAGES.get(purl[4:].split("/", 1)[0].split("@", 1)[0].lower())
+
+
+def record_language(record: Any) -> Optional[str]:
+    """The language a crypto record is about: the extension of the first
+    located file that names one, else the language of the first package URL
+    that does."""
+    for location in getattr(record, "locations", None) or ():
+        language = language_of_path(getattr(location, "file", None))
+        if language:
+            return language
+    subject = getattr(record, "subject", None)
+    for purl in getattr(subject, "purls", None) or ():
+        language = language_of_purl(purl)
+        if language:
+            return language
+    return None
+
+
+# ---------------------------------------------------------------------------
+# What the stage reads
+# ---------------------------------------------------------------------------
+
+
+def _project_places(scan) -> List[Tuple[str, Optional[str], Optional[str]]]:
+    """The ``(token, unit, root)`` of every project root the scan ran for
+    this type, or the single ``root`` place of a scan that ran the type
+    once."""
+    places: List[Tuple[str, Optional[str], Optional[str]]] = []
+    for result in getattr(scan, "root_results", None) or []:
+        if not getattr(result, "success", False):
+            continue
+        place = (
+            str(getattr(result, "safe_name", "") or "root"),
+            getattr(result, "unit", None),
+            getattr(result, "root", None),
+        )
+        if place not in places:
+            places.append(place)
+    return places or [("root", None, None)]
+
+
+def _report_bases(ctx, scan) -> List[str]:
+    bases: List[str] = []
+    for base in (getattr(ctx, "reports_dir", None), getattr(scan, "bom_dir", None)):
+        if base and os.path.isdir(str(base)) and str(base) not in bases:
+            bases.append(str(base))
+    return bases
+
+
+def engine_reports(ctx, scan) -> List[Tuple[str, Any, str, Optional[str]]]:
+    """The parsed golem, rusi and kosi reports of this scan type, as
+    ``(producer, report, scan-relative source, project root)`` tuples, read
+    from the scan's own places only: the report cdxgen persisted beside the
+    slices, then the raw report dep-scan's own run wrote under
+    ``analysis/<tool>/``."""
+    from depscan.lib.bom import GOLEM_TOOL, KOSI_TOOL, RUSI_TOOL, _find_named_report
+
+    bases = _report_bases(ctx, scan)
+    project_type = str(getattr(scan, "project_type", "") or "")
+    found: List[Tuple[str, Any, str, Optional[str]]] = []
+    for tool in (GOLEM_TOOL, RUSI_TOOL, KOSI_TOOL):
+        if project_type in tool.project_types:
+            types = [project_type]
+        elif project_type in _BLANKET_TYPES:
+            types = [UNIVERSAL_SCAN_TYPE]
+        else:
+            continue
+        read = set()
+        for token, unit, root in _project_places(scan):
+            for base in bases:
+                report, relative = _find_named_report(
+                    base, tool, types, False, token=token, legacy=False, unit=unit
+                )
+                key = (
+                    os.path.realpath(os.path.join(base, *relative.split("/"))) if relative else ""
+                )
+                if report is None or key in read:
+                    continue
+                read.add(key)
+                found.append((tool.name, report, relative, root))
+                break
+    return found
+
+
+def persisted_dosai_crypto(ctx, scan) -> List[Tuple[Any, str]]:
+    """The ``dosai-crypto.json`` reports cdxgen's evinse pass persisted
+    beside the slices, as ``(report, scan-relative source)`` pairs."""
+    import glob
+
+    found = []
+    for base in _report_bases(ctx, scan):
+        pattern = os.path.join(glob.escape(base), "**", "dosai-crypto.json")
+        for path in sorted(glob.glob(pattern, recursive=True)):
+            report = _read_json(path)
+            if report is None:
+                continue
+            found.append((report, os.path.relpath(path, base).replace(os.sep, "/")))
+    return found
+
+
+def _dosai_component_refs(bom_documents) -> set:
+    """The refs of the BOM components that carry the properties cdxgen
+    writes for a crypto use dosai reported: the BOM already holds dosai's
+    answer for them."""
+    refs = set()
+    for document, _relative in bom_documents:
+        for component in document.get("components") or []:
+            if not isinstance(component, dict):
+                continue
+            for prop in component.get("properties") or []:
+                name = prop.get("name") if isinstance(prop, dict) else None
+                if isinstance(name, str) and name.startswith(_DOSAI_PROPERTY_PREFIX):
+                    refs.add(component.get("bom-ref"))
+                    break
+    refs.discard(None)
+    return refs
+
+
+def _purl_types(scan, bom_documents) -> set:
+    """The package URL types the scan's packages and BOM components carry."""
+    types = set()
+    purls = [
+        pkg.get("purl") for pkg in getattr(scan, "pkg_list", None) or [] if isinstance(pkg, dict)
+    ]
+    for document, _relative in bom_documents:
+        for component in document.get("components") or []:
+            if isinstance(component, dict):
+                purls.append(component.get("purl"))
+    for purl in purls:
+        if isinstance(purl, str) and purl.startswith("pkg:"):
+            types.add(purl[4:].split("/", 1)[0].split("@", 1)[0].lower())
+    return types
+
+
+def _marker_roots(tree: str, options, markers: Sequence[str]) -> List[str]:
+    from depscan.lib.exclusions import ExclusionSet, project_roots
+    from depscan.lib.projects import SKIPPED_DIRS
+
+    return project_roots(tree, ExclusionSet.from_options(options), markers, SKIPPED_DIRS)
+
+
+def _dotnet_applies(scan, tree: Optional[str], options, purl_types: set) -> bool:
+    """Whether this scan's tree is one the dosai crypto pass reads: a .NET
+    project type, a NuGet package in its BOM, or a .NET project file in
+    its tree. A tree with none of them gets no pass."""
+    from depscan.lib.projects import PROJECT_TYPE_MARKERS
+
+    if canonical_language(getattr(scan, "project_type", "")) == "dotnet":
+        return True
+    if "nuget" in purl_types:
+        return True
+    if tree and os.path.isdir(tree):
+        return bool(_marker_roots(tree, options, PROJECT_TYPE_MARKERS["dotnet"]))
+    return False
+
+
+def detected_languages(ctx, scan, records: Iterable[Any], bom_documents=()) -> set:
+    """The languages a universal or BOM scan holds: those of its tree's
+    project files, of its packages' purl types, and of the crypto records
+    the producers reported."""
+    from depscan.lib.projects import PROJECT_TYPE_MARKERS
+
+    languages = set()
+    for purl_type in _purl_types(scan, bom_documents):
+        language = _PURL_LANGUAGES.get(purl_type)
+        if language:
+            languages.add(language)
+    tree = _crypto_tree(ctx)[0]
+    if tree and os.path.isdir(tree):
+        options = getattr(ctx, "depscan_options", None) or {}
+        for ptype, markers in PROJECT_TYPE_MARKERS.items():
+            if _marker_roots(tree, options, markers):
+                languages.update(_MARKER_LANGUAGES.get(ptype, (ptype,)))
+    for record in records:
+        language = record_language(record)
+        if language:
+            languages.add(language)
+    return languages
+
+
+def _run_engine(ctx, scan, tool, tree: str) -> Tuple[Optional[Any], str, str]:
+    """Ask one engine for its report of ``tree``: the direct run
+    reachability uses, which writes the raw report under
+    ``analysis/<tool>/``. Returns the parsed report (None when none was
+    produced), the report's scan-relative source and, when there is no
+    report, the reason."""
+    from custom_json_diff.lib.utils import json_load
+
+    from depscan.lib import bom as bom_lib
+
+    options = {
+        **(getattr(ctx, "depscan_options", None) or {}),
+        "reports_dir": str(ctx.reports_dir),
+        "project_type": [str(getattr(scan, "project_type", "") or UNIVERSAL_SCAN_TYPE)],
+        # A crypto read never stops the scan the way a reachability failure
+        # under --fail-on-error does: the language reads as not assessed.
+        "fail_on_error": False,
+    }
+    target, skipped = bom_lib._fallback_target(tool, tree, options)
+    if skipped:
+        return None, "", skipped
+    bom_dir = getattr(scan, "bom_dir", None) or str(ctx.reports_dir)
+    try:
+        report = tool.run_fallback(
+            target, str(bom_dir), options, bom_lib._is_report_ok(tool), json_load
+        )
+    except Exception as exc:  # noqa: BLE001 - a failed run is a reason, not a crash
+        return None, "", f"the {tool.name} run failed: {exc}"[:400]
+    source = bom_lib._fallback_source_for(tool, options)
+    if report is None:
+        reason = bom_lib._capability_unavailable_reason(tool.name, options)
+        return None, source, reason or f"the {tool.name} run produced no report for the tree"
+    return report, source, ""
+
+
+def _engine_applies(tool, scan, tree: Optional[str], options, purl_types: set) -> bool:
+    """Whether an engine reads this scan: its own project type, or, for a
+    universal or BOM scan, a project file of its language in the tree or a
+    package of its purl type."""
+    project_type = str(getattr(scan, "project_type", "") or "")
+    if project_type in tool.project_types:
+        return True
+    if project_type not in _BLANKET_TYPES:
+        return False
+    if tool.purl_type and tool.purl_type in purl_types:
+        return True
+    if tree and os.path.isdir(tree) and tool.project_markers:
+        return bool(_marker_roots(tree, options, tool.project_markers))
+    return False
+
+
+def dosai_crypto_pass(
+    ctx, scan, tree: str
+) -> Tuple[Optional[AdapterResult], Dict[str, Any], List[Dict[str, str]]]:
+    """Run ``dosai crypto`` once for the scan's tree, deduped across the
+    scan's project types.
+
+    Returns the adapter result (None when the run was skipped or failed,
+    with the reason in the run block), the run block the manifest entry
+    carries, and the caveats to add. The report lands in the scan's own
+    ``analysis/dosai`` directory for the type, so the store rebuild reads
+    it the way it reads the other raw reports. A tree a previous project
+    type's entry already ran reports ``covered-by`` instead of running
+    again. The scan's ``--exclude`` patterns go to dosai.
+    """
+    seen = getattr(ctx, "crypto_dosai_trees", None)
+    if seen is not None:
+        key = os.path.realpath(tree)
+        earlier = seen.get(key)
+        if earlier is not None:
+            return (
+                None,
+                {
+                    "status": "not-applicable",
+                    "reason": (
+                        f"the dosai crypto pass of this tree ran once for the scan, and the "
+                        f"{earlier} project type's entry accounts for it"
+                    ),
+                },
+                [],
+            )
+        seen[key] = str(getattr(scan, "project_type", "") or "")
+    from depscan.lib.bom import (
+        _accepted_exclude_argument,
+        _tool_table_arguments,
+        analysis_producer_dir,
+    )
+    from xbom_lib.dosai import run_dosai_crypto
+
+    project_type = str(getattr(scan, "project_type", "") or "")
+    out_dir = analysis_producer_dir(str(ctx.reports_dir), "dosai", project_type)
+    options = getattr(ctx, "depscan_options", None) or {}
+
+    result = run_dosai_crypto(
+        tree,
+        out_dir,
+        **_tool_table_arguments(options, "dosai"),
+        **_accepted_exclude_argument(run_dosai_crypto, options),
+    )
+    run_block: Dict[str, Any] = {"status": "completed" if result.success else "failed"}
+    caveats: List[Dict[str, str]] = []
+    if result.skipped:
+        run_block["status"] = "skipped"
+        run_block["reason"] = result.command_output or "dosai was not available"
+        return None, run_block, caveats
+    if not result.success:
+        run_block["reason"] = (result.command_output or "dosai crypto produced no report")[:400]
+        caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": "the dosai crypto pass produced no report for the .NET tree",
+            }
+        )
+        return None, run_block, caveats
+    report: Optional[dict] = None
+    crypto_path = result.crypto_path
+    if crypto_path:
+        report = _read_json(crypto_path)
+    if not isinstance(report, dict) or not crypto_path:
+        run_block["status"] = "failed"
+        run_block["reason"] = "the dosai crypto report could not be read"
+        return None, run_block, caveats
+    relative = os.path.relpath(crypto_path, str(ctx.reports_dir)).replace(os.sep, "/")
+    adapter_result = crypto_adapter.extract_dosai(
+        report,
+        source=relative,
+        producer_version=result.version or "",
+        source_root=tree,
+        scan_root=None,
+    )
+    run_block["version"] = result.version or "unknown"
+    return adapter_result, run_block, caveats
+
+
+def _block_from(result: AdapterResult, languages: Iterable[str]) -> Dict[str, Any]:
+    """The run block of one producer read: completed with the languages it
+    read, or not assessed with the adapter's reason."""
+    if result.status == STATUS_COMPLETED:
+        return {"status": "completed", "languages": sorted(set(languages))}
+    return {"status": "not-assessed", "reason": (result.reason or "no readable report")[:400]}
+
+
+def crypto_result(
+    ctx, scan, bom_files: List[str]
+) -> Tuple[Optional[AdapterResult], Dict[str, Any], List[Dict[str, str]], set]:
+    """The crypto records of one project type: the BOM components, the
+    engine reports' crypto sections, and the dosai crypto pass.
+
+    Returns the combined adapter result (None when nothing ran at all), the
+    run block per producer for the manifest entry, the caveats, and the
+    languages the scan holds that no producer read (the detected languages
+    the coverage block lists). Each read names its producer and its source,
+    so the coverage block and the store rebuild agree with what was read.
+    """
+    from depscan.lib.pipeline import _project_root_for
+
+    records: List[Any] = []
+    caveats: List[Dict[str, str]] = []
+    run: Dict[str, Any] = {}
+    producer_records: Dict[str, List[Any]] = {}
+    project_type = str(getattr(scan, "project_type", "") or "")
+    options = getattr(ctx, "depscan_options", None) or {}
+    tree = _crypto_tree(ctx)[0]
+    blanket = project_type in _BLANKET_TYPES
+    bom_documents = []
+    for bom_file in bom_files or []:
+        document = _read_json(bom_file)
+        if isinstance(document, dict) and isinstance(document.get("components"), list):
+            bom_documents.append((document, _scan_relative(ctx, bom_file), bom_file))
+    documents = [(document, relative) for document, relative, _path in bom_documents]
+    purl_types = _purl_types(scan, documents)
+
+    # cdxgen: credited for the language of its evidence pass (the scan's own
+    # language when the scan generated the BOM) and for the languages its
+    # located crypto components name. A supplied BOM without crypto
+    # components says nothing about crypto.
+    bom_records: List[Any] = []
+    bom_results = []
+    for document, relative, path in bom_documents:
+        project_root = _project_root_for(scan, path, getattr(scan, "bom_dir", None) or ctx.reports_dir)
+        result = crypto_adapter.extract_bom(
+            document,
+            source=relative or "bom",
+            language=project_type,
+            dependencies=document.get("dependencies") or [],
+            source_root=project_root or tree,
+            scan_root=tree if project_root else None,
+        )
+        bom_results.append(result)
+        bom_records.extend(result.records)
+    if bom_documents:
+        generated = bool(getattr(scan, "generated_bom_files", None))
+        if not any(result.status == STATUS_COMPLETED for result in bom_results):
+            reasons = [result.reason for result in bom_results if result.reason]
+            run["cdxgen"] = {
+                "status": "not-assessed",
+                "reason": "; ".join(reasons) or "no BOM of this type could be read for crypto",
+            }
+        else:
+            named = {language for language in map(record_language, bom_records) if language}
+            if generated:
+                own = canonical_language(project_type)
+                evidence_language = {own} if own in PRODUCER_LANGUAGES["cdxgen"] else set()
+                run["cdxgen"] = {
+                    "status": "completed",
+                    "languages": sorted(evidence_language | named),
+                }
+            elif bom_records:
+                run["cdxgen"] = {"status": "completed", "languages": sorted(named)}
+            else:
+                run["cdxgen"] = {
+                    "status": "not-assessed",
+                    "reason": (
+                        "the supplied BOM carries no cryptographic-asset components, so it "
+                        "says nothing about the crypto use of its project"
+                    ),
+                }
+        records.extend(bom_records)
+        producer_records["cdxgen"] = bom_records
+
+    # The engines: the reports the scan wrote, then a run for each engine
+    # that reads this scan's tree and left no report.
+    engine_tools = _engine_tools()
+    read_engines = set()
+    for producer, report, relative, project_root in engine_reports(ctx, scan):
+        result = crypto_adapter.extract(
+            report,
+            producer=producer,
+            source=relative,
+            bom_components=_bom_components(documents),
+            dependencies=_dependencies(documents),
+            source_root=project_root or tree,
+            scan_root=tree if project_root else None,
+        )
+        read_engines.add(producer)
+        _add_engine(run, producer_records, records, producer, result)
+    can_run_engines = bool(tree) and os.path.isdir(tree or "") and _scan_reads_tree(scan, ctx)
+    for tool in engine_tools:
+        if tool.name in read_engines or not _engine_applies(tool, scan, tree, options, purl_types):
+            continue
+        if not can_run_engines:
+            run[tool.name] = {
+                "status": "not-assessed",
+                "reason": (
+                    f"no {tool.name} report exists for this scan and it names no source "
+                    f"tree to run {tool.name} on"
+                ),
+            }
+            continue
+        report, source, reason = _run_engine(ctx, scan, tool, str(tree))
+        if report is None:
+            run[tool.name] = {"status": "not-assessed", "reason": reason}
+            continue
+        result = crypto_adapter.extract(
+            report,
+            producer=tool.name,
+            source=source,
+            bom_components=_bom_components(documents),
+            dependencies=_dependencies(documents),
+            source_root=tree,
+            scan_root=None,
+        )
+        _add_engine(run, producer_records, records, tool.name, result)
+
+    # dosai: the report cdxgen's evinse pass persisted, else the properties
+    # of the BOM that already carries dosai's answer (never a second run),
+    # else this scan's own run, once per tree.
+    dosai_applies = _dotnet_applies(scan, tree, options, purl_types)
+    persisted = persisted_dosai_crypto(ctx, scan) if dosai_applies else []
+    if persisted:
+        dosai_records: List[Any] = []
+        statuses = []
+        for report, relative in persisted:
+            result = crypto_adapter.extract_dosai(
+                report,
+                source=relative,
+                bom_components=_bom_components(documents),
+                dependencies=_dependencies(documents),
+                source_root=tree,
+                scan_root=None,
+            )
+            statuses.append(result)
+            dosai_records.extend(result.records)
+        records.extend(dosai_records)
+        producer_records["dosai"] = dosai_records
+        ok = [result for result in statuses if result.status == STATUS_COMPLETED]
+        run["dosai"] = (
+            _block_from(ok[0], PRODUCER_LANGUAGES["dosai"])
+            if ok
+            else _block_from(statuses[0], ())
+        )
+    elif dosai_applies and _dosai_component_refs(documents):
+        run["dosai"] = {
+            "status": "completed",
+            "languages": list(PRODUCER_LANGUAGES["dosai"]),
+            "reason": "dosai's answer is in the BOM's cdx:dosai:crypto properties; "
+            "no second run was made",
+        }
+        dosai_refs = _dosai_component_refs(documents)
+        producer_records["dosai"] = [
+            record
+            for record in bom_records
+            if any(
+                asset.ref in dosai_refs for asset in (record.subject.assets or ())
+            )
+        ]
+    elif dosai_applies:
+        if not tree or not os.path.isdir(tree or "") or not _scan_reads_tree(scan, ctx):
+            run["dosai"] = {
+                "status": "not-assessed",
+                "reason": "the scan names no source directory, so the dosai crypto pass has "
+                "no tree to read",
+            }
+        else:
+            result, dosai_run, dosai_caveats = dosai_crypto_pass(ctx, scan, str(tree))
+            caveats.extend(dosai_caveats)
+            if result is not None:
+                records.extend(result.records)
+                producer_records["dosai"] = list(result.records)
+                dosai_run = {
+                    **dosai_run,
+                    **_block_from(result, PRODUCER_LANGUAGES["dosai"]),
+                }
+            run["dosai"] = dosai_run
+    _add_counts(run, producer_records)
+    detected = detected_languages(ctx, scan, records, documents) if blanket else set()
+    combined = None
+    if records or run:
+        combined = AdapterResult(
+            status=STATUS_COMPLETED,
+            records=records,
+            caveats=[
+                EvidenceCaveat(kind=caveat["kind"], detail=caveat["detail"]) for caveat in caveats
+            ],
+        )
+    return combined, run, caveats, detected
+
+
+def _engine_tools():
+    from depscan.lib.bom import GOLEM_TOOL, KOSI_TOOL, RUSI_TOOL
+
+    return (GOLEM_TOOL, RUSI_TOOL, KOSI_TOOL)
+
+
+def _scan_reads_tree(scan, ctx) -> bool:
+    """Whether the scan reads a source tree: a BOM, a BOM directory and a
+    purl are read as given, and no engine runs on a tree they do not name."""
+    args = getattr(ctx, "args", None)
+    return not (
+        getattr(args, "bom", None)
+        or getattr(args, "bom_dir", None)
+        or getattr(args, "search_purl", None)
+    )
+
+
+def _add_engine(run, producer_records, records, producer, result) -> None:
+    languages = PRODUCER_LANGUAGES.get(producer, ())
+    block = _block_from(result, languages)
+    earlier = run.get(producer)
+    if earlier and earlier.get("status") == "completed" and block["status"] != "completed":
+        return
+    run[producer] = block
+    if result.status == STATUS_COMPLETED:
+        records.extend(result.records)
+        producer_records.setdefault(producer, []).extend(result.records)
+
+
+def _add_counts(run: Dict[str, Any], producer_records: Dict[str, List[Any]]) -> None:
+    """The per-producer record and finding counts, and the records per
+    language, in each producer's own run block. The counts are never
+    summed across producers."""
+    for producer, block in run.items():
+        if not isinstance(block, dict) or block.get("status") != "completed":
+            continue
+        mine = producer_records.get(producer, [])
+        block["recordCount"] = len(mine)
+        block["findingCount"] = sum(1 for record in mine if record.kind == "weakness")
+        own = PRODUCER_LANGUAGES.get(producer, ())
+        counts: Dict[str, int] = {}
+        for record in mine:
+            language = record_language(record) or (own[0] if len(own) == 1 else None)
+            if language:
+                counts[language] = counts.get(language, 0) + 1
+        block["languageCounts"] = counts
+        # A producer credited a language its records name has read it.
+        block["languages"] = sorted(set(block.get("languages") or ()) | set(counts))
+
+
+def _read_json(path: str):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def _bom_components(bom_documents) -> List[dict]:
+    components: List[dict] = []
+    for document, _relative in bom_documents:
+        metadata = document.get("metadata")
+        if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
+            components.append(metadata["component"])
+        for component in document.get("components") or []:
+            if isinstance(component, dict):
+                components.append(component)
+    return components
+
+
+def _dependencies(bom_documents) -> List[dict]:
+    deps: List[dict] = []
+    for document, _relative in bom_documents:
+        for dep in document.get("dependencies") or []:
+            if isinstance(dep, dict):
+                deps.append(dep)
+    return deps
+
+
+def _scan_relative(ctx, path: str) -> str:
+    """``path`` relative to the reports directory, forward slashes, or its
+    base name when it lies outside it (or on another drive), so no source
+    is ever absolute."""
+    base = str(ctx.reports_dir)
+    try:
+        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(base))
+    except ValueError:
+        return os.path.basename(path)
+    if rel.startswith(".."):
+        return os.path.basename(path)
+    return rel.replace(os.sep, "/")
+
+
+def _crypto_tree(ctx) -> Tuple[Optional[str], Optional[str]]:
+    """The scanned tree the engine and dosai passes read, or the reason
+    there is none: a source directory the scan named, never an inferred
+    one."""
+    tree = getattr(ctx, "source_root", None)
+    src_dir = getattr(ctx, "src_dir", None)
+    if tree:
+        return str(tree), None
+    if src_dir and os.path.isdir(str(src_dir)):
+        return str(src_dir), None
+    return None, (
+        "the scan names no source directory, so the dosai crypto pass has no tree to read"
+    )
+
+
+# ---------------------------------------------------------------------------
+# The CBOM document
+# ---------------------------------------------------------------------------
+
+def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> Optional[dict]:
+    """The scan's CBOM from its BOM documents, as CycloneDX 1.7: the
+    cryptographic-asset components, the components that provide them, and
+    the ``provides`` and ``dependsOn`` links that name a crypto ref, with
+    the evidence cdxgen attached.
+
+    The root component of the first document is the CBOM's
+    ``metadata.component``, and a link to it needs no copy among the
+    components. Every ref a dependency names exists in the document, and
+    every copied component passes the crypto adapter's CBOM redaction, so
+    no key material and no host path is written.
+    """
+    paths = SourcePaths([source_root] if source_root else [])
+    tally = SkipTally()
+    root: Optional[dict] = None
+    for document in bom_documents:
+        metadata = document.get("metadata") if isinstance(document, dict) else None
+        candidate = metadata.get("component") if isinstance(metadata, dict) else None
+        if isinstance(candidate, dict) and isinstance(candidate.get("bom-ref"), str):
+            root = candidate
+            break
+    root_ref = root.get("bom-ref") if root else None
+    components: Dict[str, dict] = {}
+    entries: List[Tuple[str, List[str], List[str]]] = []
+    seen_deps = set()
+    provider_wanted: List[Tuple[dict, str]] = []
+    for document in bom_documents:
+        if not isinstance(document, dict):
+            continue
+        for component in document.get("components") or []:
+            if not isinstance(component, dict):
+                continue
+            ref = component.get("bom-ref")
+            if not isinstance(ref, str) or not ref:
+                continue
+            if component.get("type") == "cryptographic-asset":
+                components.setdefault(ref, _cbom_component(component, paths, source_root, tally))
+    for document in bom_documents:
+        if not isinstance(document, dict):
+            continue
+        for dep in document.get("dependencies") or []:
+            if not isinstance(dep, dict):
+                continue
+            dep_ref = dep.get("ref")
+            provides = [ref for ref in dep.get("provides") or [] if ref in components]
+            depends_on = [ref for ref in dep.get("dependsOn") or [] if ref in components]
+            if not isinstance(dep_ref, str) or not dep_ref or (not provides and not depends_on):
+                continue
+            key = json.dumps([dep_ref, provides, depends_on], sort_keys=True)
+            if key in seen_deps:
+                continue
+            seen_deps.add(key)
+            entries.append((dep_ref, provides, depends_on))
+            if dep_ref != root_ref and dep_ref not in components:
+                provider_wanted.append((document, dep_ref))
+    for document, dep_ref in provider_wanted:
+        provider = _provider_component(document, dep_ref, paths, source_root, tally)
+        if provider is not None:
+            components.setdefault(dep_ref, provider)
+    dependencies: List[Dict[str, Any]] = []
+    for dep_ref, provides, depends_on in entries:
+        if dep_ref != root_ref and dep_ref not in components:
+            # The provider names no component the BOM carries: the link
+            # would dangle, so it is not written.
+            continue
+        entry: Dict[str, Any] = {"ref": dep_ref}
+        if depends_on:
+            entry["dependsOn"] = depends_on
+        if provides:
+            entry["provides"] = provides
+        dependencies.append(entry)
+    if not any(
+        isinstance(component, dict) and component.get("type") == "cryptographic-asset"
+        for component in components.values()
+    ):
+        return None
+    cbom: Dict[str, Any] = {
+        "bomFormat": "CycloneDX",
+        "specVersion": CBOM_SPEC_VERSION,
+        "version": 1,
+    }
+    if root is not None:
+        cbom["metadata"] = {"component": _cbom_component(root, paths, source_root, tally)}
+    cbom["components"] = list(components.values())
+    cbom["dependencies"] = dependencies
+    return cbom
+
+
+def _cbom_component(
+    component: dict, paths: SourcePaths, source_root: Optional[str], tally: SkipTally
+) -> dict:
+    """One component as the CBOM carries it, through the crypto adapter's
+    CBOM redaction."""
+    return crypto_adapter.redact_cbom_component(
+        component, paths, tally, source_root=source_root
+    )
+
+
+def _provider_component(
+    document: dict, ref: str, paths: SourcePaths, source_root: Optional[str], tally: SkipTally
+) -> Optional[dict]:
+    candidates = list(document.get("components") or [])
+    metadata = document.get("metadata")
+    if isinstance(metadata, dict):
+        candidates.append(metadata.get("component"))
+    for component in candidates:
+        if isinstance(component, dict) and component.get("bom-ref") == ref:
+            return _cbom_component(component, paths, source_root, tally)
+    return None
+
+
+def write_cbom(ctx, scan, bom_files: List[str]) -> Optional[str]:
+    """Write ``depscan.cbom.json`` for the scan, from the BOM documents of
+    every project type this scan ran, and return its scan-relative path.
+
+    The file is written through a temporary file and a rename, so a reader
+    never sees half of it. A scan with no crypto component removes the
+    file an earlier scan of the same directory left."""
+    documents = []
+    seen = set()
+    for bom_file in bom_files or list(getattr(scan, "bom_files", None) or []):
+        if os.path.basename(bom_file) == CBOM_FILE:
+            continue
+        real = os.path.realpath(bom_file) if os.path.exists(bom_file) else bom_file
+        if real in seen:
+            continue
+        seen.add(real)
+        document = _read_json(bom_file)
+        if isinstance(document, dict):
+            documents.append(document)
+    path = os.path.join(str(ctx.reports_dir), CBOM_FILE)
+    cbom = build_cbom(documents, source_root=getattr(ctx, "source_root", None))
+    if cbom is None:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+        return None
+    from depscan.lib.scan_directory import atomic_write_json
+
+    atomic_write_json(path, cbom)
+    return CBOM_FILE
+
+
+# ---------------------------------------------------------------------------
+# The coverage block
+# ---------------------------------------------------------------------------
+
+
+def coverage_block(
+    run: Dict[str, Any], project_types: List[str], detected: Iterable[str] = ()
+) -> Dict[str, Any]:
+    """The per-language, per-producer coverage the manifest entry carries.
+
+    A language is ``assessed`` when a producer that reads it produced crypto
+    output for it in this scan: its block is completed and lists the
+    language. ``noneFound`` is true when no producer recorded anything for
+    the language. A language no completed producer credits is
+    ``not-assessed`` with the reasons of the producers that read it and
+    failed, or a statement that no producer read it. ``run`` maps each
+    producer to its block; a producer missing from it never ran for this
+    scan. ``detected`` are the languages a universal or BOM scan holds.
+    """
+    languages: Dict[str, Any] = {}
+    for language in sorted(_languages_for(project_types, run, detected)):
+        assessed_by: List[str] = []
+        reasons: List[str] = []
+        counts: Dict[str, int] = {}
+        for producer, block in run.items():
+            if not isinstance(block, dict):
+                continue
+            status = block.get("status", "completed")
+            if status == "completed":
+                if language in (block.get("languages") or ()):
+                    assessed_by.append(producer)
+                    counts[producer] = int((block.get("languageCounts") or {}).get(language, 0))
+                continue
+            reads = PRODUCER_LANGUAGES.get(producer, ())
+            if language in reads and block.get("reason"):
+                reasons.append(f"{producer}: {block['reason']}")
+        if assessed_by:
+            languages[language] = {
+                "status": "assessed",
+                "producers": assessed_by,
+                "noneFound": not any(counts.values()),
+                "counts": counts,
+            }
+        elif reasons:
+            languages[language] = {"status": "not-assessed", "reason": "; ".join(reasons)}
+        else:
+            languages[language] = {
+                "status": "not-assessed",
+                "reason": f"no crypto producer read {language} in this scan",
+            }
+    return {"languages": languages}
+
+
+def _languages_for(project_types: List[str], run: Dict[str, Any], detected: Iterable[str]) -> set:
+    languages = set()
+    blanket = False
+    for project_type in project_types:
+        token = str(project_type or "").strip().lower()
+        if token in _BLANKET_TYPES:
+            blanket = True
+            continue
+        languages.add(canonical_language(token))
+    if blanket:
+        languages.update(canonical_language(language) for language in detected)
+        for block in run.values():
+            if isinstance(block, dict):
+                languages.update(block.get("languages") or ())
+    return {language for language in languages if language}
