@@ -10,9 +10,6 @@
           "CBS-001",
           "GOLEM-CRYPTO-WEAK-MD5"
         ],
-        "assets": [
-          "oid=1.2.840.113549.2.5"
-        ],
         "cryptoKind": "misuse",
         "citation": "src/cache.js:10 hashes the query string with crypto.createHash('md5'); the hash only spreads keys across cache buckets, a non-security use"
       },
@@ -31,9 +28,6 @@
         "rules": [
           "CBS-001",
           "GOLEM-CRYPTO-WEAK-SHA1"
-        ],
-        "assets": [
-          "oid=1.3.14.3.2.26"
         ],
         "cryptoKind": "misuse",
         "reach": "handler",

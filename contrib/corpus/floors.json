@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "The floors a run of score.py enforces for the items it scored. The floors recorded under the recordedAt commit came from one real run of score.py --subset ci (contrib/corpus/results/score-ci.json) against the app-2y vulnerability database the pull-request job pulls; each entry names the item, the dotted path into its score entry, and the smallest value the run accepts, and a path that no longer resolves counts as a drop. A floor names a number the labels can judge; the subset's floors are checked by the pull-request job, and the floors of the full-run items (which the subset never selects) are checked by the scheduled full run. The binary-hardening recall floor is 6 of 7 because blint does not report CHECK_RELRO on the unprotected build, which build.sh links with -z norelro. The workspace-p24c floors pin the question pass rate, the BOM completeness share, the per-language evidence precision shares and the evidence recall share of the recorded five-unit workspace scan. On a machine without the workspace copy or the recorded scan the workspace-p24c item is not assessed, and its floors are reported as not assessed rather than as violations. The workspace-p24c floors come from the recorded five-unit workspace scan of 2026-12-01 (dep-scan at b191a932, cdxgen 13.9.0 master f1e11f42, atom 4.0.3, cdxgen-plugins-bin 4.4.0, dosai 5.0.0, scanned with --profile research and DEPSCAN_PROJECT_WORKERS=4). The tar-reach-fixture floors come from a local run of score.py --items tar-reach-fixture on 2026-12-05 against the full vdb7 database built that day; they hold on any database that carries CVE-2026-26960 for npm tar, and fail when atom stops reaching tar or the advisory stops matching 7.5.7. The fp-backlog-bom-fuzzy floors repeat the fp-backlog-bom floors for the same BOM scanned with --fuzzy-search, measured the same way. The ms-go-fixture and ms-rust-fixture floors come from a local run of score.py --items on 2026-12-11 on macOS arm64 with cdxgen 13.10.0 and the golem and rusi of cdxgen-plugins-bin 4.5.0, scanning offline against a local vdb7 database; both items need golem or rusi beside cdxgen, so they belong to the full run.",
+  "description": "The floors a run of score.py enforces for the items it scored. The floors recorded under the recordedAt commit came from one real run of score.py --subset ci (contrib/corpus/results/score-ci.json) against the app-2y vulnerability database the pull-request job pulls; each entry names the item, the dotted path into its score entry, and the smallest value the run accepts, and a path that no longer resolves counts as a drop. A floor names a number the labels can judge; the subset's floors are checked by the pull-request job, and the floors of the full-run items (which the subset never selects) are checked by the scheduled full run. The binary-hardening recall floor is 6 of 7 because blint does not report CHECK_RELRO on the unprotected build, which build.sh links with -z norelro. The workspace-p24c floors pin the question pass rate, the BOM completeness share, the per-language evidence precision shares and the evidence recall share of the recorded five-unit workspace scan. On a machine without the workspace copy or the recorded scan the workspace-p24c item is not assessed, and its floors are reported as not assessed rather than as violations. The workspace-p24c floors come from the recorded five-unit workspace scan of 2026-12-01 (dep-scan at b191a932, cdxgen 13.9.0 master f1e11f42, atom 4.0.3, cdxgen-plugins-bin 4.4.0, dosai 5.0.0, scanned with --profile research and DEPSCAN_PROJECT_WORKERS=4). The tar-reach-fixture floors come from a local run of score.py --items tar-reach-fixture on 2026-12-05 against the full vdb7 database built that day; they hold on any database that carries CVE-2026-26960 for npm tar, and fail when atom stops reaching tar or the advisory stops matching 7.5.7. The fp-backlog-bom-fuzzy floors repeat the fp-backlog-bom floors for the same BOM scanned with --fuzzy-search, measured the same way. The ms-go-fixture and ms-rust-fixture floors come from a local run of score.py --items on 2026-12-11 on macOS arm64 with cdxgen 13.10.0 and the golem and rusi of cdxgen-plugins-bin 4.5.0, scanning offline against a local vdb7 database; both items need golem or rusi beside cdxgen, so they belong to the full run. The crypto-js-fixture floors, the crypto-clean-fixture floors and the crypto-polyglot-fixture floors come from local runs of score.py on 2026-12-12 on macOS arm64 with cdxgen 13.10.0 master 1ae9ffa5, the golem and rusi of cdxgen-plugins-bin 4.5.0 built from main 05c5db2d, and dosai 5.1.0, scanning offline; kosi and rusi produced no crypto report for this tree, so their labels' misses are recorded as misses and no floor pins them. The polyglot item needs golem and dosai beside cdxgen, so it belongs to the full run; the JS and clean fixtures score with cdxgen alone.",
   "commit": "f14878da1c5571cfd10797c4932b3b68a0d937f9",
   "recordedAt": "2026-11-28T00:59:35Z",
   "tools": {
@@ -226,6 +226,116 @@
     {
       "item": "ms-rust-fixture",
       "path": "categories.memory-safety.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-js-fixture",
+      "path": "categories.crypto.recall",
+      "minimum": 0.6667
+    },
+    {
+      "item": "crypto-js-fixture",
+      "path": "categories.crypto.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-js-fixture",
+      "path": "categories.crypto.byRule.cbs-001.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-js-fixture",
+      "path": "inventory.producers.cdxgen.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-js-fixture",
+      "path": "inventory.producers.cdxgen.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-clean-fixture",
+      "path": "inventory.producers.cdxgen.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-clean-fixture",
+      "path": "inventory.producers.cdxgen.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.recall",
+      "minimum": 0.4444
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.byRule.cbc-005.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.byRule.cbs-001.recall",
+      "minimum": 0.4
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.byRule.cbs-002.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.byRule.dosai-crypto-tls-cert-validation-disabled.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.byRule.dosai-crypto-weak-hash-sha1.recall",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.byRule.golem-crypto-tls-insecure-skip-verify.recall",
+      "minimum": 0.25
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "categories.crypto.byRule.golem-crypto-weak-sha1.recall",
+      "minimum": 0.25
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "inventory.producers.cdxgen.recall",
+      "minimum": 0.3
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "inventory.producers.cdxgen.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "inventory.producers.golem.recall",
+      "minimum": 0.1111
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "inventory.producers.golem.precision",
+      "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "inventory.producers.dosai.recall",
+      "minimum": 0.3333
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "inventory.producers.dosai.precision",
       "minimum": 1.0
     }
   ]

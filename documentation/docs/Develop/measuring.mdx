@@ -38,8 +38,8 @@ file beside it. Three kinds of item make up the corpus:
   `contrib/repotests/`, pulled by digest from GHCR, and one public image
   pinned by digest.
 
-Categories dep-scan does not produce yet (memory safety, mobile, crypto,
-code) appear in the manifest's `notProduced` list with the issue that tracks
+Categories dep-scan does not produce yet (memory safety, mobile, code)
+appear in the manifest's `notProduced` list with the issue that tracks
 each, so the score table shows them as gaps instead of leaving them out.
 
 ## How labels are written
@@ -209,9 +209,26 @@ precision (the CI-001 control is the known gap), the malware fixture 1.0 and
 java-sec-code advisories and for the supply-chain fixture's audit finding,
 and 6 of 7 expected binary-hardening findings with precision 1.0 (blint
 reports no `CHECK_RELRO` on the build linked with `-z norelro`). The
-categories dep-scan does not produce yet (memory safety, mobile, crypto, code) appear in the
+categories dep-scan does not produce yet (memory safety, mobile, code) appear in the
 manifest as `notProduced` with their tracking issues, and the score table
 shows them as gaps.
+
+The crypto items carry the corpus's inventory labels beside the findings
+ones. A crypto finding label names the misused algorithm's file, the rules
+of the producers that read that language, and, when a producer locates the
+finding by what it is about rather than by a path (the audit's certificate
+findings carry no location), the asset's identity instead: an OID, or a
+certificate's hash. An entry that names both a file and an asset matches a
+finding on either. The inventory section lists the crypto assets the scan
+must inventory, per language, and forbids the assets no producer may name
+from a given file, such as an MD5 attributed to a GCM control file; the
+scorer reports the inventory's recall and precision per producer, and a
+producer that did not run reads as not assessed, never as a zero. A
+labels file that expects crypto findings must forbid something, and a
+crypto-scanning item must keep a negative control, so removing the
+controls fails the corpus checks. The CI subset scores the JS and clean
+fixtures; the polyglot item, which needs golem and dosai beside cdxgen,
+belongs to the full run.
 
 ## Adding an item
 

@@ -10,9 +10,6 @@
           "CBS-001",
           "GOLEM-CRYPTO-WEAK-SHA1"
         ],
-        "assets": [
-          "oid=1.3.14.3.2.26"
-        ],
         "cryptoKind": "misuse",
         "reach": "handler",
         "citation": "java/src/main/java/org/example/VaultController.java:22 hashes the session token with MessageDigest.getInstance(\"SHA-1\") and the class doc names it the request handler, so the use sits on the handler path"
@@ -34,9 +31,6 @@
           "CBS-001",
           "GOLEM-CRYPTO-WEAK-MD5"
         ],
-        "assets": [
-          "oid=1.2.840.113549.2.5"
-        ],
         "cryptoKind": "misuse",
         "reach": "test",
         "citation": "java/src/test/java/org/example/VaultTest.java:13 hashes its seed twice with MessageDigest.getInstance(\"MD5\") inside the only JUnit test of the tree"
@@ -48,9 +42,6 @@
           "CBS-001",
           "GOLEM-CRYPTO-WEAK-MD5"
         ],
-        "assets": [
-          "oid=1.2.840.113549.2.5"
-        ],
         "cryptoKind": "misuse",
         "reach": "background",
         "citation": "app/cache_key.py:14 hashes the query string with hashlib.md5 and app/jobs/digest_job.py:9 calls it on its nightly run; the hash only spreads keys across cache buckets, a non-security use"
@@ -60,9 +51,6 @@
         "file": "internal/gitid/gitid.go",
         "rules": [
           "GOLEM-CRYPTO-WEAK-SHA1"
-        ],
-        "assets": [
-          "oid=1.3.14.3.2.26"
         ],
         "cryptoKind": "misuse",
         "reach": "background",
@@ -84,9 +72,6 @@
         "rules": [
           "weak-crypto"
         ],
-        "assets": [
-          "oid=1.3.14.3.2.26"
-        ],
         "cryptoKind": "misuse",
         "reach": "background",
         "citation": "src/job.rs:14 hashes with Sha1::new and src/job.rs:31 calls it for every exported row; the id imitates git's object ids and guards nothing, a non-security use"
@@ -96,9 +81,6 @@
         "file": "src/job.rs",
         "rules": [
           "weak-crypto"
-        ],
-        "assets": [
-          "oid=1.2.840.113549.2.5"
         ],
         "cryptoKind": "misuse",
         "reach": "background",
@@ -110,9 +92,6 @@
         "rules": [
           "weak-crypto"
         ],
-        "assets": [
-          "oid=1.2.840.113549.2.5"
-        ],
         "cryptoKind": "misuse",
         "reach": "dead",
         "citation": "src/dead_hash.rs:10 is annotated #[allow(dead_code)] and no module in the tree calls it; its md5::Md5 use is still a weak-hash occurrence in dead code"
@@ -121,10 +100,8 @@
         "category": "crypto",
         "file": "Hashing.cs",
         "rules": [
-          "DOSAI-CRYPTO-WEAK-HASH-SHA1"
-        ],
-        "assets": [
-          "oid=1.3.14.3.2.26"
+          "DOSAI-CRYPTO-WEAK-HASH-SHA1",
+          "GOLEM-CRYPTO-WEAK-SHA1"
         ],
         "cryptoKind": "misuse",
         "reach": "handler",
@@ -134,7 +111,8 @@
         "category": "crypto",
         "file": "TlsClient.cs",
         "rules": [
-          "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
+          "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY",
+          "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED"
         ],
         "cryptoKind": "misuse",
         "reach": "handler",
@@ -146,9 +124,6 @@
         "rules": [
           "CBS-001",
           "GOLEM-CRYPTO-WEAK-MD5"
-        ],
-        "assets": [
-          "oid=1.2.840.113549.2.5"
         ],
         "cryptoKind": "misuse",
         "citation": "src/cache.js:10 hashes the query string with crypto.createHash('md5'); the hash only spreads keys across cache buckets, a non-security use, and no caller sits in the tree so its reach stays unlabelled"
@@ -169,9 +144,6 @@
           "CBS-001",
           "GOLEM-CRYPTO-WEAK-SHA1"
         ],
-        "assets": [
-          "oid=1.3.14.3.2.26"
-        ],
         "cryptoKind": "misuse",
         "reach": "handler",
         "citation": "ts/src/token.ts:7 hashes the subject with createHash('sha1') and the module doc names the login request as its caller, so the use sits on the handler path"
@@ -180,19 +152,20 @@
         "category": "crypto",
         "file": "kotlin/src/main/kotlin/demo/Crypto.kt",
         "rules": [
-          "ecb-mode"
+          "ecb-mode",
+          "CBS-002"
         ],
         "cryptoKind": "misuse",
-        "citation": "kotlin/src/main/kotlin/demo/Crypto.kt:16 encrypts with Cipher.getInstance(\"AES/ECB/PKCS5Padding\"), a mode that leaks equality of plaintext blocks"
+        "citation": "kotlin/src/main/kotlin/demo/Crypto.kt:16 encrypts with Cipher.getInstance(\"AES/ECB/PKCS5Padding\"), a mode that leaks equality of plaintext blocks",
+        "assets": [
+          "oid=2.16.840.1.101.3.4.1;params=ecb-pkcs5"
+        ]
       },
       {
         "category": "crypto",
         "file": "kotlin/src/main/kotlin/demo/Crypto.kt",
         "rules": [
           "weak-digest"
-        ],
-        "assets": [
-          "oid=1.2.840.113549.2.5"
         ],
         "cryptoKind": "misuse",
         "citation": "kotlin/src/main/kotlin/demo/Crypto.kt:23 hashes the row with MessageDigest.getInstance(\"MD5\") to name its output file"
@@ -202,9 +175,6 @@
         "file": "kotlin/src/test/kotlin/demo/CryptoTest.kt",
         "rules": [
           "weak-digest"
-        ],
-        "assets": [
-          "oid=1.3.14.3.2.26"
         ],
         "cryptoKind": "misuse",
         "reach": "test",
