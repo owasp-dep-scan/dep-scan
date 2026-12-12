@@ -1,0 +1,21 @@
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_7318da1b9edd46::t_f4aa2e81b2a785 705,708-710,954-955
+test/test_crypto_cdxgen_flag.py
+  s_7318da1b9edd46::t_0baad95a886ca8 1-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97c38e6e0fddf1e2c959cb99ee3e1de2f7e13a97",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
