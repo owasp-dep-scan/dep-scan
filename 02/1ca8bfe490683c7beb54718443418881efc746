@@ -1,0 +1,19 @@
+depscan/lib/crypto_inventory.py
+  s_3c879e0117ba89::t_656a40f6a7eed2 41,44,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "021ca8bfe490683c7beb54718443418881efc746",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
