@@ -392,16 +392,48 @@ def test_the_recorded_audit_and_golem_finding_for_one_asset_merge_without_a_file
     assert len(findings) == 2, "the TLS finding is its own"
 
 
-def test_a_fileless_audit_annotation_stays_apart_when_two_places_could_own_it():
+def test_a_fileless_audit_annotation_joins_every_place_the_engines_found_the_asset():
+    """Two golem SHA-1 findings in two files stay two findings, and the one
+    audit annotation on the SHA-1 algorithm joins each of them: one finding
+    per place, each listing the engine's rule and the audit's."""
     golem = _golem_sha1_record()
     elsewhere = replace(
         golem,
         locations=[replace(golem.locations[0], file="cmd/other.go", line=3)],
     )
     audit = _audit_records("cdx-audit-go-crypto.json")
-    findings = findings_from_crypto_records([golem, elsewhere, *audit])
-    assert len(findings) == 3
-    assert sum(1 for f in findings if f.producer.name == "cdx-audit") == 1
+    sha1_audit = [r for r in audit if any(a.identity == "oid=1.3.14.3.2.26" for a in r.subject.assets or [])]
+    assert len(sha1_audit) == 1 and not sha1_audit[0].locations
+    findings = findings_from_crypto_records([golem, elsewhere, *sha1_audit])
+    assert len(findings) == 2, "one finding per place, none standing apart"
+    assert {f.locations[0].file for f in findings} == {golem.locations[0].file, "cmd/other.go"}
+    for finding in findings:
+        assert finding.producer.name == "golem"
+        assert set(_prop(finding, "crypto:merged-rules").split(",")) == {
+            "GOLEM-CRYPTO-WEAK-SHA1",
+            "CBS-001",
+        }
+        assert _prop(finding, "crypto:audit-rules") == "CBS-001"
+
+
+def test_a_fileless_audit_annotation_does_not_join_another_asset_or_kind():
+    golem = _golem_sha1_record()
+    sha1 = _audit_records("cdx-audit-go-crypto.json")[0]
+    assert not sha1.locations
+    other_asset = replace(
+        sha1,
+        subject=replace(
+            sha1.subject,
+            assets=[replace(a, identity="oid=2.16.840.1.101.3.4.2.1") for a in sha1.subject.assets],
+        ),
+    )
+    findings = findings_from_crypto_records([golem, other_asset])
+    assert len(findings) == 2, "an annotation on another asset stays its own finding"
+    assert all(_prop(f, "crypto:merged-rules") is None for f in findings)
+    migration = replace(sha1, attributes={**sha1.attributes, "id": "PQC-001"})
+    mixed = findings_from_crypto_records([golem, migration])
+    assert len(mixed) == 2, "a migration annotation never joins a misuse finding"
+    assert all(_prop(f, "crypto:merged-rules") is None for f in mixed)
 
 
 def test_a_usage_scope_reaches_the_finding():

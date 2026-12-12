@@ -191,6 +191,15 @@ class TypeScan:
     audit_caveats: List[str] = field(default_factory=list)
     #: How many supply-chain findings dep-scan writes from the audit.
     audit_findings_count: int = 0
+    #: The finding ids each counting analyzer's converter built for this
+    #: type, keyed by analyzer name. The final findings list decides the
+    #: counts the manifest and the console state (see
+    #: :func:`sync_finding_counts`); these ids say which of its findings
+    #: belong to this type when a scan has several.
+    converter_finding_ids: Dict[str, Set[str]] = field(default_factory=dict)
+    #: The console line the audit prints once the final findings exist:
+    #: the stage title and the cdx-audit version.
+    audit_console: Optional[Tuple[str, str]] = None
     #: The documents the generator wrote for this type, before a lifecycle
     #: run widens ``bom_files`` to the whole reports directory; the
     #: supply-chain audit reads only this type's own.
@@ -1343,6 +1352,55 @@ def _finding_converter_kwargs(ctx) -> Dict[str, Dict[str, Any]]:
     return {"cdx-audit": {"skip_crypto_packs": True}}
 
 
+def _final_count_filter(name: str):
+    """The test a final finding must pass to count for the analyzer
+    ``name``: the crypto analyzer counts the findings of the crypto
+    category, whoever produced them, and cdx-audit those it produced."""
+    if name == "crypto":
+        return lambda finding: finding.get("category") == "crypto"
+    return lambda finding: (finding.get("producer") or {}).get("name") == name
+
+
+def sync_finding_counts(ctx, findings) -> None:
+    """Make the finding counts of the crypto and cdx-audit analyzer entries,
+    and the audit's console line, come from the scan's final findings list.
+
+    The converters count before the findings of every producer have been
+    merged and before decisions apply, so their counts could differ from
+    ``depscan.findings.json``. The entries are completed in place, and the
+    manifest, the console and the findings file then agree. A scan with
+    several project types counts, for each type, the final findings whose
+    ids that type's converter built."""
+    final = [f for f in findings or [] if isinstance(f, dict)]
+    for name in ("crypto", "cdx-audit"):
+        wanted = _final_count_filter(name)
+        mine = [f for f in final if wanted(f)]
+        entries = [
+            (scan, scan.analyzer_entries[name])
+            for scan in ctx.scans
+            if name in (getattr(scan, "analyzer_entries", None) or {})
+            and "findingCount" in scan.analyzer_entries[name]
+        ]
+        for scan, entry in entries:
+            ids = getattr(scan, "converter_finding_ids", {}).get(name)
+            if len(entries) > 1 and ids is not None:
+                entry["findingCount"] = sum(1 for f in mine if f.get("id") in ids)
+            else:
+                entry["findingCount"] = len(mine)
+    for scan in ctx.scans:
+        console_line = getattr(scan, "audit_console", None)
+        entry = (getattr(scan, "analyzer_entries", None) or {}).get("cdx-audit")
+        if not console_line or entry is None:
+            continue
+        title, version = console_line
+        caveats = len(scan.audit_caveats or [])
+        log_console.print(
+            f"[green]{title}[/green] ({scan.project_type}): "
+            f"{entry.get('findingCount', 0)} finding(s) from cdx-audit {version}"
+            + (f", {caveats} coverage caveat(s)" if caveats else "")
+        )
+
+
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     """Rebuild the evidence store one last time and write the manifest.
 
@@ -1422,6 +1480,7 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             ):
                 scan_directory.write_findings(ctx.reports_dir, findings=findings)
         ctx.findings_list = findings
+    sync_finding_counts(ctx, findings)
     if findings:
         from depscan.lib import focus as focus_lib
 
@@ -3681,9 +3740,9 @@ def stage_analysis_risk(ctx, scan) -> bool:
         )
     from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
 
-    scan.audit_findings_count = len(
-        findings_from_cdx_audit_records(records, skip_crypto_packs=True)
-    )
+    audit_findings = findings_from_cdx_audit_records(records, skip_crypto_packs=True)
+    scan.audit_findings_count = len(audit_findings)
+    scan.converter_finding_ids["cdx-audit"] = {f.id for f in audit_findings}
     if failures:
         scan.risk_error = "the supply-chain audit was not successful: " + "; ".join(failures)
         LOG.error(
@@ -3693,12 +3752,7 @@ def stage_analysis_risk(ctx, scan) -> bool:
         )
         record_risk_analyzers(ctx, scan)
         return True
-    log_console.print(
-        f"[green]{'Supply-chain audit' if supply_chain else 'Crypto audit'}[/green] "
-        f"({scan.project_type}): "
-        f"{scan.audit_findings_count} finding(s) from cdx-audit {version}"
-        + (f", {len(scan.audit_caveats)} coverage caveat(s)" if scan.audit_caveats else "")
-    )
+    scan.audit_console = ("Supply-chain audit" if supply_chain else "Crypto audit", str(version))
     for detail in scan.audit_caveats:
         LOG.debug("Audit coverage caveat: %s", detail)
     record_risk_analyzers(ctx, scan)
@@ -4626,15 +4680,18 @@ def stage_memory_safety(ctx, scan) -> bool:
 def _crypto_findings_count(scan, combined) -> int:
     """How many crypto findings the converter builds from this type's
     records: the producers' own and the cdx-audit crypto packs' annotations,
-    merged where they describe the same algorithm at the same place, the
-    list the findings file carries."""
+    merged where they describe the same algorithm at the same place. This
+    is the count before the scan's final findings exist; the manifest keeps
+    the count of the final list (see :func:`sync_finding_counts`)."""
     from analysis_lib.findings import crypto_convert as crypto_convert_lib
 
     records = list(combined.records)
     audit = scan.adapter_results.get("cdx-audit")
     if audit is not None:
         records.extend(audit.records)
-    return len(crypto_convert_lib.findings_from_crypto_records(records))
+    built = crypto_convert_lib.findings_from_crypto_records(records)
+    scan.converter_finding_ids["crypto"] = {f.id for f in built}
+    return len(built)
 
 
 def stage_crypto(ctx, scan) -> bool:

@@ -35,10 +35,12 @@ the merged findings, and the components and assets are unioned, so no count
 disappears. The engine records carry line-level locations and the audit
 findings name the declaring file alone; both lose nothing, the merged
 finding keeps every location. An audit annotation that names no file (the
-BOM component it matched carries no occurrence) merges into the one engine
-finding on the same asset and kind when there is exactly one; with two or
-more it stays a finding of its own, because it cannot be told which place
-it describes.
+BOM component it matched carries no occurrence) merges into every
+engine finding on the same asset and kind, because the audit rule describes
+the algorithm component that the BOM keeps once for all of the places an
+engine found it; each place then carries the audit rule beside the engine's.
+An annotation that matches no engine finding stays a finding of its own, and
+a finding of another kind or on another asset never takes it.
 
 A non-security use a producer states (a ``crypto:non-security-use``
 attribute on its record) is kept as the finding's ``crypto:non-security-use``
@@ -344,11 +346,12 @@ def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[
             if loc.file
         ]
         properties = _properties(record, kind, assets)
-        target = None
+        targets: List[_Merge] = []
         if assets and not file and record.producer.name == "cdx-audit":
-            target = _sole_engine_finding(merges, assets, kind)
-        if target is not None:
-            _merge(target, record, rule, assets, purls, locations, properties)
+            targets = _engine_findings(merges, assets, kind)
+        if targets:
+            for target in targets:
+                _merge(target, record, rule, assets, purls, locations, properties)
             continue
         if assets:
             finding_id = crypto_finding_fingerprint(assets, file=file or "", kind=kind)
@@ -386,15 +389,17 @@ def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[
     return findings
 
 
-def _sole_engine_finding(
+def _engine_findings(
     merges: Dict[str, _Merge], assets: List[Asset], kind: str
-) -> Optional[_Merge]:
-    """The one engine finding an audit annotation with no file describes: a
-    located finding of an engine, of the same kind, on every asset the
-    annotation names. None when there is no such finding or more than one,
-    because then the annotation cannot be placed."""
+) -> List[_Merge]:
+    """The located engine findings an audit annotation with no file
+    describes: those of the same kind on every asset the annotation names.
+    The audit rules name the algorithm component, which the BOM keeps once
+    for every place an engine found it, so the annotation belongs to each of
+    those places. Findings of another kind or on another asset never match,
+    and an annotation that matches none stays a finding of its own."""
     wanted = {(asset.type, asset.identity) for asset in assets}
-    found = [
+    return [
         merged
         for merged in merges.values()
         if merged.has_file
@@ -402,7 +407,6 @@ def _sole_engine_finding(
         and merged.finding.producer.name != "cdx-audit"
         and wanted <= {(a.type, a.identity) for a in merged.finding.assets or []}
     ]
-    return found[0] if len(found) == 1 else None
 
 
 def _cwes(record: Evidence) -> Optional[List[int]]:
