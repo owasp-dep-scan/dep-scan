@@ -239,12 +239,18 @@ def redact_cbom_component(
     The component is copied, then every occurrence location and every
     path-valued property (``cdx:crypto:keyPath`` and the like) is spelled
     relative to the scanned tree, a location or path outside the tree is
-    dropped, and the whole component passes :func:`redact_material`: key
+    dropped, a related crypto material's ``value`` is removed, and the whole
+    component passes :func:`redact_material`: key
     material and secret-named values go, digests that identify a
     certificate or a key stay. ``tally`` counts what was dropped.
     """
     tally = tally if tally is not None else SkipTally()
     cleaned = json.loads(json.dumps(component))
+    material = as_dict(as_dict(cleaned.get("cryptoProperties")).get("relatedCryptoMaterialProperties"))
+    if "value" in material:
+        # The CBOM names a material's type and place, never its value.
+        material.pop("value")
+        tally.add("CBOM material values")
     evidence = cleaned.get("evidence")
     if isinstance(evidence, dict):
         kept = []

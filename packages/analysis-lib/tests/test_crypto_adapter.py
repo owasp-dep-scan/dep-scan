@@ -597,7 +597,7 @@ def test_the_cbom_component_helper_relativises_paths_and_strips_material(tmp_pat
     assert props == {"cdx:crypto:keyPath": "keys/k.pem", "cdx:crypto:spkiSha256": "cd" * 32}
     assert cleaned["evidence"]["occurrences"][0]["location"] == "keys/k.pem"
     assert "location" not in cleaned["evidence"]["occurrences"][1]
-    assert cleaned["cryptoProperties"]["relatedCryptoMaterialProperties"]["value"] == "<redacted>"
+    assert "value" not in cleaned["cryptoProperties"]["relatedCryptoMaterialProperties"]
     assert cleaned["cryptoProperties"]["relatedCryptoMaterialProperties"]["fingerprint"][
         "content"
     ] == "ab" * 32

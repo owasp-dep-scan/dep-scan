@@ -76,7 +76,9 @@ def test_golem_on_the_go_module(tmp_path, golem_cmd):
     for record in weaknesses:
         file = record.locations[0].file if record.locations else ""
         rules.setdefault(record.attributes.get("ruleId"), set()).add(file)
-    assert rules.get("GOLEM-CRYPTO-WEAK-SHA1") == {"internal/gitid/gitid.go"}
+    # The git object id (a non-security use) and the dead password hash both
+    # use SHA-1; golem reports both.
+    assert rules.get("GOLEM-CRYPTO-WEAK-SHA1") == {"internal/gitid/gitid.go", "internal/legacy/legacy.go"}
     assert rules.get("GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY") == {"internal/tlsconfig/tls.go"}
     # The negative control stays quiet: the GCM seal with a random nonce is
     # correct use, and the current release reports nothing in it.
