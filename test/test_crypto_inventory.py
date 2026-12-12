@@ -105,7 +105,7 @@ def test_coverage_reports_the_engine_that_missed_beside_the_one_that_ran():
     block = coverage_block(_run(), ["rust"])
     rust = block["languages"]["rust"]
     assert rust["status"] == "assessed"
-    assert sorted(rust["producers"]) == ["cdxgen", "golem"], "the producers that read rust ran"
+    assert rust["producers"] == ["cdxgen"], "cdxgen is the producer that reads rust"
 
 
 def test_coverage_reports_a_language_only_engines_read_when_they_fail():
