@@ -674,6 +674,10 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
             "direct": ("package-integrity", "dependency-source"),
             "container": ("container-risk", "rootfs-hardening", "cbom-security"),
             "cargo": ("cargo-security",),
+            # What the crypto check adds to every target kind: misuse and
+            # certificate findings, compliance findings and the post-quantum
+            # migration findings.
+            "crypto": ("cbom-security", "cbom-compliance", "cbom-pqc"),
         },
     ),
     reports=ReportSpec(role="raw-report", rebuild=True),
@@ -756,7 +760,7 @@ _CRYPTO_SPEC = AnalyzerSpec(
             "Cryptographic inventory and findings: cdxgen's CBOM components and the "
             "golem, rusi, kosi and dosai crypto reports for Go, Rust, Kotlin and .NET, "
             "cdxgen's source analysis for JavaScript, TypeScript, Scala and the atom "
-            "flows for Java and Python, cdx-audit's cbom-security pack for the misuse "
+            "flows for Java and Python, cdx-audit's cbom-security, cbom-compliance and cbom-pqc packs for the misuse "
             "and certificate findings, and the certificates and TLS configuration of "
             "every target. Java and Python algorithms come from text matching and are "
             "low-confidence until atom ships structured records."

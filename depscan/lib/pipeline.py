@@ -3139,6 +3139,9 @@ CONTAINER_AUDIT_CATEGORIES = (
 #: crates) the package-integrity pack lacks.
 CARGO_AUDIT_CATEGORIES = _AUDIT_PACKS["cargo"]
 
+#: The packs the crypto check adds to every audit, or runs alone.
+CRYPTO_AUDIT_CATEGORIES = _AUDIT_PACKS["crypto"]
+
 #: The project types that name a container image or root filesystem: the
 #: aliases cdxgen accepts for its ``oci`` type (``lib/core/env.js``
 #: ``PROJECT_TYPE_ALIASES``) and the type dep-scan's container target runs
@@ -3213,14 +3216,14 @@ def _audit_categories(ctx, scan, bom: _AuditBom) -> tuple:
     if not supply_chain:
         # The audit runs for the crypto check alone: its packs are the crypto
         # pack, never the supply-chain ones.
-        return ("cbom-security",) if crypto_on else ()
+        return CRYPTO_AUDIT_CATEGORIES if crypto_on else ()
     categories = list(DIRECT_AUDIT_CATEGORIES)
     if bom.container or types & CONTAINER_PROJECT_TYPES:
         categories = list(CONTAINER_AUDIT_CATEGORIES)
     if "cargo" in bom.purl_types:
         categories.extend(CARGO_AUDIT_CATEGORIES)
-    if crypto_on and "cbom-security" not in categories:
-        categories.append("cbom-security")
+    if crypto_on:
+        categories.extend(c for c in CRYPTO_AUDIT_CATEGORIES if c not in categories)
     return tuple(categories)
 
 

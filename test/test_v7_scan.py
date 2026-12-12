@@ -1769,7 +1769,7 @@ def test_the_crypto_only_audit_is_the_crypto_capability_and_asks_for_no_registry
     for run in scan_stubs["risk"]:
         assert "--fetch-registry-metadata" not in run
         assert "--direct-bom-audit" in run, "no predictive pass"
-        assert run[run.index("--categories") + 1] == "cbom-security"
+        assert run[run.index("--categories") + 1] == "cbom-security,cbom-compliance,cbom-pqc"
     manifest = _manifest_of(reports)
     audit = {a["name"]: a for a in manifest["analyzers"]}["cdx-audit"]
     assert audit["capability"] == "crypto"
