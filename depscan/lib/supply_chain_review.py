@@ -2,10 +2,12 @@
 
 The supply-chain check's findings reach ``depscan.findings.json`` with
 ``cdx-audit`` as their producer: the ``supply-chain`` category, and the
-``crypto`` and ``binary-hardening`` findings the container packs report.
-This module renders them as one compact table, rule, severity, packages and
-message, from the findings dep-scan writes, so the console, ``depscan.txt``
-and the ``depscan report`` verb show the same rows the
+``binary-hardening`` findings the container packs report. The audit's
+``crypto`` findings are left to :mod:`depscan.lib.crypto_review`, which
+lists the crypto findings of every producer in a table of their own.
+This module renders the rest as one compact table, rule, severity,
+packages and message, from the findings dep-scan writes, so the console,
+``depscan.txt`` and the ``depscan report`` verb show the same rows the
 findings file holds. Nothing here runs cdx-audit.
 """
 
@@ -40,7 +42,8 @@ def supply_chain_rows(findings: Optional[Iterable[Any]]) -> List[Dict[str, Any]]
     """The findings cdx-audit produced among ``findings``, most severe first.
 
     ``findings`` are the dicts of ``depscan.findings.json``; findings of
-    every other producer, and entries that are not objects, are left out.
+    every other producer, the ``crypto`` findings (which have a table of
+    their own) and entries that are not objects are left out.
     """
     rows = [
         finding
@@ -48,6 +51,7 @@ def supply_chain_rows(findings: Optional[Iterable[Any]]) -> List[Dict[str, Any]]
         if isinstance(finding, dict)
         and isinstance(finding.get("producer"), dict)
         and finding["producer"].get("name") == PRODUCER
+        and finding.get("category") != "crypto"
     ]
     return sorted(
         rows,

@@ -76,7 +76,14 @@ from xbom_lib import tool_settings
 from xbom_lib.cdxgen import remove_stale_slices
 
 from depscan import get_version
-from depscan.lib import binary_review, cdx_audit, explainer, supply_chain_review, utils
+from depscan.lib import (
+    binary_review,
+    cdx_audit,
+    crypto_review,
+    explainer,
+    supply_chain_review,
+    utils,
+)
 from depscan.lib.exclusions import ExclusionSet
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import html_report
@@ -7260,6 +7267,31 @@ def _render_supply_chain(ctx, *, target=None) -> None:
         out.print(supply_chain_review.supply_chain_table(rows))
 
 
+def _render_crypto(ctx, *, target=None) -> None:
+    """Print the crypto findings on the console.
+
+    The rows are the findings :func:`finish_scan_directory` writes to
+    ``depscan.findings.json`` with the category ``crypto``, built from the
+    same records by the crypto converter, so the table's count agrees with
+    the file. The table is left out with the other tables under
+    ``--no-vuln-table``, and a scan with no crypto findings prints nothing
+    here."""
+    if ctx.args.no_vuln_table or not _FINDINGS_WHEN["crypto"](ctx):
+        return
+    out = target if target is not None else console
+    rows = crypto_review.crypto_rows(
+        scan_directory.build_findings(
+            [],
+            converters=("crypto",),
+            evidence_records=ctx.evidence_records,
+            grading_rules=getattr(ctx, "grading_rules", None),
+            converter_kwargs=_finding_converter_kwargs(ctx),
+        )
+    )
+    if rows:
+        out.print(crypto_review.crypto_table(rows))
+
+
 def prints_focus_summary() -> bool:
     """Whether the end of a scan prints the verdict and focus set: not under
     ``--quiet``, and not with JSON output, whose stdout is one document and
@@ -7275,6 +7307,7 @@ def stage_render_reports(ctx):
     rec.record = True
     _render_binary_review(ctx, target=rec)
     _render_supply_chain(ctx, target=rec)
+    _render_crypto(ctx, target=rec)
     # The decisions and gate block prints last into the recorded level-2 report.
     decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
     # The level-2 text above joins the sections the console recorded since
