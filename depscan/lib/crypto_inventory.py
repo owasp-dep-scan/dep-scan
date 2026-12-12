@@ -38,10 +38,10 @@ CBOM_SPEC_VERSION = "1.7"
 #: The languages each engine reads, as the coverage block names them. A
 #: language outside this table has no crypto producer.
 PRODUCER_LANGUAGES = {
-    "golem": ("go",),
+    "golem": ("go", "java", "kotlin", "python", "rust", "js", "typescript"),
     "rusi": ("rust",),
     "kosi": ("kotlin",),
-    "dosai": ("csharp",),
+    "dosai": ("dotnet",),
     "cdxgen": (
         "npm",
         "js",
@@ -52,7 +52,7 @@ PRODUCER_LANGUAGES = {
         "go",
         "rust",
         "kotlin",
-        "csharp",
+        "dotnet",
         "scala",
         "universal",
     ),
