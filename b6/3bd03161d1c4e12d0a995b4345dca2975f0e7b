@@ -1,0 +1,19 @@
+test/test_crypto_producers.py
+  s_3c879e0117ba89::t_f59533140bf6a3 13,310-324,329-334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b63bd03161d1c4e12d0a995b4345dca2975f0e7b",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
