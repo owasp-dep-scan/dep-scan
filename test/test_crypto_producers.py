@@ -1,14 +1,20 @@
-"""The crypto producers' current releases against the committed fixtures.
+"""The crypto producers, built from their main branches, against the
+committed fixtures.
 
 Every test runs the real producer the way the scan drives it, over a copy
 of a corpus fixture, and asserts what the crypto adapter keeps from its
-report. Each is skipped, with the reason, when its producer is not on
-this machine: the argument builders and the adapters are covered against
-hand-built reports by the analysis-lib tests, so the skip takes only
-these live checks out. Nothing is ever written into the committed tree.
+report. The tests expect the producers' main branches, which the local
+test harness builds, so they run only when ``DEPSCAN_LIVE_TOOLS=1`` says
+that harness set this machine up; the pull-request jobs install released
+tools and skip them. Within a run, each test is skipped, with the reason,
+when its producer is not on this machine: the argument builders and the
+adapters are covered against hand-built and recorded reports by the
+analysis-lib tests, so the skip takes only these live checks out. Nothing
+is ever written into the committed tree.
 """
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,6 +26,11 @@ from xbom_lib.rusi import find_rusi_binary
 
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 from analysis_lib.findings.crypto_convert import findings_from_crypto_records
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("DEPSCAN_LIVE_TOOLS") != "1",
+    reason="the live producer checks run with the harness's main-branch tools (DEPSCAN_LIVE_TOOLS=1)",
+)
 
 FIXTURES = Path(__file__).parent.parent / "contrib" / "corpus" / "fixtures"
 POLYGLOT = FIXTURES / "crypto-polyglot-fixture"
