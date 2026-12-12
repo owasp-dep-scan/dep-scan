@@ -1,0 +1,33 @@
+depscan/lib/supply_chain_review.py
+  s_7318da1b9edd46::t_c4d8c3e14d60a2 5-10,45-46,54
+test/test_supply_chain_report.py
+  s_7318da1b9edd46::t_c65cd9b824bcf9 21,51,56-68,78-80,90,120-124,186-187,189-190,193-195
+  s_7318da1b9edd46::t_9700c078dfd41a 69-77,196-201
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_c4d8c3e14d60a2 79-86,7270-7294,7310
+depscan/lib/report.py
+  s_7318da1b9edd46::t_c4d8c3e14d60a2 362-369,785
+  s_7318da1b9edd46::t_499237286f2560 44
+documentation/docs/targets/supply-chain.mdx
+  s_7318da1b9edd46::t_9700c078dfd41a 18
+depscan/lib/crypto_review.py
+  s_7318da1b9edd46::t_f13ff07d28e3cc 1-98
+documentation/docs/reference/cli.mdx
+  s_7318da1b9edd46::t_487528dadc4a03 626
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30227549508762e227666827566c8018f9a6d780",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
