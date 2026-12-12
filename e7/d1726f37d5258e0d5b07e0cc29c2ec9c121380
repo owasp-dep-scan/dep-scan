@@ -1,0 +1,42 @@
+contrib/corpus/labels/crypto-polyglot-fixture.json
+  s_7318da1b9edd46::t_4dfced2dea08ca 253-254,259-260
+  s_7318da1b9edd46::t_5ecccc70dfa4d5 345-358
+contrib/corpus/depscan-score.schema.json
+  s_7318da1b9edd46::t_f0531c7f156ac5 287-300
+contrib/corpus/labels/crypto-js-fixture.json
+  s_7318da1b9edd46::t_4dfced2dea08ca 34-35
+contrib/corpus/crypto_table.py
+  s_7318da1b9edd46::t_aca345401cceb8 66-71,75-82
+  s_7318da1b9edd46::t_4e70710fa75f2d 83-84
+contrib/corpus/score.py
+  s_7318da1b9edd46::t_ae489d3aaf7e2f 504-506,508-521,571-572
+  s_7318da1b9edd46::t_615a1c2757c165 1078-1081,1091-1095,1098-1111,1116-1123
+  s_7318da1b9edd46::t_ddf68bddcacce9 565-567
+  s_7318da1b9edd46::t_dba8e14633f917 1112-1115
+  s_7318da1b9edd46::t_10b9721eca7007 1151-1159,1194-1199
+test/test_corpus_scorer.py
+  s_7318da1b9edd46::t_dba8e14633f917 16,850-857
+  s_7318da1b9edd46::t_b57705dd94527b 820-849,858-888
+documentation/docs/Develop/measuring.mdx
+  s_7318da1b9edd46::t_f569f986a0316b 127-131,242-244,253-255,264-267
+contrib/corpus/floors.json
+  s_7318da1b9edd46::t_1489124b882c3a 3,239,253-259,264,269,289,303-304,308-309,319,323-324,328-329
+contrib/corpus/depscan-labels.schema.json
+  s_7318da1b9edd46::t_ae489d3aaf7e2f 344-348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7d1726f37d5258e0d5b07e0cc29c2ec9c121380",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
