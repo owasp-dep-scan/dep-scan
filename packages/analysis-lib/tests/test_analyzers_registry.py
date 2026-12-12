@@ -326,5 +326,5 @@ def test_the_shipped_axis_declarations():
     assert grader("supply-chain").name == "cdx-audit"
     assert grader("crypto").name == "crypto"
     assert grader("memory-safety").name == "memory-safety"
-    assert grader("memory-safety").axes == {"presence": ("weakness",)}
+    assert grader("memory-safety").axes == {"presence": ("weakness", "presence")}
     assert registry.grader_for("isolation") is None

@@ -1,0 +1,74 @@
+[
+  {
+    "rule": "MS-BOUND-006",
+    "cwe": "CWE-121",
+    "kind": "fixed-extent-overrun",
+    "file": "vendor/libsizes/src.c",
+    "line": 24,
+    "column": 21,
+    "severity": "high",
+    "confidence": "medium",
+    "message": "256: a write or copy overruns a fixed buffer's declared capacity - a constant length past the extent, an unbounded string copy into it, or a loop bounded by an unvalidated count",
+    "function": "bad_memcpy_large_const",
+    "flow": [
+      {
+        "file": "vendor/libsizes/src.c",
+        "line": 24,
+        "code": "256",
+        "role": "length-argument"
+      },
+      {
+        "file": "vendor/libsizes/src.c",
+        "line": 24,
+        "code": "memcpy(buf, in, 256)",
+        "role": "memory-operation"
+      },
+      {
+        "code": "origin: constant",
+        "role": "origin"
+      },
+      {
+        "code": "destination extent const:16",
+        "role": "destination"
+      }
+    ],
+    "fingerprint": "6045041f266c7170bdceed2223d48ecb4faaa138b7934df0195ad6f1b4792f71",
+    "atom": "app.atom"
+  },
+  {
+    "rule": "MS-BOUND-006",
+    "cwe": "CWE-121",
+    "kind": "fixed-extent-overrun",
+    "file": "vendor/libsizes/src.c",
+    "line": 31,
+    "column": 21,
+    "severity": "high",
+    "confidence": "medium",
+    "message": "48: a write or copy overruns a fixed buffer's declared capacity - a constant length past the extent, an unbounded string copy into it, or a loop bounded by an unvalidated count",
+    "function": "bad_memcpy_small_const",
+    "flow": [
+      {
+        "file": "vendor/libsizes/src.c",
+        "line": 31,
+        "code": "48",
+        "role": "length-argument"
+      },
+      {
+        "file": "vendor/libsizes/src.c",
+        "line": 31,
+        "code": "memcpy(buf, in, 48)",
+        "role": "memory-operation"
+      },
+      {
+        "code": "origin: constant",
+        "role": "origin"
+      },
+      {
+        "code": "destination extent const:16",
+        "role": "destination"
+      }
+    ],
+    "fingerprint": "4263104ead20dcc4136202cdc201fde4df1c2afbaa564c103ca4eed261b73e8a",
+    "atom": "app.atom"
+  }
+]

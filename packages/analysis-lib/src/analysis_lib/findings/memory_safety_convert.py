@@ -38,9 +38,10 @@ a budget a run hit) become coverage reasons, so a finding never reads as
 the whole story when the run behind it was incomplete.
 """
 
-from typing import Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from analysis_lib.evidence import Evidence
+from analysis_lib.findings.exploitability import is_binary_facts_record
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import (
     Coverage,
@@ -50,6 +51,7 @@ from analysis_lib.findings.model import (
     Location,
     Producer,
 )
+from analysis_lib.purls import comparable_purl
 
 #: The capability a memory-safety finding's coverage names, as the doctor
 #: names it.
@@ -203,6 +205,119 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
     return finding
 
 
+#: The evidence string that names the binary-symbol join: the digest is
+#: the binary's own sha256, blint's reading of what shipped.
+_BINARY_SYMBOLS_PREFIX = "blint/binarySymbols/v1="
+
+
+def _symbol_hit(names: Iterable[Any], function: str) -> bool:
+    """Whether the function's symbol is among the binary's symbol names:
+    the exact name, or either spelling before the first parenthesis of a
+    demangled signature. A mangled name that carries neither spelling is
+    no hit: the join never guesses through an encoding it cannot read.
+    """
+    want = str(function).strip()
+    base = want.split("(", 1)[0].strip()
+    for name in names or []:
+        name = str(name or "").strip()
+        if not name:
+            continue
+        if name == want:
+            return True
+        head = name.split("(", 1)[0].strip()
+        if base and head and head == base:
+            return True
+    return False
+
+
+def _facts_by_purl(records: Iterable[Evidence]) -> Dict[str, List[Evidence]]:
+    """The per-binary facts records blint wrote, by the comparable purl
+    each one speaks for. A facts record of a component no finding names is
+    kept too: the join looks up by purl, not by the finding's order."""
+    index: Dict[str, List[Evidence]] = {}
+    for record in records or []:
+        if not is_binary_facts_record(record):
+            continue
+        for purl in record.subject.purls:
+            index.setdefault(comparable_purl(purl), []).append(record)
+    return index
+
+
+def _link_shipped_binary(
+    record: Evidence, finding: Finding, facts_index: Dict[str, List[Evidence]]
+) -> Finding:
+    """The finding of an atom weakness record, with the binary the same
+    component ships as linked in when the record's function is one the
+    binary's symbol names carry.
+
+    A hit adds the binary's digest as the finding's evidence
+    (``blint/binarySymbols/v1=<sha256>``) and the binary's path as a
+    ``blint:binary`` property: the path, the digest and the names are
+    blint's, and the match is the exact function name or its spelling
+    before the first parenthesis of a demangled name. A binary whose
+    symbol table is stripped or cut short cannot tell whether the function
+    is in it, which becomes a coverage reason on the finding instead, and
+    the finding's presence stays what atom's record gave.
+    """
+    attributes = record.attributes if isinstance(record.attributes, Mapping) else {}
+    function = str(attributes.get("function") or "").strip()
+    if not function or not record.subject.purls:
+        return finding
+    linked: List[Evidence] = []
+    seen_purls = set()
+    for purl in record.subject.purls:
+        key = comparable_purl(purl)
+        if key in seen_purls:
+            continue
+        seen_purls.add(key)
+        linked.extend(facts for facts in facts_index.get(key, []) if facts not in linked)
+    if not linked:
+        return finding
+    evidence = list(finding.evidence or [])
+    properties = list(finding.properties or [])
+    reasons = list(finding.coverage.reasons or [])
+    for facts in linked:
+        facts_attributes = facts.attributes if isinstance(facts.attributes, Mapping) else {}
+        symbols = facts_attributes.get("symbols")
+        symbols = symbols if isinstance(symbols, Mapping) else {}
+        binary = facts.locations[0].file if facts.locations else ""
+        names = symbols.get("names") if isinstance(symbols.get("names"), list) else []
+        if _symbol_hit(names or [], function):
+            digest = facts_attributes.get("sha256")
+            if digest:
+                marker = f"{_BINARY_SYMBOLS_PREFIX}{digest}"
+                if marker not in evidence:
+                    evidence.append(marker)
+            if binary and not any(
+                p.name == "blint:binary" and p.value == binary for p in properties
+            ):
+                properties.append(FindingProperty(name="blint:binary", value=binary))
+            continue
+        stripped = symbols.get("stripped") is True
+        complete = symbols.get("complete") is False
+        if not stripped and not complete:
+            continue
+        causes = []
+        if stripped:
+            causes.append("is stripped")
+        if complete:
+            causes.append("its symbol list is not the whole table")
+        detail = (
+            f"the binary {binary or 'the component ships as'} {' and '.join(causes)}; "
+            f"whether the function {function} is in it is not assessed"
+        )
+        reason = CoverageReason(capability=MEMORY_SAFETY_CAPABILITY, reason="coverage-gap", detail=detail)
+        if reason not in reasons:
+            reasons.append(reason)
+    if evidence and finding.evidence != evidence:
+        finding.evidence = evidence
+    if properties and finding.properties != properties:
+        finding.properties = properties
+    if reasons:
+        finding.coverage = Coverage(state=finding.coverage.state, reasons=reasons)
+    return finding
+
+
 def _call_site_text(site: dict) -> str:
     """One golem call-site record as text: the place, the C symbol, golem's
     confidence and each argument's shape, owner and pinned state, for
@@ -305,10 +420,15 @@ def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -
     and kosi plugins through the shared contract) become the defect
     findings; the boundary inventory records (the ones carrying the
     ``unsafe-boundary`` marker) become the informational per-component
-    findings. A record of another kind is not this converter's to say, and
-    a weakness record whose attributes carry no rule id is counted as a
-    defect in the record, not silently dropped: it is skipped, and the count
-    of the skipped ones is what the caller's analyzer entry states.
+    findings. An atom weakness record whose component ships as a binary
+    the blint facts carry, and whose function is one the binary's symbol
+    names carry, is linked to that binary: the finding cites the binary's
+    digest as its evidence, and a binary that cannot tell (stripped, or a
+    cut symbol list) becomes a coverage reason. A record of another kind
+    is not this converter's to say, and a weakness record whose attributes
+    carry no rule id is counted as a defect in the record, not silently
+    dropped: it is skipped, and the count of the skipped ones is what the
+    caller's analyzer entry states.
     """
     findings: List[Finding] = []
     seen = set()
@@ -318,7 +438,9 @@ def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -
     #: How many distinct findings each base id was given so far, per
     #: producer, since two producers can spell the same rule id.
     occurrences: Dict[str, int] = {}
-    for record in records or []:
+    all_records = list(records or [])
+    facts_index = _facts_by_purl(all_records)
+    for record in all_records:
         if record.kind == "weakness" and _evidence_prefix(record.producer.name):
             identity = _weakness_identity(record)
             if identity in weakness_seen:
@@ -330,6 +452,8 @@ def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -
                 occurrences[finding.id] = occurrence + 1
                 if occurrence:
                     finding = _weakness_finding(record, occurrence)
+            if finding is not None and record.producer.name == "atom":
+                finding = _link_shipped_binary(record, finding, facts_index)
         elif (
             record.kind == "annotation"
             and record.producer.name in _BOUNDARY_RULES

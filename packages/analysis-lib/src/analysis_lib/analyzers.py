@@ -729,7 +729,12 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     adapter="memory_safety",
     findings="findings_from_memory_safety_records",
     categories=("memory-safety",),
-    axes={"presence": ("weakness",)},
+    axes={
+        # The finding's own weakness record states what atom judged; a
+        # binary the blint facts attribute to the same component, whose
+        # symbol table is readable whole, states the code ships.
+        "presence": ("weakness", "presence")
+    },
     # The unsafe-boundary inventory findings golem, rusi and kosi feed in
     # count the places native code is entered; they are facts, not defects.
     informational_rules=("MS-BOUNDARY-*",),
