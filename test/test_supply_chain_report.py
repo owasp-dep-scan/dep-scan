@@ -148,7 +148,13 @@ def test_a_scan_prints_the_table_unless_tables_are_off(
             )
         )
         text = saved[str(reports / "depscan.txt")]
-        supply = [f for f in result.findings if f["producer"]["name"] == "cdx-audit"]
+        # The container report's cbom-security annotations are crypto
+        # findings, which the supply-chain table does not count.
+        supply = [
+            f
+            for f in result.findings
+            if f["producer"]["name"] == "cdx-audit" and f["category"] != "crypto"
+        ]
         assert supply
         if no_table:
             assert "Supply-Chain Audit Results" not in text
