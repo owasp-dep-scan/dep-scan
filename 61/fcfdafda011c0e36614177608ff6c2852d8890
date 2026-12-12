@@ -1,0 +1,23 @@
+contrib/corpus/floors.json
+  s_3c879e0117ba89::t_4d0b6ce1919c44 3,324
+depscan/lib/crypto_inventory.py
+  s_3c879e0117ba89::t_8c157961e9b207 41
+test/test_crypto_inventory.py
+  s_3c879e0117ba89::t_7335ead9a2b6ba 108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61fcfdafda011c0e36614177608ff6c2852d8890",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
