@@ -98,9 +98,11 @@ def test_golem_on_the_go_module(tmp_path, golem_cmd):
     assert any(identity.startswith("oid=1.3.14.3.2.26") for identity in identities)
     findings = findings_from_crypto_records(records)
     sha1 = [f for f in findings if f.rule == "GOLEM-CRYPTO-WEAK-SHA1"]
-    assert len(sha1) == 1
-    assert sha1[0].properties and any(
-        p.name == "crypto.kind" and p.value == "misuse" for p in sha1[0].properties
+    # One finding per file: the two SHA-1 uses are distinct places.
+    assert len(sha1) == 2
+    assert all(
+        any(p.name == "crypto.kind" and p.value == "misuse" for p in f.properties or [])
+        for f in sha1
     )
 
 
@@ -279,8 +281,9 @@ def test_dosai_on_the_dotnet_subtree(tmp_path):
     findings = findings_from_crypto_records(records)
     sha1 = [f for f in findings if f.rule == "DOSAI-CRYPTO-WEAK-HASH-SHA1"]
     assert len(sha1) == 1
-    assert sha1[0].properties and any(
-        p.name == "crypto.kind" and p.value == "misuse" for p in sha1[0].properties
+    assert all(
+        any(p.name == "crypto.kind" and p.value == "misuse" for p in f.properties or [])
+        for f in sha1
     )
 
 
