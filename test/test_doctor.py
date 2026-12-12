@@ -581,13 +581,19 @@ def test_plugin_matrix_baseline(plugins_env, fakes):
 
 
 @pytest.mark.parametrize("plugin", ALL_PLUGIN_TOOLS)
-def test_removing_one_plugin_changes_only_its_dependents(plugin, plugins_env):
+def test_removing_one_plugin_changes_only_its_dependents(plugin, plugins_env, monkeypatch):
     """Removing one binary flips exactly the capabilities that need it.
 
     The expected set comes from the capability table itself, so this checks
     that the discovery wiring agrees with the table: whatever the table says
     depends on the tool is what flips, and nothing else.
     """
+    # A machine that exports the engines' env overrides would keep the
+    # removed tool reachable through it; the test is about the discovery
+    # wiring, so the overrides come off.
+    for var in ("GOLEM_CMD", "DEPSCAN_GOLEM_BINARY", "RUSI_CMD", "DEPSCAN_RUSI_BINARY",
+                "KOSI_CMD", "DOSAI_CMD", "DEPSCAN_DOSAI_BINARY"):
+        monkeypatch.delenv(var, raising=False)
     baseline = _capability_signature(doctor_mod.doctor())
     binary = plugins_env.binaries[plugin]
     away = _remove(binary)
@@ -1091,6 +1097,11 @@ def install_env(request, plugins_env, fakes, monkeypatch):
     (package / "package.json").write_text("{}", encoding="utf-8")
     monkeypatch.delenv("CDXGEN_PLUGINS_DIR")
     monkeypatch.delenv("CDXGEN_CMD")
+    # The engines' env overrides name binaries outside the stripped PATH;
+    # a machine that exports them would leak into the discovery cases.
+    for var in ("GOLEM_CMD", "DEPSCAN_GOLEM_BINARY", "RUSI_CMD", "DEPSCAN_RUSI_BINARY",
+                "KOSI_CMD", "DOSAI_CMD", "DEPSCAN_DOSAI_BINARY"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("PATH", str(path_dir))
     monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
     return SimpleNamespace(plugins_dir=installed, path_dir=path_dir)
