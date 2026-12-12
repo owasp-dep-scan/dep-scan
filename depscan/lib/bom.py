@@ -1610,11 +1610,17 @@ def _run_kosi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
         LOG.debug("kosi runner unavailable: %s", e)
         return None
     report_path = os.path.join(_fallback_report_dir(bom_dir, "kosi", options), "kosi.json")
+    # kosi's memory-safety passes run on the resolved and compile tiers
+    # only; the syntax tier reads source alone and its report states that
+    # it runs none. A scan with the memory-safety check asks for the
+    # resolved tier, which reads the same sources plus the jars the tree
+    # already holds, and never starts Gradle or Maven.
+    backend = "resolved" if options.get("memory_safety") else KOSI_DEFAULT_BACKEND
     with tool_activity("kosi", _project_label(src_dir)):
         res = run_kosi(
             src_dir,
             report_path,
-            backend=KOSI_DEFAULT_BACKEND,
+            backend=backend,
             logger=LOG,
             **_tool_table_arguments(options, "kosi"),
         )
@@ -2067,6 +2073,36 @@ def _run_reachability_tool(
             tool.name,
             cdxgen_report_path,
         )
+        if (
+            options.get("memory_safety")
+            and src_dir
+            and os.path.isdir(src_dir)
+            and (
+                (
+                    tool.name == "golem"
+                    and isinstance(report, dict)
+                    and not isinstance(report.get("memorySafetyFindings"), list)
+                )
+                or (
+                    tool.name == "kosi"
+                    and isinstance(report, dict)
+                    and str((report.get("options") or {}).get("backend") or "") == "syntax"
+                )
+            )
+        ):
+            # The report answers reachability, but the memory-safety check
+            # was on and the report cannot carry its findings: cdxgen's
+            # golem run runs the inventory only when its own flag asked,
+            # and kosi's syntax tier runs no memory-safety passes at all.
+            # The tool runs again itself (the fallback adds the pass, or
+            # the resolved tier that does run them) and keeps its report
+            # under analysis/, so the check reads findings and not a
+            # report that could not have carried any. A rerun that did not
+            # finish leaves the readable report in place.
+            rerun = tool.run_fallback(src_dir, bom_dir, options, _is_report_ok(tool), _json_load)
+            if rerun is not None:
+                report = rerun
+                source = _fallback_source_for(tool, options)
     else:
         # FALLBACK: cdxgen did not produce a report (plugins unavailable, or
         # reachability invoked without cdxgen). Run the tool directly; it
@@ -2419,13 +2455,19 @@ def _find_named_report(
     layout: bool = True,
     legacy: bool = True,
     unit: Optional[str] = None,
+    prefer_memory_safety: bool = False,
 ):
     """The first of ``tool``'s known report names that holds a readable raw
     report, as (parsed report, directory-relative name).
 
     The current layout's places come first (the project ``token`` names,
     ``root`` by default), then the top-level names earlier layouts used;
-    ``layout`` and ``legacy`` turn either set off."""
+    ``layout`` and ``legacy`` turn either set off. With
+    ``prefer_memory_safety`` a readable report that carries no
+    memory-safety findings yields to a later one that carries them, and
+    answers only when no place holds a report with the findings attached:
+    the durable copy cdxgen persisted can predate the pass a scan asked
+    for, whose findings the direct run wrote under ``analysis/``."""
     from custom_json_diff.lib.utils import json_load as _json_load
 
     is_report_ok = _is_report_ok(tool)
@@ -2433,6 +2475,7 @@ def _find_named_report(
         *(_layout_report_names(tool, tool_types, token, unit) if layout else []),
         *(tool.report_names(tool_types) if legacy else []),
     ]
+    first: Optional[Tuple[Any, str]] = None
     for relative in relatives:
         path = os.path.join(bom_dir, *relative.split("/"))
         if not os.path.isfile(path):
@@ -2445,8 +2488,18 @@ def _find_named_report(
             require_report=True,
             fail_on_error=fail_on_error,
         )
-        if data is not None:
+        if data is None:
+            continue
+        if not prefer_memory_safety:
             return data, relative
+        if first is None:
+            first = (data, relative)
+        if isinstance(data, dict) and isinstance(
+            data.get("memorySafetyFindings", data.get("memory_safety_findings")), list
+        ):
+            return data, relative
+    if first is not None:
+        return first
     return None, ""
 
 

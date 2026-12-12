@@ -3932,7 +3932,7 @@ def _plugin_memsafe_results(
 
     results: List[AdapterResult] = []
     producer_runs: List[Dict[str, Any]] = []
-    places = boundary_inventory.scan_report_places(ctx, scan)
+    places = boundary_inventory.scan_report_places(ctx, scan, prefer_memory_safety=True)
     bom_components = _memory_safety_bom_components(scan)
     token, unit = boundary_inventory._project_places(scan)[0]
     for producer in contract_adapter.PRODUCER_NAMES:

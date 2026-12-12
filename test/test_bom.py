@@ -479,6 +479,161 @@ def test_a_universal_scan_runs_the_tool_whose_purl_type_the_bom_carries(tmp_path
     assert calls == []
 
 
+def test_a_golem_report_without_the_memory_safety_findings_runs_golem_again(tmp_path):
+    """A scan with the memory-safety check reads a golem report that could
+    carry its findings: the durable copy cdxgen persisted runs no inventory
+    (cdxgen's own flag was never passed), so golem runs again itself and
+    the records come from the report that second run wrote. A scan without
+    the check keeps the readable report it already has."""
+    from depscan.lib import bom as bom_mod
+
+    bom_file = tmp_path / "sbom-go.cdx.json"
+    bom_file.write_text(json.dumps({"components": [{"purl": "pkg:golang/app@1"}]}))
+    _write_golem_report(tmp_path / "go-semantics.slices.json")
+
+    calls = []
+
+    def run_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
+        calls.append(src_dir)
+        return {"tool": {"name": "golem"}, "callGraph": {}, "memorySafetyFindings": []}
+
+    tool = dataclasses.replace(bom_mod.GOLEM_TOOL, run_fallback=run_fallback)
+    options = {
+        "project_type": ["go"],
+        "reachability_analyzer": "SemanticReachability",
+        "memory_safety": True,
+    }
+    assert bom_mod._run_reachability_tool(str(bom_file), str(tmp_path), options, tool) is not None
+    assert calls, "the report without the findings was not the one this scan asked for"
+
+    calls.clear()
+    without_check = {
+        "project_type": ["go"],
+        "reachability_analyzer": "SemanticReachability",
+    }
+    assert (
+        bom_mod._run_reachability_tool(str(bom_file), str(tmp_path), without_check, tool)
+        is not None
+    )
+    assert calls == []
+
+    calls.clear()
+    broken = dataclasses.replace(
+        bom_mod.GOLEM_TOOL,
+        run_fallback=lambda *args: None,
+    )
+    assert (
+        bom_mod._run_reachability_tool(str(bom_file), str(tmp_path), options, broken) is not None
+    )
+
+
+def test_a_syntax_tier_kosi_report_runs_kosi_on_the_resolved_tier(tmp_path, monkeypatch):
+    """The memory-safety passes of kosi run on the resolved tier, not the
+    syntax tier a reachability run reads source with: a scan with the
+    check runs kosi again on the resolved tier, and one without keeps the
+    syntax run."""
+    from depscan.lib import bom as bom_mod
+
+    bom_file = tmp_path / "sbom-kotlin.cdx.json"
+    bom_file.write_text(json.dumps({"components": []}))
+    (tmp_path / "kotlin-semantics.slices.json").write_text(
+        json.dumps(
+            {"tool": {"name": "kosi"}, "options": {"backend": "syntax"}, "callGraph": {}}
+        ),
+        encoding="utf-8",
+    )
+
+    backends = []
+
+    def recording_run_kosi(src_dir, out_path, *, backend="syntax", **kwargs):
+        backends.append(backend)
+        Path(out_path).write_text(
+            json.dumps(
+                {
+                    "tool": {"name": "kosi"},
+                    "options": {"backend": backend},
+                    "callGraph": {},
+                    "memorySafetyFindings": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        class Result:
+            skipped = False
+            success = True
+
+        return Result()
+
+    monkeypatch.setattr("xbom_lib.kosi.run_kosi", recording_run_kosi)
+    options = {
+        "project_type": ["kotlin"],
+        "reachability_analyzer": "SemanticReachability",
+        "memory_safety": True,
+    }
+    assert (
+        bom_mod._run_reachability_tool(str(bom_file), str(tmp_path), options, bom_mod.KOSI_TOOL)
+        is not None
+    )
+    # The durable report under test was written by cdxgen; the scan's own
+    # kosi run is the rerun, on the resolved tier.
+    assert backends == ["resolved"], backends
+
+    backends.clear()
+    without_check = {
+        "project_type": ["kotlin"],
+        "reachability_analyzer": "SemanticReachability",
+    }
+    assert (
+        bom_mod._run_reachability_tool(
+            str(bom_file), str(tmp_path), without_check, bom_mod.KOSI_TOOL
+        )
+        is not None
+    )
+    # The durable report serves a scan without the check; kosi runs only
+    # when the rerun asked for the resolved tier.
+    assert backends == []
+
+
+def test_the_memory_safety_read_prefers_the_report_that_carries_the_findings(tmp_path):
+    """The layout ranks the report cdxgen persisted first, and that copy
+    can predate the pass the scan asked for: the memory-safety read takes
+    the direct run's report under ``analysis/`` when it carries the
+    findings, and the durable copy answers when neither does."""
+    from depscan.lib.bom import GOLEM_TOOL, _find_named_report
+
+    _write_golem_report(tmp_path / "slices" / "go" / "root" / "semantics.slices.json")
+    _write_golem_report(tmp_path / "analysis" / "golem" / "go" / "root" / "golem.json")
+    report, source = _find_named_report(str(tmp_path), GOLEM_TOOL, ["go"], False, token="root")
+    assert source == "slices/go/root/semantics.slices.json"
+
+    direct = tmp_path / "direct"
+    _write_golem_report(direct / "slices" / "go" / "root" / "semantics.slices.json")
+    report_path = direct / "analysis" / "golem" / "go" / "root" / "golem.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(
+        json.dumps(
+            {
+                "tool": {"name": "golem"},
+                "callGraph": {},
+                "memorySafetyFindings": [{"ruleId": "GOLEM-MS-CGO-002"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    report, source = _find_named_report(
+        str(direct), GOLEM_TOOL, ["go"], False, token="root", prefer_memory_safety=True
+    )
+    assert source == "analysis/golem/go/root/golem.json"
+    assert report is not None
+    assert report.get("memorySafetyFindings"), "the durable copy was read instead"
+
+    report, source = _find_named_report(
+        str(tmp_path), GOLEM_TOOL, ["go"], False, token="root", prefer_memory_safety=True
+    )
+    assert source == "slices/go/root/semantics.slices.json"
+
+
 def test_the_binary_check_keeps_the_cdxgen_bom_on_a_source_scan(tmp_path, monkeypatch):
     """`--checks binary` on a source scan reviews binaries beside the cdxgen
     inventory instead of replacing it with a blint BOM.

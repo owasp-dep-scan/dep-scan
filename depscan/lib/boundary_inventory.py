@@ -47,11 +47,17 @@ def _tool_types(tool, project_type: str) -> List[str]:
     return []
 
 
-def scan_report_places(ctx, scan) -> dict:
+def scan_report_places(ctx, scan, *, prefer_memory_safety: bool = False) -> dict:
     """The parsed raw reports of each producer this scan type holds, with
     the place each was read from, as ``{tool name: [(report, path), ...]}``,
     read from the scan's own places only. ``path`` is the report's
-    directory-relative forward-slash spelling."""
+    directory-relative forward-slash spelling.
+
+    ``prefer_memory_safety`` reads the report that carries the
+    memory-safety findings when more than one place holds a readable one:
+    the layout ranks the report cdxgen persisted first, and that copy can
+    predate the pass a scan with the memory-safety check asked for, whose
+    findings the direct run wrote under ``analysis/`` instead."""
     from depscan.lib.bom import GOLEM_TOOL, KOSI_TOOL, RUSI_TOOL, _find_named_report
 
     bases = []
@@ -69,7 +75,14 @@ def scan_report_places(ctx, scan) -> dict:
         for token, unit in _project_places(scan):
             for base in bases:
                 report, relative = _find_named_report(
-                    base, tool, types, False, token=token, legacy=False, unit=unit
+                    base,
+                    tool,
+                    types,
+                    False,
+                    token=token,
+                    legacy=False,
+                    unit=unit,
+                    prefer_memory_safety=prefer_memory_safety,
                 )
                 key = (
                     os.path.realpath(os.path.join(base, *relative.split("/"))) if relative else ""
