@@ -355,8 +355,12 @@ def run_blint_reviews(
     try:
         kwargs: Dict[str, Any] = {"exclude": list(exclude), "quiet": True}
         if memory_safety:
+            # The rules read the functions the disassembler produces; blint's
+            # CLI turns --disassemble on with --memory-safety and the API
+            # caller does the same.
             kwargs["memory_safety"] = True
             kwargs["min_confidence"] = min_confidence
+            kwargs["disassemble"] = True
         batch = analyze_many(src_dirs, **kwargs)
         findings = [f for unit in batch.results for f in unit.findings]
         reviews = [r for unit in batch.results for r in unit.reviews]
