@@ -1,27 +1,28 @@
 """Conversion of memory-safety evidence records into dep-scan findings.
 
-Two producers feed this converter, and they become two shapes of finding.
+Four producers feed this converter, and they become two shapes of finding.
 
-atom's ``weakness`` records (one per finding of the ``memory-safety``
-command) become defect findings of the ``memory-safety`` category: the rule
-id, the CWE as the integer the ``CWE-<number>`` string names, the severity
-and confidence atom reported, the message as the title, the finding's file
-and line with the function it sits in, and the flow as the record's witness
-path. The id is the ``dsf1`` fingerprint over the category, the rule, the
-component set, the file, the function and the memory-operation call names
-the adapter kept in the record's attributes; atom's own line-free
-fingerprint rides beside it in the finding's evidence as
-``atom/memorySafety/v1=<fingerprint>``, so a reader can match the finding
-back to atom's SARIF without adopting atom's recipe as dep-scan's. Two
-distinct atom findings can agree on every one of those inputs (two frees of
-one pointer in one function); atom tells them apart with its own
-fingerprint, and the second and later ones add an ``occurrence/<n>`` symbol
-to their ``dsf1`` inputs, counted in atom's output order, so every atom
-finding keeps its own id. The first keeps the id it had without the
-symbol, and no other category's ids change. A
+The weakness records (one per finding of the producer's memory-safety
+analysis) become defect findings of the ``memory-safety`` category: the rule
+id, the CWE as the integer it names, the severity and confidence the
+producer reported, the message as the title, the finding's place (the file
+and line for the source analyzers, the binary and instruction offset for
+blint) with the function it sits in, and the flow or trace as the record's
+witness path. The id is the ``dsf1`` fingerprint over the category, the
+rule, the component set, the place, the function and the API or function
+names the adapter kept in the record's attributes; the producer's own
+line-free fingerprint rides beside it in the finding's evidence as
+``<producer>/memorySafety/v1=<fingerprint>``, so a reader can pair the
+finding back to the producer's SARIF without adopting its recipe as
+dep-scan's. Two distinct producer findings can agree on every one of those
+inputs (two frees of one pointer in one function); the producer tells them
+apart with its own fingerprint, and the second and later ones add an
+``occurrence/<n>`` symbol to their ``dsf1`` inputs, counted in the
+producer's output order, so every finding keeps its own id. The first keeps
+the id it had without the symbol, and no other category's ids change. A
 finding the instances of one C++ template share carries the instance list
-as an ``atom:instances`` property; dep-scan never groups or splits what
-atom grouped.
+as an ``atom:instances`` property; dep-scan never groups or splits what a
+producer grouped.
 
 The unsafe-boundary inventory records (:mod:`analysis_lib.evidence.adapters.boundaries`)
 become one informational finding per component and producer: the
@@ -63,6 +64,10 @@ _CONFIDENCES = ("high", "medium", "low")
 
 _ATOM_EVIDENCE_PREFIX = "atom/memorySafety/v1="
 
+#: The producers whose findings the shared contract carries; their evidence
+#: strings spell the recipe with the producer's own name.
+CONTRACT_PRODUCERS = ("rusi", "golem", "kosi")
+
 #: The attribute the boundary records carry, and the rule id prefix each
 #: producer's inventory findings use.
 _BOUNDARY_MARKER = "unsafe-boundary"
@@ -85,19 +90,24 @@ def _coverage(record: Evidence) -> Coverage:
 
 
 def _cwe_int(value) -> Optional[int]:
-    """The integer of atom's ``CWE-<number>`` string, or None when the
-    string does not name one. A dropped CWE is a defect in the record, not
-    a reason to drop the finding: the rule id still identifies it."""
+    """The integer CWE the record carries: the number the shared contract
+    and blint write as given, or the number of the ``CWE-<number>`` string
+    atom writes. A dropped CWE is a defect in the record, not a reason to
+    drop the finding: the rule id still identifies it."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
     text = str(value or "").strip().upper()
     if text.startswith("CWE-") and text[4:].isdigit():
         return int(text[4:])
     return None
 
 
-def _atom_symbols(record: Evidence, occurrence: int = 0) -> List[str]:
-    """The ``dsf1`` symbols of one atom record: the memory-operation call
-    names, and for the second and later finding that shares every other
-    input, its ``occurrence/<n>`` ordinal."""
+def _weakness_symbols(record: Evidence, occurrence: int = 0) -> List[str]:
+    """The ``dsf1`` symbols of one weakness record: the API names the
+    adapter kept, and for the second and later finding that shares every
+    other input, its ``occurrence/<n>`` ordinal."""
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     api_names = attributes.get("apiNames")
     symbols = [str(name) for name in api_names] if isinstance(api_names, list) else []
@@ -106,17 +116,47 @@ def _atom_symbols(record: Evidence, occurrence: int = 0) -> List[str]:
     return symbols
 
 
-def _atom_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding]:
-    """The defect finding of one atom weakness record; ``occurrence`` is
+def _evidence_prefix(producer_name: str) -> Optional[str]:
+    """The evidence string prefix that names the producer's own fingerprint
+    recipe, or None for a producer this converter does not handle."""
+    if producer_name == "atom":
+        return _ATOM_EVIDENCE_PREFIX
+    if producer_name in CONTRACT_PRODUCERS:
+        return f"{producer_name}/memorySafety/v1="
+    return None
+
+
+def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding]:
+    """The defect finding of one weakness record; ``occurrence`` is
     its ordinal among the distinct findings that share its other
     fingerprint inputs."""
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
+    producer_name = record.producer.name
+    prefix = _evidence_prefix(producer_name)
+    if prefix is None:
+        return None
     rule = str(attributes.get("rule") or "").strip()
     if not rule:
         return None
     file = record.locations[0].file if record.locations else ""
     function = str(attributes.get("function") or "")
     components = sorted(record.subject.purls)
+    column = attributes.get("column")
+    location = Location(
+        file=file,
+        line=record.locations[0].line,
+        column=column if isinstance(column, int) and not isinstance(column, bool) else None,
+        function=function or None,
+    )
+    kind_name = "atom:kind" if producer_name == "atom" else f"{producer_name}:kind"
+    properties = [FindingProperty(name=kind_name, value=str(attributes.get("kind")))]
+    if producer_name == "atom" and attributes.get("instances"):
+        properties.append(
+            FindingProperty(
+                name="atom:instances",
+                value=", ".join(str(v) for v in attributes.get("instances", [])),
+            )
+        )
     finding = Finding(
         id=finding_fingerprint(
             "memory-safety",
@@ -124,7 +164,7 @@ def _atom_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding]:
             components,
             file=file,
             function=function,
-            symbols=_atom_symbols(record, occurrence),
+            symbols=_weakness_symbols(record, occurrence),
         ),
         category="memory-safety",
         rule=rule,
@@ -133,36 +173,17 @@ def _atom_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding]:
         if attributes.get("severity") in _SEVERITIES
         else "unknown",
         coverage=_coverage(record),
-        producer=Producer(name="atom", version=record.producer.version),
+        producer=Producer(name=producer_name, version=record.producer.version),
         confidence=attributes.get("confidence")
         if attributes.get("confidence") in _CONFIDENCES
         else None,
         cwes=[cwe] if (cwe := _cwe_int(attributes.get("cwe"))) else None,
         components=components or None,
-        locations=[
-            Location(file=file, line=record.locations[0].line, function=function or None)
-        ]
-        if file
-        else None,
-        evidence=[f"{_ATOM_EVIDENCE_PREFIX}{attributes.get('fingerprint')}"]
+        locations=[location] if file else None,
+        evidence=[f"{prefix}{attributes.get('fingerprint')}"]
         if attributes.get("fingerprint")
         else None,
-        properties=(
-            [
-                FindingProperty(name="atom:kind", value=str(attributes.get("kind"))),
-                *(
-                    [
-                        FindingProperty(
-                            name="atom:instances",
-                            value=", ".join(str(v) for v in attributes.get("instances", [])),
-                        )
-                    ]
-                    if attributes.get("instances")
-                    else []
-                ),
-            ]
-            or None
-        ),
+        properties=properties or None,
     )
     return finding
 
@@ -265,33 +286,35 @@ def _boundary_finding(record: Evidence) -> Optional[Finding]:
 def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -> List[Finding]:
     """The findings of the memory-safety records the evidence adapters made.
 
-    atom's weakness records become the defect findings; the boundary
-    inventory records (the ones carrying the ``unsafe-boundary`` marker)
-    become the informational per-component findings. A record of another
-    kind or producer is not this converter's to say, and a weakness record
-    whose attributes carry no rule id is counted as a defect in the record,
-    not silently dropped: it is skipped, and the count of the skipped ones
-    is what the caller's analyzer entry states.
+    The weakness records of the source analyzers (atom, and the rusi, golem
+    and kosi plugins through the shared contract) become the defect
+    findings; the boundary inventory records (the ones carrying the
+    ``unsafe-boundary`` marker) become the informational per-component
+    findings. A record of another kind is not this converter's to say, and
+    a weakness record whose attributes carry no rule id is counted as a
+    defect in the record, not silently dropped: it is skipped, and the count
+    of the skipped ones is what the caller's analyzer entry states.
     """
     findings: List[Finding] = []
     seen = set()
-    #: The atom findings already converted, by atom's own identity, so a
-    #: record that arrives twice is one finding.
-    atom_seen = set()
-    #: How many distinct atom findings each base id was given so far.
-    atom_occurrences: Dict[str, int] = {}
+    #: The findings already converted, by their producer's own identity, so
+    #: a record that arrives twice is one finding.
+    weakness_seen = set()
+    #: How many distinct findings each base id was given so far, per
+    #: producer, since two producers can spell the same rule id.
+    occurrences: Dict[str, int] = {}
     for record in records or []:
-        if record.kind == "weakness" and record.producer.name == "atom":
-            identity = _atom_identity(record)
-            if identity in atom_seen:
+        if record.kind == "weakness" and _evidence_prefix(record.producer.name):
+            identity = _weakness_identity(record)
+            if identity in weakness_seen:
                 continue
-            atom_seen.add(identity)
-            finding = _atom_finding(record)
+            weakness_seen.add(identity)
+            finding = _weakness_finding(record)
             if finding is not None:
-                occurrence = atom_occurrences.get(finding.id, 0)
-                atom_occurrences[finding.id] = occurrence + 1
+                occurrence = occurrences.get(finding.id, 0)
+                occurrences[finding.id] = occurrence + 1
                 if occurrence:
-                    finding = _atom_finding(record, occurrence)
+                    finding = _weakness_finding(record, occurrence)
         elif (
             record.kind == "annotation"
             and record.producer.name in _BOUNDARY_RULES
@@ -308,13 +331,14 @@ def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -
     return findings
 
 
-def _atom_identity(record: Evidence):
-    """What makes one atom finding itself: atom's fingerprint (which counts
-    the findings that share its other inputs), the components and the
-    file. A record without atom's fingerprint falls back to its own id."""
+def _weakness_identity(record: Evidence):
+    """What makes one weakness finding itself: the producer's fingerprint
+    (which counts the findings that share its other inputs), the components
+    and the file. A record without the producer's fingerprint falls back to
+    its own id."""
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     fingerprint = str(attributes.get("fingerprint") or "")
     if not fingerprint:
         return ("record", record.id)
     file = record.locations[0].file if record.locations else ""
-    return ("atom", fingerprint, tuple(sorted(record.subject.purls)), file)
+    return (record.producer.name, fingerprint, tuple(sorted(record.subject.purls)), file)

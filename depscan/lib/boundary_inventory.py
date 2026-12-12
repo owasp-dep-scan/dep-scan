@@ -47,9 +47,11 @@ def _tool_types(tool, project_type: str) -> List[str]:
     return []
 
 
-def scan_reports(ctx, scan) -> dict:
-    """The parsed raw reports of each producer this scan type holds, as
-    ``{tool name: [report, ...]}``, read from the scan's own places only."""
+def scan_report_places(ctx, scan) -> dict:
+    """The parsed raw reports of each producer this scan type holds, with
+    the place each was read from, as ``{tool name: [(report, path), ...]}``,
+    read from the scan's own places only. ``path`` is the report's
+    directory-relative forward-slash spelling."""
     from depscan.lib.bom import GOLEM_TOOL, KOSI_TOOL, RUSI_TOOL, _find_named_report
 
     bases = []
@@ -75,9 +77,18 @@ def scan_reports(ctx, scan) -> dict:
                 if report is None or key in read:
                     continue
                 read.add(key)
-                found.append(report)
+                found.append((report, relative))
                 break
     return reports
+
+
+def scan_reports(ctx, scan) -> dict:
+    """The parsed raw reports of each producer this scan type holds, as
+    ``{tool name: [report, ...]}``, read from the scan's own places only."""
+    return {
+        tool: [report for report, _relative in places]
+        for tool, places in scan_report_places(ctx, scan).items()
+    }
 
 
 def boundary_result(ctx, scan, bom_files: List[str]) -> Optional[AdapterResult]:
@@ -123,4 +134,4 @@ def gap_details(result: Optional[AdapterResult]) -> List[str]:
     ]
 
 
-__all__ = ["boundary_result", "gap_details", "scan_reports"]
+__all__ = ["boundary_result", "gap_details", "scan_report_places", "scan_reports"]

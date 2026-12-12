@@ -1565,6 +1565,12 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     # off, packages that need cgo are not loaded and their reachability is
     # missing.
     allow_cgo = tool_settings.cgo_opt_in(options)
+    # The memory-safety inventory rides the same report when the scan asked
+    # for the memory-safety check, so the stage reads its findings from the
+    # report this run already wrote.
+    extra_args = list(tool_settings.extra_args(options, "golem"))
+    if options.get("memory_safety") and "--memory-safety" not in extra_args:
+        extra_args.append("--memory-safety")
     with tool_activity("golem", _project_label(src_dir)):
         res = run_golem(
             src_dir,
@@ -1574,7 +1580,7 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             network_mode=network_mode,
             deep=deep,
             allow_cgo=allow_cgo,
-            extra_args=tool_settings.extra_args(options, "golem"),
+            extra_args=extra_args,
             extra_env=tool_settings.extra_env(options, "golem"),
             logger=LOG,
         )

@@ -190,6 +190,18 @@ def as_line(value: Any) -> Optional[int]:
     return None
 
 
+def as_int_or_none(value: Any) -> Optional[int]:
+    """``value`` when it is a whole number (a string of digits counts), else
+    None. A boolean is not a number."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return None
+
+
 def as_hashable_str(value: Any) -> Optional[str]:
     """A non-empty string usable as a lookup key, or ``None`` for any other
     value (a list or object where an id belongs is no id)."""
@@ -748,6 +760,7 @@ __all__ = [
     "SourcePaths",
     "as_dict",
     "as_hashable_str",
+    "as_int_or_none",
     "as_line",
     "as_list",
     "as_str",

@@ -164,6 +164,19 @@ def has_native_sources(tree: str, *, package: bool = False) -> bool:
     return bool(find_native_sources(tree, max_files=1, package=package).count())
 
 
+def has_rust_sources(tree: str) -> bool:
+    """Whether ``tree`` holds a Rust workspace or crate: a ``Cargo.toml`` at
+    the root, or a Rust source file inside. The walk stops at the first
+    sign of one and never enters the install directories."""
+    if os.path.isfile(os.path.join(tree, "Cargo.toml")):
+        return True
+    for root, dirs, files in os.walk(tree):
+        dirs[:] = [d for d in dirs if d not in INSTALL_DIR_NAMES]
+        if any(name.lower().endswith(".rs") for name in files):
+            return True
+    return False
+
+
 def install_dirs(tree: str) -> List[str]:
     """The install directories under ``tree``, as absolute paths, sorted.
 

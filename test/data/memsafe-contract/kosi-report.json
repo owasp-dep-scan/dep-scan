@@ -1,0 +1,179 @@
+{
+ "tool": {
+  "commit": "2bc9b74faabc3c3ebd2f98be6a60a0db493b30ef",
+  "description": "kosi \u2014 Kotlin Source Inspector (static analysis for cdxgen)",
+  "name": "kosi",
+  "version": "4.5.0"
+ },
+ "runtime": {
+  "host": "darwin-aarch64",
+  "jvmVersion": "26.0.2",
+  "kotlinVersion": "2.4.20",
+  "languageVersionRange": {
+   "first": "2.0",
+   "firstNonDeprecated": "2.2",
+   "latestStable": "2.4"
+  },
+  "nativeImage": false,
+  "workingDirectory": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/kosi/fixtures/memsafe-jni"
+ },
+ "options": {
+  "accessPathDepth": 5,
+  "apiVersion": null,
+  "backend": "resolved",
+  "callgraph": "auto",
+  "callgraphTimeoutSeconds": 60,
+  "classpath": [],
+  "classpathFile": null,
+  "classpathStrategy": "auto",
+  "dataflow": "security",
+  "dataflowMaxFunctionInstructions": 20000,
+  "dataflowMaxSlices": 1000,
+  "dataflowMaxSummarySinkEffects": 8192,
+  "dataflowMaxTraceEdges": 128,
+  "dataflowMaxTraceNodes": 64,
+  "dataflowPathWidening": false,
+  "dataflowSkipGenerated": true,
+  "dataflowWorkers": 1,
+  "dependencyDetail": "collapse",
+  "deps": false,
+  "depsMaxClasses": 500,
+  "endpointSources": false,
+  "format": "json",
+  "includeStdlib": false,
+  "jdkHome": null,
+  "jvmTarget": null,
+  "languageVersion": null,
+  "maxPathsPerSymbol": 3,
+  "multiplatformTarget": null,
+  "optIn": [],
+  "pretty": false,
+  "progressive": false,
+  "roots": [
+   "main"
+  ],
+  "unknownCall": "propagate"
+ },
+ "memorySafetyFindings": [
+  {
+   "column": 1,
+   "confidence": "medium",
+   "cwe": 130,
+   "file": "src/main/kotlin/Native.kt",
+   "fingerprint": "a0324c43632e069a",
+   "flow": [
+    {
+     "column": 1,
+     "file": "src/main/kotlin/Native.kt",
+     "line": 33,
+     "note": "extent",
+     "role": "guard-missing"
+    },
+    {
+     "column": 1,
+     "file": "src/main/kotlin/Native.kt",
+     "line": 33,
+     "note": "dev.memsafe.jni.nativeCopy",
+     "role": "length"
+    }
+   ],
+   "function": "dev.memsafe.jni.badConstant",
+   "kind": "native-call-length-mismatch",
+   "line": 33,
+   "message": "dev.memsafe.jni.badConstant passes a buffer to the native method dev.memsafe.jni.nativeCopy with a length that is not its size",
+   "purl": "pkg:generic/memsafe-jni@unspecified",
+   "ruleId": "KOSI-MS-JNI-001",
+   "severity": "medium"
+  },
+  {
+   "column": 1,
+   "confidence": "low",
+   "cwe": 20,
+   "file": "src/main/kotlin/Native.kt",
+   "fingerprint": "52ebe09a02b70df0",
+   "flow": [
+    {
+     "column": 1,
+     "file": "src/main/kotlin/Native.kt",
+     "line": 43,
+     "note": "dev.memsafe.jni.nativeCopy",
+     "role": "address"
+    },
+    {
+     "column": 1,
+     "file": "src/main/kotlin/Native.kt",
+     "line": 43,
+     "note": "kotlin.io.readLine",
+     "role": "untrusted-call"
+    }
+   ],
+   "function": "dev.memsafe.jni.badUntrusted",
+   "kind": "untrusted-native-argument",
+   "line": 43,
+   "message": "dev.memsafe.jni.badUntrusted passes untrusted data into the nativeCopy argument of a native method",
+   "purl": "pkg:generic/memsafe-jni@unspecified",
+   "ruleId": "KOSI-MS-JNI-002",
+   "severity": "medium"
+  },
+  {
+   "column": 1,
+   "confidence": "medium",
+   "cwe": 130,
+   "file": "src/main/kotlin/Native.kt",
+   "fingerprint": "d1fc2b2863891a25",
+   "flow": [
+    {
+     "column": 1,
+     "file": "src/main/kotlin/Native.kt",
+     "line": 48,
+     "note": "extent",
+     "role": "guard-missing"
+    },
+    {
+     "column": 1,
+     "file": "src/main/kotlin/Native.kt",
+     "line": 48,
+     "note": "dev.memsafe.jni.JniText.copyInto",
+     "role": "length"
+    }
+   ],
+   "function": "dev.memsafe.jni.badJavaNative",
+   "kind": "native-call-length-mismatch",
+   "line": 48,
+   "message": "dev.memsafe.jni.badJavaNative passes a buffer to the native method dev.memsafe.jni.JniText.copyInto with a length that is not its size",
+   "purl": "pkg:generic/memsafe-jni@unspecified",
+   "ruleId": "KOSI-MS-JNI-001",
+   "severity": "medium"
+  }
+ ],
+ "usages": [
+  {
+   "filePath": "src/main/kotlin/Native.kt",
+   "id": "use-000001",
+   "modulePath": ".",
+   "name": "JniText.copyInto",
+   "position": {
+    "column": 13,
+    "filename": "src/main/kotlin/Native.kt",
+    "line": 48
+   },
+   "purl": "pkg:generic/memsafe-jni@unspecified",
+   "simpleName": "copyInto",
+   "usageKind": "call"
+  },
+  {
+   "filePath": "src/main/kotlin/Native.kt",
+   "id": "use-000002",
+   "modulePath": ".",
+   "name": "JniText.copyInto",
+   "position": {
+    "column": 13,
+    "filename": "src/main/kotlin/Native.kt",
+    "line": 52
+   },
+   "purl": "pkg:generic/memsafe-jni@unspecified",
+   "simpleName": "copyInto",
+   "usageKind": "call"
+  }
+ ]
+}

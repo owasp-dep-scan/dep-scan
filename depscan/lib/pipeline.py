@@ -3901,6 +3901,209 @@ def _read_json_file(path: str) -> Any:
         return None
 
 
+def _plugin_memsafe_results(
+    ctx,
+    scan,
+    tree: Optional[str],
+    options: "memory_safety_lib.MemorySafetyOptions",
+    caveats: List[Dict[str, str]],
+    targets: List[str],
+    not_assessed: List[str],
+    run_info: Dict[str, Any],
+) -> List["AdapterResult"]:
+    """The rusi, golem and kosi memory-safety findings of this scan as
+    evidence results, and the not-assessed entries the runs state about
+    themselves.
+
+    The reports are read where the scan keeps them: the documents cdxgen
+    persisted and the scan's own direct runs wrote under ``analysis/``, the
+    lookup the boundary inventory uses. A rusi report carries the findings
+    only when its memory-safety pass attached them, so for a tree with Rust
+    sources the stage also runs ``rusi memory-safety`` itself, with the
+    ``stable`` backend that reads the tree and never builds it, and reads
+    the findings array it wrote. A report that states a gap of its own (a
+    kosi whose tier runs no memory-safety passes, a rusi whose compiler
+    backend could not run or whose skipped-rule list names rules) states it
+    here as a not-assessed entry, never as a clean run, and a BOM whose
+    properties say a tool ran its memory-safety pass names the missing
+    report the same way.
+    """
+    from analysis_lib.evidence.adapters import memsafe_contract as contract_adapter
+
+    results: List[AdapterResult] = []
+    producer_runs: List[Dict[str, Any]] = []
+    places = boundary_inventory.scan_report_places(ctx, scan)
+    bom_components = _memory_safety_bom_components(scan)
+    token, unit = boundary_inventory._project_places(scan)[0]
+    for producer in contract_adapter.PRODUCER_NAMES:
+        version = _doctor_analyzer_version(producer, ctx)
+        found = list(places.get(producer, []))
+        if producer == "rusi" and tree and not _has_memsafe_findings(
+            [document for document, _path in found]
+        ):
+            document, run = _run_rusi_memsafe_pass(
+                ctx, scan, tree, options, token, unit, not_assessed
+            )
+            if run is not None:
+                producer_runs.append(run)
+            if run is not None and document is not None:
+                findings_path = str(run.get("findings") or "memory-safety.json")
+                found = [(document, findings_path)]
+        for document, path in found:
+            report_producer = contract_adapter.producer_of(document) or producer
+            result = contract_adapter.extract(
+                document,
+                source=path,
+                producer=report_producer,
+                producer_version=version,
+                source_root=tree,
+                bom_components=bom_components,
+            )
+            if result.status == "completed":
+                results.append(result)
+            else:
+                caveats.append({"kind": "coverage-gap", "detail": result.reason or ""})
+                not_assessed.append(f"{producer} memory-safety: {result.reason}")
+            for gap in contract_adapter.coverage_gaps(document):
+                not_assessed.append(f"{producer} memory-safety: {gap}")
+                caveats.append({"kind": "coverage-gap", "detail": gap})
+        if not found and _bom_names_memsafe_run(scan, producer):
+            detail = (
+                f"the BOM's properties say {producer} ran its memory-safety pass, and its "
+                "report was not available to read; the findings are not assessed"
+            )
+            not_assessed.append(f"{producer} memory-safety: {detail}")
+            caveats.append({"kind": "coverage-gap", "detail": detail})
+    if producer_runs:
+        run_info["pluginRuns"] = producer_runs
+    return results
+
+
+#: The BOM property cdxgen writes on a component or the metadata component
+#: when a plugin's memory-safety pass ran over the project.
+_MEMSAFE_RUN_PROPERTY = "memorySafety:findingCount"
+
+
+def _bom_names_memsafe_run(scan, producer: str) -> bool:
+    """Whether one of the scan's BOM documents carries a
+    ``cdx:<producer>:memorySafety:findingCount`` property, cdxgen's own
+    statement that the pass ran."""
+    prefix = f"cdx:{producer}:"
+    for bom_file in getattr(scan, "bom_files", None) or []:
+        document = _bom_document(scan, bom_file)
+        if not isinstance(document, dict):
+            continue
+        for component in [
+            document.get("metadata", {}).get("component")
+            if isinstance(document.get("metadata"), dict)
+            else None,
+            *(component for component in document.get("components") or []),
+        ]:
+            if not isinstance(component, dict):
+                continue
+            for prop in component.get("properties") or []:
+                if (
+                    isinstance(prop, dict)
+                    and str(prop.get("name") or "").startswith(prefix)
+                    and str(prop.get("name") or "").endswith(_MEMSAFE_RUN_PROPERTY)
+                ):
+                    return True
+    return False
+
+
+def _has_memsafe_findings(documents: List[Any]) -> bool:
+    """Whether one of ``documents`` already carries the memory-safety
+    findings list, so the stage need not run the pass again."""
+    return any(
+        isinstance(document, dict)
+        and isinstance(
+            document.get("memory_safety_findings", document.get("memorySafetyFindings")),
+            list,
+        )
+        for document in documents
+    )
+
+
+def _run_rusi_memsafe_pass(
+    ctx,
+    scan,
+    tree: str,
+    options: "memory_safety_lib.MemorySafetyOptions",
+    token: str,
+    unit: Optional[str],
+    not_assessed: List[str],
+) -> Tuple[Optional[Any], Optional[Dict[str, Any]]]:
+    """Run ``rusi memory-safety`` on a tree with Rust sources and return its
+    findings document and the manifest run record, or (None, None) when the
+    tree holds no Rust or the tool is unavailable.
+
+    The pass runs with the ``stable`` backend under the atom budget and
+    writes ``memory-safety.json`` into rusi's own analysis directory for the
+    project, which is where the next reader of the scan looks for it.
+    """
+    if not memory_safety_lib.has_rust_sources(tree):
+        return None, None
+    from xbom_lib.rusi import run_rusi_memory_safety
+
+    from depscan.lib.bom import _project_label, analysis_producer_dir
+
+    producer_dir = analysis_producer_dir(
+        str(ctx.reports_dir), "rusi", str(scan.project_type), token, unit
+    )
+    findings_file = os.path.join(producer_dir, "memory-safety.json")
+    with contextlib.suppress(OSError):
+        os.remove(findings_file)
+    timeout_ms = memory_safety_lib.atom_timeout_ms()
+    with tool_activity("rusi", _project_label(tree)):
+        result = run_rusi_memory_safety(
+            tree,
+            findings_file,
+            min_confidence=options.min_confidence or None,
+            timeout=max(1, timeout_ms // 1000),
+            logger=LOG,
+        )
+    run = {
+        "producer": "rusi",
+        "command": "memory-safety",
+        "backend": "stable",
+        "minConfidence": options.min_confidence or None,
+        "directory": _relative_path(tree, tree) or os.path.basename(tree),
+    }
+    if result.skipped:
+        run["status"] = "skipped"
+        run["reason"] = result.command_output or "rusi is not installed"
+        not_assessed.append(
+            f"rusi memory-safety: the pass was skipped ({result.command_output or 'rusi is not installed'})"
+        )
+        return None, run
+    if result.timed_out:
+        run["status"] = "timed-out"
+        not_assessed.append(
+            f"rusi memory-safety: the pass did not finish within its budget ({timeout_ms} ms) "
+            "and was stopped; its findings are not assessed"
+        )
+        return None, run
+    if not result.success:
+        run["status"] = "failed"
+        run["reason"] = result.command_output or "the pass failed without a reason"
+        not_assessed.append(
+            f"rusi memory-safety: the pass failed ({result.command_output or 'no reason'}); "
+            "its findings are not assessed"
+        )
+        return None, run
+    document = _read_json_file(findings_file)
+    if document is None:
+        run["status"] = "failed"
+        run["reason"] = "the findings document could not be read"
+        not_assessed.append(
+            "rusi memory-safety: the findings document could not be read; the pass is not assessed"
+        )
+        return None, run
+    run["status"] = "completed"
+    run["findings"] = _scan_relative(ctx, findings_file)
+    return document, run
+
+
 def _inside(path: str, root: str) -> bool:
     """Whether ``path`` lies inside ``root``, comparing real paths."""
     real_path = os.path.realpath(path)
@@ -4413,6 +4616,9 @@ def stage_memory_safety(ctx, scan) -> bool:
         )
         if boundary.records:
             results.append(boundary)
+    results.extend(
+        _plugin_memsafe_results(ctx, scan, tree, options, caveats, targets, not_assessed, run_info)
+    )
     if no_tree_reason and (target.kind in ("bom", "bom-dir")):
         # A scan of stored BOMs reads the boundary inventory from them, but
         # atom has no tree: that is a gap, never "no C or C++ sources".
@@ -4420,6 +4626,10 @@ def stage_memory_safety(ctx, scan) -> bool:
         caveats.append({"kind": "coverage-gap", "detail": no_tree_reason})
     elif not applies and not deps_requested and not any(r.records for r in results):
         gaps = boundary_inventory.gap_details(boundary)
+        # The plugins' own statements about their runs join the reason, so a
+        # stage whose every producer said why it did not assess the code
+        # never reads as not applicable to it.
+        gaps.extend(reason for reason in not_assessed if reason)
         put_analyzer_entry(
             ctx,
             scan,
@@ -4437,6 +4647,7 @@ def stage_memory_safety(ctx, scan) -> bool:
                 caveats=caveats,
             ),
         )
+        scan.not_assessed.extend(not_assessed)
         return True
     root_failures: List[str] = []
     covered_by = None
