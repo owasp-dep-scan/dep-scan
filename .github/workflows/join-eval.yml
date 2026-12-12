@@ -54,7 +54,8 @@ jobs:
       - name: Install dep-scan
         run: |
           uv sync --all-extras --all-packages --dev
-          npm install -g @cdxgen/cdxgen@13.9.0
+      - name: Install cdxgen, blint and vulnerability-db from their default branches
+        uses: ./.github/actions/master-tools
       # The offline profile never downloads the database, and the scorer
       # may run an offline item first, so the database is fetched here.
       - name: Download the vulnerability database
@@ -109,7 +110,8 @@ jobs:
       - name: Install dep-scan
         run: |
           uv sync --all-extras --all-packages --dev
-          npm install -g @cdxgen/cdxgen@13.9.0
+      - name: Install cdxgen, blint and vulnerability-db from their default branches
+        uses: ./.github/actions/master-tools
       # The offline profile never downloads the database, and the scorer
       # may run an offline item first, so the database is fetched here.
       - name: Download the vulnerability database

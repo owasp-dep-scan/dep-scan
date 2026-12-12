@@ -49,7 +49,8 @@ jobs:
       - name: Install depscan
         run: |
           uv sync --all-extras --all-packages --dev
-          npm install -g @cdxgen/cdxgen@13.9.0
+      - name: Install cdxgen, blint and vulnerability-db from their default branches
+        uses: ./.github/actions/master-tools
       # LifeCycleAnalyzer tests
       - name: lifecycle-test java-sec-code
         run: |
