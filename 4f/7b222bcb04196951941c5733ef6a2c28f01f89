@@ -1,0 +1,72 @@
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_3c879e0117ba89::t_de52e5529fe7b0 1315-1318
+  s_3c879e0117ba89::t_30a8ac9eefdd16 1358
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  s_3c879e0117ba89::t_c7908dc43fd999 81
+  s_3c879e0117ba89::t_ac923c492e746f 124-127
+  s_3c879e0117ba89::t_d58764f1529258 128
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_findings-input.schema.json
+  s_3c879e0117ba89::t_ac923c492e746f 59,62
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus-rules.schema.json
+  s_3c879e0117ba89::t_ac923c492e746f 121-123
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_3c879e0117ba89::t_f142c1b9fcea61 753
+  s_3c879e0117ba89::t_b214ce358f0567 736-752,754-765,1199-1200
+  s_3c879e0117ba89::t_aa713f4a629b29 805
+  s_3c879e0117ba89::t_1805f94cc8ceca 1724
+  s_3c879e0117ba89::t_25705f04e08038 1190-1198
+  s_3c879e0117ba89::t_cbf5f74b2b9f4f 766-767
+  s_3c879e0117ba89::t_a2f228f4335b68 1189
+packages/analysis-lib/tests/test_decisions.py
+  s_3c879e0117ba89::t_f1486dc297564a 1097
+  s_3c879e0117ba89::t_f57ea254b7c62d 980
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_3c879e0117ba89::t_71fb5ee0431a5d 130,144,156,167,170,185,246,248,253
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  s_3c879e0117ba89::t_677c044ec23d21 344
+  s_3c879e0117ba89::t_ac923c492e746f 152,264-267
+  s_3c879e0117ba89::t_c7908dc43fd999 221
+  s_3c879e0117ba89::t_1530d8a927cb9e 343
+  s_3c879e0117ba89::t_8219f692824599 268
+packages/analysis-lib/src/analysis_lib/evidence/adapters/crypto.py
+  s_3c879e0117ba89::t_bf169bcc52b8ff 964-977,980-990,1013-1015,1019-1022,1031,1034-1037,1039,1061
+  s_3c879e0117ba89::t_dffeea047c52eb 72-78
+  s_3c879e0117ba89::t_5c1a7e5ef468f5 413,726,939
+  s_3c879e0117ba89::t_af65ab45685cf7 1515-1517
+  s_3c879e0117ba89::t_221aba1049aac6 238-240,242-256
+  s_3c879e0117ba89::t_f750099dfe7d06 1481-1514,1518-1602
+  s_3c879e0117ba89::t_1d3aca1487dc66 1427
+  s_3c879e0117ba89::t_ecd86f35ffa5d8 358
+  s_3c879e0117ba89::t_a5e5d957423b2d 652-653,656-658,1441
+  s_3c879e0117ba89::t_c4b6cc3a5cacf9 156,158
+  s_3c879e0117ba89::t_99a737e1cafd27 1-37,44-53,55-71,79-155,157,159-237,241,257-357,359-412,414-651,654-655,659-725,727-938,940-963,978-979,991-1012,1016-1018,1023-1030,1032-1033,1038,1040-1060,1062-1426,1428-1440,1442-1480,1603-1627,1629-1640
+  s_3c879e0117ba89::t_75639b015ff358 38-43,54
+  s_3c879e0117ba89::t_508e774ff152a2 1628
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_3c879e0117ba89::t_b0fd943a7a3f44 39
+  s_3c879e0117ba89::t_667116c4de1a6e 266
+  s_3c879e0117ba89::t_fbef6c2e1b5c43 97-104
+  s_3c879e0117ba89::t_620c8e315a31cd 203-205,207-210
+  s_3c879e0117ba89::t_931a8cf83a3245 125-136
+  s_3c879e0117ba89::t_b6e5b383015677 137-138
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  s_3c879e0117ba89::t_5c1a7e5ef468f5 51,135
+  s_3c879e0117ba89::t_0c5412811f54b4 46
+  s_3c879e0117ba89::t_d75964c0b03784 1-45,47-50,52-134,136-336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f7b222bcb04196951941c5733ef6a2c28f01f89",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
