@@ -120,6 +120,7 @@ def test_a_go_tree_with_no_report_runs_golem_and_credits_go(tmp_path, engines):
     assert engines.calls == ["golem"], "golem was the only engine the tree needs"
     assert run["golem"]["status"] == "completed"
     assert run["golem"]["languages"] == ["go"]
+    assert combined is not None
     assert run["golem"]["recordCount"] == len(
         [r for r in combined.records if r.producer.name == "golem"]
     )
@@ -294,6 +295,7 @@ def test_the_counts_stay_per_producer(tmp_path, engines):
     combined, run, _caveats, _detected = inventory.crypto_result(
         _ctx(tmp_path, tree), _scan(), []
     )
+    assert combined is not None
     by_producer = {}
     for record in combined.records:
         by_producer[record.producer.name] = by_producer.get(record.producer.name, 0) + 1

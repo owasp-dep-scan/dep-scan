@@ -348,7 +348,9 @@ def test_a_misuse_and_a_migration_on_one_asset_and_file_stay_two_findings():
     misuse = _audit_record("CBS-003", severity="high")
     migration = _audit_record("CBS-007", severity="low")
     findings = findings_from_crypto_records([misuse, migration])
-    assert sorted(_prop(f, "crypto.kind") for f in findings) == ["migration", "misuse"]
+    kinds = [_prop(f, "crypto.kind") for f in findings]
+    assert all(kind is not None for kind in kinds)
+    assert sorted(str(kind) for kind in kinds) == ["migration", "misuse"]
     by_kind = {_prop(f, "crypto.kind"): f for f in findings}
     assert by_kind["misuse"].severity == "high" and by_kind["migration"].severity == "low"
 
@@ -359,7 +361,9 @@ def test_two_rules_of_one_producer_on_one_use_are_both_recorded_at_the_highest_s
     findings = findings_from_crypto_records([first, second])
     assert len(findings) == 1
     finding = findings[0]
-    assert set(_prop(finding, "crypto:merged-rules").split(",")) == {"CBC-005", "PQC-006"}
+    merged = _prop(finding, "crypto:merged-rules")
+    assert merged is not None
+    assert set(merged.split(",")) == {"CBC-005", "PQC-006"}
     assert finding.severity == "medium"
     assert _prop(finding, "crypto.kind") == "migration"
     # A finding of one rule carries no merged-rules property.
@@ -388,7 +392,7 @@ def test_the_recorded_audit_and_golem_finding_for_one_asset_merge_without_a_file
     finding = sha1[0]
     assert finding.producer.name == "golem" and finding.rule == "GOLEM-CRYPTO-WEAK-SHA1"
     assert _prop(finding, "crypto:audit-rules") == "CBS-001"
-    assert [loc.file for loc in finding.locations] == ["internal/gitid/gitid.go"]
+    assert [loc.file for loc in finding.locations or []] == ["internal/gitid/gitid.go"]
     assert len(findings) == 2, "the TLS finding is its own"
 
 
@@ -406,10 +410,13 @@ def test_a_fileless_audit_annotation_joins_every_place_the_engines_found_the_ass
     assert len(sha1_audit) == 1 and not sha1_audit[0].locations
     findings = findings_from_crypto_records([golem, elsewhere, *sha1_audit])
     assert len(findings) == 2, "one finding per place, none standing apart"
-    assert {f.locations[0].file for f in findings} == {golem.locations[0].file, "cmd/other.go"}
+    assert all(f.locations for f in findings) and golem.locations
+    assert {(f.locations or [])[0].file for f in findings} == {golem.locations[0].file, "cmd/other.go"}
     for finding in findings:
         assert finding.producer.name == "golem"
-        assert set(_prop(finding, "crypto:merged-rules").split(",")) == {
+        merged = _prop(finding, "crypto:merged-rules")
+        assert merged is not None
+        assert set(merged.split(",")) == {
             "GOLEM-CRYPTO-WEAK-SHA1",
             "CBS-001",
         }
@@ -445,7 +452,7 @@ def test_a_usage_scope_reaches_the_finding():
     scopes = {
         f.rule: p.value
         for f in findings
-        for p in f.properties
+        for p in f.properties or []
         if p.name == "crypto:usage-scope"
     }
     assert scopes[finding["ruleId"]] == "test"

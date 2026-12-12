@@ -362,7 +362,7 @@ def test_golem_materials_read_their_type_and_findings_resolve_to_the_material():
     # Two secrets in one file are two findings, and none is an algorithm.
     findings = findings_from_crypto_records(weaknesses)
     assert len(findings) == 2
-    assert not any("kind=algorithm" in a.identity for f in findings for a in f.assets)
+    assert not any("kind=algorithm" in a.identity for f in findings for a in f.assets or [])
 
 
 def test_a_nameless_material_is_told_apart_by_its_line():

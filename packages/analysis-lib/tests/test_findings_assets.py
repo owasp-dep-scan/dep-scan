@@ -589,11 +589,11 @@ def test_an_hbom_fixture_leaks_no_serial_hostname_or_user(monkeypatch):
     # ref with the home taken out, because the path in it is the only place
     # the material's location survives.
     key = by_rule["CBS-003"]
-    assert [a.identity for a in key.assets or []] == [
-        asset_from_bom_ref(
-            "crypto/related-crypto-material/private-key/%2Fhome%2Fx%2F.ssh%2Fid_rsa"
-        ).identity
-    ]
+    home_key = asset_from_bom_ref(
+        "crypto/related-crypto-material/private-key/%2Fhome%2Fx%2F.ssh%2Fid_rsa"
+    )
+    assert home_key is not None
+    assert [a.identity for a in key.assets or []] == [home_key.identity]
     ref = next(p.value for p in key.properties or [] if p.name == "cdx-audit:bomRef")
     assert ref == "crypto/related-crypto-material/private-key/~/.ssh/id_rsa"
 

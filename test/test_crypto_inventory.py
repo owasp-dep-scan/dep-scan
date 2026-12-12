@@ -53,6 +53,7 @@ def test_the_cbom_keeps_the_crypto_assets_and_their_providers():
     }
     cbom = build_cbom([document])
     assert cbom is not None
+    assert cbom is not None
     assert cbom["specVersion"] == "1.7"
     refs = {c["bom-ref"] for c in cbom["components"]}
     assert refs == {"crypto/algorithm/MD5@1.2.840.113549.2.5"}
@@ -72,6 +73,7 @@ def test_the_cbom_writes_no_key_material():
         ],
     }
     cbom = build_cbom([document])
+    assert cbom is not None
     assert cbom is not None
     blob = repr(cbom)
     assert secret not in blob
@@ -204,6 +206,7 @@ def test_the_cbom_copies_the_root_component_and_keeps_every_link_resolvable():
         ],
     }
     cbom = build_cbom([document])
+    assert cbom is not None
     assert cbom["metadata"]["component"]["bom-ref"] == "pkg:generic/app@1"
     known = {c["bom-ref"] for c in cbom["components"]} | {"pkg:generic/app@1"}
     for dep in cbom["dependencies"]:
@@ -225,6 +228,7 @@ def test_the_cbom_carries_a_provider_component_beside_the_assets():
         "dependencies": [{"ref": "pkg:maven/org.example/lib@1", "provides": [algo]}],
     }
     cbom = build_cbom([document])
+    assert cbom is not None
     refs = {c["bom-ref"] for c in cbom["components"]}
     assert "pkg:maven/org.example/lib@1" in refs
     assert cbom["dependencies"] == [
@@ -247,6 +251,7 @@ def test_the_cbom_redacts_secrets_and_paths_in_properties_and_evidence(tmp_path)
     ]
     component["evidence"] = {"occurrences": [{"location": tree + "/src/a.go", "line": 3}]}
     cbom = build_cbom([{"components": [component]}], source_root=tree)
+    assert cbom is not None
     props = {p["name"]: p["value"] for p in cbom["components"][0]["properties"]}
     assert props["cdx:crypto:keyPath"] == "certs/server.key"
     assert props["cdx:crypto:privateKey"] == "<redacted>"

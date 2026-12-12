@@ -196,7 +196,11 @@ def kosi_report(tmp_path):
             "gradle cannot resolve the Kotlin fixture offline: " + probe.stderr.strip()[-200:]
         )
     report_path = tmp_path / "kosi-crypto.json"
-    command = [java, "-jar", jar] if jar.endswith(".jar") else [jar]
+    if jar.endswith(".jar"):
+        assert java is not None
+        command = [java, "-jar", jar]
+    else:
+        command = [jar]
     run = subprocess.run(
         [*command, "analyze", "--dir", str(tree), "--backend", "resolved", "--out", str(report_path)],
         capture_output=True,
