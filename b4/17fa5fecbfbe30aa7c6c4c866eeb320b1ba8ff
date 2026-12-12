@@ -1,0 +1,25 @@
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  s_7318da1b9edd46::t_a77b2215c5c369 349,351-354,392,394-400,402
+  s_7318da1b9edd46::t_baabdff4a23838 38-43
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_c818e0c351ef36 194-202,1355-1403,1483,3743-3745,3755,4683-4685,4692-4694
+packages/analysis-lib/tests/test_crypto_convert.py
+  s_7318da1b9edd46::t_09210558f0432d 421-428,430-433,436
+  s_7318da1b9edd46::t_8cf9672ba6371f 395-398,405-420,429,434-435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b417fa5fecbfbe30aa7c6c4c866eeb320b1ba8ff",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
