@@ -1,0 +1,44 @@
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_09cb932ce62893::t_039bd213d196ab 732-737
+test/data/blint-memsafe/libsizes-binary-facts.json
+  s_09cb932ce62893::t_2c2c50406f000e 1-87
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_09cb932ce62893::t_7ff32f66f226a7 41,44
+  s_09cb932ce62893::t_f47ad422ac6b28 208-282,284-290,295-297,299,309-320
+  s_09cb932ce62893::t_d1d798e16d009b 54
+  s_09cb932ce62893::t_8e4ff9c9dba0e1 283,291-294
+  s_09cb932ce62893::t_eb0e9ffd4f3334 423-431,441-443,455-456
+  s_09cb932ce62893::t_bad0b39ecca99b 298,300-308
+test/data/blint-memsafe/libsizes-stripped-binary-facts.json
+  s_09cb932ce62893::t_2c2c50406f000e 1-73
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_09cb932ce62893::t_e795249768ca38 329
+test/test_source_to_binary_link.py
+  s_09cb932ce62893::t_ae4f24ae6def1d 1-22,24-32,34-37,39,41-42,64-66,68-86,88-95,97-98,111,115,117-142,146-147,149,151,155-164,166-167,169-175,179-180,182-183,185-187,191,196,209-215,217
+  s_09cb932ce62893::t_1596c9e121d25b 23,33,38,40,43-47,67,87,96,99-110,112-114,116,145,148,165,178,188-190,192-194,197,199-208,216
+  s_09cb932ce62893::t_28fc0ffe97f6a6 48-63,143-144,176-177,184,198
+  s_09cb932ce62893::t_8be92915279fa2 150,152-154
+  s_09cb932ce62893::t_b8425077e5c9ed 168,181,195
+test/data/blint-memsafe/libsizes-atom-findings.json
+  s_09cb932ce62893::t_2c2c50406f000e 1-14,16-20,22-35,37-50,52-56,58-71,73-74
+  s_09cb932ce62893::t_658b5b31e9654e 15,21,36,51,57,72
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_09cb932ce62893::t_2739e8e265e5a2 395,742,824
+  s_09cb932ce62893::t_9bcddfd4e30b49 650-654,657-662
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8026ef7ba694ac228a0a1eb30d8dbff076dd4779",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
