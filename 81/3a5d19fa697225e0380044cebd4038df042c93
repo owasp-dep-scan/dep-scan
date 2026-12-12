@@ -1,0 +1,26 @@
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_09cb932ce62893::t_f03bdfe84f1e48 10
+  s_09cb932ce62893::t_d24d6bf5f92601 54-78
+  s_09cb932ce62893::t_921569b721e9ef 389-393,400-402
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint.py
+  s_09cb932ce62893::t_0747854bd02d91 558
+  s_09cb932ce62893::t_28df6e78c9494d 551-556
+test/test_binary_hardening_axis.py
+  s_09cb932ce62893::t_0d9ea669a79423 96-98,128-129,168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "813a5d19fa697225e0380044cebd4038df042c93",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
