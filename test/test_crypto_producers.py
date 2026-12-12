@@ -9,48 +9,20 @@ these live checks out. Nothing is ever written into the committed tree.
 """
 
 import json
-import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from xbom_lib.golem import find_golem_binary
+from xbom_lib.kosi import find_kosi_binary
+from xbom_lib.rusi import find_rusi_binary
 
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 from analysis_lib.findings.crypto_convert import findings_from_crypto_records
 
 FIXTURES = Path(__file__).parent.parent / "contrib" / "corpus" / "fixtures"
 POLYGLOT = FIXTURES / "crypto-polyglot-fixture"
-
-#: The plugins' home beside cdxgen, the layout the npm release ships:
-#: <node_modules>/@cdxgen/cdxgen-plugins-bin-<platform>/plugins.
-_PLUGIN_FILES = {
-    "golem": "golem",
-    "rusi": "rusi",
-    "kosi": "kosi-all.jar",
-}
-
-
-def _plugin(name: str):
-    """One producer's command, from the environment, the PATH, or the
-    plugins that ship beside cdxgen; None when the machine has none."""
-    env = os.environ.get(f"{name.upper()}_CMD")
-    if env and os.path.exists(env):
-        return env
-    which = shutil.which(name)
-    if which:
-        return which
-    cdxgen = shutil.which("cdxgen")
-    if cdxgen:
-        resolved = Path(cdxgen).resolve()
-        for base in resolved.parents:
-            if base.name == "node_modules":
-                for cand in sorted((base / "@cdxgen").glob("cdxgen-plugins-bin-*/plugins")):
-                    candidate = cand / _PLUGIN_FILES[name]
-                    if candidate.exists():
-                        return str(candidate)
-    return None
 
 
 def _copy(tree: str, tmp_path: Path) -> Path:
@@ -71,7 +43,7 @@ def _records(result):
 
 @pytest.fixture
 def golem_cmd():
-    command = _plugin("golem")
+    command = find_golem_binary()
     if command is None:
         pytest.skip("golem is not installed on this machine; the live check needs it")
     return command
@@ -121,9 +93,7 @@ def test_golem_on_the_go_module(tmp_path, golem_cmd):
         if record.kind == "occurrence"
         for asset in record.subject.assets or []
     }
-    assert "oid=1.3.14.3.2.26;kind=algorithm" in identities or any(
-        identity.startswith("oid=1.3.14.3.2.26") for identity in identities
-    )
+    assert any(identity.startswith("oid=1.3.14.3.2.26") for identity in identities)
     findings = findings_from_crypto_records(records)
     sha1 = [f for f in findings if f.rule == "GOLEM-CRYPTO-WEAK-SHA1"]
     assert len(sha1) == 1
@@ -138,7 +108,7 @@ def test_golem_on_the_go_module(tmp_path, golem_cmd):
 
 @pytest.fixture
 def rusi_cmd():
-    command = _plugin("rusi")
+    command = find_rusi_binary()
     if command is None:
         pytest.skip("rusi is not installed on this machine; the live check needs it")
     return command
@@ -192,10 +162,13 @@ def test_rusi_on_the_rust_subtree(tmp_path, rusi_cmd):
 
 @pytest.fixture
 def kosi_report(tmp_path):
-    jar = _plugin("kosi")
-    gradle = shutil.which("gradle")
+    jar = find_kosi_binary()
     if jar is None:
         pytest.skip("kosi is not installed on this machine; the live check needs it")
+    java = shutil.which("java")
+    if jar.endswith(".jar") and java is None:
+        pytest.skip("java is not installed on this machine; kosi's jar needs it")
+    gradle = shutil.which("gradle")
     if gradle is None:
         pytest.skip("gradle is not installed on this machine; the resolved backend needs it")
     tree = tmp_path / "kotlin-tree"
@@ -203,17 +176,31 @@ def kosi_report(tmp_path):
     shutil.copy(POLYGLOT / "build.gradle.kts", tree / "build.gradle.kts")
     shutil.copy(POLYGLOT / "settings.gradle.kts", tree / "settings.gradle.kts")
     shutil.copytree(POLYGLOT / "kotlin", tree / "kotlin")
+    # The resolved backend asks Gradle for the dependency graph. Without a
+    # network, Gradle can resolve only what its cache already holds, so the
+    # check is skipped when an offline resolution of this tree fails.
+    probe = subprocess.run(
+        [gradle, "--offline", "-q", "dependencies"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=600,
+        cwd=str(tree),
+    )
+    if probe.returncode != 0:
+        pytest.skip(
+            "gradle cannot resolve the Kotlin fixture offline: " + probe.stderr.strip()[-200:]
+        )
     report_path = tmp_path / "kosi-crypto.json"
+    command = [java, "-jar", jar] if jar.endswith(".jar") else [jar]
     run = subprocess.run(
-        ["java", "-jar", jar, "analyze", "--dir", str(tree), "--backend", "resolved",
-         "--out", str(report_path)],
+        [*command, "analyze", "--dir", str(tree), "--backend", "resolved", "--out", str(report_path)],
         capture_output=True,
         text=True,
         check=False,
         timeout=600,
     )
-    if not report_path.is_file():
-        pytest.skip(f"kosi wrote no report; gradle resolution failed: {run.stderr[-200:]}")
+    assert report_path.is_file(), f"kosi wrote no report: {run.stderr[-300:]}"
     return json.loads(report_path.read_text(encoding="utf-8"))
 
 
@@ -226,14 +213,8 @@ def test_kosi_on_the_kotlin_subtree(tmp_path, kosi_report):
         source_root=str(tmp_path / "kotlin-tree"),
     )
     records = _records(result)
-    engine_findings = crypto.get("findings") or []
-    if not engine_findings:
-        # A resolution that produced no crypto findings reads as a reason,
-        # never as silence.
-        assert result.status != "completed" or not [
-            r for r in records if r.kind == "weakness"
-        ]
-        return
+    assert result.status == "completed"
+    assert crypto.get("findings"), "kosi reports the fixture's ECB and weak digest uses"
     rules = {}
     for record in records:
         if record.kind == "weakness":
@@ -258,8 +239,6 @@ def test_kosi_on_the_kotlin_subtree(tmp_path, kosi_report):
 def test_dosai_on_the_dotnet_subtree(tmp_path):
     from xbom_lib.dosai import run_dosai_crypto
 
-    if shutil.which("dosai") is None and not os.environ.get("DOSAI_CMD"):
-        pytest.skip("dosai is not installed on this machine; the live check needs it")
     tree = tmp_path / "dotnet-tree"
     tree.mkdir()
     for name in ("CryptoFixture.csproj", "Gcm.cs", "Hashing.cs", "UploadHandler.cs", "TlsClient.cs"):
@@ -268,7 +247,7 @@ def test_dosai_on_the_dotnet_subtree(tmp_path):
     out.mkdir()
     result = run_dosai_crypto(str(tree), str(out))
     if result.skipped:
-        pytest.skip(result.command_output or "dosai was not available")
+        pytest.skip(result.command_output or "dosai or its .NET runtime is not available")
     assert result.success, result.command_output
     crypto_path = result.crypto_path
     assert crypto_path, "a successful dosai crypto run names its report"
@@ -307,31 +286,10 @@ def test_dosai_on_the_dotnet_subtree(tmp_path):
 # cdxgen
 
 
-def _cdxgen_version():
-    """The installed cdxgen's version, or None when it cannot be read."""
-    cdxgen = shutil.which("cdxgen")
-    if cdxgen is None:
-        return None
-    try:
-        out = subprocess.run(
-            [cdxgen, "--version"], capture_output=True, text=True, check=False, timeout=120
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    match = re.search(r"(\d+)\.(\d+)\.(\d+)", out.stdout or "")
-    return tuple(int(part) for part in match.groups()) if match else None
-
-
 def test_cdxgen_crypto_on_the_js_fixture(tmp_path):
     cdxgen = shutil.which("cdxgen")
     if cdxgen is None:
         pytest.skip("cdxgen is not installed on this machine; the live check needs it")
-    version = _cdxgen_version()
-    if version is not None and version < (13, 0, 0):
-        pytest.skip(
-            f"cdxgen {'.'.join(str(p) for p in version)} predates the crypto collection "
-            "this check drives; the live assertion needs a 13.x cdxgen"
-        )
     tree = tmp_path / "js-tree"
     shutil.copytree(FIXTURES / "crypto-js-fixture", tree)
     out = tmp_path / "bom.json"
@@ -342,8 +300,7 @@ def test_cdxgen_crypto_on_the_js_fixture(tmp_path):
         check=False,
         timeout=600,
     )
-    if not out.is_file():
-        pytest.skip(f"cdxgen wrote no BOM: {run.stderr[-200:]}")
+    assert out.is_file(), f"cdxgen wrote no BOM: {run.stderr[-300:]}"
     document = json.loads(out.read_text(encoding="utf-8"))
     result = crypto_adapter.extract_bom(
         document,

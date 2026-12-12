@@ -179,7 +179,7 @@ malware and license findings dep-scan builds itself, otherwise the tool that
 reported the finding, such as `blint`, `cdx-audit`, or `atom` for the C and
 C++ memory-safety findings; the schema lists every name the analyzer
 registry knows), `cwe` (one or more CWE numbers joined by `|`),
-`asset_type`, `asset` and `boundary` (findings that name an asset, by the
+`crypto_kind` (`misuse` or `migration`, the kind a crypto finding carries in its `crypto.kind` property; findings of other categories never match), `asset_type`, `asset` and `boundary` (findings that name an asset, by the
 finding schema's asset types, by a ref or canonical identity, and findings
 that describe an isolation boundary), `malware`, `rule` (an array of advisory and rule ids,
 aliases included), `purl` with an optional `version_range`, `confidence` (a
@@ -214,9 +214,10 @@ or digit, and is unique across the expect and require entries.
 records it when the cdx-audit supply-chain audit ran), `binary` (the
 `blint` analyzer entry records it when blint's review ran) or
 `memory-safety` (the memory-safety analyzer entry records it when atom's
-memory-safety command ran). Only an analyzer
+memory-safety command ran) or `crypto` (the crypto analyzer entry records it
+when at least one producer read a language of the scan). Only an analyzer
 entry with status `completed` meets a requirement; `not-applicable` and
-`not-assessed` do not. `mobile`, `code` and `crypto` are refused, because
+`not-assessed` do not. `mobile` and `code` are refused, because
 dep-scan does not assess them yet. `project_type` restricts a requirement to the project type the
 manifest's stages record: `js` for a scan run with `-t js`, `java` for one
 with `-t java`, and `universal` for a scan without `-t`. A type no stage ran
