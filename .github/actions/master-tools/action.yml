@@ -1,0 +1,71 @@
+name: Tools from their default branches
+description: >
+  Install cdxgen from cdxgen/cdxgen master, and blint and
+  appthreat-vulnerability-db from AppThreat/blint main and
+  AppThreat/vulnerability-db master, so the test workflows exercise dep-scan
+  against the code its next release will ship with. cdxgen is packed from a
+  clone and installed globally with npm, which resolves its dependencies the
+  way a published release would. blint and vulnerability-db are installed over
+  the locked releases in the project environment, and UV_NO_SYNC is set for
+  the rest of the job so a later `uv run` does not put the releases back.
+  Release and image builds keep their pinned versions and do not use this
+  action. Only library code is installed; no vulnerability database is
+  downloaded.
+inputs:
+  cdxgen:
+    description: Install cdxgen from its default branch.
+    required: false
+    default: "true"
+  python-tools:
+    description: Install blint and vulnerability-db from their default branches into the uv project environment. Run after `uv sync`.
+    required: false
+    default: "true"
+  cdxgen-ref:
+    description: Branch of cdxgen/cdxgen to install.
+    required: false
+    default: master
+  blint-ref:
+    description: Branch of AppThreat/blint to install.
+    required: false
+    default: main
+  vdb-ref:
+    description: Branch of AppThreat/vulnerability-db to install.
+    required: false
+    default: master
+runs:
+  using: composite
+  steps:
+    - name: Install cdxgen from its default branch
+      if: inputs.cdxgen == 'true'
+      shell: bash
+      env:
+        CDXGEN_REF: ${{ inputs.cdxgen-ref }}
+        WORK: ${{ runner.temp }}/master-tools
+      run: |
+        set -euo pipefail
+        rm -rf "$WORK/cdxgen" "$WORK/pack"
+        mkdir -p "$WORK/pack"
+        git clone --quiet --depth 1 --branch "$CDXGEN_REF" https://github.com/cdxgen/cdxgen.git "$WORK/cdxgen"
+        sha="$(git -C "$WORK/cdxgen" rev-parse HEAD)"
+        (cd "$WORK/cdxgen" && npm pack --silent --ignore-scripts --pack-destination "$WORK/pack" >/dev/null)
+        npm install -g "$WORK"/pack/cdxgen-cdxgen-*.tgz
+        echo "cdxgen ${CDXGEN_REF} ${sha}: $(cdxgen --version | head -n 1)"
+    - name: Install blint and vulnerability-db from their default branches
+      if: inputs.python-tools == 'true'
+      shell: bash
+      env:
+        BLINT_REF: ${{ inputs.blint-ref }}
+        VDB_REF: ${{ inputs.vdb-ref }}
+      run: |
+        set -euo pipefail
+        blint_sha="$(git ls-remote https://github.com/AppThreat/blint.git "refs/heads/$BLINT_REF" | cut -f1)"
+        vdb_sha="$(git ls-remote https://github.com/AppThreat/vulnerability-db.git "refs/heads/$VDB_REF" | cut -f1)"
+        if [ -z "$blint_sha" ] || [ -z "$vdb_sha" ]; then
+          echo "::error::branch not found: blint ${BLINT_REF} '${blint_sha}', vulnerability-db ${VDB_REF} '${vdb_sha}'"
+          exit 1
+        fi
+        uv pip install --quiet \
+          "blint @ git+https://github.com/AppThreat/blint.git@${blint_sha}" \
+          "appthreat-vulnerability-db @ git+https://github.com/AppThreat/vulnerability-db.git@${vdb_sha}"
+        echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
+        uv run --no-sync python -c "import importlib.metadata as m; print('blint', m.version('blint'), '${blint_sha}'); print('appthreat-vulnerability-db', m.version('appthreat-vulnerability-db'), '${vdb_sha}')"

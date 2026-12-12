@@ -7,7 +7,7 @@ sidebar_position: 03
 
 This lesson scans two images by digest and reads the report the way a release reviewer would: what the OS layer proved, what the application layer proved, and what an image scan structurally cannot see. The digest is the pin: tags move, digests do not.
 
-The inputs are pinned: `nginx:alpine` at digest `7fc0fb4af7bf...` and `redmine` at digest `c3c9da0407e9...`, scanned on 2026-11-25 with dep-scan 7.0.0a3, cdxgen 13.9.0 from its master branch (the lesson's CI job installs the 13.8.0 release) and the `full` database flavor, which is the flavor an image scan needs: the app-only flavors hold no OS advisories, so the apk and deb packages would match nothing.
+The inputs are pinned: `nginx:alpine` at digest `7fc0fb4af7bf...` and `redmine` at digest `c3c9da0407e9...`, scanned on 2026-11-25 with dep-scan 7.0.0a3, cdxgen 13.9.0 from its master branch, which is also what the lesson's CI job installs, and the `full` database flavor, which is the flavor an image scan needs: the app-only flavors hold no OS advisories, so the apk and deb packages would match nothing.
 
 ## The script
 

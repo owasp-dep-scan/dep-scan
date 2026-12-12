@@ -66,10 +66,15 @@ def _json(*parts):
         return json.load(fp)
 
 
-def test_the_job_installs_the_cdxgen_the_floors_were_recorded_with():
-    version = _json("floors.json")["tools"]["cdxgen"]
+def test_the_jobs_install_the_tools_from_their_default_branches():
+    # Both jobs score with cdxgen, blint and vulnerability-db from their
+    # default branches, after `uv sync`, and pin no released cdxgen.
     for job in _workflow()["jobs"].values():
-        assert f"@cdxgen/cdxgen@{version}" in _run_lines(job)
+        uses = [s.get("uses") for s in job["steps"]]
+        assert "./.github/actions/master-tools" in uses
+        runs = [i for i, s in enumerate(job["steps"]) if "uv sync" in s.get("run", "")]
+        assert runs and runs[0] < uses.index("./.github/actions/master-tools")
+        assert "@cdxgen/cdxgen@" not in _run_lines(job)
 
 
 def test_floors_hold_on_the_recorded_run_and_name_subset_items_only():
