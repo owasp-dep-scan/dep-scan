@@ -5,3 +5,16 @@ plugins {
 repositories {
     mavenCentral()
 }
+
+dependencies {
+    testImplementation(kotlin("test"))
+}
+
+sourceSets {
+    main {
+        kotlin.srcDir("kotlin/src/main/kotlin")
+    }
+    test {
+        kotlin.srcDir("kotlin/src/test/kotlin")
+    }
+}

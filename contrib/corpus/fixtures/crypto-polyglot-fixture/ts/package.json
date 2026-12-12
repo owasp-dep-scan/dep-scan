@@ -3,5 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "The TypeScript sources of the crypto polyglot fixture"
+  "description": "The TypeScript sources of the crypto polyglot fixture",
+  "type": "module",
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "typescript": "^5.6.3"
+  }
 }

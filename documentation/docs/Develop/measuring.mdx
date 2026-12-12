@@ -38,9 +38,9 @@ file beside it. Three kinds of item make up the corpus:
   `contrib/repotests/`, pulled by digest from GHCR, and one public image
   pinned by digest.
 
-Categories dep-scan does not produce yet (memory safety, mobile, code)
-appear in the manifest's `notProduced` list with the issue that tracks
-each, so the score table shows them as gaps instead of leaving them out.
+Categories dep-scan does not produce yet (mobile, code) appear in the
+manifest's `notProduced` list with the issue that tracks each, so the score
+table shows them as gaps instead of leaving them out.
 
 ## How labels are written
 
@@ -209,26 +209,59 @@ precision (the CI-001 control is the known gap), the malware fixture 1.0 and
 java-sec-code advisories and for the supply-chain fixture's audit finding,
 and 6 of 7 expected binary-hardening findings with precision 1.0 (blint
 reports no `CHECK_RELRO` on the build linked with `-z norelro`). The
-categories dep-scan does not produce yet (memory safety, mobile, code) appear in the
+categories dep-scan does not produce yet (mobile, code) appear in the
 manifest as `notProduced` with their tracking issues, and the score table
 shows them as gaps.
 
-The crypto items carry the corpus's inventory labels beside the findings
-ones. A crypto finding label names the misused algorithm's file, the rules
-of the producers that read that language, and, when a producer locates the
-finding by what it is about rather than by a path (the audit's certificate
-findings carry no location), the asset's identity instead: an OID, or a
-certificate's hash. An entry that names both a file and an asset matches a
-finding on either. The inventory section lists the crypto assets the scan
-must inventory, per language, and forbids the assets no producer may name
-from a given file, such as an MD5 attributed to a GCM control file; the
-scorer reports the inventory's recall and precision per producer, and a
-producer that did not run reads as not assessed, never as a zero. A
-labels file that expects crypto findings must forbid something, and a
-crypto-scanning item must keep a negative control, so removing the
-controls fails the corpus checks. The CI subset scores the JS and clean
-fixtures; the polyglot item, which needs golem and dosai beside cdxgen,
-belongs to the full run.
+### Crypto labels and scores
+
+The crypto items carry inventory labels beside the findings ones, and both
+are written from the fixture sources. `contrib/corpus/crypto-producers.json`
+is the corpus's own table of which producer reads which language (golem Go,
+rusi Rust, kosi Kotlin and Java, dosai C#, cdx-audit any language whose BOM
+carries the asset, cdxgen for the inventory) and which rule each producer
+fires on each class of use. An expected finding names its `misuseClass` and
+the rules the table gives for its file's language, whether or not a run fired
+them; a rule is never listed because it fired and never dropped because it
+missed. A use that no producer has a rule for in its language keeps an empty
+rule list and is reported under `noProducerRule` instead of as a miss. The
+scorer reads the same table and imports nothing from the product's own
+tables.
+
+A label that names a reach class (`handler`, `background`, `test`, `dead`)
+must be readable from the code: a handler or background label lists
+`reachFrom`, the files from the route or the job start to the labelled file,
+and the label tests check that the first file holds the route and that each
+file calls what the next declares; a test label sits in a file with a test,
+and a dead label names code no other file mentions. A non-security use (MD5
+as a cache key, SHA-1 as a git object id) is a negative control: it is a
+forbidden finding, and its asset stays in the inventory. An entry may carry
+`cryptoKind` (`misuse` or `migration`), scored against the `crypto.kind`
+property of the matching finding, and an inventory entry may carry the
+`parameterSet` (key size or curve) and the `function` the source shows,
+compared with what a matching record states.
+
+The findings score for the crypto category has a `byRule` row for each rule
+and a `byProducer` row that groups them: a producer's recall counts the
+entries in languages it reads, and its precision counts its unexpected
+findings. A crypto file that a label names is closed-world, so a finding
+there that no expected entry names by rule is unexpected. The category's own
+recall and precision add every engine together and are not floored; floors
+go on the per-producer rows.
+
+The inventory score has one row per producer. A record the producer did not
+attribute to a file never satisfies a label that names a file and is counted
+as `unlocated`; a record in a labelled file whose asset the labels do not
+list for that file is `unexpected` and lowers precision; assets in files no
+label names are `unjudged`. A producer that did not run, or whose pass did
+not complete, is a not-assessed row with its reason, and a floor on that row
+is reported as not assessed instead of as a violation.
+
+The corpus checks fail when a crypto-scanning item (any spelling of
+`--checks`, including comma lists) lacks its labels file, a crypto misuse
+control for any language of its scan types, or an inventory control.
+The CI subset scores the JS and clean fixtures; the polyglot item, which
+needs golem, dosai, rusi and kosi beside cdxgen, belongs to the full run.
 
 ## Adding an item
 

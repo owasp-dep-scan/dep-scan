@@ -3,5 +3,5 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "The JavaScript sources of the crypto polyglot fixture"
+  "description": "The JavaScript sources of the crypto-js fixture"
 }

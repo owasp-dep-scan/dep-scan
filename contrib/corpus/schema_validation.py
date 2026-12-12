@@ -16,6 +16,8 @@ from referencing import Resource
 
 from analysis_lib.findings.schemas import referencing_registry
 
+from contrib.corpus import crypto_table
+
 _CORPUS_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -34,44 +36,98 @@ def corpus_validator(schema_filename: str) -> Draft202012Validator:
     return Draft202012Validator(schema, registry=registry)
 
 
-def check_item_controls(manifest: dict, corpus_dir: str) -> None:
-    """Every item whose scan runs a check keeps at least one negative
-    control of that check's category, so removing the controls fails this
-    check, not the next scan.
+def scan_checks(args) -> set:
+    """The checks a scan's arguments name, from ``--checks crypto``,
+    ``--checks=crypto`` and comma lists such as
+    ``--checks memory-safety,reachability``."""
+    args = [str(arg) for arg in args or []]
+    checks = set()
+    for position, arg in enumerate(args):
+        value = None
+        if arg == "--checks" and position + 1 < len(args):
+            value = args[position + 1]
+        elif arg.startswith("--checks="):
+            value = arg.split("=", 1)[1]
+        if value is not None:
+            checks |= {name.strip() for name in value.split(",") if name.strip()}
+    return checks
 
-    The labels schema already refuses a file that expects crypto findings
-    and forbids nothing; this covers the item whose labels carry controls
-    alone (the clean fixture) or whose expected entries stopped naming the
-    category. An item whose scan arguments never name the check is not
-    bound by it.
+
+def _forbidden_covers(entry: dict, language: str) -> bool:
+    """Whether a forbidden findings entry of the crypto category controls
+    the language: an entry with no file bounds every language, and one with
+    a file bounds the language of the file's extension."""
+    if entry.get("category") != "crypto":
+        return False
+    if not entry.get("file"):
+        return True
+    return crypto_table.language_of(entry["file"]) == language
+
+
+def check_item_controls(manifest: dict, corpus_dir: str) -> None:
+    """Every item whose scan runs a check keeps its negative controls, so
+    removing a control fails this check, not the next scan.
+
+    A scan that runs a check (``--checks``, in any of its spellings) needs
+    its labels file, and the file must name an expected entry or a control
+    of the check's category and carry at least one control. The crypto check
+    needs more: a crypto misuse control for every language of the item's
+    scan types (a control with no file bounds every language) and at least
+    one inventory control. A labels file that is missing, unreadable or not
+    JSON fails the check; nothing is skipped.
     """
     check_categories = {"memory-safety": "memory-safety", "crypto": "crypto"}
     for item in manifest.get("items") or []:
-        args = (item.get("scan") or {}).get("args") or []
+        scan = item.get("scan") or {}
         categories = {
-            check_categories[arg] for arg in args if arg in check_categories
+            check_categories[name]
+            for name in scan_checks(scan.get("args"))
+            if name in check_categories
         }
         if not categories:
             continue
-        labels_path = os.path.join(corpus_dir, item.get("labels") or "")
+        name = item.get("name")
+        if not item.get("labels"):
+            raise ValueError(f"{name}: the scan runs a check, but the item names no labels file")
+        labels_path = os.path.join(corpus_dir, item["labels"])
         try:
             with open(labels_path, encoding="utf-8") as fp:
                 labels = json.load(fp)
-        except (OSError, ValueError):
-            continue
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                f"{name}: the scan runs a check, but its labels file {item['labels']} "
+                f"cannot be read ({exc})"
+            ) from exc
         section = labels.get("findings") or {}
         found = {
             str(entry.get("category"))
             for entry in (section.get("expected") or []) + (section.get("forbidden") or [])
         }
+        forbidden = section.get("forbidden") or []
         for category in sorted(categories):
             if category not in found:
                 raise ValueError(
-                    f"{item['name']}: the scan runs the {category} check, but its labels "
+                    f"{name}: the scan runs the {category} check, but its labels "
                     f"name no {category} expected entry or negative control"
                 )
-            if not (section.get("forbidden") or []):
+            if not forbidden:
                 raise ValueError(
-                    f"{item['name']}: the scan runs the {category} check, but its labels "
+                    f"{name}: the scan runs the {category} check, but its labels "
                     "carry no negative control"
+                )
+        if "crypto" in categories:
+            languages = {
+                crypto_table.language_of_scan_type(scan_type)
+                for scan_type in scan.get("types") or []
+            } - {""}
+            for language in sorted(languages):
+                if not any(_forbidden_covers(entry, language) for entry in forbidden):
+                    raise ValueError(
+                        f"{name}: the scan reads {language} sources, but its labels carry no "
+                        f"crypto misuse negative control for {language}"
+                    )
+            if not ((labels.get("inventory") or {}).get("forbidden") or []):
+                raise ValueError(
+                    f"{name}: the scan runs the crypto check, but its labels carry no "
+                    "inventory negative control"
                 )

@@ -1,3 +1,2 @@
-# The fixture's Python code uses the standard library alone; the pin keeps
-# the manifest a manifest.
-idna==3.7
+# The fixture's Python code seals its export with cryptography's AES-GCM.
+cryptography==44.0.0
