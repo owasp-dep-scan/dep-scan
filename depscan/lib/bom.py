@@ -45,7 +45,7 @@ from depscan.lib.exclusions import ExclusionSet, kept_targets, project_roots
 from depscan.lib.logger import LOG
 from depscan.lib.progress import tool_activity
 from depscan.lib.utils import cleanup_license_string
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as dataclass_replace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from depscan.lib.projects import ProjectRoot
@@ -783,7 +783,19 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
         generator_options = {**options, "techniques": kept or None}
     # For lifecycle analysis, we need to generate multiple BOM files
     if lifecycle_analysis_mode:
-        return create_lifecycle_boms(cdxgen_lib, src_dir, generator_options)
+        result = create_lifecycle_boms(cdxgen_lib, src_dir, generator_options)
+        if result.success and blint_reviews_requested(options) and not options.get(
+            "skip_blint_review"
+        ):
+            # The binary check's review runs beside the lifecycle documents
+            # exactly as it does beside the single BOM below: a scan that
+            # asked for it reads its hardening findings from the reports
+            # this run wrote, not from nothing.
+            review_not_assessed = _run_blint_review(
+                result.primary or bom_file, src_dir, options
+            )
+            return dataclass_replace(result, review_not_assessed=review_not_assessed)
+        return result
     # Invoke the cdxgen library directly
     # The cdxgen run is one tool run; the language tools and the blint
     # review after it announce their own.

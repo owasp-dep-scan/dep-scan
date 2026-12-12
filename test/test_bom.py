@@ -677,6 +677,52 @@ def test_the_binary_check_keeps_the_cdxgen_bom_on_a_source_scan(tmp_path, monkey
     assert result.review_not_assessed == []
 
 
+def test_the_binary_check_reviews_binaries_beside_the_lifecycle_boms(tmp_path, monkeypatch):
+    """A source scan whose inventory runs the lifecycle documents runs blint's
+    review beside them: the check's review was reachable only on the single-BOM
+    path, so a lifecycle-mode scan produced no hardening findings at all."""
+    from depscan.lib import bom as bom_mod
+
+    lifecycle_result = bom_mod.BomResult(
+        success=True,
+        bom_files=[str(tmp_path / "sbom-prebuild-js.cdx.json")],
+        primary=None,
+    )
+    seen = {"lifecycle": 0, "review": []}
+    monkeypatch.setattr(bom_mod, "_local_cdxgen_found", lambda logger=None: True)
+    monkeypatch.setattr(
+        bom_mod,
+        "create_lifecycle_boms",
+        lambda cdxgen_lib, src_dir, options: seen.__setitem__("lifecycle", seen["lifecycle"] + 1)
+        or lifecycle_result,
+    )
+    monkeypatch.setattr(
+        bom_mod,
+        "_run_blint_review",
+        lambda bom_file, src_dir, options: seen["review"].append(bom_file) or [],
+    )
+
+    target = str(tmp_path / "sbom-js.cdx.json")
+    result = bom_mod.create_bom(
+        target,
+        str(tmp_path),
+        {
+            "project_type": ["js"],
+            "techniques": ["binary-analysis"],
+            "lifecycle_analysis_mode": True,
+        },
+    )
+    assert seen["lifecycle"] == 1
+    assert seen["review"], "the lifecycle path ran no review for the binary check"
+    assert result.review_not_assessed == []
+
+    seen["review"].clear()
+    bom_mod.create_bom(
+        target, str(tmp_path), {"project_type": ["js"], "lifecycle_analysis_mode": True}
+    )
+    assert seen["review"] == [], "a scan without the check runs no review"
+
+
 def test_a_binary_target_keeps_the_blint_bom_path_with_the_review(tmp_path, monkeypatch):
     """A binary target still scans through blint's own BOM, with the review
     driven by dep-scan beside it."""
