@@ -632,7 +632,11 @@ def test_supply_chain_needs_cdx_audit_and_binary_follows_blint(fakes, monkeypatc
         "container scans emit crypto findings from the cbom-security pack while "
         "the crypto capability is not implemented in this version",
     )
-    assert by_name["binary"].description == "Binary analysis with blint."
+    assert by_name["binary"].description == (
+        "Binary analysis with blint: the components, the security checks and reviews, "
+        "the per-binary hardening facts the exploitability grader reads, and the "
+        "install paths the binaries are attributed by."
+    )
 
     # An old cdx-audit answers the version probe and the capability is
     # available: the version is reported as printed, with no reason.

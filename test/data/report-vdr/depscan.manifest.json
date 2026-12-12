@@ -370,7 +370,7 @@
         "tool:blint"
       ],
       "issue": "https://github.com/owasp-dep-scan/dep-scan/issues/620",
-      "description": "Binary analysis with blint."
+      "description": "Binary analysis with blint: the components, the security checks and reviews, the per-binary hardening facts the exploitability grader reads, and the install paths the binaries are attributed by."
     },
     {
       "name": "code",

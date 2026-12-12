@@ -708,7 +708,13 @@ _BLINT_SPEC = AnalyzerSpec(
     # The check findings prove their own presence; the per-binary hardening
     # facts are the barrier evidence the exploitability plan cites.
     axes={"presence": ("presence",), "barrier": ("presence",)},
-    docs=Docs(doctor="Binary analysis with blint."),
+    docs=Docs(
+        doctor=(
+            "Binary analysis with blint: the components, the security checks and reviews, "
+            "the per-binary hardening facts the exploitability grader reads, and the "
+            "install paths the binaries are attributed by."
+        )
+    ),
     corpus=CorpusSpec(stage="binary-review"),
 )
 
@@ -740,8 +746,10 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     informational_rules=("MS-BOUNDARY-*",),
     docs=Docs(
         doctor=(
-            "Memory-safety findings for C and C++ sources through atom memory-safety, "
-            "with the EDG front end when edga is present."
+            "Memory-safety findings for C and C++ sources through atom memory-safety, with "
+            "the EDG front end when edga is present, for the Go, Rust and Kotlin plugins' "
+            "memory-safety passes, and for the binaries blint's memory-safety pipeline "
+            "analyses."
         )
     ),
     corpus=CorpusSpec(stage="memory-safety"),

@@ -43,6 +43,16 @@ The review's results land in `depscan.findings.json` as findings of the same mod
 
 The rules cover hardening posture (PIE, RELRO, NX, stack canaries, FORTIFY, RPATH, writable and executable segments, and the Windows and Mach-O equivalents), declared dependencies that are never used, suspicious capabilities, and known-vulnerable Windows drivers from the loldrivers and Microsoft blocklist data. Advisory matches against the components blint recovers are vulnerability findings like any other. Raw reports stay under `analysis/blint/<type>/<token>/` (`findings.json`, `reviews.json`, `analysis-coverage.json`), and the review's coverage report is where its failed and skipped units are counted; those become coverage caveats on the findings, so a partial review never reads as a complete one.
 
+## What the binaries ship as, and whom they belong to
+
+Beside the findings, the review keeps one facts record per binary: the hardening facts blint computed (PIE, NX, canaries, the sanitizer and control-flow-integrity settings of a blint that carries them), the symbol names it read from the binary's tables, and whether that name list is the whole table. The facts are evidence, and three readers use them.
+
+The exploitability grader reads them as the barrier axis: a binary that ships with a mitigation observed (PIE on, canaries present, full RELRO) makes the barrier `proven` for the findings of the binary and of the package the binary belongs to, which lowers the grade one step; a binary whose every determined mitigation is absent makes it `unlikely`; a binary whose facts decide nothing leaves the axis what it was. The record is cited by id wherever the assessment's evidence names its sources.
+
+A binary is attributed to the installed package whose directory contains it: the scan's BOM names the installed package directories (`evidence.occurrences`, `internal:SrcFile` for a `.dist-info` or `package.json` the inventory read, and npm's `node_modules/<@scope>/<name>` layout for a package the tree holds), and the longest directory that bounds the binary's path wins. A binary that no install path names falls back to the component its file name matches; one that matches nothing stays with an empty subject and its location carries it. A file-name match never overrides an install path that says otherwise.
+
+The facts also feed the memory-safety check on a binary scan: the pipeline's findings and the source-to-binary link they make possible are on the [memory-safety page](memory-safety).
+
 ## blintdb
 
 blint can match the functions of a binary against blintdb, a large similarity database that identifies libraries without version banners. The database is a tens-of-gigabytes download per platform, and where it is absent the layer is reported as unavailable rather than as "no match": a scan that cannot consult blintdb says so. Decide per workflow whether the identification is worth the download; a source-side scan of the same project usually identifies the components more cheaply. A binary scan uses blintdb only when `USE_BLINTDB=true` is set, and blint downloads the database on first use (`depscan doctor` shows where it is). The post-build BOM of a lifecycle scan never uses it. When the download fails or the database cannot be verified, the binary BOM is generated without blintdb and a warning says the layer was missing.
