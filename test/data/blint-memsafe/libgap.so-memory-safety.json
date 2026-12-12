@@ -1,0 +1,55 @@
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/lib/libgap.so",
+    "sha256": "1efcdee54efb488dc604b963c23b6d7e5910930882df5fe434f7d50e5ae3ed7a",
+    "format": "elf",
+    "architecture": "i386",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [],
+  "findings": [],
+  "findings_below_min_confidence": 0,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/lib/libgap.so",
+        "sha256": "1efcdee54efb488dc604b963c23b6d7e5910930882df5fe434f7d50e5ae3ed7a",
+        "format": "elf",
+        "architecture": "i386",
+        "slice": null
+      },
+      "complete": false,
+      "functions_known": 11,
+      "functions_analysed": 0,
+      "not_assessed_counts": {
+        "unknown-architecture": 1,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [
+        {
+          "scope": "binary",
+          "reason": "unknown-architecture",
+          "address": null,
+          "name": null,
+          "detail": "no instruction model for i386"
+        }
+      ],
+      "rules_run": [],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 0
+      }
+    }
+  ]
+}

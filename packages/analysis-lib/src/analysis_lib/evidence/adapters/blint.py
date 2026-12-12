@@ -157,7 +157,7 @@ def _binary_names(basename: str) -> List[str]:
     return names
 
 
-def _binary_subject(
+def binary_subject(
     filename: Any,
     components: List[dict],
     binary_path: Optional[str] = None,
@@ -423,7 +423,7 @@ def extract(
             record_caveats += (paths.outside_root_caveat(left_out),)
         if binary_relative is None:
             binary_relative = paths.relative(entry.get("filename"))
-        purls, component_ref = _binary_subject(
+        purls, component_ref = binary_subject(
             entry.get("filename") if binary_relative is None else binary_relative,
             components,
             binary_relative,
@@ -583,5 +583,6 @@ def extract(
 
 __all__ = [
     "PRODUCER_NAME",
+    "binary_subject",
     "extract",
 ]

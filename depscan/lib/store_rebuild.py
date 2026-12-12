@@ -481,9 +481,59 @@ def _read_blint_report(
     versions,
     reads,
 ):
-    """One blint review report as evidence records."""
-    from analysis_lib.evidence.adapters import blint as blint_adapter
+    """One blint review report as evidence records.
 
+    The review directory holds the per-binary memory-safety documents
+    beside the review's own reports; the file's name tells them apart, and
+    each reader gets the subject resolution's inputs (the BOM components
+    and, where the tree is reachable, the installed-package index) the
+    scan itself read them with, so a rebuild spells the same record ids
+    the scan wrote.
+    """
+    from analysis_lib.evidence.adapters import blint as blint_adapter
+    from analysis_lib.evidence.adapters import blint_memory_safety as memsafe_adapter
+
+    if str(relative).endswith(memsafe_adapter.MEMSAFE_SUFFIX):
+        from depscan.lib import memory_safety as memory_safety_lib
+
+        group = _group_of(entry)
+        documents = []
+        for bom_entry in _bom_entries_of(files, group):
+            bom_path = os.path.join(str(scan_dir), *str(bom_entry.get("path")).split("/"))
+            bom_document = _read_json(bom_path)
+            if isinstance(bom_document, dict):
+                documents.append(bom_document)
+        components = []
+        extra = []
+        for bom_document in documents:
+            components.extend(
+                component
+                for component in bom_document.get("components") or []
+                if isinstance(component, dict)
+            )
+            metadata = bom_document.get("metadata")
+            if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
+                extra.append(metadata["component"])
+        install_index = (
+            memory_safety_lib.install_path_index(documents, str(source_root))
+            if source_root and documents
+            else {}
+        )
+        reads.append(
+            (
+                relative,
+                memsafe_adapter.extract(
+                    document,
+                    source=relative,
+                    producer_version=versions.get("blint", ""),
+                    source_root=source_root,
+                    bom_components=components,
+                    extra_components=extra,
+                    install_index=install_index,
+                ),
+            )
+        )
+        return True
     reads.append(
         (
             relative,

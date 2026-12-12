@@ -3979,6 +3979,30 @@ def _plugin_memsafe_results(
     return results
 
 
+def _blint_memsafe_results(scan):
+    """The binary memory-safety records the blint collector read, as one
+    result for this stage.
+
+    The review's per-binary memory-safety documents are read by the blint
+    collector from the review directory it resolved; the weakness records
+    among them are the memory-safety analyzer's to grade and count, so
+    they join this stage's results and the entry states them. The review's
+    own records (the checks and the hardening facts) stay with the blint
+    entry. A type whose collector read none contributes nothing.
+    """
+    result = scan.adapter_results.get("blint")
+    if result is None or result.status != "completed":
+        return []
+    records = [
+        record
+        for record in result.records
+        if record.kind == "weakness" and record.producer.name == "blint"
+    ]
+    if not records:
+        return []
+    return [AdapterResult(status="completed", records=records)]
+
+
 #: The BOM property cdxgen writes on a component or the metadata component
 #: when a plugin's memory-safety pass ran over the project.
 _MEMSAFE_RUN_PROPERTY = "memorySafety:findingCount"
@@ -4619,6 +4643,7 @@ def stage_memory_safety(ctx, scan) -> bool:
     results.extend(
         _plugin_memsafe_results(ctx, scan, tree, options, caveats, targets, not_assessed, run_info)
     )
+    results.extend(_blint_memsafe_results(scan))
     if no_tree_reason and (target.kind in ("bom", "bom-dir")):
         # A scan of stored BOMs reads the boundary inventory from them, but
         # atom has no tree: that is a gap, never "no C or C++ sources".
@@ -6088,6 +6113,58 @@ def _log_introspection_tier(
         )
 
 
+def _blint_memsafe_reads(ctx, scan, directory: str, base: str, review_result):
+    """The review directory's per-binary memory-safety documents as
+    evidence records, merged into the review's own result.
+
+    The documents exist when the review ran with the memory-safety check
+    on (one ``<name>-memory-safety.json`` per binary blint parsed; the
+    review removes stale copies before it starts), and they are read by
+    the adapter that owns their format. Each document's own statements
+    about its run (a binary whose coverage names no rule that ran, the
+    places blint could not assess) become not-assessed entries and
+    ``coverage-gap`` caveats, never a clean run. A document that cannot be
+    read costs its own records and no others: the review's records and the
+    healthy documents' survive, and the refusal is counted where the
+    reader of the merged result sees it.
+    """
+    from analysis_lib.evidence import EvidenceCaveat
+    from analysis_lib.evidence.adapters import blint_memory_safety as memsafe_adapter
+
+    if not os.path.isdir(directory):
+        return review_result
+    reads = []
+    for name in sorted(os.listdir(directory)):
+        if not name.endswith(memsafe_adapter.MEMSAFE_SUFFIX):
+            continue
+        text = _read_report_text(os.path.join(directory, name))
+        if text is None:
+            continue
+        source = _record_source(os.path.join(directory, name), base)
+        memsafe_result = memsafe_adapter.extract(
+            text,
+            source=source,
+            producer_version=_blint_bom_version(scan) or _doctor_analyzer_version("blint", ctx),
+            source_root=ctx.source_root,
+            bom_components=scan.pkg_list,
+            extra_components=_bom_metadata_components(scan),
+            install_index=_install_path_index(ctx, scan),
+        )
+        try:
+            document = json.loads(text)
+        except ValueError:
+            document = None
+        if memsafe_result.status == "completed":
+            for gap in memsafe_adapter.coverage_gaps(document, ctx.source_root):
+                detail = f"blint memory-safety: {gap}"
+                scan.not_assessed.append(detail)
+                memsafe_result.caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
+        reads.append((source, memsafe_result))
+    if not reads:
+        return review_result
+    return _merge_adapter_results([("", review_result), *reads])
+
+
 def _blint_adapter_result(ctx, scan):
     """blint's review reports as evidence records, or None when this scan
     holds none of its documents.
@@ -6163,6 +6240,7 @@ def _blint_adapter_result(ctx, scan):
         source_root=ctx.source_root,
         install_index=_install_path_index(ctx, scan),
     )
+    result = _blint_memsafe_reads(ctx, scan, directory, base, result)
     if result.status != "completed":
         LOG.warning("blint evidence was not assessed: %s", result.reason)
     else:

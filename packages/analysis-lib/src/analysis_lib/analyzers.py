@@ -721,7 +721,10 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     target_kinds=tuple(sorted(_SOURCE_LIKE)),
     applies=_memory_safety_applies,
     requirements=("tool:atom",),
-    optional=("tool:edga",),
+    # blint carries the binaries' memory-safety findings: its per-binary
+    # documents are read beside atom's source findings, and its rule
+    # registry, unlike atom's, can be empty on a release.
+    optional=("tool:edga", "tool:blint"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="memory_safety",
     findings="findings_from_memory_safety_records",

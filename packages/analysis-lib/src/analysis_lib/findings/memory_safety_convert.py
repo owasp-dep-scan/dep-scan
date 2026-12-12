@@ -1,6 +1,6 @@
 """Conversion of memory-safety evidence records into dep-scan findings.
 
-Four producers feed this converter, and they become two shapes of finding.
+Five producers feed this converter, and they become two shapes of finding.
 
 The weakness records (one per finding of the producer's memory-safety
 analysis) become defect findings of the ``memory-safety`` category: the rule
@@ -121,6 +121,8 @@ def _evidence_prefix(producer_name: str) -> Optional[str]:
     recipe, or None for a producer this converter does not handle."""
     if producer_name == "atom":
         return _ATOM_EVIDENCE_PREFIX
+    if producer_name == "blint":
+        return "blint/memorySafety/v1="
     if producer_name in CONTRACT_PRODUCERS:
         return f"{producer_name}/memorySafety/v1="
     return None
@@ -142,14 +144,27 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
     function = str(attributes.get("function") or "")
     components = sorted(record.subject.purls)
     column = attributes.get("column")
-    location = Location(
-        file=file,
-        line=record.locations[0].line,
-        column=column if isinstance(column, int) and not isinstance(column, bool) else None,
-        function=function or None,
-    )
-    kind_name = "atom:kind" if producer_name == "atom" else f"{producer_name}:kind"
-    properties = [FindingProperty(name=kind_name, value=str(attributes.get("kind")))]
+    if producer_name == "blint":
+        # The binary is the place the finding applies to, at the
+        # instruction offset the record kept, not a source position.
+        offset = attributes.get("offset")
+        location = Location(
+            binary=file,
+            offset=offset if isinstance(offset, int) and not isinstance(offset, bool) else None,
+            function=function or None,
+        )
+    else:
+        location = Location(
+            file=file,
+            line=record.locations[0].line,
+            column=column if isinstance(column, int) and not isinstance(column, bool) else None,
+            function=function or None,
+        )
+    properties = []
+    kind = attributes.get("kind")
+    if kind:
+        kind_name = "atom:kind" if producer_name == "atom" else f"{producer_name}:kind"
+        properties.append(FindingProperty(name=kind_name, value=str(kind)))
     if producer_name == "atom" and attributes.get("instances"):
         properties.append(
             FindingProperty(
@@ -168,7 +183,7 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
         ),
         category="memory-safety",
         rule=rule,
-        title=str(attributes.get("message") or "") or rule,
+        title=str(attributes.get("message") or attributes.get("title") or "") or rule,
         severity=attributes.get("severity")
         if attributes.get("severity") in _SEVERITIES
         else "unknown",
