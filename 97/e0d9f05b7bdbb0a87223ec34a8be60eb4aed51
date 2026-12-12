@@ -1,0 +1,37 @@
+documentation/docs/results/coverage.mdx
+  s_4103536ba0bfe0::t_d5feea937a2ce8 66
+documentation/docs/results/finding-categories.mdx
+  s_7318da1b9edd46::t_cf2bba165427ad 52
+documentation/docs/results/prioritization.mdx
+  s_4103536ba0bfe0::t_5093f35bc12c2c 28
+documentation/docs/results/scan-directory.mdx
+  s_7318da1b9edd46::t_7c12bb4966c950 26-27,44-46,65,102-105
+documentation/docs/results/triage-and-gating.mdx
+  s_4103536ba0bfe0::t_06be1cbaf3085f 182,217-218,220
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_4103536ba0bfe0::t_b6284475228d30 162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97e0d9f05b7bdbb0a87223ec34a8be60eb4aed51",
+  "prompts": {},
+  "sessions": {
+    "s_4103536ba0bfe0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5042ca09-950d-4459-9876-d8af3a8c84cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
