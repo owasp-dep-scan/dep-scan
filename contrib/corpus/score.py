@@ -760,14 +760,27 @@ def _norm_name(name) -> str:
 
 
 def _crypto_run_block(scan: ItemScan) -> dict:
-    """The crypto analyzer entry's run block: each producer's status, and
-    the per-language coverage the stage recorded."""
+    """The crypto analyzer entries' run block, merged across the project
+    types: a producer counts as completed when its pass completed for any
+    type, and its reasons are joined when it never did. The coverage block
+    is the languages' union."""
     manifest = getattr(scan.result, "manifest", None) or {}
+    producers: dict = {}
+    languages: dict = {}
     for entry in manifest.get("analyzers") or []:
-        if isinstance(entry, dict) and entry.get("name") == "crypto":
-            run = entry.get("run") or {}
-            return {"producers": run.get("producers") or {}, "coverage": run.get("coverage")}
-    return {"producers": {}, "coverage": None}
+        if not (isinstance(entry, dict) and entry.get("name") == "crypto"):
+            continue
+        run = entry.get("run") or {}
+        for name, block in (run.get("producers") or {}).items():
+            known = producers.setdefault(name, {})
+            if block.get("status") == "completed" or not known:
+                producers[name] = dict(block)
+        for language, block in ((run.get("coverage") or {}).get("languages") or {}).items():
+            known = languages.setdefault(language, {})
+            if block.get("status") == "assessed" or not known:
+                languages[language] = dict(block)
+    coverage = {"languages": languages} if languages else None
+    return {"producers": producers, "coverage": coverage}
 
 
 def _record_assets(record):
@@ -785,28 +798,70 @@ def _record_files(record) -> set:
     }
 
 
-def _record_names_assets(record, entry: dict) -> bool:
+def _field_value(key: str, value: str) -> str:
+    """A canonical field value for matching: case folded, and a
+    fingerprint compared without its digest-algorithm prefix, which the
+    labels and the records spell differently."""
+    value = str(value).strip().lower()
+    if key == "fingerprint":
+        _, _, tail = value.rpartition(":")
+        return tail
+    return value
+
+
+def _entry_field_sets(entry: dict) -> list:
+    """The identity field sets an inventory entry accepts: the entry's
+    asset string may spell alternatives separated by ``|`` when the same
+    algorithm has two standard identifiers (AES's generic OID and its GCM
+    one, for instance)."""
+    sets = []
+    for alternative in str(entry.get("asset") or "").split("|"):
+        fields = _identity_fields(alternative)
+        if fields:
+            sets.append(fields)
+    return sets or [{}]
+
+
+def _record_names_assets(record, entry: dict, *, control: bool = False) -> bool:
     """Whether an evidence record's crypto assets name an inventory entry's
-    asset: every identity field the entry spells is present in one of the
-    record's assets, or, when the record spells none of them, its plain
-    name matches the entry's. An entry that names a file binds the match to
-    the record's locations, so an asset inventoried from another file does
-    not satisfy it."""
-    fields = _identity_fields(entry.get("asset") or "")
-    file_ok = not entry.get("file") or str(entry["file"]) in _record_files(record)
+    asset: one of the entry's field sets is present in one of the record's
+    assets, or, when the record spells none of them, its plain name matches
+    the entry's. A fingerprint compares without its digest-algorithm
+    prefix, and its case does not matter.
+
+    A file the entry names binds the match only as far as the record can
+    answer for. An expected entry is satisfied when the record names the
+    file or names no file at all, because a producer that does not
+    attribute its assets cannot contradict the source. A control fires only
+    when the record names the file, because a misattribution is proven by
+    the attribution, not by an asset that travelled without one.
+    """
+    files = _record_files(record)
+    if entry.get("file"):
+        if control:
+            # A control needs the attribution.
+            if str(entry["file"]) not in files:
+                return False
+        elif files and str(entry["file"]) not in files:
+            # An unattributed record cannot contradict the source; an
+            # attributed one naming another file can.
+            return False
+    field_sets = _entry_field_sets(entry)
+    entry_name = entry.get("name")
 
     def spell_ok(record_fields: dict) -> bool:
-        if fields and all(record_fields.get(key) == value for key, value in fields.items()):
-            return True
-        entry_name = entry.get("name")
-        if entry_name and not any(key in record_fields for key in fields):
+        for fields in field_sets:
+            if fields and all(
+                key in record_fields
+                and _field_value(key, record_fields[key]) == _field_value(key, value)
+                for key, value in fields.items()
+            ):
+                return True
+        if entry_name and not any(key in record_fields for fields in field_sets for key in fields):
             return _norm_name(record_fields.get("name")) == _norm_name(entry_name)
         return False
 
-    spelled = any(spell_ok(_identity_fields(identity)) for identity in _record_assets(record))
-    if not spelled:
-        return False
-    return file_ok
+    return any(spell_ok(_identity_fields(identity)) for identity in _record_assets(record))
 
 
 def score_inventory(scan: ItemScan, labels: dict) -> dict:
@@ -868,7 +923,7 @@ def score_inventory(scan: ItemScan, labels: dict) -> dict:
                 matched_indices.add(index)
                 continue
             control = next(
-                (c for c in controls if _record_names_assets(record, c)), None
+                (c for c in controls if _record_names_assets(record, c, control=True)), None
             )
             if control is not None:
                 producer_fired += 1

@@ -5,7 +5,7 @@
     "forbidden": [
       {
         "category": "crypto",
-        "reason": "every use in the tree is a correct one: main.go digests with crypto/sha256, authenticates records with hmac.Equal over HMAC-SHA-256, seals with AES-256-GCM under a nonce from crypto/rand.Read, and its Client speaks TLS 1.3 only; no finding of any rule belongs in this tree"
+        "reason": "every use in the tree is a correct one: main.go:28 digests with crypto/sha256, main.go:37 authenticates records with hmac.Equal over HMAC-SHA-256, main.go:56 seals with AES-256-GCM under a nonce from crypto/rand.Read, and main.go:62 speaks TLS 1.3 only; no finding of any rule belongs in this tree"
       }
     ]
   },
@@ -21,10 +21,17 @@
       },
       {
         "language": "go",
-        "asset": "oid=2.16.840.1.101.3.4.1.46",
+        "asset": "oid=2.16.840.1.101.3.4.1|oid=2.16.840.1.101.3.4.1.46",
         "name": "AES",
         "file": "main.go",
         "citation": "Seal seals AES-256-GCM"
+      },
+      {
+        "language": "go",
+        "asset": "oid=1.2.840.113549.2.9",
+        "name": "HMAC",
+        "file": "main.go",
+        "citation": "Authenticate runs hmac.New(sha256.New, key) over the record"
       }
     ],
     "forbidden": [

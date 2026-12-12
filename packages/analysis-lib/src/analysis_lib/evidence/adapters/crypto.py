@@ -156,6 +156,10 @@ def _bom_asset(component: dict) -> Optional[Any]:
     fingerprint = as_str(as_dict(certificate.get("fingerprint")).get("content"))
     if not fingerprint:
         fingerprint = as_str(as_dict(material.get("fingerprint")).get("content"))
+    if fingerprint and re.fullmatch(r"[0-9a-fA-F]{64}", fingerprint):
+        # A bare hex fingerprint is a SHA-256 digest; the canonical identity
+        # spells the algorithm, the way a bom-ref's hash tail does.
+        fingerprint = "sha256:" + fingerprint.lower()
     kind = {
         "algorithm": "algorithm",
         "certificate": "certificate",

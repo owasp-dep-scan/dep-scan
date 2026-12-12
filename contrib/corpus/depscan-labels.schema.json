@@ -810,7 +810,7 @@
     "assetIdentity": {
       "type": "string",
       "minLength": 1,
-      "description": "The identity fields of the crypto asset the finding or the inventory entry names, spelled the way the findings model spells them, for example oid=1.2.840.113549.2.5 for MD5 or fingerprint=sha256:...;kind=certificate for a certificate."
+      "description": "The identity fields of the crypto asset the finding or the inventory entry names, spelled the way the findings model spells them, for example oid=1.2.840.113549.2.5 for MD5 or fingerprint=sha256:...;kind=certificate for a certificate. An inventory entry may spell alternatives separated by | when the same algorithm answers to two standard identifiers (AES carries a generic OID and a GCM-specific one); a record satisfying any alternative satisfies the entry."
     },
     "inventoryEntry": {
       "type": "object",
