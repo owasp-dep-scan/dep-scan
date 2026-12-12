@@ -1,0 +1,58 @@
+depscan/lib/scan_directory.py
+  s_3c879e0117ba89::t_c26d049c3aedb6 1043,1076-1077
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  s_3c879e0117ba89::t_2ec74888678fa1 199
+  s_3c879e0117ba89::t_6a3433e17fe806 135,184-189
+  s_3c879e0117ba89::t_3743d95b0e2dfa 146-158,160,162-167
+packages/analysis-lib/tests/test_crypto_convert.py
+  s_3c879e0117ba89::t_8fee205ead1f0b 245-251,254-259
+  s_3c879e0117ba89::t_8bf35a116a8bfe 1-205,211-244,252-253,260-285
+  s_3c879e0117ba89::t_7de7b747a5af52 206-210
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_3c879e0117ba89::t_2ec74888678fa1 139-141,146-149,182-185
+packages/analysis-lib/src/analysis_lib/evidence/adapters/crypto.py
+  s_3c879e0117ba89::t_2a90bb821acc17 769-826
+  s_3c879e0117ba89::t_efcc6f911326c6 742-747
+test/test_crypto_inventory.py
+  s_3c879e0117ba89::t_5c7c02dd60da56 104,107,109-117,119,124-127
+  s_3c879e0117ba89::t_09b9cc5069dc2c 108
+  s_3c879e0117ba89::t_90e3b3b69ae046 1-103,105-106,118,120-123,128-132
+packages/analysis-lib/tests/data/crypto/README.md
+  s_3c879e0117ba89::t_4340458bc67dd3 1-20
+depscan/lib/pipeline.py
+  s_3c879e0117ba89::t_4df46a666d0418 1330-1331
+  s_3c879e0117ba89::t_c26d049c3aedb6 1314-1316,1322,1326-1329,1332-1333
+  s_3c879e0117ba89::t_9423254f4af37d 1679
+  s_3c879e0117ba89::t_0498699f25e06c 1334-1335
+test/test_crypto_producers.py
+  s_3c879e0117ba89::t_45345ec76e100e 272-274,277
+  s_3c879e0117ba89::t_c7e5d021c81ff2 171,174,176-178
+  s_3c879e0117ba89::t_de516bd869c96a 1-78,84,86-89,91-96,98-170,172-173,175,179-271,275-276,278-350
+  s_3c879e0117ba89::t_5c53b787b00cdf 79-83,85,90,97
+packages/analysis-lib/tests/data/crypto/cdx-audit-crypto-polyglot.json
+  s_3c879e0117ba89::t_c2e06f9e97ad77 1-436
+packages/analysis-lib/tests/data/crypto/dosai-crypto-polyglot.json
+  s_3c879e0117ba89::t_7528d9625d1333 1-5310
+packages/analysis-lib/tests/data/crypto/golem-crypto-polyglot.json
+  s_3c879e0117ba89::t_6358093035e8eb 1-458
+packages/analysis-lib/tests/data/crypto/kosi-crypto-polyglot.json
+  s_3c879e0117ba89::t_2386e41740795d 1-175
+packages/analysis-lib/tests/data/crypto/rusi-crypto-polyglot.json
+  s_3c879e0117ba89::t_ee9fad2380f366 1-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "75c595bc5dde05cbe85f9c426cf6194825b13f07",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
