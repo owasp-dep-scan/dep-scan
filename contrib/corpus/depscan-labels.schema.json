@@ -17,6 +17,9 @@
     "findings": {
       "$ref": "#/$defs/findings"
     },
+    "inventory": {
+      "$ref": "#/$defs/inventory"
+    },
     "joins": {
       "type": "object",
       "description": "Expected join records, one section per join of the vision's table this item carries. Each section names its source and has the shape its $defs entry describes; a hand section cites the source for every expectation.",
@@ -210,6 +213,15 @@
       "minLength": 1,
       "description": "A path relative to the scanned project's root, with forward slashes, as the finding's location writes it."
     },
+    "assetIdentity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identity fields of the crypto asset the finding or the inventory entry names, spelled the way the findings model spells them, for example oid=1.2.840.113549.2.5 for MD5 or fingerprint=sha256:...;kind=certificate for a certificate. An inventory entry may spell alternatives separated by | when the same algorithm has two standard identifiers (AES carries a generic OID and a GCM-specific one); a record satisfying any alternative satisfies the entry."
+    },
+    "reach": {
+      "enum": ["handler", "background", "test", "dead"],
+      "description": "Where the labelled use sits in the tree: a request handler, a background job, a test, or code nothing calls. The class is the label's own reading of the source, and the source holds the entrypoint or the test that makes it so."
+    },
     "findings": {
       "type": "object",
       "required": ["source"],
@@ -223,7 +235,27 @@
           "items": {
             "type": "object",
             "required": ["category", "rules"],
-            "anyOf": [{ "required": ["purl"] }, { "required": ["file"] }],
+            "anyOf": [{ "required": ["purl"] }, { "required": ["file"] }, { "required": ["assets"] }],
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "rules": { "maxItems": 0 } },
+                  "required": ["rules"]
+                },
+                "then": {
+                  "required": ["misuseClass"]
+                }
+              },
+              {
+                "if": {
+                  "properties": { "reach": { "enum": ["handler", "background"] } },
+                  "required": ["reach"]
+                },
+                "then": {
+                  "required": ["reachFrom"]
+                }
+              }
+            ],
             "additionalProperties": false,
             "properties": {
               "category": {
@@ -238,7 +270,7 @@
               },
               "rules": {
                 "type": "array",
-                "minItems": 1,
+                "description": "The rule ids of the producers that can fire on this use in this file's language, from the corpus's crypto producer table. An empty list is allowed only for a use no producer has a rule for in that language; the entry then names its misuseClass and counts apart from recall.",
                 "items": {
                   "type": "string",
                   "minLength": 1
@@ -247,6 +279,34 @@
               "citation": {
                 "type": "string",
                 "minLength": 1
+              },
+              "assets": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/assetIdentity"
+                },
+                "description": "The crypto assets the finding is about, when the finding carries no file: a certificate the audit locates by its hash, an algorithm the producer names by OID. The entry matches a finding that names every asset listed here."
+              },
+              "cryptoKind": {
+                "enum": ["misuse", "migration"],
+                "description": "The crypto.kind the finding should carry: misuse for a weak or dangerous use, migration for an asset that must be replaced before a deadline."
+              },
+              "misuseClass": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "description": "The class of use, a key of the classes table in crypto-producers.json, which names the rules each producer can fire on it."
+              },
+              "reach": {
+                "$ref": "#/$defs/reach"
+              },
+              "reachFrom": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/labelFile"
+                },
+                "description": "The files from the entrypoint to the labelled file, in call order: the file that routes the request or starts the job first, the labelled file last. A handler or background reach names it, so the reach class can be read from the code."
               }
             }
           }
@@ -304,8 +364,114 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "expected": {
+                "contains": {
+                  "type": "object",
+                  "properties": { "category": { "const": "crypto" } },
+                  "required": ["category"]
+                }
+              }
+            },
+            "required": ["expected"]
+          },
+          "then": {
+            "properties": {
+              "forbidden": { "minItems": 1 }
+            },
+            "required": ["forbidden"]
+          }
         }
       ]
+    },
+    "inventory": {
+      "type": "object",
+      "required": ["source"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "expected": {
+          "type": "array",
+          "description": "The crypto assets the inventory of this item must name, by identity and language.",
+          "items": {
+            "$ref": "#/$defs/inventoryEntry"
+          }
+        },
+        "forbidden": {
+          "type": "array",
+          "description": "The inventory negative controls: an asset no producer may name from the given scope.",
+          "items": {
+            "$ref": "#/$defs/inventoryControl"
+          }
+        }
+      }
+    },
+    "inventoryEntry": {
+      "type": "object",
+      "required": ["language", "asset", "citation"],
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The language whose sources name the asset; universal for material the tree carries outside any language's sources, such as a certificate file."
+        },
+        "asset": {
+          "$ref": "#/$defs/assetIdentity"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The algorithm's plain name, for producers whose inventory names the asset instead of giving it an OID."
+        },
+        "file": {
+          "$ref": "#/$defs/labelFile"
+        },
+        "parameterSet": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key size in bits or the curve name the source states, for example 256 or P-256."
+        },
+        "function": {
+          "enum": ["digest", "encrypt", "sign", "key-exchange", "mac"],
+          "description": "What the source uses the asset for."
+        },
+        "citation": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "inventoryControl": {
+      "type": "object",
+      "required": ["asset", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The language the control bounds; universal when it bounds every language."
+        },
+        "asset": {
+          "$ref": "#/$defs/assetIdentity"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "$ref": "#/$defs/labelFile"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
     "purl": {
       "type": "string",

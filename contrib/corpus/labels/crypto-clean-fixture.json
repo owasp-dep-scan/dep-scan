@@ -17,6 +17,7 @@
         "asset": "oid=2.16.840.1.101.3.4.2.1",
         "name": "SHA-256",
         "file": "main.go",
+        "function": "digest",
         "citation": "Digest runs sha256.New over the file's bytes"
       },
       {
@@ -24,6 +25,7 @@
         "asset": "oid=2.16.840.1.101.3.4.1|oid=2.16.840.1.101.3.4.1.46",
         "name": "AES",
         "file": "main.go",
+        "function": "encrypt",
         "citation": "Seal seals AES-256-GCM"
       },
       {
@@ -31,6 +33,7 @@
         "asset": "oid=1.2.840.113549.2.9",
         "name": "HMAC",
         "file": "main.go",
+        "function": "mac",
         "citation": "Authenticate runs hmac.New(sha256.New, key) over the record"
       }
     ],
