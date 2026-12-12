@@ -1,0 +1,19 @@
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_09cb932ce62893::t_ed43e8f546c9ed 358-360,363
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a1b1a823f9e522a7c934776bbe73786e16c70fe7",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
