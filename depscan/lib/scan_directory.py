@@ -46,6 +46,9 @@ MANIFEST_FILE = "depscan.manifest.json"
 #: digests are taken, and it records the run rather than its results.
 SCAN_LOG_FILE = "scan.log"
 FINDINGS_FILE = "depscan.findings.json"
+#: The cryptographic bill of materials the crypto stage writes from the
+#: scan's BOM documents, as CycloneDX 1.7.
+CBOM_FILE = "depscan.cbom.json"
 EXPECTATIONS_FILE = "depscan.expectations.json"
 FOCUS_FILE = "depscan.focus.json"
 
@@ -580,6 +583,9 @@ def _classify_file(
         return entry
     if name == FINDINGS_FILE:
         entry.update(role="findings", producer="dep-scan")
+        return entry
+    if name == CBOM_FILE:
+        entry.update(role="cbom", producer="dep-scan")
         return entry
     if name == EXPECTATIONS_FILE:
         entry.update(role="expectations", producer="dep-scan")

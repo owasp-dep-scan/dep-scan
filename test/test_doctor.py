@@ -628,10 +628,8 @@ def test_supply_chain_needs_cdx_audit_and_binary_follows_blint(fakes, monkeypatc
     assert by_name["supply-chain"].description == (
         "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
     )
-    assert by_name["supply-chain"].caveats == (
-        "container scans emit crypto findings from the cbom-security pack while "
-        "the crypto capability is not implemented in this version",
-    )
+    assert by_name["supply-chain"].caveats == ()
+    assert by_name["crypto"].description.startswith("Cryptographic inventory and findings")
     assert by_name["binary"].description == "Binary analysis with blint."
 
     # An old cdx-audit answers the version probe and the capability is
@@ -1331,8 +1329,9 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert supply_chain.description == (
         "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
     )
-    assert len(supply_chain.caveats) == 1
-    assert "cbom-security" in supply_chain.caveats[0]
+    # No shipped analyzer carries a caveat today: the registry builds the
+    # rows, and a caveat a row carries again shows up here.
+    assert supply_chain.caveats == ()
     assert doctor_mod.run_doctor_command(["--format", "json"]) == 0
     document = json.loads(capsys.readouterr().out)
     validate("depscan-doctor", document)
@@ -1341,5 +1340,4 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert rows["supply-chain"]["caveats"] == list(supply_chain.caveats)
     assert rows["vulnerabilities"]["caveats"] == []
     assert doctor_mod.run_doctor_command([]) == 0
-    text = capsys.readouterr().out
-    assert f"    note: {supply_chain.caveats[0]}" in text
+    assert "    note: " not in capsys.readouterr().out

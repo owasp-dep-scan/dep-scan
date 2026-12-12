@@ -790,6 +790,19 @@ def _run_stage_sequence(
             )
             _stage(
                 ctx,
+                "crypto",
+                pipeline.stage_crypto,
+                ctx,
+                tscan,
+                project_type=project_type,
+                capabilities=["crypto"],
+                skipped=bool(not getattr(options, "include_crypto", False)),
+                skipped_reason="the crypto check was not requested; add crypto to --checks, "
+                "or use --profile research",
+                analyzer=("crypto", tscan),
+            )
+            _stage(
+                ctx,
                 "memory-safety",
                 pipeline.stage_memory_safety,
                 ctx,

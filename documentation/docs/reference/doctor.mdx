@@ -127,10 +127,10 @@ Regenerate it with that command when the table changes. -->
 | `reachability:dotnet` | .NET reachability through the dosai plugin and the .NET runtime. | `tool:cdxgen`, `tool:dosai`, `tool:dotnet` |
 | `license` | License risk from the licence data vendored with dep-scan. | nothing external |
 | `mcp` | The MCP server over stdio (`depscan mcp`) for agents. | `python:mcp` |
-| `supply-chain` | Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting. Note: container scans emit crypto findings from the cbom-security pack while the crypto capability is not implemented in this version. | `tool:cdx-audit` |
+| `supply-chain` | Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting. | `tool:cdx-audit` |
 | `binary` | Binary analysis with blint. | `tool:blint` |
+| `crypto` | Cryptographic inventory and findings: cdxgen's CBOM components and the golem, rusi, kosi and dosai crypto reports for Go, Rust, Kotlin and .NET, cdxgen's source analysis for JavaScript, TypeScript, Scala and the atom flows for Java and Python, cdx-audit's cbom-security pack for the misuse and certificate findings, and the certificates and TLS configuration of every target. Java and Python algorithms come from text matching and are low-confidence until atom ships structured records. | `tool:cdxgen` |
 | `memory-safety` | Memory-safety findings for C and C++ sources through atom memory-safety, with the EDG front end when edga is present. | `tool:atom` |
 | `mobile` | Android and iOS app analysis. | not implemented yet ([dep-scan#625](https://github.com/owasp-dep-scan/dep-scan/issues/625)) |
 | `mobile:android` | Android app analysis with blint, atom and kosi. | not implemented yet ([dep-scan#625](https://github.com/owasp-dep-scan/dep-scan/issues/625)) |
 | `code` | Findings from the analyzers' own code rules. | not implemented yet ([dep-scan#605](https://github.com/owasp-dep-scan/dep-scan/issues/605)) |
-| `crypto` | Crypto findings from the cbom-security audit pack. | not implemented yet ([dep-scan#606](https://github.com/owasp-dep-scan/dep-scan/issues/606)) |

@@ -714,6 +714,83 @@ MEMORY_SAFETY_FINDINGS_SUFFIX = "-memory-safety.json"
 _RAW_REPORT_NAMES = {"memory-safety": MEMORY_SAFETY_FINDINGS_SUFFIX}
 
 
+def _read_crypto_report(
+    scan_dir,
+    files,
+    entry,
+    relative,
+    path,
+    document,
+    source_root,
+    versions,
+    reads,
+):
+    """One raw report's crypto section as evidence records, read beside the
+    producer's own reader: golem, rusi and kosi carry the crypto section in
+    the same report their reachability records come from, and dosai's is
+    the ``dotnet-crypto.json`` (or cdxgen's ``dosai-crypto.json``) report
+    the crypto stage ran or read.
+
+    The crypto assets join against the BOM documents the manifest lists,
+    which this reader reads again: the join needs the components'
+    identities and their ``provides`` links, and the report alone does not
+    carry them. A dosai report that is not the crypto one is skipped.
+    """
+    from analysis_lib.evidence.adapters import crypto as crypto_adapter
+
+    producer = str(entry.get("producer") or "")
+    name = os.path.basename(relative)
+    if producer == "dosai" and name not in _CRYPTO_DOSAI_NAMES:
+        return False
+    if producer not in _CRYPTO_REPORT_PRODUCERS:
+        return False
+    bom_components: List[dict] = []
+    dependencies: List[dict] = []
+    for bom_entry in files:
+        if bom_entry.get("role") != "bom":
+            continue
+        bom_relative = str(bom_entry.get("path"))
+        bom_document = _read_json(os.path.join(scan_dir, *bom_relative.split("/")))
+        if not isinstance(bom_document, dict):
+            continue
+        for component in bom_document.get("components") or []:
+            if isinstance(component, dict):
+                bom_components.append(component)
+        for dep in bom_document.get("dependencies") or []:
+            if isinstance(dep, dict):
+                dependencies.append(dep)
+    if producer == "dosai":
+        result = crypto_adapter.extract_dosai(
+            document,
+            source=relative,
+            producer_version=versions.get("dosai", ""),
+            bom_components=bom_components,
+            dependencies=dependencies,
+            source_root=source_root,
+        )
+    else:
+        result = crypto_adapter.extract(
+            document,
+            producer=producer,
+            source=relative,
+            producer_version=versions.get(producer, ""),
+            bom_components=bom_components,
+            dependencies=dependencies,
+            source_root=source_root,
+        )
+    reads.append((relative, result))
+    return True
+
+
+#: The producers whose raw reports carry a crypto section the crypto reader
+#: reads beside the producer's own reader.
+_CRYPTO_REPORT_PRODUCERS = ("golem", "rusi", "kosi", "dosai")
+
+#: The dosai reports that carry crypto; the tool's dataflows and methods
+#: reports carry none and are left to the dosai reader.
+_CRYPTO_DOSAI_NAMES = ("dotnet-crypto.json", "dosai-crypto.json")
+
+
 #: The rebuild's raw-report readers, by analyzer name. The registry
 #: decides which analyzers' raw reports the rebuild reads
 #: (``reports.rebuild``); this table is the reader each one uses.
@@ -726,6 +803,7 @@ _RAW_REPORT_READERS = {
     "golem": _read_reachability_tool_report,
     "kosi": _read_reachability_tool_report,
     "dosai": _read_reachability_tool_report,
+    "crypto": _read_crypto_report,
 }
 
 
@@ -801,9 +879,6 @@ def _rebuild_from_manifest(
         spec = registry.by_name(producer)
         if spec is None or not spec.reports.rebuild:
             continue
-        reader = _RAW_REPORT_READERS.get(spec.name)
-        if reader is None:
-            continue
         suffix = _RAW_REPORT_NAMES.get(spec.name)
         if suffix and not relative.endswith(suffix):
             continue
@@ -811,9 +886,18 @@ def _rebuild_from_manifest(
         document = _read_json(path)
         if document is None:
             continue
-        reader(scan_dir, files, entry, relative, path, document, source_root, versions, reads)
+        reader = _RAW_REPORT_READERS.get(spec.name)
+        if reader is not None:
+            reader(scan_dir, files, entry, relative, path, document, source_root, versions, reads)
+        if producer in _CRYPTO_REPORT_PRODUCERS:
+            crypto_reader = _RAW_REPORT_READERS.get("crypto")
+            if crypto_reader is not None:
+                crypto_reader(
+                    scan_dir, files, entry, relative, path, document, source_root, versions, reads
+                )
 
     # --- the BOM documents, through the cdxgen adapter ----------------------
+    crypto_spec = registry.by_name("crypto")
     for entry in files:
         if entry.get("role") != "bom":
             continue
@@ -845,6 +929,24 @@ def _rebuild_from_manifest(
                 ),
             )
         )
+        # The BOM's cryptographic-asset components are the inventory the
+        # crypto analyzer keeps, beside the cdxgen usage records.
+        if crypto_spec is not None and crypto_spec.reports.rebuild:
+            from analysis_lib.evidence.adapters import crypto as crypto_adapter
+
+            reads.append(
+                (
+                    relative,
+                    crypto_adapter.extract_bom(
+                        document,
+                        source=relative,
+                        producer_version=versions.get("cdxgen", ""),
+                        dependencies=document.get("dependencies") or [],
+                        source_root=project_root or source_root,
+                        scan_root=scan_root,
+                    ),
+                )
+            )
 
     # --- the slices files and OpenAPI documents, per project group ----------
     slices_by_group: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = {}
