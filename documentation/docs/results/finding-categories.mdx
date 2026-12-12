@@ -49,7 +49,7 @@ A licence fact the scan recorded against a component: a licence the project's po
 
 ## Crypto
 
-A cryptographic use the CBOM records that the crypto rules flag: a broken or deprecated algorithm, a key length below the policy, a certificate or key file the scan read. Move the cryptographic use to the algorithm or key length the finding names; the CBOM and its rules are described in the crypto plan of the scan profile.
+A cryptographic use the crypto check flags. Every finding of the three cdx-audit crypto packs (`cbom-security`, `cbom-compliance` and `cbom-pqc`) and every finding of the crypto producers (golem, rusi, kosi and dosai) is a `crypto` finding, whether or not `--checks crypto` is on, and each carries a `crypto.kind` property with one of two values. A `misuse` finding is a weakness that can be exploited today: a broken hash such as MD5 or SHA-1 used for a security purpose, ECB mode, a weak cipher, a fixed or low-entropy nonce, a hard-coded key, disabled certificate validation, a weak TLS protocol, an unsigned JWT. A `migration` finding is cryptography that is correct today but must move for the post-quantum transition: a TLS configuration that offers no post-quantum group, a classical-only certificate authority valid past the transition, a post-quantum key certified with a classical signature, or one of the `PQC-` rules of the `cbom-pqc` pack. Fix a misuse finding before the next release; plan a migration finding. The `crypto_kind` selector (`--fail-on "category=crypto,crypto_kind=misuse"`) gates on the kind. The inventory, the producers and how coverage is stated are on [the crypto page](../targets/crypto).
 
 ## Health
 

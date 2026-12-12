@@ -63,4 +63,4 @@ Exit code 4 with the unmet capability named means the scan cannot run that analy
 
 ## The checks that are not implemented yet
 
-Three named checks have no analysis behind them in this version: `mobile`, `code` and `crypto`. Naming one explicitly stops the scan with exit code 4 and the issue that tracks it, before any work runs; `--checks all` leaves them off and records the reason. [The memory safety page](../targets/memory-safety) describes the memory-safety check this version implements, and [the mobile apps page](../targets/mobile-apps) says what to use for mobile today.
+Two named checks have no analysis behind them in this version: `mobile` and `code`. Naming one explicitly stops the scan with exit code 4 and the issue that tracks it, before any work runs; `--checks all` leaves them off and records the reason. [The memory safety page](../targets/memory-safety) and [the crypto page](../targets/crypto) describe the checks this version implements, and [the mobile apps page](../targets/mobile-apps) says what to use for mobile today.
