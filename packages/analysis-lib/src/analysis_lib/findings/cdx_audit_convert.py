@@ -69,12 +69,17 @@ CATEGORY_TO_FINDING_CATEGORY = {
     "rootfs-hardening": "binary-hardening",
 }
 
-#: The ``golem-go`` pack rules that restate a golem crypto finding from the
-#: ``cdx:golem:cryptoFinding`` property of the same component: weak or
-#: insecure crypto (GOLEM-SEC-003) and a custom TLS root pool
-#: (GOLEM-SEC-008). A scan that reads golem's crypto report has the finding
-#: with its own rule and place, so these are left out of it.
-GOLEM_CRYPTO_DUPLICATE_RULES = frozenset({"GOLEM-SEC-003", "GOLEM-SEC-008"})
+#: The ``golem-go`` pack rules whose condition reads the
+#: ``cdx:golem:cryptoFinding`` property of the same component, so they restate
+#: a golem crypto finding: weak or insecure crypto (GOLEM-SEC-003), a custom
+#: TLS root pool (GOLEM-SEC-008), a replaced certificate verification
+#: (GOLEM-SEC-009), verification disabled while customised (GOLEM-SEC-010)
+#: and an embedded certificate pool (GOLEM-SEC-011). A scan that reads golem's
+#: crypto report has the finding with its own rule and place, so these are
+#: left out of it.
+GOLEM_CRYPTO_DUPLICATE_RULES = frozenset(
+    {"GOLEM-SEC-003", "GOLEM-SEC-008", "GOLEM-SEC-009", "GOLEM-SEC-010", "GOLEM-SEC-011"}
+)
 
 #: The capability a finding's coverage caveats name, as the doctor names the
 #: check that ran the audit.

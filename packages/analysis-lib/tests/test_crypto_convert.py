@@ -14,6 +14,8 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
 
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 from analysis_lib.evidence.adapters import cdx_audit as cdx_audit_adapter
@@ -330,12 +332,15 @@ def test_the_crypto_packs_build_the_same_ids_with_and_without_the_crypto_check()
     assert not [f for f in findings_from_cdx_audit_records(records, skip_crypto_packs=True)]
 
 
-def test_the_golem_pack_rules_that_restate_a_crypto_finding_are_skipped_with_the_check():
+@pytest.mark.parametrize(
+    "rule", ["GOLEM-SEC-003", "GOLEM-SEC-008", "GOLEM-SEC-009", "GOLEM-SEC-010", "GOLEM-SEC-011"]
+)
+def test_the_golem_pack_rules_that_restate_a_crypto_finding_are_skipped_with_the_check(rule):
     base = _audit_records("cdx-audit-pqc-crypto.json")[0]
     attributes = dict(base.attributes)
-    attributes.update({"id": "GOLEM-SEC-003", "category": "golem-security"})
+    attributes.update({"id": rule, "category": "golem-security"})
     record = replace(base, attributes=attributes, locations=[], subject=replace(base.subject, assets=None))
-    assert [f.rule for f in findings_from_cdx_audit_records([record])] == ["GOLEM-SEC-003"]
+    assert [f.rule for f in findings_from_cdx_audit_records([record])] == [rule]
     assert findings_from_cdx_audit_records([record], skip_crypto_packs=True) == []
 
 
