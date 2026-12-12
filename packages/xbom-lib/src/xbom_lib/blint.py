@@ -1,5 +1,6 @@
 import contextlib
 import datetime
+import inspect
 import json
 import os
 import shutil
@@ -28,6 +29,19 @@ except ImportError:
 BLINT_FINDINGS_FILE = "findings.json"
 BLINT_REVIEWS_FILE = "reviews.json"
 BLINT_COVERAGE_FILE = "analysis-coverage.json"
+#: dep-scan's own digest of the per-binary facts blint's metadata carries:
+#: the hardening facts and the symbol names the finding converters join on.
+#: It is written from the run's own results, never from the metadata files.
+BLINT_FACTS_FILE = "binary-facts.json"
+
+#: How many symbol names one binary's facts keep before the rest are counted
+#: in ``symbolsComplete: false``. A name list that hits the cap cannot answer
+#: whether a function's symbol is in the binary.
+SYMBOL_CAP = 4000
+
+#: Function names the disassembler made up from an address; they identify
+#: nothing and never enter the symbol facts.
+_SYNTHETIC_NAME_PREFIX = "sub_"
 
 
 def _write_report(reports_dir: str, name: str, document: Dict[str, Any]) -> None:
@@ -163,20 +177,103 @@ class BlintReviewResult:
 
     ``files`` lists the report files written under the reports directory.
     ``findings`` are the hardening and security check findings, ``reviews``
-    the capability reviews.
+    the capability reviews, ``facts`` the per-binary hardening and symbol
+    entries of ``binary-facts.json``. ``memory_safety_reason`` is set when
+    the memory-safety mode was asked for and the installed blint cannot run
+    it, so a caller records the analysis as not assessed instead of clean.
     """
 
     success: bool = False
     findings: List[Dict[str, Any]] = field(default_factory=list)
     reviews: List[Dict[str, Any]] = field(default_factory=list)
+    facts: List[Dict[str, Any]] = field(default_factory=list)
     files: List[str] = field(default_factory=list)
     command_output: Optional[str] = None
+    memory_safety_reason: Optional[str] = None
+
+
+def blint_memory_safety_supported() -> bool:
+    """Whether the installed blint can run its memory-safety pipeline.
+
+    The pipeline (the ``memory_safety`` argument of ``analyze_many``) ships
+    in blint releases after 4.1.1; the check reads the installed function's
+    own signature, so a newer release is used the day it is installed and
+    no version is stored anywhere.
+    """
+    if not BLINT_AVAILABLE:
+        return False
+    try:
+        parameters = inspect.signature(analyze_many).parameters
+    except (TypeError, ValueError):  # pragma: no cover - a signature blint always gives
+        return False
+    return "memory_safety" in parameters
+
+
+def _symbol_names(metadata: Dict[str, Any]) -> Tuple[List[str], bool]:
+    """The function symbol names of one binary's metadata, sorted and
+    deduplicated, and whether the list is the whole table.
+
+    The names come from the function list the parsers build and from the
+    symbol tables (the static one when the binary carries it, the dynamic
+    one always). A name the disassembler made up from an address is left
+    out: it identifies nothing across builds.
+    """
+    names: set = set()
+    for key in ("functions", "symtab_symbols", "dynamic_symbols"):
+        for entry in metadata.get(key) or []:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get("name") or entry.get("short_name")
+            if isinstance(name, str) and name.strip() and not name.startswith(
+                _SYNTHETIC_NAME_PREFIX
+            ):
+                names.add(name.strip())
+    ordered = sorted(names)
+    return ordered[:SYMBOL_CAP], len(ordered) <= SYMBOL_CAP
+
+
+def _binary_facts(metadata: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """One binary's entry of the facts document, from its metadata.
+
+    The hardening facts are the blocks blint computes
+    (``security_properties``, its declared gaps, and the ``memory_safety``
+    block of blint 4.1.0 and later), kept as the producer wrote them; the
+    symbols are the function symbol names :func:`_symbol_names` read. A
+    unit without metadata (an archive that yielded several members)
+    contributes nothing.
+    """
+    if not isinstance(metadata, dict) or not str(metadata.get("file_path") or "").strip():
+        return None
+    security = metadata.get("security_properties")
+    security = security if isinstance(security, dict) else {}
+    gaps = metadata.get("security_properties_gaps")
+    facts = {
+        "binary": metadata.get("file_path"),
+        "sha256": (metadata.get("hashes") or {}).get("sha256")
+        if isinstance(metadata.get("hashes"), dict)
+        else None,
+        "exeType": metadata.get("exe_type"),
+        "architecture": metadata.get("arch") or metadata.get("machine_type"),
+        "stripped": bool(security.get("stripped")),
+        "securityProperties": security,
+        "securityPropertiesGaps": gaps if isinstance(gaps, list) else [],
+        "memorySafety": metadata.get("memory_safety")
+        if isinstance(metadata.get("memory_safety"), dict)
+        else {},
+    }
+    symbols, complete = _symbol_names(metadata)
+    facts["symbols"] = symbols
+    facts["symbolsComplete"] = complete
+    return facts
 
 
 def run_blint_reviews(
     src_dirs: List[str],
     reports_dir: str,
     exclude: Sequence[str] = (),
+    *,
+    memory_safety: bool = False,
+    min_confidence: str = "medium",
 ) -> BlintReviewResult:
     """Run blint's security checks and capability reviews and keep the reports.
 
@@ -188,6 +285,13 @@ def run_blint_reviews(
     blint can export is not written; the SBOM already carries it. Findings
     and reviews that blint could not attribute to an analyzed file are kept
     in the coverage report under ``unmatched`` rather than dropped.
+
+    With ``memory_safety`` the run also asks blint for its memory-safety
+    pipeline (which disassembles first) and writes every binary's
+    ``<name>-memory-safety.json`` beside the other reports, and
+    ``binary-facts.json``, the per-binary hardening facts and symbol names
+    of the run's own metadata. ``min_confidence`` is blint's own floor for
+    the memory-safety findings.
 
     A failure never raises: it is returned as ``success=False`` with the
     reason, so a review problem cannot take the SBOM down with it.
@@ -204,15 +308,30 @@ def run_blint_reviews(
     # A reports directory reused by an earlier scan can hold reports from it.
     # They go before the review starts, so a review that fails or does not run
     # leaves nothing that reads as this scan's result.
-    for stale in (BLINT_FINDINGS_FILE, BLINT_REVIEWS_FILE, BLINT_COVERAGE_FILE):
+    for stale in (BLINT_FINDINGS_FILE, BLINT_REVIEWS_FILE, BLINT_COVERAGE_FILE, BLINT_FACTS_FILE):
         with contextlib.suppress(OSError):
             os.remove(os.path.join(reports_dir, stale))
+    with contextlib.suppress(OSError):
+        for stale in os.listdir(reports_dir or "."):
+            if stale.endswith("-memory-safety.json"):
+                os.remove(os.path.join(reports_dir, stale))
     if not BLINT_AVAILABLE:
         return BlintReviewResult(
             success=False, command_output="blint is not installed; no review was run."
         )
+    ms_unsupported = None
+    if memory_safety and not blint_memory_safety_supported():
+        ms_unsupported = (
+            "the installed blint has no memory-safety pipeline; the binary memory-safety "
+            "analysis is not assessed"
+        )
+        memory_safety = False
     try:
-        batch = analyze_many(src_dirs, exclude=list(exclude), quiet=True)
+        kwargs: Dict[str, Any] = {"exclude": list(exclude), "quiet": True}
+        if memory_safety:
+            kwargs["memory_safety"] = True
+            kwargs["min_confidence"] = min_confidence
+        batch = analyze_many(src_dirs, **kwargs)
         findings = [f for unit in batch.results for f in unit.findings]
         reviews = [r for unit in batch.results for r in unit.reviews]
         header = {
@@ -232,9 +351,37 @@ def run_blint_reviews(
         if reviews:
             _write_report(reports_dir, BLINT_REVIEWS_FILE, {**header, "reviews": reviews})
             files.append(BLINT_REVIEWS_FILE)
+        # The facts document stands even when nothing else had something to
+        # report: the hardening facts and the symbols are the run's own
+        # answer about every binary it parsed.
+        facts = [entry for entry in (_binary_facts(unit.metadata) for unit in batch.results) if entry]
+        if facts:
+            _write_report(reports_dir, BLINT_FACTS_FILE, {**header, "binaries": facts})
+            files.append(BLINT_FACTS_FILE)
+        if memory_safety:
+            from blint.lib.memsafe.output import write_memory_safety_report
+
+            for unit in batch.results:
+                if unit.memory_safety is None:
+                    continue
+                exe_name = (unit.metadata or {}).get("file_path") if isinstance(
+                    unit.metadata, dict
+                ) else None
+                if not exe_name:
+                    continue
+                files.append(
+                    os.path.basename(write_memory_safety_report(reports_dir, exe_name, unit.memory_safety))
+                )
     except Exception as e:  # blint is best effort; see the docstring
         return BlintReviewResult(success=False, command_output=f"blint review failed: {e}")
-    return BlintReviewResult(success=True, findings=findings, reviews=reviews, files=files)
+    return BlintReviewResult(
+        success=True,
+        findings=findings,
+        reviews=reviews,
+        facts=facts,
+        files=files,
+        memory_safety_reason=ms_unsupported,
+    )
 
 
 class BlintGenerator(XBOMGenerator):

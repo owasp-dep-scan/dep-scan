@@ -705,7 +705,9 @@ _BLINT_SPEC = AnalyzerSpec(
     adapter="blint",
     findings="findings_from_blint_records",
     categories=("binary-hardening",),
-    axes={"presence": ("presence",)},
+    # The check findings prove their own presence; the per-binary hardening
+    # facts are the barrier evidence the exploitability plan cites.
+    axes={"presence": ("presence",), "barrier": ("presence",)},
     docs=Docs(doctor="Binary analysis with blint."),
     corpus=CorpusSpec(stage="binary-review"),
 )

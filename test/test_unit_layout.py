@@ -37,7 +37,7 @@ def test_the_blint_review_lands_under_the_unit(tmp_path, monkeypatch):
 
     def fake_review(targets, review_dir, **kwargs):
         seen["dir"] = review_dir
-        return SimpleNamespace(success=True, command_output="")
+        return SimpleNamespace(success=True, command_output="", memory_safety_reason=None)
 
     monkeypatch.setattr(blint_mod, "run_blint_reviews", fake_review)
     src = tmp_path / "src"

@@ -2877,7 +2877,14 @@ def _run_blint_review(bom_file: str, src_dir: str, options: Dict) -> List[str]:
             targets,
             review_dir,
             **_accepted_exclude_argument(run_blint_reviews, options),
+            memory_safety=bool(options.get("memory_safety")),
+            min_confidence=str(options.get("memory_safety_min_confidence") or "medium"),
         )
+    if review.memory_safety_reason:
+        # The memory-safety mode was asked for and the installed blint
+        # cannot run it: the analysis is stated, never read as clean.
+        LOG.warning("%s", review.memory_safety_reason)
+        return [review.memory_safety_reason]
     if review.success:
         return []
     LOG.warning(

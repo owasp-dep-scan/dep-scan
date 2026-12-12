@@ -581,7 +581,6 @@ def test_the_project_local_check_runs_before_the_declared_lookup(tmp_path):
 
 
 def test_a_reviewed_missing_module_is_neither_a_label_nor_a_miss(tmp_path):
-    import jsonschema
 
     _write(tmp_path / "project" / "requirements.txt", "flask\n")
     truth_path = tmp_path / "truth.json"

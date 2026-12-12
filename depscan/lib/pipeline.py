@@ -6123,6 +6123,7 @@ def _blint_adapter_result(ctx, scan):
         ("findings", "findings.json"),
         ("reviews", "reviews.json"),
         ("coverage", "analysis-coverage.json"),
+        ("facts", "binary-facts.json"),
     )
     directory = blint_dir
     documents = {}
@@ -6155,6 +6156,8 @@ def _blint_adapter_result(ctx, scan):
         reviews_source=source_of("reviews.json") if "reviews" in documents else None,
         coverage_document=documents.get("coverage"),
         coverage_source=source_of("analysis-coverage.json") if "coverage" in documents else None,
+        facts_document=documents.get("facts"),
+        facts_source=source_of("binary-facts.json") if "facts" in documents else None,
         bom_components=scan.pkg_list,
         extra_components=_bom_metadata_components(scan),
         source_root=ctx.source_root,

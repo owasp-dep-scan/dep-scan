@@ -57,7 +57,7 @@ def test_the_review_step_keeps_its_reports_under_analysis_blint(monkeypatch, tmp
     nothing."""
     seen: dict[str, object] = {}
 
-    def fake_run(src_dirs, reports_dir, exclude=()):
+    def fake_run(src_dirs, reports_dir, exclude=(), *, memory_safety=False, min_confidence="medium"):
         seen["src_dirs"] = list(src_dirs)
         seen["reports_dir"] = reports_dir
         return blint_mod.BlintReviewResult(success=True, files=[])
