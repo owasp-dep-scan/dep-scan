@@ -1,5 +1,7 @@
 import argparse
 import base64
+import json
+import logging
 import secrets
 import shutil
 import textwrap
@@ -91,7 +93,21 @@ def test_the_three_values_stay_out_of_the_scan_directory(tmp_path, monkeypatch):
     _apply_target_options(options, str(tree), kind, args, resolution)
     options.reports_dir = str(out)
     options.no_banner = True
-    api.scan(options, render=False)
+    from depscan.lib.logger import LOG
+
+    logged = []
+
+    class _Collect(logging.Handler):
+        def emit(self, record):
+            if record.levelno >= logging.WARNING:
+                logged.append((record.levelname, record.getMessage()))
+
+    handler = _Collect(level=logging.WARNING)
+    LOG.addHandler(handler)
+    try:
+        api.scan(options, render=False)
+    finally:
+        LOG.removeHandler(handler)
 
     assert any(path.is_file() for path in out.rglob("*")), "the scan wrote no reports"
     assert _holding(out, PASSWORD) == [], "the connection string's password is in the scan directory"
@@ -100,3 +116,11 @@ def test_the_three_values_stay_out_of_the_scan_directory(tmp_path, monkeypatch):
     # PEM the reports legitimately name.
     for line in key_body:
         assert _holding(out, line) == [], "the private key's body is in the scan directory"
+
+    # An offline crypto-only scan completes every stage it ran and logs no
+    # error: the audit's registry and upstream gaps belong to the
+    # supply-chain check, which this scan did not ask for.
+    manifest = json.loads((out / "depscan.manifest.json").read_text(encoding="utf-8"))
+    stages = {stage["name"]: stage["status"] for stage in manifest["stages"]}
+    assert stages["crypto"] == "completed" and stages["risk"] == "completed"
+    assert [entry for entry in logged if entry[0] != "WARNING"] == [], "the scan logged an error"
