@@ -34,7 +34,7 @@ The doctor looks for each plugin the way the program that runs it does, so a plu
 | scalasem | `SCALASEM_CMD`, then `scalasem.js` in the `@appthreat/atom-parsetools` package inside the cdxgen install, then under the directory above `GLOBAL_NODE_MODULES_PATH`. cdxgen runs it with Node.js; the version is the atom-parsetools version. |
 | trivy, cdxrs, cdxui, sourcekitten, osquery | The plugins directory. |
 
-A variable that names a file that does not exist is skipped, and the lookup goes on to the next step.
+A variable that names a file that does not exist is skipped, and the lookup goes on to the next step. `KOSI_CMD` may also name the jar the plugins build produces (`kosi-all.jar`), which only `java -jar` can start: the doctor and the scans start it that way, and with no java on `PATH` the report marks kosi unusable and says so.
 
 ## Example text report
 

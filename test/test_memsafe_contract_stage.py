@@ -101,6 +101,39 @@ def test_the_recorded_plugin_reports_become_findings_with_their_fingerprints(tmp
     assert kosi.evidence == ["kosi/memorySafety/v1=a0324c43632e069a"]
 
 
+def test_the_findings_name_the_version_the_doctor_read(tmp_path):
+    """A plugin's report names no version of the tool that wrote it, so the
+    producer block takes the version from the doctor report; a version the
+    doctor could not read stays ``unknown``."""
+    from types import SimpleNamespace
+
+    from depscan.lib import pipeline
+
+    ctx, scan = _stage_context(
+        tmp_path,
+        "universal",
+        _bom({"type": "library", "name": "native-dep", "purl": "pkg:golang/example.com/native-dep@1.0.0"}),
+        reports=[
+            ("analysis/golem/universal/root/golem.json", _load("golem-report.json")),
+            ("analysis/kosi/universal/root/kosi.json", _load("kosi-report.json")),
+        ],
+    )
+    ctx.doctor_report = SimpleNamespace(
+        tools_by_name=lambda: {
+            "kosi": SimpleNamespace(version="4.5.0"),
+            "golem": SimpleNamespace(version=None),
+        }
+    )
+    assert pipeline.stage_memory_safety(ctx, scan)
+    findings = _findings(ctx.evidence_records)
+    kosi = [f for f in findings if f.producer.name == "kosi"]
+    assert kosi, "the kosi report's findings are among the stage's"
+    assert {f.producer.version for f in kosi} == {"4.5.0"}
+    golem = [f for f in findings if f.producer.name == "golem"]
+    assert golem, "the golem report's findings are among the stage's"
+    assert {f.producer.version for f in golem} == {"unknown"}
+
+
 def test_the_stage_runs_rusi_s_memory_safety_pass_on_a_rust_tree(tmp_path, monkeypatch):
     from depscan.lib import pipeline
     from xbom_lib import rusi as rusi_mod

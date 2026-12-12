@@ -34,6 +34,7 @@ import pytest
 
 from depscan.commands import output as commands_output
 from depscan.lib import doctor as doctor_mod
+from xbom_lib import kosi as kosi_mod
 
 # The fake tool records every call, prints the version line the test chose
 # and exits with the code the test chose. The shebang marks it as a fake for
@@ -1040,6 +1041,46 @@ def test_kosi_report_entry_carries_the_top_level_version(fakes, monkeypatch):
     )
     monkeypatch.setenv("KOSI_CMD", str(binary))
     assert _tool_entries(doctor_mod.doctor())["kosi"].version == "4.3.1"
+
+
+def test_kosi_found_as_a_jar_is_probed_through_its_launcher(fakes, monkeypatch, tmp_path):
+    """The plugins build also ships kosi as a jar, which only ``java -jar``
+    starts. The probe goes through the launcher the scan's own runs use
+    (``kosi_command``); started as a file, the jar cannot run, the report
+    says kosi without a version, and every kosi finding then records the
+    producer's version as unknown."""
+    monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
+    launcher = fakes.script("kosi", ENV_TOOLS["kosi"][1])
+    monkeypatch.setattr(
+        kosi_mod, "find_executable", lambda name: "/opt/jdk/bin/java" if name == "java" else None
+    )
+    monkeypatch.setattr(
+        kosi_mod, "kosi_command", lambda binary: [sys.executable, str(launcher)]
+    )
+    jar = tmp_path / "kosi-all.jar"
+    jar.write_text("not a real jar", encoding="utf-8")
+    monkeypatch.setenv("KOSI_CMD", str(jar))
+
+    status = _tool_entries(doctor_mod.doctor())["kosi"]
+
+    assert status.usable
+    assert status.version == "9.9.9"
+    _assert_probed(fakes.record, "kosi", ["--version"])
+
+
+def test_kosi_jar_without_java_is_unusable(fakes, monkeypatch, tmp_path):
+    """A jar found and no java to start it: the scan cannot run kosi, so the
+    entry states that instead of presenting an unusable tool as present."""
+    monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
+    monkeypatch.setattr(kosi_mod, "find_executable", lambda name: None)
+    jar = tmp_path / "kosi-all.jar"
+    jar.write_text("not a real jar", encoding="utf-8")
+    monkeypatch.setenv("KOSI_CMD", str(jar))
+
+    status = _tool_entries(doctor_mod.doctor())["kosi"]
+
+    assert not status.usable
+    assert "java" in status.reason
 
 
 # --- plugins found beside the cdxgen install -----------------------------------
