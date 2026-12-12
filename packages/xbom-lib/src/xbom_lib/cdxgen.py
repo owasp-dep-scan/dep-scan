@@ -571,6 +571,11 @@ class CdxgenGenerator(XBOMGenerator):
             args.append("--deep")
         if options.get("fail_on_error"):
             args.append("--fail-on-error")
+        if options.get("include_crypto"):
+            # cdxgen writes the cryptographic-asset components into the BOM
+            # and runs its crypto evidence pass, whose golem, rusi, kosi and
+            # dosai reports carry the crypto sections the crypto stage reads.
+            args.append("--include-crypto")
         if options.get("profile"):
             args.append("--profile")
             args.append(options.get("profile", ""))
