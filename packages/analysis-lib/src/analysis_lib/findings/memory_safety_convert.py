@@ -41,7 +41,10 @@ the whole story when the run behind it was incomplete.
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from analysis_lib.evidence import Evidence
-from analysis_lib.findings.exploitability import is_binary_facts_record
+from analysis_lib.findings.exploitability import (
+    BINARY_SYMBOLS_EVIDENCE_PREFIX,
+    is_binary_facts_record,
+)
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import (
     Coverage,
@@ -205,11 +208,6 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
     return finding
 
 
-#: The evidence string that names the binary-symbol join: the digest is
-#: the binary's own sha256, blint's reading of what shipped.
-_BINARY_SYMBOLS_PREFIX = "blint/binarySymbols/v1="
-
-
 def _symbol_hit(names: Iterable[Any], function: str) -> bool:
     """Whether the function's symbol is among the binary's symbol names:
     the exact name, or either spelling before the first parenthesis of a
@@ -285,7 +283,7 @@ def _link_shipped_binary(
         if _symbol_hit(names or [], function):
             digest = facts_attributes.get("sha256")
             if digest:
-                marker = f"{_BINARY_SYMBOLS_PREFIX}{digest}"
+                marker = f"{BINARY_SYMBOLS_EVIDENCE_PREFIX}{digest}"
                 if marker not in evidence:
                     evidence.append(marker)
             if binary and not any(

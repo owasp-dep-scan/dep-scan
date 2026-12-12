@@ -208,6 +208,46 @@ def test_both_defects_link_the_binary(atom_records):
     assert other.id != _linked_finding(atom_records, facts).id
 
 
+def test_a_function_the_binary_does_not_carry_raises_nothing():
+    """A complete, unstripped symbol table that does not carry the finding's
+    function links nothing: the finding cites no binary, states no caveat
+    (the table could not tell is not what happened), and its presence is
+    what atom's record gave, with atom alone in the sources. The binary
+    does not raise a finding it does not ship."""
+    findings = _load("libsizes-atom-findings.json")
+    for finding in findings:
+        finding["function"] = "a_function_the_binary_does_not_carry"
+    result = atom_adapter.extract(
+        findings,
+        source="analysis/atom/findings.json",
+        producer_version="4.0.7",
+        bom_components=[
+            {
+                "type": "library",
+                "name": "libsizes",
+                "purl": PURL,
+                "properties": [{"name": "cdx:vendored:path", "value": "vendor/libsizes"}],
+            }
+        ],
+    )
+    assert result.status == "completed"
+    records = result.records
+    facts = _facts("libsizes-binary-facts.json", install_index={"lib": PURL})
+    assert facts[0].attributes["symbols"]["complete"] is True
+    converted = findings_from_memory_safety_records([*records, *facts])
+    assert len(converted) == 2
+    for finding in converted:
+        assert not _has_binary_evidence(finding)
+        assert finding.coverage.reasons is None
+        assert not any(prop.name == "blint:binary" for prop in finding.properties or [])
+        assessment = assess_finding_axes(
+            finding.to_dict(), _spec(), load_rules(), records=[*records, *facts]
+        )
+        assert assessment is not None
+        assert assessment.axes.presence == "unknown"
+        assert (assessment.sources or {}).get("presence") == ["atom"]
+
+
 def test_a_finding_of_another_component_is_not_linked(atom_records):
     """The join speaks for the component the binary belongs to: a facts
     record of another component answers nothing."""
