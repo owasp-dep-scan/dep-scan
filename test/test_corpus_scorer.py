@@ -264,45 +264,133 @@ def test_manifest_and_labels_validate_against_their_schemas():
     check_item_controls(manifest, here)
 
 
-def test_removing_a_crypto_negative_control_fails_the_corpus_checks(tmp_path):
-    """The crypto labels carry their negative controls on both levels: a
-    labels file that expects crypto findings must forbid something, and a
-    crypto-scanning item must keep a control in its labels."""
+def _corpus_copy(tmp_path, item_name, labels, scan):
+    """A one-item corpus directory holding the given labels, and its manifest."""
+    labels_dir = tmp_path / "corpus" / "labels"
+    labels_dir.mkdir(parents=True, exist_ok=True)
+    with open(labels_dir / "item.json", "w", encoding="utf-8") as fp:
+        json.dump(labels, fp)
+    manifest = {"items": [{"name": item_name, "scan": scan, "labels": "labels/item.json"}]}
+    return manifest, str(tmp_path / "corpus")
+
+
+def _real_labels(name):
+    path = os.path.join(REPO_ROOT, "contrib", "corpus", "labels", name)
+    with open(path, encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+POLYGLOT_SCAN = {
+    "types": ["java", "python", "go", "rust", "dotnet", "js", "kotlin"],
+    "args": ["--checks", "crypto", "--profile", "research", "--offline"],
+}
+
+
+def test_the_crypto_labels_pass_the_control_checks(tmp_path):
+    from contrib.corpus.schema_validation import check_item_controls
+
+    for name, scan in (
+        ("crypto-polyglot-fixture.json", POLYGLOT_SCAN),
+        ("crypto-js-fixture.json", {"types": ["js"], "args": ["--checks", "crypto"]}),
+        ("crypto-clean-fixture.json", {"types": ["go"], "args": ["--checks=crypto"]}),
+    ):
+        manifest, directory = _corpus_copy(tmp_path, name, _real_labels(name), scan)
+        check_item_controls(manifest, directory)
+
+
+def test_removing_each_kind_of_crypto_control_fails_the_corpus_checks(tmp_path):
+    """Each control kind has its own removal that the check refuses: the
+    findings controls altogether, the control of one language, the
+    inventory controls, and the labels file itself."""
     import copy
 
     from contrib.corpus.schema_validation import check_item_controls, corpus_validator
 
-    here = os.path.join(REPO_ROOT, "contrib", "corpus")
-    with open(os.path.join(here, "labels/crypto-js-fixture.json"), encoding="utf-8") as fp:
-        labels = json.load(fp)
-    stripped = copy.deepcopy(labels)
+    base = _real_labels("crypto-polyglot-fixture.json")
+
+    def refused(labels, scan=POLYGLOT_SCAN):
+        manifest, directory = _corpus_copy(tmp_path, "crypto-polyglot-fixture", labels, scan)
+        with pytest.raises(ValueError) as excinfo:
+            check_item_controls(manifest, directory)
+        return str(excinfo.value)
+
+    # All findings controls.
+    stripped = copy.deepcopy(base)
     del stripped["findings"]["forbidden"]
-    with pytest.raises(Exception) as excinfo:
+    assert "negative control" in refused(stripped)
+    with pytest.raises(Exception) as schema_error:
         corpus_validator("depscan-labels.schema.json").validate(stripped)
-    assert "forbidden" in str(excinfo.value)
-    # The clean fixture forbids everything and expects nothing, so the
-    # labels schema cannot tell; the manifest check refuses the removal.
-    with open(os.path.join(here, "labels/crypto-clean-fixture.json"), encoding="utf-8") as fp:
-        clean = json.load(fp)
-    stripped_clean = copy.deepcopy(clean)
-    del stripped_clean["findings"]["forbidden"]
-    corpus_copy = tmp_path / "corpus"
-    labels_dir = corpus_copy / "labels"
-    labels_dir.mkdir(parents=True)
-    with open(labels_dir / "clean.json", "w", encoding="utf-8") as fp:
-        json.dump(stripped_clean, fp)
+    assert "forbidden" in str(schema_error.value)
+
+    # The control of each language, one at a time.
+    controls = base["findings"]["forbidden"]
+    for language, suffixes in {
+        "java": (".java",),
+        "python": (".py",),
+        "go": (".go",),
+        "rust": (".rs",),
+        "dotnet": (".cs",),
+        "js": (".js",),
+        "kotlin": (".kt",),
+    }.items():
+        trimmed = copy.deepcopy(base)
+        trimmed["findings"]["forbidden"] = [
+            c for c in controls if not c["file"].endswith(suffixes)
+        ]
+        # Dropping a language's only control leaves the other languages'
+        # controls in place, and the check names the language.
+        message = refused(trimmed)
+        assert f"for {language}" in message, (language, message)
+
+    # The inventory controls.
+    no_inventory_controls = copy.deepcopy(base)
+    del no_inventory_controls["inventory"]["forbidden"]
+    assert "inventory negative control" in refused(no_inventory_controls)
+
+    # A labels file that is missing or unreadable is a failure, not a skip.
     manifest = {
         "items": [
-            {
-                "name": "crypto-clean-fixture",
-                "scan": {"args": ["--checks", "crypto"]},
-                "labels": "labels/clean.json",
-            }
+            {"name": "x", "scan": POLYGLOT_SCAN, "labels": "labels/absent.json"},
         ]
     }
     with pytest.raises(ValueError) as excinfo:
-        check_item_controls(manifest, str(corpus_copy))
-    assert "negative control" in str(excinfo.value)
+        check_item_controls(manifest, str(tmp_path / "corpus"))
+    assert "cannot be read" in str(excinfo.value)
+    (tmp_path / "corpus" / "labels" / "broken.json").write_text("{", encoding="utf-8")
+    manifest["items"][0]["labels"] = "labels/broken.json"
+    with pytest.raises(ValueError) as excinfo:
+        check_item_controls(manifest, str(tmp_path / "corpus"))
+    assert "cannot be read" in str(excinfo.value)
+
+
+def test_the_check_reads_every_spelling_of_the_checks_argument():
+    from contrib.corpus.schema_validation import scan_checks
+
+    assert scan_checks(["--checks", "crypto"]) == {"crypto"}
+    assert scan_checks(["--checks=crypto"]) == {"crypto"}
+    assert scan_checks(["--checks", "memory-safety,reachability"]) == {
+        "memory-safety",
+        "reachability",
+    }
+    assert scan_checks(["--profile", "research"]) == set()
+
+
+def test_an_item_naming_crypto_in_a_comma_list_is_bound_by_the_crypto_controls(tmp_path):
+    from contrib.corpus.schema_validation import check_item_controls
+
+    labels = {"item": "x", "findings": {"source": "hand", "expected": [], "forbidden": []}}
+    manifest, directory = _corpus_copy(
+        tmp_path, "x", labels, {"types": ["go"], "args": ["--checks=reachability,crypto"]}
+    )
+    with pytest.raises(ValueError):
+        check_item_controls(manifest, directory)
+
+
+def test_the_scorer_does_not_import_the_products_crypto_tables():
+    path = os.path.join(REPO_ROOT, "contrib", "corpus", "score.py")
+    with open(path, encoding="utf-8") as fp:
+        source = fp.read()
+    assert "crypto_inventory" not in source
 
 
 def test_floor_drop_exits_1(tmp_path):
@@ -443,18 +531,22 @@ def test_pinned_control_does_not_fire_on_the_unpinned_expectation():
 
 
 # ---------------------------------------------------------------------------
-# crypto labels: asset locators, per-rule scores, inventory per producer
+# crypto labels: asset locators, per-rule and per-producer scores, inventory
 
 
-def _crypto_finding(rule, files=(), assets=()):
-    return {
-        "id": "f",
+def _crypto_finding(rule, files=(), assets=(), kind=None, producer="cdx-audit"):
+    finding = {
+        "id": f"{rule}:{','.join(files)}:{','.join(assets)}",
         "category": "crypto",
         "rule": rule,
         "components": [],
+        "producer": {"name": producer, "version": "1"},
         "locations": [{"file": f} for f in files],
         "assets": [{"type": "crypto-asset", "identity": a} for a in assets],
     }
+    if kind:
+        finding["properties"] = [{"name": "crypto.kind", "value": kind}]
+    return finding
 
 
 def test_a_crypto_entry_matches_a_finding_by_asset_alone():
@@ -486,44 +578,152 @@ def test_an_asset_entry_hits_a_finding_on_its_file_or_on_its_asset():
     assert not corpus_score.finding_matches(neither, entry)
 
 
+GO_MD5 = {
+    "category": "crypto",
+    "file": "internal/cache/key.go",
+    "rules": ["CBS-001", "GOLEM-CRYPTO-WEAK-MD5"],
+}
+
+
 def test_by_rule_counts_only_findings_carrying_that_rule():
-    expected = [
-        {
-            "category": "crypto",
-            "file": "app/cache_key.py",
-            "rules": ["CBS-001", "GOLEM-CRYPTO-WEAK-MD5"],
-        }
-    ]
-    hit_by_cbs = _crypto_finding("CBS-001", files=["app/cache_key.py"])
-    scored = corpus_score.score_findings([hit_by_cbs], expected, [])
+    hit_by_cbs = _crypto_finding("CBS-001", files=["internal/cache/key.go"])
+    scored = corpus_score.score_findings([hit_by_cbs], [GO_MD5], [])
     assert scored["hits"] == 1
     assert scored["byRule"]["cbs-001"]["hits"] == 1
     assert scored["byRule"]["cbs-001"]["recall"] == 1.0
-    # The golem rule names the same entry, but no finding carried it, so
-    # the producer's own row shows the miss instead of sharing the hit.
+    # The golem rule names the same entry and golem reads Go, but no finding
+    # carried it, so its own row shows the miss instead of sharing the hit.
     assert scored["byRule"]["golem-crypto-weak-md5"]["hits"] == 0
     assert scored["byRule"]["golem-crypto-weak-md5"]["recall"] == 0.0
-    hit_by_golem = _crypto_finding("GOLEM-CRYPTO-WEAK-MD5", files=["app/cache_key.py"])
-    scored = corpus_score.score_findings([hit_by_golem], expected, [])
+    hit_by_golem = _crypto_finding("GOLEM-CRYPTO-WEAK-MD5", files=["internal/cache/key.go"])
+    scored = corpus_score.score_findings([hit_by_golem], [GO_MD5], [])
     assert scored["byRule"]["cbs-001"]["hits"] == 0
     assert scored["byRule"]["golem-crypto-weak-md5"]["hits"] == 1
 
 
-def _record(producer, assets, files=(), kind="occurrence"):
+def test_a_rule_counts_only_the_entries_in_languages_its_producer_reads():
+    entries = [
+        GO_MD5,
+        {**GO_MD5, "file": "app/cache_key.py"},
+    ]
+    findings = [_crypto_finding("GOLEM-CRYPTO-WEAK-MD5", files=["internal/cache/key.go"])]
+    scored = corpus_score.score_findings(findings, entries, [])
+    # golem reads Go and not Python: its rule has one entry to find, not two.
+    assert scored["byRule"]["golem-crypto-weak-md5"]["expected"] == 1
+    assert scored["byRule"]["golem-crypto-weak-md5"]["recall"] == 1.0
+    # cdx-audit reads every language, so CBS-001 counts both.
+    assert scored["byRule"]["cbs-001"]["expected"] == 2
+
+
+def test_by_producer_groups_the_rules_and_keeps_engines_apart():
+    entries = [GO_MD5, {**GO_MD5, "file": "src/job.rs", "rules": ["weak-crypto", "CBS-001"]}]
+    findings = [
+        _crypto_finding(
+            "GOLEM-CRYPTO-WEAK-MD5", files=["internal/cache/key.go"], producer="golem"
+        ),
+        _crypto_finding("CBS-001", files=["internal/cache/key.go"]),
+        _crypto_finding("CBS-001", files=["src/job.rs"]),
+    ]
+    scored = corpus_score.score_findings(findings, entries, [])
+    by_producer = scored["byProducer"]
+    assert by_producer["golem"]["expected"] == 1 and by_producer["golem"]["hits"] == 1
+    assert by_producer["rusi"]["expected"] == 1 and by_producer["rusi"]["hits"] == 0
+    assert by_producer["rusi"]["recall"] == 0.0
+    assert by_producer["cdx-audit"]["expected"] == 2 and by_producer["cdx-audit"]["hits"] == 2
+    assert set(by_producer["golem"]["rules"]) == {"golem-crypto-weak-md5"}
+
+
+def test_a_labelled_crypto_file_is_closed_world_for_rules():
+    entry = {"category": "crypto", "file": "app/cache_key.py", "rules": ["CBS-001"]}
+    findings = [
+        _crypto_finding("CBS-001", files=["app/cache_key.py"]),
+        # The file is labelled and no entry names this rule: unexpected.
+        _crypto_finding("CBS-003", files=["app/cache_key.py"]),
+        # A file no label names is not judged.
+        _crypto_finding("CBS-003", files=["app/other.py"]),
+    ]
+    scored = corpus_score.score_findings(findings, [entry], [])
+    assert scored["unexpected"] == 1
+    assert scored["unexpectedFindings"][0]["rule"] == "CBS-003"
+    assert scored["precision"] == 0.5
+    # A second finding carrying the entry's own rule is accounted for, not
+    # unexpected: the entry names the file and the rule.
+    findings.append(_crypto_finding("CBS-001", files=["app/cache_key.py"], producer="golem"))
+    assert corpus_score.score_findings(findings, [entry], [])["unexpected"] == 1
+
+
+def test_other_categories_keep_the_open_reading_of_a_labelled_file():
+    entry = {"category": "supply-chain", "file": "ci.yml", "rules": ["CI-001"]}
+    finding = {
+        "id": "a",
+        "category": "supply-chain",
+        "rule": "CI-009",
+        "components": [],
+        "locations": [{"file": "ci.yml"}],
+    }
+    assert corpus_score.score_findings([finding], [entry], [])["unexpected"] == 0
+
+
+def test_a_finding_in_a_controlled_file_counts_once_per_rule():
+    control = {"category": "crypto", "file": "src/cache.js", "reason": "non-security use"}
+    findings = [_crypto_finding("CBS-001", files=["src/cache.js"])]
+    scored = corpus_score.score_findings(findings, [], [control])
+    assert len(scored["forbiddenFired"]) == 1
+    # The finding fired the control and is also unexpected in a closed-world
+    # file; its rule's row counts it once.
+    assert scored["byRule"]["cbs-001"]["unexpected"] == 1
+
+
+def test_an_entry_without_a_producer_rule_is_listed_apart_from_recall():
+    reachable = {"category": "crypto", "file": "k/A.java", "rules": ["weak-digest"]}
+    unreachable = {
+        "category": "crypto",
+        "file": "k/A.java",
+        "rules": [],
+        "misuseClass": "hardcoded-material",
+    }
+    findings = [_crypto_finding("weak-digest", files=["k/A.java"], producer="kosi")]
+    scored = corpus_score.score_findings(findings, [reachable, unreachable], [])
+    assert scored["expected"] == 1 and scored["recall"] == 1.0
+    assert scored["noProducerRule"] == [unreachable]
+    assert scored["unexpected"] == 0
+
+
+def test_the_crypto_kind_of_a_matched_finding_is_scored():
+    entries = [
+        {**GO_MD5, "cryptoKind": "misuse"},
+        {
+            "category": "crypto",
+            "file": "certs/server.crt",
+            "rules": ["CBC-005"],
+            "cryptoKind": "migration",
+        },
+    ]
+    findings = [
+        _crypto_finding("CBS-001", files=["internal/cache/key.go"], kind="misuse"),
+        _crypto_finding("CBC-005", files=["certs/server.crt"], kind="misuse"),
+    ]
+    scored = corpus_score.score_findings(findings, entries, [])
+    assert scored["cryptoKind"]["checked"] == 2
+    assert scored["cryptoKind"]["correct"] == 1
+    assert scored["cryptoKind"]["wrong"][0]["found"] == "misuse"
+    assert scored["cryptoKind"]["wrong"][0]["expected"] == "migration"
+
+
+def _record(producer, assets, files=(), kind="occurrence", attributes=None):
     return SimpleNamespace(
         producer=SimpleNamespace(name=producer, version="1"),
         kind=kind,
-        subject=SimpleNamespace(
-            assets=[SimpleNamespace(identity=a) for a in assets], purls=[]
-        ),
+        attributes=attributes or {},
+        subject=SimpleNamespace(assets=[SimpleNamespace(identity=a) for a in assets], purls=[]),
         locations=[SimpleNamespace(file=f, line=None, method=None) for f in files],
     )
 
 
-def _inventory_scan(records, run_producers):
+def _inventory_scan(records, run_producers, findings=()):
     result = SimpleNamespace(
         reports_dir=REPO_ROOT,
-        findings=[],
+        findings=list(findings),
         manifest={"analyzers": [{"name": "crypto", "run": {"producers": run_producers}}]},
         project_types=["go"],
     )
@@ -535,101 +735,199 @@ def _inventory_scan(records, run_producers):
     return scan
 
 
+SHA1_GO = {
+    "language": "go",
+    "asset": "oid=1.3.14.3.2.26",
+    "name": "SHA-1",
+    "file": "internal/gitid/gitid.go",
+}
+CERT = {
+    "language": "universal",
+    "asset": "fingerprint=sha256:abcd;kind=certificate",
+    "file": "certs/server.crt",
+}
+NO_MD5 = {
+    "language": "go",
+    "asset": "oid=1.2.840.113549.2.5",
+    "file": "internal/gitid/gitid.go",
+    "reason": "no MD5 lives here",
+}
+
+
+def _labels(expected, forbidden=()):
+    return {"inventory": {"source": "hand", "expected": expected, "forbidden": list(forbidden)}}
+
+
 def test_inventory_scores_the_producers_that_ran_and_reports_the_rest():
-    labels = {
-        "inventory": {
-            "source": "hand",
-            "expected": [
-                {
-                    "language": "go",
-                    "asset": "oid=1.3.14.3.2.26",
-                    "name": "SHA-1",
-                    "file": "internal/gitid/gitid.go",
-                },
-                {
-                    "language": "universal",
-                    "asset": "fingerprint=sha256:abcd;kind=certificate",
-                },
-            ],
-            "forbidden": [
-                {
-                    "language": "go",
-                    "asset": "oid=1.2.840.113549.2.5",
-                    "file": "internal/gitid/gitid.go",
-                    "reason": "no MD5 lives here",
-                }
-            ],
-        }
-    }
     records = [
         _record("cdxgen", ["oid=1.3.14.3.2.26"], ["internal/gitid/gitid.go"]),
         _record("cdxgen", ["fingerprint=sha256:abcd;kind=certificate"], ["certs/server.crt"]),
-        # A producer that saw the hash but carries no certificate read.
         _record("golem", ["oid=1.3.14.3.2.26"], ["internal/gitid/gitid.go"]),
         # A weakness record is a judgement, not the inventory; it must not
         # add a second hit.
-        _record(
-            "golem",
-            ["oid=1.3.14.3.2.26"],
-            ["internal/gitid/gitid.go"],
-            kind="weakness",
-        ),
+        _record("golem", ["oid=1.3.14.3.2.26"], ["internal/gitid/gitid.go"], kind="weakness"),
     ]
     run = {"cdxgen": {"status": "completed"}, "golem": {"status": "completed"}}
-    scores = corpus_score.score_inventory(_inventory_scan(records, run), labels)
+    scores = corpus_score.score_inventory(_inventory_scan(records, run), _labels([SHA1_GO, CERT]))
     cdxgen = scores["producers"]["cdxgen"]
     assert cdxgen["hits"] == 2 and cdxgen["expected"] == 2 and cdxgen["recall"] == 1.0
     golem = scores["producers"]["golem"]
-    # The certificate is universal, but golem's records name no certificate,
-    # so its recall holds the one asset it saw.
-    assert golem["hits"] == 1 and golem["expected"] == 2 and golem["recall"] == 0.5
-    # A producer whose stage did not complete is a reason, never a zero.
-    run["rusi"] = {"status": "not-assessed", "reason": "no rust report"}
-    scores = corpus_score.score_inventory(_inventory_scan(records, run), labels)
+    # golem does not read certificate files, so the universal entry is not
+    # one it could have named.
+    assert golem["hits"] == 1 and golem["expected"] == 1 and golem["recall"] == 1.0
+    # A producer that never ran, or whose pass did not complete, is a reason
+    # and never a zero.
     assert scores["producers"]["rusi"]["status"] == "not-assessed"
+    assert "no rusi crypto pass" in scores["producers"]["rusi"]["reason"]
+    run["kosi"] = {"status": "failed", "reason": "kosi exited 2"}
+    scores = corpus_score.score_inventory(_inventory_scan(records, run), _labels([SHA1_GO]))
+    assert scores["producers"]["kosi"] == {"status": "failed", "reason": "kosi exited 2"}
+
+
+def test_an_unattributed_record_never_satisfies_a_file_level_label():
+    records = [_record("golem", ["oid=1.3.14.3.2.26"], [])]
+    run = {"golem": {"status": "completed"}}
+    scores = corpus_score.score_inventory(_inventory_scan(records, run), _labels([SHA1_GO]))
+    golem = scores["producers"]["golem"]
+    assert golem["hits"] == 0 and golem["recall"] == 0.0
+    assert golem["unlocated"] == 1
+    # An entry without a file is answered by any record.
+    no_file = {k: v for k, v in SHA1_GO.items() if k != "file"}
+    scores = corpus_score.score_inventory(_inventory_scan(records, run), _labels([no_file]))
+    assert scores["producers"]["golem"]["hits"] == 1
+    assert scores["producers"]["golem"]["unlocated"] == 1
+
+
+def test_a_labelled_file_is_closed_world_for_assets():
+    records = [
+        _record("golem", ["oid=1.3.14.3.2.26"], ["internal/gitid/gitid.go"]),
+        # The label lists SHA-1 for this file; this record names another
+        # algorithm in it, a misattribution no control spells out.
+        _record("golem", ["oid=2.16.840.1.101.3.4.2.1"], ["internal/gitid/gitid.go"]),
+        # A file no label names is not judged.
+        _record("golem", ["oid=2.16.840.1.101.3.4.2.1"], ["internal/other/other.go"]),
+    ]
+    run = {"golem": {"status": "completed"}}
+    scores = corpus_score.score_inventory(_inventory_scan(records, run), _labels([SHA1_GO]))
+    golem = scores["producers"]["golem"]
+    assert golem["hits"] == 1
+    assert golem["unexpected"] == 1
+    assert golem["unjudged"] == 1
+    assert golem["precision"] == 0.5
 
 
 def test_inventory_control_fires_on_a_misattributed_asset():
-    labels = {
-        "inventory": {
-            "source": "hand",
-            "expected": [],
-            "forbidden": [
-                {
-                    "language": "go",
-                    "asset": "oid=1.2.840.113549.2.5",
-                    "file": "internal/gcm/seal.go",
-                    "reason": "the GCM control file uses no weak hash",
-                }
-            ],
-        }
-    }
     records = [
-        _record("golem", ["oid=1.2.840.113549.2.5"], ["internal/gcm/seal.go"]),
-        _record("golem", ["oid=2.16.840.1.101.3.4.1.46"], ["internal/gcm/seal.go"]),
+        _record("golem", ["oid=1.2.840.113549.2.5"], ["internal/gitid/gitid.go"]),
+        _record("golem", ["oid=1.3.14.3.2.26"], ["internal/gitid/gitid.go"]),
     ]
     run = {"golem": {"status": "completed"}}
-    scores = corpus_score.score_inventory(_inventory_scan(records, run), labels)
+    scores = corpus_score.score_inventory(
+        _inventory_scan(records, run), _labels([SHA1_GO], [NO_MD5])
+    )
     assert len(scores["forbiddenFired"]) == 1
     assert scores["forbiddenFired"][0]["producer"] == "golem"
-    assert scores["producers"]["golem"]["precision"] == 0.0
+    assert scores["producers"]["golem"]["precision"] == 0.5
 
 
 def test_inventory_name_fallback_matches_a_plain_named_asset():
-    labels = {
-        "inventory": {
-            "source": "hand",
-            "expected": [
-                {"language": "kotlin", "asset": "oid=1.2.840.113549.2.5", "name": "MD5"}
-            ],
-            "forbidden": [],
-        }
+    entry = {
+        "language": "kotlin",
+        "asset": "oid=1.2.840.113549.2.5",
+        "name": "MD5",
+        "file": "Crypto.kt",
     }
     records = [_record("kosi", ["kind=algorithm;name=MD5"], ["Crypto.kt"])]
     run = {"kosi": {"status": "completed"}}
-    scores = corpus_score.score_inventory(_inventory_scan(records, run), labels)
+    scores = corpus_score.score_inventory(_inventory_scan(records, run), _labels([entry]))
     assert scores["producers"]["kosi"]["hits"] == 1
     assert scores["producers"]["kosi"]["recall"] == 1.0
+
+
+def test_inventory_counts_the_parameter_set_and_function_a_record_states():
+    entry = {
+        "language": "js",
+        "asset": "oid=2.16.840.1.101.3.4.1",
+        "name": "AES",
+        "file": "src/seal.js",
+        "parameterSet": "256",
+        "function": "encrypt",
+    }
+    states = _record(
+        "cdxgen",
+        ["oid=2.16.840.1.101.3.4.1"],
+        ["src/seal.js"],
+        attributes={"keySizeBits": "256", "primitive": "block-cipher"},
+    )
+    run = {"cdxgen": {"status": "completed"}}
+    scores = corpus_score.score_inventory(_inventory_scan([states], run), _labels([entry]))
+    cdxgen = scores["producers"]["cdxgen"]
+    assert cdxgen["parameterSet"] == {"expected": 1, "stated": 1, "correct": 1}
+    assert cdxgen["function"] == {"expected": 1, "stated": 1, "correct": 1}
+    wrong = _record(
+        "cdxgen",
+        ["oid=2.16.840.1.101.3.4.1"],
+        ["src/seal.js"],
+        attributes={"keySizeBits": "128", "primitive": "hash"},
+    )
+    cdxgen = corpus_score.score_inventory(_inventory_scan([wrong], run), _labels([entry]))[
+        "producers"
+    ]["cdxgen"]
+    assert cdxgen["parameterSet"] == {"expected": 1, "stated": 1, "correct": 0}
+    assert cdxgen["function"] == {"expected": 1, "stated": 1, "correct": 0}
+    silent = _record("cdxgen", ["oid=2.16.840.1.101.3.4.1"], ["src/seal.js"])
+    cdxgen = corpus_score.score_inventory(_inventory_scan([silent], run), _labels([entry]))[
+        "producers"
+    ]["cdxgen"]
+    assert cdxgen["parameterSet"] == {"expected": 1, "stated": 0, "correct": 0}
+
+
+def test_an_engine_that_did_not_complete_is_not_assessed_in_the_findings_rows():
+    entry = {**GO_MD5, "rules": ["GOLEM-CRYPTO-WEAK-MD5"]}
+    scored = corpus_score.score_findings([], [entry], [])
+    assert scored["byProducer"]["golem"]["recall"] == 0.0
+    scan = _inventory_scan([], {"golem": {"status": "failed", "reason": "golem exited 2"}})
+    corpus_score.gate_producer_rows(scored, scan)
+    assert scored["byProducer"]["golem"] == {"status": "failed", "reason": "golem exited 2"}
+    # No block and no finding of the producer: the pass never ran.
+    scored = corpus_score.score_findings([], [entry], [])
+    corpus_score.gate_producer_rows(scored, _inventory_scan([], {}))
+    assert scored["byProducer"]["golem"]["status"] == "not-assessed"
+
+
+def test_a_floor_on_a_producer_that_did_not_run_is_not_assessed():
+    floors = {
+        "floors": [
+            {"item": "p", "path": "inventory.producers.golem.recall", "minimum": 0.5},
+            {"item": "p", "path": "categories.crypto.byProducer.rusi.recall", "minimum": 0.5},
+            {"item": "p", "path": "inventory.producers.cdxgen.recall", "minimum": 0.5},
+        ]
+    }
+    score_doc = {
+        "items": [
+            {
+                "item": "p",
+                "state": "scored",
+                "inventory": {
+                    "producers": {
+                        "golem": {"status": "not-assessed", "reason": "no golem pass"},
+                        "cdxgen": {"status": "completed", "recall": 0.25},
+                    }
+                },
+                "categories": {
+                    "crypto": {
+                        "byProducer": {"rusi": {"status": "failed", "reason": "rusi failed"}}
+                    }
+                },
+            }
+        ]
+    }
+    violations, not_assessed = corpus_score.floor_outcomes(floors, score_doc)
+    assert [v["path"] for v in violations] == ["inventory.producers.cdxgen.recall"]
+    assert {n["path"]: n["reason"] for n in not_assessed} == {
+        "inventory.producers.golem.recall": "no golem pass",
+        "categories.crypto.byProducer.rusi.recall": "rusi failed",
+    }
 
 
 def _scan(stages, findings=None, types=("js",)):
@@ -736,9 +1034,9 @@ _BINARY_LABELS = {
 
 
 def test_a_failed_blint_entry_leaves_binary_hardening_not_assessed():
-    entry = corpus_score.score_categories(
-        _binary_scan_with_blint_entry("failed"), _BINARY_LABELS
-    )["binary-hardening"]
+    entry = corpus_score.score_categories(_binary_scan_with_blint_entry("failed"), _BINARY_LABELS)[
+        "binary-hardening"
+    ]
     assert entry["status"] == "not-assessed"
     assert entry["recall"] is None
 

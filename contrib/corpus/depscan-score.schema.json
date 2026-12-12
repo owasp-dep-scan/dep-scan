@@ -318,6 +318,44 @@
           "additionalProperties": {
             "$ref": "#/$defs/ruleScore"
           }
+        },
+        "byProducer": {
+          "type": "object",
+          "description": "The per-rule rows grouped by the producer each rule belongs to, with the producer's own recall and precision. An engine whose crypto pass did not complete is a not-assessed entry with its reason. The category's own recall and precision sum every engine and are no floor to pin; floor these rows.",
+          "additionalProperties": {
+            "$ref": "#/$defs/producerFindingScore"
+          }
+        },
+        "noProducerRule": {
+          "type": "array",
+          "description": "Expected entries that name a use no producer has a rule for; they take no part in recall.",
+          "items": {
+            "type": "object"
+          }
+        },
+        "cryptoKind": {
+          "type": "object",
+          "description": "For the entries that name a crypto kind, how many the matching finding carried correctly.",
+          "required": [
+            "checked",
+            "correct",
+            "wrong"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "checked": {
+              "type": "integer"
+            },
+            "correct": {
+              "type": "integer"
+            },
+            "wrong": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },
@@ -481,6 +519,56 @@
             "number",
             "null"
           ]
+        },
+        "unlocated": {
+          "type": "integer",
+          "description": "Records the producer did not attribute to any file; they never satisfy a label that names a file."
+        },
+        "unexpected": {
+          "type": "integer",
+          "description": "Records in a labelled file whose asset the labels do not list for that file."
+        },
+        "parameterSet": {
+          "type": "object",
+          "required": [
+            "expected",
+            "stated",
+            "correct"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "expected": {
+              "type": "integer"
+            },
+            "stated": {
+              "type": "integer"
+            },
+            "correct": {
+              "type": "integer"
+            }
+          },
+          "description": "Hit entries that label a key size or curve, how many a matching record states, and how many of those match."
+        },
+        "function": {
+          "type": "object",
+          "required": [
+            "expected",
+            "stated",
+            "correct"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "expected": {
+              "type": "integer"
+            },
+            "stated": {
+              "type": "integer"
+            },
+            "correct": {
+              "type": "integer"
+            }
+          },
+          "description": "Hit entries that label a function, how many a matching record states, and how many of those match."
         }
       }
     },
@@ -505,6 +593,45 @@
           "type": "array",
           "items": {
             "type": "object"
+          }
+        }
+      }
+    },
+    "producerFindingScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "expected": {
+          "type": "integer"
+        },
+        "hits": {
+          "type": "integer"
+        },
+        "recall": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unexpected": {
+          "type": "integer"
+        },
+        "precision": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ruleScore"
           }
         }
       }

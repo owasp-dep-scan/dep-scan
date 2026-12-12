@@ -6,6 +6,7 @@ cut-down document with the same shape, written for these assertions.
 
 import json
 import os
+import re
 
 import pytest
 
@@ -581,7 +582,6 @@ def test_the_project_local_check_runs_before_the_declared_lookup(tmp_path):
 
 
 def test_a_reviewed_missing_module_is_neither_a_label_nor_a_miss(tmp_path):
-    import jsonschema
 
     _write(tmp_path / "project" / "requirements.txt", "flask\n")
     truth_path = tmp_path / "truth.json"
@@ -622,3 +622,226 @@ def test_a_setup_py_name_constant_names_the_projects_own_distribution(tmp_path):
     reach = derive_labels.derive("py-fixture", truth, {}, project=str(tmp_path))["reachability"]
     assert [e["purl"] for e in reach["used"]] == ["pkg:pypi/kombu"]
     assert reach["unused"] == []
+
+
+# ---------------------------------------------------------------------------
+# the crypto labels are written from the fixture sources and the corpus's
+# producer table
+
+CORPUS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contrib", "corpus")
+CRYPTO_ITEMS = ("crypto-polyglot-fixture", "crypto-js-fixture", "crypto-clean-fixture")
+
+
+def _crypto_labels(item):
+    with open(os.path.join(CORPUS_DIR, "labels", f"{item}.json"), encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+def _fixture_dir(item):
+    return os.path.join(CORPUS_DIR, "fixtures", item)
+
+
+def _fixture_sources(item):
+    """The relative path of every source file of a fixture, with its text."""
+    root = _fixture_dir(item)
+    found = {}
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in ("node_modules", "target", "bin", "obj")]
+        for name in files:
+            path = os.path.join(base, name)
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            try:
+                with open(path, encoding="utf-8") as fp:
+                    found[rel] = fp.read()
+            except UnicodeDecodeError:
+                continue
+    return found
+
+
+def test_every_expected_rule_list_is_the_producer_tables_list():
+    """A label's rules are the rules of the table for its class of use and
+    its file's language, so none was added because it fired and none was
+    dropped because it missed."""
+    from contrib.corpus import crypto_table
+
+    checked = 0
+    for item in CRYPTO_ITEMS:
+        for entry in _crypto_labels(item)["findings"].get("expected") or []:
+            language = crypto_table.language_of(entry["file"])
+            assert language, (item, entry["file"], "the table does not know this extension")
+            assert entry["misuseClass"] in crypto_table.table()["classes"], entry["file"]
+            assert entry["rules"] == crypto_table.rules_for(entry["misuseClass"], language), (
+                item,
+                entry["file"],
+                entry["misuseClass"],
+            )
+            checked += 1
+    assert checked >= 20
+
+
+def test_a_language_a_producer_does_not_read_never_lists_its_rules():
+    from contrib.corpus import crypto_table
+
+    for item in CRYPTO_ITEMS:
+        for entry in _crypto_labels(item)["findings"].get("expected") or []:
+            language = crypto_table.language_of(entry["file"])
+            for rule in entry["rules"]:
+                producer = crypto_table.producer_of_rule(rule)
+                assert producer, (item, rule)
+                assert crypto_table.reads(producer, language), (item, entry["file"], rule)
+
+
+def test_the_non_security_hashes_are_controls_and_their_assets_stay_in_the_inventory():
+    labels = _crypto_labels("crypto-polyglot-fixture")
+    expected_files = {e["file"] for e in labels["findings"]["expected"]}
+    forbidden_files = {e["file"] for e in labels["findings"]["forbidden"]}
+    inventory_files = {e["file"] for e in labels["inventory"]["expected"]}
+    for path in ("app/cache_key.py", "src/cache.js", "internal/gitid/gitid.go", "src/job.rs"):
+        assert path not in expected_files
+        assert path in forbidden_files
+    for path in ("app/cache_key.py", "src/cache.js", "internal/gitid/gitid.go", "src/job.rs"):
+        assert path in inventory_files
+    js = _crypto_labels("crypto-js-fixture")
+    assert "src/cache.js" in {e["file"] for e in js["findings"]["forbidden"]}
+    assert "src/cache.js" not in {e["file"] for e in js["findings"]["expected"]}
+
+
+def test_every_labelled_file_exists_and_every_citation_points_at_a_code_line():
+    import re
+
+    cites = re.compile(r"([\w./@-]+\.[A-Za-z]+):(\d+)")
+    comment = re.compile(r"^\s*(//|#|\*|/\*|///|\"\"\"|<!--)")
+    for item in CRYPTO_ITEMS:
+        sources = _fixture_sources(item)
+        labels = _crypto_labels(item)
+        entries = (
+            (labels["findings"].get("expected") or [])
+            + (labels["findings"].get("forbidden") or [])
+            + (labels["inventory"].get("expected") or [])
+            + (labels["inventory"].get("forbidden") or [])
+        )
+        for entry in entries:
+            if entry.get("file"):
+                assert entry["file"] in sources, (item, entry["file"])
+            for name, line in cites.findall(entry.get("citation") or entry.get("reason") or ""):
+                matches = [rel for rel in sources if rel == name or rel.endswith("/" + name)]
+                assert len(matches) == 1, (item, name, matches)
+                lines = sources[matches[0]].splitlines()
+                assert 1 <= int(line) <= len(lines), (item, name, line)
+                text = lines[int(line) - 1]
+                assert text.strip(), (item, name, line, "a blank line")
+                if entry.get("file") and matches[0] == entry["file"] and "citation" in entry:
+                    assert not comment.match(text), (item, name, line, text)
+
+
+def test_the_labelled_certificate_hashes_match_the_certificate():
+    import base64
+    import hashlib
+
+    pem = _fixture_sources("crypto-polyglot-fixture")["certs/server.crt"]
+    der = base64.b64decode("".join(pem.splitlines()[1:-1]))
+
+    def element(data, offset):
+        tag = data[offset]
+        length = data[offset + 1]
+        header = 2
+        if length & 0x80:
+            count = length & 0x7F
+            length = int.from_bytes(data[offset + 2 : offset + 2 + count], "big")
+            header = 2 + count
+        return tag, offset + header, offset + header + length
+
+    _, body, _ = element(der, 0)
+    _, tbs_body, _ = element(der, body)
+    offset = tbs_body
+    fields = []
+    # version [0], serial, signature, issuer, validity, subject, spki
+    for _ in range(7):
+        _, start, end = element(der, offset)
+        fields.append((offset, end))
+        offset = end
+    spki = der[fields[6][0] : fields[6][1]]
+    labels = _crypto_labels("crypto-polyglot-fixture")
+    assets = [e["asset"] for e in labels["inventory"]["expected"] if e["language"] == "universal"]
+    assert f"fingerprint=sha256:{hashlib.sha256(der).hexdigest()};kind=certificate" in assets
+    assert f"fingerprint=sha256:{hashlib.sha256(spki).hexdigest()};kind=public-key" in assets
+    migration = next(
+        e for e in labels["findings"]["expected"] if e.get("cryptoKind") == "migration"
+    )
+    assert migration["assets"] == [
+        f"fingerprint=sha256:{hashlib.sha256(der).hexdigest()};kind=certificate"
+    ]
+
+
+_ROUTE = re.compile(r"HandleFunc\(|@GetMapping|@PostMapping|app\.(get|post)\(|MapPost\(|MapGet\(")
+_START = re.compile(
+    r"func main\(\)|fn main\(\)|def main\(|__main__|static void Main\(|setInterval\("
+)
+_TEST = re.compile(r"@Test\b|def test_|func Test\w+\(|#\[test\]|\[Fact\]")
+_DECLARED = re.compile(
+    r"^[ \t]*(?:(?:pub|export|public|static|private|final|async)\s+)*"
+    r"(?:class|object|interface|func|fn|def|function)\s+([A-Za-z_]\w*)",
+    re.M,
+)
+
+
+def _declared(text):
+    return {name for name in _DECLARED.findall(text) if name not in ("main", "Main")}
+
+
+def test_every_reach_label_can_be_read_from_the_code():
+    """A handler or background label names the files from the entrypoint to
+    the labelled file: the first holds the route or the start of the job,
+    and each file calls something the next declares. A test label sits in a
+    file with a test. A dead label names code no other file mentions."""
+    for item in CRYPTO_ITEMS:
+        sources = _fixture_sources(item)
+        for entry in _crypto_labels(item)["findings"].get("expected") or []:
+            reach = entry.get("reach")
+            if not reach:
+                continue
+            path = entry["file"]
+            if reach in ("handler", "background"):
+                chain = entry["reachFrom"]
+                assert chain[-1] == path, (item, path)
+                marker = _ROUTE if reach == "handler" else _START
+                assert marker.search(sources[chain[0]]), (item, path, chain[0])
+                for caller, callee in zip(chain, chain[1:]):
+                    names = _declared(sources[callee])
+                    assert any(re.search(rf"\b{name}\b", sources[caller]) for name in names), (
+                        item,
+                        caller,
+                        callee,
+                    )
+            elif reach == "test":
+                assert _TEST.search(sources[path]), (item, path)
+            elif reach == "dead":
+                names = _declared(sources[path])
+                assert names, (item, path)
+                for other, text in sources.items():
+                    if other == path:
+                        continue
+                    for name in names:
+                        assert not re.search(rf"\b{name}\b", text), (item, path, other, name)
+
+
+def test_the_rust_fixture_calls_the_job_and_never_the_dead_module():
+    sources = _fixture_sources("crypto-polyglot-fixture")
+    assert "job::nightly_export" in sources["src/main.rs"]
+    assert "pub mod job;" in sources["src/lib.rs"]
+    assert "dead_hash::" not in sources["src/main.rs"]
+    assert "legacy_checksum" not in "".join(
+        text for rel, text in sources.items() if rel != "src/dead_hash.rs"
+    )
+
+
+def test_the_fixtures_declare_what_their_sources_import():
+    sources = _fixture_sources("crypto-polyglot-fixture")
+    assert "cryptography" in sources["requirements.txt"]
+    assert "<sourceDirectory>java/src/main/java</sourceDirectory>" in sources["pom.xml"]
+    assert "<maven.compiler.release>17</maven.compiler.release>" in sources["pom.xml"]
+    gradle = sources["build.gradle.kts"]
+    assert "kotlin/src/main/kotlin" in gradle and "kotlin/src/test/kotlin" in gradle
+    assert 'kotlin("test")' in gradle
+    for module in ("express", "@types/express"):
+        assert module in sources["ts/package.json"]
