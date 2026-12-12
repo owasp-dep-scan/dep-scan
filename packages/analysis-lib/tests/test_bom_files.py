@@ -1,6 +1,7 @@
 """Which files under a directory count as input BOMs."""
 
 import json
+import os
 
 from analysis_lib import BOM_EXCLUDE_PATTERNS, get_all_bom_files
 
@@ -13,5 +14,5 @@ def test_the_scans_own_cbom_is_never_an_input_bom(tmp_path):
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "depscan.cbom.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
     assert "depscan.cbom.json" in BOM_EXCLUDE_PATTERNS
-    names = [p.rsplit("/", 1)[-1] for p in get_all_bom_files(str(tmp_path))]
+    names = [os.path.basename(p) for p in get_all_bom_files(str(tmp_path))]
     assert names == ["bom.json"]
