@@ -25,11 +25,15 @@ from __future__ import annotations
 import json
 import os
 import posixpath
-import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import EvidenceCaveat
-from analysis_lib.evidence.adapters import STATUS_COMPLETED, AdapterResult, SourcePaths
+from analysis_lib.evidence.adapters import (
+    STATUS_COMPLETED,
+    AdapterResult,
+    SkipTally,
+    SourcePaths,
+)
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 
 from depscan.lib.config import UNIVERSAL_SCAN_TYPE
@@ -792,60 +796,6 @@ def _crypto_tree(ctx) -> Tuple[Optional[str], Optional[str]]:
 # The CBOM document
 # ---------------------------------------------------------------------------
 
-#: Property and field names that hold a secret, matched as lowercase
-#: substrings.
-_SECRET_NAME_PARTS = ("secret", "password", "passwd", "privatekey", "private_key", "keymaterial")
-_HEX_DIGEST = re.compile(r"^[0-9a-fA-F]{32,}$")
-_PEM = re.compile(r"-----BEGIN [A-Z0-9 ]+-----")
-_BASE64_BLOB = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{64,}={0,2}(?![A-Za-z0-9+/=])")
-
-
-def _secret_name(name: Any) -> bool:
-    """Whether a property or field name names a secret."""
-    lowered = str(name or "").lower()
-    return any(part in lowered for part in _SECRET_NAME_PARTS)
-
-
-def _redact_string(text: str, paths: SourcePaths) -> str:
-    text = paths.redact(text)
-    if _PEM.search(text):
-        return "<redacted material>"
-    if _HEX_DIGEST.match(text.strip()):
-        return text
-    if _BASE64_BLOB.search(text):
-        return "<redacted material>"
-    return text
-
-
-def _redact_cbom_value(value: Any, paths: SourcePaths, secret: bool = False) -> Any:
-    """``value`` with key material and secrets taken out and every path
-    spelled from the scanned tree. A field or property whose name names a
-    secret loses its value, a PEM body or a base64 blob is replaced by a
-    marker, and a hex digest (a fingerprint, a key hash) is an identity and
-    stays.
-
-    This is the CBOM writer's own minimal redaction; the evidence adapter
-    applies the same rules to the records."""
-    if isinstance(value, str):
-        return "<redacted>" if secret and value else _redact_string(value, paths)
-    if isinstance(value, list):
-        return [_redact_cbom_value(item, paths, secret) for item in value]
-    if isinstance(value, dict):
-        named = value.get("name")
-        out = {}
-        for key, item in value.items():
-            if key == "name":
-                out[key] = item
-            elif key == "value" and isinstance(named, str):
-                # A ``{"name": ..., "value": ...}`` property: its name
-                # decides whether the value is a secret.
-                out[key] = _redact_cbom_value(item, paths, secret or _secret_name(named))
-            else:
-                out[key] = _redact_cbom_value(item, paths, secret or _secret_name(key))
-        return out
-    return value
-
-
 def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> Optional[dict]:
     """The scan's CBOM from its BOM documents, as CycloneDX 1.7: the
     cryptographic-asset components, the components that provide them, and
@@ -855,11 +805,11 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
     The root component of the first document is the CBOM's
     ``metadata.component``, and a link to it needs no copy among the
     components. Every ref a dependency names exists in the document, and
-    every property, evidence field and material value is redacted
-    (:func:`_redact_cbom_value`), so no key material and no host path is
-    written.
+    every copied component passes the crypto adapter's CBOM redaction, so
+    no key material and no host path is written.
     """
     paths = SourcePaths([source_root] if source_root else [])
+    tally = SkipTally()
     root: Optional[dict] = None
     for document in bom_documents:
         metadata = document.get("metadata") if isinstance(document, dict) else None
@@ -882,7 +832,7 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
             if not isinstance(ref, str) or not ref:
                 continue
             if component.get("type") == "cryptographic-asset":
-                components.setdefault(ref, _cbom_component(component, paths))
+                components.setdefault(ref, _cbom_component(component, paths, source_root, tally))
     for document in bom_documents:
         if not isinstance(document, dict):
             continue
@@ -902,7 +852,7 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
             if dep_ref != root_ref and dep_ref not in components:
                 provider_wanted.append((document, dep_ref))
     for document, dep_ref in provider_wanted:
-        provider = _provider_component(document, dep_ref, paths)
+        provider = _provider_component(document, dep_ref, paths, source_root, tally)
         if provider is not None:
             components.setdefault(dep_ref, provider)
     dependencies: List[Dict[str, Any]] = []
@@ -928,35 +878,32 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
         "version": 1,
     }
     if root is not None:
-        cbom["metadata"] = {"component": _cbom_component(root, paths)}
+        cbom["metadata"] = {"component": _cbom_component(root, paths, source_root, tally)}
     cbom["components"] = list(components.values())
     cbom["dependencies"] = dependencies
     return cbom
 
 
-def _cbom_component(component: dict, paths: Optional[SourcePaths] = None) -> dict:
-    """One component as the CBOM carries it, redacted."""
-    paths = paths if paths is not None else SourcePaths([])
-    cleaned = _redact_cbom_value(json.loads(json.dumps(component)), paths)
-    crypto = cleaned.get("cryptoProperties")
-    if isinstance(crypto, dict):
-        material = crypto.get("relatedCryptoMaterialProperties")
-        if isinstance(material, dict):
-            for field in list(material):
-                if field == "value" or _secret_name(field):
-                    material.pop(field, None)
-    return cleaned
+def _cbom_component(
+    component: dict, paths: SourcePaths, source_root: Optional[str], tally: SkipTally
+) -> dict:
+    """One component as the CBOM carries it, through the crypto adapter's
+    CBOM redaction."""
+    return crypto_adapter.redact_cbom_component(
+        component, paths, tally, source_root=source_root
+    )
 
 
-def _provider_component(document: dict, ref: str, paths: SourcePaths) -> Optional[dict]:
-    for component in document.get("components") or []:
-        if isinstance(component, dict) and component.get("bom-ref") == ref:
-            return _cbom_component(component, paths)
+def _provider_component(
+    document: dict, ref: str, paths: SourcePaths, source_root: Optional[str], tally: SkipTally
+) -> Optional[dict]:
+    candidates = list(document.get("components") or [])
     metadata = document.get("metadata")
     if isinstance(metadata, dict):
-        candidate = metadata.get("component")
-        if isinstance(candidate, dict) and candidate.get("bom-ref") == ref:
-            return _cbom_component(candidate, paths)
+        candidates.append(metadata.get("component"))
+    for component in candidates:
+        if isinstance(component, dict) and component.get("bom-ref") == ref:
+            return _cbom_component(component, paths, source_root, tally)
     return None
 
 
