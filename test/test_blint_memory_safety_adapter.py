@@ -81,6 +81,7 @@ def test_the_record_becomes_a_memory_safety_finding_with_blints_fingerprint():
     findings = findings_from_memory_safety_records(result.records)
     assert len(findings) == 2
     finding = findings[0]
+    assert finding.locations
     assert finding.category == "memory-safety"
     assert finding.rule == TOY_RULE
     assert finding.producer.name == "blint"
@@ -242,9 +243,9 @@ def test_the_review_directorys_documents_reach_the_memory_safety_entry(tmp_path)
     scan.pkg_list = [{"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes@1"}]
     ctx.scans.append(scan)
 
-    scan.adapter_results["blint"] = pipeline._blint_adapter_result(ctx, scan)
-    blint_result = scan.adapter_results["blint"]
-    assert blint_result.status == "completed"
+    blint_result = pipeline._blint_adapter_result(ctx, scan)
+    assert blint_result is not None and blint_result.status == "completed"
+    scan.adapter_results["blint"] = blint_result
     weakness = [
         record for record in blint_result.records if record.kind == "weakness"
     ]
