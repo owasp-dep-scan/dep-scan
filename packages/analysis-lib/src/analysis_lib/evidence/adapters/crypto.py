@@ -11,12 +11,15 @@ purl when a ``provides`` link or the producer's own property names one, and
 a location relative to the scanned tree. No record ever carries key
 material or an environment value: attribute values pass the redaction of
 the source paths and :func:`redact_material`, which drops a value that
-reads as key material and counts it.
+reads as key material and counts it. :func:`redact_cbom_component` applies
+the same treatment, and relative paths, to a component the CBOM file
+carries.
 
-An engine that states nothing about whether a use is for security leaves no
-mark; one that states a non-security use (kosi's form, a ``usedforsecurity``
-spelling in a source analysis) keeps it in the ``crypto:non-security-use``
-attribute, so the finding survives with the barrier it names.
+No producer states whether a use is for security today, so no adapter
+writes a ``crypto:non-security-use`` attribute; the findings converter reads
+one when a record carries it. What the producers do state, golem's
+``usageScope`` (``runtime`` or ``test``), is kept as the ``usageScope``
+attribute.
 
 The records are
 
