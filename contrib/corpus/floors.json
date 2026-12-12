@@ -5,7 +5,7 @@
   "recordedAt": "2026-11-28T00:59:35Z",
   "tools": {
     "platform": "linux/amd64, an ubuntu:24.04 container with the runner's gcc 13.3",
-    "cdxgen": "13.9.0",
+    "cdxgen": "13.10.0",
     "atom": "4.0.2",
     "blint": "4.1.1",
     "python": "3.14",
