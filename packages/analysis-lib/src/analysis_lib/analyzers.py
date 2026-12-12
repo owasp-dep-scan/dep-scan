@@ -674,6 +674,10 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
             "direct": ("package-integrity", "dependency-source"),
             "container": ("container-risk", "rootfs-hardening", "cbom-security"),
             "cargo": ("cargo-security",),
+            # What the crypto check adds to every target kind: misuse and
+            # certificate findings, compliance findings and the post-quantum
+            # migration findings.
+            "crypto": ("cbom-security", "cbom-compliance", "cbom-pqc"),
         },
     ),
     reports=ReportSpec(role="raw-report", rebuild=True),

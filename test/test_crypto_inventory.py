@@ -6,7 +6,15 @@ against a recorded file; the coverage tests build the run blocks the
 stage records.
 """
 
-from depscan.lib.crypto_inventory import build_cbom, coverage_block
+import json
+import os
+
+from depscan.lib.crypto_inventory import (
+    build_cbom,
+    canonical_language,
+    coverage_block,
+    write_cbom,
+)
 
 
 def _crypto_component(ref, oid=None, kind="algorithm", material_value=None):
@@ -84,49 +92,220 @@ def test_the_cbom_without_crypto_components_is_none():
     assert build_cbom([document]) is None
 
 
-def _run(overrides=None):
-    run = {
-        "cdxgen": {"status": "completed"},
-        "golem": {"status": "completed"},
-        "rusi": {"status": "not-assessed", "reason": "no rusi report for this type"},
+def _block(languages, counts=None, **extra):
+    return {
+        "status": "completed",
+        "languages": list(languages),
+        "languageCounts": dict(counts or {}),
+        **extra,
     }
-    run.update(overrides or {})
-    return run
 
 
-def test_coverage_credits_the_producers_that_read_the_language():
-    block = coverage_block(_run(), ["go"])
+def test_a_language_reads_assessed_only_where_a_producer_credits_it():
+    run = {"cdxgen": _block(["js"], {"js": 2}), "golem": _block(["go"], {"go": 3})}
+    block = coverage_block(run, ["universal"], detected={"go", "js", "python"})
+    assert block["languages"]["go"]["status"] == "assessed"
+    assert block["languages"]["go"]["producers"] == ["golem"]
+    assert block["languages"]["js"]["producers"] == ["cdxgen"]
+    python = block["languages"]["python"]
+    assert python["status"] == "not-assessed"
+    assert "no crypto producer read python" in python["reason"]
+
+
+def test_cdxgen_is_credited_only_for_the_languages_it_names():
+    """cdxgen's evidence pass reads one language; a completed cdxgen block
+    does not credit the others (the bug read every language as assessed)."""
+    run = {"cdxgen": _block(["java"], {"java": 1})}
+    block = coverage_block(run, ["universal"], detected={"java", "go", "rust"})
+    assert block["languages"]["java"]["status"] == "assessed"
+    assert block["languages"]["go"]["status"] == "not-assessed"
+    assert block["languages"]["rust"]["status"] == "not-assessed"
+
+
+def test_a_missing_engine_gives_the_language_its_reason():
+    run = {
+        "cdxgen": _block([]),
+        "golem": {"status": "not-assessed", "reason": "golem is not installed"},
+    }
+    block = coverage_block(run, ["universal"], detected={"go"})
     go = block["languages"]["go"]
-    assert go["status"] == "assessed"
-    assert sorted(go["producers"]) == ["cdxgen", "golem"]
+    assert go["status"] == "not-assessed"
+    assert go["reason"] == "golem: golem is not installed"
 
 
-def test_coverage_reports_the_engine_that_missed_beside_the_one_that_ran():
-    block = coverage_block(_run(), ["rust"])
-    rust = block["languages"]["rust"]
-    assert rust["status"] == "assessed"
-    assert rust["producers"] == ["cdxgen"], "cdxgen is the producer that reads rust"
+def test_none_found_is_computed_from_the_records_of_the_producers():
+    run = {"golem": _block(["go"], {}), "rusi": _block(["rust"], {"rust": 4})}
+    block = coverage_block(run, ["universal"])
+    assert block["languages"]["go"]["noneFound"] is True
+    assert block["languages"]["rust"]["noneFound"] is False
 
 
-def test_coverage_reports_a_language_only_engines_read_when_they_fail():
+def test_counts_stay_per_producer_and_are_never_summed():
     run = {
-        "cdxgen": {"status": "not-assessed", "reason": "no BOM of this type could be read"},
-        "rusi": {"status": "not-assessed", "reason": "no rusi report for this type"},
+        "cdxgen": _block(["java"], {"java": 5}),
+        "kosi": _block(["kotlin", "java"], {"java": 2, "kotlin": 1}),
     }
-    block = coverage_block(run, ["rust"])
-    rust = block["languages"]["rust"]
-    assert rust["status"] == "not-assessed"
-    assert "cdxgen" in rust["reason"]
-    assert "rusi" in rust["reason"]
+    java = coverage_block(run, ["universal"])["languages"]["java"]
+    assert java["counts"] == {"cdxgen": 5, "kosi": 2}
+    assert sorted(java["producers"]) == ["cdxgen", "kosi"]
 
 
-def test_coverage_reports_no_producer_when_none_reads_the_language():
-    block = coverage_block(_run(), ["php"])
-    php = block["languages"]["php"]
-    assert php["status"] == "not-assessed"
-    assert "no crypto producer ran" in php["reason"]
+def test_every_spelling_of_a_language_has_one_key():
+    for spelling, key in {
+        "golang": "go",
+        "Go": "go",
+        "cargo": "rust",
+        "kt": "kotlin",
+        "csharp": "dotnet",
+        "nuget": "dotnet",
+        "nodejs": "js",
+        "node": "js",
+        "npm": "js",
+        "javascript": "js",
+        "typescript": "js",
+        "py": "python",
+        "maven": "java",
+    }.items():
+        assert canonical_language(spelling) == key, spelling
+    run = {"golem": _block(["go"], {"go": 1})}
+    assert list(coverage_block(run, ["golang"])["languages"]) == ["go"]
+    run = {"cdxgen": _block(["js"], {"js": 1})}
+    for token in ("nodejs", "npm", "typescript"):
+        assert list(coverage_block(run, [token])["languages"]) == ["js"], token
 
 
-def test_coverage_records_an_assessed_language_with_no_findings():
-    block = coverage_block(_run(), ["go"])
-    assert block["languages"]["go"]["noneFound"] is False
+def test_a_typed_scan_names_its_own_language_only():
+    run = {"cdxgen": _block(["go"], {}), "golem": _block(["go"], {"go": 2})}
+    block = coverage_block(run, ["go"])
+    assert list(block["languages"]) == ["go"]
+    assert block["languages"]["go"]["status"] == "assessed"
+
+
+# ---------------------------------------------------------------------------
+# the CBOM document
+
+
+def _provider(ref, **extra):
+    return {"type": "library", "bom-ref": ref, "name": ref, **extra}
+
+
+def test_the_cbom_copies_the_root_component_and_keeps_every_link_resolvable():
+    root = {"type": "application", "bom-ref": "pkg:generic/app@1", "name": "app"}
+    algo = "crypto/algorithm/MD5@1.2.840.113549.2.5"
+    document = {
+        "metadata": {"component": root},
+        "components": [_crypto_component(algo, oid="1.2.840.113549.2.5")],
+        "dependencies": [
+            # The root component provides the algorithm: the link names a
+            # ref the CBOM carries as its metadata.component.
+            {"ref": "pkg:generic/app@1", "provides": [algo]},
+            # A provider the BOM carries nowhere would dangle.
+            {"ref": "pkg:npm/ghost@1", "provides": [algo]},
+        ],
+    }
+    cbom = build_cbom([document])
+    assert cbom["metadata"]["component"]["bom-ref"] == "pkg:generic/app@1"
+    known = {c["bom-ref"] for c in cbom["components"]} | {"pkg:generic/app@1"}
+    for dep in cbom["dependencies"]:
+        assert dep["ref"] in known, dep
+        for ref in (dep.get("provides") or []) + (dep.get("dependsOn") or []):
+            assert ref in known, ref
+    assert [dep["ref"] for dep in cbom["dependencies"]] == ["pkg:generic/app@1"]
+    # The root is not duplicated among the components.
+    assert "pkg:generic/app@1" not in {c["bom-ref"] for c in cbom["components"]}
+
+
+def test_the_cbom_carries_a_provider_component_beside_the_assets():
+    algo = "crypto/algorithm/SHA-1@1.3.14.3.2.26"
+    document = {
+        "components": [
+            _crypto_component(algo, oid="1.3.14.3.2.26"),
+            _provider("pkg:maven/org.example/lib@1"),
+        ],
+        "dependencies": [{"ref": "pkg:maven/org.example/lib@1", "provides": [algo]}],
+    }
+    cbom = build_cbom([document])
+    refs = {c["bom-ref"] for c in cbom["components"]}
+    assert "pkg:maven/org.example/lib@1" in refs
+    assert cbom["dependencies"] == [
+        {"ref": "pkg:maven/org.example/lib@1", "provides": [algo]}
+    ]
+
+
+def test_the_cbom_redacts_secrets_and_paths_in_properties_and_evidence(tmp_path):
+    tree = str(tmp_path / "tree")
+    pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
+    blob = "Zm9vYmFy" * 12
+    digest = "ab" * 32
+    component = _crypto_component("crypto/key/k@1", kind="related-crypto-material")
+    component["properties"] = [
+        {"name": "cdx:crypto:keyPath", "value": tree + "/certs/server.key"},
+        {"name": "cdx:crypto:privateKey", "value": "hunter2-not-a-pem"},
+        {"name": "cdx:crypto:note", "value": pem},
+        {"name": "cdx:crypto:blob", "value": blob},
+        {"name": "cdx:crypto:spkiSha256", "value": digest},
+    ]
+    component["evidence"] = {"occurrences": [{"location": tree + "/src/a.go", "line": 3}]}
+    cbom = build_cbom([{"components": [component]}], source_root=tree)
+    props = {p["name"]: p["value"] for p in cbom["components"][0]["properties"]}
+    assert props["cdx:crypto:keyPath"] == "certs/server.key"
+    assert props["cdx:crypto:privateKey"] == "<redacted>"
+    assert props["cdx:crypto:note"] == "<redacted material>"
+    assert props["cdx:crypto:blob"] == "<redacted material>"
+    assert props["cdx:crypto:spkiSha256"] == digest, "a digest is an identity and stays"
+    assert cbom["components"][0]["evidence"]["occurrences"][0]["location"] == "src/a.go"
+    assert tree not in json.dumps(cbom)
+
+
+class _Ctx:
+    def __init__(self, reports_dir, source_root=None):
+        self.reports_dir = str(reports_dir)
+        self.source_root = source_root
+
+
+def _bom_file(path, components):
+    path.write_text(json.dumps({"bomFormat": "CycloneDX", "components": components}))
+    return str(path)
+
+
+def test_the_cbom_is_written_whole_and_a_stale_one_is_removed(tmp_path, monkeypatch):
+    ctx = _Ctx(tmp_path)
+    with_crypto = _bom_file(tmp_path / "a.cdx.json", [_crypto_component("crypto/algorithm/MD5@1")])
+    without = _bom_file(
+        tmp_path / "b.cdx.json", [{"type": "library", "bom-ref": "x", "name": "x"}]
+    )
+    target = tmp_path / "depscan.cbom.json"
+    assert write_cbom(ctx, None, [with_crypto]) == "depscan.cbom.json"
+    first = target.read_text()
+    assert json.loads(first)["specVersion"] == "1.7"
+
+    # A write that fails half way leaves the earlier file whole and no
+    # temporary file behind.
+    def broken_replace(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", broken_replace)
+    try:
+        write_cbom(ctx, None, [with_crypto])
+        raised = False
+    except OSError:
+        raised = True
+    monkeypatch.undo()
+    assert raised, "the replace stub never ran"
+    assert target.read_text() == first
+    assert sorted(path.name for path in tmp_path.iterdir() if "cbom" in path.name) == [
+        "depscan.cbom.json"
+    ]
+
+    # A scan with no crypto component removes the stale file.
+    assert write_cbom(ctx, None, [without]) is None
+    assert not target.exists()
+
+
+def test_the_cbom_file_is_never_read_back_as_a_bom(tmp_path):
+    from depscan.lib import pipeline
+
+    (tmp_path / "sbom-js.cdx.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
+    (tmp_path / "depscan.cbom.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
+    names = [os.path.basename(path) for path in pipeline.get_all_bom_files(str(tmp_path))]
+    assert names == ["sbom-js.cdx.json"]

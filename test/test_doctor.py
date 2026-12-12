@@ -116,6 +116,20 @@ FULL_VDB_DATA = {
 }
 
 
+#: The environment variables that name an engine binary, which a machine
+#: may export and which the doctor reads before it looks anywhere else.
+ENGINE_ENV_OVERRIDES = (
+    "GOLEM_CMD",
+    "DEPSCAN_GOLEM_BINARY",
+    "RUSI_CMD",
+    "DEPSCAN_RUSI_BINARY",
+    "KOSI_CMD",
+    "DEPSCAN_KOSI_BINARY",
+    "DOSAI_CMD",
+    "DEPSCAN_DOSAI_BINARY",
+)
+
+
 @pytest.fixture
 def clean_env(tmp_path, monkeypatch):
     """Strip every tool override and the real PATH so only the fakes resolve.
@@ -131,12 +145,7 @@ def clean_env(tmp_path, monkeypatch):
     for var in (
         "CDXGEN_PLUGINS_DIR",
         "CDXGEN_CMD",
-        "GOLEM_CMD",
-        "DEPSCAN_GOLEM_BINARY",
-        "RUSI_CMD",
-        "DEPSCAN_RUSI_BINARY",
-        "DOSAI_CMD",
-        "DEPSCAN_DOSAI_BINARY",
+        *ENGINE_ENV_OVERRIDES,
         "TRUSTINSPECTOR_CMD",
         "SCALASEM_CMD",
         "GLOBAL_NODE_MODULES_PATH",
@@ -493,6 +502,12 @@ def plugins_env(fakes, monkeypatch):
     them there, and the go, dotnet, node and atom lookups answer from fakes.
     """
     monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
+    # A machine that exports the engines' overrides would keep a removed
+    # tool reachable through them, and name binaries outside the plugins
+    # directory the cases build: the overrides come off for every user of
+    # this fixture.
+    for var in ENGINE_ENV_OVERRIDES:
+        monkeypatch.delenv(var, raising=False)
     target = doctor_mod.get_plugins_bin_target()
     base = fakes.record.parent / "plugins-root"
     plugins_dir = base / "plugins"
@@ -588,12 +603,6 @@ def test_removing_one_plugin_changes_only_its_dependents(plugin, plugins_env, mo
     that the discovery wiring agrees with the table: whatever the table says
     depends on the tool is what flips, and nothing else.
     """
-    # A machine that exports the engines' env overrides would keep the
-    # removed tool reachable through it; the test is about the discovery
-    # wiring, so the overrides come off.
-    for var in ("GOLEM_CMD", "DEPSCAN_GOLEM_BINARY", "RUSI_CMD", "DEPSCAN_RUSI_BINARY",
-                "KOSI_CMD", "DOSAI_CMD", "DEPSCAN_DOSAI_BINARY"):
-        monkeypatch.delenv(var, raising=False)
     baseline = _capability_signature(doctor_mod.doctor())
     binary = plugins_env.binaries[plugin]
     away = _remove(binary)
@@ -1097,11 +1106,6 @@ def install_env(request, plugins_env, fakes, monkeypatch):
     (package / "package.json").write_text("{}", encoding="utf-8")
     monkeypatch.delenv("CDXGEN_PLUGINS_DIR")
     monkeypatch.delenv("CDXGEN_CMD")
-    # The engines' env overrides name binaries outside the stripped PATH;
-    # a machine that exports them would leak into the discovery cases.
-    for var in ("GOLEM_CMD", "DEPSCAN_GOLEM_BINARY", "RUSI_CMD", "DEPSCAN_RUSI_BINARY",
-                "KOSI_CMD", "DOSAI_CMD", "DEPSCAN_DOSAI_BINARY"):
-        monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("PATH", str(path_dir))
     monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
     return SimpleNamespace(plugins_dir=installed, path_dir=path_dir)

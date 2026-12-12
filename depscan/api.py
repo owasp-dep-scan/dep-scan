@@ -756,7 +756,7 @@ def _run_stage_sequence(
                 ctx,
                 tscan,
                 project_type=project_type,
-                capabilities=["supply-chain"],
+                capabilities=[pipeline.audit_capability(ctx)],
                 skipped_reason="the supply-chain audit was not requested; add supply-chain to "
                 "--checks",
                 analyzer=("cdx-audit", tscan),

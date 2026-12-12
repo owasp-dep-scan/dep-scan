@@ -1756,6 +1756,69 @@ def test_profile_research_runs_the_audit_for_the_crypto_pack_alone(
     assert scan_stubs["cdxgen"], "the cdxgen process never ran"
 
 
+def test_the_crypto_only_audit_is_the_crypto_capability_and_asks_for_no_registry_lookup(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    """The audit the research profile runs for the cbom-security pack reads
+    the BOM alone: no registry lookup, no predictive pass, and its manifest
+    entry and stage name the crypto capability, so a supply-chain gate never
+    reads it as a supply-chain assessment."""
+    code, reports = _research_scan(monkeypatch, tmp_path)
+    assert code == 0
+    assert scan_stubs["risk"], "the audit never ran"
+    for run in scan_stubs["risk"]:
+        assert "--fetch-registry-metadata" not in run
+        assert "--direct-bom-audit" in run, "no predictive pass"
+        assert run[run.index("--categories") + 1] == "cbom-security,cbom-compliance,cbom-pqc"
+    manifest = _manifest_of(reports)
+    audit = {a["name"]: a for a in manifest["analyzers"]}["cdx-audit"]
+    assert audit["capability"] == "crypto"
+    stages = {stage["name"]: stage for stage in manifest["stages"]}
+    assert stages["risk"]["capabilities"] == ["crypto"]
+
+
+def test_the_supply_chain_audit_keeps_its_capability_and_registry_lookups(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    code, reports = _research_scan(
+        monkeypatch, tmp_path, "--checks", "vulnerabilities,reachability,license,supply-chain,crypto"
+    )
+    assert code == 0
+    assert scan_stubs["risk"], "the audit never ran"
+    assert any("--fetch-registry-metadata" in run for run in scan_stubs["risk"])
+    manifest = _manifest_of(reports)
+    audit = {a["name"]: a for a in manifest["analyzers"]}["cdx-audit"]
+    assert audit["capability"] == "supply-chain"
+    stages = {stage["name"]: stage for stage in manifest["stages"]}
+    assert stages["risk"]["capabilities"] == ["supply-chain"]
+
+
+@pytest.mark.parametrize("checks, expected", [("vulnerabilities", False), ("vulnerabilities,crypto", True)])
+def test_include_crypto_reaches_cdxgen_only_with_the_crypto_check(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env, checks, expected
+):
+    code, _reports = _research_scan(monkeypatch, tmp_path, "--checks", checks)
+    assert code == 0
+    assert scan_stubs["cdxgen"], "the cdxgen process never ran"
+    assert all(("--include-crypto" in argv) is expected for argv in scan_stubs["cdxgen"])
+
+
+def test_the_crypto_entry_credits_the_language_of_the_scan_and_sums_no_counts(
+    scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
+):
+    code, reports = _research_scan(monkeypatch, tmp_path)
+    assert code == 0
+    crypto = {a["name"]: a for a in _manifest_of(reports)["analyzers"]}["crypto"]
+    assert "recordCount" not in crypto, "the producers keep their own counts"
+    producers = crypto["run"]["producers"]
+    assert producers["cdxgen"]["status"] == "completed"
+    assert producers["cdxgen"]["recordCount"] == 0
+    languages = crypto["run"]["coverage"]["languages"]
+    assert list(languages) == ["js"], "a js scan names the js key, whatever the spelling"
+    assert languages["js"]["status"] == "assessed"
+    assert languages["js"]["noneFound"] is True
+
+
 def test_profile_research_runs_the_audit_when_checks_name_it(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
