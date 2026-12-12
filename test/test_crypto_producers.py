@@ -10,6 +10,7 @@ these live checks out. Nothing is ever written into the committed tree.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -306,10 +307,31 @@ def test_dosai_on_the_dotnet_subtree(tmp_path):
 # cdxgen
 
 
+def _cdxgen_version():
+    """The installed cdxgen's version, or None when it cannot be read."""
+    cdxgen = shutil.which("cdxgen")
+    if cdxgen is None:
+        return None
+    try:
+        out = subprocess.run(
+            [cdxgen, "--version"], capture_output=True, text=True, check=False, timeout=120
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", out.stdout or "")
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
 def test_cdxgen_crypto_on_the_js_fixture(tmp_path):
     cdxgen = shutil.which("cdxgen")
     if cdxgen is None:
         pytest.skip("cdxgen is not installed on this machine; the live check needs it")
+    version = _cdxgen_version()
+    if version is not None and version < (13, 0, 0):
+        pytest.skip(
+            f"cdxgen {'.'.join(str(p) for p in version)} predates the crypto collection "
+            "this check drives; the live assertion needs a 13.x cdxgen"
+        )
     tree = tmp_path / "js-tree"
     shutil.copytree(FIXTURES / "crypto-js-fixture", tree)
     out = tmp_path / "bom.json"
