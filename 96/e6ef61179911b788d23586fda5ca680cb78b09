@@ -1,0 +1,37 @@
+contrib/corpus/score.py
+  s_3c879e0117ba89::t_21c929417bc54a 763-766,768-769,771-783
+  s_3c879e0117ba89::t_7da4d00740426b 801-824,827-832,834,836-838,849-850,853-860
+  s_3c879e0117ba89::t_f272d55bfd641e 840-848
+  s_3c879e0117ba89::t_3e070d5b71d92f 926
+  s_3c879e0117ba89::t_05eb58ad0ed777 825,833,835,839,864
+contrib/corpus/depscan-labels.schema.json
+  s_3c879e0117ba89::t_a1788d49d08951 813
+contrib/corpus/labels/crypto-polyglot-fixture.json
+  s_3c879e0117ba89::t_bacacd9b52a9bb 18,28,42,56,69,79,92,105,118,131,141,154,163,177,186,198,211
+  s_3c879e0117ba89::t_e5417dee473d26 9-15,23-25,33-39,47-53,61-66,74-76,84-89,97-102,110-115,123-128,136-138,146-152,159-161,168-174,182-184,191-196,203-208,216-221,266,280,293,307,342,356,370
+  s_3c879e0117ba89::t_1ad0c2702ad4e5 223
+packages/analysis-lib/src/analysis_lib/evidence/adapters/crypto.py
+  s_3c879e0117ba89::t_3289d194634793 159-162
+contrib/corpus/labels/crypto-js-fixture.json
+  s_3c879e0117ba89::t_bacacd9b52a9bb 17,26,40
+  s_3c879e0117ba89::t_e5417dee473d26 9-15,22-24,31-37,63
+contrib/corpus/labels/crypto-clean-fixture.json
+  s_3c879e0117ba89::t_e5417dee473d26 24,28-34
+  s_3c879e0117ba89::t_c8c5dc98ba7bec 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96e6ef61179911b788d23586fda5ca680cb78b09",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
