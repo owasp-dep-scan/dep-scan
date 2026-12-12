@@ -3720,11 +3720,14 @@ def stage_analysis_risk(ctx, scan) -> bool:
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
             continue
-        if _result.dropped_categories:
-            caveats.append(_missing_packs_caveat(_result.dropped_categories))
+        # Only a cdx-audit run result reports dropped packs; a runner that
+        # returns no result dropped none.
+        dropped = getattr(_result, "dropped_categories", None) or ()
+        if dropped:
+            caveats.append(_missing_packs_caveat(dropped))
             LOG.warning(
                 "The installed cdx-audit does not have the audit packs %s, so they did not run.",
-                ", ".join(_result.dropped_categories),
+                ", ".join(dropped),
             )
         ran += 1
         scan.audit_output_files.append(report_file)
