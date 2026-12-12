@@ -30,10 +30,8 @@ jobs:
   # reaches the network for the vulnerability database, the test-data pull
   # and the tool installs, and for nothing else: the supply-chain item runs
   # under the offline profile, whose direct audit makes no registry lookup.
-  # cdxgen is installed at its latest release, because dep-scan is measured
-  # against the tools it drives as they ship. An item whose producer is
-  # absent from the runner is scored as not assessed with that reason, and
-  # its per-producer floors are reported as not assessed, never as a drop.
+  # cdxgen is installed at the version floors.json names, the version the
+  # floors were recorded with.
   subset:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -56,7 +54,7 @@ jobs:
       - name: Install dep-scan
         run: |
           uv sync --all-extras --all-packages --dev
-          npm install -g @cdxgen/cdxgen
+          npm install -g @cdxgen/cdxgen@13.9.0
       # The offline profile never downloads the database, and the scorer
       # may run an offline item first, so the database is fetched here.
       - name: Download the vulnerability database
@@ -111,7 +109,7 @@ jobs:
       - name: Install dep-scan
         run: |
           uv sync --all-extras --all-packages --dev
-          npm install -g @cdxgen/cdxgen
+          npm install -g @cdxgen/cdxgen@13.9.0
       # The offline profile never downloads the database, and the scorer
       # may run an offline item first, so the database is fetched here.
       - name: Download the vulnerability database

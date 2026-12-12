@@ -66,13 +66,10 @@ def _json(*parts):
         return json.load(fp)
 
 
-def test_the_jobs_install_the_latest_cdxgen_release():
-    """dep-scan is measured against the tools as they ship, so no job pins
-    cdxgen to a version."""
+def test_the_job_installs_the_cdxgen_the_floors_were_recorded_with():
+    version = _json("floors.json")["tools"]["cdxgen"]
     for job in _workflow()["jobs"].values():
-        installs = [line for line in _run_lines(job).splitlines() if "npm install" in line]
-        assert any(line.strip().endswith("@cdxgen/cdxgen") for line in installs), installs
-        assert not any("@cdxgen/cdxgen@" in line for line in installs), installs
+        assert f"@cdxgen/cdxgen@{version}" in _run_lines(job)
 
 
 def test_floors_hold_on_the_recorded_run_and_name_subset_items_only():

@@ -1292,7 +1292,6 @@
         "location": "contrib/corpus/fixtures/crypto-js-fixture"
       },
       "kind": "fixture",
-      "subset": "ci",
       "scan": {
         "types": [
           "js"
@@ -1306,7 +1305,7 @@
         ]
       },
       "labels": "labels/crypto-js-fixture.json",
-      "notes": "Scored on every CI run; the polyglot item is scored off CI where the other toolchains live."
+      "notes": "Scored locally with the full run: it needs cdxgen master and the plugins built from main, which the pull-request job does not install."
     },
     {
       "name": "crypto-clean-fixture",
@@ -1319,7 +1318,6 @@
         "location": "contrib/corpus/fixtures/crypto-clean-fixture"
       },
       "kind": "fixture",
-      "subset": "ci",
       "scan": {
         "types": [
           "go"
@@ -1333,7 +1331,7 @@
         ]
       },
       "labels": "labels/crypto-clean-fixture.json",
-      "notes": "The whole tree is the negative control: the findings labels carry no expected entry."
+      "notes": "The whole tree is the negative control: the findings labels carry no expected entry. Scored locally with the full run, like the other crypto items."
     }
   ]
 }
