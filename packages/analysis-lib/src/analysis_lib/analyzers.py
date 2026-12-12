@@ -760,8 +760,8 @@ _CRYPTO_SPEC = AnalyzerSpec(
             "Cryptographic inventory and findings: cdxgen's CBOM components and the "
             "golem, rusi, kosi and dosai crypto reports for Go, Rust, Kotlin and .NET, "
             "cdxgen's source analysis for JavaScript, TypeScript, Scala and the atom "
-            "flows for Java and Python, cdx-audit's cbom-security pack for the misuse "
-            "and certificate findings, and the certificates and TLS configuration of "
+            "flows for Java and Python, cdx-audit's cbom-security, cbom-compliance and cbom-pqc packs for the "
+            "misuse, certificate and post-quantum findings, and the certificates and TLS configuration of "
             "every target. Java and Python algorithms come from text matching and are "
             "low-confidence until atom ships structured records."
         ),
