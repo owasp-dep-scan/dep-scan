@@ -1251,9 +1251,9 @@
     },
     {
       "name": "crypto-polyglot-fixture",
-      "description": "A polyglot tree whose cryptographic uses carry hand-written labels: one weak hash per reach class (handler, background job, test, dead code), one insecure TLS configuration per language that carries one, an ECB cipher and an unsalted SHA-1 password hash, a self-signed certificate valid past 2030, and one AES-256-GCM seal with a random nonce per language, each the negative control its file labels forbid.",
+      "description": "A polyglot tree whose cryptographic uses carry hand-written labels: weak hashes in a request handler, a test and dead code, insecure and legacy TLS configurations, an ECB cipher, a key written into the source, a self-signed CA certificate valid past 2035, two non-security hashes (a cache key and an id that imitates git's) as misuse negative controls, and one AES-256-GCM seal with a random nonce per language as the control that must stay quiet. Each language has the entrypoint its reach labels rest on, and each builds with its own toolchain.",
       "source": "fixture:crypto-polyglot-fixture",
-      "sha256": "5a55f70a5457710b1beddd117b2423ae8d8edc7e2bcb42fba4371beb729dcd1d",
+      "sha256": "6d319abeb5b5fef3373e957dfdb7ae86595024088fbde7800b0db10efdb3313c",
       "license": "MIT",
       "storage": {
         "kind": "fixture",
@@ -1279,13 +1279,13 @@
         ]
       },
       "labels": "labels/crypto-polyglot-fixture.json",
-      "notes": "The golem, rusi, kosi and dosai reports come from the cdxgen plugins run and the dosai crypto pass; cdx-audit's cbom-security and cbom-compliance packs audit the CBOM the crypto stage writes. Rust's Cargo.lock is committed so an offline cargo metadata resolves the pinned crates."
+      "notes": "The golem, rusi, kosi and dosai reports come from the cdxgen plugins run and the dosai crypto pass; cdx-audit's cbom-security and cbom-compliance packs audit the CBOM the crypto stage writes. Rust's Cargo.lock is committed so an offline cargo metadata resolves the pinned crates. The rules each label names come from crypto-producers.json, the corpus's table of which producer reads which language; a producer absent from the scan is scored as not assessed."
     },
     {
       "name": "crypto-js-fixture",
-      "description": "The CI subset of the polyglot crypto fixture: the JavaScript and TypeScript sources with the same hand-written labels, a GCM negative control of their own, and no toolchain beyond Node.",
+      "description": "The CI subset of the polyglot crypto fixture: the JavaScript and TypeScript sources with the same hand-written labels, a cache key and a GCM seal as negative controls of their own, an Express route for the handler reach label, and no toolchain beyond Node.",
       "source": "fixture:crypto-js-fixture",
-      "sha256": "7457960ed83355d2192eab8e137e20230037a88c7fb49f617cb7ab805a52f9a7",
+      "sha256": "55a42aa1c77078324b2d23d384db37518c6d9c7cc24079e07dc9d7eeee3abae0",
       "license": "MIT",
       "storage": {
         "kind": "fixture",

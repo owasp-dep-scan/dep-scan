@@ -12,7 +12,7 @@ import javax.net.ssl.X509TrustManager;
  */
 public class TlsClientConfig {
 
-    /** Called when the client connects to the export service. */
+    /** Called by the export handler when it connects to the export service. */
     public SSLContext trustAllContext() throws Exception {
         TrustManager trustAll = new X509TrustManager() {
             public X509Certificate[] getAcceptedIssuers() {

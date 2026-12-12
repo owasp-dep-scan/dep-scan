@@ -1,6 +1,7 @@
 // Package tlsconfig builds the transport the fixture's client uses. It
 // turns certificate verification off, which is the misuse this file is
-// labelled for; the scanner's own handler runs on top of this transport.
+// labelled for; the export handler in main.go builds its HTTP client on
+// this configuration.
 package tlsconfig
 
 import "crypto/tls"

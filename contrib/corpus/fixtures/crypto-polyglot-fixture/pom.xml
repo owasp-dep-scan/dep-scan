@@ -7,7 +7,20 @@
   <artifactId>crypto-polyglot</artifactId>
   <version>1.0.0</version>
   <packaging>jar</packaging>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <build>
+    <sourceDirectory>java/src/main/java</sourceDirectory>
+    <testSourceDirectory>java/src/test/java</testSourceDirectory>
+  </build>
   <dependencies>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-web</artifactId>
+      <version>6.2.18</version>
+    </dependency>
     <dependency>
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>

@@ -1,6 +1,6 @@
 // The session token the fixture's TypeScript service issues hashes with
 // SHA-1, which is the misuse this file is labelled for. Reach: the
-// service calls issueToken for every login request.
+// route in routes.ts calls issueToken for every login request.
 import { createHash } from 'node:crypto';
 
 export function issueToken(subject: string): string {
