@@ -6158,6 +6158,7 @@ def _blint_adapter_result(ctx, scan):
         bom_components=scan.pkg_list,
         extra_components=_bom_metadata_components(scan),
         source_root=ctx.source_root,
+        install_index=_install_path_index(ctx, scan),
     )
     if result.status != "completed":
         LOG.warning("blint evidence was not assessed: %s", result.reason)
@@ -6173,6 +6174,24 @@ def _blint_adapter_result(ctx, scan):
         if os.path.isfile(coverage_file) and coverage_file not in ctx.blint_coverage_files:
             ctx.blint_coverage_files.append(coverage_file)
     return result
+
+
+def _install_path_index(ctx, scan) -> Dict[str, str]:
+    """The installed package directories of the scan's BOM documents, as
+    ``directory below the source root -> purl``, for attributing a binary to
+    the package that installed it. A scan without a source tree, or with no
+    readable BOM document, attributes by nothing but the name match."""
+    tree = getattr(ctx, "source_root", None)
+    if not tree:
+        return {}
+    documents = []
+    for bom_file in getattr(scan, "bom_files", None) or []:
+        document = _bom_document(scan, bom_file)
+        if isinstance(document, dict):
+            documents.append(document)
+    if not documents:
+        return {}
+    return memory_safety_lib.install_path_index(documents, str(tree))
 
 
 def _blint_bom_version(scan) -> str:

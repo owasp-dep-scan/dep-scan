@@ -20,13 +20,16 @@ binary the report names:
    evidence symbol so symbol presence is per symbol. A review whose
    evidence is empty keeps one location for the file.
 
-Subject purls come from the BOM component the binary reconciles to. A
-component matches when its name, or the name in its purl (version,
-qualifiers and subpath removed, percent-decoding applied, the subpath's
-last segment included), is the binary's file name or the name blint's own
-SBOM gives that file: a ``.dll`` loses its suffix and a ``.rlib`` is named
-by its crate. No reconciliation means the record is still written with
-empty purls and its location carries it. Every non-path value an entry
+Subject purls come from the installed package whose directory contains the
+binary, when the scan's BOM names one (cdxgen's occurrences and install
+locations give the directories and the caller maps them to purls), and from
+the BOM component the binary's name matches otherwise: a component matches
+when its name, or the name in its purl (version, qualifiers and subpath
+removed, percent-decoding applied, the subpath's last segment included), is
+the binary's file name or the name blint's own SBOM gives that file: a
+``.dll`` loses its suffix and a ``.rlib`` is named by its crate. No
+reconciliation means the record is still written with empty purls and its
+location carries it. Every non-path value an entry
 carries is kept in the record's attributes as given, with the ``evidence``
 object's paths neutralized and home directories taken out of every
 string.
@@ -145,15 +148,34 @@ def _binary_names(basename: str) -> List[str]:
     return names
 
 
-def _binary_subject(filename: Any, components: List[dict]) -> Tuple[List[str], Optional[str]]:
+def _binary_subject(
+    filename: Any,
+    components: List[dict],
+    binary_path: Optional[str] = None,
+    install_index: Optional[Dict[str, str]] = None,
+) -> Tuple[List[str], Optional[str]]:
     """The subject of a binary's records: the purls of every component its
     basename matches, and the first match's ``bom-ref``.
 
-    A component matches when its name is the binary's basename or one of
-    the name-bearing parts of its purl is. A binary that matches nothing
-    reconciles to no subject: the purls stay empty and the record's
-    location carries it.
+    A binary an install path names is that package's first: the caller's
+    index maps the installed package directories of the scan's BOM (from
+    cdxgen's occurrences and install locations) to their purls, and the
+    longest directory that bounds the binary's path wins. The name match
+    below answers only when no install path names the binary, so a binary
+    inside ``node_modules/@scope/name`` is never lent to a same-named
+    component somewhere else. A binary that matches nothing reconciles to
+    no subject: the purls stay empty and the record's location carries it.
     """
+    if binary_path and install_index:
+        best: Optional[str] = None
+        best_len = 0
+        for directory, purl in install_index.items():
+            if binary_path == directory or binary_path.startswith(directory + "/"):
+                if len(directory) > best_len:
+                    best = purl
+                    best_len = len(directory)
+        if best:
+            return [best], None
     basename = _basename(filename)
     purls: List[str] = []
     component_ref: Optional[str] = None
@@ -256,6 +278,7 @@ def extract(
     bom_components: Optional[Iterable[dict]] = None,
     extra_components: Optional[Iterable[dict]] = None,
     source_root: Optional[str] = None,
+    install_index: Optional[Dict[str, str]] = None,
 ) -> AdapterResult:
     """The blint review reports of one scan as evidence records.
 
@@ -269,8 +292,11 @@ def extract(
     the scan-directory-relative file names of the three documents.
     ``producer_version`` is the blint tool version (the blint-written
     BOM's ``metadata.tools`` names it); it is recorded, never checked. The
-    components feed the binary-to-component reconciliation. ``source_root``
-    is the scanned directory; binary paths are stored relative to it.
+    components feed the binary-to-component reconciliation.
+    ``install_index`` maps the installed package directories of the scan's
+    BOM to their purls, and wins over the name match: a binary inside an
+    install directory is that package's. ``source_root`` is the scanned
+    directory; binary paths are stored relative to it.
     """
     if findings_document is None and reviews_document is None and coverage_document is None:
         return not_assessed("no blint report was given; the blint analysis was not assessed")
@@ -366,7 +392,10 @@ def extract(
         record_caveats = tuple(base_caveats)
         if left_out:
             record_caveats += (paths.outside_root_caveat(left_out),)
-        purls, component_ref = _binary_subject(entry.get("filename"), components)
+        binary_relative = paths.relative(entry.get("filename"))
+        purls, component_ref = _binary_subject(
+            entry.get("filename"), components, binary_relative, install_index
+        )
         confidence = as_str(entry.get("confidence")) or None
         records.append(
             build_record(

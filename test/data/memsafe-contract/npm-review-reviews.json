@@ -1,0 +1,21 @@
+{
+ "scan_id": "0dbef7b0-578f-4df7-be4c-985a236bcdc5",
+ "created": "2026-12-12 02:07:01+0000",
+ "reviews": [
+  {
+   "id": "ENVIRONMENT_ACCESS",
+   "title": "Environment variable access functions used",
+   "summary": "Can Read & Modify Environment",
+   "description": "The binary reads or modifies process environment variables (getenv/setenv) or inspects ProcessInfo. Environment access is routine but is also used for sandbox detection, configuration overrides, and locating injected libraries.\n",
+   "evidence": [
+    {
+     "pattern": "getenv",
+     "function": "/usr/lib/libSystem.B.dylib::_getenv"
+    }
+   ],
+   "filename": "/scan/root/node_modules/@napi-rs/nice-darwin-arm64/nice.darwin-arm64.node",
+   "exe_name": "/scan/root/node_modules/@napi-rs/nice-darwin-arm64/nice.darwin-arm64.node",
+   "review_id": "4fd164216b7208fcca85f8bf533e16de"
+  }
+ ]
+}

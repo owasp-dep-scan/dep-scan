@@ -1,0 +1,275 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.7",
+ "version": 1,
+ "metadata": {
+  "component": {
+   "name": "npm",
+   "group": "",
+   "version": "1.0.0",
+   "description": "",
+   "purl": "pkg:npm/npm@1.0.0",
+   "bom-ref": "pkg:npm/npm@1.0.0",
+   "author": "",
+   "properties": [
+    {
+     "name": "cdx:license:category",
+     "value": "Permissive"
+    },
+    {
+     "name": "cdx:npm:scripts",
+     "value": "test"
+    }
+   ],
+   "type": "application",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC",
+      "url": "https://opensource.org/licenses/ISC",
+      "properties": [
+       {
+        "name": "cdx:license:category",
+        "value": "Permissive"
+       },
+       {
+        "name": "cdx:license:foss",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:osiApproved",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:fsfLibre",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:deprecated",
+        "value": "false"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "components": [
+  {
+   "group": "@napi-rs",
+   "name": "nice",
+   "version": "1.1.1",
+   "description": "https://linux.die.net/man/2/nice binding for Node.js",
+   "scope": "required",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "c4920fb3e6d8b9cf4048197e72f1ac29b1ab2664ba7c029a4990a74f49616a14f9ae1036555cbdfc470881dd8986d12e14e24dc7b507367fea8933d36389eb43"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT",
+      "url": "https://opensource.org/licenses/MIT",
+      "properties": [
+       {
+        "name": "cdx:license:category",
+        "value": "Permissive"
+       },
+       {
+        "name": "cdx:license:foss",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:osiApproved",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:fsfLibre",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:deprecated",
+        "value": "false"
+       }
+      ]
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40napi-rs/nice@1.1.1",
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "git+ssh://git@github.com/Brooooooklyn/nice.git"
+    },
+    {
+     "type": "distribution",
+     "url": "https://registry.npmjs.org/@napi-rs/nice/-/nice-1.1.1.tgz"
+    }
+   ],
+   "type": "library",
+   "bom-ref": "pkg:npm/@napi-rs/nice@1.1.1",
+   "tags": [
+    "N-API",
+    "NAPI",
+    "Rust",
+    "napi-rs",
+    "nice",
+    "node-addon",
+    "node-addon-api"
+   ],
+   "properties": [
+    {
+     "name": "cdx:license:category",
+     "value": "Permissive"
+    },
+    {
+     "name": "internal:ImportedModules",
+     "value": "@napi-rs/nice"
+    },
+    {
+     "name": "internal:ResolvedUrl",
+     "value": "https://registry.npmjs.org/@napi-rs/nice/-/nice-1.1.1.tgz"
+    },
+    {
+     "name": "internal:SrcFile",
+     "value": "package-lock.json"
+    }
+   ],
+   "evidence": {
+    "identity": [
+     {
+      "field": "purl",
+      "confidence": 1,
+      "methods": [
+       {
+        "technique": "manifest-analysis",
+        "confidence": 1,
+        "value": "package-lock.json"
+       }
+      ],
+      "concludedValue": "package-lock.json"
+     }
+    ],
+    "occurrences": [
+     {
+      "location": "index.js",
+      "symbol": "@napi-rs/nice",
+      "line": 1,
+      "offset": 51
+     }
+    ]
+   }
+  },
+  {
+   "group": "@napi-rs",
+   "name": "nice-darwin-arm64",
+   "version": "1.1.1",
+   "description": "https://linux.die.net/man/2/nice binding for Node.js",
+   "scope": "optional",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "b3f13bc38e4d68ba931ae3a30b6a7dea972de2345fa3ad716fd6d4d6e9ccfcc27f44590a949c890f1ece248fced2597f86b7e9a8aa29b8014357cca8d217d3ec"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT",
+      "url": "https://opensource.org/licenses/MIT",
+      "properties": [
+       {
+        "name": "cdx:license:category",
+        "value": "Permissive"
+       },
+       {
+        "name": "cdx:license:foss",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:osiApproved",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:fsfLibre",
+        "value": "true"
+       },
+       {
+        "name": "cdx:license:deprecated",
+        "value": "false"
+       }
+      ]
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40napi-rs/nice-darwin-arm64@1.1.1",
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "git+ssh://git@github.com/Brooooooklyn/nice.git"
+    },
+    {
+     "type": "distribution",
+     "url": "https://registry.npmjs.org/@napi-rs/nice-darwin-arm64/-/nice-darwin-arm64-1.1.1.tgz"
+    }
+   ],
+   "type": "library",
+   "bom-ref": "pkg:npm/@napi-rs/nice-darwin-arm64@1.1.1",
+   "tags": [
+    "N-API",
+    "NAPI",
+    "Rust",
+    "napi-rs",
+    "nice",
+    "node-addon",
+    "node-addon-api"
+   ],
+   "properties": [
+    {
+     "name": "cdx:license:category",
+     "value": "Permissive"
+    },
+    {
+     "name": "cdx:npm:package:optional",
+     "value": "true"
+    },
+    {
+     "name": "internal:ImportedModules",
+     "value": "@napi-rs/nice-darwin-arm64"
+    },
+    {
+     "name": "internal:ResolvedUrl",
+     "value": "https://registry.npmjs.org/@napi-rs/nice-darwin-arm64/-/nice-darwin-arm64-1.1.1.tgz"
+    },
+    {
+     "name": "internal:SrcFile",
+     "value": "package-lock.json"
+    }
+   ],
+   "evidence": {
+    "identity": [
+     {
+      "field": "purl",
+      "confidence": 1,
+      "methods": [
+       {
+        "technique": "manifest-analysis",
+        "confidence": 1,
+        "value": "package-lock.json"
+       }
+      ],
+      "concludedValue": "package-lock.json"
+     }
+    ],
+    "occurrences": [
+     {
+      "location": "node_modules/@napi-rs/nice/index.js",
+      "line": 200
+     }
+    ]
+   }
+  }
+ ]
+}

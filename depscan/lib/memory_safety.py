@@ -34,6 +34,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from urllib.parse import unquote
 
 from xbom_lib.process import build_command, tool_env
 
@@ -662,3 +663,82 @@ def package_dirs_with_native_sources(
                         name=str(component.get("name") or ""),
                     )
     return list(packages.values())
+
+
+def install_path_index(bom_documents: List[dict], tree: str) -> Dict[str, str]:
+    """The installed package directories of ``bom_documents``, as
+    ``directory relative to tree -> component purl``.
+
+    The locations come from cdxgen's own records of where a package sits:
+    the components' ``evidence.occurrences`` and their location properties
+    (:data:`LOCATION_PROPERTIES`), resolved against ``tree``, the same
+    records :func:`package_dirs_with_native_sources` reads without the
+    native-sources walk. An npm component adds the directory the npm
+    layout installs it at, ``node_modules/<@scope>/<name>``, when that
+    directory exists in the tree: cdxgen resolves the package names from
+    the project's own manifest, whose dependencies npm installs at that
+    path, and the directory's existence ties the entry to the tree rather
+    than to the purl's spelling. A directory that leaves ``tree`` or does
+    not exist contributes nothing, and the first component to name a
+    directory keeps it.
+    """
+    real_tree = os.path.realpath(tree)
+    index: Dict[str, str] = {}
+    for document in bom_documents:
+        if not isinstance(document, dict):
+            continue
+        for component in document.get("components") or []:
+            if not isinstance(component, dict):
+                continue
+            purl = str(component.get("purl") or "")
+            if not purl:
+                continue
+            for location, directory in _component_locations(component):
+                for package_dir in _package_dirs_for_location(location, tree, directory):
+                    real_dir = os.path.realpath(package_dir)
+                    if not _within(real_dir, real_tree) or not os.path.isdir(real_dir):
+                        continue
+                    relative = _relative_dir(real_dir, real_tree)
+                    if relative:
+                        index.setdefault(relative, purl)
+            npm_dir = _npm_install_dir(purl)
+            if npm_dir and os.path.isdir(os.path.join(tree, npm_dir)):
+                index.setdefault(npm_dir, purl)
+    return index
+
+
+def _npm_install_dir(purl: str) -> Optional[str]:
+    """The directory the npm layout installs a ``pkg:npm`` purl's package
+    at: ``node_modules/<@scope>/<name>`` for a scoped package,
+    ``node_modules/<name>`` otherwise, or None for any other purl type or
+    one that does not name a package."""
+    if not purl.lower().startswith("pkg:npm/"):
+        return None
+    head = purl.split("#", 1)[0].split("?", 1)[0]
+    path = head.partition(":")[2].lstrip("/")
+    # The purl path is ``npm/<namespace>/name@version``; the npm type
+    # segment goes, and a scope keeps its own one.
+    if not path.lower().startswith("npm/"):
+        return None
+    path = path[4:]
+    if not path or path.count("/") > 1:
+        return None
+    last = path.rsplit("/", 1)[-1]
+    name = last.rsplit("@", 1)[0] if "@" in last else last
+    name = unquote(path[: len(path) - len(last)] + name)
+    if not name or name.startswith("."):
+        return None
+    return f"node_modules/{name}"
+
+
+def _relative_dir(path: str, root: str) -> str:
+    """``path`` below ``root`` in forward slashes, or the empty string when
+    it is the root itself or cannot be spelled below it."""
+    try:
+        relative = os.path.relpath(path, root)
+    except ValueError:
+        return ""
+    relative = relative.replace(os.sep, "/")
+    if relative in ("", ".") or relative.startswith("../"):
+        return ""
+    return relative

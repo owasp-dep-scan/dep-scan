@@ -1,0 +1,23 @@
+{
+ "scan_id": "0dbef7b0-578f-4df7-be4c-985a236bcdc5",
+ "created": "2026-12-12 02:07:01+0000",
+ "findings": [
+  {
+   "id": "CHECK_UNUSED_DEPENDENCIES",
+   "title": "Declared Dependency Is Never Used (libiconv.2.dylib)",
+   "description": "The binary declares a dependency on a library from which it imports no symbol. The loader will still map the library and everything that library itself needs, so the dependency costs startup time and resident memory, appears in every dependency list and SBOM built from the binary, and produces vulnerability matches against code the program never calls.\nThis almost always comes from the link line rather than the source: a library passed to the linker is recorded as a dependency whether or not anything from it is referenced, and the entry is then inherited by everything that links against the result. Distributions that link with `--as-needed` by default are largely free of it, which is why the same source can be clean on one platform and not another.\nLink with `-Wl,--as-needed` so the linker records only the libraries that actually resolve a symbol, or remove the library from the link line.\n",
+   "severity": "low",
+   "exe_types": [
+    "genericbinary",
+    "x86_64-executable",
+    "x86_64-exec",
+    "MachO",
+    "mips-executable"
+   ],
+   "filename": "/scan/root/node_modules/@napi-rs/nice-darwin-arm64/nice.darwin-arm64.node",
+   "exe_name": "/scan/root/node_modules/@napi-rs/nice-darwin-arm64/nice.darwin-arm64.node",
+   "exe_type": "MachO",
+   "finding_id": "cc382451d6332a53c40cafb3875e1689"
+  }
+ ]
+}
