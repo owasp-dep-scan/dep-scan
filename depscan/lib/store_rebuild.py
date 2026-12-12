@@ -714,6 +714,16 @@ MEMORY_SAFETY_FINDINGS_SUFFIX = "-memory-safety.json"
 _RAW_REPORT_NAMES = {"memory-safety": MEMORY_SAFETY_FINDINGS_SUFFIX}
 
 
+def _crypto_ran(manifest: Dict[str, Any]) -> bool:
+    """Whether the scan ran the crypto check: the manifest lists a crypto
+    analyzer entry only for a scan that did, so a rebuild of any other scan
+    keeps the crypto inventory out of its store."""
+    return any(
+        isinstance(analyzer, dict) and analyzer.get("name") == "crypto"
+        for analyzer in manifest.get("analyzers") or []
+    )
+
+
 def _read_crypto_report(
     scan_dir,
     files,
@@ -759,6 +769,14 @@ def _read_crypto_report(
         for dep in bom_document.get("dependencies") or []:
             if isinstance(dep, dict):
                 dependencies.append(dep)
+    # The scan spelled a per-project report's paths from the project's
+    # directory under the scanned tree; the rebuild does the same.
+    group = _group_of(entry)
+    report_root = source_root
+    report_scan_root = None
+    if group[1] is not None and source_root:
+        report_root = _project_root_of(scan_dir, group, source_root)
+        report_scan_root = source_root
     if producer == "dosai":
         result = crypto_adapter.extract_dosai(
             document,
@@ -766,7 +784,8 @@ def _read_crypto_report(
             producer_version=versions.get("dosai", ""),
             bom_components=bom_components,
             dependencies=dependencies,
-            source_root=source_root,
+            source_root=report_root,
+            scan_root=report_scan_root,
         )
     else:
         result = crypto_adapter.extract(
@@ -776,7 +795,8 @@ def _read_crypto_report(
             producer_version=versions.get(producer, ""),
             bom_components=bom_components,
             dependencies=dependencies,
-            source_root=source_root,
+            source_root=report_root,
+            scan_root=report_scan_root,
         )
     reads.append((relative, result))
     return True
@@ -871,6 +891,7 @@ def _rebuild_from_manifest(
 
     # --- the raw reports of the producers that read documents, not slices --
     registry = analyzers_lib.default()
+    crypto_ran = _crypto_ran(manifest)
     for entry in files:
         if entry.get("role") != "raw-report":
             continue
@@ -889,11 +910,35 @@ def _rebuild_from_manifest(
         reader = _RAW_REPORT_READERS.get(spec.name)
         if reader is not None:
             reader(scan_dir, files, entry, relative, path, document, source_root, versions, reads)
-        if producer in _CRYPTO_REPORT_PRODUCERS:
+        if crypto_ran and producer in _CRYPTO_REPORT_PRODUCERS:
             crypto_reader = _RAW_REPORT_READERS.get("crypto")
             if crypto_reader is not None:
                 crypto_reader(
                     scan_dir, files, entry, relative, path, document, source_root, versions, reads
+                )
+
+    # The dosai crypto report cdxgen's evidence pass persisted beside the
+    # slices is no raw report of the manifest's: the crypto reader takes it
+    # by name.
+    if crypto_ran:
+        for entry in files:
+            if entry.get("role") == "raw-report":
+                continue
+            relative = str(entry.get("path"))
+            if os.path.basename(relative) != "dosai-crypto.json":
+                continue
+            document = _read_json(os.path.join(scan_dir, *relative.split("/")))
+            if document is not None:
+                _read_crypto_report(
+                    scan_dir,
+                    files,
+                    {**entry, "producer": "dosai"},
+                    relative,
+                    os.path.join(scan_dir, *relative.split("/")),
+                    document,
+                    source_root,
+                    versions,
+                    reads,
                 )
 
     # --- the BOM documents, through the cdxgen adapter ----------------------
@@ -931,7 +976,7 @@ def _rebuild_from_manifest(
         )
         # The BOM's cryptographic-asset components are the inventory the
         # crypto analyzer keeps, beside the cdxgen usage records.
-        if crypto_spec is not None and crypto_spec.reports.rebuild:
+        if crypto_ran and crypto_spec is not None and crypto_spec.reports.rebuild:
             from analysis_lib.evidence.adapters import crypto as crypto_adapter
 
             reads.append(
@@ -1009,6 +1054,32 @@ def _rebuild_from_manifest(
                         versions,
                         reads,
                     )
+                    # The same persisted report carries the engine's crypto
+                    # section, which the crypto analyzer keeps.
+                    if (
+                        tool_report_read
+                        and crypto_ran
+                        and tool.name in _CRYPTO_REPORT_PRODUCERS
+                    ):
+                        slices_report = _read_json(path)
+                        if slices_report is not None:
+                            _read_crypto_report(
+                                scan_dir,
+                                files,
+                                {
+                                    "producer": tool.name,
+                                    "projectType": project_type,
+                                    "projectToken": token,
+                                    "projectUnit": unit,
+                                    "path": relative,
+                                },
+                                relative,
+                                path,
+                                slices_report,
+                                source_root,
+                                versions,
+                                reads,
+                            )
                 continue
             if "reachables.slices" in name:
                 reachables.append(path)
