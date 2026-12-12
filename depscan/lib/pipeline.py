@@ -3599,6 +3599,18 @@ def _run_predictive_audit_once(
     caveats.extend(adapter_result.caveats)
 
 
+def _missing_packs_caveat(dropped):
+    """The coverage gap for audit packs the installed cdx-audit lacks."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    names = ", ".join(dict.fromkeys(dropped))
+    return EvidenceCaveat(
+        kind="coverage-gap",
+        detail=f"the installed cdx-audit does not have the audit packs {names}, so they did "
+        "not run and their findings were not assessed",
+    )
+
+
 def _supply_chain_gap(detail: str) -> bool:
     """Whether a cdx-audit coverage line is about the registry lookups or
     the upstream audit, the parts of the audit only the supply-chain check
@@ -3675,6 +3687,8 @@ def stage_analysis_risk(ctx, scan) -> bool:
     records = []
     caveats = []
     failures = []
+    unassessed = []
+    ran = 0
     predictive_boms = [
         bom for bom in boms if predictive and bom.purl_types & set(PREDICTIVE_PURL_TYPES)
     ]
@@ -3699,9 +3713,20 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 ctx=ctx,
                 project_root=_project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir),
             )
+        except cdx_audit.CdxAuditNoCategoriesError as e:
+            caveats.append(_missing_packs_caveat(e.dropped))
+            unassessed.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
+            continue
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
             continue
+        if _result.dropped_categories:
+            caveats.append(_missing_packs_caveat(_result.dropped_categories))
+            LOG.warning(
+                "The installed cdx-audit does not have the audit packs %s, so they did not run.",
+                ", ".join(_result.dropped_categories),
+            )
+        ran += 1
         scan.audit_output_files.append(report_file)
         records.extend(adapter_result.records)
         caveats.extend(adapter_result.caveats)
@@ -3750,6 +3775,11 @@ def stage_analysis_risk(ctx, scan) -> bool:
     audit_findings = findings_from_cdx_audit_records(records, skip_crypto_packs=True)
     scan.audit_findings_count = len(audit_findings)
     scan.converter_finding_ids["cdx-audit"] = {f.id for f in audit_findings}
+    if unassessed and not ran and not failures:
+        # Every requested pack is missing from this cdx-audit: nothing was
+        # assessed, which is a limitation and not a failed run.
+        record_risk_analyzers(ctx, scan, not_assessed="; ".join(dict.fromkeys(unassessed)))
+        return True
     if failures:
         scan.risk_error = "the supply-chain audit was not successful: " + "; ".join(failures)
         LOG.error(
