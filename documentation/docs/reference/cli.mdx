@@ -96,7 +96,7 @@ options:
                         whole optional set; vulnerabilities always runs.
   --profile {quick,ci,research,offline}
                         Scan profile: quick (vulnerabilities only), ci (vulnerabilities and reachability, no explanations), research (license and semantic reachability with cdxgen's research BOM
-                        profile, no supply-chain), offline (no database download, no remote cdxgen). Explicit options win over the profile.
+                        profile and the crypto check, no supply-chain), offline (no database download, no remote cdxgen). Explicit options win over the profile.
   --offline             Guarantee no network access, on top of whatever --profile is chosen: no database download or freshness check, no registry lookups, cdxgen without installs or remote metadata,
                         golem with GOPROXY=off, blintdb only if already present, and no remote image pulls or fetches. A requested check that needs the network is recorded as not assessed with the
                         reason; a target that cannot be read without the network (a git URL, an image reference) stops the scan with an error, and so does an option that would reach the network
@@ -272,7 +272,7 @@ When the user passed no `-t`, the kind names the project type too: a `container`
 | `memory-safety` | the memory-safety analysis: atom memory-safety over the C and C++ sources of the scanned tree, the unsafe-boundary inventory of the scan's BOM, and with `--memory-safety-deps` the installed dependency directories that carry C or C++ sources | `memory-safety` (needs `atom`) |
 | `mobile` | not implemented in this version | exits 4 when named explicitly |
 | `code` | not implemented in this version | exits 4 when named explicitly |
-| `crypto` | not implemented in this version | exits 4 when named explicitly |
+| `crypto` | the crypto inventory and findings: cdxgen's crypto assets (`--include-crypto`) with the engine reports of golem, rusi, kosi and dosai, the CBOM written as `depscan.cbom.json`, and the crypto rule packs ([the crypto page](../targets/crypto)) | `crypto` (needs `cdxgen`) |
 
 An explicit `--checks` list defines the whole optional set: checks not named are off, so `--checks vulnerabilities` turns reachability off. The `vulnerabilities` check always runs, named or not. A check named explicitly whose capability cannot run on the machine stops the scan with exit 4 before any work, printing the doctor's reason on stderr. `--checks all` selects every check whose capability is available, turns the unavailable ones off, and records each of them in the manifest as a `check-<name>` stage with status `not-assessed` and the doctor's reason. A scan whose every target is a BOM file or BOM directory produces no BOM, so neither the gate nor `all` holds a missing cdxgen or language plugin (golem, rusi, dosai, kosi, and the Go and .NET runtimes) against it: reachability reads the slices beside the BOMs, and an analyzer with no slices there is recorded as not assessed.
 
@@ -288,7 +288,7 @@ The binary check on a source scan never replaces the scan's own inventory: the c
 | --- | --- | --- |
 | `quick` | `vulnerabilities` | reachability off |
 | `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written |
-| `research` | `vulnerabilities,reachability,license` | semantic reachability (`SemanticReachability`), `--bom-profile research` implied, no supply-chain audit (name it in `--checks` to add it, with its predictive mode) |
+| `research` | `vulnerabilities,reachability,license,crypto` | semantic reachability (`SemanticReachability`), `--bom-profile research` implied, no supply-chain audit (name it in `--checks` to add it, with its predictive mode) |
 | `offline` | `vulnerabilities,reachability` | no database download, local cdxgen only, golem offline, no supply-chain audit unless `--checks` names it, then an offline one |
 
 `--offline` applies this profile's settings on top of any chosen `--profile`, so a research scan can run without a network; [the offline page](../start/offline) lists everything it turns off and how to prepare an air-gapped bundle.
