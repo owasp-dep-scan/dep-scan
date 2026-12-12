@@ -739,6 +739,12 @@ def extract_rusi(
     components_by_ref = _components_by_ref(bom_components, extra_components)
     tally = SkipTally()
     records = []
+    for library in as_list(crypto.get("libraries")):
+        record = _rusi_library_record(
+            library, producer, source, paths, index, components_by_ref, tally
+        )
+        if record is not None:
+            records.append(record)
     for component in as_list(crypto.get("components")):
         record = _rusi_component_record(
             component, producer, source, paths, index, components_by_ref, tally
@@ -758,6 +764,64 @@ def extract_rusi(
         if record is not None:
             records.append(record)
     return _finished(records, paths, tally)
+
+
+def _rusi_library_record(library, producer, source, paths, index, components_by_ref, tally):
+    """One occurrence record for a crate use rusi's libraries section
+    inventories: the import of md-5, sha1, sha2 or aes-gcm at a place, the
+    tree's own crypto inventory as the engine saw it."""
+    if not isinstance(library, dict):
+        tally.add("rusi crypto libraries that are not objects")
+        return None
+    name = as_str(library.get("path"))
+    if not name:
+        tally.add("rusi crypto libraries that name no crate")
+        return None
+    asset_obj = _asset_for(index, name)
+    if asset_obj is None:
+        try:
+            asset_obj = make_asset(
+                "crypto-asset", kind="algorithm", name=name[:64]
+            )
+        except ValueError:
+            tally.add("rusi crypto libraries that name no identity")
+            return None
+    file = as_str(library.get("file_path"))
+    position = as_dict(library.get("position"))
+    location, spelling = _location(paths, file, position.get("line"))
+    component_obj = None
+    if index is not None:
+        component_obj = index.component_for("rusi", symbol=as_str(library.get("id")))
+    joined_ref = as_str((component_obj or {}).get("bom-ref"))
+    assets, purl = _record_assets(asset_obj, joined_ref, index, components_by_ref)
+    if not assets:
+        tally.add("rusi crypto libraries that name no identity")
+        return None
+    attributes = redact_material(
+        {
+            key: value
+            for key, value in {
+                "crate": name,
+                "family": as_str(library.get("family")),
+                "packagePath": as_str(library.get("package_path")),
+                "location": spelling,
+            }.items()
+            if value
+        },
+        paths,
+        tally,
+    )
+    return build_record(
+        source=source,
+        producer=producer,
+        kind="occurrence",
+        polarity="positive",
+        discriminator=neutral_discriminator(library, paths, spelling),
+        assets=tuple(assets),
+        purls=(purl,) if purl else (),
+        locations=(location,) if location else (),
+        attributes=attributes,
+    )
 
 
 def _rusi_component_record(component, producer, source, paths, index, components_by_ref, tally):

@@ -136,12 +136,17 @@ def _finding_properties(
     return properties or None
 
 
-def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> List[Finding]:
+def findings_from_cdx_audit_records(
+    records: Optional[Iterable[Evidence]], skip_crypto_packs: bool = False
+) -> List[Finding]:
     """The supply-chain findings of the cdx-audit records the adapter made.
 
     Only the adapter's negative annotation records are findings. The
     producer version is the record's own, which on a live scan is the
-    cdxgen version the audit ran under. The fingerprint carries the rule
+    cdxgen version the audit ran under. ``skip_crypto_packs`` leaves the
+    crypto packs' annotations to the crypto converter, which merges them
+    with the engine findings on the same algorithm; a scan that runs the
+    audit without the crypto check still builds them here. The fingerprint carries the rule
     id, the record's subject purls and the finding's file in its relative
     spelling, so a record from a moved root keeps its finding id and the
     same rule on two components gives two findings that can be suppressed
@@ -174,6 +179,10 @@ def findings_from_cdx_audit_records(records: Optional[Iterable[Evidence]]) -> Li
         if not rule:
             continue
         category = _category(attributes)
+        if skip_crypto_packs and category == "crypto":
+            # The crypto converter builds these from the same records,
+            # merged with the engine findings on the same algorithm.
+            continue
         title = str(attributes.get("name") or "").strip() or rule
         confidence = (record.confidence or "").strip().lower()
         file = record.locations[0].file if record.locations else None

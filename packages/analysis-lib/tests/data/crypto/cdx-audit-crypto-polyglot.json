@@ -1,0 +1,436 @@
+{
+ "auditMode": "direct",
+ "tool": {
+  "name": "cdx-audit",
+  "version": "13.10.0"
+ },
+ "version": 1,
+ "summary": {
+  "findingsBySeverity": {
+   "critical": 0,
+   "high": 2,
+   "low": 1,
+   "medium": 0
+  },
+  "inputBomCount": 1,
+  "maxSeverity": "high",
+  "totalFindings": 3,
+  "bomsWithFindings": 1,
+  "offline": true
+ },
+ "results": [
+  {
+   "auditOptions": {
+    "aiProvenance": true,
+    "bomAuditCategories": "cbom-security",
+    "bomAuditMinSeverity": "low",
+    "bomAuditPolicy": "nist-ir-8547",
+    "directBomAudit": true,
+    "offline": true
+   },
+   "bomFormat": "CycloneDX",
+   "coverage": {
+    "registryMetadata": "offline",
+    "components": 8,
+    "eligible": 0,
+    "answered": 0,
+    "withoutMetadata": 0,
+    "unparseable": 0,
+    "withoutVersion": 0,
+    "skippedByTimeBudget": 0
+   },
+   "findings": [
+    {
+     "attack": {
+      "tactics": [],
+      "techniques": []
+     },
+     "attackTactics": [],
+     "attackTechniques": [],
+     "standards": {
+      "nist-800-53": [
+       "SC-13 Cryptographic Protection"
+      ],
+      "iso-27001": [
+       "A.8.24 Use of cryptography"
+      ]
+     },
+     "ruleId": "CBS-001",
+     "name": "Weak/Deprecated Cryptographic Algorithm",
+     "description": "Usage of weak or deprecated cryptographic algorithms such as MD5, SHA-1, RC4, DES, 3DES, or Blowfish exposes data to decryption or collision attacks. DSA is reported because FIPS 186-5 no longer approves it for signature generation. A composite signature whose digest is weak (sha1WithRSAEncryption, md5WithRSAEncryption, dsa-with-sha1, ecdsa-with-SHA1) is reported as well, whether the BOM names it by OID or only pairs the digest with a signature scheme in the name.",
+     "severity": "high",
+     "category": "cbom-security",
+     "message": "Weak/Deprecated cryptographic algorithm 'MD5' detected in component 'MD5'",
+     "mitigation": "Migrate to secure alternatives like SHA-256, SHA-3, or AES-GCM. Re-issue certificates signed with a weak-digest signature scheme under a SHA-256 or stronger signature algorithm.",
+     "location": {
+      "bomRef": "crypto/algorithm/MD5@1.2.840.113549.2.5"
+     },
+     "evidence": {
+      "algorithmFamily": "MD5",
+      "primitive": "hash",
+      "oid": "1.2.840.113549.2.5"
+     },
+     "_match": {
+      "type": "cryptographic-asset",
+      "name": "MD5",
+      "bom-ref": "crypto/algorithm/MD5@1.2.840.113549.2.5",
+      "description": "Rivest, Shamir and Adleman (RSA) algorithm coupled with an Message Digest #5 (MD5) algorithm",
+      "cryptoProperties": {
+       "assetType": "algorithm",
+       "oid": "1.2.840.113549.2.5",
+       "algorithmProperties": {
+        "algorithmFamily": "MD5",
+        "nistQuantumSecurityLevel": 0,
+        "primitive": "hash",
+        "cryptoFunctions": [
+         "digest"
+        ]
+       }
+      },
+      "properties": [
+       {
+        "name": "cdx:crypto:cnsa:status",
+        "value": "outside-cnsa"
+       },
+       {
+        "name": "cdx:crypto:primitive",
+        "value": "hash"
+       },
+       {
+        "name": "cdx:crypto:sourceLocation",
+        "value": "src/cache.js:10:9"
+       },
+       {
+        "name": "cdx:crypto:sourceType",
+        "value": "js-ast:node:crypto.createHash"
+       },
+       {
+        "name": "internal:SrcFile",
+        "value": "src/cache.js"
+       }
+      ],
+      "evidence": {
+       "occurrences": [
+        {
+         "location": "src/cache.js",
+         "additionalContext": "primitive=hash",
+         "line": 10,
+         "symbol": "node:crypto.createHash"
+        }
+       ],
+       "identity": [
+        {
+         "field": "name",
+         "confidence": 1,
+         "concludedValue": "MD5",
+         "methods": [
+          {
+           "technique": "source-code-analysis",
+           "confidence": 1,
+           "value": "src/cache.js#10"
+          }
+         ]
+        }
+       ]
+      },
+      "tags": [
+       "cryptographic-asset"
+      ]
+     }
+    },
+    {
+     "attack": {
+      "tactics": [],
+      "techniques": []
+     },
+     "attackTactics": [],
+     "attackTechniques": [],
+     "standards": {
+      "nist-800-53": [
+       "SC-13 Cryptographic Protection"
+      ],
+      "iso-27001": [
+       "A.8.24 Use of cryptography"
+      ]
+     },
+     "ruleId": "CBS-001",
+     "name": "Weak/Deprecated Cryptographic Algorithm",
+     "description": "Usage of weak or deprecated cryptographic algorithms such as MD5, SHA-1, RC4, DES, 3DES, or Blowfish exposes data to decryption or collision attacks. DSA is reported because FIPS 186-5 no longer approves it for signature generation. A composite signature whose digest is weak (sha1WithRSAEncryption, md5WithRSAEncryption, dsa-with-sha1, ecdsa-with-SHA1) is reported as well, whether the BOM names it by OID or only pairs the digest with a signature scheme in the name.",
+     "severity": "high",
+     "category": "cbom-security",
+     "message": "Weak/Deprecated cryptographic algorithm 'SHA-1' detected in component 'SHA-1'",
+     "mitigation": "Migrate to secure alternatives like SHA-256, SHA-3, or AES-GCM. Re-issue certificates signed with a weak-digest signature scheme under a SHA-256 or stronger signature algorithm.",
+     "location": {
+      "bomRef": "crypto/algorithm/SHA-1@1.3.14.3.2.26"
+     },
+     "evidence": {
+      "algorithmFamily": "SHA-1",
+      "primitive": "hash",
+      "oid": "1.3.14.3.2.26"
+     },
+     "_match": {
+      "type": "cryptographic-asset",
+      "name": "SHA-1",
+      "bom-ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+      "description": "SHA-1 secure hash standard (OIW)",
+      "cryptoProperties": {
+       "assetType": "algorithm",
+       "oid": "1.3.14.3.2.26",
+       "algorithmProperties": {
+        "algorithmFamily": "SHA-1",
+        "nistQuantumSecurityLevel": 0,
+        "primitive": "hash",
+        "cryptoFunctions": [
+         "digest"
+        ]
+       }
+      },
+      "properties": [
+       {
+        "name": "cdx:crypto:cnsa:status",
+        "value": "outside-cnsa"
+       },
+       {
+        "name": "cdx:crypto:pqc:class",
+        "value": "hash-sha1"
+       },
+       {
+        "name": "cdx:crypto:pqc:disallowedAfter",
+        "value": "2030"
+       },
+       {
+        "name": "cdx:crypto:pqc:source",
+        "value": "NIST IR 8547 Table 8 (hash functions and XOFs), footnote 4"
+       },
+       {
+        "name": "cdx:crypto:pqc:transition",
+        "value": "Currently deprecated for all remaining technical applications; disallowed for use in FIPS-validated cryptographic modules after 2030"
+       },
+       {
+        "name": "cdx:crypto:primitive",
+        "value": "hash"
+       },
+       {
+        "name": "cdx:crypto:sourceLocation",
+        "value": "ts/src/token.ts:7:9"
+       },
+       {
+        "name": "cdx:crypto:sourceType",
+        "value": "js-ast:node:crypto.createHash"
+       },
+       {
+        "name": "internal:SrcFile",
+        "value": "ts/src/token.ts"
+       }
+      ],
+      "evidence": {
+       "occurrences": [
+        {
+         "location": "ts/src/token.ts",
+         "additionalContext": "primitive=hash",
+         "line": 7,
+         "symbol": "node:crypto.createHash"
+        }
+       ],
+       "identity": [
+        {
+         "field": "name",
+         "confidence": 1,
+         "concludedValue": "SHA-1",
+         "methods": [
+          {
+           "technique": "source-code-analysis",
+           "confidence": 1,
+           "value": "ts/src/token.ts#7"
+          }
+         ]
+        }
+       ]
+      },
+      "tags": [
+       "cryptographic-asset"
+      ]
+     }
+    },
+    {
+     "attack": {
+      "tactics": [],
+      "techniques": []
+     },
+     "attackTactics": [],
+     "attackTechniques": [],
+     "ruleId": "CBC-005",
+     "name": "Classical-only CA certificate valid past the post-quantum transition",
+     "description": "A CA certificate whose key and signature algorithms are both classical, and neither is a row of the shared post-quantum algorithm table (the FIPS 203/204/205 sets and their pre-hash forms, the RFC 10073 composites, and the stateful hash-based signatures HSS/LMS, XMSS and XMSS^MT), stays valid past 2035 (its notValidAfter is 2036-01-01T00:00:00Z or later), after which NIST IR 8547 (final, October 2026, Tables 2 and 4) disallows quantum-vulnerable algorithms.",
+     "severity": "low",
+     "category": "cbom-security",
+     "message": "CA certificate 'p32-fixture.invalid' uses only classical algorithms but is valid past 2035, after which NIST IR 8547 disallows quantum-vulnerable algorithms",
+     "mitigation": "Plan a migration to post-quantum algorithms before the classical-only validity window ends.",
+     "location": {
+      "bomRef": "crypto/certificate/p32-fixture.invalid@sha256:4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8"
+     },
+     "evidence": {
+      "keyAlgorithmOid": "1.2.840.113549.1.1.1",
+      "signatureAlgorithmOid": "1.2.840.113549.1.1.11",
+      "notValidAfter": "2036-12-09T02:41:40Z"
+     },
+     "_match": {
+      "bom-ref": "crypto/certificate/p32-fixture.invalid@sha256:4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8",
+      "name": "p32-fixture.invalid",
+      "type": "cryptographic-asset",
+      "version": "4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8",
+      "hashes": [
+       {
+        "alg": "SHA-1",
+        "content": "e95a28391e20812524f90b481ede2396a2b1ef25"
+       },
+       {
+        "alg": "SHA-256",
+        "content": "c125ac96de1fe13b0e57cd5bdb4f66307327391c046460d59212dcfa1bc73395"
+       }
+      ],
+      "description": "CN=p32-fixture.invalid,O=dep-scan corpus,C=XX",
+      "cryptoProperties": {
+       "assetType": "certificate",
+       "algorithmProperties": {
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown"
+       },
+       "certificateProperties": {
+        "serialNumber": "3bb58350139869318371de906feeed06da267d3",
+        "subjectName": "CN=p32-fixture.invalid,O=dep-scan corpus,C=XX",
+        "issuerName": "CN=p32-fixture.invalid,O=dep-scan corpus,C=XX",
+        "notValidBefore": "2026-12-12T02:41:40Z",
+        "notValidAfter": "2036-12-09T02:41:40Z",
+        "certificateFormat": "X.509",
+        "certificateFileExtension": "crt",
+        "fingerprint": {
+         "alg": "SHA-256",
+         "content": "4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8"
+        },
+        "relatedCryptographicAssets": [
+         {
+          "type": "publicKey",
+          "ref": "crypto/public-key/RSA-2048@spki-sha256:8b51728ad30b32f09b2d2438ab737aea912bdaf8d5f6c6948a77943e45746a6c"
+         },
+         {
+          "type": "algorithm",
+          "ref": "crypto/algorithm/SHA256-RSA@1.2.840.113549.1.1.11"
+         }
+        ],
+        "certificateExtensions": [
+         {
+          "commonExtensionName": "basicConstraints",
+          "commonExtensionValue": "CA:TRUE"
+         },
+         {
+          "commonExtensionName": "keyUsage",
+          "commonExtensionValue": "digitalSignature,keyEncipherment"
+         },
+         {
+          "commonExtensionName": "extendedKeyUsage",
+          "commonExtensionValue": "serverAuth"
+         },
+         {
+          "commonExtensionName": "subjectKeyIdentifier",
+          "commonExtensionValue": "d12e1949734590254f7d9ef38adecd6d1d4a1dde"
+         },
+         {
+          "commonExtensionName": "authorityKeyIdentifier",
+          "commonExtensionValue": "d12e1949734590254f7d9ef38adecd6d1d4a1dde"
+         }
+        ]
+       }
+      },
+      "evidence": {
+       "occurrences": [
+        {
+         "location": "certs/server.crt"
+        }
+       ]
+      },
+      "properties": [
+       {
+        "name": "cdx:crypto:algorithm",
+        "value": "RSA"
+       },
+       {
+        "name": "cdx:crypto:authorityKeyId",
+        "value": "d12e1949734590254f7d9ef38adecd6d1d4a1dde"
+       },
+       {
+        "name": "cdx:crypto:certRole",
+        "value": "root"
+       },
+       {
+        "name": "cdx:crypto:fingerprint",
+        "value": "4b5db09428023fbcdbad1f3e50473435f85edefedcb7d41a2e7c775da9404bd8"
+       },
+       {
+        "name": "cdx:crypto:isCA",
+        "value": "true"
+       },
+       {
+        "name": "cdx:crypto:keyStrength",
+        "value": "2048"
+       },
+       {
+        "name": "cdx:crypto:publicKeyAlgorithmOid",
+        "value": "1.2.840.113549.1.1.1"
+       },
+       {
+        "name": "cdx:crypto:selfSigned",
+        "value": "true"
+       },
+       {
+        "name": "cdx:crypto:signatureAlgorithm",
+        "value": "SHA256-RSA"
+       },
+       {
+        "name": "cdx:crypto:signatureAlgorithmOid",
+        "value": "1.2.840.113549.1.1.11"
+       },
+       {
+        "name": "cdx:crypto:sourceType",
+        "value": "generic"
+       },
+       {
+        "name": "cdx:crypto:spkiSha256",
+        "value": "8b51728ad30b32f09b2d2438ab737aea912bdaf8d5f6c6948a77943e45746a6c"
+       },
+       {
+        "name": "cdx:crypto:subjectKeyId",
+        "value": "d12e1949734590254f7d9ef38adecd6d1d4a1dde"
+       },
+       {
+        "name": "cdx:crypto:trustDomain",
+        "value": "generic"
+       },
+       {
+        "name": "internal:SrcFile",
+        "value": "certs/server.crt"
+       }
+      ],
+      "tags": [
+       "cryptographic-asset"
+      ]
+     }
+    }
+   ],
+   "serialNumber": "urn:uuid:6313eb59-4a60-43ee-8959-50bd8da52cf9",
+   "source": "/tmp/p32-scans/crypto-polyglot-fixture/sbom-js.cdx.json",
+   "specVersion": "1.7",
+   "status": "audited",
+   "summary": {
+    "findingsBySeverity": {
+     "critical": 0,
+     "high": 2,
+     "low": 1,
+     "medium": 0
+    },
+    "findingsCount": 3,
+    "maxSeverity": "high"
+   }
+  }
+ ]
+}

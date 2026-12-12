@@ -132,7 +132,7 @@ def audit_rules() -> List[str]:
 
 def _rule(record: Evidence) -> str:
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
-    return str(attributes.get("ruleId") or "").strip()
+    return str(attributes.get("ruleId") or attributes.get("id") or "").strip()
 
 
 def _engine_producer(record: Evidence) -> bool:
@@ -143,11 +143,28 @@ def _engine_producer(record: Evidence) -> bool:
 def _convertible(record: Evidence) -> bool:
     """Whether one evidence record becomes a crypto finding here: a
     weakness record of one of this converter's producers, negative polarity,
-    with a rule id. The cdx-audit annotations are the other converter's."""
-    if record.kind != "weakness" or record.polarity != "negative":
+    with a rule id, or a cdx-audit annotation of one of the crypto packs,
+    whose findings this converter owns whenever it is asked for them at
+    all."""
+    if record.kind == "weakness" and record.polarity == "negative":
+        return _engine_producer(record) and bool(_rule(record))
+    return _audit_convertible(record)
+
+
+def _audit_convertible(record: Evidence) -> bool:
+    """Whether one cdx-audit annotation is a crypto finding this converter
+    builds: a negative annotation of the cbom packs, whose rules name the
+    crypto category."""
+    if record.producer.name != "cdx-audit":
         return False
-    if not _engine_producer(record):
+    if record.kind != "annotation" or record.polarity != "negative":
         return False
+    attributes = record.attributes if isinstance(record.attributes, dict) else {}
+    category = str(attributes.get("category") or "")
+    if category not in ("cbom-security", "cbom-compliance"):
+        rule = str(attributes.get("id") or "")
+        if not rule.startswith(("CBS-", "CBC-")):
+            return False
     return bool(_rule(record))
 
 
@@ -164,7 +181,12 @@ def _severity(record: Evidence) -> str:
 
 def _title(record: Evidence, rule: str) -> str:
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
-    summary = str(attributes.get("summary") or attributes.get("message") or "").strip()
+    summary = str(
+        attributes.get("summary")
+        or attributes.get("message")
+        or attributes.get("name")
+        or ""
+    ).strip()
     if summary:
         return summary
     return f"{record.producer.name} reported {rule}"
@@ -174,7 +196,7 @@ def _properties(record: Evidence, kind: str) -> List[FindingProperty]:
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     properties = [FindingProperty(name="crypto.kind", value=kind)]
     for name, key in (
-        ("crypto:rule-source", "ruleId"),
+        ("crypto:rule-source", "ruleId" if "ruleId" in attributes else "id"),
         ("crypto:recommendation", "recommendation"),
         ("crypto:function", "function"),
         ("crypto:non-security-use", "crypto:non-security-use"),

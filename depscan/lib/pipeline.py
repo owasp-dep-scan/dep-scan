@@ -1311,13 +1311,26 @@ def _finding_converters(ctx) -> Tuple[str, ...]:
 def build_findings_args(ctx):
     """The findings document array for a write outside the decisions stage:
     the analyzer's findings plus the converters the scan turned on, with
-    the component handles attached."""
+    the component handles attached. A crypto scan leaves the audit's
+    crypto-pack findings to the crypto converter, which merges them with
+    the engine findings on the same algorithm."""
     return scan_directory.build_findings(
         getattr(ctx, "all_findings", []),
         converters=_finding_converters(ctx),
         evidence_records=ctx.evidence_records,
         grading_rules=getattr(ctx, "grading_rules", None),
+        converter_kwargs=_finding_converter_kwargs(ctx),
     )
+
+
+def _finding_converter_kwargs(ctx) -> Dict[str, Dict[str, Any]]:
+    """The per-converter arguments a findings write runs with. The cdx-audit
+    converter hands the crypto packs' annotations to the crypto converter
+    only when the scan runs both."""
+    options = ctx.depscan_options or {}
+    if not (options.get("include_crypto") if isinstance(options, dict) else getattr(options, "include_crypto", False)):
+        return {}
+    return {"cdx-audit": {"skip_crypto_packs": True}}
 
 
 def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
@@ -1663,6 +1676,7 @@ def stage_decisions(ctx) -> bool:
             converters=_finding_converters(ctx),
             evidence_records=ctx.evidence_records,
             grading_rules=getattr(ctx, "grading_rules", None),
+            converter_kwargs=_finding_converter_kwargs(ctx),
         )
     try:
         document = decisions_mod.apply_run_decisions(

@@ -1040,6 +1040,7 @@ def build_findings(
     converters: Iterable[str] = (),
     evidence_records: Optional[Iterable[Any]] = None,
     grading_rules: Optional[Any] = None,
+    converter_kwargs: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """Build the findings list of ``depscan.findings.json`` without writing
     it, one document per finding.
@@ -1072,7 +1073,8 @@ def build_findings(
         convert = analyzers_lib.import_findings_converter(spec) if spec else None
         if convert is None:
             continue
-        converted.extend(_document(finding) for finding in convert(records))
+        kwargs = (converter_kwargs or {}).get(name) or {}
+        converted.extend(_document(finding) for finding in convert(records, **kwargs))
     if grading_rules is not None:
         from analysis_lib.findings.exploitability import assess_finding_axes
 

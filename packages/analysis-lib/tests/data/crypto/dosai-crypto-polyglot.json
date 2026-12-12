@@ -1,0 +1,5310 @@
+{
+ "Metadata": {
+  "SchemaVersion": "5.1.0",
+  "AnalyzerVersion": "5.1.0.0",
+  "GeneratedAt": "2026-12-12T03:25:21.817821+00:00",
+  "InputPath": "/tmp/p32-dosai-data",
+  "AnalyzerBuild": "5.1.0+eaf34e1ea0a98653aa79a845e0efc200a18ad914",
+  "InputFullPath": "/tmp/p32-dosai-data",
+  "Tool": "Dosai"
+ },
+ "CryptoDataFlows": {
+  "Metadata": {
+   "SchemaVersion": "5.1.0",
+   "AnalyzerVersion": "5.1.0.0",
+   "GeneratedAt": "2026-12-12T03:25:22.523303+00:00",
+   "InputPath": "/tmp/p32-dosai-data",
+   "AnalyzerBuild": "5.1.0+eaf34e1ea0a98653aa79a845e0efc200a18ad914",
+   "InputFullPath": "/tmp/p32-dosai-data",
+   "Tool": "Dosai"
+  },
+  "EntryPoints": [],
+  "Nodes": [
+   {
+    "Id": "dfn2",
+    "Kind": "Sink",
+    "Name": "Encrypt",
+    "Symbol": "System.Security.Cryptography.AesGcm.Encrypt(byte[],byte[],byte[],byte[],byte[])",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Security.Cryptography.Algorithms",
+    "Code": "aes.Encrypt(nonce, plaintext, ciphertext, tag)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 20,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "System.Security.Cryptography"
+    ],
+    "Category": "crypto",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 20,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn1",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 20,
+    "ColumnNumber": 21,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 20,
+      "ColumnNumber": 21
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn3",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 20,
+    "ColumnNumber": 21,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 20,
+      "ColumnNumber": 21
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn8",
+    "Kind": "Assignment",
+    "Name": "sealed_",
+    "Symbol": "sealed_",
+    "Type": "byte[]",
+    "Code": "sealed_ = new byte[nonce.Length + ciphertext.Length + tag.Length]",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 21,
+    "ColumnNumber": 13,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 21,
+      "ColumnNumber": 13
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn7",
+    "Kind": "Expression",
+    "Name": "ArrayCreation",
+    "Type": "byte[]",
+    "Code": "new byte[nonce.Length + ciphertext.Length + tag.Length]",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 21,
+    "ColumnNumber": 23,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 21,
+      "ColumnNumber": 23
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn4",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 21,
+    "ColumnNumber": 32,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 21,
+      "ColumnNumber": 32
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn5",
+    "Kind": "Expression",
+    "Name": "Binary",
+    "Type": "int",
+    "Code": "nonce.Length + ciphertext.Length",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 21,
+    "ColumnNumber": 32,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 21,
+      "ColumnNumber": 32
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn6",
+    "Kind": "Expression",
+    "Name": "Binary",
+    "Type": "int",
+    "Code": "nonce.Length + ciphertext.Length + tag.Length",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 21,
+    "ColumnNumber": 32,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 21,
+      "ColumnNumber": 32
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn10",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "nonce.CopyTo(sealed_, 0)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 22,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo",
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn11",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "nonce.CopyTo(sealed_, 0)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 22,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo",
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn12",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 22,
+    "ColumnNumber": 9,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn13",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "nonce.CopyTo(sealed_, 0)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 22,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn14",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "nonce.CopyTo(sealed_, 0)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 22,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn9",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 22,
+    "ColumnNumber": 9,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn16",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "ciphertext.CopyTo(sealed_, nonce.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 23,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo",
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn17",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "ciphertext.CopyTo(sealed_, nonce.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 23,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo",
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn19",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "ciphertext.CopyTo(sealed_, nonce.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 23,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn20",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "ciphertext.CopyTo(sealed_, nonce.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 23,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn15",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 23,
+    "ColumnNumber": 36,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 36
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn18",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 23,
+    "ColumnNumber": 36,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 36
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn21",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 23,
+    "ColumnNumber": 36,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 36
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn24",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo",
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn25",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo",
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn28",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn29",
+    "Kind": "Sink",
+    "Name": "CopyTo",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Type": "void",
+    "Purl": "pkg:nuget/System.Runtime",
+    "Code": "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": true,
+    "MatchedPatterns": [
+     "CopyTo("
+    ],
+    "Category": "file",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn22",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 29,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn23",
+    "Kind": "Expression",
+    "Name": "Binary",
+    "Type": "int",
+    "Code": "nonce.Length + ciphertext.Length",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 29,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn26",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 29,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn27",
+    "Kind": "Expression",
+    "Name": "Binary",
+    "Type": "int",
+    "Code": "nonce.Length + ciphertext.Length",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 29,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn30",
+    "Kind": "Source",
+    "Name": "nonce",
+    "Symbol": "nonce",
+    "Type": "byte[]",
+    "Code": "nonce",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 29,
+    "IsSource": true,
+    "IsSink": false,
+    "MatchedPatterns": [
+     "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$"
+    ],
+    "Category": "crypto-material",
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn31",
+    "Kind": "Expression",
+    "Name": "Binary",
+    "Type": "int",
+    "Code": "nonce.Length + ciphertext.Length",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 24,
+    "ColumnNumber": 29,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   },
+   {
+    "Id": "dfn32",
+    "Kind": "Return",
+    "Name": "return",
+    "Code": "return sealed_;",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "Namespace": "CryptoFixture",
+    "ClassName": "ExportSealer",
+    "MethodName": "Seal",
+    "LineNumber": 25,
+    "ColumnNumber": 9,
+    "IsSource": false,
+    "IsSink": false,
+    "MatchedPatterns": [],
+    "MethodIdentity": {
+     "Id": "Seal",
+     "SourceSignature": "Seal",
+     "Symbol": "Seal",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynDirect"
+     ]
+    },
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynDirect",
+      "Source": "roslyn-source",
+      "Description": "Data-flow node discovered from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "FileName": "Gcm.cs",
+      "LineNumber": 25,
+      "ColumnNumber": 9
+     }
+    ],
+    "Properties": {
+     "method": "Seal",
+     "methodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]"
+    }
+   }
+  ],
+  "Edges": [
+   {
+    "Id": "dfe1",
+    "SourceId": "dfn1",
+    "TargetId": "dfn2",
+    "Kind": "SinkArgument",
+    "Label": "nonce",
+    "TargetPurl": "pkg:nuget/System.Security.Cryptography.Algorithms",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 20,
+    "ColumnNumber": 21
+   },
+   {
+    "Id": "dfe10",
+    "SourceId": "dfn6",
+    "TargetId": "dfn8",
+    "Kind": "VariableAssignment",
+    "Label": "sealed_",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 13
+   },
+   {
+    "Id": "dfe11",
+    "SourceId": "dfn7",
+    "TargetId": "dfn8",
+    "Kind": "VariableAssignment",
+    "Label": "sealed_",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 13
+   },
+   {
+    "Id": "dfe8",
+    "SourceId": "dfn4",
+    "TargetId": "dfn8",
+    "Kind": "VariableAssignment",
+    "Label": "sealed_",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 13
+   },
+   {
+    "Id": "dfe9",
+    "SourceId": "dfn5",
+    "TargetId": "dfn8",
+    "Kind": "VariableAssignment",
+    "Label": "sealed_",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 13
+   },
+   {
+    "Id": "dfe5",
+    "SourceId": "dfn4",
+    "TargetId": "dfn7",
+    "Kind": "Expression",
+    "Label": "ArrayCreation",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 23
+   },
+   {
+    "Id": "dfe6",
+    "SourceId": "dfn5",
+    "TargetId": "dfn7",
+    "Kind": "Expression",
+    "Label": "ArrayCreation",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 23
+   },
+   {
+    "Id": "dfe7",
+    "SourceId": "dfn6",
+    "TargetId": "dfn7",
+    "Kind": "Expression",
+    "Label": "ArrayCreation",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 23
+   },
+   {
+    "Id": "dfe2",
+    "SourceId": "dfn4",
+    "TargetId": "dfn5",
+    "Kind": "Expression",
+    "Label": "Binary",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 32
+   },
+   {
+    "Id": "dfe3",
+    "SourceId": "dfn4",
+    "TargetId": "dfn6",
+    "Kind": "Expression",
+    "Label": "Binary",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 32
+   },
+   {
+    "Id": "dfe4",
+    "SourceId": "dfn5",
+    "TargetId": "dfn6",
+    "Kind": "Expression",
+    "Label": "Binary",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 21,
+    "ColumnNumber": 32
+   },
+   {
+    "Id": "dfe12",
+    "SourceId": "dfn9",
+    "TargetId": "dfn10",
+    "Kind": "SinkReceiver",
+    "Label": "receiver",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 9
+   },
+   {
+    "Id": "dfe18",
+    "SourceId": "dfn12",
+    "TargetId": "dfn13",
+    "Kind": "SinkReceiver",
+    "Label": "receiver",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 9
+   },
+   {
+    "Id": "dfe13",
+    "SourceId": "dfn4",
+    "TargetId": "dfn11",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe14",
+    "SourceId": "dfn5",
+    "TargetId": "dfn11",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe15",
+    "SourceId": "dfn6",
+    "TargetId": "dfn11",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe16",
+    "SourceId": "dfn7",
+    "TargetId": "dfn11",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe17",
+    "SourceId": "dfn8",
+    "TargetId": "dfn11",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe19",
+    "SourceId": "dfn4",
+    "TargetId": "dfn14",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe20",
+    "SourceId": "dfn5",
+    "TargetId": "dfn14",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe21",
+    "SourceId": "dfn6",
+    "TargetId": "dfn14",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe22",
+    "SourceId": "dfn7",
+    "TargetId": "dfn14",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe23",
+    "SourceId": "dfn8",
+    "TargetId": "dfn14",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 22,
+    "ColumnNumber": 22
+   },
+   {
+    "Id": "dfe24",
+    "SourceId": "dfn4",
+    "TargetId": "dfn16",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe25",
+    "SourceId": "dfn5",
+    "TargetId": "dfn16",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe26",
+    "SourceId": "dfn6",
+    "TargetId": "dfn16",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe27",
+    "SourceId": "dfn7",
+    "TargetId": "dfn16",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe28",
+    "SourceId": "dfn8",
+    "TargetId": "dfn16",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe30",
+    "SourceId": "dfn4",
+    "TargetId": "dfn19",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe31",
+    "SourceId": "dfn5",
+    "TargetId": "dfn19",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe32",
+    "SourceId": "dfn6",
+    "TargetId": "dfn19",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe33",
+    "SourceId": "dfn7",
+    "TargetId": "dfn19",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe34",
+    "SourceId": "dfn8",
+    "TargetId": "dfn19",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 27
+   },
+   {
+    "Id": "dfe29",
+    "SourceId": "dfn15",
+    "TargetId": "dfn17",
+    "Kind": "SinkArgument",
+    "Label": "index",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 36
+   },
+   {
+    "Id": "dfe35",
+    "SourceId": "dfn18",
+    "TargetId": "dfn20",
+    "Kind": "SinkArgument",
+    "Label": "index",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 23,
+    "ColumnNumber": 36
+   },
+   {
+    "Id": "dfe37",
+    "SourceId": "dfn4",
+    "TargetId": "dfn24",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe38",
+    "SourceId": "dfn5",
+    "TargetId": "dfn24",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe39",
+    "SourceId": "dfn6",
+    "TargetId": "dfn24",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe40",
+    "SourceId": "dfn7",
+    "TargetId": "dfn24",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe41",
+    "SourceId": "dfn8",
+    "TargetId": "dfn24",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe45",
+    "SourceId": "dfn4",
+    "TargetId": "dfn28",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe46",
+    "SourceId": "dfn5",
+    "TargetId": "dfn28",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe47",
+    "SourceId": "dfn6",
+    "TargetId": "dfn28",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe48",
+    "SourceId": "dfn7",
+    "TargetId": "dfn28",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe49",
+    "SourceId": "dfn8",
+    "TargetId": "dfn28",
+    "Kind": "SinkArgument",
+    "Label": "array",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 20
+   },
+   {
+    "Id": "dfe36",
+    "SourceId": "dfn22",
+    "TargetId": "dfn23",
+    "Kind": "Expression",
+    "Label": "Binary",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 29
+   },
+   {
+    "Id": "dfe42",
+    "SourceId": "dfn22",
+    "TargetId": "dfn25",
+    "Kind": "SinkArgument",
+    "Label": "index",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 29
+   },
+   {
+    "Id": "dfe43",
+    "SourceId": "dfn23",
+    "TargetId": "dfn25",
+    "Kind": "SinkArgument",
+    "Label": "index",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 29
+   },
+   {
+    "Id": "dfe44",
+    "SourceId": "dfn26",
+    "TargetId": "dfn27",
+    "Kind": "Expression",
+    "Label": "Binary",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 29
+   },
+   {
+    "Id": "dfe50",
+    "SourceId": "dfn26",
+    "TargetId": "dfn29",
+    "Kind": "SinkArgument",
+    "Label": "index",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 29
+   },
+   {
+    "Id": "dfe51",
+    "SourceId": "dfn27",
+    "TargetId": "dfn29",
+    "Kind": "SinkArgument",
+    "Label": "index",
+    "TargetPurl": "pkg:nuget/System.Runtime",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 29
+   },
+   {
+    "Id": "dfe52",
+    "SourceId": "dfn30",
+    "TargetId": "dfn31",
+    "Kind": "Expression",
+    "Label": "Binary",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 24,
+    "ColumnNumber": 29
+   },
+   {
+    "Id": "dfe53",
+    "SourceId": "dfn4",
+    "TargetId": "dfn32",
+    "Kind": "Return",
+    "Label": "returned value",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 25,
+    "ColumnNumber": 9
+   },
+   {
+    "Id": "dfe54",
+    "SourceId": "dfn5",
+    "TargetId": "dfn32",
+    "Kind": "Return",
+    "Label": "returned value",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 25,
+    "ColumnNumber": 9
+   },
+   {
+    "Id": "dfe55",
+    "SourceId": "dfn6",
+    "TargetId": "dfn32",
+    "Kind": "Return",
+    "Label": "returned value",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 25,
+    "ColumnNumber": 9
+   },
+   {
+    "Id": "dfe56",
+    "SourceId": "dfn7",
+    "TargetId": "dfn32",
+    "Kind": "Return",
+    "Label": "returned value",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 25,
+    "ColumnNumber": 9
+   },
+   {
+    "Id": "dfe57",
+    "SourceId": "dfn8",
+    "TargetId": "dfn32",
+    "Kind": "Return",
+    "Label": "returned value",
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 25,
+    "ColumnNumber": 9
+   }
+  ],
+  "Slices": [
+   {
+    "Id": "dfs1",
+    "SourceId": "dfn1",
+    "SinkId": "dfn2",
+    "NodeIds": [
+     "dfn1",
+     "dfn2"
+    ],
+    "EdgeIds": [
+     "dfe1"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "crypto",
+    "SinkPurl": "pkg:nuget/System.Security.Cryptography.Algorithms",
+    "Purls": [
+     "pkg:nuget/System.Security.Cryptography.Algorithms"
+    ],
+    "SinkArgument": "nonce",
+    "SinkArgumentIndex": 0,
+    "Summary": "Data flows from dfn1 to Encrypt argument 0.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   },
+   {
+    "Id": "dfs2",
+    "SourceId": "dfn9",
+    "SinkId": "dfn10",
+    "NodeIds": [
+     "dfn9",
+     "dfn10"
+    ],
+    "EdgeIds": [
+     "dfe12"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SinkPurl": "pkg:nuget/System.Runtime",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "SinkArgument": "nonce",
+    "SinkArgumentIndex": -1,
+    "Summary": "Data flows from dfn9 to CopyTo argument -1.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   },
+   {
+    "Id": "dfs3",
+    "SourceId": "dfn4",
+    "SinkId": "dfn11",
+    "NodeIds": [
+     "dfn4",
+     "dfn5",
+     "dfn6",
+     "dfn7",
+     "dfn8",
+     "dfn11"
+    ],
+    "EdgeIds": [
+     "dfe2",
+     "dfe3",
+     "dfe5",
+     "dfe8",
+     "dfe13",
+     "dfe4",
+     "dfe6",
+     "dfe9",
+     "dfe14",
+     "dfe7",
+     "dfe10",
+     "dfe15",
+     "dfe11",
+     "dfe16",
+     "dfe17"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SinkPurl": "pkg:nuget/System.Runtime",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "SinkArgument": "sealed_",
+    "SinkArgumentIndex": 0,
+    "Summary": "Data flows from dfn4 to CopyTo argument 0.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   },
+   {
+    "Id": "dfs4",
+    "SourceId": "dfn12",
+    "SinkId": "dfn13",
+    "NodeIds": [
+     "dfn12",
+     "dfn13"
+    ],
+    "EdgeIds": [
+     "dfe18"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SinkPurl": "pkg:nuget/System.Runtime",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "SinkArgument": "nonce",
+    "SinkArgumentIndex": -1,
+    "Summary": "Data flows from dfn12 to CopyTo argument -1.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   },
+   {
+    "Id": "dfs5",
+    "SourceId": "dfn15",
+    "SinkId": "dfn17",
+    "NodeIds": [
+     "dfn15",
+     "dfn17"
+    ],
+    "EdgeIds": [
+     "dfe29"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SinkPurl": "pkg:nuget/System.Runtime",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "SinkArgument": "nonce.Length",
+    "SinkArgumentIndex": 1,
+    "Summary": "Data flows from dfn15 to CopyTo argument 1.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   },
+   {
+    "Id": "dfs6",
+    "SourceId": "dfn18",
+    "SinkId": "dfn20",
+    "NodeIds": [
+     "dfn18",
+     "dfn20"
+    ],
+    "EdgeIds": [
+     "dfe35"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SinkPurl": "pkg:nuget/System.Runtime",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "SinkArgument": "nonce.Length",
+    "SinkArgumentIndex": 1,
+    "Summary": "Data flows from dfn18 to CopyTo argument 1.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   },
+   {
+    "Id": "dfs7",
+    "SourceId": "dfn22",
+    "SinkId": "dfn25",
+    "NodeIds": [
+     "dfn22",
+     "dfn23",
+     "dfn25"
+    ],
+    "EdgeIds": [
+     "dfe36",
+     "dfe42",
+     "dfe43"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SinkPurl": "pkg:nuget/System.Runtime",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "SinkArgument": "nonce.Length + ciphertext.Length",
+    "SinkArgumentIndex": 1,
+    "Summary": "Data flows from dfn22 to CopyTo argument 1.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   },
+   {
+    "Id": "dfs8",
+    "SourceId": "dfn26",
+    "SinkId": "dfn29",
+    "NodeIds": [
+     "dfn26",
+     "dfn27",
+     "dfn29"
+    ],
+    "EdgeIds": [
+     "dfe44",
+     "dfe50",
+     "dfe51"
+    ],
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SinkPurl": "pkg:nuget/System.Runtime",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "SinkArgument": "nonce.Length + ciphertext.Length",
+    "SinkArgumentIndex": 1,
+    "Summary": "Data flows from dfn26 to CopyTo argument 1.",
+    "TaintKinds": [
+     "crypto-nonce"
+    ],
+    "FieldPaths": [],
+    "Confidence": "Medium",
+    "Severity": "high",
+    "Packs": [
+     "crypto"
+    ]
+   }
+  ],
+  "SanitizedFlows": [],
+  "ExploitChains": [],
+  "AttackSurface": [],
+  "PackageReachability": [
+   {
+    "Purl": "pkg:nuget/System.Runtime",
+    "Reachable": true,
+    "ReachabilityKind": "DataFlowNode",
+    "Confidence": "High",
+    "ConfidenceReasons": [
+     "Data-flow slice confidence is Medium.",
+     "Reachability is supported by direct source or IL call evidence."
+    ],
+    "EvidenceKinds": [
+     "SourceRoslynDirect"
+    ],
+    "NodeIds": [
+     "dfn10",
+     "dfn11",
+     "dfn13",
+     "dfn14",
+     "dfn16",
+     "dfn17",
+     "dfn19",
+     "dfn20",
+     "dfn24",
+     "dfn25",
+     "dfn28",
+     "dfn29"
+    ],
+    "EdgeIds": [
+     "dfe12",
+     "dfe18",
+     "dfe13",
+     "dfe14",
+     "dfe15",
+     "dfe16",
+     "dfe17",
+     "dfe19",
+     "dfe20",
+     "dfe21",
+     "dfe22",
+     "dfe23",
+     "dfe24",
+     "dfe25",
+     "dfe26",
+     "dfe27",
+     "dfe28",
+     "dfe30",
+     "dfe31",
+     "dfe32",
+     "dfe33",
+     "dfe34",
+     "dfe29",
+     "dfe35",
+     "dfe37",
+     "dfe38",
+     "dfe39",
+     "dfe40",
+     "dfe41",
+     "dfe45",
+     "dfe46",
+     "dfe47",
+     "dfe48",
+     "dfe49",
+     "dfe42",
+     "dfe43",
+     "dfe50",
+     "dfe51"
+    ],
+    "SliceIds": [
+     "dfs2",
+     "dfs3",
+     "dfs4",
+     "dfs5",
+     "dfs6",
+     "dfs7",
+     "dfs8"
+    ],
+    "EntryPointIds": [],
+    "Categories": [
+     "file"
+    ],
+    "SourceLocations": [
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowEdge"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowNode"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowSlice"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 22,
+      "Kind": "DataFlowEdge"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 22,
+      "ColumnNumber": 22,
+      "Kind": "DataFlowSlice"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowNode"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowSlice"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 27,
+      "Kind": "DataFlowEdge"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 36,
+      "Kind": "DataFlowEdge"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 23,
+      "ColumnNumber": 36,
+      "Kind": "DataFlowSlice"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowNode"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowSlice"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 20,
+      "Kind": "DataFlowEdge"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29,
+      "Kind": "DataFlowEdge"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 24,
+      "ColumnNumber": 29,
+      "Kind": "DataFlowSlice"
+     }
+    ]
+   },
+   {
+    "Purl": "pkg:nuget/System.Security.Cryptography.Algorithms",
+    "Reachable": true,
+    "ReachabilityKind": "DataFlowNode",
+    "Confidence": "High",
+    "ConfidenceReasons": [
+     "Data-flow slice confidence is Medium.",
+     "Reachability is supported by direct source or IL call evidence."
+    ],
+    "EvidenceKinds": [
+     "SourceRoslynDirect"
+    ],
+    "NodeIds": [
+     "dfn2"
+    ],
+    "EdgeIds": [
+     "dfe1"
+    ],
+    "SliceIds": [
+     "dfs1"
+    ],
+    "EntryPointIds": [],
+    "Categories": [
+     "crypto"
+    ],
+    "SourceLocations": [
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 20,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowNode"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 20,
+      "ColumnNumber": 9,
+      "Kind": "DataFlowSlice"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 20,
+      "ColumnNumber": 21,
+      "Kind": "DataFlowEdge"
+     },
+     {
+      "Path": "Gcm.cs",
+      "FileName": "Gcm.cs",
+      "LineNumber": 20,
+      "ColumnNumber": 21,
+      "Kind": "DataFlowSlice"
+     }
+    ]
+   }
+  ],
+  "DangerousApiReachability": [
+   {
+    "Id": "dar1",
+    "Category": "crypto",
+    "Symbol": "System.Security.Cryptography.AesGcm.Encrypt(byte[],byte[],byte[],byte[],byte[])",
+    "Purl": "pkg:nuget/System.Security.Cryptography.Algorithms",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs1"
+    ],
+    "NodeIds": [
+     "dfn2"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:20:9",
+     "aes.Encrypt(nonce, plaintext, ciphertext, tag)"
+    ]
+   },
+   {
+    "Id": "dar2",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs2"
+    ],
+    "NodeIds": [
+     "dfn10"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:22:9",
+     "nonce.CopyTo(sealed_, 0)"
+    ]
+   },
+   {
+    "Id": "dar3",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs3"
+    ],
+    "NodeIds": [
+     "dfn11"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:22:9",
+     "nonce.CopyTo(sealed_, 0)"
+    ]
+   },
+   {
+    "Id": "dar4",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs4"
+    ],
+    "NodeIds": [
+     "dfn13"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:22:9",
+     "nonce.CopyTo(sealed_, 0)"
+    ]
+   },
+   {
+    "Id": "dar5",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [],
+    "NodeIds": [
+     "dfn14"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:22:9",
+     "nonce.CopyTo(sealed_, 0)"
+    ]
+   },
+   {
+    "Id": "dar6",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [],
+    "NodeIds": [
+     "dfn16"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:23:9",
+     "ciphertext.CopyTo(sealed_, nonce.Length)"
+    ]
+   },
+   {
+    "Id": "dar7",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs5"
+    ],
+    "NodeIds": [
+     "dfn17"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:23:9",
+     "ciphertext.CopyTo(sealed_, nonce.Length)"
+    ]
+   },
+   {
+    "Id": "dar8",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [],
+    "NodeIds": [
+     "dfn19"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:23:9",
+     "ciphertext.CopyTo(sealed_, nonce.Length)"
+    ]
+   },
+   {
+    "Id": "dar9",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs6"
+    ],
+    "NodeIds": [
+     "dfn20"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:23:9",
+     "ciphertext.CopyTo(sealed_, nonce.Length)"
+    ]
+   },
+   {
+    "Id": "dar10",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [],
+    "NodeIds": [
+     "dfn24"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:24:9",
+     "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)"
+    ]
+   },
+   {
+    "Id": "dar11",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs7"
+    ],
+    "NodeIds": [
+     "dfn25"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:24:9",
+     "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)"
+    ]
+   },
+   {
+    "Id": "dar12",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [],
+    "NodeIds": [
+     "dfn28"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:24:9",
+     "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)"
+    ]
+   },
+   {
+    "Id": "dar13",
+    "Category": "file",
+    "Symbol": "System.Array.CopyTo(System.Array,int)",
+    "Purl": "pkg:nuget/System.Runtime",
+    "EntryPointIds": [],
+    "SliceIds": [
+     "dfs8"
+    ],
+    "NodeIds": [
+     "dfn29"
+    ],
+    "Confidence": "High",
+    "Evidence": [
+     "Gcm.cs:24:9",
+     "tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)"
+    ]
+   }
+  ],
+  "WeaknessCandidates": [
+   {
+    "Id": "wc1",
+    "Kind": "InsecureCryptoUsageCandidate",
+    "Cwe": "CWE-327",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'crypto'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs1",
+    "SourceId": "dfn1",
+    "SinkId": "dfn2",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "crypto",
+    "SourceLocation": "Gcm.cs:20:21",
+    "SinkLocation": "Gcm.cs:20:9",
+    "Purls": [
+     "pkg:nuget/System.Security.Cryptography.Algorithms"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:20:21: nonce",
+     "Sink Encrypt at Gcm.cs:20:9: aes.Encrypt(nonce, plaintext, ciphertext, tag)",
+     "Slice path has 2 nodes and 1 edges."
+    ],
+    "Summary": "crypto-material data reaches crypto sink Encrypt."
+   },
+   {
+    "Id": "wc2",
+    "Kind": "PathTraversalOrFileAccessCandidate",
+    "Cwe": "CWE-22",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'file'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs2",
+    "SourceId": "dfn9",
+    "SinkId": "dfn10",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SourceLocation": "Gcm.cs:22:9",
+    "SinkLocation": "Gcm.cs:22:9",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:22:9: nonce",
+     "Sink CopyTo at Gcm.cs:22:9: nonce.CopyTo(sealed_, 0)",
+     "Slice path has 2 nodes and 1 edges."
+    ],
+    "Summary": "crypto-material data reaches file sink CopyTo."
+   },
+   {
+    "Id": "wc3",
+    "Kind": "PathTraversalOrFileAccessCandidate",
+    "Cwe": "CWE-22",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'file'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs3",
+    "SourceId": "dfn4",
+    "SinkId": "dfn11",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SourceLocation": "Gcm.cs:21:32",
+    "SinkLocation": "Gcm.cs:22:9",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:21:32: nonce",
+     "Sink CopyTo at Gcm.cs:22:9: nonce.CopyTo(sealed_, 0)",
+     "Slice path has 6 nodes and 15 edges."
+    ],
+    "Summary": "crypto-material data reaches file sink CopyTo."
+   },
+   {
+    "Id": "wc4",
+    "Kind": "PathTraversalOrFileAccessCandidate",
+    "Cwe": "CWE-22",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'file'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs4",
+    "SourceId": "dfn12",
+    "SinkId": "dfn13",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SourceLocation": "Gcm.cs:22:9",
+    "SinkLocation": "Gcm.cs:22:9",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:22:9: nonce",
+     "Sink CopyTo at Gcm.cs:22:9: nonce.CopyTo(sealed_, 0)",
+     "Slice path has 2 nodes and 1 edges."
+    ],
+    "Summary": "crypto-material data reaches file sink CopyTo."
+   },
+   {
+    "Id": "wc5",
+    "Kind": "PathTraversalOrFileAccessCandidate",
+    "Cwe": "CWE-22",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'file'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs5",
+    "SourceId": "dfn15",
+    "SinkId": "dfn17",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SourceLocation": "Gcm.cs:23:36",
+    "SinkLocation": "Gcm.cs:23:9",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:23:36: nonce",
+     "Sink CopyTo at Gcm.cs:23:9: ciphertext.CopyTo(sealed_, nonce.Length)",
+     "Slice path has 2 nodes and 1 edges."
+    ],
+    "Summary": "crypto-material data reaches file sink CopyTo."
+   },
+   {
+    "Id": "wc6",
+    "Kind": "PathTraversalOrFileAccessCandidate",
+    "Cwe": "CWE-22",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'file'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs6",
+    "SourceId": "dfn18",
+    "SinkId": "dfn20",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SourceLocation": "Gcm.cs:23:36",
+    "SinkLocation": "Gcm.cs:23:9",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:23:36: nonce",
+     "Sink CopyTo at Gcm.cs:23:9: ciphertext.CopyTo(sealed_, nonce.Length)",
+     "Slice path has 2 nodes and 1 edges."
+    ],
+    "Summary": "crypto-material data reaches file sink CopyTo."
+   },
+   {
+    "Id": "wc7",
+    "Kind": "PathTraversalOrFileAccessCandidate",
+    "Cwe": "CWE-22",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'file'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs7",
+    "SourceId": "dfn22",
+    "SinkId": "dfn25",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SourceLocation": "Gcm.cs:24:29",
+    "SinkLocation": "Gcm.cs:24:9",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:24:29: nonce",
+     "Sink CopyTo at Gcm.cs:24:9: tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)",
+     "Slice path has 3 nodes and 3 edges."
+    ],
+    "Summary": "crypto-material data reaches file sink CopyTo."
+   },
+   {
+    "Id": "wc8",
+    "Kind": "PathTraversalOrFileAccessCandidate",
+    "Cwe": "CWE-22",
+    "Confidence": "Medium",
+    "Severity": "high",
+    "ConfidenceReasons": [
+     "Source matched category 'crypto-material'.",
+     "Sink matched category 'file'.",
+     "Slice contains package URL metadata."
+    ],
+    "SliceId": "dfs8",
+    "SourceId": "dfn26",
+    "SinkId": "dfn29",
+    "SourceCategory": "crypto-material",
+    "SinkCategory": "file",
+    "SourceLocation": "Gcm.cs:24:29",
+    "SinkLocation": "Gcm.cs:24:9",
+    "Purls": [
+     "pkg:nuget/System.Runtime"
+    ],
+    "Evidence": [
+     "Source nonce at Gcm.cs:24:29: nonce",
+     "Sink CopyTo at Gcm.cs:24:9: tag.CopyTo(sealed_, nonce.Length + ciphertext.Length)",
+     "Slice path has 3 nodes and 3 edges."
+    ],
+    "Summary": "crypto-material data reaches file sink CopyTo."
+   }
+  ],
+  "Patterns": {
+   "Sources": [
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Regex",
+     "Pattern": "^Microsoft\\.AspNetCore\\.Http\\.ConnectionInfo\\.(get_)?RemoteIpAddress\\b",
+     "Category": "proxy-derived",
+     "Description": "Client IP the ForwardedHeaders middleware rewrites from X-Forwarded-For",
+     "TaintKinds": [
+      "client-ip",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Regex",
+     "Pattern": "^Microsoft\\.AspNetCore\\.Http\\.ConnectionInfo\\.(get_)?RemotePort\\b",
+     "Category": "proxy-derived",
+     "Description": "Client port the ForwardedHeaders middleware rewrites from X-Forwarded-For",
+     "TaintKinds": [
+      "client-ip",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Regex",
+     "Pattern": "^Microsoft\\.AspNetCore\\.Http\\.Features\\.IHttpConnectionFeature\\.(get_)?RemoteIpAddress\\b",
+     "Category": "proxy-derived",
+     "Description": "Client IP through the connection feature the ForwardedHeaders middleware rewrites",
+     "TaintKinds": [
+      "client-ip",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Regex",
+     "Pattern": "^Microsoft\\.AspNetCore\\.Http\\.HttpRequest\\.(get_)?Host\\b",
+     "Category": "proxy-derived",
+     "Description": "Request host the ForwardedHeaders middleware rewrites from X-Forwarded-Host",
+     "TaintKinds": [
+      "host",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Regex",
+     "Pattern": "^Microsoft\\.AspNetCore\\.Http\\.HttpRequest\\.(get_)?(Scheme|IsHttps)\\b",
+     "Category": "proxy-derived",
+     "Description": "Request scheme the ForwardedHeaders middleware rewrites from X-Forwarded-Proto (IsHttps derives from it)",
+     "TaintKinds": [
+      "scheme",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Contains",
+     "Pattern": "Microsoft.AspNetCore.Http.Extensions.UriHelper.GetDisplayUrl",
+     "Category": "proxy-derived",
+     "Description": "Display URL built from the rewritten request scheme and host",
+     "TaintKinds": [
+      "host",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Contains",
+     "Pattern": "Microsoft.AspNetCore.Http.Extensions.UriHelper.GetEncodedUrl",
+     "Category": "proxy-derived",
+     "Description": "Encoded URL built from the rewritten request scheme and host",
+     "TaintKinds": [
+      "host",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Regex",
+     "Pattern": "^System\\.Web\\.HttpRequest\\.(get_)?Url\\b",
+     "Category": "proxy-derived",
+     "Description": "Legacy System.Web request URL rebuilt from the client-chosen Host header",
+     "TaintKinds": [
+      "host",
+      "http"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Parameter",
+     "Match": "Exact",
+     "Pattern": "Main",
+     "Category": "cli",
+     "Description": "Command-line Main arguments",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Parameter",
+     "Match": "Exact",
+     "Pattern": "request",
+     "Category": "message",
+     "Description": "Request/message handler input",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Parameter",
+     "Match": "Exact",
+     "Pattern": "command",
+     "Category": "message",
+     "Description": "Command handler input",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Parameter",
+     "Match": "Exact",
+     "Pattern": "query",
+     "Category": "message",
+     "Description": "Query handler input",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Parameter",
+     "Match": "Exact",
+     "Pattern": "model",
+     "Category": "http",
+     "Description": "MVC model-bound input",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Parameter",
+     "Match": "Exact",
+     "Pattern": "input",
+     "Category": "input",
+     "Description": "Generic input parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Prefix",
+     "Pattern": "HttpGet",
+     "Category": "http",
+     "Description": "ASP.NET HTTP endpoint parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Prefix",
+     "Pattern": "HttpPost",
+     "Category": "http",
+     "Description": "ASP.NET HTTP endpoint parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Prefix",
+     "Pattern": "HttpPut",
+     "Category": "http",
+     "Description": "ASP.NET HTTP endpoint parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Prefix",
+     "Pattern": "HttpDelete",
+     "Category": "http",
+     "Description": "ASP.NET HTTP endpoint parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Prefix",
+     "Pattern": "HttpPatch",
+     "Category": "http",
+     "Description": "ASP.NET HTTP endpoint parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Prefix",
+     "Pattern": "Route",
+     "Category": "http",
+     "Description": "ASP.NET route endpoint parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Contains",
+     "Pattern": "FunctionName",
+     "Category": "serverless",
+     "Description": "Azure Function entry point parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Attribute",
+     "Match": "Contains",
+     "Pattern": "HttpTrigger",
+     "Category": "serverless",
+     "Description": "Azure Function HTTP trigger parameter",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Type",
+     "Match": "Contains",
+     "Pattern": "Microsoft.AspNetCore.Http.HttpRequest",
+     "Category": "http",
+     "Description": "ASP.NET HttpRequest",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Type",
+     "Match": "Contains",
+     "Pattern": "Microsoft.AspNetCore.Http.HttpContext",
+     "Category": "http",
+     "Description": "ASP.NET HttpContext",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Type",
+     "Match": "Contains",
+     "Pattern": "Microsoft.AspNetCore.Http.IFormFile",
+     "Category": "http",
+     "Description": "Uploaded file",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Console.ReadLine",
+     "Category": "cli",
+     "Description": "Console input",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Console\\.(In|OpenStandardInput)\\b",
+     "Category": "cli",
+     "Description": "Console standard input reader",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Contains",
+     "Pattern": ".Request.Query",
+     "Category": "http",
+     "Description": "HTTP query string",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Contains",
+     "Pattern": ".Request.Form",
+     "Category": "http",
+     "Description": "HTTP form data",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Contains",
+     "Pattern": ".Request.Body",
+     "Category": "http",
+     "Description": "HTTP request body",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Contains",
+     "Pattern": ".Request.Headers",
+     "Category": "http",
+     "Description": "HTTP headers",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Symbol",
+     "Match": "Contains",
+     "Pattern": ".Request.Cookies",
+     "Category": "http",
+     "Description": "HTTP cookies",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": "Request[",
+     "Category": "http",
+     "Description": "ASP.NET request collection",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": "Request.QueryString",
+     "Category": "http",
+     "Description": "ASP.NET query string",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Web\\.UI\\.(WebControls|HtmlControls)\\.\\w+\\.(Text|Value|SelectedValue)$",
+     "Category": "webforms",
+     "Description": "ASP.NET WebForms control value",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Code",
+     "Match": "Regex",
+     "Pattern": "^(?i:(txt|tbx?|textbox|ddl|dropdown|hdn|hidden|input)[A-Za-z0-9_]*)\\.(Text|Value|SelectedValue)$",
+     "Category": "webforms",
+     "Description": "ASP.NET WebForms control value (by control name)",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Low"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": ".SelectedItem.Value",
+     "Category": "webforms",
+     "Description": "ASP.NET WebForms selected value",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Type",
+     "Match": "Contains",
+     "Pattern": "Grpc.Core.ServerCallContext",
+     "Category": "rpc",
+     "Description": "gRPC server call context",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": "-----BEGIN",
+     "Category": "crypto-material",
+     "Description": "PEM encoded crypto material",
+     "TaintKinds": [
+      "secret",
+      "crypto-key"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Name",
+     "Match": "Regex",
+     "Pattern": "(?i)(?:^|[_.\\-\\d])(?:api|public|private|session|auth|access|signing|sign|master|shared|account|license|encryption|crypto|cert|certificate|token|storage|product|hmac|client|server|symmetric|asymmetric|primary|secondary|rotation)[_.\\-]?keys?(?:name|size|length|value|material|path|id|store|vault|ring|pair|stream|data|bytes)?(?:s)?$",
+     "Category": "crypto-material",
+     "Description": "Compound key identifier (apiKey, session_key, hmacKey, \u2026)",
+     "TaintKinds": [
+      "secret",
+      "crypto-key"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Name",
+     "Match": "Regex",
+     "Pattern": "(?i)(?:^|[_.\\-\\d])secrets?(?:$|[_.\\-\\d])",
+     "Category": "secret",
+     "Description": "Secret-like value (word-boundary)",
+     "TaintKinds": [
+      "secret"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Name",
+     "Match": "Regex",
+     "Pattern": "(?i)(?:^|[_.\\-\\d])(?:client|server|api|app|shared|access|auth|token|signing|encryption)[_.\\-]?secrets?(?:name|path|id)?$",
+     "Category": "secret",
+     "Description": "Compound secret identifier (client_secret, \u2026)",
+     "TaintKinds": [
+      "secret"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Name",
+     "Match": "Regex",
+     "Pattern": "^(iv|IV|.*[a-z0-9]Iv|.*[_\\.-](iv|IV))$",
+     "Category": "crypto-material",
+     "Description": "IV-like value",
+     "TaintKinds": [
+      "crypto-iv",
+      "crypto-nonce"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Source",
+     "Kind": "Name",
+     "Match": "Regex",
+     "Pattern": "^(nonce|Nonce|NONCE|.*[a-z0-9]Nonce|.*[_\\.-](nonce|Nonce|NONCE))$",
+     "Category": "crypto-material",
+     "Description": "Nonce-like value",
+     "TaintKinds": [
+      "crypto-nonce"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    }
+   ],
+   "Sinks": [
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Diagnostics.Process.Start",
+     "Category": "command",
+     "Description": "Process execution",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Type",
+     "Match": "Contains",
+     "Pattern": "System.Diagnostics.ProcessStartInfo",
+     "Category": "command",
+     "Description": "Process execution configuration",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Diagnostics.Process.Run",
+     "Category": "command",
+     "Description": "Process execution (.NET 11 run-and-capture helpers)",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Diagnostics.Process.StartAndForget",
+     "Category": "command",
+     "Description": "Fire-and-forget process launch",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "Microsoft.Win32.SafeHandles.SafeProcessHandle.Start",
+     "Category": "command",
+     "Description": "Process launch via safe handle",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.IO.File.",
+     "Category": "file",
+     "Description": "File system operation",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.IO.Directory.",
+     "Category": "file",
+     "Description": "Directory operation",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.IO.FileStream",
+     "Category": "file",
+     "Description": "File stream operation",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.IO.Path.Combine",
+     "Category": "file",
+     "Description": "Path construction",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "SaveAs",
+     "Category": "file",
+     "Description": "File upload save",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "CopyTo",
+     "Category": "file",
+     "Description": "Stream/file copy",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": "SaveAs(",
+     "Category": "file",
+     "Description": "File upload save",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": "CopyTo(",
+     "Category": "file",
+     "Description": "Stream/file copy",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": "Server.MapPath",
+     "Category": "file",
+     "Description": "Server path mapping",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Net.Http.HttpClient.",
+     "Category": "network",
+     "Description": "Outbound HTTP request",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Net.Http.Json.HttpClientJsonExtensions.",
+     "Category": "network",
+     "Description": "Outbound HTTP JSON request",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [
+      "requestUri"
+     ],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Net\\.Http\\.HttpRequestMessage\\.(\\.ctor|set_RequestUri)\\(",
+     "Category": "network",
+     "Description": "Outbound HTTP request target",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [
+      "requestUri",
+      "value"
+     ],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Net\\.(WebRequest|HttpWebRequest)\\.Create(Http|Default)?\\(",
+     "Category": "network",
+     "Description": "Outbound WebRequest",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Net\\.WebClient\\.(Download|Upload|Open)\\w*\\(",
+     "Category": "network",
+     "Description": "Outbound WebClient request",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [
+      "address"
+     ],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "Response.Redirect",
+     "Category": "redirect",
+     "Description": "HTTP redirect",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "Redirect",
+     "Category": "redirect",
+     "Description": "HTTP redirect",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "GetGrain",
+     "Category": "rpc",
+     "Description": "Orleans grain dispatch",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "GetGrain",
+     "Category": "rpc",
+     "Description": "Orleans grain dispatch",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Data.SqlClient.SqlCommand",
+     "Category": "sql",
+     "Description": "SQL command",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "Microsoft.Data.SqlClient.SqlCommand",
+     "Category": "sql",
+     "Description": "SQL command",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "MySqlCommand",
+     "Category": "sql",
+     "Description": "MySQL command",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "SqliteCommand",
+     "Category": "sql",
+     "Description": "SQLite command",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "ExecuteNonQuery",
+     "Category": "sql",
+     "Description": "SQL command execution",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "ExecuteReader",
+     "Category": "sql",
+     "Description": "SQL query execution",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "ExecuteSqlRaw",
+     "Category": "sql",
+     "Description": "Entity Framework raw SQL execution",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [
+      "sql"
+     ],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "FromSqlRaw",
+     "Category": "sql",
+     "Description": "Entity Framework raw SQL query",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [
+      "sql"
+     ],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "SqlQueryRaw",
+     "Category": "sql",
+     "Description": "Entity Framework raw SQL query (SqlQueryRaw)",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [
+      "sql"
+     ],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Data.Common.DbDataSource.CreateCommand",
+     "Category": "sql",
+     "Description": "ADO.NET data-source command text",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Data\\.(Common\\.DbCommand|IDbCommand)\\.set_CommandText\\(",
+     "Category": "sql",
+     "Description": "SQL command text assignment",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Data\\.(Common\\.DbBatchCommand)\\.set_CommandText\\(",
+     "Category": "sql",
+     "Description": "SQL batch command text assignment",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Reflection.Assembly.Load",
+     "Category": "reflection",
+     "Description": "Dynamic assembly loading",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Type.GetType",
+     "Category": "reflection",
+     "Description": "Dynamic type lookup",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Reflection\\.Assembly\\.GetType\\(string",
+     "Category": "reflection",
+     "Description": "Dynamic type lookup in an assembly",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Activator.CreateInstance",
+     "Category": "reflection",
+     "Description": "Dynamic instantiation",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Runtime.Loader.AssemblyLoadContext.LoadFrom",
+     "Category": "reflection",
+     "Description": "Dynamic assembly loading (AssemblyLoadContext)",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "BinaryFormatter.Deserialize",
+     "Category": "deserialization",
+     "Description": "BinaryFormatter deserialization",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "Deserialize",
+     "Category": "deserialization",
+     "Description": "Object deserialization",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Security.Cryptography",
+     "Category": "crypto",
+     "Description": "Cryptographic API",
+     "TaintKinds": [
+      "crypto-key",
+      "secret"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "Microsoft.IdentityModel.Tokens",
+     "Category": "jwt",
+     "Description": "JWT signing/validation API",
+     "TaintKinds": [
+      "jwt",
+      "secret"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "X509Certificate2",
+     "Category": "certificate",
+     "Description": "Certificate loading",
+     "TaintKinds": [
+      "certificate",
+      "secret"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    },
+    {
+     "Target": "Sink",
+     "Kind": "Code",
+     "Match": "Contains",
+     "Pattern": "ServerCertificateCustomValidationCallback",
+     "Category": "tls",
+     "Description": "TLS certificate validation callback",
+     "TaintKinds": [
+      "certificate"
+     ],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    }
+   ],
+   "Passthroughs": [
+    {
+     "Target": "Passthrough",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.String.Concat",
+     "Category": "string",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Passthrough",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.String.Format",
+     "Category": "string",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Passthrough",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "ToString",
+     "Category": "string",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Passthrough",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "Trim",
+     "Category": "string",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Passthrough",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "Replace",
+     "Category": "string",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    }
+   ],
+   "Sanitizers": [
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Text.Encodings.Web.TextEncoder.Encode",
+     "Category": "html-encoding",
+     "Description": "Web text encoding (HtmlEncoder/JavaScriptEncoder/UrlEncoder)",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [
+      "xss",
+      "header",
+      "log"
+     ],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Text.Encodings.Web.HtmlEncoder.Encode",
+     "Category": "html-encoding",
+     "Description": "HTML encoding",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [
+      "xss",
+      "header",
+      "log"
+     ],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Net.WebUtility.HtmlEncode",
+     "Category": "html-encoding",
+     "Description": "HTML encoding",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [
+      "xss"
+     ],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Web.HttpUtility.HtmlEncode",
+     "Category": "html-encoding",
+     "Description": "HTML encoding",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [
+      "xss"
+     ],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Uri.EscapeDataString",
+     "Category": "url-encoding",
+     "Description": "URL component encoding",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [
+      "xss",
+      "header",
+      "log",
+      "redirect"
+     ],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^(System\\.(Byte|SByte|Int16|UInt16|Int32|UInt32|Int64|UInt64|Int128|UInt128|Half|Single|Double|Decimal|Boolean|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)|byte|sbyte|short|ushort|int|uint|long|ulong|float|double|decimal|bool)\\.Parse(Exact)?\\(",
+     "Category": "type-conversion",
+     "Description": "Parse into a non-text type",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Regex",
+     "Pattern": "^System\\.Convert\\.To(Byte|SByte|Int16|UInt16|Int32|UInt32|Int64|UInt64|Single|Double|Decimal|Boolean|DateTime)\\(",
+     "Category": "type-conversion",
+     "Description": "Convert into a non-text type",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Text.RegularExpressions.Regex.Escape",
+     "Category": "regex-escaping",
+     "Description": "Regex metacharacter escaping",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [
+      "redos"
+     ],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Text.RegularExpressions.Regex.IsMatch",
+     "Category": "validation",
+     "Description": "Regex validator used as a guard",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "IsMatch",
+     "Category": "validation",
+     "Description": "Validator method used as a guard or sanitizer",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Name",
+     "Match": "Exact",
+     "Pattern": "TryParse",
+     "Category": "validation",
+     "Description": "Parse validator",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium"
+    },
+    {
+     "Target": "Sanitizer",
+     "Kind": "Method",
+     "Match": "Contains",
+     "Pattern": "System.Security.Cryptography.RandomNumberGenerator",
+     "Category": "secure-random",
+     "Description": "Cryptographically secure random source",
+     "TaintKinds": [],
+     "RemovesTaintKinds": [
+      "insecure-random"
+     ],
+     "SanitizesCategories": [],
+     "SinkParameters": [],
+     "Confidence": "Medium",
+     "Pack": "crypto"
+    }
+   ],
+   "PatternPacks": [
+    "crypto"
+   ]
+  },
+  "MethodSummaries": [
+   {
+    "Method": "CryptoFixture.ExportSealer.Seal(byte[],byte[])",
+    "ReturnParameterIndexes": [
+     1
+    ],
+    "SinkParameterIndexes": [
+     0,
+     1
+    ],
+    "OutParameterIndexes": [],
+    "OutSourceCategories": {},
+    "SinkCategories": [
+     "crypto",
+     "file"
+    ],
+    "TaintKinds": [
+     "crypto-key",
+     "secret",
+     "file"
+    ],
+    "FieldPaths": [],
+    "SummaryKind": "InferredLocal",
+    "Confidence": "Medium",
+    "Identity": {
+     "Id": "CryptoFixture.ExportSealer.Seal(byte[],byte[])",
+     "SourceSignature": "CryptoFixture.ExportSealer.Seal(byte[],byte[])",
+     "Symbol": "CryptoFixture.ExportSealer.Seal(byte[],byte[])",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "ExportSealer",
+     "MethodName": "Seal",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynSummary"
+     ]
+    },
+    "EvidenceKind": "SourceRoslynSummary",
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynSummary",
+      "Source": "roslyn-source",
+      "Description": "Method summary inferred from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "LineNumber": 0,
+      "ColumnNumber": 0
+     }
+    ]
+   },
+   {
+    "Method": "CryptoFixture.PasswordHasher.Hash(string)",
+    "ReturnParameterIndexes": [
+     0
+    ],
+    "SinkParameterIndexes": [
+     0
+    ],
+    "OutParameterIndexes": [],
+    "OutSourceCategories": {},
+    "SinkCategories": [
+     "crypto"
+    ],
+    "TaintKinds": [
+     "crypto-key",
+     "secret"
+    ],
+    "FieldPaths": [],
+    "SummaryKind": "InferredLocal",
+    "Confidence": "Medium",
+    "Identity": {
+     "Id": "CryptoFixture.PasswordHasher.Hash(string)",
+     "SourceSignature": "CryptoFixture.PasswordHasher.Hash(string)",
+     "Symbol": "CryptoFixture.PasswordHasher.Hash(string)",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "PasswordHasher",
+     "MethodName": "Hash",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynSummary"
+     ]
+    },
+    "EvidenceKind": "SourceRoslynSummary",
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynSummary",
+      "Source": "roslyn-source",
+      "Description": "Method summary inferred from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "LineNumber": 0,
+      "ColumnNumber": 0
+     }
+    ]
+   },
+   {
+    "Method": "CryptoFixture.TlsClient.InsecureClient()",
+    "ReturnParameterIndexes": [],
+    "SinkParameterIndexes": [],
+    "OutParameterIndexes": [],
+    "OutSourceCategories": {},
+    "SinkCategories": [],
+    "TaintKinds": [],
+    "FieldPaths": [],
+    "SummaryKind": "InferredLocal",
+    "Confidence": "Medium",
+    "Identity": {
+     "Id": "CryptoFixture.TlsClient.InsecureClient()",
+     "SourceSignature": "CryptoFixture.TlsClient.InsecureClient()",
+     "Symbol": "CryptoFixture.TlsClient.InsecureClient()",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "TlsClient",
+     "MethodName": "InsecureClient",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynSummary"
+     ]
+    },
+    "EvidenceKind": "SourceRoslynSummary",
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynSummary",
+      "Source": "roslyn-source",
+      "Description": "Method summary inferred from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "LineNumber": 0,
+      "ColumnNumber": 0
+     }
+    ]
+   },
+   {
+    "Method": "CryptoFixture.UploadHandler.Handle(string,string)",
+    "ReturnParameterIndexes": [
+     0,
+     1
+    ],
+    "SinkParameterIndexes": [
+     1
+    ],
+    "OutParameterIndexes": [],
+    "OutSourceCategories": {},
+    "SinkCategories": [
+     "crypto"
+    ],
+    "TaintKinds": [
+     "crypto-key",
+     "secret"
+    ],
+    "FieldPaths": [],
+    "SummaryKind": "InferredLocal",
+    "Confidence": "Medium",
+    "Identity": {
+     "Id": "CryptoFixture.UploadHandler.Handle(string,string)",
+     "SourceSignature": "CryptoFixture.UploadHandler.Handle(string,string)",
+     "Symbol": "CryptoFixture.UploadHandler.Handle(string,string)",
+     "AssemblyName": "Dosai.DataFlow.CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+     "ModuleName": "Dosai.DataFlow.CSharp.dll",
+     "Namespace": "CryptoFixture",
+     "ClassName": "UploadHandler",
+     "MethodName": "Handle",
+     "MetadataToken": 0,
+     "Evidence": [
+      "SourceRoslynSummary"
+     ]
+    },
+    "EvidenceKind": "SourceRoslynSummary",
+    "Evidence": [
+     {
+      "Kind": "SourceRoslynSummary",
+      "Source": "roslyn-source",
+      "Description": "Method summary inferred from Roslyn operation analysis.",
+      "Confidence": "Medium",
+      "LineNumber": 0,
+      "ColumnNumber": 0
+     }
+    ]
+   }
+  ],
+  "Statistics": {
+   "SourceCount": 11,
+   "SinkCount": 13,
+   "SliceCount": 8,
+   "DependencySliceCount": 0,
+   "NodeCount": 32,
+   "EdgeCount": 57,
+   "FilesAnalyzed": 4
+  },
+  "Diagnostics": [
+   "Base framework references for target 'net8.0' come from the Microsoft.NETCore.App 8.0.34 reference pack (exact major)."
+  ]
+ },
+ "Assets": [
+  {
+   "Id": "cas1",
+   "AssetType": "algorithm",
+   "Name": "AES-GCM",
+   "Family": "symmetric",
+   "Strength": "strong",
+   "Standard": "NIST",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 16,
+    "ColumnNumber": 25
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "AES-GCM\u001fsymmetric\u001fGcm.cs\u001f16"
+   }
+  },
+  {
+   "Id": "cas2",
+   "AssetType": "algorithm",
+   "Name": "CSPRNG",
+   "Family": "random",
+   "Strength": "strong",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 17,
+    "ColumnNumber": 21
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "CSPRNG\u001frandom\u001fGcm.cs\u001f17"
+   }
+  },
+  {
+   "Id": "cas4",
+   "AssetType": "algorithm",
+   "Name": "AES-GCM",
+   "Family": "symmetric",
+   "Strength": "strong",
+   "Standard": "NIST",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 19,
+    "ColumnNumber": 28
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "csharp",
+    "dedupeKey": "AES-GCM\u001fsymmetric\u001fGcm.cs\u001f19"
+   }
+  },
+  {
+   "Id": "cas3",
+   "AssetType": "algorithm",
+   "Name": "AES-GCM",
+   "Family": "symmetric",
+   "Strength": "strong",
+   "Standard": "NIST",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 20,
+    "ColumnNumber": 9
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "AES-GCM\u001fsymmetric\u001fGcm.cs\u001f20"
+   }
+  },
+  {
+   "Id": "cas5",
+   "AssetType": "algorithm",
+   "Name": "SHA-1",
+   "Family": "hash",
+   "Strength": "weak",
+   "Location": {
+    "Path": "Hashing.cs",
+    "FileName": "Hashing.cs",
+    "LineNumber": 16,
+    "ColumnNumber": 26
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "SHA-1\u001fhash\u001fHashing.cs\u001f16"
+   }
+  },
+  {
+   "Id": "cas6",
+   "AssetType": "algorithm",
+   "Name": "X.509",
+   "Family": "certificate",
+   "Strength": "unknown",
+   "Location": {
+    "Path": "TlsClient.cs",
+    "FileName": "TlsClient.cs",
+    "LineNumber": 17,
+    "ColumnNumber": 36
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "csharp",
+    "dedupeKey": "X.509\u001fcertificate\u001fTlsClient.cs\u001f17"
+   }
+  }
+ ],
+ "Operations": [
+  {
+   "Id": "cop1",
+   "OperationType": "encrypt/decrypt",
+   "Algorithm": "AES-GCM",
+   "Symbol": "System.Security.Cryptography.AesGcm..ctor(byte[],int)",
+   "MethodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]",
+   "MethodName": "Seal",
+   "ClassName": "ExportSealer",
+   "Namespace": "CryptoFixture",
+   "Code": "new AesGcm(key, AesGcm.TagByteSizes.MaxSize)",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 16,
+    "ColumnNumber": 25
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "AES-GCM\u001fencrypt/decrypt\u001fGcm.cs\u001f16"
+   }
+  },
+  {
+   "Id": "cop2",
+   "OperationType": "random",
+   "Algorithm": "CSPRNG",
+   "Symbol": "System.Security.Cryptography.RandomNumberGenerator.GetBytes(int)",
+   "MethodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]",
+   "MethodName": "Seal",
+   "ClassName": "ExportSealer",
+   "Namespace": "CryptoFixture",
+   "Code": "RandomNumberGenerator.GetBytes(12)",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 17,
+    "ColumnNumber": 21
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "CSPRNG\u001frandom\u001fGcm.cs\u001f17"
+   }
+  },
+  {
+   "Id": "cop4",
+   "OperationType": "encrypt/decrypt",
+   "Algorithm": "AES-GCM",
+   "Symbol": "AesGcm",
+   "MethodName": "",
+   "ClassName": "",
+   "Namespace": "",
+   "Code": "var tag = new byte[AesGcm.TagByteSizes.MaxSize];",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 19,
+    "ColumnNumber": 28
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "csharp",
+    "dedupeKey": "AES-GCM\u001fencrypt/decrypt\u001fGcm.cs\u001f19"
+   }
+  },
+  {
+   "Id": "cop3",
+   "OperationType": "encrypt/decrypt",
+   "Algorithm": "AES-GCM",
+   "Symbol": "System.Security.Cryptography.AesGcm.Encrypt(byte[],byte[],byte[],byte[],byte[])",
+   "MethodId": "CryptoFixture.ExportSealer.Seal(byte[],byte[]):byte[]",
+   "MethodName": "Seal",
+   "ClassName": "ExportSealer",
+   "Namespace": "CryptoFixture",
+   "Code": "aes.Encrypt(nonce, plaintext, ciphertext, tag)",
+   "Location": {
+    "Path": "Gcm.cs",
+    "FileName": "Gcm.cs",
+    "LineNumber": 20,
+    "ColumnNumber": 9
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [
+    "dfs1"
+   ],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "AES-GCM\u001fencrypt/decrypt\u001fGcm.cs\u001f20",
+    "dataFlowSliceIds": "dfs1"
+   }
+  },
+  {
+   "Id": "cop5",
+   "OperationType": "use",
+   "Algorithm": "SHA-1",
+   "Symbol": "System.Security.Cryptography.SHA1.Create()",
+   "MethodId": "CryptoFixture.PasswordHasher.Hash(string):string",
+   "MethodName": "Hash",
+   "ClassName": "PasswordHasher",
+   "Namespace": "CryptoFixture",
+   "Code": "SHA1.Create()",
+   "Location": {
+    "Path": "Hashing.cs",
+    "FileName": "Hashing.cs",
+    "LineNumber": 16,
+    "ColumnNumber": 26
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "roslyn",
+    "dedupeKey": "SHA-1\u001fuse\u001fHashing.cs\u001f16"
+   }
+  },
+  {
+   "Id": "cop6",
+   "OperationType": "certificate",
+   "Algorithm": "X.509",
+   "Symbol": "X509Certificate2",
+   "MethodName": "",
+   "ClassName": "",
+   "Namespace": "",
+   "Code": "(HttpRequestMessage _, X509Certificate2? _, X509Chain? _, SslPolicyErrors _) => true;",
+   "Location": {
+    "Path": "TlsClient.cs",
+    "FileName": "TlsClient.cs",
+    "LineNumber": 17,
+    "ColumnNumber": 36
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "Properties": {
+    "source": "csharp",
+    "dedupeKey": "X.509\u001fcertificate\u001fTlsClient.cs\u001f17"
+   }
+  }
+ ],
+ "Materials": [],
+ "Protocols": [],
+ "Findings": [
+  {
+   "Id": "cf1",
+   "RuleId": "DOSAI-CRYPTO-WEAK-HASH-SHA1",
+   "Severity": "Medium",
+   "Confidence": "High",
+   "Summary": "SHA-1 hashing was detected.",
+   "Recommendation": "Use SHA-256 or stronger, unless required only for legacy non-security identifiers.",
+   "Cwe": "CWE-328",
+   "MethodId": "CryptoFixture.PasswordHasher.Hash(string):string",
+   "AssetIds": [
+    "cas5"
+   ],
+   "OperationIds": [
+    "cop5"
+   ],
+   "MaterialIds": [],
+   "Location": {
+    "Path": "Hashing.cs",
+    "FileName": "Hashing.cs",
+    "LineNumber": 16,
+    "ColumnNumber": 26
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "SourceMaterialIds": [],
+   "SinkOperationIds": [
+    "cop5"
+   ],
+   "Properties": {
+    "dedupeKey": "DOSAI-CRYPTO-WEAK-HASH-SHA1\u001fHashing.cs\u001f16",
+    "sinkOperationIds": "cop5"
+   }
+  },
+  {
+   "Id": "cf2",
+   "RuleId": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED",
+   "Severity": "High",
+   "Confidence": "High",
+   "Summary": "TLS certificate validation callback accepts every certificate.",
+   "Recommendation": "Remove the callback, or validate the chain and pin explicitly.",
+   "Cwe": "CWE-295",
+   "MethodId": "CryptoFixture.TlsClient.InsecureClient():System.Net.Http.HttpClient",
+   "AssetIds": [],
+   "OperationIds": [],
+   "MaterialIds": [],
+   "Location": {
+    "Path": "TlsClient.cs",
+    "FileName": "TlsClient.cs",
+    "LineNumber": 16,
+    "ColumnNumber": 9
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "SourceMaterialIds": [],
+   "SinkOperationIds": [],
+   "Properties": {
+    "dedupeKey": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED\u001fTlsClient.cs\u001f16"
+   }
+  },
+  {
+   "Id": "cf3",
+   "RuleId": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM",
+   "Severity": "Medium",
+   "Confidence": "High",
+   "Summary": "A custom TLS certificate validation callback replaces platform validation.",
+   "Recommendation": "Keep platform validation (check sslPolicyErrors == None) and add pinning on top of it.",
+   "Cwe": "CWE-295",
+   "AssetIds": [],
+   "OperationIds": [],
+   "MaterialIds": [],
+   "Location": {
+    "Path": "TlsClient.cs",
+    "FileName": "TlsClient.cs",
+    "LineNumber": 16,
+    "ColumnNumber": 17
+   },
+   "ReachableFromEntryPoint": false,
+   "EntryPointIds": [],
+   "DataFlowSliceIds": [],
+   "SourceMaterialIds": [],
+   "SinkOperationIds": [],
+   "Properties": {
+    "dedupeKey": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM\u001fTlsClient.cs\u001f16"
+   }
+  }
+ ],
+ "Statistics": {
+  "FilesAnalyzed": 4,
+  "AssetCount": 6,
+  "OperationCount": 6,
+  "MaterialCount": 0,
+  "ProtocolCount": 0,
+  "FindingCount": 3,
+  "ReachableFindingCount": 0,
+  "CryptoDataFlowSliceCount": 8,
+  "CryptoDependencyDataFlowSliceCount": 0
+ },
+ "Diagnostics": [
+  "Base framework references for target 'net8.0' come from the Microsoft.NETCore.App 8.0.34 reference pack (exact major)."
+ ]
+}
