@@ -8,10 +8,12 @@ the --json mode behave like cdxgen's checker.
 import json
 import shutil
 import sys
+import tomllib
 
 import pytest
 
 from contrib import check_agent_plugin as check
+from contrib import gen_agent_manifests as gen
 
 #: Everything the checker reads, copied into each temporary repository copy.
 TREE_MEMBERS = (
@@ -164,7 +166,8 @@ def test_version_mismatch(tmp_path):
     problems = _problems(tree)
     assert any("release versions differ" in p["problem"] for p in problems)
     mismatch = next(p for p in problems if "release versions differ" in p["problem"])
-    assert "pyproject.toml=7.0.0-beta.2" in mismatch["problem"]
+    pyproject_version = tomllib.loads((tree / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert f"pyproject.toml={gen.pep440_to_semver(pyproject_version)}" in mismatch["problem"]
     assert "9.9.9" in mismatch["problem"]
 
 
