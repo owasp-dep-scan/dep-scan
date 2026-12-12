@@ -222,6 +222,9 @@
             ],
             "additionalProperties": false
           }
+        },
+        "inventory": {
+          "$ref": "#/$defs/inventoryScore"
         }
       }
     },
@@ -307,6 +310,13 @@
                 "type": "string"
               }
             }
+          }
+        },
+        "byRule": {
+          "type": "object",
+          "description": "Recall and precision per rule id the expected entries name.",
+          "additionalProperties": {
+            "$ref": "#/$defs/ruleScore"
           }
         }
       }
@@ -395,6 +405,107 @@
         },
         "reason": {
           "type": "string"
+        }
+      }
+    },
+    "ruleScore": {
+      "type": "object",
+      "required": [
+        "expected",
+        "hits",
+        "recall",
+        "unexpected",
+        "precision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "expected": {
+          "type": "integer"
+        },
+        "hits": {
+          "type": "integer"
+        },
+        "recall": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unexpected": {
+          "type": "integer"
+        },
+        "precision": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "producerInventoryScore": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "completed",
+            "failed",
+            "skipped",
+            "not-assessed",
+            "timed-out"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "expected": {
+          "type": "integer"
+        },
+        "hits": {
+          "type": "integer"
+        },
+        "recall": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unjudged": {
+          "type": "integer"
+        },
+        "precision": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "inventoryScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The crypto stage's per-language coverage block, as the manifest recorded it."
+        },
+        "producers": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/producerInventoryScore"
+          }
+        },
+        "forbiddenFired": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         }
       }
     }
