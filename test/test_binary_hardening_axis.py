@@ -93,7 +93,9 @@ def test_the_registry_declares_the_barrier_for_blint_findings(facts_records):
     """A binary-hardening finding on the recorded binary grades with the
     barrier axis filled from the facts record of the same binary."""
     spec = default_registry().by_name("blint")
-    assert "presence" in spec.axes and "barrier" in spec.axes
+    assert spec is not None
+    assert spec.axes.get("presence") == ("presence",)
+    assert spec.axes.get("barrier") == ("presence",)
     finding = {
         "producer": {"name": "blint"},
         "rule": "CHECK_NX",
@@ -123,8 +125,8 @@ def test_the_registry_declares_the_barrier_for_blint_findings(facts_records):
     assert assessment is not None
     assert assessment.axes.presence == "proven"
     assert assessment.axes.barrier == "proven"
-    assert assessment.sources["presence"] == ["blint"]
-    assert assessment.sources["barrier"] == ["blint"]
+    assert (assessment.sources or {}).get("presence") == ["blint"]
+    assert (assessment.sources or {}).get("barrier") == ["blint"]
 
 
 def test_a_package_with_an_attributed_binary_grades_the_binary_s_barrier(tmp_path):
@@ -163,6 +165,6 @@ def test_a_package_with_an_attributed_binary_grades_the_binary_s_barrier(tmp_pat
     assert sources["barrier"] == ["blint"]
     exploitability = exploitability_for(evidence, load_rules())
     assert exploitability.axes.barrier == "proven"
-    assert exploitability.sources["barrier"] == ["blint"]
+    assert (exploitability.sources or {}).get("barrier") == ["blint"]
     ids = evidence_ids(evidence, exploitability)
     assert facts[0].id in ids

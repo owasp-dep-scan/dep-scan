@@ -548,9 +548,14 @@ def extract(
                     "securityPropertiesGaps": attributes.pop("securityPropertiesGaps", []),
                     "memorySafety": attributes.pop("memorySafety", {}),
                 }
-                symbols = entry.get("symbols")
+                raw_symbols = entry.get("symbols")
+                symbol_names: List[str] = (
+                    [s for s in raw_symbols if isinstance(s, str)]
+                    if isinstance(raw_symbols, list)
+                    else []
+                )
                 attributes["symbols"] = {
-                    "names": symbols if isinstance(symbols, list) else [],
+                    "names": symbol_names,
                     "stripped": bool(entry.get("stripped")),
                     "complete": bool(entry.get("symbolsComplete")),
                 }

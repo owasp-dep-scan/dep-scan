@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass, field
+from importlib.metadata import version as package_version
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from xbom_lib import BOMResult, XBOMGenerator
@@ -48,6 +49,31 @@ def _write_report(reports_dir: str, name: str, document: Dict[str, Any]) -> None
     """Write one review report the way blint's CLI names and encodes it."""
     with open(os.path.join(reports_dir, name), "w", encoding="utf-8") as handle:
         json.dump(document, handle, default=str)
+
+
+def _memory_safety_document(report: Any) -> Dict[str, Any]:
+    """The JSON-ready document for one binary's memory-safety report.
+
+    blint's public API returns the report as objects; only its CLI writes
+    the file, through an engine module dep-scan does not import. The
+    document is composed from the report's public fields and keeps the
+    shape blint's own CLI writes: format_version, blint_version, binary,
+    min_confidence, rules, findings, findings_below_min_confidence and
+    coverage.
+    """
+    coverage = list(getattr(report, "coverage", None) or ())
+    binary = {**coverage[0].binary.to_dict(), "slice": None} if coverage else None
+    min_confidence = getattr(report, "min_confidence", None)
+    return {
+        "format_version": "1",
+        "blint_version": package_version("blint"),
+        "binary": binary,
+        "min_confidence": getattr(min_confidence, "value", min_confidence),
+        "rules": [rule.to_dict() for rule in getattr(report, "rules", ())],
+        "findings": [finding.to_dict() for finding in getattr(report, "findings", ())],
+        "findings_below_min_confidence": getattr(report, "findings_below_min_confidence", 0),
+        "coverage": [record.to_dict() for record in coverage],
+    }
 
 
 def blintdb_requested(options: Dict[str, Any]) -> bool:
@@ -359,19 +385,21 @@ def run_blint_reviews(
             _write_report(reports_dir, BLINT_FACTS_FILE, {**header, "binaries": facts})
             files.append(BLINT_FACTS_FILE)
         if memory_safety:
-            from blint.lib.memsafe.output import write_memory_safety_report
-
             for unit in batch.results:
-                if unit.memory_safety is None:
+                # The attribute ships with the pipeline, whose presence
+                # blint_memory_safety_supported() checked before the run;
+                # blints without it never reach this branch.
+                report = getattr(unit, "memory_safety", None)
+                if report is None:
                     continue
                 exe_name = (unit.metadata or {}).get("file_path") if isinstance(
                     unit.metadata, dict
                 ) else None
                 if not exe_name:
                     continue
-                files.append(
-                    os.path.basename(write_memory_safety_report(reports_dir, exe_name, unit.memory_safety))
-                )
+                name = f"{os.path.basename(exe_name)}-memory-safety".lower() + ".json"
+                _write_report(reports_dir, name, _memory_safety_document(report))
+                files.append(name)
     except Exception as e:  # blint is best effort; see the docstring
         return BlintReviewResult(success=False, command_output=f"blint review failed: {e}")
     return BlintReviewResult(
