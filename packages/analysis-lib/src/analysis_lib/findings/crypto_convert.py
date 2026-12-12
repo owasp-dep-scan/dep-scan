@@ -8,9 +8,11 @@ key material or protocol) it is about, where it sits, and whether it is a
 The producers' weakness records (golem's ``GOLEM-CRYPTO-*``, rusi's
 ``weak-crypto``, kosi's finding codes, dosai's ``DOSAI-CRYPTO-*``) become
 findings with the producer's rule id, severity and confidence. The
-cdx-audit pack's annotations (``CBS-*``, ``CBC-*`` and the ``PQC-*``
-migration pack) are the cdx-audit converter's findings and are never built
-here, so no producer's finding is made twice.
+annotations of cdxgen's three crypto packs of ``cdx-audit`` (``cbom-security``
+and ``cbom-compliance`` with their ``CBS-*`` and ``CBC-*`` rules, and
+``cbom-pqc`` with ``PQC-*``) are crypto findings whichever way the scan was
+asked for them: this converter builds them, and the cdx-audit converter hands
+them here, so a finding's id never depends on which checks were switched on.
 
 ``crypto.kind``. The crypto plan splits the findings in two: a misuse is a
 weakness that can be attacked with classical means today; a migration item
@@ -23,19 +25,27 @@ finding about something attackable. The kind rides on the finding as the
 The fingerprint. Two producers name the same algorithm at the same place by
 different rules (an engine's ``GOLEM-CRYPTO-WEAK-MD5`` and the audit pack's
 ``CBS-001``), and the plan merges them into one finding with both producers
-as evidence. The id is therefore the crypto fingerprint, the asset
-identities and the file, with no rule, producer or line in it. When two
-findings share one, the one from the producer earlier in
+as evidence. The id is therefore the crypto fingerprint: the asset
+identities, the file and the ``crypto.kind``, with no rule, producer or line
+in it. When two findings share one, the one from the producer earlier in
 :data:`PRODUCER_PRIORITY` survives with its rule and producer, the losing
-producers and audit rules ride beside it as properties, and the components
-and assets are unioned, so no count disappears. The engine records carry
-line-level locations and the audit findings name the declaring file alone;
-both lose nothing, the merged finding keeps every location.
+producers and audit rules ride beside it as properties, every rule that
+merged is listed in ``crypto:merged-rules``, the severity is the highest of
+the merged findings, and the components and assets are unioned, so no count
+disappears. The engine records carry line-level locations and the audit
+findings name the declaring file alone; both lose nothing, the merged
+finding keeps every location. An audit annotation that names no file (the
+BOM component it matched carries no occurrence) merges into the one engine
+finding on the same asset and kind when there is exactly one; with two or
+more it stays a finding of its own, because it cannot be told which place
+it describes.
 
 A non-security use a producer states (a ``crypto:non-security-use``
-attribute on its record) is kept as the finding's
-``crypto:non-security-use`` property, never dropped: it is the barrier the
-exploitability work reads.
+attribute on its record) is kept as the finding's ``crypto:non-security-use``
+property, never dropped: it is the barrier the exploitability work reads. No
+producer states one today, so no finding carries it yet. The scope a
+producer states for a use (golem's ``usageScope``, ``runtime`` or ``test``)
+rides as ``crypto:usage-scope``.
 
 Every finding's coverage is ``assessed``: the analysis ran and reported.
 The records' coverage caveats (a producer that hit its budget, a report
@@ -43,6 +53,8 @@ partly read) become coverage reasons, so a finding never reads as the
 whole story when the run behind it was incomplete.
 """
 
+import json
+import re
 from typing import Dict, Iterable, List, Optional
 
 from analysis_lib.evidence import Evidence
@@ -71,22 +83,18 @@ _COVERAGE_CAVEAT_KINDS = ("coverage-gap", "budget", "timeout")
 
 _CONFIDENCES = ("high", "medium", "low")
 
-#: The severity names the finding schema publishes.
+#: The severity names the finding schema publishes, lowest rank last.
 _SEVERITIES = ("critical", "high", "medium", "low", "info")
 
-#: The engine finding rules, by the prefixes and names their producers use.
-_ENGINE_RULE_PREFIXES = ("GOLEM-CRYPTO-", "DOSAI-CRYPTO-")
-_ENGINE_RULES = ("weak-crypto",)
-#: The kosi finding codes, as the crypto mappings table names them.
-_KOSI_RULES = (
-    "ecb-mode",
-    "weak-digest",
-    "weak-cipher",
-    "insecure-tls-version",
-    "jwt-alg-none",
-    "trust-all-manager",
-    "predictable-random",
-    "low-iteration-pbkdf2",
+#: The cdx-audit categories whose annotations are crypto findings, and the
+#: rule id prefixes of the same packs.
+CRYPTO_AUDIT_CATEGORIES = ("cbom-security", "cbom-compliance", "cbom-pqc")
+_CRYPTO_AUDIT_PREFIXES = ("CBS-", "CBC-", "PQC-")
+
+#: A bom-ref that starts with a UUID: random per run, never part of an id.
+_RANDOM_REF = re.compile(
+    r"^(urn:uuid:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])",
+    re.IGNORECASE,
 )
 
 #: The audit rules that are migration findings, not misuses: the ones whose
@@ -119,15 +127,24 @@ MIGRATION_RULES = frozenset(
 
 def crypto_kind_for_rule(rule: str) -> str:
     """``migration`` for the rules the crypto plan names as migration
-    findings, ``misuse`` for everything else, including every engine rule
-    and any rule the table does not name."""
-    return "migration" if rule.strip().upper() in MIGRATION_RULES else "misuse"
+    findings (the ``cbom-pqc`` pack is migration whole), ``misuse`` for
+    everything else, including every engine rule and any rule the table
+    does not name."""
+    name = rule.strip().upper()
+    if name in MIGRATION_RULES or name.startswith("PQC-"):
+        return "migration"
+    return "misuse"
 
 
 def audit_rules() -> List[str]:
-    """Every audit rule id the shipped cdxgen packs carry, for the tests
-    that walk the table against them."""
+    """Every audit rule id the shipped ``cbom-security`` pack carries, for
+    the tests that walk the table against them."""
     return [f"CBS-{n:03d}" for n in range(1, 9)] + [f"CBC-{n:03d}" for n in range(1, 14)]
+
+
+def pqc_rules() -> List[str]:
+    """Every rule id of the shipped ``cbom-pqc`` pack."""
+    return [f"PQC-{n:03d}" for n in range(1, 11)]
 
 
 def _rule(record: Evidence) -> str:
@@ -140,32 +157,31 @@ def _engine_producer(record: Evidence) -> bool:
     return name in PRODUCER_PRIORITY and name != "cdx-audit"
 
 
-def _convertible(record: Evidence) -> bool:
-    """Whether one evidence record becomes a crypto finding here: a
-    weakness record of one of this converter's producers, negative polarity,
-    with a rule id, or a cdx-audit annotation of one of the crypto packs,
-    whose findings this converter owns whenever it is asked for them at
-    all."""
-    if record.kind == "weakness" and record.polarity == "negative":
-        return _engine_producer(record) and bool(_rule(record))
-    return _audit_convertible(record)
-
-
-def _audit_convertible(record: Evidence) -> bool:
-    """Whether one cdx-audit annotation is a crypto finding this converter
-    builds: a negative annotation of the cbom packs, whose rules name the
-    crypto category."""
+def is_crypto_audit_annotation(record: Evidence) -> bool:
+    """Whether one cdx-audit annotation is a crypto finding: a negative
+    annotation of the ``cbom-security``, ``cbom-compliance`` or
+    ``cbom-pqc`` pack, by its category or by its rule id's prefix. The
+    cdx-audit converter hands these to :func:`findings_from_crypto_records`,
+    and a caller that counts supply-chain findings leaves them out."""
     if record.producer.name != "cdx-audit":
         return False
     if record.kind != "annotation" or record.polarity != "negative":
         return False
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     category = str(attributes.get("category") or "")
-    if category not in ("cbom-security", "cbom-compliance"):
-        rule = str(attributes.get("id") or "")
-        if not rule.startswith(("CBS-", "CBC-")):
-            return False
-    return bool(_rule(record))
+    rule = str(attributes.get("id") or "").strip()
+    if category not in CRYPTO_AUDIT_CATEGORIES and not rule.startswith(_CRYPTO_AUDIT_PREFIXES):
+        return False
+    return bool(rule)
+
+
+def _convertible(record: Evidence) -> bool:
+    """Whether one evidence record becomes a crypto finding here: a
+    weakness record of one of this converter's producers, negative polarity,
+    with a rule id, or a cdx-audit annotation of one of the crypto packs."""
+    if record.kind == "weakness" and record.polarity == "negative":
+        return _engine_producer(record) and bool(_rule(record))
+    return is_crypto_audit_annotation(record)
 
 
 def _priority(record: Evidence) -> int:
@@ -179,32 +195,78 @@ def _severity(record: Evidence) -> str:
     return value if value in _SEVERITIES else "unknown"
 
 
+def _severity_rank(severity: str) -> int:
+    """Lower is more severe; an unknown severity ranks below every known one."""
+    return _SEVERITIES.index(severity) if severity in _SEVERITIES else len(_SEVERITIES)
+
+
 def _title(record: Evidence, rule: str) -> str:
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
-    summary = str(
-        attributes.get("summary")
-        or attributes.get("message")
-        or attributes.get("name")
-        or ""
-    ).strip()
-    if summary:
-        return summary
+    keys = ("name", "summary", "message") if record.producer.name == "cdx-audit" else (
+        "summary",
+        "message",
+        "name",
+    )
+    for key in keys:
+        text = str(attributes.get(key) or "").strip()
+        if text:
+            return text
     return f"{record.producer.name} reported {rule}"
 
 
-def _properties(record: Evidence, kind: str) -> List[FindingProperty]:
+def stable_asset_identity(asset) -> bool:
+    """Whether an asset's identity names the asset itself rather than a
+    kind and a name: an OID or a fingerprint does, a key material known by
+    its path digest does not."""
+    identity = str(getattr(asset, "identity", "") or "")
+    return "oid=" in identity or "fingerprint=" in identity
+
+
+#: The audit attributes a crypto finding from a cdx-audit annotation keeps.
+_AUDIT_PROPERTIES = (
+    ("cdx-audit:category", "category"),
+    ("cdx-audit:auditMode", "auditMode"),
+    ("cdx-audit:auditSeverity", "auditSeverity"),
+    ("cdx-audit:auditScore", "auditScore"),
+    ("cdx-audit:message", "message"),
+    ("cdx-audit:bomRef", "bomRef"),
+)
+
+
+def _properties(record: Evidence, kind: str, assets: List[Asset]) -> List[FindingProperty]:
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     properties = [FindingProperty(name="crypto.kind", value=kind)]
-    for name, key in (
+    wanted = [
         ("crypto:rule-source", "ruleId" if "ruleId" in attributes else "id"),
         ("crypto:recommendation", "recommendation"),
         ("crypto:function", "function"),
         ("crypto:non-security-use", "crypto:non-security-use"),
-    ):
+        ("crypto:usage-scope", "usageScope"),
+    ]
+    if record.producer.name == "cdx-audit":
+        wanted.extend(_AUDIT_PROPERTIES)
+    for name, key in wanted:
         value = attributes.get(key)
-        if value not in (None, ""):
-            properties.append(FindingProperty(name=name, value=str(value)))
+        if value in (None, ""):
+            continue
+        if key == "bomRef" and assets and all(stable_asset_identity(a) for a in assets):
+            # The bom-ref that named the asset is on the asset as its ref;
+            # the property would say it twice. An asset known by its kind
+            # and a path digest keeps the ref, because the path in it is
+            # the only place the material's location survives.
+            continue
+        properties.append(FindingProperty(name=name, value=str(value)))
     return properties
+
+
+def _evidence(record: Evidence) -> Optional[List[str]]:
+    attributes = record.attributes if isinstance(record.attributes, dict) else {}
+    value = attributes.get("evidence")
+    if record.producer.name != "cdx-audit" or value in (None, "", {}, []):
+        return None
+    if isinstance(value, str):
+        return [value]
+    return [json.dumps(value, sort_keys=True, default=str)]
 
 
 def _coverage(record: Evidence) -> Coverage:
@@ -225,67 +287,122 @@ def _asset_documents(record: Evidence) -> List[Asset]:
     return assets
 
 
-def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[Finding]:
-    """The crypto findings of the records the crypto adapter built.
+def _fallback_id(record: Evidence, rule: str, purls: List[str], file: str, kind: str) -> str:
+    """The id of a record that names no asset: the rule, the purls, the file
+    and, for a component with no purl, its bom-ref, unless the ref is a
+    random per-run UUID."""
+    ref = record.subject.component_ref
+    symbols = [f"crypto.kind={kind}"]
+    if not purls and ref and not _RANDOM_REF.match(ref):
+        symbols.append(ref)
+    return finding_fingerprint("crypto", rule, purls, file=file, symbols=symbols)
 
-    One finding per asset use per place: the fingerprint carries the asset
-    identities and the file, never the rule id, so the same algorithm at the
-    same place from two producers is one finding whose properties say who
-    else reported it. A record with no asset (a producer that names no
-    identity the adapter could build) falls back to the generic fingerprint
-    over the rule, the purls and the file, so it is still one finding that
-    can be suppressed on its own.
+
+class _Merge:
+    """What the converter remembers about one finding while records merge
+    into it: the rules and the asset identities it covers."""
+
+    def __init__(self, finding: Finding, kind: str, has_file: bool, rule: str) -> None:
+        self.finding = finding
+        self.kind = kind
+        self.has_file = has_file
+        self.rules: List[str] = [rule]
+
+
+def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[Finding]:
+    """The crypto findings of the records the crypto adapter built, and of
+    the cdx-audit annotations of the crypto packs.
+
+    One finding per asset use per place and kind: the fingerprint carries
+    the asset identities, the file and ``crypto.kind``, never the rule id,
+    so the same algorithm at the same place from two producers is one
+    finding whose properties say who else reported it, and a misuse never
+    merges into a migration item. A record with no asset (a producer that
+    names no identity the adapter could build) falls back to the generic
+    fingerprint over the rule, the purls and the file, so it is still one
+    finding that can be suppressed on its own.
 
     The producer of the surviving finding is the record's own producer; the
     version on it is the producer's, never dep-scan's. Records of one
     producer that share a fingerprint merge the same way, so a producer
     reporting one algorithm twice in one file gives one finding with both
-    locations.
+    locations, and a second rule of the same producer on the same use is
+    listed in ``crypto:merged-rules`` beside the first.
     """
     converted = [record for record in records or [] if _convertible(record)]
-    by_id: Dict[str, Finding] = {}
+    merges: Dict[str, _Merge] = {}
     order: List[str] = []
     for record in sorted(converted, key=_priority):
         rule = _rule(record)
         assets = _asset_documents(record)
         purls = sorted(purl for purl in record.subject.purls if purl)
         file = record.locations[0].file if record.locations else ""
-        if assets:
-            finding_id = crypto_finding_fingerprint(assets, file=file or "")
-        else:
-            finding_id = finding_fingerprint(
-                "crypto", rule, purls, file=file or "", assets=assets
-            )
         kind = crypto_kind_for_rule(rule)
-        properties = _properties(record, kind)
-        confidence = record.confidence if record.confidence in _CONFIDENCES else None
         locations = [
             Location(file=loc.file, line=loc.line, function=loc.method)
             for loc in record.locations or []
             if loc.file
         ]
-        existing = by_id.get(finding_id)
-        if existing is None:
-            finding = Finding(
-                id=finding_id,
-                category="crypto",
-                rule=rule,
-                title=_title(record, rule),
-                severity=_severity(record),
-                coverage=_coverage(record),
-                producer=Producer(name=record.producer.name, version=record.producer.version),
-                confidence=confidence,
-                cwes=_cwes(record),
-                components=purls or None,
-                assets=assets or None,
-                locations=locations or None,
-                properties=properties,
-            )
-            by_id[finding_id] = finding
-            order.append(finding_id)
+        properties = _properties(record, kind, assets)
+        target = None
+        if assets and not file and record.producer.name == "cdx-audit":
+            target = _sole_engine_finding(merges, assets, kind)
+        if target is not None:
+            _merge(target, record, rule, assets, purls, locations, properties)
             continue
-        _merge(existing, record, rule, assets, purls, locations, properties)
-    return [by_id[finding_id] for finding_id in order]
+        if assets:
+            finding_id = crypto_finding_fingerprint(assets, file=file or "", kind=kind)
+        else:
+            finding_id = _fallback_id(record, rule, purls, file or "", kind)
+        existing = merges.get(finding_id)
+        if existing is not None:
+            _merge(existing, record, rule, assets, purls, locations, properties)
+            continue
+        confidence = record.confidence if record.confidence in _CONFIDENCES else None
+        finding = Finding(
+            id=finding_id,
+            category="crypto",
+            rule=rule,
+            title=_title(record, rule),
+            severity=_severity(record),
+            coverage=_coverage(record),
+            producer=Producer(name=record.producer.name, version=record.producer.version),
+            confidence=confidence,
+            cwes=_cwes(record),
+            components=purls or None,
+            assets=assets or None,
+            locations=locations or None,
+            evidence=_evidence(record),
+            properties=properties,
+        )
+        merges[finding_id] = _Merge(finding, kind, bool(file), rule)
+        order.append(finding_id)
+    findings = []
+    for finding_id in order:
+        merged = merges[finding_id]
+        if len(merged.rules) > 1:
+            _set_property(merged.finding, "crypto:merged-rules", ",".join(merged.rules))
+        findings.append(merged.finding)
+    return findings
+
+
+def _sole_engine_finding(
+    merges: Dict[str, _Merge], assets: List[Asset], kind: str
+) -> Optional[_Merge]:
+    """The one engine finding an audit annotation with no file describes: a
+    located finding of an engine, of the same kind, on every asset the
+    annotation names. None when there is no such finding or more than one,
+    because then the annotation cannot be placed."""
+    wanted = {(asset.type, asset.identity) for asset in assets}
+    found = [
+        merged
+        for merged in merges.values()
+        if merged.has_file
+        and merged.kind == kind
+        and merged.finding.producer.name != "cdx-audit"
+        and wanted <= {(a.type, a.identity) for a in merged.finding.assets or []}
+    ]
+    return found[0] if len(found) == 1 else None
 
 
 def _cwes(record: Evidence) -> Optional[List[int]]:
@@ -297,7 +414,7 @@ def _cwes(record: Evidence) -> Optional[List[int]]:
 
 
 def _merge(
-    existing: Finding,
+    merged: _Merge,
     record: Evidence,
     rule: str,
     assets: List[Asset],
@@ -305,8 +422,13 @@ def _merge(
     locations: List[Location],
     properties: List[FindingProperty],
 ) -> None:
-    """Fold one more producer's (or one more of the same producer's)
-    findings of the same fingerprint into the finding that keeps the id."""
+    """Fold one more record's finding of the same fingerprint into the
+    finding that keeps the id: the components, assets and locations union,
+    every rule is listed, the severity is the highest, and the properties
+    the survivor lacks are added."""
+    existing = merged.finding
+    if rule not in merged.rules:
+        merged.rules.append(rule)
     merged_purls = sorted(set((existing.components or []) + purls))
     if merged_purls:
         existing.components = merged_purls
@@ -322,6 +444,7 @@ def _merge(
             for loc in known
         ):
             existing.locations = (known or []) + [location]
+    merged.has_file = merged.has_file or bool(locations)
     producer = record.producer.name
     if producer != existing.producer.name:
         known = _property_value(existing, "crypto:also-reported-by")
@@ -333,14 +456,15 @@ def _merge(
         rules = {name for name in (known or "").split(",") if name}
         rules.add(rule)
         _set_property(existing, "crypto:audit-rules", ",".join(sorted(rules)))
+    severity = _severity(record)
+    if _severity_rank(severity) < _severity_rank(existing.severity):
+        existing.severity = severity
     known_props = {prop.name: prop.value for prop in existing.properties or []}
     for prop in properties:
         if prop.name in known_props:
             continue
         existing.properties = (existing.properties or []) + [prop]
         known_props[prop.name] = prop.value
-    # The merge never lowers what the surviving finding says about
-    # severity or confidence: the earlier producer's values stand.
 
 
 def _property_value(finding: Finding, name: str) -> str:

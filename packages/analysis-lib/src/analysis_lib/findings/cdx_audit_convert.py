@@ -8,10 +8,13 @@ built from the audit report: the adapter is the only reader of the report
 format, and the findings file reads only records.
 
 One finding per cdx-audit rule and component. The category is
-``supply-chain``, except for two audit packs, which are findings of the
-category that already owns them: a ``cbom-security`` rule is a ``crypto``
-finding and a ``rootfs-hardening`` rule a ``binary-hardening`` finding. The
-fingerprint carries the rule id, the component purls and the finding's file
+``supply-chain``, except for the audit packs that are findings of the
+category that already owns them: a ``rootfs-hardening`` rule is a
+``binary-hardening`` finding, and the annotations of the three crypto packs
+(``cbom-security``, ``cbom-compliance`` and ``cbom-pqc``) are ``crypto``
+findings, which :func:`analysis_lib.findings.crypto_convert.findings_from_crypto_records`
+builds, so their ids and kinds are the same whether or not the scan also
+asked for the crypto check. The fingerprint carries the rule id, the component purls and the finding's file
 (the lockfile that declared the component, so two copies in a monorepo stay
 apart), all in spellings that survive a rescan from a moved root, so the
 same audit of the same tree keeps its ids and a suppression keyed on one
@@ -36,7 +39,11 @@ from typing import Any, Iterable, List, Optional
 from packageurl import PackageURL
 
 from analysis_lib.evidence import Evidence
-from analysis_lib.findings.crypto_convert import crypto_kind_for_rule
+from analysis_lib.findings.crypto_convert import (
+    findings_from_crypto_records,
+    is_crypto_audit_annotation,
+    stable_asset_identity,
+)
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import (
     Asset,
@@ -57,8 +64,17 @@ _CONFIDENCES = ("high", "medium", "low")
 #: ``supply-chain``, the category that already owns what they report.
 CATEGORY_TO_FINDING_CATEGORY = {
     "cbom-security": "crypto",
+    "cbom-compliance": "crypto",
+    "cbom-pqc": "crypto",
     "rootfs-hardening": "binary-hardening",
 }
+
+#: The ``golem-go`` pack rules that restate a golem crypto finding from the
+#: ``cdx:golem:cryptoFinding`` property of the same component: weak or
+#: insecure crypto (GOLEM-SEC-003) and a custom TLS root pool
+#: (GOLEM-SEC-008). A scan that reads golem's crypto report has the finding
+#: with its own rule and place, so these are left out of it.
+GOLEM_CRYPTO_DUPLICATE_RULES = frozenset({"GOLEM-SEC-003", "GOLEM-SEC-008"})
 
 #: The capability a finding's coverage caveats name, as the doctor names the
 #: check that ran the audit.
@@ -94,21 +110,11 @@ def _is_purl(value: Any) -> bool:
     return True
 
 
-def _stable_asset_identity(asset: Any) -> bool:
-    """Whether an asset's identity names the asset itself, rather than its
-    kind alone: an OID or a fingerprint does, a bare kind (a key material
-    with no hash) does not."""
-    identity = str(getattr(asset, "identity", "") or "")
-    return "oid=" in identity or "fingerprint=" in identity
-
-
 def _category(attributes: dict) -> str:
     name = str(attributes.get("category") or "")
     if name in CATEGORY_TO_FINDING_CATEGORY:
         return CATEGORY_TO_FINDING_CATEGORY[name]
     rule = str(attributes.get("id") or "")
-    if rule.startswith(("CBS-", "CBC-")):
-        return "crypto"
     if rule.startswith("RFS-"):
         return "binary-hardening"
     return "supply-chain"
@@ -122,20 +128,6 @@ def _evidence(value: Any) -> Optional[List[str]]:
     return [json.dumps(value, sort_keys=True, default=str)]
 
 
-def _finding_properties(
-    category: str, rule: str, attributes: dict, properties: List[FindingProperty]
-) -> Optional[List[FindingProperty]]:
-    """The finding's properties: the audit attributes the finding carries,
-    and, for a crypto finding, the ``crypto.kind`` the rule mapping names
-    (misuse, or migration for the rules the crypto plan names), which the
-    ``crypto_kind`` selector and the reports read."""
-    if category == "crypto":
-        properties = list(properties) + [
-            FindingProperty(name="crypto.kind", value=crypto_kind_for_rule(rule))
-        ]
-    return properties or None
-
-
 def findings_from_cdx_audit_records(
     records: Optional[Iterable[Evidence]], skip_crypto_packs: bool = False
 ) -> List[Finding]:
@@ -143,10 +135,13 @@ def findings_from_cdx_audit_records(
 
     Only the adapter's negative annotation records are findings. The
     producer version is the record's own, which on a live scan is the
-    cdxgen version the audit ran under. ``skip_crypto_packs`` leaves the
-    crypto packs' annotations to the crypto converter, which merges them
-    with the engine findings on the same algorithm; a scan that runs the
-    audit without the crypto check still builds them here. The fingerprint carries the rule
+    cdxgen version the audit ran under. The annotations of the crypto packs
+    become crypto findings through the crypto converter, so a finding's id
+    is the same whichever converter runs. ``skip_crypto_packs`` leaves them
+    to a crypto converter that runs over the same records, which merges them
+    with the engine findings on the same algorithm, and also leaves out the
+    ``golem-go`` rules that restate golem's crypto findings
+    (:data:`GOLEM_CRYPTO_DUPLICATE_RULES`). The fingerprint carries the rule
     id, the record's subject purls and the finding's file in its relative
     spelling, so a record from a moved root keeps its finding id and the
     same rule on two components gives two findings that can be suppressed
@@ -169,6 +164,7 @@ def findings_from_cdx_audit_records(
     findings: List[Finding] = []
     seen = set()
     by_id = {}
+    crypto_records = []
     for record in records or []:
         if record.kind != "annotation" or record.polarity != "negative":
             continue
@@ -178,11 +174,13 @@ def findings_from_cdx_audit_records(
         rule = str(attributes.get("id") or "").strip()
         if not rule:
             continue
-        category = _category(attributes)
-        if skip_crypto_packs and category == "crypto":
-            # The crypto converter builds these from the same records,
-            # merged with the engine findings on the same algorithm.
+        if is_crypto_audit_annotation(record):
+            if not skip_crypto_packs:
+                crypto_records.append(record)
             continue
+        if skip_crypto_packs and rule in GOLEM_CRYPTO_DUPLICATE_RULES:
+            continue
+        category = _category(attributes)
         title = str(attributes.get("name") or "").strip() or rule
         confidence = (record.confidence or "").strip().lower()
         file = record.locations[0].file if record.locations else None
@@ -210,7 +208,7 @@ def findings_from_cdx_audit_records(
             if value in (None, ""):
                 continue
             if key == "bomRef" and assets and all(
-                _stable_asset_identity(asset) for asset in assets
+                stable_asset_identity(asset) for asset in assets
             ):
                 # The bom-ref that named the asset is on the asset as its
                 # ref; the property would say it twice. An asset whose
@@ -272,7 +270,7 @@ def findings_from_cdx_audit_records(
             assets=assets or None,
             locations=[Location(file=file)] if file else None,
             evidence=_evidence(attributes.get("evidence")),
-            properties=_finding_properties(category, rule, attributes, properties),
+            properties=properties or None,
         )
         earlier = by_id.get(finding.id)
         if earlier is None:
@@ -291,4 +289,5 @@ def findings_from_cdx_audit_records(
                 known = earlier.assets or []
                 if all((a.type, a.identity) != (asset.type, asset.identity) for a in known):
                     earlier.assets = known + [asset]
+    findings.extend(findings_from_crypto_records(crypto_records))
     return findings

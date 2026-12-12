@@ -299,17 +299,46 @@ def test_a_bom_ref_without_an_oid_tail_builds_no_asset():
 
 
 def test_material_and_protocol_refs_build_kind_identities():
-    """A key material without a hash tail carries its kind alone, which the
-    finding's file keeps apart; a protocol carries its kind; a certificate
-    without a hash tail is no stable identity and builds no asset."""
-    asset = asset_from_bom_ref("crypto/related-crypto-material/private-key/%2Fcerts%2Fserver.key")
-    assert asset is not None
-    assert asset.identity == "kind=private-key"
-    asset = asset_from_bom_ref("crypto/protocol/TLS@tls")
-    assert asset is not None
-    assert asset.identity == "kind=protocol"
+    """A key material without a hash tail carries its kind and the digest of
+    its path, so two keys are two assets; a protocol carries its kind and
+    its folded name; a certificate without a hash tail is no stable
+    identity and builds no asset."""
+    server = asset_from_bom_ref("crypto/related-crypto-material/private-key/%2Fcerts%2Fserver.key")
+    other = asset_from_bom_ref("crypto/related-crypto-material/private-key/%2Fcerts%2Fclient.key")
+    assert server is not None and other is not None
+    assert server.identity.startswith("kind=private-key;name=path-")
+    assert server.identity != other.identity
+    assert "server" not in server.identity, "the path is hashed, never spelled"
+    tls = asset_from_bom_ref("crypto/protocol/TLS@tls")
+    ssh = asset_from_bom_ref("crypto/protocol/SSH@ssh")
+    assert tls is not None and ssh is not None
+    assert tls.identity == "kind=protocol;name=tls"
+    assert ssh.identity != tls.identity
     assert asset_from_bom_ref("crypto/certificate/store@not-an-oid") is None
     assert asset_from_bom_ref("crypto/related-crypto-material/wrench/x") is None
+
+
+def test_a_key_component_ref_names_its_kind_and_spki_hash():
+    """cdxgen's ref for the public key of a certificate, as the go and js
+    recordings carry it."""
+    digest = "8b51728ad30b32f09b2d2438ab737aea912bdaf8d5f6c6948a77943e45746a6c"
+    asset = asset_from_bom_ref(f"crypto/public-key/RSA-2048@spki-sha256:{digest}")
+    assert asset is not None
+    assert asset.identity == f"fingerprint=spki-sha256:{digest};kind=public-key"
+
+
+def test_a_key_materials_path_digest_ignores_the_home_directory():
+    """The same key under two users' home directories is one identity, and
+    neither user name is in it."""
+    alice = asset_from_bom_ref(
+        "crypto/related-crypto-material/private-key/%2Fhome%2Falice%2F.ssh%2Fid_rsa"
+    )
+    bob = asset_from_bom_ref(
+        "crypto/related-crypto-material/private-key/%2Fhome%2Fbob%2F.ssh%2Fid_rsa"
+    )
+    assert alice is not None and bob is not None
+    assert alice.identity == bob.identity
+    assert "alice" not in alice.identity and "bob" not in bob.identity
 
 
 def test_the_fingerprint_uses_the_identity_across_bom_refs():
@@ -560,7 +589,11 @@ def test_an_hbom_fixture_leaks_no_serial_hostname_or_user(monkeypatch):
     # ref with the home taken out, because the path in it is the only place
     # the material's location survives.
     key = by_rule["CBS-003"]
-    assert [a.identity for a in key.assets or []] == ["kind=private-key"]
+    assert [a.identity for a in key.assets or []] == [
+        asset_from_bom_ref(
+            "crypto/related-crypto-material/private-key/%2Fhome%2Fx%2F.ssh%2Fid_rsa"
+        ).identity
+    ]
     ref = next(p.value for p in key.properties or [] if p.name == "cdx-audit:bomRef")
     assert ref == "crypto/related-crypto-material/private-key/~/.ssh/id_rsa"
 

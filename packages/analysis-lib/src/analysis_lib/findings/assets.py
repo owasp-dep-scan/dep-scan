@@ -31,6 +31,7 @@ reader keys an asset by the pair, and :func:`asset_handle` spells the pair
 as ``<type>/<identity>`` for the surfaces that take one string.
 """
 
+import hashlib
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Tuple
@@ -305,10 +306,17 @@ def asset_from_bom_ref(ref: str) -> Optional[Asset]:
     A key-material ref without a hash tail
     (``crypto/related-crypto-material/private-key/<path>``) carries its
     ``kind`` alone, which the finding's file keeps apart. A protocol ref
-    carries its kind alone: its tail names no stable identity. A ref whose
-    tail and name build no identity (a certificate without a hash, an
-    unknown material subtype) answers None, and the caller keeps today's
-    treatment of the ref.
+    carries its kind and its folded name (``tls``): its tail names no stable
+    identity, but the name tells TLS from SSH. A ref whose tail and name
+    build no identity (a certificate without a hash, an unknown material
+    subtype) answers None, and the caller keeps today's treatment of the
+    ref.
+
+    A key-material ref without a hash tail also carries the digest of its
+    path, spelled ``name=path-<12 hex digits>``, so two keys in one scan
+    are two assets. The path is hashed with any home directory folded to
+    ``~``, never spelled: the identity names the key's place without a
+    user name in it.
     """
     if not isinstance(ref, str):
         return None
@@ -323,11 +331,15 @@ def asset_from_bom_ref(ref: str) -> Optional[Asset]:
         name_part = stripped.split("@", 1)[0]
         segments = name_part.split("/")
         name_head = segments[2] if len(segments) > 3 else ""
+        protocol_name = segments[2] if len(segments) == 3 else ""
+        path_text = "/".join(segments[3:])
     else:
         no_tail = _CRYPTO_MATERIAL_REF.match(stripped)
         if no_tail is None:
             return None
         asset_kind, name_head = no_tail.group(1), no_tail.group(2)
+        protocol_name = ""
+        path_text = stripped.split("/", 3)[3] if stripped.count("/") >= 3 else ""
     if asset_kind == "algorithm":
         if _OID.match(tail):
             return make_asset("crypto-asset", ref=ref.strip(), oid=tail)
@@ -345,12 +357,21 @@ def asset_from_bom_ref(ref: str) -> Optional[Asset]:
     kind_by_ref = {
         "certificate": "certificate",
         "related-crypto-material": _MATERIAL_KINDS.get(name_head.lower()),
+        # cdxgen's refs for a key component of a certificate or a key file
+        # name the key type in the first segment.
+        "public-key": "public-key",
+        "private-key": "private-key",
+        "secret-key": "secret",
         "protocol": "protocol",
     }
     kind = kind_by_ref.get(asset_kind)
     if kind is None:
         return None
     fields = {"kind": kind}
+    if asset_kind == "protocol" and protocol_name:
+        folded = re.sub(r"[^a-z0-9]", "", unquote(protocol_name).casefold())
+        if folded:
+            fields["name"] = folded
     # A certificate's and a public key's tail is the SHA-256 cdxgen keyed the
     # component on, and the hash is what makes the identity one key and not
     # every key of that kind; a certificate without one builds no asset. A
@@ -361,10 +382,24 @@ def asset_from_bom_ref(ref: str) -> Optional[Asset]:
             return None
         if digest is not None:
             fields["fingerprint"] = digest.group(0).lower()
+        elif asset_kind == "related-crypto-material" and path_text:
+            fields["name"] = _path_name(path_text)
     try:
         return make_asset("crypto-asset", ref=ref.strip(), **fields)
     except ValueError:
         return None
+
+
+#: A home directory in a decoded path, folded before the path is hashed.
+_HOME_DIRECTORY = re.compile(r"^(?:/home/|/Users/|[A-Za-z]:/Users/)[^/]+")
+
+
+def _path_name(encoded: str) -> str:
+    """The identity name of a key material known only by its path: a digest
+    of the decoded path with its home directory folded to ``~``."""
+    decoded = unquote(encoded).replace("\\", "/")
+    decoded = _HOME_DIRECTORY.sub("~", decoded).lstrip("/")
+    return "path-" + hashlib.sha256(decoded.encode("utf-8")).hexdigest()[:12]
 
 
 #: The material subtype a ``crypto/related-crypto-material`` ref's name part
@@ -382,6 +417,12 @@ _MATERIAL_KINDS = {
     "password": "password",
     "jwt": "jwt",
     "token": "token",
+    "credential": "credential",
+    "key": "key",
+    "shared-secret": "secret",
+    "secret-key": "secret",
+    "nonce": "iv",
+    "initialization-vector": "iv",
 }
 
 #: A hex digest a certificate or key tail carries, bare or prefixed the way

@@ -1,0 +1,134 @@
+{
+  "auditMode": "direct",
+  "inputs": [
+    "bom.json"
+  ],
+  "results": [
+    {
+      "auditOptions": {
+        "aiProvenance": false,
+        "bomAuditCategories": "cbom-security,cbom-compliance,cbom-pqc",
+        "bomAuditMinSeverity": "low",
+        "bomAuditPolicy": "nist-ir-8547",
+        "directBomAudit": true,
+        "offline": true
+      },
+      "bomFormat": "CycloneDX",
+      "coverage": {
+        "registryMetadata": "offline",
+        "components": 4,
+        "eligible": 0,
+        "answered": 0,
+        "withoutMetadata": 0,
+        "unparseable": 0,
+        "withoutVersion": 0,
+        "skippedByTimeBudget": 0
+      },
+      "findings": [
+        {
+          "ruleId": "CBS-001",
+          "name": "Weak/Deprecated Cryptographic Algorithm",
+          "severity": "high",
+          "category": "cbom-security",
+          "message": "Weak/Deprecated cryptographic algorithm 'SHA-1' detected in component 'SHA-1'",
+          "mitigation": "Migrate to secure alternatives like SHA-256, SHA-3, or AES-GCM. Re-issue certificates signed with a weak-digest signature scheme under a SHA-256 or stronger signature algorithm.",
+          "location": {
+            "bomRef": "crypto/algorithm/SHA-1@1.3.14.3.2.26"
+          },
+          "evidence": {
+            "algorithmFamily": "SHA-1",
+            "primitive": "hash",
+            "oid": "1.3.14.3.2.26"
+          },
+          "_match": {
+            "type": "cryptographic-asset",
+            "name": "SHA-1",
+            "bom-ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+            "cryptoProperties": {
+              "assetType": "algorithm",
+              "oid": "1.3.14.3.2.26",
+              "algorithmProperties": {
+                "primitive": "hash",
+                "algorithmFamily": "SHA-1",
+                "nistQuantumSecurityLevel": 0
+              }
+            },
+            "properties": [
+              {
+                "name": "cdx:crypto:cnsa:status",
+                "value": "outside-cnsa"
+              },
+              {
+                "name": "cdx:crypto:pqc:class",
+                "value": "hash-sha1"
+              },
+              {
+                "name": "cdx:crypto:pqc:disallowedAfter",
+                "value": "2030"
+              },
+              {
+                "name": "cdx:crypto:pqc:source",
+                "value": "NIST IR 8547 Table 8 (hash functions and XOFs), footnote 4"
+              },
+              {
+                "name": "cdx:crypto:pqc:transition",
+                "value": "Currently deprecated for all remaining technical applications; disallowed for use in FIPS-validated cryptographic modules after 2030"
+              },
+              {
+                "name": "cdx:golem:crypto:sourceLocation",
+                "value": "internal/gitid/gitid.go:15:9"
+              },
+              {
+                "name": "cdx:golem:crypto:strength",
+                "value": "weak"
+              },
+              {
+                "name": "cdx:golem:crypto:symbol",
+                "value": "crypto/sha1.Sum"
+              },
+              {
+                "name": "cdx:golem:crypto:usageScope",
+                "value": "runtime"
+              }
+            ],
+            "tags": [
+              "cryptographic-asset"
+            ]
+          }
+        }
+      ],
+      "serialNumber": "urn:uuid:bb90be21-5566-42d3-a68e-1d52926f87e3",
+      "source": "bom.json",
+      "specVersion": "1.7",
+      "status": "audited",
+      "summary": {
+        "findingsBySeverity": {
+          "critical": 0,
+          "high": 1,
+          "low": 0,
+          "medium": 0
+        },
+        "findingsCount": 1,
+        "maxSeverity": "high"
+      }
+    }
+  ],
+  "summary": {
+    "findingsBySeverity": {
+      "critical": 0,
+      "high": 1,
+      "low": 0,
+      "medium": 0
+    },
+    "inputBomCount": 1,
+    "maxSeverity": "high",
+    "totalFindings": 1,
+    "bomsWithFindings": 1,
+    "offline": true
+  },
+  "tool": {
+    "name": "cdx-audit",
+    "version": "13.10.0"
+  },
+  "version": 1
+}
