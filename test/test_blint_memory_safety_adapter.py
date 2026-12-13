@@ -593,3 +593,23 @@ def test_a_refused_review_leaves_the_memory_safety_documents_their_own_entry(tmp
     assert entry["status"] == "completed"
     assert entry["findingCount"] == 2
     assert entry["recordCount"] == 2
+
+
+def test_a_document_with_no_coverage_record_is_not_a_clean_run():
+    """A document whose coverage is missing, empty or without the rules that
+    ran says nothing about what was read; the empty findings list beside it
+    is no clean run. The registered-rule document is the negative control."""
+    from analysis_lib.evidence.adapters import blint_memory_safety as adapter
+
+    full = _load("libsizes.so-memory-safety.json")
+    assert adapter.coverage_gaps(full, ROOT) == []
+    for broken in ({"coverage": []}, {"coverage": None}, {"coverage": {"rules_run": []}}):
+        document = {**full, "findings": [], **broken}
+        gaps = adapter.coverage_gaps(document, ROOT)
+        assert len(gaps) == 1 and "carries no coverage record for libsizes.so" in gaps[0], gaps
+    record = {key: value for key, value in full["coverage"][0].items() if key != "rules_run"}
+    gaps = adapter.coverage_gaps({**full, "findings": [], "coverage": [record]}, ROOT)
+    assert len(gaps) == 1 and "names no rules that ran" in gaps[0], gaps
+    result = _extract({**full, "findings": [], "coverage": []})
+    assert result.records == []
+    assert any(c.kind == "coverage-gap" for c in result.caveats)

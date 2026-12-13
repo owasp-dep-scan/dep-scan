@@ -356,12 +356,28 @@ def coverage_gaps(report, source_root: Optional[str] = None) -> List[str]:
         return []
     paths = SourcePaths([source_root])
     gaps: List[str] = []
-    for record in document.get("coverage") or []:
-        if not isinstance(record, dict):
-            continue
+    coverage = document.get("coverage")
+    records = [record for record in coverage if isinstance(record, dict)] if isinstance(
+        coverage, list
+    ) else []
+    if not records:
+        # Without a coverage record nothing says which rules ran or which
+        # functions were read, so an empty findings list is no clean run.
+        binary = as_dict(document.get("binary"))
+        name = (as_str(binary.get("path")) or "the binary").replace("\\", "/").rsplit("/", 1)[-1]
+        gaps.append(
+            f"the document carries no coverage record for {name}; its memory safety "
+            "is not assessed"
+        )
+    for record in records:
         label = _binary_label(record, paths)
         rules_run = record.get("rules_run")
-        if isinstance(rules_run, list) and not rules_run:
+        if not isinstance(rules_run, list):
+            gaps.append(
+                f"the coverage record of {label} names no rules that ran; its memory "
+                "safety is not assessed"
+            )
+        elif not rules_run:
             gaps.append(
                 f"no memory-safety rule ran over {label}; the binary's memory safety "
                 "is not assessed"
