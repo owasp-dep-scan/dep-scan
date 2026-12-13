@@ -171,6 +171,34 @@ def test_dosai_verdict_false_is_the_dead_evidence():
     assert attrs[crypto_reach.EXPOSURE_ATTR] == "unlikely"
 
 
+def test_dosai_false_verdict_on_a_finding_in_no_method_is_not_dead_evidence():
+    """dosai states a false verdict for the lambda-body finding it placed in
+    no method, beside a true one for the finding of the same line it did
+    place (the TlsClient.cs pair of the corpus fixture). The unplaced one
+    reads unknown and writes no dead-code presence; a finding with a method
+    keeps the dead reading."""
+    unplaced = _record(
+        "dosai",
+        "weakness",
+        file="TlsClient.cs",
+        line=16,
+        attributes={"ReachableFromEntryPoint": "False", "method": ""},
+    )
+    placed = _record(
+        "dosai",
+        "weakness",
+        file="Gcm.cs",
+        line=19,
+        attributes={"ReachableFromEntryPoint": "False", "method": "Demo.Unused():void"},
+    )
+    crypto_reach.attach_crypto_reach([unplaced, placed], dosai_reports=[{}], dosai_ran=True)
+    attrs = _attrs_of(unplaced)
+    assert attrs[crypto_reach.REACH_ATTR] == "unknown"
+    assert crypto_reach.PRESENCE_ATTR not in attrs
+    assert _attrs_of(placed)[crypto_reach.REACH_ATTR] == "unlikely"
+    assert _attrs_of(placed)[crypto_reach.PRESENCE_ATTR] == "unlikely"
+
+
 def test_dosai_without_a_verdict_answers_unknown_once_dosai_ran():
     record = _record("dosai", "occurrence", file="Gcm.cs", line=20, attributes={})
     crypto_reach.attach_crypto_reach([record], dosai_reports=[{}], dosai_ran=True)

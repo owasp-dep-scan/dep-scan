@@ -229,7 +229,8 @@ def _dosai_axes(
     ``ReachableFromEntryPoint`` true names the entry points that reach the
     use; the exposure reads their ``AuthorizationRequired``. ``false`` is
     the dead-code evidence: nothing dosai saw reaches the use, so Presence
-    falls to ``unlikely`` with it. A record that carries no verdict was one
+    falls to ``unlikely`` with it, except for a finding dosai placed in no
+    method (see below). A record that carries no verdict was one
     dosai looked at without being able to tell, which is ``unknown``.
     """
     attrs = record.attributes if isinstance(record.attributes, dict) else {}
@@ -257,6 +258,22 @@ def _dosai_axes(
             _set_exposure(record, value="unlikely")
         else:
             _set_exposure(record, value="unknown")
+    elif verdict == "False" and record.kind == "weakness" and not attrs.get("method"):
+        # dosai attaches a finding to no method when the use sits in a
+        # lambda or an initializer it did not place, and then states a false
+        # verdict for it even beside a true one for the finding of the same
+        # line that it did place. A verdict about a use dosai could not put
+        # in a method is not evidence that the use is dead.
+        _set_reach(
+            record,
+            value="unknown",
+            engine="dosai",
+            granularity="record",
+            reason=(
+                "dosai placed this finding in no method, so its false reachability "
+                "verdict does not show the use is dead"
+            ),
+        )
     elif verdict == "False":
         _set_reach(
             record,
