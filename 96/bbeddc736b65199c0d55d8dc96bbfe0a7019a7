@@ -1,0 +1,22 @@
+packages/analysis-lib/tests/test_exploitability.py
+  s_7318da1b9edd46::t_feb9718e11f173 1742
+packages/analysis-lib/tests/test_crypto_convert.py
+  s_7318da1b9edd46::t_23e16d2d95ef1d 20
+  s_7318da1b9edd46::t_feb9718e11f173 360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96bbeddc736b65199c0d55d8dc96bbfe0a7019a7",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
