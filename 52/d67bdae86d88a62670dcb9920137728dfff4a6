@@ -1,0 +1,28 @@
+depscan/lib/doctor.py
+  s_a2d7ee18d9f36f::t_58ec130b520083 1125
+  s_a2d7ee18d9f36f::t_5776996efae4c7 1069-1073,1080
+  s_a2d7ee18d9f36f::t_7bd80f116c1959 1346-1348,1351,1359,1361-1363,1374-1378
+  s_a2d7ee18d9f36f::t_f9b0ede64eb4cf 751-863
+  s_a2d7ee18d9f36f::t_d9923807de6c03 1174,1183
+  s_a2d7ee18d9f36f::t_f1b546dfbdfa94 1239,1257
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-doctor.schema.json
+  s_a2d7ee18d9f36f::t_b69d636f43a47b 38-40,59-65,72-75,79-82,86-89,108-111,148-151,155-158,162-165,171-174,185-188,195-198,208-211,215-218,222-225,233-236,240-243,247-250,254-257,280-284,316-322,329-333,344-352
+test/test_doctor.py
+  s_a2d7ee18d9f36f::t_e0d579bc47e380 1335-1468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52d67bdae86d88a62670dcb9920137728dfff4a6",
+  "prompts": {},
+  "sessions": {
+    "s_a2d7ee18d9f36f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_647d8c03-7a8a-4ceb-a4f7-461feeac8528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
