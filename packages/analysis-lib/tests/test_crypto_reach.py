@@ -643,3 +643,61 @@ def test_a_rule_id_never_joins_a_record_to_an_item_at_another_place():
         "rusi", "weakness", attributes={"ruleId": "RUSI-CRYPTO-WEAK-HASH"}
     )
     assert index.for_record(placeless) is item
+
+
+# ---------------------------------------------------------------------------
+# exposure of a TLS setting
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "attributes, expected",
+    [
+        ({"cdx:crypto:tls:configSource": "nginx"}, "likely"),
+        ({"cdx:crypto:tls:settingSource": "tls.createServer.ecdhCurve"}, "likely"),
+        # A client agent dials out and accepts nothing.
+        ({"cdx:crypto:tls:settingSource": "new https.Agent.ecdhCurve"}, None),
+        ({"cdx:crypto:tls:configSource": "golem"}, None),
+        ({}, None),
+    ],
+)
+def test_a_server_tls_setting_is_exposed_and_a_client_setting_is_not(attributes, expected):
+    record = _record("cdxgen", "occurrence", file="conf/nginx.conf", line=3, attributes=attributes)
+    crypto_reach.attach_crypto_reach([record])
+    assert _attrs_of(record).get(crypto_reach.EXPOSURE_ATTR) == expected
+
+
+def test_a_tls_setting_keeps_the_exposure_an_engine_already_answered():
+    record = _record(
+        "dosai",
+        "occurrence",
+        file="Program.cs",
+        line=4,
+        attributes={
+            "ReachableFromEntryPoint": "True",
+            "entryPointIds": "ep1",
+            "cdx:crypto:tls:configSource": "nginx",
+        },
+    )
+    report = {
+        "CryptoDataFlows": {
+            "EntryPoints": [
+                {"Id": "ep1", "Route": "/x", "HttpMethod": "GET", "AuthorizationRequired": True}
+            ]
+        }
+    }
+    crypto_reach.attach_crypto_reach([record], dosai_reports=[report], dosai_ran=True)
+    assert _attrs_of(record)[crypto_reach.EXPOSURE_ATTR] == "unlikely"
+
+
+def test_a_server_tls_setting_overrides_an_unknown_exposure():
+    record = _record(
+        "cdxgen",
+        "occurrence",
+        file="server.js",
+        line=3,
+        attributes={"cdx:crypto:tls:settingSource": "https.createServer.ciphers"},
+    )
+    crypto_reach._set_exposure(record, value="unknown")
+    crypto_reach._apply_tls_exposure([record])
+    assert _attrs_of(record)[crypto_reach.EXPOSURE_ATTR] == "likely"

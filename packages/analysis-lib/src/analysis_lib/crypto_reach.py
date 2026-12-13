@@ -766,6 +766,45 @@ def _apply_barriers(records: Iterable[Evidence]) -> None:
             )
 
 
+#: What cdxgen writes on a TLS component that names where its configuration
+#: applies: ``cdx:crypto:tls:configSource`` for a server's configuration
+#: file, ``cdx:crypto:tls:settingSource`` for a setting written in code.
+TLS_CONFIG_SOURCE_ATTR = "cdx:crypto:tls:configSource"
+TLS_SETTING_SOURCE_ATTR = "cdx:crypto:tls:settingSource"
+
+#: The configuration files that configure a listening server, and the
+#: calls that create one. A client's agent (``new https.Agent``) is not on
+#: the list: it dials out and accepts nothing.
+SERVER_CONFIG_SOURCES = ("nginx", "apache")
+SERVER_SETTING_PREFIXES = ("tls.createserver", "https.createserver", "http2.createsecureserver")
+
+
+def _apply_tls_exposure(records: Iterable[Evidence]) -> None:
+    """Exposure ``likely`` for a TLS setting that applies to a listening
+    server: its configuration file (nginx, Apache) or the call that creates
+    the server. A setting is not an entry point, so no authorization
+    answer exists; the server accepts connections from whoever can reach its
+    port, which is the exposure the plan calls the internet-facing case. A
+    record that already carries a definite exposure answer (``likely`` or
+    ``unlikely``) keeps it; ``unknown`` is no answer."""
+    for record in records:
+        if record.kind not in ("occurrence", "weakness"):
+            continue
+        attrs = record.attributes if isinstance(record.attributes, dict) else {}
+        if attrs.get(EXPOSURE_ATTR) in ("likely", "unlikely"):
+            continue
+        config = str(attrs.get(TLS_CONFIG_SOURCE_ATTR) or "").strip().lower()
+        setting = str(attrs.get(TLS_SETTING_SOURCE_ATTR) or "").strip().lower()
+        if config in SERVER_CONFIG_SOURCES:
+            _set_exposure(record, value="likely", evidence=f"a TLS setting of a {config} server")
+        elif setting.startswith(SERVER_SETTING_PREFIXES):
+            _set_exposure(
+                record,
+                value="likely",
+                evidence=f"a TLS setting on a listening server ({setting})",
+            )
+
+
 # ---------------------------------------------------------------------------
 # entry
 # ---------------------------------------------------------------------------
@@ -828,4 +867,5 @@ def attach_crypto_reach(
     _apply_atom_flows(crypto, flows, atom_ran)
     _apply_test_paths(crypto)
     _apply_barriers(crypto)
+    _apply_tls_exposure(crypto)
     return caveats
