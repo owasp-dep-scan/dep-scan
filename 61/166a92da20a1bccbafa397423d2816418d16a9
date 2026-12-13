@@ -1,0 +1,22 @@
+test/test_corpus_scorer.py
+  s_7318da1b9edd46::t_ffe2f7a27e941d 1050-1075
+contrib/corpus/score.py
+  s_7318da1b9edd46::t_ffe2f7a27e941d 1261,1266-1267,1271-1291
+  s_7318da1b9edd46::t_1e916aea2973f3 1292-1293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61166a92da20a1bccbafa397423d2816418d16a9",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
