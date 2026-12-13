@@ -105,9 +105,8 @@ def test_the_findings_name_the_version_the_doctor_read(tmp_path):
     """A plugin's report names no version of the tool that wrote it, so the
     producer block takes the version from the doctor report; a version the
     doctor could not read stays ``unknown``."""
-    from types import SimpleNamespace
-
     from depscan.lib import pipeline
+    from depscan.lib.doctor import DoctorReport, ToolStatus
 
     ctx, scan = _stage_context(
         tmp_path,
@@ -118,11 +117,16 @@ def test_the_findings_name_the_version_the_doctor_read(tmp_path):
             ("analysis/kosi/universal/root/kosi.json", _load("kosi-report.json")),
         ],
     )
-    ctx.doctor_report = SimpleNamespace(
-        tools_by_name=lambda: {
-            "kosi": SimpleNamespace(version="4.5.0"),
-            "golem": SimpleNamespace(version=None),
-        }
+    ctx.doctor_report = DoctorReport(
+        schema_version="1",
+        depscan_version="test",
+        platform={},
+        tools=[
+            ToolStatus(name="kosi", version="4.5.0"),
+            ToolStatus(name="golem", version=None),
+        ],
+        data={},
+        capabilities=[],
     )
     assert pipeline.stage_memory_safety(ctx, scan)
     findings = _findings(ctx.evidence_records)

@@ -349,6 +349,7 @@ def test_the_zlib_library_links_through_the_mach_o_spelling(zlib_atom_records):
     assessment = assess_finding_axes(
         finding.to_dict(), _spec(), load_rules(), records=[*zlib_atom_records, *records]
     )
+    assert assessment is not None
     assert assessment.axes.presence == "likely"
     assert (assessment.sources or {}).get("presence") == ["atom", "blint"]
 
@@ -378,6 +379,7 @@ def test_the_stripped_executable_of_the_same_source_states_the_caveat(zlib_atom_
     assessment = assess_finding_axes(
         finding.to_dict(), _spec(), load_rules(), records=[*zlib_atom_records, *records]
     )
+    assert assessment is not None
     assert assessment.axes.presence == "unknown"
     assert (assessment.sources or {}).get("presence") == ["atom"]
 
