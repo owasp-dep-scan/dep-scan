@@ -1,0 +1,31 @@
+contrib/ci/gitlab-ci.yml
+  s_7318da1b9edd46::t_87b4cb4b8c7b2d 23
+  s_7318da1b9edd46::t_590fb8d4005842 22,46
+action.yml
+  s_7318da1b9edd46::t_590fb8d4005842 17-18
+contrib/ci/Jenkinsfile
+  s_7318da1b9edd46::t_87b4cb4b8c7b2d 37
+  s_7318da1b9edd46::t_590fb8d4005842 36,47
+documentation/docs/integrate/ci.mdx
+  s_7318da1b9edd46::t_87b4cb4b8c7b2d 32,70
+  s_7318da1b9edd46::t_590fb8d4005842 66,189
+contrib/ci/azure-pipelines.yml
+  s_7318da1b9edd46::t_590fb8d4005842 14,46
+  s_7318da1b9edd46::t_87b4cb4b8c7b2d 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "670fb412695fecafed38da43a8615e19ddd107e1",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
