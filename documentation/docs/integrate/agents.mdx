@@ -50,6 +50,8 @@ The `mcp` verb is not in this table: it has no `--format` option and writes no j
 | `explain_finding` | the finding, the scan-wide explanation and the `why` document of the finding, or the spill envelope | `depscan-mcp-explain_finding-output` |
 | `coverage` | the stages, the not-assessed reasons and the checks not run, or the spill envelope | `depscan-mcp-coverage-output` |
 | `list_components` | one page of BOM components, each with its handle, with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_components-output` |
+| `list_services` | one page of the scan's CycloneDX services (name, endpoints, stated authentication, trust zone, source, finding count), with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_services-output` |
+| `list_ai_components` | one page of the scan's AI inventory (models, datasets, MCP servers, agent configurations), with `nextCursor` when more remain, or the spill envelope | `depscan-mcp-list_ai_components-output` |
 | `list_projects` | one page of the scan's projects and its units, each with its handle, and `scanDir`, or the spill envelope | `depscan-mcp-list_projects-output` |
 | `get_evidence` | one page of the evidence records that answer a purl, file, line or symbol question, each with its `ev-` id, its locations, its callstack frames and the raw report path relative to `scanDir`, with `total` and `nextCursor`, or the spill envelope | `depscan-mcp-get_evidence-output` |
 | `get_slices` | one page of the records of one slices kind for one project, with `scanDir`, `total`, `nextCursor` and `slicesFile` when the selection names one file, or the spill envelope | `depscan-mcp-get_slices-output` |
