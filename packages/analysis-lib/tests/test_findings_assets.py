@@ -36,6 +36,10 @@ def test_every_type_builds_and_validates_on_a_finding():
         make_asset("kernel", release="6.8.0-45-generic", arch="arm64"),
         make_asset("workload", kind="Pod", namespace="web", name="api", container="proxy"),
         make_asset("service", kind="ClusterIP", namespace="web", name="api"),
+        make_asset("model", name="pkg:huggingface/distilbert/distilbert-base-uncased"),
+        make_asset("dataset", name="pkg:huggingface/datasets/imdb"),
+        make_asset("mcp-server", name="remote-tools"),
+        make_asset("agent-config", name=".claude/settings.json"),
         make_asset("host", id=HOST_ID),
     ]
     assert [asset.type for asset in assets] == list(ASSET_TYPES)

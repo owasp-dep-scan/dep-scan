@@ -46,6 +46,10 @@ ASSET_TYPES = (
     "kernel",
     "workload",
     "service",
+    "model",
+    "dataset",
+    "mcp-server",
+    "agent-config",
     "host",
 )
 
@@ -70,7 +74,21 @@ _IDENTITY_FIELDS = {
     "operating-system": ("family", "name", "version"),
     "kernel": ("release", "arch"),
     "workload": ("kind", "namespace", "name", None, "container"),
-    "service": ("kind", "namespace", "name"),
+    # A CycloneDX service states its group and its provider, but not every
+    # producer states a namespace, so the namespace enters the identity
+    # only when the producer states one; the kind and the name always do.
+    "service": ("kind", None, "namespace", "name"),
+    # A model, a dataset, an MCP server and an agent configuration are
+    # identified by the name the producer states for them, the purl a
+    # model or dataset carries without its version where it has one, or
+    # the relative path of the configuration file. The revision, the
+    # provider and the transport are facts about the asset, kept in the
+    # record attributes, not in its identity, so pinning a model does
+    # not make it a different asset.
+    "model": ("name",),
+    "dataset": ("name",),
+    "mcp-server": ("name",),
+    "agent-config": ("name",),
     "host": ("id",),
 }
 

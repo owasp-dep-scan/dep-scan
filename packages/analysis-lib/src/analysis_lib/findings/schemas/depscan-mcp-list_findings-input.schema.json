@@ -55,6 +55,8 @@
           "cdxgen",
           "tracebom",
           "cdx-audit",
+          "saasbom",
+          "aibom",
           "blint",
           "crypto",
           "memory-safety",
