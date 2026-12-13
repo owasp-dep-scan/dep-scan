@@ -1,0 +1,23 @@
+.github/workflows/pythonapp.yml
+  s_7318da1b9edd46::t_35872ad492316d 29
+AGENTS.md
+  s_7318da1b9edd46::t_35872ad492316d 154-155
+.git-blame-ignore-revs
+  s_7318da1b9edd46::t_577bcebe1f0ca3 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9f601faf56dae8e24a263bbc92f221d31c30013",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
