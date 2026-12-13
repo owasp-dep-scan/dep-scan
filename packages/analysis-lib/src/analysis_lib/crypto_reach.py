@@ -35,6 +35,7 @@ import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import Evidence, EvidenceCaveat
+from analysis_lib.evidence.service_facts import authentication_from_words, is_outbound
 from analysis_lib.reachability import counts_as_reached
 
 #: The axis values the crypto attributes carry; the exploitability module's
@@ -796,20 +797,70 @@ def _crypto_service_value(attributes: Mapping[str, Any]) -> Optional[str]:
     return None
 
 
+def _tls_server_evidence(attrs: Mapping[str, Any]) -> Optional[str]:
+    """What names the record as the TLS setting of a listening server (a
+    server's configuration file, or the call that creates one), or
+    ``None`` for any other record."""
+    config = str(attrs.get(TLS_CONFIG_SOURCE_ATTR) or "").strip().lower()
+    setting = str(attrs.get(TLS_SETTING_SOURCE_ATTR) or "").strip().lower()
+    if config in SERVER_CONFIG_SOURCES:
+        return f"a TLS setting of a {config} server"
+    if setting.startswith(SERVER_SETTING_PREFIXES):
+        return f"a TLS setting on a listening server ({setting})"
+    return None
+
+
+def _file_answer(
+    entries: List[Tuple[Optional[int], str, str]], line: Optional[int], file: str
+) -> Optional[Tuple[str, str]]:
+    """The answer the services served from one file give a crypto record
+    in it, or ``None``.
+
+    Services that state the same answer give it. Services that disagree
+    answer by line when the record and every service state one: the
+    service whose line is the last at or above the record's holds the
+    handler. Without lines the disagreement is unknown, said so. An
+    ``unlikely`` answer (an authenticated service) needs that line
+    evidence: authentication on one handler says nothing about other
+    uses in the same file, so a file with no lines gives no lowering.
+    """
+    values = {value for _start, value, _evidence in entries}
+    located = all(start is not None for start, _v, _e in entries)
+    if located and line is not None:
+        starts = [(start, value, evidence) for start, value, evidence in entries if start]
+        held = [item for item in starts if item[0] <= line]
+        if held:
+            start = max(item[0] for item in held)
+            chosen = [item for item in held if item[0] == start]
+            best = min(chosen, key=lambda item: _EXPOSURE_RANK[item[1]])
+            return best[1], best[2]
+    if len(values) > 1:
+        return "unknown", f"the services served from {file} state different authentication"
+    best_entry = entries[0]
+    if best_entry[1] == "unlikely":
+        return None
+    return best_entry[1], best_entry[2]
+
+
+_EXPOSURE_RANK = {"likely": 0, "unknown": 1, "unlikely": 2}
+
+
 def _apply_service_exposure(records: Iterable[Evidence], crypto: Iterable[Evidence]) -> None:
     """Exposure from a joined service, where a service answered.
 
     A CycloneDX service joined to the crypto record's package, or
     serving from the record's file, states whether the use sits behind
-    a public or an authenticated boundary; that answer stands over the
-    TLS-server rule below, which applies only where no service
-    answered. ``unknown`` from a service (a stdio MCP server, a
-    boundary crossing with no authentication fact) does not block the
-    TLS rule, which is the more specific fact for a server setting.
+    a public or an authenticated boundary. A service the application
+    calls (outbound) is no boundary and answers nothing. The answer of
+    an authenticated service never lowers the exposure of a TLS server
+    setting: the handshake happens before any application
+    authentication, so the TLS-server rule below decides those records.
+    ``unknown`` from a service (a stdio MCP server, a boundary crossing
+    with no authentication fact) does not block that rule either.
     """
-    rank = {"likely": 0, "unknown": 1, "unlikely": 2}
+    rank = _EXPOSURE_RANK
     by_purl: Dict[str, Tuple[str, str]] = {}
-    by_file: Dict[str, Tuple[str, str]] = {}
+    by_file: Dict[str, List[Tuple[Optional[int], str, str]]] = {}
 
     def offer(table: Dict[str, Tuple[str, str]], key: str, value: str, evidence: str) -> None:
         current = table.get(key)
@@ -822,31 +873,27 @@ def _apply_service_exposure(records: Iterable[Evidence], crypto: Iterable[Eviden
         attributes = record.attributes if isinstance(record.attributes, Mapping) else {}
         value: Optional[str] = None
         purls: List[str] = []
+        ambiguous: List[str] = []
         if record.producer.name == "cdxgen" and "detector" in attributes:
+            if is_outbound(attributes):
+                continue
             value = _crypto_service_value(attributes)
             purls = [
                 purl
                 for purl in attributes.get("joinedPurls") or []
                 if isinstance(purl, str) and purl
             ]
+            ambiguous = [
+                purl
+                for purl in attributes.get("joinedAmbiguousPurls") or []
+                if isinstance(purl, str) and purl
+            ]
         elif record.producer.name in ("kosi", "golem", "rusi"):
             raw = attributes.get("authentication")
-            words = set()
-            if isinstance(raw, str):
-                words = {word.strip().lower() for word in raw.replace(",", " ").split()}
-            elif isinstance(raw, list):
-                words = {
-                    word.strip().lower()
-                    for item in raw
-                    if isinstance(item, str)
-                    for word in item.replace(",", " ").split()
-                }
-            if words & {"anonymous", "none", "no-auth", "unauthenticated", "public"}:
-                value = "likely"
-            elif words:
-                value = "unlikely"
-            else:
-                value = "unknown"
+            states = authentication_from_words(
+                [raw] if isinstance(raw, str) else list(raw) if isinstance(raw, list) else []
+            )
+            value = "unknown" if states is None else "unlikely" if states else "likely"
             purls = list(record.subject.purls)
             for field in ("handlerPurl", "modulePurl"):
                 if isinstance(attributes.get(field), str):
@@ -861,9 +908,18 @@ def _apply_service_exposure(records: Iterable[Evidence], crypto: Iterable[Eviden
         )
         for purl in purls:
             offer(by_purl, purl, value, evidence)
+        for purl in ambiguous:
+            offer(
+                by_purl,
+                purl,
+                "unknown",
+                f"{evidence}, in a file whose services state different authentication",
+            )
         for location in record.locations or []:
             if location.file:
-                offer(by_file, _fold_file(location.file), value, evidence)
+                by_file.setdefault(_fold_file(location.file), []).append(
+                    (location.line, value, evidence)
+                )
     if not by_purl and not by_file:
         return
     for record in crypto:
@@ -879,9 +935,15 @@ def _apply_service_exposure(records: Iterable[Evidence], crypto: Iterable[Eviden
                 if answer is None or rank[candidate[0]] < rank[answer[0]]:
                     answer = candidate
         if answer is None:
-            answer = by_file.get(_record_file(record))
-        if answer is not None:
-            _set_exposure(record, value=answer[0], evidence=answer[1])
+            file = _record_file(record)
+            entries = by_file.get(file)
+            if entries:
+                answer = _file_answer(entries, _record_line(record), file)
+        if answer is None:
+            continue
+        if answer[0] != "likely" and _tls_server_evidence(attrs):
+            continue
+        _set_exposure(record, value=answer[0], evidence=answer[1])
 
 
 def _apply_tls_exposure(records: Iterable[Evidence]) -> None:
@@ -898,16 +960,9 @@ def _apply_tls_exposure(records: Iterable[Evidence]) -> None:
         attrs = record.attributes if isinstance(record.attributes, dict) else {}
         if attrs.get(EXPOSURE_ATTR) in ("likely", "unlikely"):
             continue
-        config = str(attrs.get(TLS_CONFIG_SOURCE_ATTR) or "").strip().lower()
-        setting = str(attrs.get(TLS_SETTING_SOURCE_ATTR) or "").strip().lower()
-        if config in SERVER_CONFIG_SOURCES:
-            _set_exposure(record, value="likely", evidence=f"a TLS setting of a {config} server")
-        elif setting.startswith(SERVER_SETTING_PREFIXES):
-            _set_exposure(
-                record,
-                value="likely",
-                evidence=f"a TLS setting on a listening server ({setting})",
-            )
+        evidence = _tls_server_evidence(attrs)
+        if evidence:
+            _set_exposure(record, value="likely", evidence=evidence)
 
 
 # ---------------------------------------------------------------------------

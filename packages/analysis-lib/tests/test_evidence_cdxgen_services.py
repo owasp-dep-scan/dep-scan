@@ -113,7 +113,8 @@ def test_an_openapi_operation_security_requirement_is_stated():
                 "name": "cards",
                 "endpoints": ["/cards"],
                 "properties": [
-                    {"name": "cdx:openapi:operationSecurity", "value": "bearerAuth"},
+                    {"name": "internal:SrcFile", "value": "openapi.json"},
+                    {"name": "cdx:openapi:operationSecurity", "value": '[{"bearerAuth": []}]'},
                 ],
             }
         ]
@@ -143,7 +144,11 @@ def test_an_mcp_service_carries_the_mcp_server_asset_and_transport():
     }
     record = _service(_extract(bom), "remote-tools")
     assert record.attributes["detector"] == "mcp"
-    assert record.attributes["authenticated"] is False
+    # An entry read from a client's configuration says what the client
+    # sends: the server's authentication is unknown and the entry is
+    # outbound.
+    assert record.attributes["authenticatedState"] == "unknown"
+    assert record.attributes["direction"] == "outbound"
     assert record.attributes["transport"] == "streamable-http"
     assert record.attributes["toolCount"] == "3"
     assert record.subject.assets[0].type == "mcp-server"
