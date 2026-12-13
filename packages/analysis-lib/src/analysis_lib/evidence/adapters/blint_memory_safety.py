@@ -37,9 +37,9 @@ The statements are capped per document, so a large binary states its gaps
 without flooding the scan; a result with no record and a gap caveat is a
 binary that was not assessed, never a clean one.
 
-A document of another format version, without a usable binary block, or
-whose findings cannot be read, is not assessed with the reason, never
-partly read.
+The document is read by shape, never by the version it states: a
+document without a usable binary block, or whose findings cannot be read,
+is not assessed with the reason, never partly read.
 """
 
 from __future__ import annotations
@@ -72,11 +72,6 @@ PRODUCER_NAME = "blint"
 #: The suffix of the document's file name, which the review directory
 #: holds one of per binary.
 MEMSAFE_SUFFIX = "-memory-safety.json"
-
-#: The document format this reader reads. A document of another version is
-#: not assessed: the shapes behind the versions differ and reading one as
-#: another would misstate what blint said.
-FORMAT_VERSION = "1"
 
 #: How many of a coverage record's ``not_assessed`` entries become
 #: sentences before the rest are counted by reason.
@@ -197,8 +192,7 @@ def extract(
     A finding that cannot be read is dropped and counted in a
     ``record-skipped`` caveat on the result, and findings that were dropped
     but nothing else is a not-assessed result. A document of another
-    format version, or one whose binary block is unusable, is not assessed
-    with the reason.
+    one whose binary block is unusable, is not assessed with the reason.
     """
     document, problem = _parse_document(report)
     if problem:
@@ -207,12 +201,6 @@ def extract(
         return not_assessed(
             "the blint memory-safety document was not assessed: it holds a "
             f"{type(document).__name__}, not the document object"
-        )
-    version = as_str(document.get("format_version"))
-    if version != FORMAT_VERSION:
-        return not_assessed(
-            "the blint memory-safety document was not assessed: its format version is "
-            f"{version or 'unstated'} and this reader reads {FORMAT_VERSION}"
         )
     binary_block = as_dict(document.get("binary"))
     binary_path = as_str(binary_block.get("path")) if isinstance(binary_block, dict) else None
@@ -247,7 +235,7 @@ def extract(
     producer_block = EvidenceProducer(
         name=PRODUCER_NAME,
         version=as_str(document.get("blint_version")) or producer_version or "unknown",
-        report_schema_version=FORMAT_VERSION,
+        report_schema_version=as_str(document.get("format_version")) or "unknown",
     )
     purls, component_ref = binary_subject(
         binary_relative, components, binary_path=binary_relative, install_index=install_index
@@ -404,7 +392,6 @@ def coverage_gaps(report, source_root: Optional[str] = None) -> List[str]:
 
 
 __all__ = [
-    "FORMAT_VERSION",
     "MEMSAFE_SUFFIX",
     "PRODUCER_NAME",
     "coverage_gaps",

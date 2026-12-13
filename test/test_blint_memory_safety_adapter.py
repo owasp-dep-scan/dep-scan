@@ -72,7 +72,7 @@ def test_a_finding_becomes_a_weakness_record():
     assert record.polarity == "positive"
     assert record.producer.name == "blint"
     assert record.producer.version == "4.1.1"
-    assert record.producer.report_schema_version == adapter.FORMAT_VERSION
+    assert record.producer.report_schema_version == "1"
     assert record.locations[0].file == LIBSIZES
     assert record.locations[0].method == "consume"
     attributes = record.attributes
@@ -220,12 +220,12 @@ def test_a_document_that_cannot_be_read_is_not_assessed():
     assert not_an_object.status == "not-assessed"
     assert "not the document object" in (not_an_object.reason or "")
 
-    other_version = adapter.extract(
-        {**_load("libsizes.so-memory-safety.json"), "format_version": "2"},
-        source="analysis/blint/binary/root/x.json",
-    )
-    assert other_version.status == "not-assessed"
-    assert "format version is 2" in (other_version.reason or "")
+    # The version the document states decides nothing: the shape is read.
+    for stated in ("2", None):
+        document = {**_load("libsizes.so-memory-safety.json"), "format_version": stated}
+        other_version = _extract(document)
+        assert other_version.status == "completed"
+        assert len(other_version.records) == 2
 
     no_binary = adapter.extract(
         {"format_version": "1", "binary": {}, "findings": []},
