@@ -267,3 +267,62 @@ def test_two_types_of_one_tree_run_the_rusi_pass_once(tmp_path, monkeypatch):
     assert pipeline.stage_memory_safety(ctx, second)
     assert len(called) == 1, called
     assert len(_findings(ctx.evidence_records)) == 2
+
+
+def test_a_stable_backend_run_states_that_the_compiler_rules_did_not_run(tmp_path, monkeypatch):
+    """A crate the stable backend found nothing in is not a crate the rules
+    that need the compiler backend passed: the entry says so beside the
+    findings, and a rusi that lists its skipped rules says which instead."""
+    from depscan.lib import pipeline
+    from xbom_lib import rusi as rusi_mod
+
+    def fake_pass(src_dir, out_path, **kwargs):
+        with open(out_path, "w", encoding="utf-8") as fp:
+            json.dump(_load("rusi-findings.json"), fp)
+        return rusi_mod.RusiResult(success=True, report_path=out_path)
+
+    monkeypatch.setattr(rusi_mod, "run_rusi_memory_safety", fake_pass)
+    monkeypatch.setattr(
+        "depscan.lib.pipeline.memory_safety_lib.has_rust_sources", lambda tree: True
+    )
+    ctx, scan = _stage_context(
+        tmp_path,
+        "rust",
+        _bom({"type": "library", "name": "shared", "purl": "pkg:cargo/shared@1.0.0"}),
+        src_files=["Cargo.toml"],
+    )
+    assert pipeline.stage_memory_safety(ctx, scan)
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "completed"
+    details = [c["detail"] for c in entry["caveats"] if c["kind"] == "coverage-gap"]
+    assert any("stable backend ran" in detail for detail in details), details
+    assert any("stable backend ran" in line for line in scan.not_assessed)
+
+
+def test_a_failed_rusi_pass_is_a_caveat_of_an_entry_that_read_other_records(
+    tmp_path, monkeypatch
+):
+    from depscan.lib import pipeline
+    from xbom_lib import rusi as rusi_mod
+
+    monkeypatch.setattr(
+        rusi_mod,
+        "run_rusi_memory_safety",
+        lambda *a, **k: rusi_mod.RusiResult(success=False, command_output="boom"),
+    )
+    monkeypatch.setattr(
+        "depscan.lib.pipeline.memory_safety_lib.has_rust_sources", lambda tree: True
+    )
+    ctx, scan = _stage_context(
+        tmp_path,
+        "universal",
+        _bom({"type": "library", "name": "native-dep", "purl": "pkg:golang/example.com/native-dep@1.0.0"}),
+        reports=[("analysis/golem/universal/root/golem.json", _load("golem-report.json"))],
+        src_files=["Cargo.toml"],
+    )
+    assert pipeline.stage_memory_safety(ctx, scan)
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "completed"
+    assert entry["recordCount"] > 0
+    details = [c["detail"] for c in entry["caveats"] if c["kind"] == "coverage-gap"]
+    assert any("the pass failed (boom)" in detail for detail in details), details

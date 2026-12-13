@@ -4118,8 +4118,15 @@ def _plugin_memsafe_results(
             # One pass per tree: another type of the same scan that reads
             # the same tree already ran it and holds its findings.
             ctx.memory_safety_trees[rusi_key] = str(scan.project_type or "")
+            stated = len(not_assessed)
             document, run = _run_rusi_memsafe_pass(
                 ctx, scan, tree, options, token, unit, not_assessed
+            )
+            # What the pass says about itself is the entry's caveat as well
+            # as the scan's not-assessed line, so an entry that read other
+            # records still carries it.
+            caveats.extend(
+                {"kind": "coverage-gap", "detail": statement} for statement in not_assessed[stated:]
             )
             if run is not None:
                 producer_runs.append(run)
@@ -4339,6 +4346,15 @@ def _run_rusi_memsafe_pass(
         return None, run
     run["status"] = "completed"
     run["findings"] = _scan_relative(ctx, findings_file)
+    if not (isinstance(document, dict) and isinstance(document.get("skipped_rules"), list)):
+        # The stable backend never runs the rules that need the compiler
+        # backend, and this rusi's findings array does not list them, so a
+        # crate with no finding is not a crate those rules passed.
+        not_assessed.append(
+            "rusi memory-safety: the stable backend ran, so the rules that need the compiler "
+            "backend did not run, and this rusi does not list them; the crate is not assessed "
+            "for the defects those rules find"
+        )
     return document, run
 
 
