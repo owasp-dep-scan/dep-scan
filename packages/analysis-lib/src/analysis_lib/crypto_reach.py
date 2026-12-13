@@ -445,6 +445,7 @@ class _JoinIndex:
         self.by_file: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
         self.by_rule: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
         self.engines: set = set()
+        self.roots = roots
         for item in _join_items(document or {}):
             engine = str(item.get("Engine") or "")
             self.engines.add(engine)
@@ -476,16 +477,27 @@ class _JoinIndex:
             found = self.by_place.get(place_key)
             if found:
                 return found[0]
-        found = self.by_file.get((engine, file))
-        if found:
-            return found[0]
+        # A package or file answer speaks for every line of its file; a
+        # function answer speaks for that function only, so another line of
+        # the file never takes it.
+        for item in self.by_file.get((engine, file)) or []:
+            if _item_granularity(item) in ("package", "file"):
+                return item
         attrs = record.attributes if isinstance(record.attributes, dict) else {}
         rule = str(attrs.get("ruleId") or "")
         if rule:
-            found = self.by_rule.get((engine, rule))
-            if found:
-                return found[0]
+            # The rule alone joins only where a place is missing: the same
+            # rule at another place is another use with its own answer.
+            for item in self.by_rule.get((engine, rule)) or []:
+                item_file = _relative_to_root(str(item.get("File") or ""), self.roots)
+                if not file or not item_file:
+                    return item
         return None
+
+
+def _item_granularity(item: Mapping[str, Any]) -> str:
+    answer = item.get("Reach")
+    return str(answer.get("granularity") or "") if isinstance(answer, Mapping) else ""
 
 
 def _relative_to_root(file: str, roots: Sequence[str]) -> str:

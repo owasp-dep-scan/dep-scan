@@ -546,3 +546,72 @@ def test_the_scala_join_is_not_assessed_on_atom_tools_main():
     record = _record("scalasem", "occurrence", file="src/main.scala", line=5)
     crypto_reach.attach_crypto_reach([record])
     assert crypto_reach.REACH_ATTR not in _attrs_of(record)
+
+
+# ---------------------------------------------------------------------------
+# the join finds a record's item by its own place
+# ---------------------------------------------------------------------------
+
+
+def _join_document(*items):
+    return {"engines": [{"engine": "rusi", "items": list(items)}]}
+
+
+def _function_item(file, line, function):
+    return {
+        "Engine": "rusi",
+        "File": f"{SOURCE_ROOT}/{file}",
+        "LineNumber": line,
+        "Reach": {
+            "granularity": "function",
+            "function": function,
+            "state": "in-graph-no-endpoint-reach",
+        },
+    }
+
+
+def test_a_function_answer_is_not_given_to_another_line_of_the_file():
+    """The join item of one function answers for that function only. A use
+    elsewhere in the same file, which the join has no item for, is not
+    assessed and does not read the neighbouring function's answer."""
+    document = _join_document(_function_item("src/job.rs", 29, "cryptopg::job::nightly"))
+    index = crypto_reach._JoinIndex(document, [SOURCE_ROOT])
+    on_item = _record("rusi", "occurrence", file="src/job.rs", line=29)
+    elsewhere = _record("rusi", "occurrence", file="src/job.rs", line=80)
+    assert index.for_record(on_item) is not None
+    assert index.for_record(elsewhere) is None
+    crypto_reach._apply_join([elsewhere], index, "")
+    attrs = _attrs_of(elsewhere)
+    assert attrs[crypto_reach.REACH_ATTR] == "not_assessed"
+
+
+def test_a_package_answer_still_covers_the_other_lines_of_its_file():
+    package = {
+        "Engine": "rusi",
+        "File": f"{SOURCE_ROOT}/src/job.rs",
+        "LineNumber": 8,
+        "Reach": {"granularity": "package", "package": "cryptopg", "packageOnFlow": False},
+    }
+    index = crypto_reach._JoinIndex(_join_document(package), [SOURCE_ROOT])
+    other_line = _record("rusi", "occurrence", file="src/job.rs", line=80)
+    assert index.for_record(other_line) is package
+
+
+def test_a_rule_id_never_joins_a_record_to_an_item_at_another_place():
+    """Two uses of one rule sit in two files; the item of the first is not
+    the answer for the second."""
+    item = _function_item("src/a.rs", 5, "cryptopg::a::f")
+    item["RuleId"] = "RUSI-CRYPTO-WEAK-HASH"
+    index = crypto_reach._JoinIndex(_join_document(item), [SOURCE_ROOT])
+    other = _record(
+        "rusi",
+        "weakness",
+        file="src/b.rs",
+        line=7,
+        attributes={"ruleId": "RUSI-CRYPTO-WEAK-HASH"},
+    )
+    assert index.for_record(other) is None
+    placeless = _record(
+        "rusi", "weakness", attributes={"ruleId": "RUSI-CRYPTO-WEAK-HASH"}
+    )
+    assert index.for_record(placeless) is item
