@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-list_services-output:1",
+  "title": "dep-scan mcp list_services output",
+  "description": "The document the list_services tool of `depscan mcp` returns: one page of the scan's CycloneDX services as the evidence records state them, with nextCursor when more pages remain, or, when even one page would exceed the server's response budget, the spill envelope with the file the page was written to and the number of services in it. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them.",
+  "oneOf": [
+    {
+      "title": "one page of services",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["services", "scan", "total", "grounding", "next"],
+      "properties": {
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/service"
+          },
+          "description": "The services of this page, in name order."
+        },
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cursor to pass as the next call's cursor argument to read the page after this one. Present only when more services remain."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many services the scan holds, across every page."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    },
+    {
+      "title": "the result spilled to a file",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count", "grounding", "next"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of services the spilled file holds."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "authentication", "findings"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The service name, as the CycloneDX service carries it."
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The endpoints the service states, routes and URLs as the producer wrote them."
+        },
+        "authentication": {
+          "enum": ["stated-authenticated", "stated-unauthenticated", "not stated"],
+          "description": "The authentication the producing detector stated for the service: stated-authenticated or stated-unauthenticated when a trusted producer (dosai, kosi, golem, rusi, scalasem, an MCP configuration, or an OpenAPI security requirement on the operation) stated it, not stated when no producer did. A value guessed from call text reads not stated."
+        },
+        "trustZone": {
+          "type": "string",
+          "description": "The trust zone the service states (for example public or internal), or - when it states none."
+        },
+        "source": {
+          "type": "string",
+          "description": "The detector that produced the service, named by its property prefix (dosai, kosi, atom, openapi-file, compose, mcp) as the record states it."
+        },
+        "findings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings of the scan sit on this service: findings naming its asset or citing its evidence record."
+        }
+      }
+    }
+  }
+}

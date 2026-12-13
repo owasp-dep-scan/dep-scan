@@ -92,6 +92,7 @@ from depscan.lib import (
     cdx_audit,
     crypto_review,
     explainer,
+    service_ai_review,
     supply_chain_review,
     utils,
 )
@@ -1667,6 +1668,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
     if not target:
         return
     try:
+        services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
         html_report.render_documents(
             findings=findings,
             focus=focus_doc,
@@ -1677,6 +1679,8 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             dependencies=html_report.dependency_facts(
                 str(ctx.reports_dir), findings, manifest=manifest
             ),
+            services=services,
+            ai_inventory=ai_inventory,
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
@@ -8243,6 +8247,40 @@ def _render_crypto(ctx, *, target=None) -> None:
         out.print(crypto_review.crypto_table(rows))
 
 
+def _render_services_ai(ctx, *, target=None) -> None:
+    """Print the services and AI inventory tables on the console.
+
+    The rows come from this scan's evidence records, the same records
+    the findings converters read, with the finding counts from the
+    findings those converters build under the same gates. A scan whose
+    BOMs carry no services and no AI inventory prints nothing here.
+    """
+    if ctx.args.no_vuln_table:
+        return
+    records = list(getattr(ctx, "evidence_records", None) or [])
+    if not records:
+        return
+    out = target if target is not None else console
+    converters = tuple(name for name in ("saasbom", "aibom") if _FINDINGS_WHEN[name](ctx))
+    findings = (
+        scan_directory.build_findings(
+            [],
+            converters=converters,
+            evidence_records=records,
+            grading_rules=getattr(ctx, "grading_rules", None),
+            converter_kwargs=_finding_converter_kwargs(ctx),
+        )
+        if converters
+        else []
+    )
+    rows = service_ai_review.service_rows(records, findings)
+    if rows:
+        out.print(service_ai_review.services_table(rows))
+    inventory = service_ai_review.ai_inventory_rows(records)
+    if not service_ai_review.ai_inventory_is_empty(inventory):
+        out.print(service_ai_review.ai_inventory_table(inventory))
+
+
 def prints_focus_summary() -> bool:
     """Whether the end of a scan prints the verdict and focus set: not under
     ``--quiet``, and not with JSON output, whose stdout is one document and
@@ -8259,6 +8297,7 @@ def stage_render_reports(ctx):
     _render_binary_review(ctx, target=rec)
     _render_supply_chain(ctx, target=rec)
     _render_crypto(ctx, target=rec)
+    _render_services_ai(ctx, target=rec)
     # The decisions and gate block prints last into the recorded level-2 report.
     decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
     # The level-2 text above joins the sections the console recorded since

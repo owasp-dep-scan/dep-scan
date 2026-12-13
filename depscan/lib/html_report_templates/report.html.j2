@@ -495,6 +495,50 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 {% endif %}
 </section>
 
+<section id="services">
+<h2>Services</h2>
+{% if services %}
+<table class="plain">
+  <thead><tr><th>Service</th><th>Endpoints</th><th>Authentication</th><th>Trust zone</th><th>Source</th><th>Findings</th></tr></thead>
+  <tbody>
+  {% for service in services %}
+    <tr>
+      <td><code>{{ service.name }}</code></td>
+      <td>{% for endpoint in service.endpoints %}<code>{{ endpoint }}</code> {% endfor %}</td>
+      <td>{{ service.authentication }}</td>
+      <td>{{ service.trustZone }}</td>
+      <td>{{ service.source }}</td>
+      <td>{{ service.findings }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p class="muted">No CycloneDX services in this scan's evidence.</p>
+{% endif %}
+</section>
+
+<section id="ai-inventory">
+<h2>AI inventory</h2>
+{% if ai_inventory %}
+  {% for group, label in [('models', 'Models'), ('datasets', 'Datasets'), ('mcpServers', 'MCP servers'), ('agentConfigs', 'Agent configurations')] %}
+  {% if ai_inventory.get(group) %}
+  <h3>{{ label }}</h3>
+  <table class="plain">
+    <thead><tr><th>Name</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for item in ai_inventory[group] %}
+      <tr><td><code>{{ item.purl or item.name }}</code></td><td>{{ item.detail or '-' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% endfor %}
+{% else %}
+  <p class="muted">No AI inventory in this scan's evidence.</p>
+{% endif %}
+</section>
+
 <section id="policy">
 <h2>Policy result</h2>
 {% if gate.present %}

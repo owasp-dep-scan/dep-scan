@@ -1,4 +1,4 @@
-"""The ten MCP tools, driven through the SDK's in-memory client session.
+"""The MCP tools, driven through the SDK's in-memory client session.
 
 Every call goes over the protocol the way a client drives the server: the
 server is built with :func:`depscan.mcp_server.server.build_server`, the
@@ -53,7 +53,7 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The nineteen tools, in registration order.
+#: The twenty-one tools, in registration order.
 TOOL_NAMES = (
     "use_scan",
     "scan_summary",
@@ -65,6 +65,8 @@ TOOL_NAMES = (
     "explain_finding",
     "coverage",
     "list_components",
+    "list_services",
+    "list_ai_components",
     "list_projects",
     "get_evidence",
     "get_slices",
@@ -351,7 +353,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_eighteen_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_twenty_one_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
@@ -1967,6 +1969,92 @@ def test_list_components_returns_the_bom_components(open_session, make_scan_dir)
     assert component["version"] == "2.32.1"
     assert component["purl"] == "pkg:pypi/requests@2.32.1"
     assert component["bomRef"] == "pkg:pypi/requests@2.32.1"
+
+
+def _seed_service_ai_evidence(scan_dir):
+    """Write the services and AI inventory of a hand BOM into the scan's
+    evidence store, the way the scan pipeline's final build would."""
+    from analysis_lib.evidence import store as evidence_store
+    from analysis_lib.evidence.adapters.cdxgen import extract as cdxgen_extract
+
+    bom = {
+        "components": [
+            {
+                "type": "machine-learning-model",
+                "name": "model",
+                "purl": "pkg:huggingface/org/model",
+                "properties": [{"name": "cdx:ai:provider", "value": "huggingface"}],
+            }
+        ],
+        "services": [
+            {
+                "bom-ref": "urn:service:api:1",
+                "name": "public-api",
+                "endpoints": ["https://api.example.com/orders"],
+                "properties": [{"name": "cdx:dosai:authorizationRequired", "value": "false"}],
+            }
+        ],
+    }
+    result = cdxgen_extract(bom, source="sbom-python.cdx.json")
+    assert result.status == "completed"
+    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), result.records)
+
+
+def test_list_services_returns_the_scan_services(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("plain")
+    _seed_service_ai_evidence(scan_dir)
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_services-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 1
+    service = document["services"][0]
+    assert service["name"] == "public-api"
+    assert service["authentication"] == "stated-unauthenticated"
+    assert service["source"] == "dosai"
+    assert service["findings"] == 0
+
+
+def test_list_ai_components_returns_the_inventory(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("plain")
+    _seed_service_ai_evidence(scan_dir)
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_ai_components",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_ai_components-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 1
+    component = document["components"][0]
+    assert component["kind"] == "model"
+    assert component["purl"] == "pkg:huggingface/org/model"
+    assert "provider huggingface" in component["detail"]
+
+
+def test_list_services_on_a_scan_without_services_is_an_empty_page(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("plain")
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_services-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 0
+    assert document["services"] == []
 
 
 def test_list_components_refuses_a_scan_without_a_bom(open_session, make_scan_dir):

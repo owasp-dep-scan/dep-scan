@@ -44,6 +44,7 @@ from depscan.lib import (
     crypto_review,
     decisions as decisions_lib,
     focus_render,
+    service_ai_review,
     supply_chain_review,
 )
 from depscan.lib import placement as placement_lib
@@ -365,6 +366,18 @@ def _render_crypto(result) -> None:
     rows = crypto_review.crypto_rows(result.findings)
     if rows:
         console.print(crypto_review.crypto_table(rows))
+
+
+def _render_services_ai(result) -> None:
+    """Print the services and AI inventory tables of a saved directory,
+    from its evidence store and the findings its file holds."""
+    records = service_ai_review.records_for_scan(result.reports_dir)
+    rows = service_ai_review.service_rows(records, result.findings)
+    if rows:
+        console.print(service_ai_review.services_table(rows))
+    inventory = service_ai_review.ai_inventory_rows(records)
+    if not service_ai_review.ai_inventory_is_empty(inventory):
+        console.print(service_ai_review.ai_inventory_table(inventory))
 
 
 def _run_json_report(
@@ -721,6 +734,9 @@ def run_report_args(args: argparse.Namespace) -> int:
         from jinja2 import TemplateError
 
         try:
+            services, ai_inventory = html_report.service_ai_facts(
+                str(result.reports_dir), result.findings
+            )
             html_report.render_documents(
                 findings=result.findings,
                 focus=focus_document,
@@ -731,6 +747,8 @@ def run_report_args(args: argparse.Namespace) -> int:
                 dependencies=html_report.dependency_facts(
                     str(result.reports_dir), result.findings, manifest=result.manifest
                 ),
+                services=services,
+                ai_inventory=ai_inventory,
             )
         except (OSError, TemplateError) as exc:
             print(
@@ -783,6 +801,7 @@ def run_report_args(args: argparse.Namespace) -> int:
         _render_binary_review(result)
         _render_supply_chain(result)
         _render_crypto(result)
+        _render_services_ai(result)
     if args.explain:
         try:
             text = api.explain(result, mode=args.explanation_mode)

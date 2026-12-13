@@ -883,6 +883,76 @@ def list_components_tool(args, roots, allow_scans=False, allow_propose=False):
     return document, page, scan_dir
 
 
+def list_services_tool(args, roots, allow_scans=False, allow_propose=False):
+    """One page of the scan's CycloneDX services, from its evidence records."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    from depscan.lib import service_ai_review
+
+    records = service_ai_review.records_for_scan(scan_dir)
+    rows = service_ai_review.service_rows(records, result.findings)
+    entries = [
+        {
+            "name": row["name"],
+            "endpoints": row["endpoints"],
+            "authentication": row["authentication"],
+            "trustZone": row["trustZone"],
+            "source": row["source"],
+            "findings": row["findings"],
+        }
+        for row in rows
+    ]
+    limit = _page_limit(args)
+    offset = _page_offset(args)
+    page = entries[offset : offset + limit]
+    document: Dict[str, Any] = {
+        "services": page,
+        "scan": result.handle,
+        "total": len(entries),
+    }
+    if offset + len(page) < len(entries):
+        document["nextCursor"] = _encode_cursor(offset + len(page))
+    return document, page, scan_dir
+
+
+def list_ai_components_tool(args, roots, allow_scans=False, allow_propose=False):
+    """One page of the scan's AI inventory: models, datasets, MCP
+    servers and agent configurations, from its evidence records."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    from depscan.lib import service_ai_review
+
+    records = service_ai_review.records_for_scan(scan_dir)
+    inventory = service_ai_review.ai_inventory_rows(records)
+    entries: List[Dict[str, Any]] = []
+    for group, kind in (
+        ("models", "model"),
+        ("datasets", "dataset"),
+        ("mcpServers", "mcp-server"),
+        ("agentConfigs", "agent-config"),
+    ):
+        for row in inventory.get(group, []):
+            entry: Dict[str, Any] = {"kind": kind, "name": row["name"]}
+            if row.get("purl"):
+                entry["purl"] = row["purl"]
+            if row.get("detail"):
+                entry["detail"] = row["detail"]
+            entries.append(entry)
+    limit = _page_limit(args)
+    offset = _page_offset(args)
+    page = entries[offset : offset + limit]
+    document: Dict[str, Any] = {
+        "components": page,
+        "scan": result.handle,
+        "total": len(entries),
+    }
+    if offset + len(page) < len(entries):
+        document["nextCursor"] = _encode_cursor(offset + len(page))
+    return document, page, scan_dir
+
+
 def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     """The projects of a scan, one page at a time, with the repository
     units of a workspace scan.
@@ -1682,6 +1752,23 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "List the components of a dep-scan scan's BOM, one page at a time. "
         "Pass nextCursor from the previous page to read on.",
         list_components_tool,
+    ),
+    _spec(
+        "list_services",
+        "List the CycloneDX services of a dep-scan scan from its evidence "
+        "records, one page at a time: each service's name, endpoints, "
+        "stated authentication, trust zone, producing detector and finding "
+        "count. Authentication no trusted producer stated reads as not "
+        "stated. Pass nextCursor from the previous page to read on.",
+        list_services_tool,
+    ),
+    _spec(
+        "list_ai_components",
+        "List the AI inventory of a dep-scan scan from its evidence "
+        "records, one page at a time: models, datasets, MCP servers and "
+        "agent configurations with the risk properties each record "
+        "states. Pass nextCursor from the previous page to read on.",
+        list_ai_components_tool,
     ),
     _spec(
         "list_projects",
