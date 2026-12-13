@@ -477,10 +477,11 @@ def findings_from_memory_safety_records(records: Optional[Iterable[Evidence]]) -
 
 
 def _weakness_identity(record: Evidence):
-    """What makes one weakness finding itself: the producer's fingerprint
-    (which counts the findings that share its other inputs), the components
-    and the file. A record without the producer's fingerprint falls back to
-    its own id."""
+    """What makes one weakness finding itself: the producer's fingerprint,
+    the components and the file, and for every producer but atom (whose
+    fingerprint counts the findings that share its other inputs) the line
+    and the binary offset as well. A record without the producer's
+    fingerprint falls back to its own id."""
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     fingerprint = str(attributes.get("fingerprint") or "")
     if not fingerprint:

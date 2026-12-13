@@ -267,6 +267,21 @@ def test_two_types_of_one_tree_run_the_rusi_pass_once(tmp_path, monkeypatch):
     assert pipeline.stage_memory_safety(ctx, second)
     assert len(called) == 1, called
     assert len(_findings(ctx.evidence_records)) == 2
+    # The second entry names where the tree's rusi findings went; the first,
+    # which ran the pass, does not.
+    def rusi_notes(scan):
+        entry = scan.analyzer_entries.get("memory-safety") or {}
+        return [
+            c["detail"]
+            for c in entry.get("caveats") or []
+            if "pass over this tree ran once" in c.get("detail", "")
+        ]
+
+    assert rusi_notes(second) == [
+        "rusi's memory-safety pass over this tree ran once, for the rust type; "
+        "its findings and statements are that type's"
+    ]
+    assert rusi_notes(first) == []
 
 
 def test_a_stable_backend_run_states_that_the_compiler_rules_did_not_run(tmp_path, monkeypatch):

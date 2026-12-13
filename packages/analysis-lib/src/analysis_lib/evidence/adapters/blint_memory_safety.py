@@ -191,8 +191,8 @@ def extract(
 
     A finding that cannot be read is dropped and counted in a
     ``record-skipped`` caveat on the result, and findings that were dropped
-    but nothing else is a not-assessed result. A document of another
-    one whose binary block is unusable, is not assessed with the reason.
+    but nothing else is a not-assessed result. A document whose binary
+    block is unusable is not assessed with the reason.
     """
     document, problem = _parse_document(report)
     if problem:
@@ -345,9 +345,11 @@ def coverage_gaps(report, source_root: Optional[str] = None) -> List[str]:
     paths = SourcePaths([source_root])
     gaps: List[str] = []
     coverage = document.get("coverage")
-    records = [record for record in coverage if isinstance(record, dict)] if isinstance(
-        coverage, list
-    ) else []
+    records = (
+        [record for record in coverage if isinstance(record, dict)]
+        if isinstance(coverage, list)
+        else []
+    )
     if not records:
         # Without a coverage record nothing says which rules ran or which
         # functions were read, so an empty findings list is no clean run.

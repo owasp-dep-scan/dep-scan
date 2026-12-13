@@ -662,6 +662,11 @@ def _read_reachability_tool_report(
     )
 
 
+#: The plugins whose reports carry memory-safety findings in the shared
+#: contract, the same names the contract adapter reads.
+_PLUGIN_MEMSAFE_PRODUCERS = ("rusi", "golem", "kosi")
+
+
 def _memory_safety_ran(manifest: Dict[str, Any]) -> bool:
     """Whether the scan ran the memory-safety check: the manifest lists a
     memory-safety analyzer entry only for a scan that did, so a rebuild of
@@ -1036,7 +1041,7 @@ def _rebuild_from_manifest(
         reader = _RAW_REPORT_READERS.get(spec.name)
         if reader is not None:
             reader(scan_dir, files, entry, relative, path, document, source_root, versions, reads)
-        if memory_safety_ran and producer in ("rusi", "golem", "kosi"):
+        if memory_safety_ran and producer in _PLUGIN_MEMSAFE_PRODUCERS:
             _read_plugin_memory_safety_report(
                 scan_dir, files, entry, relative, path, document, source_root, versions, reads
             )
@@ -1189,12 +1194,7 @@ def _rebuild_from_manifest(
                     if (
                         tool_report_read
                         and memory_safety_ran
-                        and tool.name
-                        in (
-                            "rusi",
-                            "golem",
-                            "kosi",
-                        )
+                        and tool.name in _PLUGIN_MEMSAFE_PRODUCERS
                     ):
                         memsafe_report = _read_json(path)
                         if memsafe_report is not None:

@@ -4133,6 +4133,21 @@ def _plugin_memsafe_results(
             if run is not None and document is not None:
                 findings_path = str(run.get("findings") or "memory-safety.json")
                 found = [(document, findings_path)]
+        elif producer == "rusi" and rusi_key in ctx.memory_safety_trees and not found:
+            owner = ctx.memory_safety_trees[rusi_key]
+            if owner != str(scan.project_type or ""):
+                # The entry names where the tree's rusi findings went, so
+                # an entry with none from rusi does not read as a clean run.
+                caveats.append(
+                    {
+                        "kind": "coverage-gap",
+                        "detail": (
+                            "rusi's memory-safety pass over this tree ran once, for the "
+                            f"{owner or 'first'} type; its findings and statements are "
+                            "that type's"
+                        ),
+                    }
+                )
         for document, path in found:
             report_producer = contract_adapter.producer_of(document) or producer
             result = contract_adapter.extract(
