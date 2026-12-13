@@ -211,7 +211,9 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
 def _symbol_hit(names: Iterable[Any], function: str) -> bool:
     """Whether the function's symbol is among the binary's symbol names:
     the exact name, or either spelling before the first parenthesis of a
-    demangled signature. A mangled name that carries neither spelling is
+    demangled signature, each also with the one leading underscore the
+    Mach-O format puts on every C symbol (``_zcalloc`` for a function
+    ``zcalloc``). A mangled name that carries none of these spellings is
     no hit: the join never guesses through an encoding it cannot read.
     """
     want = str(function).strip()
@@ -220,11 +222,13 @@ def _symbol_hit(names: Iterable[Any], function: str) -> bool:
         name = str(name or "").strip()
         if not name:
             continue
-        if name == want:
-            return True
         head = name.split("(", 1)[0].strip()
-        if base and head and head == base:
-            return True
+        for spelling in (want, base):
+            if not spelling:
+                continue
+            bare = spelling[1:] if spelling.startswith("_") else "_" + spelling
+            if name == spelling or head == spelling or name == bare or head == bare:
+                return True
     return False
 
 
@@ -251,8 +255,9 @@ def _link_shipped_binary(
     A hit adds the binary's digest as the finding's evidence
     (``blint/binarySymbols/v1=<sha256>``) and the binary's path as a
     ``blint:binary`` property: the path, the digest and the names are
-    blint's, and the match is the exact function name or its spelling
-    before the first parenthesis of a demangled name. A binary whose
+    blint's, and the match is the exact function name, its spelling
+    before the first parenthesis of a demangled name, or either with
+    the leading underscore the Mach-O format adds. A binary whose
     symbol table is stripped or cut short cannot tell whether the function
     is in it, which becomes a coverage reason on the finding instead, and
     the finding's presence stays what atom's record gave.

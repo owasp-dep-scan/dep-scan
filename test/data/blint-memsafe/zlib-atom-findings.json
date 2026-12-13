@@ -1,0 +1,34 @@
+[
+ {
+  "rule": "MS-ALLOC-009",
+  "cwe": "CWE-680",
+  "kind": "overflow-sized-allocation",
+  "file": "vendor/zlib/zutil.c",
+  "line": 311,
+  "column": 46,
+  "severity": "high",
+  "confidence": "low",
+  "message": "items * size: an allocation size computed from attacker-influenced arithmetic with no guard bounding an operand - the product can wrap before it sizes the buffer",
+  "function": "zcalloc",
+  "flow": [
+   {
+    "file": "vendor/zlib/zutil.c",
+    "line": 311,
+    "code": "items * size",
+    "role": "length-argument"
+   },
+   {
+    "file": "vendor/zlib/zutil.c",
+    "line": 311,
+    "code": "malloc(items * size)",
+    "role": "memory-operation"
+   },
+   {
+    "code": "origin: mixed",
+    "role": "origin"
+   }
+  ],
+  "fingerprint": "f47470766da3a54420d018c14ce0bbab77de286579f5523fded1abf0ffb4f5c5",
+  "atom": "app.atom"
+ }
+]
