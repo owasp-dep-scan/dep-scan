@@ -331,12 +331,37 @@
     {
       "item": "crypto-polyglot-fixture",
       "path": "cryptoReach.engines.dosai:record.recall",
-      "minimum": 0.5
+      "minimum": 1.0
     },
     {
       "item": "crypto-polyglot-fixture",
       "path": "cryptoReach.engines.dosai:record.precision",
       "minimum": 1.0
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "cryptoReach.labels",
+      "minimum": 13
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "cryptoReach.engines.golem:package.expected",
+      "minimum": 3
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "cryptoReach.engines.rusi:package.expected",
+      "minimum": 1
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "cryptoReach.engines.cdxgen:record.expected",
+      "minimum": 2
+    },
+    {
+      "item": "crypto-js-fixture",
+      "path": "cryptoReach.engines.cdxgen:record.expected",
+      "minimum": 1
     }
   ],
   "cryptoFloorsRecorded": {
@@ -357,6 +382,6 @@
       "python": "3.15.0",
       "blint": "4.1.1"
     },
-    "cryptoReach": "The cryptoReach floors are recorded from the P34 run of 2026-12-13: the polyglot item's dosai:record cell is the only one whose rates are above zero today (recall 0.5, precision 1.0). The golem, rusi and cdxgen cells read 0.0 recall or no rate on the labelled files, so they carry no floor yet; a floor at zero protects nothing."
+    "cryptoReach": "The cryptoReach floors are recorded from the P34 run of 2026-12-13. The polyglot item's dosai:record cell holds recall 1.0 and precision 1.0. The golem, rusi and cdxgen cells read zero recall or no rate on the labelled files, and a floor at zero protects nothing, so each carries a floor on its labelled count (`expected`) instead: the cell exists only while that engine answers for those labels, so a join that stops answering moves the labels to `unanswered` and drops the count below its floor. The `labels` floor keeps the reach labels in the scored item."
   }
 }
