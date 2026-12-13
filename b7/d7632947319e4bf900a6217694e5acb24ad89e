@@ -1,0 +1,21 @@
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_7318da1b9edd46::t_6c6518e77898be 376-377,379-380
+packages/analysis-lib/tests/test_crypto_reach.py
+  s_7318da1b9edd46::t_6c6518e77898be 704-721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b7d7632947319e4bf900a6217694e5acb24ad89e",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
