@@ -2098,7 +2098,8 @@ def _run_reachability_tool(
                 or (
                     tool.name == "kosi"
                     and isinstance(report, dict)
-                    and str((report.get("options") or {}).get("backend") or "") == "syntax"
+                    and isinstance(report.get("options"), dict)
+                    and str(report["options"].get("backend") or "") == "syntax"
                 )
             )
         ):

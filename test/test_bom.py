@@ -1352,3 +1352,25 @@ def test_a_tool_selected_slices_file_is_known_by_its_absolute_path(tmp_path):
     assert _slices_owner_type("slices/go/app/usages.slices.json") == "go"
     assert _slices_owner_type(str(tmp_path / "js-app-usages.slices.json"), str(tmp_path)) is None
     assert _slices_owner_type(str(tmp_path / "go-usages.slices.json"), str(tmp_path)) == "go"
+
+
+def test_a_kosi_report_whose_options_are_not_an_object_does_not_abort_the_scan(tmp_path):
+    from depscan.lib import bom as bom_mod
+
+    bom_file = tmp_path / "sbom-kotlin.cdx.json"
+    bom_file.write_text(json.dumps({"components": []}))
+    (tmp_path / "kotlin-semantics.slices.json").write_text(
+        json.dumps({"tool": {"name": "kosi"}, "options": "syntax", "callGraph": {}}),
+        encoding="utf-8",
+    )
+    calls = []
+    tool = dataclasses.replace(
+        bom_mod.KOSI_TOOL, run_fallback=lambda *args: calls.append(args) or None
+    )
+    options = {
+        "project_type": ["kotlin"],
+        "reachability_analyzer": "SemanticReachability",
+        "memory_safety": True,
+    }
+    assert bom_mod._run_reachability_tool(str(bom_file), str(tmp_path), options, tool) is not None
+    assert calls == []
