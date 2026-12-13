@@ -226,7 +226,10 @@ def _symbol_hit(names: Iterable[Any], function: str) -> bool:
         for spelling in (want, base):
             if not spelling:
                 continue
-            bare = spelling[1:] if spelling.startswith("_") else "_" + spelling
+            # Mach-O adds one underscore in front of the C name; a name that
+            # already starts with one (``_helper``) is ``__helper`` there,
+            # and the symbol ``helper`` is a different function.
+            bare = "_" + spelling
             if name == spelling or head == spelling or name == bare or head == bare:
                 return True
     return False

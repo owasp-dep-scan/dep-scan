@@ -405,3 +405,18 @@ def test_a_component_that_ships_both_links_and_states_the_stripped_one(
         if reason.reason == "coverage-gap"
     ]
     assert any(ZLIB_APP in detail and "is stripped" in detail for detail in details)
+
+
+def test_the_mach_o_underscore_is_added_never_taken_off():
+    """``_zcalloc`` is the Mach-O spelling of ``zcalloc``, and ``__helper``
+    that of ``_helper``. A function whose own name starts with an underscore
+    is not the symbol without it: ``helper`` is another function."""
+    from analysis_lib.findings.memory_safety_convert import _symbol_hit
+
+    assert _symbol_hit(["_zcalloc"], "zcalloc")
+    assert _symbol_hit(["zcalloc"], "zcalloc")
+    assert _symbol_hit(["__helper"], "_helper")
+    assert _symbol_hit(["_helper"], "_helper")
+    assert not _symbol_hit(["helper"], "_helper")
+    assert not _symbol_hit(["_helper"], "helper_two")
+    assert not _symbol_hit([], "zcalloc")
