@@ -627,6 +627,10 @@ def crypto_result(
             scan_root=None,
         )
         _add_engine(run, producer_records, records, tool.name, result)
+        # The report this stage wrote is a report the join reads: leaving it
+        # out would mark the engine's own records as if no report existed.
+        base = getattr(scan, "bom_dir", None) or str(ctx.reports_dir)
+        join_reports.append((tool.name, os.path.join(str(base), *source.split("/")), report, None))
 
     # dosai: the report cdxgen's evinse pass persisted, else the properties
     # of the BOM that already carries dosai's answer (never a second run),

@@ -39,6 +39,7 @@ import functools
 import glob
 import json
 import os
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -1206,6 +1207,161 @@ def score_inventory(scan: ItemScan, labels: dict) -> dict:
     return scores
 
 
+# crypto reach
+
+
+#: The label reach classes that mean the program reaches the use from an
+#: entry point.
+REACHED_REACH_CLASSES = ("handler", "background")
+
+#: The classes that mean the use is not in what ships: test or example
+#: code, and dead code.
+UNSHIPPED_REACH_CLASSES = ("test", "dead")
+
+#: The axis values the reach attributes carry that read as reached and as
+#: dead, the vocabulary the exploitability grading reads.
+REACHED_ANSWERS = ("proven", "likely")
+DEAD_ANSWERS = ("unlikely", "refuted")
+
+#: The record attributes the crypto reach work writes.
+_REACH_ATTR = "crypto:reach"
+_REACH_ENGINE_ATTR = "crypto:reachEngine"
+_REACH_GRANULARITY_ATTR = "crypto:reachGranularity"
+_PRESENCE_ATTR = "crypto:presence"
+
+
+def _crypto_reach_answers(scan: ItemScan) -> dict:
+    """The reach answers of one scan, by file and by producer and
+    granularity.
+
+    Every crypto occurrence or weakness record that carries an answer
+    contributes its answer under the file it names, keyed by the producer
+    whose record carries it and the granularity the answer was given at:
+    the corpus's producer table scopes which languages an answer is scored
+    over, and no cell sums two producers' answers. The answering tool
+    behind the producer (atom-tools for the golem, rusi and kosi joins, the
+    atom slices for the flow answers) is named by the record's own
+    ``crypto:reachEngine`` attribute."""
+    answers: dict = {}
+    for record in scan.evidence:
+        producer = getattr(getattr(record, "producer", None), "name", "")
+        if producer not in CRYPTO_PRODUCERS:
+            continue
+        if getattr(record, "kind", "") not in ("occurrence", "weakness"):
+            continue
+        attributes = getattr(record, "attributes", None) or {}
+        if not attributes.get(_REACH_ENGINE_ATTR):
+            continue
+        for location in getattr(record, "locations", None) or []:
+            file = getattr(location, "file", "") or ""
+            if not file:
+                continue
+            cells = answers.setdefault(file, {})
+            key = (producer, str(attributes.get(_REACH_GRANULARITY_ATTR) or ""))
+            cells[key] = {
+                "producer": producer,
+                "reach": attributes.get(_REACH_ATTR),
+                "presence": attributes.get(_PRESENCE_ATTR),
+            }
+    return answers
+
+
+def _package_grain_answers(answers: dict) -> dict:
+    """The package-grain answers of one scan, by directory.
+
+    A package answer covers every file of the package it was given on: the
+    engine reports the package on the file of its own finding, and the
+    labelled use may sit in a sibling file of the same Go or Rust package.
+    Function, record and flow answers stay where they were given."""
+    by_dir: dict = {}
+    for file, cells in answers.items():
+        directory = posixpath.dirname(file)
+        if not directory:
+            continue
+        dir_cells = by_dir.setdefault(directory, {})
+        for key, answer in cells.items():
+            if key[1] == "package" and key not in dir_cells:
+                dir_cells[key] = answer
+    return by_dir
+
+
+def score_crypto_reach(scan: ItemScan, labels: dict) -> dict:
+    """The reach answers scored per engine and granularity against the
+    labels' reach classes.
+
+    A labelled use is correct when the engine's answer for its file says
+    what the label says: reached (``handler``, ``background``) when the
+    answer is proven or likely; unshipped with its evidence
+    (``test``) when presence reads unlikely; dead (``dead``) when reach
+    reads unlikely. A cell is one engine at one granularity, over the
+    labelled entries in the languages the producer behind the engine
+    reads: nothing is summed across engines, and four granularities do not
+    average into one number. Precision counts the reached answers on
+    labelled files, so an engine that answers reached on a test-file entry
+    loses it there. A label no engine answered is counted apart, with its
+    files, because no answer is not a wrong answer."""
+    section = labels.get("findings") or {}
+    expected = [entry for entry in section.get("expected") or [] if entry.get("reach")]
+    answers = _crypto_reach_answers(scan)
+    package_by_dir = _package_grain_answers(answers)
+    cells: dict = {}
+    unanswered = []
+    for entry in expected:
+        file = str(entry.get("file") or "")
+        language = crypto_table.language_of(file)
+        file_answers = {
+            key: answer
+            for key, answer in (answers.get(file) or {}).items()
+            if not language or crypto_table.reads(answer["producer"], language)
+        }
+        if not file_answers:
+            file_answers = {
+                key: answer
+                for key, answer in (package_by_dir.get(posixpath.dirname(file)) or {}).items()
+                if not language or crypto_table.reads(answer["producer"], language)
+            }
+        if not file_answers:
+            unanswered.append(file)
+            continue
+        expected_reached = entry["reach"] in REACHED_REACH_CLASSES
+        expected_test = entry["reach"] == "test"
+        expected_dead = entry["reach"] == "dead"
+        for key, answer in sorted(file_answers.items()):
+            cell = cells.setdefault(
+                f"{key[0]}:{key[1] or 'record'}",
+                {
+                    "expected": 0,
+                    "hits": 0,
+                    "reachedPredicted": 0,
+                    "reachedCorrect": 0,
+                },
+            )
+            cell["expected"] += 1
+            reached = answer.get("reach") in REACHED_ANSWERS
+            dead = answer.get("reach") in DEAD_ANSWERS
+            unshipped = answer.get("presence") == "unlikely"
+            if (expected_reached and reached) or (
+                expected_test and unshipped
+            ) or (expected_dead and dead):
+                cell["hits"] += 1
+            if reached:
+                cell["reachedPredicted"] += 1
+                if expected_reached:
+                    cell["reachedCorrect"] += 1
+    engines = {}
+    for name, cell in sorted(cells.items()):
+        engines[name] = {
+            **cell,
+            "recall": rate(cell["hits"], cell["expected"]),
+            "precision": rate(cell["reachedCorrect"], cell["reachedPredicted"]),
+        }
+    return {
+        "labels": len(expected),
+        "engines": engines,
+        "unanswered": sorted(dict.fromkeys(unanswered)),
+    }
+
+
 def analyzer_not_assessed(scan: ItemScan) -> list:
     """The reachability not-assessed reasons the manifest records."""
     for stage in scan.stages:
@@ -1724,6 +1880,8 @@ def score_item(scan: ItemScan, labels: dict) -> dict:
         entry["reachability"] = score_reachability(scan, labels)
     if labels.get("inventory"):
         entry["inventory"] = score_inventory(scan, labels)
+    if any(entry.get("reach") for entry in (labels.get("findings") or {}).get("expected") or []):
+        entry["cryptoReach"] = score_crypto_reach(scan, labels)
     entry["reachAssessedShare"] = reach_assessed_share(scan.findings)
     return entry
 

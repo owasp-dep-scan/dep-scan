@@ -4804,6 +4804,26 @@ def stage_crypto(ctx, scan) -> bool:
                 "inventory was kept",
             }
         )
+    if scan.adapter_results.get("atom") is None:
+        # The flow answers read atom's records, and a scan with reachability
+        # off has none, because enrichment skipped the adapter. The slices
+        # cdxgen wrote for the research BOM profile are already on disk, so
+        # the adapter reads them here rather than leaving every flow answer
+        # unanchored; a scan whose cdxgen wrote no slices keeps the
+        # not-assessed reason it always gave.
+        reachability_options = ReachabilityAnalysisKV(
+            project_types=[scan.project_type],
+            src_dir=ctx.src_dir,
+            bom_dir=scan.bom_dir or ctx.reports_dir,
+            require_multi_usage=ctx.depscan_options.get("require_multi_usage", False),
+            source_tags=ctx.depscan_options.get("source_tags"),
+            sink_tags=ctx.depscan_options.get("sink_tags"),
+            evidence_file=os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_DB_FILE),
+            source_root=ctx.source_root,
+        )
+        scan.adapter_results["atom"] = _attribute_atom_result(
+            ctx, scan, _atom_adapter_result(ctx, scan, reachability_options)
+        )
     combined, run, stage_caveats, detected = crypto_inventory.crypto_result(
         ctx, scan, bom_files
     )

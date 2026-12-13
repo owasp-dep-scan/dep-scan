@@ -1000,6 +1000,163 @@ def test_a_floor_on_a_producer_that_did_not_run_is_not_assessed():
     }
 
 
+# crypto reach
+
+
+def _reach_record(producer, file, engine, granularity, reach, presence=None, kind="occurrence"):
+    return _record(
+        producer,
+        [],
+        [file],
+        kind=kind,
+        attributes={
+            "crypto:reach": reach,
+            "crypto:reachEngine": engine,
+            "crypto:reachGranularity": granularity,
+            "crypto:presence": presence,
+        },
+    )
+
+
+def _reach_labels(entries):
+    return {"findings": {"source": "hand", "expected": entries}}
+
+
+def test_crypto_reach_scores_one_cell_per_engine_and_granularity():
+    records = [
+        _reach_record("golem", "internal/seal/seal.go", "golem", "package", "likely"),
+        _reach_record("dosai", "Server/Weak.cs", "dosai", "record", "likely"),
+        _reach_record(
+            "rusi", "src/hash.rs", "rusi", "function", "unlikely", presence="unlikely", kind="weakness"
+        ),
+    ]
+    labels = _reach_labels(
+        [
+            {"category": "crypto", "file": "internal/seal/seal.go", "reach": "handler"},
+            {"category": "crypto", "file": "Server/Weak.cs", "reach": "handler"},
+            {"category": "crypto", "file": "src/hash.rs", "reach": "dead"},
+            {"category": "crypto", "file": "internal/gap/gap.go", "reach": "handler"},
+        ]
+    )
+    scored = corpus_score.score_crypto_reach(_inventory_scan(records, {}), labels)
+    assert scored["labels"] == 4
+    golem = scored["engines"]["golem:package"]
+    assert golem["expected"] == 1 and golem["hits"] == 1 and golem["recall"] == 1.0
+    assert golem["reachedPredicted"] == 1
+    assert golem["reachedCorrect"] == 1 and golem["precision"] == 1.0
+    dosai = scored["engines"]["dosai:record"]
+    assert dosai["hits"] == 1 and dosai["precision"] == 1.0
+    # A weakness record carries the join's answer as well as an occurrence.
+    rusi = scored["engines"]["rusi:function"]
+    assert rusi["hits"] == 1 and rusi["reachedPredicted"] == 0
+    # No engine answered the fourth file, and no answer is not a wrong
+    # answer: it is counted apart with its file.
+    assert scored["unanswered"] == ["internal/gap/gap.go"]
+
+
+def test_a_reached_answer_on_a_test_label_misses_recall_and_precision():
+    records = [_reach_record("golem", "internal/check/check.go", "golem", "package", "likely")]
+    labels = _reach_labels(
+        [{"category": "crypto", "file": "internal/check/check.go", "reach": "test"}]
+    )
+    scored = corpus_score.score_crypto_reach(_inventory_scan(records, {}), labels)
+    golem = scored["engines"]["golem:package"]
+    assert golem["expected"] == 1 and golem["hits"] == 0 and golem["recall"] == 0.0
+    assert golem["reachedPredicted"] == 1
+    assert golem["reachedCorrect"] == 0 and golem["precision"] == 0.0
+
+
+def test_an_answer_from_a_producer_that_does_not_read_the_language_is_not_scored():
+    # golem reads Go only, so its answer on a Java file is not an answer
+    # the cell can carry; kosi's is, and it is the only one scored.
+    records = [
+        _reach_record("golem", "app/Handler.java", "golem", "package", "likely"),
+        _reach_record("kosi", "app/Handler.java", "kosi", "function", "likely"),
+    ]
+    labels = _reach_labels(
+        [{"category": "crypto", "file": "app/Handler.java", "reach": "handler"}]
+    )
+    scored = corpus_score.score_crypto_reach(_inventory_scan(records, {}), labels)
+    assert list(scored["engines"]) == ["kosi:function"]
+    assert scored["engines"]["kosi:function"]["hits"] == 1
+    assert scored["unanswered"] == []
+    # With no reading producer behind an answer the label is counted apart.
+    scored = corpus_score.score_crypto_reach(
+        _inventory_scan(records[:1], {}), labels
+    )
+    assert scored["engines"] == {}
+    assert scored["unanswered"] == ["app/Handler.java"]
+
+
+def test_a_test_label_reads_presence_and_a_dead_label_reads_reach():
+    # One file answers both ways, the other only says the reach answer,
+    # which is enough for a dead label but not for a test label.
+    records = [
+        _reach_record(
+            "golem", "internal/t1/t1.go", "golem", "package", "unlikely", presence="unlikely"
+        ),
+        _reach_record("golem", "internal/t2/t2.go", "golem", "package", "unlikely"),
+    ]
+    labels = _reach_labels(
+        [
+            {"category": "crypto", "file": "internal/t1/t1.go", "reach": "test"},
+            {"category": "crypto", "file": "internal/t1/t1.go", "reach": "dead"},
+            {"category": "crypto", "file": "internal/t2/t2.go", "reach": "test"},
+        ]
+    )
+    scored = corpus_score.score_crypto_reach(_inventory_scan(records, {}), labels)
+    golem = scored["engines"]["golem:package"]
+    assert golem["expected"] == 3
+    assert golem["hits"] == 2 and golem["recall"] == round(2 / 3, 4)
+
+
+def test_a_package_answer_covers_a_labelled_sibling_file():
+    # golem reports the package on the file of its own finding; the label
+    # names a sibling file of the same package, which the package answer
+    # covers. A function answer stays where it was given.
+    records = [
+        _reach_record("golem", "internal/tls/server.go", "golem", "package", "likely"),
+        _reach_record("rusi", "src/flow.rs", "rusi", "function", "likely"),
+    ]
+    labels = _reach_labels(
+        [
+            {"category": "crypto", "file": "internal/tls/tls.go", "reach": "handler"},
+            {"category": "crypto", "file": "src/other.rs", "reach": "handler"},
+        ]
+    )
+    scored = corpus_score.score_crypto_reach(_inventory_scan(records, {}), labels)
+    golem = scored["engines"]["golem:package"]
+    assert golem["expected"] == 1 and golem["hits"] == 1 and golem["recall"] == 1.0
+    # A function answer covers only its own file, so the sibling is apart.
+    assert scored["unanswered"] == ["src/other.rs"]
+    assert "rusi:function" not in scored["engines"]
+
+
+def test_score_item_wires_crypto_reach_from_reach_labels(monkeypatch):
+    monkeypatch.chdir(REPO_ROOT)
+    records = [_reach_record("golem", "internal/seal/seal.go", "golem", "package", "likely")]
+    result = _result_with_stages([{"name": "matching", "status": "completed"}], findings=[])
+
+    def _scan(labels):
+        scan = corpus_score.ItemScan(
+            {"name": "t", "kind": "fixture", "scan": {"types": ["go"], "args": []}}, result
+        )
+        scan.__dict__["evidence"] = records
+        return corpus_score.score_item(scan, labels)
+
+    entry = _scan(
+        _reach_labels(
+            [{"category": "crypto", "file": "internal/seal/seal.go", "reach": "handler"}]
+        )
+    )
+    assert entry["cryptoReach"]["engines"]["golem:package"]["recall"] == 1.0
+    # Labels without reach entries add no cryptoReach section.
+    entry = _scan(
+        {"findings": {"source": "hand", "expected": [{"category": "crypto", "file": "a.go"}]}}
+    )
+    assert "cryptoReach" not in entry
+
+
 def _scan(stages, findings=None, types=("js",)):
     return corpus_score.ItemScan(
         {"name": "t", "kind": "fixture", "scan": {"types": list(types), "args": []}},

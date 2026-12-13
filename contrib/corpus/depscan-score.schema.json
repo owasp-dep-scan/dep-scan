@@ -225,6 +225,71 @@
         },
         "inventory": {
           "$ref": "#/$defs/inventoryScore"
+        },
+        "cryptoReach": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "labels",
+            "engines",
+            "unanswered"
+          ],
+          "properties": {
+            "labels": {
+              "type": "integer",
+              "description": "The labelled uses with a reach class."
+            },
+            "engines": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "expected",
+                  "hits",
+                  "reachedPredicted",
+                  "reachedCorrect",
+                  "recall",
+                  "precision"
+                ],
+                "properties": {
+                  "expected": {
+                    "type": "integer"
+                  },
+                  "hits": {
+                    "type": "integer"
+                  },
+                  "reachedPredicted": {
+                    "type": "integer"
+                  },
+                  "reachedCorrect": {
+                    "type": "integer"
+                  },
+                  "recall": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "precision": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "description": "One cell per producer and granularity, named producer:granularity; counts are never summed across cells."
+            },
+            "unanswered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The labelled files no engine answered for; no answer is not a wrong answer."
+            }
+          },
+          "description": "The crypto reach answers scored per engine and granularity against the labels' reach classes."
         }
       }
     },
