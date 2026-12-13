@@ -1,0 +1,25 @@
+test/test_install_path_attribution.py
+  s_7318da1b9edd46::t_4a1290a4bc6bfe 232-298
+depscan/lib/memory_safety.py
+  s_7318da1b9edd46::t_4fb92a93f86820 692-698,700-701,732-733,737-755
+  s_7318da1b9edd46::t_097126187909bf 702,707-731
+  s_7318da1b9edd46::t_9f061b1e722499 39-40,699
+  s_7318da1b9edd46::t_4a1290a4bc6bfe 678,680-688
+  s_7318da1b9edd46::t_3bb58040b569ac 756-757
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56808204d8d8c677ea3ae4cd99849b2a81c5e3ac",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
