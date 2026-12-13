@@ -1,0 +1,22 @@
+documentation/docs/integrate/agents.mdx
+  h_0926447d100ad2 53-54
+documentation/docs/reference/cli.mdx
+  h_0926447d100ad2 95-96
+documentation/docs/reference/schemas.mdx
+  h_0926447d100ad2 76-79
+packages/analysis-lib/tests/test_findings_schema.py
+  h_0926447d100ad2 107-110
+test/test_agent_plugin_plugin.py
+  h_0926447d100ad2 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "35e6f59bfa26d61604ac9b57afe2e70475f23a88",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
