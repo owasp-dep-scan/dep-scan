@@ -136,14 +136,19 @@ dev = [
 exclude = [
     ".git",
     "__pycache__",
-    "build",
     "dist",
-    "test",
+    # Scan inputs: the analyzers and the corpus labels read these files by
+    # line, so their text stays exactly as written.
+    "contrib/corpus/fixtures",
+    "test/data",
+    "vendor",
 ]
 line-length = 99
 target-version = "py311"
 
 [tool.ruff.lint]
+# The tests and the build hooks are formatted but not linted yet.
+exclude = ["build/**", "test/**"]
 select = ["E", "F"]
 ignore = ["E501", "F405", "F841"]
 fixable = ["ALL"]
