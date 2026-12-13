@@ -548,9 +548,7 @@ def _read_blint_report(
     )
     name = os.path.basename(str(relative))
     if name.endswith(memsafe_adapter.MEMSAFE_SUFFIX):
-        reads.append(
-            (relative, memsafe_adapter.extract(document, source=relative, **common))
-        )
+        reads.append((relative, memsafe_adapter.extract(document, source=relative, **common)))
     elif name == BLINT_FACTS_NAME:
         reads.append(
             (
@@ -664,6 +662,65 @@ def _read_reachability_tool_report(
     )
 
 
+def _memory_safety_ran(manifest: Dict[str, Any]) -> bool:
+    """Whether the scan ran the memory-safety check: the manifest lists a
+    memory-safety analyzer entry only for a scan that did, so a rebuild of
+    any other scan keeps the plugins' memory-safety findings, which a
+    cdxgen-written report can carry whether or not the check asked, out of
+    its store."""
+    return any(
+        isinstance(analyzer, dict) and analyzer.get("name") == "memory-safety"
+        for analyzer in manifest.get("analyzers") or []
+    )
+
+
+def _read_plugin_memory_safety_report(
+    scan_dir, files, entry, relative, path, document, source_root, versions, reads
+):
+    """The memory-safety findings a rusi, golem or kosi report carries, as
+    the shared-contract adapter reads them in the scan. A report that holds
+    no findings key (the persisted copy of a run that never asked for the
+    pass) says nothing and is left out."""
+    from analysis_lib.evidence.adapters import memsafe_contract as contract_adapter
+
+    if not (
+        isinstance(document, list)
+        or (
+            isinstance(document, dict)
+            and ("memory_safety_findings" in document or "memorySafetyFindings" in document)
+        )
+    ):
+        return False
+    producer = contract_adapter.producer_of(document) or str(entry.get("producer") or "")
+    if producer not in contract_adapter.PRODUCER_NAMES:
+        return False
+    from depscan.lib.pipeline import root_components
+
+    bom_documents = _project_bom_documents(scan_dir, files, _group_of(entry))
+    reads.append(
+        (
+            relative,
+            contract_adapter.extract(
+                document,
+                source=relative,
+                producer=producer,
+                producer_version=versions.get(str(entry.get("producer") or producer), ""),
+                source_root=source_root,
+                bom_components=[
+                    *root_components(bom_documents),
+                    *(
+                        component
+                        for bom in bom_documents
+                        for component in bom.get("components") or []
+                        if isinstance(component, dict)
+                    ),
+                ],
+            ),
+        )
+    )
+    return True
+
+
 def _memory_safety_runs(scan_dir) -> Dict[str, Dict[str, Any]]:
     """The atom runs the manifest's memory-safety entries record, by the
     findings document each one wrote."""
@@ -737,9 +794,10 @@ def _read_memory_safety_report(
         group = _group_of(entry)
         project_root = _project_root_of(scan_dir, group, source_root) if group[1] else source_root
     parse_report = None
-    parse_path = os.path.join(
-        scan_dir, *str(relative)[: -len(MEMORY_SAFETY_FINDINGS_SUFFIX)].split("/")
-    ) + "-parse-report.json"
+    parse_path = (
+        os.path.join(scan_dir, *str(relative)[: -len(MEMORY_SAFETY_FINDINGS_SUFFIX)].split("/"))
+        + "-parse-report.json"
+    )
     parse_document = _read_json(parse_path)
     if isinstance(parse_document, dict):
         parse_report = parse_document
@@ -959,6 +1017,7 @@ def _rebuild_from_manifest(
     # --- the raw reports of the producers that read documents, not slices --
     registry = analyzers_lib.default()
     crypto_ran = _crypto_ran(manifest)
+    memory_safety_ran = _memory_safety_ran(manifest)
     for entry in files:
         if entry.get("role") != "raw-report":
             continue
@@ -977,6 +1036,10 @@ def _rebuild_from_manifest(
         reader = _RAW_REPORT_READERS.get(spec.name)
         if reader is not None:
             reader(scan_dir, files, entry, relative, path, document, source_root, versions, reads)
+        if memory_safety_ran and producer in ("rusi", "golem", "kosi"):
+            _read_plugin_memory_safety_report(
+                scan_dir, files, entry, relative, path, document, source_root, versions, reads
+            )
         if crypto_ran and producer in _CRYPTO_REPORT_PRODUCERS:
             crypto_reader = _RAW_REPORT_READERS.get("crypto")
             if crypto_reader is not None:
@@ -1121,13 +1184,40 @@ def _rebuild_from_manifest(
                         versions,
                         reads,
                     )
-                    # The same persisted report carries the engine's crypto
-                    # section, which the crypto analyzer keeps.
+                    # The same persisted report carries the engine's
+                    # memory-safety findings when its run asked for them.
                     if (
                         tool_report_read
-                        and crypto_ran
-                        and tool.name in _CRYPTO_REPORT_PRODUCERS
+                        and memory_safety_ran
+                        and tool.name
+                        in (
+                            "rusi",
+                            "golem",
+                            "kosi",
+                        )
                     ):
+                        memsafe_report = _read_json(path)
+                        if memsafe_report is not None:
+                            _read_plugin_memory_safety_report(
+                                scan_dir,
+                                files,
+                                {
+                                    "producer": tool.name,
+                                    "projectType": project_type,
+                                    "projectToken": token,
+                                    "projectUnit": unit,
+                                    "path": relative,
+                                },
+                                relative,
+                                path,
+                                memsafe_report,
+                                source_root,
+                                versions,
+                                reads,
+                            )
+                    # The same persisted report carries the engine's crypto
+                    # section, which the crypto analyzer keeps.
+                    if tool_report_read and crypto_ran and tool.name in _CRYPTO_REPORT_PRODUCERS:
                         slices_report = _read_json(path)
                         if slices_report is not None:
                             _read_crypto_report(
