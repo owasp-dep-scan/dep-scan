@@ -1,0 +1,38 @@
+depscan/lib/pipeline.py
+  s_a2d7ee18d9f36f::t_2c70a430dad2eb 4807-4826
+contrib/corpus/depscan-score.schema.json
+  s_a2d7ee18d9f36f::t_0f699870790495 282
+  s_a2d7ee18d9f36f::t_8fcfa317cce951 228-281,283-292
+depscan/lib/crypto_inventory.py
+  s_a2d7ee18d9f36f::t_85103cfd6dbc15 630-631
+  s_a2d7ee18d9f36f::t_582ffd52136521 632-633
+test/test_why.py
+  s_a2d7ee18d9f36f::t_4a8bdcc20c470c 96-97,100
+contrib/corpus/score.py
+  s_a2d7ee18d9f36f::t_b759e0db0ce0ac 1234,1238-1244,1253,1260
+  s_a2d7ee18d9f36f::t_6e53eef357b019 1210-1233,1235-1237,1245-1252,1254-1259,1261-1268,1288-1305,1307-1310,1323-1364,1883-1884
+  s_a2d7ee18d9f36f::t_f5a134d166d253 42
+  s_a2d7ee18d9f36f::t_82d6165620588c 1306,1317-1322
+  s_a2d7ee18d9f36f::t_643a7c321a1387 1311-1316
+  s_a2d7ee18d9f36f::t_d528ab1c94e93d 1269-1287
+test/test_corpus_scorer.py
+  s_a2d7ee18d9f36f::t_850622407141ea 1138-1141,1143-1147,1150,1154-1155
+  s_a2d7ee18d9f36f::t_d6b01824d1c495 1003-1112,1135-1137,1142,1148-1149,1151-1153,1156-1159
+  s_a2d7ee18d9f36f::t_253bb6b13516d5 1113-1134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a420503ec950c420d2212b1d954829ddbb290cf",
+  "prompts": {},
+  "sessions": {
+    "s_a2d7ee18d9f36f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_647d8c03-7a8a-4ceb-a4f7-461feeac8528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
