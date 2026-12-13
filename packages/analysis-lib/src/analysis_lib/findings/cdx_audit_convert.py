@@ -97,7 +97,11 @@ def _golem_crypto_ran(records) -> bool:
     golem crypto restatements of the golem-security pack duplicate findings
     the scan already carries with their own rule and place."""
     for record in records or []:
-        if record.producer.name == "golem" and record.kind in ("occurrence", "weakness"):
+        if (
+            record.producer.name == "golem"
+            and record.kind in ("occurrence", "weakness")
+            and any(asset.type == "crypto-asset" for asset in record.subject.assets or [])
+        ):
             return True
     return False
 

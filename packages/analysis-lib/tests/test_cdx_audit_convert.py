@@ -316,7 +316,7 @@ def test_the_golem_crypto_duplicate_rules_stay_out_when_the_crypto_report_ran():
     assert {finding.rule for finding in kept} == {"GOLEM-SEC-003", "GOLEM-SEC-008"}
     skipped = findings_from_cdx_audit_records(duplicates, skip_crypto_packs=False)
     assert {finding.rule for finding in skipped} == {"GOLEM-SEC-003", "GOLEM-SEC-008"}
-    from analysis_lib.evidence import EvidenceLocation
+    from analysis_lib.evidence import EvidenceAsset, EvidenceLocation
     from analysis_lib.evidence.adapters import build_record
 
     golem_ran = build_record(
@@ -326,7 +326,22 @@ def test_the_golem_crypto_duplicate_rules_stay_out_when_the_crypto_report_ran():
         discriminator="crypto-use",
         polarity="positive",
         locations=(EvidenceLocation(file="internal/tlsconfig/tls.go", line=11),),
+        assets=(EvidenceAsset(type="crypto-asset", identity="oid=1.3.14.3.2.26"),),
     )
+    # A golem record that is not about crypto (a memory-safety weakness) is
+    # no sign the crypto report was read.
+    golem_other = build_record(
+        source="reports/golem-memsafe.json",
+        producer=EvidenceProducer(name="golem", version="1", report_schema_version="1"),
+        kind="weakness",
+        discriminator="unsafe-use",
+        polarity="negative",
+        locations=(EvidenceLocation(file="internal/ffi/ffi.go", line=3),),
+    )
+    unrelated = findings_from_cdx_audit_records(
+        [record_with("GOLEM-SEC-003"), golem_other], skip_crypto_packs=True
+    )
+    assert {finding.rule for finding in unrelated} == {"GOLEM-SEC-003"}
     with_crypto = [record_with("GOLEM-SEC-001"), *duplicates, golem_ran]
     both = findings_from_cdx_audit_records(with_crypto, skip_crypto_packs=True)
     assert {finding.rule for finding in both} == {"GOLEM-SEC-001"}
