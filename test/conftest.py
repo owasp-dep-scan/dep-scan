@@ -1,8 +1,15 @@
 import os
 
-import pytest
+# Tests compare console and help text, including the help of tools run as
+# subprocesses, as plain text. A shell that forces colour (FORCE_COLOR, a
+# truecolor COLORTERM, a console colour scheme) would add ANSI escapes to that
+# text, so the variables are removed before anything creates a console.
+for _colour_variable in ("FORCE_COLOR", "CONSOLE_COLOR_SCHEME", "COLORTERM"):
+    os.environ.pop(_colour_variable, None)
 
-from vdb.lib import config as _vdb_config
+import pytest  # noqa: E402
+
+from vdb.lib import config as _vdb_config  # noqa: E402
 
 # The data directory vdb resolved at import: the user's real database. No
 # test may write below it; every test runs against a temporary one instead,
