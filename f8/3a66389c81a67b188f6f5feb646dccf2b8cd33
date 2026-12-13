@@ -1,0 +1,34 @@
+test/data/blint-memsafe/zlib-binary-facts.json
+  s_09cb932ce62893::t_01e9c7c4eeac03 1-5,7-35,37-125
+  s_09cb932ce62893::t_bf27f024bfd101 6,36
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_09cb932ce62893::t_a70d3f7c535275 258-260
+  s_09cb932ce62893::t_3bbc1b37801c58 214-216,226-231
+test/test_source_to_binary_link.py
+  s_09cb932ce62893::t_b1b6ba474d66df 12,14-26
+  s_09cb932ce62893::t_aeeabb40e9b2ed 119-150,157-164
+  s_09cb932ce62893::t_adad74f084b537 151-156
+  s_09cb932ce62893::t_627bb794521a20 327-336,343-349,351-359,365,367-378,380-390,395-405
+  s_09cb932ce62893::t_219f74ca48bbde 50-59
+  s_09cb932ce62893::t_49726ccd5dea9f 337-342,350,360-364,366,379,391-394
+documentation/docs/targets/memory-safety.mdx
+  s_09cb932ce62893::t_2c6c918f8fe054 84
+test/data/blint-memsafe/zlib-atom-findings.json
+  s_09cb932ce62893::t_01e9c7c4eeac03 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f83a66389c81a67b188f6f5feb646dccf2b8cd33",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
