@@ -327,6 +327,16 @@
       "item": "crypto-polyglot-fixture",
       "path": "categories.crypto.byProducer.golem.precision",
       "minimum": 0.75
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "cryptoReach.engines.dosai:record.recall",
+      "minimum": 0.5
+    },
+    {
+      "item": "crypto-polyglot-fixture",
+      "path": "cryptoReach.engines.dosai:record.precision",
+      "minimum": 1.0
     }
   ],
   "cryptoFloorsRecorded": {
@@ -346,6 +356,7 @@
       "node": "26.13.1",
       "python": "3.15.0",
       "blint": "4.1.1"
-    }
+    },
+    "cryptoReach": "The cryptoReach floors are recorded from the P34 run of 2026-12-13: the polyglot item's dosai:record cell is the only one whose rates are above zero today (recall 0.5, precision 1.0). The golem, rusi and cdxgen cells read 0.0 recall or no rate on the labelled files, so they carry no floor yet; a floor at zero protects nothing."
   }
 }
