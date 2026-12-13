@@ -373,10 +373,11 @@ def _axes_from_join_item(reach: Mapping[str, Any]) -> Dict[str, Any]:
         }
     if granularity == "package":
         on_flow = bool(answer.get("packageOnFlow"))
-        verdict = answer.get("engineRootVerdict")
+        raw_verdict = answer.get("engineRootVerdict")
+        verdict: Mapping[str, Any] = raw_verdict if isinstance(raw_verdict, Mapping) else {}
         endpoints = answer.get("flowsThroughPackageReachEndpoints") or []
-        nodes = (verdict or {}).get("nodesInPackage") or 0
-        reachable = (verdict or {}).get("reachableNodesInPackage")
+        nodes = verdict.get("nodesInPackage") or 0
+        reachable = verdict.get("reachableNodesInPackage")
         if nodes and reachable == 0:
             return {
                 "value": "unlikely",

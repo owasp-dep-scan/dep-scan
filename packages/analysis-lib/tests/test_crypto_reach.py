@@ -701,3 +701,21 @@ def test_a_server_tls_setting_overrides_an_unknown_exposure():
     crypto_reach._set_exposure(record, value="unknown")
     crypto_reach._apply_tls_exposure([record])
     assert _attrs_of(record)[crypto_reach.EXPOSURE_ATTR] == "likely"
+
+
+def test_a_malformed_engine_verdict_in_a_join_item_states_a_gap_not_an_exception():
+    """A join item whose engine verdict is not an object must not abort the
+    scan: it reads as an answer without the dead-code evidence."""
+    for bad in ("none", ["x"], 3):
+        axes = crypto_reach._axes_from_join_item(
+            {
+                "Engine": "golem",
+                "Reach": {
+                    "granularity": "package",
+                    "packageOnFlow": True,
+                    "engineRootVerdict": bad,
+                },
+            }
+        )
+        assert axes["value"] == "unknown"
+        assert "presence" not in axes
