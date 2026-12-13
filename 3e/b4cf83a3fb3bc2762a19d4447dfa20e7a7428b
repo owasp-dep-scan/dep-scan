@@ -1,0 +1,44 @@
+depscan/lib/html_report.py
+  h_0926447d100ad2 206-225,763-764,834-835,882-883,899-900
+depscan/lib/html_report_templates/report.html.j2
+  h_0926447d100ad2 498-541
+depscan/lib/pipeline.py
+  h_0926447d100ad2 95,1671,1682-1683,8250-8283,8300
+depscan/lib/report.py
+  h_0926447d100ad2 47,371-382,737-739,750-751,804
+depscan/lib/service_ai_review.py
+  h_0926447d100ad2 1-327
+depscan/mcp_server/followups.py
+  h_0926447d100ad2 51-52,339-355,443-444,677-688,897-898
+depscan/mcp_server/server.py
+  h_0926447d100ad2 75-77
+depscan/mcp_server/tools.py
+  h_0926447d100ad2 886-955,1756-1772
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  h_0926447d100ad2 124-127
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_ai_components-input.schema.json
+  h_0926447d100ad2 1-27
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_ai_components-output.schema.json
+  h_0926447d100ad2 1-99
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_services-input.schema.json
+  h_0926447d100ad2 1-27
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_services-output.schema.json
+  h_0926447d100ad2 1-110
+packages/analysis-lib/tests/test_mcp_schemas.py
+  h_0926447d100ad2 3,20,33-34
+test/test_mcp_tools.py
+  h_0926447d100ad2 1,56,68-69,356,1974-2059
+test/test_service_ai_report.py
+  h_0926447d100ad2 1-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3eb4cf83a3fb3bc2762a19d4447dfa20e7a7428b",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
