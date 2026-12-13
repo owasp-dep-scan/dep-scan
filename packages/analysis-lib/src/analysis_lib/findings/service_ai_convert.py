@@ -16,8 +16,11 @@ where it reports the AI packs (see the pipeline's AI audit step)
 rather than restating their logic.
 """
 
+import posixpath
 import re
+import shlex
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
+from urllib.parse import urlsplit
 
 from packageurl import PackageURL
 
@@ -353,13 +356,170 @@ def _package_refs(record: Evidence) -> List[str]:
     return refs
 
 
+#: The hosts that name the machine itself: an MCP server on one of
+#: these is not reachable from another machine.
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0:0:0:0:0:0:0:1"})
+
+#: The query parameters whose value is a credential.
+_SECRET_QUERY_KEYS = re.compile(
+    r"(?i)(^|[_-])(api[_-]?key|apikey|key|token|access[_-]?token|secret|password|passwd|"
+    r"auth|authorization|signature|sig)$"
+)
+
+
+def _endpoint_has_credential(endpoint: str) -> bool:
+    """Whether a URL carries a credential: userinfo, or a query
+    parameter that names a secret."""
+    try:
+        parts = urlsplit(endpoint)
+    except ValueError:
+        return False
+    if parts.username or parts.password:
+        return True
+    return any(
+        _SECRET_QUERY_KEYS.search(pair.split("=", 1)[0]) for pair in parts.query.split("&") if pair
+    )
+
+
+def _redact_endpoint(endpoint: str) -> str:
+    """The URL with its userinfo and secret query values replaced, so a
+    finding never carries a credential a configuration file held."""
+    try:
+        parts = urlsplit(endpoint)
+    except ValueError:
+        return endpoint
+    host = parts.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    netloc = host + (f":{parts.port}" if parts.port else "")
+    query = "&".join(
+        f"{pair.split('=', 1)[0]}=REDACTED"
+        if "=" in pair and _SECRET_QUERY_KEYS.search(pair.split("=", 1)[0])
+        else pair
+        for pair in parts.query.split("&")
+        if pair
+    )
+    redacted = parts._replace(netloc=netloc, query=query)
+    return redacted.geturl()
+
+
+def _is_loopback_endpoint(endpoint: str) -> bool:
+    try:
+        host = (urlsplit(endpoint).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in _LOOPBACK_HOSTS
+
+
+def _is_local_only(record: Evidence) -> bool:
+    """Whether the record states the server is reachable from this
+    machine only: cdxgen's ``local-only`` exposure type, or endpoints
+    that are all loopback addresses."""
+    exposure = {value.strip().lower() for value in _property_texts(record, "cdx:mcp:exposureType")}
+    if "local-only" in exposure:
+        return True
+    endpoints = [
+        endpoint
+        for endpoint in _attributes(record).get("endpoints") or []
+        if isinstance(endpoint, str)
+    ]
+    return bool(endpoints) and all(_is_loopback_endpoint(endpoint) for endpoint in endpoints)
+
+
+def _is_client_configuration(record: Evidence) -> bool:
+    """Whether the record is an MCP client's configuration entry for a
+    server: a config file names the server and what the client sends to
+    it, and says nothing about what the server itself enforces."""
+    service_types = {
+        value.strip().lower() for value in _property_texts(record, "cdx:mcp:serviceType")
+    }
+    sources = {
+        value.strip().lower() for value in _property_texts(record, "cdx:mcp:inventorySource")
+    }
+    return "configured-server" in service_types or "config-file" in sources
+
+
+#: Command names that launch a package from a registry, and the two
+#: word forms (``pnpm dlx``) that do.
+_PACKAGE_RUNNERS = frozenset({"npx", "uvx", "bunx", "pnpx"})
+_PACKAGE_RUNNER_PAIRS = frozenset(
+    {("pnpm", "dlx"), ("yarn", "dlx"), ("bun", "x"), ("pipx", "run"), ("uv", "tool")}
+)
+_SCRIPT_EXTENSIONS = (".cmd", ".exe", ".bat", ".ps1")
+
+#: What an exact release reads like: a full npm version, a pip version.
+_EXACT_NPM_VERSION = re.compile(r"^v?\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]*)?$")
+_EXACT_PIP_VERSION = re.compile(r"^v?\d[0-9A-Za-z.!+_-]*$")
+
+
+def _program_name(token: str) -> str:
+    """The program a command token names: no directory, no Windows
+    script extension, lower case."""
+    name = posixpath.basename(token.strip().strip("\"'").replace("\\", "/")).lower()
+    for extension in _SCRIPT_EXTENSIONS:
+        if name.endswith(extension):
+            return name[: -len(extension)]
+    return name
+
+
+def _launches_a_package(command: str) -> bool:
+    """Whether a ``cdx:mcp:command`` value starts a package runner:
+    npx, uvx, bunx, ``pnpm dlx`` and the like, by bare name, script
+    name or full path."""
+    tokens = command.replace(",", " ").split()
+    if not tokens:
+        return False
+    first = _program_name(tokens[0])
+    if first in _PACKAGE_RUNNERS:
+        return True
+    return len(tokens) > 1 and (first, tokens[1].lower()) in _PACKAGE_RUNNER_PAIRS
+
+
+def _split_package_ref(ref: str) -> Tuple[str, str]:
+    """The package name and the version text a reference states:
+    ``name==1.2``, ``name@1.2`` (a leading ``@`` is an npm scope), or
+    ``--from name==1.2``. The version is empty for a bare name."""
+    text = ref.strip()
+    if text.startswith("--from"):
+        text = text[len("--from") :].lstrip("= ").strip()
+    if "==" in text:
+        name, _, version = text.partition("==")
+        return name.strip().lower(), version.strip().lstrip("=")
+    start = 1 if text.startswith("@") else 0
+    if "@" in text[start:]:
+        index = text.index("@", start)
+        return text[:index].strip().lower(), text[index + 1 :].strip()
+    return text.lower(), ""
+
+
 def _ref_is_pinned(ref: str) -> bool:
-    """Whether a package reference carries a version: an ``@`` after the
-    name (a leading scoped ``@`` does not pin anything)."""
-    if ref.startswith("@"):
-        rest = ref[1:]
-        return "@" in rest and bool(rest.rsplit("@", 1)[1])
-    return "@" in ref and bool(ref.rsplit("@", 1)[1])
+    """Whether a package reference names one release. A version after
+    ``==`` or ``@`` that reads as a release is a pin; a dist-tag
+    (``latest``, ``next``), a range or no version is not."""
+    text = ref.strip()
+    name, version = _split_package_ref(text)
+    if not name or not version:
+        return False
+    if "==" in text:
+        return bool(_EXACT_PIP_VERSION.match(version)) and "*" not in version
+    return bool(_EXACT_NPM_VERSION.match(version))
+
+
+def _unpinned_packages(refs: List[str]) -> List[str]:
+    """The package names of ``refs`` no reference pins. cdxgen lists a
+    uvx launch twice (the bare name, then the ``name==version`` form),
+    so a package is pinned when any reference to it is."""
+    pinned: Set[str] = set()
+    order: List[str] = []
+    for ref in refs:
+        name, _version = _split_package_ref(ref)
+        if not name:
+            continue
+        if name not in order:
+            order.append(name)
+        if _ref_is_pinned(ref):
+            pinned.add(name)
+    return [name for name in order if name not in pinned]
 
 
 def _mcp_findings(record: Evidence) -> List[Finding]:
@@ -367,31 +527,44 @@ def _mcp_findings(record: Evidence) -> List[Finding]:
     attributes = _attributes(record)
     name = str(attributes.get("name") or "MCP server")
     transport = _transport(record)
-    if transport in _NETWORK_TRANSPORTS and attributes.get("authenticated") is False:
+    endpoints = [
+        endpoint for endpoint in attributes.get("endpoints") or [] if isinstance(endpoint, str)
+    ]
+    # A served network surface that states no authentication. A local-only
+    # server, and a client's configuration entry for a remote server (which
+    # shows what the client sends, not what the server enforces), make no
+    # finding. A credential held in the URL is not a stated authentication
+    # posture and is never echoed back.
+    if (
+        transport in _NETWORK_TRANSPORTS
+        and attributes.get("authenticated") is False
+        and not _is_local_only(record)
+        and not _is_client_configuration(record)
+    ):
+        properties = [
+            FindingProperty(name="mcp:transport", value=transport),
+            FindingProperty(name="mcp:name", value=name),
+        ]
+        if endpoints:
+            properties.append(
+                FindingProperty(name="mcp:endpoint", value=_redact_endpoint(endpoints[0]))
+            )
         findings.append(
             _finding(
                 record,
                 category="ai",
                 rule="mcp-network-no-auth",
-                title=f"MCP server {name} runs on a network transport without authentication",
+                title=f"MCP server {name} serves a network transport without authentication",
                 severity="high",
                 producer_name="aibom",
                 capability="ai",
-                properties=[
-                    FindingProperty(name="mcp:transport", value=transport),
-                    FindingProperty(name="mcp:name", value=name),
-                ],
+                properties=properties,
             )
         )
-    commands = {
-        value.strip().lower().split(",")[0].strip()
-        for value in _property_texts(record, "cdx:mcp:command")
-    }
+    commands = _property_texts(record, "cdx:mcp:command")
     refs = _package_refs(record)
-    pinning = _property_texts(record, "cdx:mcp:pinning")
-    if (commands & {"npx", "uvx"} and any(not _ref_is_pinned(ref) for ref in refs)) or (
-        pinning and pinning[0].strip().lower() == "unpinned"
-    ):
+    unpinned = _unpinned_packages(refs)
+    if any(_launches_a_package(command) for command in commands) and unpinned:
         findings.append(
             _finding(
                 record,
@@ -403,10 +576,7 @@ def _mcp_findings(record: Evidence) -> List[Finding]:
                 capability="ai",
                 properties=[
                     FindingProperty(name="mcp:name", value=name),
-                    FindingProperty(
-                        name="mcp:packageRefs",
-                        value=", ".join(ref for ref in refs if not _ref_is_pinned(ref)),
-                    ),
+                    FindingProperty(name="mcp:packageRefs", value=", ".join(unpinned)),
                 ],
             )
         )
@@ -440,25 +610,51 @@ def _mcp_findings(record: Evidence) -> List[Finding]:
     return findings
 
 
-def _purl_has_version(purl: str) -> bool:
-    """Whether a purl states a version after its name."""
-    tail = purl.rsplit("/", 1)[-1]
-    return "@" in tail and bool(tail.rsplit("@", 1)[1])
+def _purl_pins_a_revision(purl: str) -> bool:
+    """Whether a purl states a revision: a version after its name, or a
+    ``revision`` qualifier."""
+    base, _, rest = purl.partition("?")
+    base = base.split("#", 1)[0]
+    tail = base.rsplit("/", 1)[-1]
+    if "@" in tail and bool(tail.rsplit("@", 1)[1]):
+        return True
+    qualifiers = rest.split("#", 1)[0]
+    return any(
+        pair.split("=", 1)[0].lower() == "revision" and "=" in pair and pair.split("=", 1)[1]
+        for pair in qualifiers.split("&")
+    )
+
+
+#: The revision words that name a branch or a moving ref, not a commit.
+_MOVING_REVISIONS = frozenset({"main", "master", "head", "latest", "none", "unpinned", "floating"})
+
+
+def _stated_unpinned(record: Evidence) -> bool:
+    """Whether a producer states that the model's revision is not pinned:
+    ``cdx:ai:pinned`` is false, or ``cdx:ai:revision`` names a moving ref.
+    A record that states neither says nothing about its pin."""
+    pinned = _property_texts(record, "cdx:ai:pinned")
+    if pinned and pinned[0].strip().lower() == "false":
+        return True
+    revisions = _property_texts(record, "cdx:ai:revision")
+    return bool(revisions) and revisions[0].strip().lower() in _MOVING_REVISIONS
 
 
 def _model_findings(record: Evidence) -> List[Finding]:
     findings: List[Finding] = []
-    for purl in record.subject.purls:
-        if not isinstance(purl, str):
-            continue
-        revisions = _property_texts(record, "cdx:ai:revision")
-        pinned = _property_texts(record, "cdx:ai:pinned")
-        if (
-            purl.lower().startswith("pkg:huggingface/")
-            and not _purl_has_version(purl)
-            and not revisions
-            and not (pinned and pinned[0].strip().lower() == "true")
-        ):
+    # The rule fires only on a stated floating revision. cdxgen writes no
+    # revision fact today, so a model whose pin state nothing records is not
+    # assessed: a purl that names a version or a revision qualifier is a pin,
+    # and a purl with neither is no evidence the code leaves the model
+    # unpinned.
+    if _stated_unpinned(record):
+        for purl in record.subject.purls:
+            if (
+                not isinstance(purl, str)
+                or not purl.lower().startswith("pkg:huggingface/")
+                or _purl_pins_a_revision(purl)
+            ):
+                continue
             findings.append(
                 _finding(
                     record,
@@ -497,6 +693,74 @@ def _model_findings(record: Evidence) -> List[Finding]:
     return findings
 
 
+#: The programs whose job is a network connection or transfer. A hook
+#: that starts one of these as a command reaches out; the same word
+#: inside an argument (``echo``, a path, a URL) does not.
+_NETWORK_PROGRAMS = frozenset(
+    {
+        "curl",
+        "wget",
+        "nc",
+        "ncat",
+        "netcat",
+        "socat",
+        "telnet",
+        "ftp",
+        "tftp",
+        "invoke-webrequest",
+        "invoke-restmethod",
+        "iwr",
+        "irm",
+    }
+)
+
+#: Words in front of the program that do not change which program runs.
+_COMMAND_PREFIXES = frozenset({"sudo", "env", "command", "exec", "time", "nohup", "nice", "xargs"})
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "fish", "pwsh", "powershell", "cmd"})
+_SHELL_COMMAND_FLAGS = frozenset({"-c", "-command", "/c", "-lc", "-ic"})
+_COMMAND_OPERATORS = frozenset({";", "|", "||", "&", "&&", "(", ")", "|&", ";;"})
+
+
+def _runs_network_program(command: str, depth: int = 0) -> bool:
+    """Whether a hook command starts a network program, reading the
+    command as tokens: each simple command's program name (after
+    environment assignments and wrappers such as ``sudo``) is compared,
+    and the script of a ``bash -c`` is read the same way."""
+    if depth > 3 or not isinstance(command, str) or not command.strip():
+        return False
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        tokens = command.split()
+    simple: List[List[str]] = [[]]
+    for token in tokens:
+        if token in _COMMAND_OPERATORS or set(token) <= set(";|&()"):
+            simple.append([])
+        else:
+            simple[-1].append(token)
+    for words in simple:
+        index = 0
+        while index < len(words) and (
+            re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[index])
+            or _program_name(words[index]) in _COMMAND_PREFIXES
+        ):
+            index += 1
+        if index >= len(words):
+            continue
+        program = _program_name(words[index])
+        if program in _NETWORK_PROGRAMS:
+            return True
+        if program in _SHELLS:
+            for offset, word in enumerate(words[index + 1 :], start=index + 1):
+                if word.lower() in _SHELL_COMMAND_FLAGS and offset + 1 < len(words):
+                    if _runs_network_program(words[offset + 1], depth + 1):
+                        return True
+                    break
+    return False
+
+
 def _agent_findings(record: Evidence) -> List[Finding]:
     findings: List[Finding] = []
     allows_all = _property_texts(record, "cdx:agent:permissionAllowsAll")
@@ -530,10 +794,8 @@ def _agent_findings(record: Evidence) -> List[Finding]:
             )
         )
     hooks = _property_texts(record, "cdx:agent:hookCommand")
-    network_words = ("curl", "wget", "nc ", "ncat", "socat", "http://", "https://")
     for hook in hooks:
-        lowered = hook.lower()
-        if any(word in lowered for word in network_words):
+        if _runs_network_program(hook):
             findings.append(
                 _finding(
                     record,
@@ -567,6 +829,15 @@ def _is_code_sink(tags: Set[str]) -> bool:
     if tags & _CODE_SINK_TAGS:
         return True
     return any(word in tag for tag in tags for word in _CODE_SINK_WORDS)
+
+
+def _node_purls(record: Evidence, attribute: str) -> List[str]:
+    """The purls the atom adapter recorded on the first or last node of a
+    flow (``sourcePurls``, ``sinkPurls``)."""
+    raw = _attributes(record).get(attribute)
+    if not isinstance(raw, list):
+        return []
+    return [purl for purl in raw if _is_purl(purl)]
 
 
 def _flow_exposure(index: Dict[str, Any], purls: List[str], rules: Any) -> Optional[Any]:
@@ -647,11 +918,24 @@ def _flow_findings(records: List[Evidence], grading_rules: Any = None) -> List[F
             title = "An MCP tool argument reaches a code, shell, SQL or file sink"
         if rule is None:
             continue
-        components = [purl for purl in record.subject.purls if _is_purl(purl)]
+        flow_purls = [purl for purl in record.subject.purls if _is_purl(purl)]
+        # The finding is about the package that owns the AI call or the
+        # sink, not every package the path passes through: the sink node's
+        # package for a prompt, and the AI call's (the source) beside the
+        # sink's for a model output or an MCP argument. A flow whose end
+        # nodes name no package falls back to the flow's packages.
+        sink_purls = _node_purls(record, "sinkPurls")
+        if rule == "ai-flow-prompt-injection":
+            owners = sink_purls
+        else:
+            owners = list(dict.fromkeys(_node_purls(record, "sourcePurls") + sink_purls))
+        components = owners or flow_purls
         evidence = [record.id]
-        assessment = _flow_exposure(index, components, grading_rules)
+        # How the flow is exposed is read from every package on the path:
+        # the route's service joins the handler at the start of it.
+        assessment = _flow_exposure(index, flow_purls, grading_rules)
         if assessment is not None and assessment.sources:
-            for purl in components:
+            for purl in flow_purls:
                 entry = index.get(comparable_purl(purl))
                 if entry:
                     for record_id in entry.get("records") or []:
@@ -698,3 +982,47 @@ def findings_from_ai_records(
             findings.extend(_agent_findings(record))
     findings.extend(_flow_findings(held, grading_rules=grading_rules))
     return _dedupe(findings)
+
+
+#: The facts each rule reads that a producer must write, by rule. A rule
+#: whose every spelling of its fact is absent from the records read assesses
+#: nothing, and the manifest says so with the property named. cdxgen writes
+#: none of these today; the table shrinks as it starts to.
+AI_RULE_FACTS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("model-unpinned-revision", ("cdx:ai:revision", "cdx:ai:pinned")),
+    ("model-remote-code", ("cdx:ai:trustRemoteCode",)),
+    (
+        "agent-permission-bypass",
+        ("cdx:agent:permissionBypass", "cdx:agent:permissionMode", "cdx:claude:permissionMode"),
+    ),
+    ("agent-hook-network", ("cdx:agent:hookCommand",)),
+    ("mcp-filesystem-root", ("cdx:mcp:args", "cdx:mcp:root", "cdx:mcp:filesystemRoot")),
+)
+
+#: The AI data flows no producer tags today: chen writes AI tags for
+#: Python and Java handlers only, and no language tags a model output as a
+#: flow source.
+AI_FLOWS_NOT_ASSESSED: Tuple[str, ...] = (
+    "JavaScript",
+    "TypeScript",
+    "PHP",
+    "Ruby",
+    "ai-output flows (every language)",
+)
+
+
+def ai_rules_not_assessed(records: Iterable[Any]) -> List[str]:
+    """One line per AI rule whose fact no record states, naming the
+    missing property, for the manifest's ``notAssessedRules``. A rule
+    whose property any record carries is assessed on the records that
+    state it."""
+    held = [record for record in records or [] if isinstance(record, Evidence)]
+    lines: List[str] = []
+    for rule, names in AI_RULE_FACTS:
+        if any(_property_texts(record, *names) for record in held):
+            continue
+        lines.append(
+            f"{rule}: not assessed, no record states {' or '.join(names)}, "
+            "which no producer writes today"
+        )
+    return lines
