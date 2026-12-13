@@ -1,0 +1,27 @@
+packages/analysis-lib/tests/test_crypto_reach.py
+  s_7318da1b9edd46::t_4b1db5f0c9bb92 646-690
+  s_7318da1b9edd46::t_1f8f009a7a0bda 691-703
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_7318da1b9edd46::t_4b1db5f0c9bb92 769-787,790-793,795-807,870
+  s_7318da1b9edd46::t_1f8f009a7a0bda 788-789,794
+documentation/docs/results/exploitability.mdx
+  s_7318da1b9edd46::t_88fa875d62332d 16
+documentation/docs/targets/crypto.mdx
+  s_7318da1b9edd46::t_ebfd107829dce4 64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9cf09b4932b2e9289f6ecf2d70e0a14c35a5273",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
