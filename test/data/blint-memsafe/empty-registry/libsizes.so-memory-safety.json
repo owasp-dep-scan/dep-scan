@@ -1,0 +1,47 @@
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/lib/libsizes.so",
+    "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+    "format": "elf",
+    "architecture": "x86_64",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [],
+  "findings": [],
+  "findings_below_min_confidence": 0,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/lib/libsizes.so",
+        "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "complete": true,
+      "functions_known": 21,
+      "functions_analysed": 21,
+      "not_assessed_counts": {
+        "unknown-architecture": 0,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [],
+      "rules_run": [],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 315
+      }
+    }
+  ]
+}

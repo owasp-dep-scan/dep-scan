@@ -1,0 +1,44 @@
+{
+ "scan_id": "8450059f-59cc-4f1a-8fa8-165206b54227",
+ "created": "2026-12-12 02:07:09+0000",
+ "findings": [
+  {
+   "id": "CHECK_DLL_CHARACTERISTICS",
+   "title": "Missing dll Security Characteristics (HIGH_ENTROPY_VA, GUARD_CF, FORCE_INTEGRITY)",
+   "description": "NX_COMPAT: Image is NX compatible.\nFORCE_INTEGRITY: Code Integrity checks are enforced.\nHIGH_ENTROPY_VA: Image can handle a high entropy 64-bit virtual address space.\nGUARD_CF: Image supports Control Flow Guard.\nDYNAMIC_BASE: DLL can be relocated at load time.\n\nControl Flow Guard (CFG) is a highly-optimized platform security feature that was created to combat memory corruption vulnerabilities. By placing tight restrictions on where an application can execute code from, it makes it much harder for exploits to execute arbitrary code through vulnerabilities such as buffer overflows.\n\n- [PE format](https://docs.microsoft.com/en-us/windows/win32/debug/pe-format#dll-characteristics)\n- [Control Flow Guard](https://docs.microsoft.com/en-gb/windows/win32/secbp/control-flow-guard)\n",
+   "severity": "high",
+   "mandatory_values": [
+    "HIGH_ENTROPY_VA",
+    "NX_COMPAT",
+    "GUARD_CF",
+    "FORCE_INTEGRITY",
+    "DYNAMIC_BASE"
+   ],
+   "exe_types": [
+    "PE32",
+    "PE64",
+    "dotnetbinary",
+    "gobinary"
+   ],
+   "filename": "/scan/root/lib/python3.15/site-packages/pip/_vendor/distlib/w64.exe",
+   "exe_name": "/scan/root/lib/python3.15/site-packages/pip/_vendor/distlib/w64.exe",
+   "exe_type": "PE64",
+   "finding_id": "6a24bb5b43d414dfa008a22aa2b598f7"
+  },
+  {
+   "id": "CHECK_BUILD_PATH_LEAK",
+   "title": "Build Path Leaked in PDB Reference (C:\\Users\\Vinay\\Projects\\simple_launcher\\dist\\w64.pdb)",
+   "description": "The binary's debug directory references a PDB through an absolute\nbuild-machine path, publishing the build agent's directory tree with the\nshipped artifact. CI runs leak usernames, hostnames and internal layout\nthis way (`D:\\a\\1\\b\\...` is Azure DevOps' work tree,\n`C:\\Users\\<name>\\...` names the developer), which is provenance an\nattacker can use for reconnaissance or social engineering, and a\nreliable clustering key for tracking a vendor's builds.\n\nFix the leak at the source: link with `/PDBALTPATH:%_PDB%` so the image\nstores a bare filename, or strip the debug directory from release\nbuilds. A relative path or a bare filename leaks no directory structure\nand is not reported.\n",
+   "severity": "low",
+   "exe_types": [
+    "PE32",
+    "PE64",
+    "dotnetbinary"
+   ],
+   "filename": "/scan/root/lib/python3.15/site-packages/pip/_vendor/distlib/w64.exe",
+   "exe_name": "/scan/root/lib/python3.15/site-packages/pip/_vendor/distlib/w64.exe",
+   "exe_type": "PE64",
+   "finding_id": "0af4ab9c7073910b184ec76fb222e0e7"
+  }
+ ]
+}

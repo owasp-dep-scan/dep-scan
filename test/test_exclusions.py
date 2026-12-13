@@ -154,7 +154,7 @@ def test_the_blint_review_runs_over_the_filtered_targets(tmp_path, monkeypatch):
     _touch(root, "bin", "b.dll")
     seen = {}
 
-    def fake_run(src_dirs, reports_dir, deep=False):
+    def fake_run(src_dirs, reports_dir, deep=False, exclude=(), *, memory_safety=False, min_confidence="medium"):
         seen["targets"] = list(src_dirs)
         return type("R", (), {"success": True, "command_output": None})()
 
@@ -174,7 +174,7 @@ def test_the_exclude_argument_reaches_a_blint_that_accepts_it(tmp_path, monkeypa
     _touch(root, "bin", "b.dll")
     seen = {}
 
-    def fake_run(src_dirs, reports_dir, deep=False, exclude=()):
+    def fake_run(src_dirs, reports_dir, deep=False, exclude=(), *, memory_safety=False, min_confidence="medium"):
         seen["exclude"] = list(exclude)
         return type("R", (), {"success": True, "command_output": None})()
 

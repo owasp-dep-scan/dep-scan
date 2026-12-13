@@ -1,0 +1,233 @@
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/lib/libsizes.so",
+    "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+    "format": "elf",
+    "architecture": "x86_64",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [
+    {
+      "id": "BLINT-MS-TOY-001",
+      "cwe": [
+        121
+      ],
+      "family": "TOY",
+      "title": "Toy rule for dep-scan recordings",
+      "default_enabled": true,
+      "precision_note": ""
+    }
+  ],
+  "findings": [
+    {
+      "rule_id": "BLINT-MS-TOY-001",
+      "cwe": 121,
+      "title": "Toy finding",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "0b020085bdd41eb5a13ef3ff6b566d76",
+      "fingerprint": "5d0ab0f009d0486f38300047d259427c",
+      "binary": {
+        "path": "/scan/root/lib/libsizes.so",
+        "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "function": {
+        "name": "consume",
+        "start": "0x1ec0",
+        "shape": "9fb3f45baee08724",
+        "identity": "sym:consume"
+      },
+      "address": "0x1ec0",
+      "source": {
+        "file": "/corpus/src/binary/bin01_libc_call_sizes.c",
+        "line": 16,
+        "column": null
+      },
+      "trace": [
+        {
+          "address": "0x1ec0",
+          "function_start": "0x1ec0",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "push rbp"
+        }
+      ]
+    }
+  ],
+  "findings_below_min_confidence": 0,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/lib/libsizes.so",
+        "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "complete": false,
+      "functions_known": 21,
+      "functions_analysed": 2,
+      "not_assessed_counts": {
+        "unknown-architecture": 0,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 19,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x1ed0",
+          "name": "bad_memcpy_large_const",
+          "detail": "function work 15 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x1f00",
+          "name": "bad_memcpy_small_const",
+          "detail": "function work 14 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x1f50",
+          "name": "bad_strcpy_param",
+          "detail": "function work 14 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x1f80",
+          "name": "good_strcpy_literal",
+          "detail": "function work 11 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x1fb0",
+          "name": "bad_strcat_param",
+          "detail": "function work 18 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x1ff0",
+          "name": "bad_sprintf_param",
+          "detail": "function work 17 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x2030",
+          "name": "good_snprintf_sizeof",
+          "detail": "function work 18 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x2070",
+          "name": "bad_snprintf_size_too_big",
+          "detail": "function work 17 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x20b0",
+          "name": "bad_read_count_too_big",
+          "detail": "function work 13 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x20e0",
+          "name": "good_read_sizeof",
+          "detail": "function work 13 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x2110",
+          "name": "bad_fgets_size_too_big",
+          "detail": "function work 14 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x2140",
+          "name": "good_fgets_sizeof",
+          "detail": "function work 14 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x2170",
+          "name": "bad_strncpy_source_length",
+          "detail": "function work 20 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x21b0",
+          "name": "good_strncpy_dest_size",
+          "detail": "function work 16 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x21e0",
+          "name": "bad_strncat_whole_size",
+          "detail": "function work 19 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x2230",
+          "name": "good_strncat_remaining",
+          "detail": "function work 25 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x2290",
+          "name": "bad_scanf_unbounded",
+          "detail": "function work 14 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x22c0",
+          "name": "good_scanf_width",
+          "detail": "function work 14 exceeds the per-function limit of 10 instructions"
+        },
+        {
+          "scope": "function",
+          "reason": "budget-exhausted",
+          "address": "0x22f0",
+          "name": "bad_gets",
+          "detail": "function work 12 exceeds the per-function limit of 10 instructions"
+        }
+      ],
+      "rules_run": [
+        "BLINT-MS-TOY-001"
+      ],
+      "budget": {
+        "max_function_instructions": 10,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 17
+      }
+    }
+  ]
+}

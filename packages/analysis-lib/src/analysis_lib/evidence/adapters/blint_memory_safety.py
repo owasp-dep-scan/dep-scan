@@ -1,0 +1,402 @@
+"""blint's per-binary memory-safety documents -> evidence records.
+
+This module is the only code that knows the ``<name>-memory-safety.json``
+documents blint's memory-safety pipeline writes beside the review's other
+reports. One document belongs to one binary: the binary it analysed (path,
+digest, format, architecture), the rules that ran, the findings (the rule
+id, an integer CWE, the severity and confidence, blint's own ``finding_id``
+and 16-hex-digit ``fingerprint``, the function's name and stable identity,
+the instruction address, the source position the debug info names and the
+trace of the place the rule flagged), and one coverage record per binary
+(the functions known and analysed, the budget spent, and the
+``not_assessed`` entries that name what was left out with the per-reason
+counts).
+
+The findings become ``weakness`` records of producer ``blint``, one per
+finding, with blint's fingerprint as the record's discriminator: it is
+blint's own line-free identity, so the records of one run keep it and a
+reader can pair dep-scan's finding with blint's document without adopting
+its recipe as dep-scan's. The record's location is the binary, the trace
+is the record's witness path, and the function's identity rides in the
+attributes for the source-to-binary join and the finding fingerprint.
+
+Subject purls come from the installed package whose directory contains the
+binary, the same resolution the review records use: the caller's install
+index maps the installed package directories of the scan's BOM to their
+purls, and the binary's name match answers only when no install path names
+it. A binary that matches nothing reconciles to no subject and its
+location carries it.
+
+The coverage record's statements are what :func:`coverage_gaps` reads, as
+sentences the result carries as ``coverage-gap`` caveats, on itself and
+on every record: a binary whose coverage names no rule that ran had no
+memory-safety rule to assess it (a run with an empty rule registry writes
+exactly that), and each ``not_assessed`` entry (a binary the instruction
+models do not cover, the functions a budget cut off) states its reason.
+The statements are capped per document, so a large binary states its gaps
+without flooding the scan; a result with no record and a gap caveat is a
+binary that was not assessed, never a clean one.
+
+The document is read by shape, never by the version it states: a
+document without a usable binary block, or whose findings cannot be read,
+is not assessed with the reason, never partly read.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from analysis_lib.evidence import (
+    EvidenceCaveat,
+    EvidenceLocation,
+    EvidencePathNode,
+    EvidenceProducer,
+)
+from analysis_lib.evidence.adapters import (
+    STATUS_NOT_ASSESSED,
+    AdapterResult,
+    SourcePaths,
+    add_caveat,
+    as_dict,
+    as_int_or_none,
+    as_list,
+    as_str,
+    build_record,
+    guard_extract,
+    not_assessed,
+)
+
+PRODUCER_NAME = "blint"
+
+#: The suffix of the document's file name, which the review directory
+#: holds one of per binary.
+MEMSAFE_SUFFIX = "-memory-safety.json"
+
+#: How many of a coverage record's ``not_assessed`` entries become
+#: sentences before the rest are counted by reason.
+_MAX_NOT_ASSESSED_STATEMENTS = 5
+
+
+def _parse_document(document: Any) -> Tuple[Optional[Any], Optional[str]]:
+    """A report as a parsed value, accepting JSON text as well as an
+    already-parsed object."""
+    if isinstance(document, (str, bytes)):
+        try:
+            return json.loads(document), None
+        except RecursionError:
+            return None, "the report nests its values deeper than this adapter reads"
+        except ValueError as e:
+            return None, f"the report is not valid JSON: {e}"
+    return document, None
+
+
+def finding_problem(item: Any) -> Optional[str]:
+    """Why one finding cannot be read, or None when it can.
+
+    The finding must be an object that names the rule, the CWE, the
+    fingerprint, the instruction address and the function: the fields the
+    record and the finding converter need. The CWE is the integer blint
+    writes (the ``CWE-<number>`` spelling is accepted with it), the
+    address is the hex or decimal string blint writes or an integer. The
+    title, the finding id, the source position and the trace are checked
+    for their type when present but not required, so a blint that stops
+    writing one of them does not have its findings dropped whole.
+    """
+    if not isinstance(item, dict):
+        return f"a {type(item).__name__}, not the finding object"
+    for key in ("rule_id", "severity", "confidence", "fingerprint"):
+        if not as_str(item.get(key)):
+            return f"the finding carries no readable {key}"
+    cwe = item.get("cwe")
+    if not isinstance(cwe, int) or isinstance(cwe, bool):
+        text = str(cwe or "").strip().upper()
+        if not (text.startswith("CWE-") and text[4:].isdigit()):
+            return "the finding carries no readable cwe"
+    if _offset_of(item.get("address")) is None:
+        return "the finding carries no readable address"
+    function = item.get("function")
+    if not isinstance(function, dict) or not as_str(function.get("name")):
+        return "the finding names no function"
+    return None
+
+
+def _function_of(item: dict) -> dict:
+    function = item.get("function")
+    return function if isinstance(function, dict) else {}
+
+
+def _identity_of(item: dict) -> Optional[str]:
+    """The function's stable identity blint states (``sym:consume``), or
+    its name when the document gives none."""
+    function = _function_of(item)
+    return as_str(function.get("identity")) or as_str(function.get("name")) or None
+
+
+def _trace_path(trace: Iterable[Any]) -> Tuple[EvidencePathNode, ...]:
+    """The finding's trace as the record's witness path, in blint's order,
+    each step's role and instruction as the node's symbol."""
+    nodes = []
+    for step in trace:
+        step = as_dict(step)
+        if not isinstance(step, dict):
+            continue
+        role = as_str(step.get("role"))
+        instruction = as_str(step.get("instruction"))
+        name = as_str(step.get("function_name")) or None
+        nodes.append(
+            EvidencePathNode(
+                method=name,
+                symbol=f"{role}: {instruction}" if role and instruction else (role or instruction),
+            )
+        )
+    return tuple(nodes)
+
+
+def _offset_of(address: Any) -> Optional[int]:
+    """The instruction address as the byte offset the finding location
+    names: blint writes hex (``0x1ec0``) and decimal alike."""
+    text = as_str(address)
+    if text is not None:
+        try:
+            return int(text, 16) if text.lower().startswith("0x") else int(text, 10)
+        except ValueError:
+            return None
+    if isinstance(address, int) and not isinstance(address, bool):
+        return address
+    return None
+
+
+@guard_extract("blint memory-safety")
+def extract(
+    report,
+    *,
+    source: str,
+    producer_version: str = "",
+    source_root: Optional[str] = None,
+    bom_components: Optional[Iterable[dict]] = None,
+    extra_components: Optional[Iterable[dict]] = None,
+    install_index: Optional[Dict[str, str]] = None,
+) -> AdapterResult:
+    """One binary's memory-safety document as evidence records.
+
+    ``report`` is the parsed document or its JSON text. ``source`` is the
+    scan-directory-relative file the document was read from.
+    ``producer_version`` is the blint version the caller knows; the
+    document's own ``blint_version`` names the run that wrote it and wins.
+    ``source_root`` is the directory blint analysed, whose path the
+    document names in front. ``bom_components`` (and ``extra_components``,
+    the metadata component) and ``install_index`` are the subject
+    resolution's inputs, the same ones the review records read.
+
+    A finding that cannot be read is dropped and counted in a
+    ``record-skipped`` caveat on the result, and findings that were dropped
+    but nothing else is a not-assessed result. A document whose binary
+    block is unusable is not assessed with the reason.
+    """
+    document, problem = _parse_document(report)
+    if problem:
+        return not_assessed(f"the blint memory-safety document was not assessed: {problem}")
+    if not isinstance(document, dict):
+        return not_assessed(
+            "the blint memory-safety document was not assessed: it holds a "
+            f"{type(document).__name__}, not the document object"
+        )
+    binary_block = as_dict(document.get("binary"))
+    binary_path = as_str(binary_block.get("path")) if isinstance(binary_block, dict) else None
+    if not binary_path:
+        return not_assessed(
+            "the blint memory-safety document was not assessed: it names no binary path"
+        )
+    paths = SourcePaths([source_root])
+    binary_relative = paths.relative(binary_path)
+    if binary_relative is None:
+        return not_assessed(
+            "the blint memory-safety document was not assessed: its binary path "
+            f"{binary_path} is not a file under the source root"
+        )
+    findings = document.get("findings")
+    if findings is not None and not isinstance(findings, list):
+        return not_assessed(
+            "the blint memory-safety document was not assessed: its findings value is a "
+            f"{type(findings).__name__}, expected an array"
+        )
+
+    from analysis_lib.evidence.adapters.blint import binary_subject
+
+    # The BOM's components and the components nested under its root, where
+    # a binary scan's SBOM lists the scanned binaries, as the review
+    # records read them.
+    components = [
+        component
+        for component in (*(bom_components or []), *(extra_components or []))
+        if isinstance(component, dict)
+    ]
+    producer_block = EvidenceProducer(
+        name=PRODUCER_NAME,
+        version=as_str(document.get("blint_version")) or producer_version or "unknown",
+        report_schema_version=as_str(document.get("format_version")) or "unknown",
+    )
+    purls, component_ref = binary_subject(
+        binary_relative, components, binary_path=binary_relative, install_index=install_index
+    )
+    records = []
+    dropped: List[str] = []
+    for index, item in enumerate(findings or []):
+        problem = finding_problem(item)
+        if problem:
+            dropped.append(f"finding {index}: {problem}")
+            continue
+        function = _function_of(item)
+        name = as_str(function.get("name")) or None
+        offset = _offset_of(item.get("address"))
+        rule_id = as_str(item.get("rule_id")) or ""
+        attributes: Dict[str, Any] = {
+            "rule": rule_id,
+            "cwe": item.get("cwe"),
+            "severity": as_str(item.get("severity")),
+            "confidence": as_str(item.get("confidence")),
+            "title": as_str(item.get("title")),
+            "fingerprint": as_str(item.get("fingerprint")),
+            "findingId": as_str(item.get("finding_id")),
+            "address": as_str(item.get("address")) or item.get("address"),
+            "offset": offset,
+            "functionIdentity": _identity_of(item),
+            "functionStart": as_str(function.get("start")),
+            "architecture": as_str(binary_block.get("architecture")),
+            "sha256": as_str(binary_block.get("sha256")),
+        }
+        if name:
+            attributes["function"] = name
+        source_block = as_dict(item.get("source"))
+        if isinstance(source_block, dict):
+            attributes["sourceFile"] = paths.redact(as_str(source_block.get("file")))
+            attributes["sourceLine"] = as_int_or_none(source_block.get("line"))
+        record = build_record(
+            source=source,
+            producer=producer_block,
+            kind="weakness",
+            discriminator=as_str(item.get("fingerprint")) or "",
+            purls=tuple(purls),
+            component_ref=component_ref,
+            locations=(EvidenceLocation(file=binary_relative, method=name),),
+            path=_trace_path(as_list(item.get("trace"))),
+            confidence=as_str(item.get("confidence")) or None,
+            attributes=attributes,
+        )
+        records.append(record)
+    caveats: List[EvidenceCaveat] = []
+    total = len(findings or [])
+    if dropped:
+        caveats.append(
+            EvidenceCaveat(
+                kind="record-skipped",
+                detail=(
+                    f"{len(dropped)} of {total} blint memory-safety finding(s) could not be "
+                    f"read and were dropped; the first: {dropped[0]}"
+                ),
+            )
+        )
+    if dropped and not records:
+        return AdapterResult(
+            status=STATUS_NOT_ASSESSED,
+            reason=(
+                "the blint memory-safety findings were not assessed: none of the "
+                f"{total} finding(s) could be read ({dropped[0]})"
+            ),
+            caveats=caveats,
+        )
+    # What the document says it left out rides on the result, for the
+    # analyzer entry, and on every record, so a finding of a run that was
+    # cut short never reads as the whole story.
+    for gap in coverage_gaps(document, source_root):
+        detail = f"blint memory-safety: {gap}"
+        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
+        for record in records:
+            add_caveat(record, "coverage-gap", detail)
+    return AdapterResult(status="completed", records=records, caveats=caveats)
+
+
+def _binary_label(record: Any, paths: SourcePaths) -> str:
+    """The name a coverage record's binary is stated by: its path relative
+    to the source root, or its file name when no relative form exists."""
+    binary = as_dict(record.get("binary")) if isinstance(record, dict) else {}
+    path = as_str(binary.get("path")) if isinstance(binary, dict) else None
+    relative = paths.relative(path) if path else None
+    return relative or (path.rsplit("/", 1)[-1] if path else "the binary")
+
+
+def coverage_gaps(report, source_root: Optional[str] = None) -> List[str]:
+    """The not-assessed reasons one memory-safety document states about its
+    own run, as sentences the caller records as not-assessed entries.
+
+    A binary whose coverage names no rule that ran had no memory-safety
+    rule to assess it: that is the statement, whatever the findings say,
+    and a run with an empty rule registry writes it for every binary it
+    parsed. Each ``not_assessed`` entry of the coverage record states its
+    own reason (a binary the instruction models do not cover, the
+    functions a budget cut off); the entries past the cap are counted by
+    reason with the counts blint already gives, so a large binary states
+    its gaps without flooding the scan.
+    """
+    document = report if isinstance(report, dict) else None
+    if document is None:
+        return []
+    paths = SourcePaths([source_root])
+    gaps: List[str] = []
+    coverage = document.get("coverage")
+    records = (
+        [record for record in coverage if isinstance(record, dict)]
+        if isinstance(coverage, list)
+        else []
+    )
+    if not records:
+        # Without a coverage record nothing says which rules ran or which
+        # functions were read, so an empty findings list is no clean run.
+        binary = as_dict(document.get("binary"))
+        name = (as_str(binary.get("path")) or "the binary").replace("\\", "/").rsplit("/", 1)[-1]
+        gaps.append(
+            f"the document carries no coverage record for {name}; its memory safety "
+            "is not assessed"
+        )
+    for record in records:
+        label = _binary_label(record, paths)
+        rules_run = record.get("rules_run")
+        if not isinstance(rules_run, list):
+            gaps.append(
+                f"the coverage record of {label} names no rules that ran; its memory "
+                "safety is not assessed"
+            )
+        elif not rules_run:
+            gaps.append(
+                f"no memory-safety rule ran over {label}; the binary's memory safety "
+                "is not assessed"
+            )
+        entries = [
+            entry for entry in record.get("not_assessed") or [] if isinstance(entry, dict)
+        ]
+        for entry in entries[:_MAX_NOT_ASSESSED_STATEMENTS]:
+            reason = as_str(entry.get("reason")) or "not assessed"
+            detail = as_str(entry.get("detail"))
+            name = as_str(entry.get("name"))
+            where = f"function {name}" if name and entry.get("scope") == "function" else label
+            sentence = f"{where} was not assessed: {reason}"
+            if detail:
+                sentence = f"{sentence} ({detail})"
+            gaps.append(sentence)
+        rest = entries[_MAX_NOT_ASSESSED_STATEMENTS:]
+        if rest:
+            reasons = sorted({as_str(entry.get("reason")) or "not assessed" for entry in rest})
+            gaps.append(
+                f"{len(rest)} more place(s) in {label} were not assessed ({', '.join(reasons)})"
+            )
+    return gaps
+
+
+__all__ = [
+    "MEMSAFE_SUFFIX",
+    "PRODUCER_NAME",
+    "coverage_gaps",
+    "extract",
+    "finding_problem",
+]

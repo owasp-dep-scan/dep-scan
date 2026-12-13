@@ -470,6 +470,43 @@ def _read_tool_report_records(
     return True
 
 
+#: The name the review gives its per-binary facts document, which the blint
+#: adapter reads through its own parameters beside its findings.
+BLINT_FACTS_NAME = "binary-facts.json"
+
+
+def _project_bom_documents(scan_dir, files, group) -> List[Dict[str, Any]]:
+    """The BOM documents of the project one manifest entry's ``(unit, type,
+    token)`` group names: the BOM entries whose group has the type and the
+    token, a unit missing on either side matching any. A scan resolves a
+    binary's component against the package list of its own project type,
+    so the rebuild reads the same project's documents and no other's."""
+    documents: List[Dict[str, Any]] = []
+    for entry in files:
+        if entry.get("role") != "bom":
+            continue
+        bom_group = _group_of(entry)
+        same_unit = not bom_group[0] or not group[0] or bom_group[0] == group[0]
+        if bom_group[1:] != group[1:] or not same_unit:
+            continue
+        document = _read_json(os.path.join(str(scan_dir), *str(entry.get("path")).split("/")))
+        if isinstance(document, dict):
+            documents.append(document)
+    return documents
+
+
+def _components_of(documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The components of BOM documents."""
+    components: List[Dict[str, Any]] = []
+    for document in documents:
+        components.extend(
+            component
+            for component in document.get("components") or []
+            if isinstance(component, dict)
+        )
+    return components
+
+
 def _read_blint_report(
     scan_dir,
     files,
@@ -481,20 +518,48 @@ def _read_blint_report(
     versions,
     reads,
 ):
-    """One blint review report as evidence records."""
-    from analysis_lib.evidence.adapters import blint as blint_adapter
+    """One document of a blint review as evidence records.
 
-    reads.append(
-        (
-            relative,
-            blint_adapter.extract(
-                document,
-                source=relative,
-                producer_version=versions.get("blint", ""),
-                source_root=source_root,
-            ),
-        )
+    A review directory holds the review's reports (the findings and the
+    reviews), the per-binary facts document and the per-binary memory-safety
+    documents; the file's name tells them apart, and each is read by the
+    adapter that owns its format. Every one of them is resolved against the
+    project's BOM components and, where the tree is reachable, the
+    installed-package index, the inputs the scan itself read them with, so
+    a rebuild spells the same record ids the scan wrote.
+    """
+    from analysis_lib.evidence.adapters import blint as blint_adapter
+    from analysis_lib.evidence.adapters import blint_memory_safety as memsafe_adapter
+
+    from depscan.lib.pipeline import root_components
+
+    bom_documents = _project_bom_documents(scan_dir, files, _group_of(entry))
+    install_index: Dict[str, str] = {}
+    if source_root and bom_documents:
+        from depscan.lib import memory_safety as memory_safety_lib
+
+        install_index = memory_safety_lib.install_path_index(bom_documents, str(source_root))
+    common: Dict[str, Any] = dict(
+        producer_version=versions.get("blint", ""),
+        source_root=source_root,
+        bom_components=_components_of(bom_documents),
+        extra_components=root_components(bom_documents),
+        install_index=install_index,
     )
+    name = os.path.basename(str(relative))
+    if name.endswith(memsafe_adapter.MEMSAFE_SUFFIX):
+        reads.append((relative, memsafe_adapter.extract(document, source=relative, **common)))
+    elif name == BLINT_FACTS_NAME:
+        reads.append(
+            (
+                relative,
+                blint_adapter.extract(
+                    None, source=relative, facts_document=document, facts_source=relative, **common
+                ),
+            )
+        )
+    else:
+        reads.append((relative, blint_adapter.extract(document, source=relative, **common)))
     return True
 
 
@@ -597,6 +662,70 @@ def _read_reachability_tool_report(
     )
 
 
+#: The plugins whose reports carry memory-safety findings in the shared
+#: contract, the same names the contract adapter reads.
+_PLUGIN_MEMSAFE_PRODUCERS = ("rusi", "golem", "kosi")
+
+
+def _memory_safety_ran(manifest: Dict[str, Any]) -> bool:
+    """Whether the scan ran the memory-safety check: the manifest lists a
+    memory-safety analyzer entry only for a scan that did, so a rebuild of
+    any other scan keeps the plugins' memory-safety findings, which a
+    cdxgen-written report can carry whether or not the check asked, out of
+    its store."""
+    return any(
+        isinstance(analyzer, dict) and analyzer.get("name") == "memory-safety"
+        for analyzer in manifest.get("analyzers") or []
+    )
+
+
+def _read_plugin_memory_safety_report(
+    scan_dir, files, entry, relative, path, document, source_root, versions, reads
+):
+    """The memory-safety findings a rusi, golem or kosi report carries, as
+    the shared-contract adapter reads them in the scan. A report that holds
+    no findings key (the persisted copy of a run that never asked for the
+    pass) says nothing and is left out."""
+    from analysis_lib.evidence.adapters import memsafe_contract as contract_adapter
+
+    if not (
+        isinstance(document, list)
+        or (
+            isinstance(document, dict)
+            and ("memory_safety_findings" in document or "memorySafetyFindings" in document)
+        )
+    ):
+        return False
+    producer = contract_adapter.producer_of(document) or str(entry.get("producer") or "")
+    if producer not in contract_adapter.PRODUCER_NAMES:
+        return False
+    from depscan.lib.pipeline import root_components
+
+    bom_documents = _project_bom_documents(scan_dir, files, _group_of(entry))
+    reads.append(
+        (
+            relative,
+            contract_adapter.extract(
+                document,
+                source=relative,
+                producer=producer,
+                producer_version=versions.get(str(entry.get("producer") or producer), ""),
+                source_root=source_root,
+                bom_components=[
+                    *root_components(bom_documents),
+                    *(
+                        component
+                        for bom in bom_documents
+                        for component in bom.get("components") or []
+                        if isinstance(component, dict)
+                    ),
+                ],
+            ),
+        )
+    )
+    return True
+
+
 def _memory_safety_runs(scan_dir) -> Dict[str, Dict[str, Any]]:
     """The atom runs the manifest's memory-safety entries record, by the
     findings document each one wrote."""
@@ -670,9 +799,10 @@ def _read_memory_safety_report(
         group = _group_of(entry)
         project_root = _project_root_of(scan_dir, group, source_root) if group[1] else source_root
     parse_report = None
-    parse_path = os.path.join(
-        scan_dir, *str(relative)[: -len(MEMORY_SAFETY_FINDINGS_SUFFIX)].split("/")
-    ) + "-parse-report.json"
+    parse_path = (
+        os.path.join(scan_dir, *str(relative)[: -len(MEMORY_SAFETY_FINDINGS_SUFFIX)].split("/"))
+        + "-parse-report.json"
+    )
     parse_document = _read_json(parse_path)
     if isinstance(parse_document, dict):
         parse_report = parse_document
@@ -892,6 +1022,7 @@ def _rebuild_from_manifest(
     # --- the raw reports of the producers that read documents, not slices --
     registry = analyzers_lib.default()
     crypto_ran = _crypto_ran(manifest)
+    memory_safety_ran = _memory_safety_ran(manifest)
     for entry in files:
         if entry.get("role") != "raw-report":
             continue
@@ -910,6 +1041,10 @@ def _rebuild_from_manifest(
         reader = _RAW_REPORT_READERS.get(spec.name)
         if reader is not None:
             reader(scan_dir, files, entry, relative, path, document, source_root, versions, reads)
+        if memory_safety_ran and producer in _PLUGIN_MEMSAFE_PRODUCERS:
+            _read_plugin_memory_safety_report(
+                scan_dir, files, entry, relative, path, document, source_root, versions, reads
+            )
         if crypto_ran and producer in _CRYPTO_REPORT_PRODUCERS:
             crypto_reader = _RAW_REPORT_READERS.get("crypto")
             if crypto_reader is not None:
@@ -1054,13 +1189,35 @@ def _rebuild_from_manifest(
                         versions,
                         reads,
                     )
-                    # The same persisted report carries the engine's crypto
-                    # section, which the crypto analyzer keeps.
+                    # The same persisted report carries the engine's
+                    # memory-safety findings when its run asked for them.
                     if (
                         tool_report_read
-                        and crypto_ran
-                        and tool.name in _CRYPTO_REPORT_PRODUCERS
+                        and memory_safety_ran
+                        and tool.name in _PLUGIN_MEMSAFE_PRODUCERS
                     ):
+                        memsafe_report = _read_json(path)
+                        if memsafe_report is not None:
+                            _read_plugin_memory_safety_report(
+                                scan_dir,
+                                files,
+                                {
+                                    "producer": tool.name,
+                                    "projectType": project_type,
+                                    "projectToken": token,
+                                    "projectUnit": unit,
+                                    "path": relative,
+                                },
+                                relative,
+                                path,
+                                memsafe_report,
+                                source_root,
+                                versions,
+                                reads,
+                            )
+                    # The same persisted report carries the engine's crypto
+                    # section, which the crypto analyzer keeps.
+                    if tool_report_read and crypto_ran and tool.name in _CRYPTO_REPORT_PRODUCERS:
                         slices_report = _read_json(path)
                         if slices_report is not None:
                             _read_crypto_report(

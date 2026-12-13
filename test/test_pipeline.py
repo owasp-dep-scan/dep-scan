@@ -2406,7 +2406,7 @@ def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_pa
         Path(__file__).parent.parent / "packages" / "analysis-lib" / "tests" / "data" / "blint"
     )
 
-    def fake_run(src_dirs, reports_dir, exclude=()):
+    def fake_run(src_dirs, reports_dir, exclude=(), *, memory_safety=False, min_confidence="medium"):
         os.makedirs(reports_dir, exist_ok=True)
         for name in ("findings.json", "reviews.json"):
             shutil.copy2(blint_data / name, os.path.join(reports_dir, name))

@@ -516,11 +516,25 @@ def _slices_apply(target: TargetInfo) -> bool:
 
 
 def _memory_safety_applies(target: TargetInfo) -> bool:
-    """Whether the scan's target has C or C++ sources for the memory-safety
-    analyzer to read: any source-like target kind whose tree holds at least
-    one C or C++ source file. A target without one is not applicable, which
-    the manifest states instead of an assessed-clean run nobody ran."""
+    """Whether the scan's target holds something for the memory-safety
+    analyzer to read.
+
+    A binary target always does: its memory-safety findings are blint's,
+    read from the documents the review wrote. A source-like target kind
+    applies when its tree holds at least one C or C++ source file for
+    atom, or the boundary inventory has something to list; a target
+    without one is not applicable, which the manifest states instead of
+    an assessed-clean run nobody ran."""
+    if target.kind == "binary":
+        return True
     return target.kind in _SOURCE_LIKE and target.has_native_sources
+
+
+def memory_safety_reads_sources(target: TargetInfo) -> bool:
+    """Whether the memory-safety analyzer runs atom over the target's tree:
+    the source-like kinds, never a binary one, whose findings come from
+    the binaries blint read."""
+    return target.kind in _SOURCE_LIKE
 
 
 _VDB_SPEC = AnalyzerSpec(
@@ -705,8 +719,16 @@ _BLINT_SPEC = AnalyzerSpec(
     adapter="blint",
     findings="findings_from_blint_records",
     categories=("binary-hardening",),
-    axes={"presence": ("presence",)},
-    docs=Docs(doctor="Binary analysis with blint."),
+    # The check findings prove their own presence; the per-binary hardening
+    # facts are the barrier evidence the exploitability plan cites.
+    axes={"presence": ("presence",), "barrier": ("presence",)},
+    docs=Docs(
+        doctor=(
+            "Binary analysis with blint: the components, the security checks and reviews, "
+            "the per-binary hardening facts the exploitability grader reads, and the "
+            "install paths the binaries are attributed by."
+        )
+    ),
     corpus=CorpusSpec(stage="binary-review"),
 )
 
@@ -716,22 +738,32 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     capability="memory-safety",
     issue=613,
     implemented=True,
-    target_kinds=tuple(sorted(_SOURCE_LIKE)),
+    target_kinds=tuple(sorted({*_SOURCE_LIKE, "binary"})),
     applies=_memory_safety_applies,
     requirements=("tool:atom",),
-    optional=("tool:edga",),
+    # blint carries the binaries' memory-safety findings: its per-binary
+    # documents are read beside atom's source findings, and its rule
+    # registry, unlike atom's, can be empty on a release.
+    optional=("tool:edga", "tool:blint"),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="memory_safety",
     findings="findings_from_memory_safety_records",
     categories=("memory-safety",),
-    axes={"presence": ("weakness",)},
+    axes={
+        # The finding's own weakness record states what atom judged; a
+        # binary the blint facts attribute to the same component, whose
+        # symbol table is readable whole, states the code ships.
+        "presence": ("weakness", "presence")
+    },
     # The unsafe-boundary inventory findings golem, rusi and kosi feed in
     # count the places native code is entered; they are facts, not defects.
     informational_rules=("MS-BOUNDARY-*",),
     docs=Docs(
         doctor=(
-            "Memory-safety findings for C and C++ sources through atom memory-safety, "
-            "with the EDG front end when edga is present."
+            "Memory-safety findings for C and C++ sources through atom memory-safety, with "
+            "the EDG front end when edga is present, for the Go, Rust and Kotlin plugins' "
+            "memory-safety passes, and for the binaries blint's memory-safety pipeline "
+            "analyses."
         )
     ),
     corpus=CorpusSpec(stage="memory-safety"),

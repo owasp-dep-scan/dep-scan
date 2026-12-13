@@ -456,7 +456,9 @@ def _stage_context(tmp_path, project_type, bom_name, reports=()):
 
 def test_a_go_scan_with_an_inventory_is_complete_without_c_sources(tmp_path):
     """A Go scan's tree holds no C, so the atom run does not apply; the
-    inventory is the analyzer's result and no coverage gap is reported."""
+    inventory is the analyzer's result. The golem report of the recorded
+    scan predates the memory-safety findings, and the stage states that the
+    pass behind them did not run instead of reading it as clean."""
     from depscan.lib import pipeline
 
     ctx, scan = _stage_context(
@@ -468,7 +470,13 @@ def test_a_go_scan_with_an_inventory_is_complete_without_c_sources(tmp_path):
     pipeline.stage_memory_safety(ctx, scan)
     entry = scan.analyzer_entries["memory-safety"]
     assert entry["status"] == "completed"
-    assert not [c for c in entry.get("caveats") or [] if c["kind"] == "coverage-gap"]
+    caveats = [c for c in entry.get("caveats") or [] if c["kind"] == "coverage-gap"]
+    assert [c["detail"] for c in caveats] == [
+        "the golem memory-safety findings were not assessed: the report carries no "
+        "memory-safety findings; the pass behind them did not run (golem's analyze "
+        "needs --memory-safety, rusi's pass attaches its findings to the analyze report)"
+    ]
+    assert scan.not_assessed and "golem memory-safety" in scan.not_assessed[0]
     findings = findings_from_memory_safety_records(ctx.evidence_records)
     assert {(f.components or [""])[0] for f in findings} == {ROOT, NATIVEDEP}
     native = next(f for f in findings if f.components == [NATIVEDEP])

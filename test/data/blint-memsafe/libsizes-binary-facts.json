@@ -1,0 +1,87 @@
+{
+  "binaries": [
+    {
+      "binary": "/scan/root/lib/libsizes.so",
+      "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+      "exeType": "x86_64-dyn",
+      "architecture": "X86_64",
+      "stripped": false,
+      "securityProperties": {
+        "nx": true,
+        "w_xor_x": true,
+        "pie": false,
+        "relro": "full",
+        "canary": false,
+        "stripped": false,
+        "is_signed": false,
+        "cet_ibt": false,
+        "cet_shadow_stack": false,
+        "packed": false
+      },
+      "securityPropertiesGaps": [],
+      "memorySafety": {
+        "sanitizers": [],
+        "cfi": false,
+        "fortify": {
+          "status": "not determined",
+          "reason": "no_fortifiable_imports",
+          "symbols": []
+        },
+        "cet": {
+          "ibt": false,
+          "shstk": false
+        },
+        "kcfi": {
+          "status": "measured",
+          "check_count": 0
+        },
+        "stack_clash_protection": {
+          "status": "not determined",
+          "reason": "no_function_with_page_crossing_frame",
+          "probed_function_count": 0,
+          "unprobed_function_count": 0,
+          "probed_functions": [],
+          "unprobed_functions": []
+        }
+      },
+      "symbols": [
+        "_DYNAMIC",
+        "__isoc99_scanf",
+        "bad_fgets_size_too_big",
+        "bad_gets",
+        "bad_memcpy_large_const",
+        "bad_memcpy_small_const",
+        "bad_read_count_too_big",
+        "bad_scanf_unbounded",
+        "bad_snprintf_size_too_big",
+        "bad_sprintf_param",
+        "bad_strcat_param",
+        "bad_strcpy_param",
+        "bad_strncat_whole_size",
+        "bad_strncpy_source_length",
+        "bin01_libc_call_sizes.c",
+        "consume",
+        "fgets",
+        "gets",
+        "good_fgets_sizeof",
+        "good_memcpy_exact",
+        "good_read_sizeof",
+        "good_scanf_width",
+        "good_snprintf_sizeof",
+        "good_strcpy_literal",
+        "good_strncat_remaining",
+        "good_strncpy_dest_size",
+        "memcpy",
+        "read",
+        "snprintf",
+        "sprintf",
+        "strcat",
+        "strcpy",
+        "strlen",
+        "strncat",
+        "strncpy"
+      ],
+      "symbolsComplete": true
+    }
+  ]
+}

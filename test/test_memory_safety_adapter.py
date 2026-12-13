@@ -268,5 +268,5 @@ def test_the_longest_vendored_directory_wins():
                 {"name": "cdx:vendored:path", "value": "vendor/a"}]},
         ]
     )
-    assert memory_safety_adapter._vendored_purl("vendor/a/x.c", index) == "pkg:generic/a-sub@1"
-    assert memory_safety_adapter._vendored_purl("vendor/b/x.c", index) == "pkg:generic/a@1"
+    assert memory_safety_adapter.vendored_purl("vendor/a/x.c", index) == "pkg:generic/a-sub@1"
+    assert memory_safety_adapter.vendored_purl("vendor/b/x.c", index) == "pkg:generic/a@1"
