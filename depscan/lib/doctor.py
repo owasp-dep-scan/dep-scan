@@ -195,10 +195,16 @@ def _version_command(path: str, args: List[str]) -> List[str]:
 def _run_version_probe_status(path: str, args: List[str]) -> Optional[Tuple[int, str]]:
     """Run ``path`` with ``args``; ``(exit code, combined output)`` or None
     when the command could not start, timed out or was refused."""
-    path = str(path)
+    return _run_command_probe_status(_version_command(str(path), args))
+
+
+def _run_command_probe_status(command: List[str]) -> Optional[Tuple[int, str]]:
+    """Run a command line that asks a tool for its version; ``(exit code,
+    combined output)`` or None when the command could not start, timed out
+    or was refused."""
     try:
         cp = subprocess.run(
-            build_command(_version_command(path, args)),
+            build_command(list(command)),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             env=tool_env(),
@@ -400,6 +406,17 @@ def _plugin_tool_status(name: str, env_names: Tuple[str, ...]) -> ToolStatus:
                 return status
             status.version = _parse_dosai(probed[1]) if probed[1] else None
         output = None
+    elif name == "kosi" and path.lower().endswith(".jar"):
+        # The plugins build also ships kosi as a jar, which only java can
+        # start; the scan starts it through ``java -jar``, and so does the
+        # probe. Without java the tool cannot run at all.
+        if kosi_mod.find_executable("java") is None:
+            status.reason = (
+                "kosi was found as a jar and needs java to start it; no java was found on PATH"
+            )
+            return status
+        probed = _run_command_probe_status([*kosi_mod.kosi_command(path), "--version"])
+        output = probed[1] if probed is not None else None
     else:
         output = _run_version_probe(path, ["--version"])
     if output:

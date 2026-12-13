@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from depscan.cli_options import DEFAULT_SPEC_VERSION, build_parser
+from depscan.cli_options import build_parser
 from depscan.lib import vdb_setup
 
 
@@ -217,7 +217,6 @@ def _make_args(severity=None, src_dir_image=".", bom_dir=None, **vdb):
     None so the resolver falls back to its defaults / env, matching how tomlparse
     leaves unset config keys.
     """
-    import argparse
 
     fields = {
         "severity": severity,

@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -57,7 +58,7 @@ def test_the_review_step_keeps_its_reports_under_analysis_blint(monkeypatch, tmp
     nothing."""
     seen: dict[str, object] = {}
 
-    def fake_run(src_dirs, reports_dir, exclude=()):
+    def fake_run(src_dirs, reports_dir, exclude=(), *, memory_safety=False, min_confidence="medium"):
         seen["src_dirs"] = list(src_dirs)
         seen["reports_dir"] = reports_dir
         return blint_mod.BlintReviewResult(success=True, files=[])
@@ -243,6 +244,149 @@ def test_reviews_remove_the_reports_of_an_earlier_scan_before_they_start(tmp_pat
     assert [n for n in names if (reports / n).exists()] == []
 
 
+def test_a_review_asks_for_the_memory_safety_pipeline_only_when_blint_carries_it(
+    monkeypatch, tmp_path
+):
+    """The memory-safety mode passes blint its two options and turns the
+    disassembler on, because the rules read the disassembled functions. A
+    blint without the pipeline is reviewed as it always was, without the
+    options and without a memory-safety document, and the run is no
+    failure: the review itself was read."""
+    seen = {}
+    monkeypatch.setattr(blint_mod, "analyze_many", _fake_analyze_many(seen))
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
+    result = blint_mod.run_blint_reviews(
+        [str(tmp_path)], str(tmp_path / "with"), memory_safety=True, min_confidence="high"
+    )
+    assert result.success
+    assert seen["memory_safety"] is True
+    assert seen["min_confidence"] == "high"
+    assert seen["disassemble"] is True
+
+    seen.clear()
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: False)
+    result = blint_mod.run_blint_reviews([str(tmp_path)], str(tmp_path / "without"), memory_safety=True)
+    assert result.success
+    assert not {"memory_safety", "min_confidence", "disassemble"} & set(seen)
+    assert not [
+        name for name in os.listdir(tmp_path / "without") if name.endswith("-memory-safety.json")
+    ]
+
+    seen.clear()
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
+    assert blint_mod.run_blint_reviews([str(tmp_path)], str(tmp_path / "unasked")).success
+    assert not {"memory_safety", "min_confidence", "disassemble"} & set(seen)
+
+
+class _Binary:
+    def to_dict(self):
+        return {
+            "path": "/scan/root/lib/app.so",
+            "sha256": "ab" * 32,
+            "format": "elf",
+            "architecture": "x86_64",
+            "slice": None,
+        }
+
+
+def _memory_safety_report():
+    """A report object with the public fields the composer reads."""
+    rule = SimpleNamespace(to_dict=lambda: {"id": "BLINT-MS-TOY-001"})
+    finding = SimpleNamespace(
+        to_dict=lambda: {"rule_id": "BLINT-MS-TOY-001", "fingerprint": "0" * 32}
+    )
+    coverage = SimpleNamespace(
+        binary=_Binary(), to_dict=lambda: {"complete": True, "rules_run": ["BLINT-MS-TOY-001"]}
+    )
+    return SimpleNamespace(
+        coverage=(coverage,),
+        min_confidence=SimpleNamespace(value="medium"),
+        rules=(rule,),
+        findings=(finding,),
+        findings_below_min_confidence=0,
+    )
+
+
+def test_the_memory_safety_document_keeps_the_shape_blint_s_cli_writes(monkeypatch, tmp_path):
+    """The review composes each binary's memory-safety document from the
+    report object's public fields: blint's CLI writes the file through an
+    engine module only a blint with the pipeline carries, and the document
+    keeps that writer's keys. A unit whose pipeline wrote no report gets no
+    document, and the document's name is the binary's."""
+    with_report = SimpleNamespace(
+        metadata={"file_path": "/scan/root/lib/app.so"},
+        findings=[],
+        reviews=[],
+        memory_safety=_memory_safety_report(),
+    )
+    without_report = SimpleNamespace(
+        metadata={"file_path": "/scan/root/lib/libnone.so"}, findings=[], reviews=[]
+    )
+    batch = SimpleNamespace(
+        results=[with_report, without_report], coverage=dict(_COVERAGE), unmatched=[]
+    )
+    monkeypatch.setattr(blint_mod, "analyze_many", lambda paths, **kwargs: batch)
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
+    monkeypatch.setattr(blint_mod, "package_version", lambda name: "4.1.1")
+    reports = tmp_path / "r"
+    result = blint_mod.run_blint_reviews([str(tmp_path)], str(reports), memory_safety=True)
+    assert result.success, result.command_output
+    assert result.files[-1] == "app.so-memory-safety.json"
+    document = json.loads((reports / "app.so-memory-safety.json").read_text())
+    assert document == {
+        "format_version": "1",
+        "blint_version": "4.1.1",
+        "binary": _Binary().to_dict(),
+        "min_confidence": "medium",
+        "rules": [{"id": "BLINT-MS-TOY-001"}],
+        "findings": [{"rule_id": "BLINT-MS-TOY-001", "fingerprint": "0" * 32}],
+        "findings_below_min_confidence": 0,
+        "coverage": [{"complete": True, "rules_run": ["BLINT-MS-TOY-001"]}],
+    }
+    assert not (reports / "libnone.so-memory-safety.json").exists()
+
+
+def _tiny_library(tmp_path):
+    """A small native library built for the test, or None where no C
+    compiler is installed."""
+    compiler = shutil.which("cc")
+    if compiler is None:
+        return None
+    source = tmp_path / "tiny.c"
+    source.write_text("int add(int a, int b) { return a + b; }\n", encoding="utf-8")
+    target = tmp_path / ("libtiny.dylib" if sys.platform == "darwin" else "libtiny.so")
+    subprocess.run(
+        [compiler, "-dynamiclib" if sys.platform == "darwin" else "-shared", "-o", str(target), str(source)],
+        check=True,
+        capture_output=True,
+    )
+    return target
+
+
+def test_the_memory_safety_document_equals_blint_s_own(tmp_path, monkeypatch):
+    """Positive control against blint itself: on a blint that carries the
+    memory-safety pipeline, the document the review composes from a real
+    report is the one blint's own writer composes from the same report. The
+    binary is a library of one function built for the test; a release
+    without the pipeline, or a machine without a C compiler, has nothing
+    to compare and skips."""
+    output = pytest.importorskip("blint.lib.memsafe.output")
+    binary = _tiny_library(tmp_path)
+    if binary is None:
+        pytest.skip("no C compiler to build the library with")
+    from blint.api import analyze
+
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
+    # The keyword belongs to the blint that carries the pipeline, which the
+    # import above established; a release's signature does not name it.
+    options: dict = {"memory_safety": True, "quiet": True}
+    analyzed = analyze(str(binary), **options)
+    report = getattr(analyzed, "memory_safety", None)
+    assert report is not None, "the pipeline left no report for the binary"
+    monkeypatch.setattr(blint_mod, "package_version", lambda name: output.get_version())
+    assert blint_mod._memory_safety_document(report) == output.memory_safety_document(report)
+
+
 def _fake_sbom(calls, fail_with_blintdb=False, bom=None, notes=None):
     from blint.api import BlintdbUnavailableError, SbomResult
 
@@ -361,3 +505,39 @@ def test_nothing_to_inventory_is_a_failure_with_blints_reason(monkeypatch, tmp_p
     )
     assert result.success is False
     assert result.command_output == "no analyzable inputs were discovered"
+
+
+def test_two_binaries_of_one_name_keep_both_memory_safety_documents(monkeypatch, tmp_path):
+    """The same library name in two package directories writes two
+    documents; the second never overwrites the first, and each document
+    names its own binary."""
+    first_report = _memory_safety_report()
+    second_report = _memory_safety_report()
+    second_report.findings[0].to_dict = lambda: {"rule_id": "BLINT-MS-TOY-001", "fingerprint": "1" * 32}
+    units = [
+        SimpleNamespace(
+            metadata={"file_path": "/scan/root/a/libdup.so"},
+            findings=[],
+            reviews=[],
+            memory_safety=first_report,
+        ),
+        SimpleNamespace(
+            metadata={"file_path": "/scan/root/b/LIBDUP.so"},
+            findings=[],
+            reviews=[],
+            memory_safety=second_report,
+        ),
+    ]
+    batch = SimpleNamespace(results=units, coverage=dict(_COVERAGE), unmatched=[])
+    monkeypatch.setattr(blint_mod, "analyze_many", lambda paths, **kwargs: batch)
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
+    monkeypatch.setattr(blint_mod, "package_version", lambda name: "4.1.1")
+    reports = tmp_path / "r"
+    result = blint_mod.run_blint_reviews([str(tmp_path)], str(reports), memory_safety=True)
+    assert result.success, result.command_output
+    written = sorted(name for name in os.listdir(reports) if name.endswith("-memory-safety.json"))
+    assert len(written) == 2
+    fingerprints = {
+        json.loads((reports / name).read_text())["findings"][0]["fingerprint"] for name in written
+    }
+    assert fingerprints == {"0" * 32, "1" * 32}

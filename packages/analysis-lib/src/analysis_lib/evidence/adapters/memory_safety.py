@@ -208,7 +208,7 @@ def build_vendored_index(
     return index
 
 
-def _vendored_purl(file: str, index: Dict[str, str]) -> Optional[str]:
+def vendored_purl(file: str, index: Dict[str, str]) -> Optional[str]:
     """The purl of the vendored component whose directory the file sits in,
     by the longest directory prefix that bounds a path segment."""
     best: Optional[str] = None
@@ -475,7 +475,7 @@ def extract(
         purl = as_str(item.get("purl")) or None
         purls = (purl,) if purl else ()
         if not purls and file and not outside:
-            vpurl = _vendored_purl(file, vendored)
+            vpurl = vendored_purl(file, vendored)
             if vpurl:
                 purls = (vpurl,)
         if not purls and attribution_purl:
@@ -554,4 +554,5 @@ __all__ = [
     "parse_gaps",
     "parse_units",
     "validate_findings_document",
+    "vendored_purl",
 ]

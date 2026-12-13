@@ -226,22 +226,32 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
         aname = str(analyzer.get("name") or "")
         acap = str(analyzer.get("capability") or "") or fallback_cap
         ptype = str(analyzer["projectType"]) if analyzer.get("projectType") else None
+        details = [
+            str(caveat["detail"])
+            for caveat in analyzer.get("caveats") or []
+            if aname not in inventory_only
+            and isinstance(caveat, Mapping)
+            and caveat.get("detail")
+        ]
         if status in ("not-assessed", "failed"):
+            reason = str(analyzer.get("reason") or f"analyzer {status}")
+            # A reason that is the entry's caveats joined is no gap of its
+            # own: the memory-safety stage, among others, joins into one
+            # reason the very statements it lists as caveats, and each of
+            # those is one gap below. A reason that says more than they do
+            # stays.
+            if reason.strip() != "; ".join(details):
+                record(
+                    stage_name,
+                    reason,
+                    project_type=ptype,
+                    capability=acap,
+                    analyzer=aname or None,
+                )
+        for detail in details:
             record(
                 stage_name,
-                str(analyzer.get("reason") or f"analyzer {status}"),
-                project_type=ptype,
-                capability=acap,
-                analyzer=aname or None,
-            )
-        for caveat in analyzer.get("caveats") or []:
-            if aname in inventory_only:
-                continue
-            if not isinstance(caveat, Mapping) or not caveat.get("detail"):
-                continue
-            record(
-                stage_name,
-                str(caveat["detail"]),
+                detail,
                 project_type=ptype,
                 capability=acap,
                 analyzer=aname or None,

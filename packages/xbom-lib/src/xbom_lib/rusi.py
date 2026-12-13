@@ -368,3 +368,98 @@ def _peek_report(out_path: str):
     if not (has_producer and has_section):
         return False, "missing rusi producer (tool/runtime) and section (call_graph/data_flow)"
     return True, "ok"
+
+
+def run_rusi_memory_safety(
+    src_dir: str,
+    out_path: str,
+    *,
+    min_confidence: Optional[str] = None,
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[dict] = None,
+    logger: Optional[Logger] = None,
+    timeout: Optional[int] = DEFAULT_TIMEOUT,
+) -> RusiResult:
+    """Run ``rusi memory-safety`` on ``src_dir`` and write the findings to
+    ``out_path``.
+
+    The subcommand writes a bare JSON array of the shared memory-safety
+    finding contract, not the full ``analyze`` report. The ``stable`` backend
+    is always passed: it is parsing-only and safe on untrusted input, while
+    the default ``compiler`` backend builds the target and runs only for
+    input the caller trust-checked. ``min_confidence`` forwards the
+    ``--min-confidence`` flag when given.
+
+    Returns a :class:`RusiResult`; a missing binary is ``skipped=True`` like
+    :func:`run_rusi`, never an error.
+    """
+    binary = find_rusi_binary(logger=logger)
+    if not binary:
+        if logger:
+            logger.debug(
+                "rusi binary not found (set %s or install cdxgen-plugins-bin). "
+                "Rust memory-safety findings will not be collected.",
+                RUSI_BINARY_ENV,
+            )
+        return RusiResult(success=False, skipped=True, command_output="rusi binary not found")
+
+    version = get_rusi_version(binary, logger=logger)
+    if version and logger:
+        logger.debug("rusi version: %s", version)
+
+    abs_src_dir = os.path.abspath(src_dir)
+    args = [
+        binary,
+        "memory-safety",
+        "--dir",
+        abs_src_dir,
+        # The compiler backend builds the untrusted project; the stable
+        # backend reads it and never invokes cargo or rustc.
+        "--backend",
+        "stable",
+        "--format",
+        "json",
+        "--out",
+        out_path,
+    ]
+    if min_confidence:
+        args += ["--min-confidence", min_confidence]
+    args += list(extra_args)
+
+    if logger:
+        logger.debug("Executing '%s'", " ".join(args))
+
+    env = os.environ.copy()
+    env.update(extra_env or {})
+    try:
+        cp = run_tool(
+            args,
+            tool="rusi",
+            cwd=abs_src_dir if os.path.isdir(abs_src_dir) else None,
+            env=env,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return RusiResult(
+            success=False,
+            command_output=f"rusi timed out after {timeout}s",
+            version=version,
+            timed_out=True,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        return RusiResult(
+            success=False,
+            command_output=f"rusi invocation failed: {e}",
+            version=version,
+        )
+
+    out = cp.stdout or ""
+    if cp.returncode != 0 or not os.path.exists(out_path):
+        if logger:
+            logger.debug(
+                "rusi memory-safety produced no findings (rc=%s).", cp.returncode
+            )
+            logger.debug(out)
+        return RusiResult(success=False, command_output=out, version=version)
+
+    return RusiResult(success=True, report_path=out_path, command_output=out, version=version)

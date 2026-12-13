@@ -1,0 +1,36 @@
+{
+ "scan_id": "8450059f-59cc-4f1a-8fa8-165206b54227",
+ "created": "2026-12-12 02:07:09+0000",
+ "reviews": [
+  {
+   "id": "PROCESS_EXECUTION",
+   "title": "Process execution functions used",
+   "summary": "Can Execute Other Programs",
+   "description": "The binary can spawn and execute other programs or shell commands through NSTask, the POSIX spawn/exec family, or popen/system. This is expected for developer tooling but is also a hallmark of droppers and command execution payloads.\n",
+   "evidence": [
+    {
+     "pattern": "_system",
+     "function": "_PyExc_SystemError"
+    }
+   ],
+   "filename": "/scan/root/lib/python3.15/site-packages/numpy/_core/_multiarray_umath.cpython-315-darwin.so",
+   "exe_name": "/scan/root/lib/python3.15/site-packages/numpy/_core/_multiarray_umath.cpython-315-darwin.so",
+   "review_id": "f8754f5038e296d607942f87cac1c881"
+  },
+  {
+   "id": "ENVIRONMENT_ACCESS",
+   "title": "Environment variable access functions used",
+   "summary": "Can Read & Modify Environment",
+   "description": "The binary reads or modifies process environment variables (getenv/setenv) or inspects ProcessInfo. Environment access is routine but is also used for sandbox detection, configuration overrides, and locating injected libraries.\n",
+   "evidence": [
+    {
+     "pattern": "getenv",
+     "function": "/usr/lib/libSystem.B.dylib::_getenv"
+    }
+   ],
+   "filename": "/scan/root/lib/python3.15/site-packages/numpy/_core/_multiarray_umath.cpython-315-darwin.so",
+   "exe_name": "/scan/root/lib/python3.15/site-packages/numpy/_core/_multiarray_umath.cpython-315-darwin.so",
+   "review_id": "f13d315a321735319c116f81b4fa3d25"
+  }
+ ]
+}

@@ -1,0 +1,73 @@
+{
+  "binaries": [
+    {
+      "binary": "/scan/root/lib/libsizes.so",
+      "sha256": "c0fc6a4db66633c80bf530a1987a8b404452563915094a49914cea14e1126069",
+      "exeType": "x86_64-dyn",
+      "architecture": "X86_64",
+      "stripped": true,
+      "securityProperties": {
+        "nx": true,
+        "w_xor_x": true,
+        "pie": false,
+        "relro": "full",
+        "canary": false,
+        "stripped": true,
+        "is_signed": false,
+        "cet_ibt": false,
+        "cet_shadow_stack": false,
+        "packed": false
+      },
+      "securityPropertiesGaps": [],
+      "memorySafety": {
+        "sanitizers": [],
+        "cfi": false,
+        "fortify": {
+          "status": "not determined",
+          "reason": "no_fortifiable_imports",
+          "symbols": []
+        },
+        "cet": {
+          "ibt": false,
+          "shstk": false
+        }
+      },
+      "symbols": [
+        "__isoc99_scanf",
+        "bad_fgets_size_too_big",
+        "bad_gets",
+        "bad_memcpy_large_const",
+        "bad_memcpy_small_const",
+        "bad_read_count_too_big",
+        "bad_scanf_unbounded",
+        "bad_snprintf_size_too_big",
+        "bad_sprintf_param",
+        "bad_strcat_param",
+        "bad_strcpy_param",
+        "bad_strncat_whole_size",
+        "bad_strncpy_source_length",
+        "consume",
+        "fgets",
+        "gets",
+        "good_fgets_sizeof",
+        "good_memcpy_exact",
+        "good_read_sizeof",
+        "good_scanf_width",
+        "good_snprintf_sizeof",
+        "good_strcpy_literal",
+        "good_strncat_remaining",
+        "good_strncpy_dest_size",
+        "memcpy",
+        "read",
+        "snprintf",
+        "sprintf",
+        "strcat",
+        "strcpy",
+        "strlen",
+        "strncat",
+        "strncpy"
+      ],
+      "symbolsComplete": true
+    }
+  ]
+}

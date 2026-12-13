@@ -1,0 +1,53 @@
+{
+ "scan_id": "18ee5c54-0d3a-4564-8cd3-2db7f1d53cc7",
+ "created": "2026-12-12 02:27:49+0000",
+ "binaries": [
+  {
+   "binary": "/scan/root/node_modules/@napi-rs/nice-darwin-arm64/nice.darwin-arm64.node",
+   "sha256": "42d190946c0cbd47ecbfb99f7b4918128dee431a24d6aef4e8437f4526039302",
+   "exeType": "MachO",
+   "architecture": null,
+   "stripped": false,
+   "securityProperties": {
+    "nx": true,
+    "w_xor_x": true,
+    "pie": false,
+    "canary": false,
+    "stripped": false,
+    "is_signed": true,
+    "hardened_runtime": false,
+    "library_validation": false,
+    "get_task_allow": false,
+    "packed": false
+   },
+   "securityPropertiesGaps": [
+    "has_nx_stack",
+    "has_nx_heap"
+   ],
+   "memorySafety": {},
+   "symbols": [
+    "/usr/lib/libSystem.B.dylib::_CCRandomGenerateBytes",
+    "/usr/lib/libSystem.B.dylib::__Unwind_Backtrace",
+    "/usr/lib/libSystem.B.dylib::__Unwind_GetDataRelBase",
+    "/usr/lib/libSystem.B.dylib::__Unwind_GetIP",
+    "/usr/lib/libSystem.B.dylib::__Unwind_GetIPInfo",
+    "/usr/lib/libSystem.B.dylib::__Unwind_GetLanguageSpecificData",
+    "/usr/lib/libSystem.B.dylib::__Unwind_GetRegionStart",
+    "/usr/lib/libSystem.B.dylib::__Unwind_GetTextRelBase",
+    "/usr/lib/libSystem.B.dylib::__Unwind_RaiseException",
+    "/usr/lib/libSystem.B.dylib::__Unwind_Resume",
+    "/usr/lib/libSystem.B.dylib::__Unwind_SetGR",
+    "/usr/lib/libSystem.B.dylib::__Unwind_SetIP",
+    "/usr/lib/libSystem.B.dylib::___error",
+    "/usr/lib/libSystem.B.dylib::__dyld_get_image_header",
+    "/usr/lib/libSystem.B.dylib::__dyld_get_image_name",
+    "/usr/lib/libSystem.B.dylib::__dyld_get_image_vmaddr_slide",
+    "/usr/lib/libSystem.B.dylib::__dyld_image_count",
+    "/usr/lib/libSystem.B.dylib::__tlv_atexit",
+    "/usr/lib/libSystem.B.dylib::__tlv_bootstrap",
+    "/usr/lib/libSystem.B.dylib::_abort"
+   ],
+   "symbolsComplete": false
+  }
+ ]
+}

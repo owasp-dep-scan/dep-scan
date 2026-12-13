@@ -47,9 +47,17 @@ def _tool_types(tool, project_type: str) -> List[str]:
     return []
 
 
-def scan_reports(ctx, scan) -> dict:
-    """The parsed raw reports of each producer this scan type holds, as
-    ``{tool name: [report, ...]}``, read from the scan's own places only."""
+def scan_report_places(ctx, scan, *, prefer_memory_safety: bool = False) -> dict:
+    """The parsed raw reports of each producer this scan type holds, with
+    the place each was read from, as ``{tool name: [(report, path), ...]}``,
+    read from the scan's own places only. ``path`` is the report's
+    directory-relative forward-slash spelling.
+
+    ``prefer_memory_safety`` reads the report that carries the
+    memory-safety findings when more than one place holds a readable one:
+    the layout ranks the report cdxgen persisted first, and that copy can
+    predate the pass a scan with the memory-safety check asked for, whose
+    findings the direct run wrote under ``analysis/`` instead."""
     from depscan.lib.bom import GOLEM_TOOL, KOSI_TOOL, RUSI_TOOL, _find_named_report
 
     bases = []
@@ -67,7 +75,14 @@ def scan_reports(ctx, scan) -> dict:
         for token, unit in _project_places(scan):
             for base in bases:
                 report, relative = _find_named_report(
-                    base, tool, types, False, token=token, legacy=False, unit=unit
+                    base,
+                    tool,
+                    types,
+                    False,
+                    token=token,
+                    legacy=False,
+                    unit=unit,
+                    prefer_memory_safety=prefer_memory_safety,
                 )
                 key = (
                     os.path.realpath(os.path.join(base, *relative.split("/"))) if relative else ""
@@ -75,9 +90,18 @@ def scan_reports(ctx, scan) -> dict:
                 if report is None or key in read:
                     continue
                 read.add(key)
-                found.append(report)
+                found.append((report, relative))
                 break
     return reports
+
+
+def scan_reports(ctx, scan) -> dict:
+    """The parsed raw reports of each producer this scan type holds, as
+    ``{tool name: [report, ...]}``, read from the scan's own places only."""
+    return {
+        tool: [report for report, _relative in places]
+        for tool, places in scan_report_places(ctx, scan).items()
+    }
 
 
 def boundary_result(ctx, scan, bom_files: List[str]) -> Optional[AdapterResult]:
@@ -123,4 +147,4 @@ def gap_details(result: Optional[AdapterResult]) -> List[str]:
     ]
 
 
-__all__ = ["boundary_result", "gap_details", "scan_reports"]
+__all__ = ["boundary_result", "gap_details", "scan_report_places", "scan_reports"]

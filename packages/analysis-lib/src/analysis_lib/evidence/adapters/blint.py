@@ -20,13 +20,25 @@ binary the report names:
    evidence symbol so symbol presence is per symbol. A review whose
    evidence is empty keeps one location for the file.
 
-Subject purls come from the BOM component the binary reconciles to. A
-component matches when its name, or the name in its purl (version,
-qualifiers and subpath removed, percent-decoding applied, the subpath's
-last segment included), is the binary's file name or the name blint's own
-SBOM gives that file: a ``.dll`` loses its suffix and a ``.rlib`` is named
-by its crate. No reconciliation means the record is still written with
-empty purls and its location carries it. Every non-path value an entry
+The run's ``binary-facts.json`` (the per-binary hardening facts and symbol
+names the caller's review step digests from blint's own metadata) becomes
+one positive ``presence`` record per binary: the record's attributes carry
+the ``hardening`` facts as blint computed them and the ``symbols`` block
+(the names, the stripped flag and whether the name list is the whole
+table), which is what the Barrier axis reader and the source-to-binary
+join read. A malformed facts document is counted as skipped caveats rather
+than sinking the findings.
+
+Subject purls come from the installed package whose directory contains the
+binary, when the scan's BOM names one (cdxgen's occurrences and install
+locations give the directories and the caller maps them to purls), and from
+the BOM component the binary's name matches otherwise: a component matches
+when its name, or the name in its purl (version, qualifiers and subpath
+removed, percent-decoding applied, the subpath's last segment included), is
+the binary's file name or the name blint's own SBOM gives that file: a
+``.dll`` loses its suffix and a ``.rlib`` is named by its crate. No
+reconciliation means the record is still written with empty purls and its
+location carries it. Every non-path value an entry
 carries is kept in the record's attributes as given, with the ``evidence``
 object's paths neutralized and home directories taken out of every
 string.
@@ -145,15 +157,34 @@ def _binary_names(basename: str) -> List[str]:
     return names
 
 
-def _binary_subject(filename: Any, components: List[dict]) -> Tuple[List[str], Optional[str]]:
+def binary_subject(
+    filename: Any,
+    components: List[dict],
+    binary_path: Optional[str] = None,
+    install_index: Optional[Dict[str, str]] = None,
+) -> Tuple[List[str], Optional[str]]:
     """The subject of a binary's records: the purls of every component its
     basename matches, and the first match's ``bom-ref``.
 
-    A component matches when its name is the binary's basename or one of
-    the name-bearing parts of its purl is. A binary that matches nothing
-    reconciles to no subject: the purls stay empty and the record's
-    location carries it.
+    A binary an install path names is that package's first: the caller's
+    index maps the installed package directories of the scan's BOM (from
+    cdxgen's occurrences and install locations) to their purls, and the
+    longest directory that bounds the binary's path wins. The name match
+    below answers only when no install path names the binary, so a binary
+    inside ``node_modules/@scope/name`` is never lent to a same-named
+    component somewhere else. A binary that matches nothing reconciles to
+    no subject: the purls stay empty and the record's location carries it.
     """
+    if binary_path and install_index:
+        best: Optional[str] = None
+        best_len = 0
+        for directory, purl in install_index.items():
+            if binary_path == directory or binary_path.startswith(directory + "/"):
+                if len(directory) > best_len:
+                    best = purl
+                    best_len = len(directory)
+        if best:
+            return [best], None
     basename = _basename(filename)
     purls: List[str] = []
     component_ref: Optional[str] = None
@@ -253,9 +284,12 @@ def extract(
     reviews_source: Optional[str] = None,
     coverage_document=None,
     coverage_source: Optional[str] = None,
+    facts_document=None,
+    facts_source: Optional[str] = None,
     bom_components: Optional[Iterable[dict]] = None,
     extra_components: Optional[Iterable[dict]] = None,
     source_root: Optional[str] = None,
+    install_index: Optional[Dict[str, str]] = None,
 ) -> AdapterResult:
     """The blint review reports of one scan as evidence records.
 
@@ -265,14 +299,24 @@ def extract(
     are the parsed ``reviews.json`` and ``analysis-coverage.json``, each
     optional the way blint writes them only when non-empty; a malformed
     companion is counted as skipped caveats rather than sinking the
-    findings. ``source``, ``reviews_source`` and ``coverage_source`` are
-    the scan-directory-relative file names of the three documents.
+    findings. ``facts_document`` is the parsed ``binary-facts.json``; a
+    malformed one is counted the same way. ``source``, ``reviews_source``,
+    ``coverage_source`` and ``facts_source`` are the scan-directory-relative
+    file names of the four documents.
     ``producer_version`` is the blint tool version (the blint-written
     BOM's ``metadata.tools`` names it); it is recorded, never checked. The
-    components feed the binary-to-component reconciliation. ``source_root``
-    is the scanned directory; binary paths are stored relative to it.
+    components feed the binary-to-component reconciliation.
+    ``install_index`` maps the installed package directories of the scan's
+    BOM to their purls, and wins over the name match: a binary inside an
+    install directory is that package's. ``source_root`` is the scanned
+    directory; binary paths are stored relative to it.
     """
-    if findings_document is None and reviews_document is None and coverage_document is None:
+    if (
+        findings_document is None
+        and reviews_document is None
+        and coverage_document is None
+        and facts_document is None
+    ):
         return not_assessed("no blint report was given; the blint analysis was not assessed")
 
     skipped = SkipTally()
@@ -320,14 +364,25 @@ def extract(
     records: List[Evidence] = []
 
     def entry_record(
-        entry: dict, polarity: str, locations: List[EvidenceLocation], record_source: str
+        entry: dict,
+        polarity: str,
+        locations: List[EvidenceLocation],
+        record_source: str,
+        binary_relative: Optional[str] = None,
+        attributes_override: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """One presence record for one findings or reviews entry, with the
-        producer's non-path values kept as given and the path fields stored
-        in their relative spelling."""
-        attributes: Dict[str, Any] = {
-            key: paths.redact(value) for key, value in entry.items() if key not in _PATH_FIELDS
-        }
+        """One presence record for one findings, reviews or facts entry,
+        with the producer's non-path values kept as given and the path
+        fields stored in their relative spelling. ``binary_relative`` is
+        the binary's relative path when the caller computed it from the
+        entry's own path field, which a facts entry names ``binary``;
+        ``attributes_override`` is the attribute dict the caller built for
+        an entry whose shape the generic copy does not spell."""
+        attributes: Dict[str, Any] = (
+            attributes_override
+            if attributes_override is not None
+            else {key: paths.redact(value) for key, value in entry.items() if key not in _PATH_FIELDS}
+        )
         exe_name = paths.relative(entry.get("exe_name"))
         if exe_name is not None:
             attributes["exe_name"] = exe_name
@@ -355,7 +410,7 @@ def extract(
         # what tells apart the repeats blint numbers itself.
         discriminator_object = dict(entry)
         left_out = 0
-        for key in _PATH_FIELDS:
+        for key in (*_PATH_FIELDS, "binary"):
             relative = paths.relative(entry.get(key))
             if relative is None:
                 discriminator_object.pop(key, None)
@@ -366,7 +421,14 @@ def extract(
         record_caveats = tuple(base_caveats)
         if left_out:
             record_caveats += (paths.outside_root_caveat(left_out),)
-        purls, component_ref = _binary_subject(entry.get("filename"), components)
+        if binary_relative is None:
+            binary_relative = paths.relative(entry.get("filename"))
+        purls, component_ref = binary_subject(
+            entry.get("filename") if binary_relative is None else binary_relative,
+            components,
+            binary_relative,
+            install_index,
+        )
         confidence = as_str(entry.get("confidence")) or None
         records.append(
             build_record(
@@ -447,6 +509,73 @@ def extract(
                 except RecursionError:
                     skipped.add(TOO_DEEP_REASON)
 
+    if facts_document is not None:
+        if facts_source is None:
+            facts_source = source
+        facts, error = _parse_document(facts_document)
+        if error is not None or not isinstance(facts, dict):
+            reason = error or (
+                f"the facts document is a {type(facts).__name__}, not the facts report object"
+            )
+            skipped.add(f"{reason}; its binaries became no records")
+        else:
+            entries = facts.get("binaries")
+            if entries is not None and not isinstance(entries, list):
+                skipped.add(
+                    f"the facts document's binaries value is a {type(entries).__name__}, "
+                    "expected an array; its binaries became no records"
+                )
+                entries = []
+            for entry in entries or []:
+                if not isinstance(entry, dict):
+                    skipped.add("facts entries are not JSON objects and became no record")
+                    continue
+                binary = paths.relative(entry.get("binary"))
+                if binary is None:
+                    skipped.add(
+                        "facts entries name a binary path that is not a file name under the "
+                        "source root and carry no location"
+                    )
+                    continue
+                binary_relative = binary
+                attributes: Dict[str, Any] = {
+                    key: paths.redact(value)
+                    for key, value in entry.items()
+                    if key in ("securityProperties", "securityPropertiesGaps", "memorySafety")
+                }
+                attributes["hardening"] = {
+                    "securityProperties": attributes.pop("securityProperties", {}),
+                    "securityPropertiesGaps": attributes.pop("securityPropertiesGaps", []),
+                    "memorySafety": attributes.pop("memorySafety", {}),
+                }
+                raw_symbols = entry.get("symbols")
+                symbol_names: List[str] = (
+                    [s for s in raw_symbols if isinstance(s, str)]
+                    if isinstance(raw_symbols, list)
+                    else []
+                )
+                attributes["symbols"] = {
+                    "names": symbol_names,
+                    "stripped": bool(entry.get("stripped")),
+                    "complete": bool(entry.get("symbolsComplete")),
+                }
+                attributes["sha256"] = as_str(entry.get("sha256")) or None
+                attributes["exeType"] = as_str(entry.get("exeType")) or None
+                attributes["architecture"] = as_str(entry.get("architecture")) or None
+                for key in ("hardening", "symbols"):
+                    attributes[key] = paths.redact(attributes[key])
+                try:
+                    entry_record(
+                        entry,
+                        "positive",
+                        [EvidenceLocation(file=binary_relative)],
+                        facts_source,
+                        binary_relative=binary_relative,
+                        attributes_override=attributes,
+                    )
+                except RecursionError:
+                    skipped.add(TOO_DEEP_REASON)
+
     outside = paths.producer_caveat()
     caveats = _dedupe_caveats(base_caveats + skipped.caveats() + ([outside] if outside else []))
     return AdapterResult(status=STATUS_COMPLETED, records=records, caveats=caveats)
@@ -454,5 +583,6 @@ def extract(
 
 __all__ = [
     "PRODUCER_NAME",
+    "binary_subject",
     "extract",
 ]

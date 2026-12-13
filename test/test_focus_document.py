@@ -602,6 +602,46 @@ def test_coverage_gaps_count_an_analyzer_once():
     assert {gap["stage"] for gap in gaps} == {"risk", "enrichment"}
 
 
+def test_a_reason_that_restates_the_entry_s_caveats_is_counted_once():
+    """The memory-safety stage joins into a not-assessed entry's reason the
+    same statements it lists as that entry's caveats. Each statement is one
+    gap; the joined reason, which says nothing they do not, is none. A
+    reason with a statement the caveats lack stays, and so does an inventory
+    producer's reason, whose caveats are never read."""
+    memory = {
+        "name": "memory-safety",
+        "capability": "memory-safety",
+        "projectType": "binary",
+        "status": "not-assessed",
+        "reason": "no rule ran over a.so; no rule ran over b.so",
+        "caveats": [
+            {"kind": "coverage-gap", "detail": "no rule ran over a.so"},
+            {"kind": "coverage-gap", "detail": "no rule ran over b.so"},
+        ],
+    }
+    gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [memory]})
+    assert total == 2
+    assert [gap["reason"] for gap in gaps] == ["no rule ran over a.so", "no rule ran over b.so"]
+
+    with_more = dict(
+        memory, reason="atom timed out; no rule ran over a.so; no rule ran over b.so"
+    )
+    gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [with_more]})
+    assert total == 3
+    assert gaps[0]["reason"] == with_more["reason"]
+
+    cdxgen = {
+        "name": "cdxgen",
+        "projectType": "js",
+        "status": "failed",
+        "reason": "the BOM could not be parsed",
+        "caveats": [{"kind": "record-skipped", "detail": "the BOM could not be parsed"}],
+    }
+    gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [cdxgen]})
+    assert total == 1
+    assert gaps[0]["reason"] == "the BOM could not be parsed"
+
+
 def test_an_inventory_producer_caveat_is_not_a_coverage_gap():
     """cdxgen and tracebom serve no capability, so evidence they skipped
     leaves nothing unassessed; a reachability analyzer's caveat is a gap

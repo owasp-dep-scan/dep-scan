@@ -1,0 +1,376 @@
+{
+ "tool": {
+  "name": "golem",
+  "version": "4.5.0",
+  "description": "Go Library Evidence Mapper: semantic Go source evidence and call graph analyzer"
+ },
+ "runtime": {
+  "goos": "darwin",
+  "goarch": "arm64",
+  "goVersion": "go1.27.4",
+  "languageVersion": "go1.27",
+  "workingDir": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free",
+  "patterns": [
+   "./..."
+  ],
+  "tests": false,
+  "targetGoos": "darwin",
+  "targetGoarch": "arm64"
+ },
+ "options": {
+  "directory": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free",
+  "noRecurse": false,
+  "includeAllFlows": false,
+  "patterns": [
+   "./..."
+  ],
+  "tests": false,
+  "includeStdlib": false,
+  "includeLocal": true,
+  "callGraphMode": "static",
+  "dataFlowMode": "none",
+  "dataFlowCallGraphMode": "static",
+  "dataFlowPacks": [
+   "all"
+  ],
+  "dataFlowWorkers": 14,
+  "dataFlowLargeRepoFunctions": 1000,
+  "dataFlowMaxFunctionInstructions": 200,
+  "dataFlowMaxTraceNodes": 64,
+  "dataFlowMaxTraceEdges": 128,
+  "maxProcs": 14,
+  "includeSsa": false,
+  "includeSources": false
+ },
+ "memorySafetyFindings": [
+  {
+   "ruleId": "GOLEM-MS-CGO-002",
+   "cwe": 415,
+   "kind": "cgo-double-free",
+   "severity": "high",
+   "confidence": "high",
+   "message": "doubleFree frees or uses the memory C.free returned twice",
+   "file": "main.go",
+   "line": 13,
+   "column": 2,
+   "function": "doubleFree",
+   "flow": [
+    {
+     "file": "main.go",
+     "line": 11,
+     "column": 7,
+     "role": "alloc",
+     "note": "C.CString"
+    },
+    {
+     "file": "main.go",
+     "line": 12,
+     "column": 2,
+     "role": "free",
+     "note": "C.free"
+    },
+    {
+     "file": "main.go",
+     "line": 13,
+     "column": 2,
+     "role": "double-free",
+     "note": "C.free"
+    }
+   ],
+   "fingerprint": "3aaa4eed246d9cdb"
+  },
+  {
+   "ruleId": "GOLEM-MS-CGO-002",
+   "cwe": 416,
+   "kind": "cgo-double-free",
+   "severity": "high",
+   "confidence": "high",
+   "message": "useAfterFree frees or uses the memory C.GoString returned twice",
+   "file": "main.go",
+   "line": 20,
+   "column": 6,
+   "function": "useAfterFree",
+   "flow": [
+    {
+     "file": "main.go",
+     "line": 18,
+     "column": 7,
+     "role": "alloc",
+     "note": "C.CString"
+    },
+    {
+     "file": "main.go",
+     "line": 19,
+     "column": 2,
+     "role": "free",
+     "note": "C.free"
+    },
+    {
+     "file": "main.go",
+     "line": 20,
+     "column": 6,
+     "role": "use-after-free",
+     "note": "C.GoString"
+    }
+   ],
+   "fingerprint": "29db1ca1b6a66ed8"
+  }
+ ],
+ "callGraph": {
+  "mode": "static",
+  "algorithm": "static",
+  "stats": {
+   "nodeCount": 0,
+   "edgeCount": 0
+  }
+ },
+ "cgo": {
+  "mode": "disabled",
+  "toolchainVersion": "go1.27.4",
+  "toolchainPatched": true,
+  "packageCount": 1,
+  "fileCount": 1,
+  "directiveCount": 0,
+  "riskyFlagCount": 0,
+  "pkgConfigCount": 0,
+  "sysoCount": 0,
+  "sysoInvalidCount": 0,
+  "unloadedPackageCount": 1,
+  "packages": [
+   {
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "modulePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "loaded": false,
+    "fileCount": 1,
+    "directiveCount": 0
+   }
+  ],
+  "callSites": [
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|172",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.CString",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 171,
+     "line": 11,
+     "column": 7
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "unknown",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 181,
+       "line": 11,
+       "column": 17
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|188",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.free",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 187,
+     "line": 12,
+     "column": 2
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "c",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 194,
+       "line": 12,
+       "column": 9
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|215",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.free",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 214,
+     "line": 13,
+     "column": 2
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "c",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 221,
+       "line": 13,
+       "column": 9
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|399",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.CString",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 398,
+     "line": 18,
+     "column": 7
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "unknown",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 408,
+       "line": 18,
+       "column": 17
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|415",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.free",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 414,
+     "line": 19,
+     "column": 2
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "c",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 421,
+       "line": 19,
+       "column": 9
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|446",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.GoString",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 445,
+     "line": 20,
+     "column": 6
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "unknown",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 456,
+       "line": 20,
+       "column": 17
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|586",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.CString",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 585,
+     "line": 25,
+     "column": 7
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "unknown",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 595,
+       "line": 25,
+       "column": 17
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|606",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.GoString",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 605,
+     "line": 26,
+     "column": 6
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "unknown",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 616,
+       "line": 26,
+       "column": 17
+      }
+     }
+    ]
+   },
+   {
+    "id": "cgo-call-site||/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go|621",
+    "packagePath": "example.com/golem/corpus/mem-cgo-double-free",
+    "symbol": "C.free",
+    "position": {
+     "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+     "offset": 620,
+     "line": 27,
+     "column": 2
+    },
+    "confidence": "textual",
+    "arguments": [
+     {
+      "index": 0,
+      "shape": "unchecked",
+      "owner": "c",
+      "position": {
+       "filename": "/Users/prabhu/work/cdxgen/cdxgen-plugins-bin/thirdparty/golem/testdata/corpus/mem-cgo-double-free/main.go",
+       "offset": 627,
+       "line": 27,
+       "column": 9
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

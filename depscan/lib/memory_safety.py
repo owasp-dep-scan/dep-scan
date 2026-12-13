@@ -34,6 +34,9 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from urllib.parse import unquote
+
+from analysis_lib.purls import comparable_purl
 
 from xbom_lib.process import build_command, tool_env
 
@@ -162,6 +165,19 @@ def find_native_sources(tree: str, max_files: int = 0, *, package: bool = False)
 def has_native_sources(tree: str, *, package: bool = False) -> bool:
     """Whether ``tree`` holds any C or C++ source or header."""
     return bool(find_native_sources(tree, max_files=1, package=package).count())
+
+
+def has_rust_sources(tree: str) -> bool:
+    """Whether ``tree`` holds a Rust workspace or crate: a ``Cargo.toml`` at
+    the root, or a Rust source file inside. The walk stops at the first
+    sign of one and never enters the install directories."""
+    if os.path.isfile(os.path.join(tree, "Cargo.toml")):
+        return True
+    for root, dirs, files in os.walk(tree):
+        dirs[:] = [d for d in dirs if d not in INSTALL_DIR_NAMES]
+        if any(name.lower().endswith(".rs") for name in files):
+            return True
+    return False
 
 
 def install_dirs(tree: str) -> List[str]:
@@ -649,3 +665,135 @@ def package_dirs_with_native_sources(
                         name=str(component.get("name") or ""),
                     )
     return list(packages.values())
+
+
+def install_path_index(bom_documents: List[dict], tree: str) -> Dict[str, str]:
+    """The installed package directories of ``bom_documents``, as
+    ``directory relative to tree -> component purl``.
+
+    The locations come from cdxgen's own records of where a package sits:
+    the components' ``evidence.occurrences`` and their location properties
+    (:data:`LOCATION_PROPERTIES`), resolved against ``tree``, the same
+    records :func:`package_dirs_with_native_sources` reads without the
+    native-sources walk. An npm component names the directory the npm
+    layout installs it at, ``node_modules/<@scope>/<name>``, when that
+    directory exists in the tree and its own ``package.json`` does not name
+    another version; that directory settles first and belongs to the
+    package whatever an occurrence says, because cdxgen's occurrences can
+    name the file that requires a package (the platform package of an N-API
+    module lists the wrapper's ``index.js``). A directory that leaves
+    ``tree`` or does not exist contributes nothing. A directory that two
+    components with different purls name through their occurrences (a
+    namespace package two wheels install into) belongs to neither and is
+    left out, so a binary inside it is never attributed to the wrong package.
+    """
+    real_tree = os.path.realpath(tree)
+    index: Dict[str, str] = {}
+    #: The directories two components named, which belong to neither: a
+    #: namespace package two wheels install into, or a directory two
+    #: versions of one package both name.
+    ambiguous: set = set()
+
+    def claim(relative: str, purl: str) -> None:
+        held = index.setdefault(relative, purl)
+        if comparable_purl(held) != comparable_purl(purl):
+            ambiguous.add(relative)
+
+    components: List[Tuple[str, dict]] = []
+    for document in bom_documents:
+        if not isinstance(document, dict):
+            continue
+        for component in document.get("components") or []:
+            if isinstance(component, dict) and component.get("purl"):
+                components.append((str(component["purl"]), component))
+    # An npm package's own directory follows from its name: the layout puts
+    # it at ``node_modules/<@scope>/<name>``. cdxgen's occurrences can name
+    # the file that requires a package instead (the platform package of an
+    # N-API module lists the wrapper's ``index.js``), so the directory the
+    # name gives settles first, when it exists in the tree and its own
+    # manifest does not name another version, and an occurrence never takes
+    # it from the package it belongs to.
+    named: set = set()
+    for purl, _component in components:
+        npm_dir = _npm_install_dir(purl)
+        if npm_dir and os.path.isdir(os.path.join(tree, npm_dir)):
+            if _manifest_agrees(os.path.join(tree, npm_dir), purl):
+                claim(npm_dir, purl)
+                named.add(npm_dir)
+    for purl, component in components:
+        for location, directory in _component_locations(component):
+            try:
+                package_dirs = _package_dirs_for_location(location, tree, directory)
+                real_dirs = [os.path.realpath(package_dir) for package_dir in package_dirs]
+            except (OSError, ValueError):
+                # A location no file system can hold (an embedded NUL, a
+                # path on another drive) names no directory; it never stops
+                # the scan that reads the index.
+                continue
+            for real_dir in real_dirs:
+                if not _within(real_dir, real_tree) or not os.path.isdir(real_dir):
+                    continue
+                relative = _relative_dir(real_dir, real_tree)
+                if relative and relative not in named:
+                    claim(relative, purl)
+    for relative in ambiguous:
+        index.pop(relative, None)
+    return index
+
+
+def _manifest_agrees(directory: str, purl: str) -> bool:
+    """Whether the ``package.json`` in ``directory`` does not contradict the
+    purl: no readable manifest, no version in the purl or no version in the
+    manifest all agree; a manifest that names another version does not."""
+    path = os.path.join(directory, "package.json")
+    try:
+        with open(path, encoding="utf-8") as fp:
+            manifest = json.load(fp)
+    except (OSError, ValueError):
+        return True
+    if not isinstance(manifest, dict):
+        return True
+    head = purl.split("#", 1)[0].split("?", 1)[0]
+    last = head.rsplit("/", 1)[-1]
+    purl_version = unquote(last.rpartition("@")[2]) if "@" in last else ""
+    version = manifest.get("version")
+    if not purl_version or not isinstance(version, str) or not version:
+        return True
+    return version == purl_version
+
+
+def _npm_install_dir(purl: str) -> Optional[str]:
+    """The directory the npm layout installs a ``pkg:npm`` purl's package
+    at: ``node_modules/<@scope>/<name>`` for a scoped package,
+    ``node_modules/<name>`` otherwise, or None for any other purl type or
+    one that does not name a package."""
+    if not purl.lower().startswith("pkg:npm/"):
+        return None
+    head = purl.split("#", 1)[0].split("?", 1)[0]
+    path = head.partition(":")[2].lstrip("/")
+    # The purl path is ``npm/<namespace>/name@version``; the npm type
+    # segment goes, and a scope keeps its own one.
+    if not path.lower().startswith("npm/"):
+        return None
+    path = path[4:]
+    if not path or path.count("/") > 1:
+        return None
+    last = path.rsplit("/", 1)[-1]
+    name = last.rsplit("@", 1)[0] if "@" in last else last
+    name = unquote(path[: len(path) - len(last)] + name)
+    if not name or name.startswith("."):
+        return None
+    return f"node_modules/{name}"
+
+
+def _relative_dir(path: str, root: str) -> str:
+    """``path`` below ``root`` in forward slashes, or the empty string when
+    it is the root itself or cannot be spelled below it."""
+    try:
+        relative = os.path.relpath(path, root)
+    except ValueError:
+        return ""
+    relative = relative.replace(os.sep, "/")
+    if relative in ("", ".") or relative.startswith("../"):
+        return ""
+    return relative

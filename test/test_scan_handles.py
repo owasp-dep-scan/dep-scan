@@ -7,7 +7,6 @@ import json
 import shutil
 from pathlib import Path
 
-import pytest
 
 from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import validate

@@ -1,0 +1,137 @@
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/lib/libsizes.so",
+    "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+    "format": "elf",
+    "architecture": "x86_64",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [
+    {
+      "id": "BLINT-MS-TOY-001",
+      "cwe": [
+        121
+      ],
+      "family": "TOY",
+      "title": "Toy rule for dep-scan recordings",
+      "default_enabled": true,
+      "precision_note": ""
+    }
+  ],
+  "findings": [
+    {
+      "rule_id": "BLINT-MS-TOY-001",
+      "cwe": 121,
+      "title": "Toy finding",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "0b020085bdd41eb5a13ef3ff6b566d76",
+      "fingerprint": "5d0ab0f009d0486f38300047d259427c",
+      "binary": {
+        "path": "/scan/root/lib/libsizes.so",
+        "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "function": {
+        "name": "consume",
+        "start": "0x1ec0",
+        "shape": "9fb3f45baee08724",
+        "identity": "sym:consume"
+      },
+      "address": "0x1ec0",
+      "source": {
+        "file": "/corpus/src/binary/bin01_libc_call_sizes.c",
+        "line": 16,
+        "column": null
+      },
+      "trace": [
+        {
+          "address": "0x1ec0",
+          "function_start": "0x1ec0",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "push rbp"
+        }
+      ]
+    },
+    {
+      "rule_id": "BLINT-MS-TOY-001",
+      "cwe": 121,
+      "title": "Toy finding",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "7f6b95d40bd9f5e34a599854a1a556fd",
+      "fingerprint": "25c14b194360d95f14ac3ee919806b9d",
+      "binary": {
+        "path": "/scan/root/lib/libsizes.so",
+        "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "function": {
+        "name": "bad_memcpy_large_const",
+        "start": "0x1ed0",
+        "shape": "ba5ef214fa8d3983",
+        "identity": "sym:bad_memcpy_large_const"
+      },
+      "address": "0x1ed0",
+      "source": {
+        "file": "/corpus/src/binary/bin01_libc_call_sizes.c",
+        "line": 22,
+        "column": null
+      },
+      "trace": [
+        {
+          "address": "0x1ed0",
+          "function_start": "0x1ed0",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "push rbp"
+        }
+      ]
+    }
+  ],
+  "findings_below_min_confidence": 0,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/lib/libsizes.so",
+        "sha256": "55262403db380010a1577c3c25a6ebd28602f27953540a5cb7e27c0569ceda0f",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "complete": true,
+      "functions_known": 21,
+      "functions_analysed": 21,
+      "not_assessed_counts": {
+        "unknown-architecture": 0,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [],
+      "rules_run": [
+        "BLINT-MS-TOY-001"
+      ],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 315
+      }
+    }
+  ]
+}
