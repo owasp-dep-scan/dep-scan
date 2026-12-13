@@ -1,0 +1,26 @@
+test/test_memsafe_contract_rebuild.py
+  s_7318da1b9edd46::t_a1da33e4ece21b 86-108
+  s_7318da1b9edd46::t_df192ab486a7d0 109-111
+  s_7318da1b9edd46::t_8c3279d97eb6aa 1-85
+  s_7318da1b9edd46::t_668c29b90d3e9f 112-113
+depscan/lib/store_rebuild.py
+  s_7318da1b9edd46::t_364a28d575b665 1187-1188
+  s_7318da1b9edd46::t_5de6ded2aca19a 1020,1039-1042
+  s_7318da1b9edd46::t_410024d99806f4 551,665-723,797-800,1191-1197,1199-1220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24e955c0680e6a5c54c3ad86588b7b3728b327f2",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
