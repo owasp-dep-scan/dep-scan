@@ -37,9 +37,20 @@ def _load(name):
 def _for_tree(name, root):
     """The document as the run wrote it under ``root``: the fixture's
     paths are spelled ``/scan/root`` and the review's are spelled from the
-    tree it walked."""
-    text = json.dumps(_load(name)).replace("/scan/root", str(root))
-    return json.loads(text)
+    tree it walked. The rewrite runs on the parsed document, so a Windows
+    tree path's backslashes reach the test as values rather than as
+    broken JSON escapes."""
+    return _spelled(_load(name), str(root))
+
+
+def _spelled(value, root):
+    if isinstance(value, dict):
+        return {key: _spelled(item, root) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_spelled(item, root) for item in value]
+    if isinstance(value, str):
+        return value.replace(ROOT, root)
+    return value
 
 
 def _extract(document, **kwargs):
