@@ -1258,12 +1258,37 @@ def _crypto_reach_answers(scan: ItemScan) -> dict:
                 continue
             cells = answers.setdefault(file, {})
             key = (producer, str(attributes.get(_REACH_GRANULARITY_ATTR) or ""))
-            cells[key] = {
+            answer = {
                 "producer": producer,
                 "reach": attributes.get(_REACH_ATTR),
                 "presence": attributes.get(_PRESENCE_ATTR),
             }
+            held = cells.get(key)
+            cells[key] = answer if held is None else _merge_answers(held, answer)
     return answers
+
+
+#: The reach answers from the strongest to the weakest. Several records of
+#: one file give one answer per cell: the strongest reach any of them gives,
+#: so the scores do not depend on the order the records came in.
+_REACH_ORDER = ("proven", "likely", "unknown", "unlikely", "not_assessed")
+
+
+def _reach_rank(value) -> int:
+    return _REACH_ORDER.index(value) if value in _REACH_ORDER else len(_REACH_ORDER)
+
+
+def _merge_answers(first: dict, second: dict) -> dict:
+    """One file's two records of one cell as one answer: the strongest
+    reach, and presence ``unlikely`` only when both records say so (a file
+    with a reached use is in the shipping tree)."""
+    reach = min((first.get("reach"), second.get("reach")), key=_reach_rank)
+    unshipped = first.get("presence") == "unlikely" and second.get("presence") == "unlikely"
+    return {
+        "producer": first["producer"],
+        "reach": reach,
+        "presence": "unlikely" if unshipped else None,
+    }
 
 
 def _package_grain_answers(answers: dict) -> dict:

@@ -1047,6 +1047,32 @@ def test_crypto_reach_scores_one_cell_per_engine_and_granularity():
     assert scored["unanswered"] == ["internal/gap/gap.go"]
 
 
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_two_records_of_one_file_score_the_same_whatever_their_order(order):
+    """The TlsClient.cs shape: dosai answers likely on the finding and
+    unlikely (dead) on a second record of the same file. The file's answer is
+    the strongest reach, so the label scores the same in either order."""
+    records = [
+        _reach_record("dosai", "TlsClient.cs", "dosai", "record", "likely", kind="weakness"),
+        _reach_record(
+            "dosai", "TlsClient.cs", "dosai", "record", "unlikely", presence="unlikely"
+        ),
+    ]
+    records = [records[i] for i in order]
+    labels = _reach_labels(
+        [
+            {"category": "crypto", "file": "TlsClient.cs", "reach": "handler"},
+        ]
+    )
+    scored = corpus_score.score_crypto_reach(_inventory_scan(records, {}), labels)
+    cell = scored["engines"]["dosai:record"]
+    assert cell["hits"] == 1 and cell["recall"] == 1.0
+    assert cell["reachedPredicted"] == 1 and cell["reachedCorrect"] == 1
+    test_labels = _reach_labels([{"category": "crypto", "file": "TlsClient.cs", "reach": "test"}])
+    unshipped = corpus_score.score_crypto_reach(_inventory_scan(records, {}), test_labels)
+    assert unshipped["engines"]["dosai:record"]["hits"] == 0
+
+
 def test_a_reached_answer_on_a_test_label_misses_recall_and_precision():
     records = [_reach_record("golem", "internal/check/check.go", "golem", "package", "likely")]
     labels = _reach_labels(
