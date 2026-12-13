@@ -1,0 +1,18 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdxgen.py
+  h_0926447d100ad2 66-86,101-104,143,181-249,274-277,464-734,740-742,744-746,748-766,768-782,785-821,829-830,1019-1020,1054,1057,1060-1069,1120-1192,1216-1218,1226-1227,1242,1247-1288,1359,1364,1374,1421
+packages/analysis-lib/tests/test_evidence_cdxgen.py
+  h_0926447d100ad2 1275,1277-1281,1307-1313,1360-1364
+packages/analysis-lib/tests/test_evidence_cdxgen_services.py
+  h_0926447d100ad2 1-327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "480cfce7af21c27cab5ea0bf9c25f09a799a15bc",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
