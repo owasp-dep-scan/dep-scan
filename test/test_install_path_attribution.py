@@ -229,3 +229,70 @@ def _real_compiled_artifact():
             if name.endswith((".so", ".pyd", ".dylib")) and "lief" in root:
                 return os.path.join(root, name)
     return None
+
+
+def _component(purl, location):
+    return {
+        "type": "library",
+        "name": purl.rsplit("/", 1)[-1].split("@")[0],
+        "purl": purl,
+        "evidence": {"occurrences": [{"location": location}]},
+    }
+
+
+def test_an_occurrence_naming_the_dependent_never_takes_the_package_s_directory(tmp_path):
+    """cdxgen lists the file that requires a package as the package's
+    occurrence. Whatever order the BOM has, the wrapper's directory stays
+    the wrapper's: the recorded platform component comes first here, where
+    the first-listed component used to keep the directory."""
+    document = _load("node-modules-bom.json")
+    document["components"].reverse()
+    from depscan.lib.memory_safety import install_path_index
+
+    index = install_path_index([document], str(_tree(tmp_path)))
+    assert index["node_modules/@napi-rs/nice"] == NPM_PURL
+    assert index["node_modules/@napi-rs/nice-darwin-arm64"] == PLATFORM_PURL
+
+
+def test_a_directory_two_wheels_install_into_is_attributed_to_neither(tmp_path):
+    from depscan.lib.memory_safety import install_path_index
+
+    tree = tmp_path / "tree"
+    site = tree / "lib/python3.15/site-packages"
+    for wheel in ("alpha-1.0", "beta-2.0"):
+        dist_info = site / f"{wheel}.dist-info"
+        dist_info.mkdir(parents=True)
+        (dist_info / "RECORD").write_text("shared/ns/__init__.py,,\n")
+    (site / "shared").mkdir()
+    alone = site / "gamma-3.0.dist-info"
+    alone.mkdir()
+    (alone / "RECORD").write_text("gamma/__init__.py,,\n")
+    (site / "gamma").mkdir()
+    document = {
+        "components": [
+            _component("pkg:pypi/alpha@1.0", "lib/python3.15/site-packages/alpha-1.0.dist-info/METADATA"),
+            _component("pkg:pypi/beta@2.0", "lib/python3.15/site-packages/beta-2.0.dist-info/METADATA"),
+            _component("pkg:pypi/gamma@3.0", "lib/python3.15/site-packages/gamma-3.0.dist-info/METADATA"),
+        ]
+    }
+    index = install_path_index([document], str(tree))
+    assert "lib/python3.15/site-packages/shared" not in index
+    assert index["lib/python3.15/site-packages/gamma"] == "pkg:pypi/gamma@3.0"
+
+
+def test_a_package_json_that_names_another_version_does_not_take_the_directory(tmp_path):
+    from depscan.lib.memory_safety import install_path_index
+
+    tree = tmp_path / "tree"
+    (tree / "node_modules/foo").mkdir(parents=True)
+    (tree / "node_modules/foo/package.json").write_text('{"name": "foo", "version": "1.0.0"}')
+    document = {
+        "components": [
+            _component("pkg:npm/foo@2.0.0", "node_modules/a/node_modules/foo/index.js"),
+            _component("pkg:npm/foo@1.0.0", "package-lock.json"),
+        ]
+    }
+    (tree / "node_modules/a/node_modules/foo").mkdir(parents=True)
+    index = install_path_index([document], str(tree))
+    assert index["node_modules/foo"] == "pkg:npm/foo@1.0.0"
+    assert index["node_modules/a/node_modules/foo"] == "pkg:npm/foo@2.0.0"
