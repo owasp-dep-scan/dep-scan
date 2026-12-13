@@ -483,4 +483,19 @@ def _weakness_identity(record: Evidence):
     if not fingerprint:
         return ("record", record.id)
     file = record.locations[0].file if record.locations else ""
-    return (record.producer.name, fingerprint, tuple(sorted(record.subject.purls)), file)
+    if record.producer.name == "atom":
+        return ("atom", fingerprint, tuple(sorted(record.subject.purls)), file)
+    # The other producers' fingerprints leave the position out and do not
+    # count findings that share their other inputs (two calls to one API in
+    # one function), so the line, or the instruction offset of a binary
+    # finding, keeps those apart; a record read twice agrees on both.
+    line = record.locations[0].line if record.locations else None
+    offset = attributes.get("offset")
+    return (
+        record.producer.name,
+        fingerprint,
+        tuple(sorted(record.subject.purls)),
+        file,
+        line,
+        offset if isinstance(offset, int) and not isinstance(offset, bool) else None,
+    )

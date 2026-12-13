@@ -257,3 +257,24 @@ def test_a_malformed_flow_step_drops_its_finding_and_is_counted(rusi_findings):
     assert result.status == "completed"
     assert len(result.records) == 1
     assert any("could not be read" in c.detail for c in result.caveats)
+
+
+def test_two_findings_that_share_a_fingerprint_at_different_lines_stay_two_findings(
+    rusi_findings,
+):
+    """The contract's fingerprint leaves the line out, so two calls to one
+    API in one function agree on it. They are two defects, and a record that
+    arrives twice from two reports is still one."""
+    from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+    first = rusi_findings[0]
+    second = {**first, "line": first["line"] + 10}
+    records = _extract([first, second], "rusi").records
+    assert len({record.id for record in records}) == 2
+    findings = findings_from_memory_safety_records(records)
+    assert len(findings) == 2
+    assert len({finding.id for finding in findings}) == 2
+    twice = findings_from_memory_safety_records(
+        [*records, *_extract([first], "rusi", source="analysis/other.json").records]
+    )
+    assert len(twice) == 2
