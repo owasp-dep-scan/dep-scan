@@ -189,8 +189,8 @@ def test_a_stand_in_file_recognised_as_a_binary_is_attributed_by_its_install_pat
     if not blint_lib.BLINT_AVAILABLE:
         pytest.skip("blint is not installed")
     real_binary = _real_compiled_artifact()
-    if real_binary is None:
-        pytest.skip("no compiled module in this environment's site-packages")
+    # lief ships with blint, so an environment that has blint has the module.
+    assert real_binary is not None, "blint's lief package carries no compiled module"
     tree = _tree(tmp_path)
     shutil.copy(real_binary, tree / NPM_BINARY)
     reports = tmp_path / "review"
@@ -313,5 +313,6 @@ def test_a_location_no_file_system_can_hold_never_stops_the_index(tmp_path):
             {"purl": 5, "name": None},
         ]
     }
-    index = install_path_index([document, "not a document"], str(tree))
+    documents: list = [document, "not a document"]
+    index = install_path_index(documents, str(tree))
     assert index == {"node_modules/@napi-rs/nice": "pkg:npm/%40napi-rs/nice@1.1.1"}
