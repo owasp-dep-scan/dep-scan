@@ -346,7 +346,7 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
     with no grading inputs builds findings without either, which the
     coverage of the finding states. This is the one place the scan's
     entries become findings; every later reader reads what it returns."""
-    from analysis_lib.findings.exploitability import evidence_ids
+    from analysis_lib.findings.exploitability import crypto_symbol_evidence, evidence_ids
 
     inputs = getattr(options, "exploitability_inputs", None)
     per_ref: dict = {}
@@ -359,8 +359,14 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
                 if ref in per_ref:
                     continue
                 graded = exploitability.get((str(vuln.get("id") or ""), ref))
-                if graded is not None:
-                    per_ref[ref] = evidence_ids(inputs.evidence_for(ref), graded)
+                ids = evidence_ids(inputs.evidence_for(ref), graded) if graded is not None else []
+                # An advisory about functions of a crypto library also cites
+                # the crypto uses of those functions the scan located.
+                for record_id in crypto_symbol_evidence(vuln, ref, inputs):
+                    if record_id not in ids:
+                        ids.append(record_id)
+                if ids:
+                    per_ref[ref] = ids
     skipped: List[str] = []
     findings = [
         finding.to_dict()

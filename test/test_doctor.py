@@ -1344,9 +1344,13 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert supply_chain.description == (
         "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
     )
-    # No shipped analyzer carries a caveat today: the registry builds the
-    # rows, and a caveat a row carries again shows up here.
+    # The supply-chain row carries no caveat; the code row carries the
+    # security-pack one, as its own field in the JSON and a note line in
+    # the text, with the description left as the analyzer wrote it.
     assert supply_chain.caveats == ()
+    code = next(spec for spec in doctor_mod.CAPABILITIES if spec.name == "code")
+    assert code.caveats, "the code row carries the security-pack caveat"
+    assert code.description == "Findings from the analyzers' own code rules."
     assert doctor_mod.run_doctor_command(["--format", "json"]) == 0
     document = json.loads(capsys.readouterr().out)
     validate("depscan-doctor", document)
@@ -1354,5 +1358,8 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert rows["supply-chain"]["description"] == supply_chain.description
     assert rows["supply-chain"]["caveats"] == list(supply_chain.caveats)
     assert rows["vulnerabilities"]["caveats"] == []
+    assert rows["code"]["caveats"] == list(code.caveats)
     assert doctor_mod.run_doctor_command([]) == 0
-    assert "    note: " not in capsys.readouterr().out
+    text_out = capsys.readouterr().out
+    assert "    note: " in text_out
+    assert "security packs" in text_out

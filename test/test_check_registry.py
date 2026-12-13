@@ -138,9 +138,30 @@ def test_the_audit_packs_match_the_registry():
     cdx_audit = analyzers.default().by_name("cdx-audit")
     assert cdx_audit is not None
     packs = cdx_audit.run.audit_packs
-    assert pipeline.DIRECT_AUDIT_CATEGORIES == packs["direct"]
-    assert pipeline.CONTAINER_AUDIT_CATEGORIES == (*packs["direct"], *packs["container"])
-    assert pipeline.CARGO_AUDIT_CATEGORIES == packs["cargo"]
+    assert pipeline._AUDIT_PACKS == packs
+    # The pack table carries a row per target kind and per engine, and
+    # holds the host rows the host target will add; 7.0.0 adds none.
+    assert packs["source"] == ("package-integrity", "dependency-source")
+    assert packs["container"] == ("container-risk", "rootfs-hardening", "cbom-security")
+    assert packs["cargo"] == ("cargo-security",)
+    assert packs["crypto"] == ("cbom-security", "cbom-compliance", "cbom-pqc")
+    assert packs["source-golem"] == ("golem-security",)
+    assert packs["source-kosi"] == ("kosi-security",)
+    assert packs["source-rusi"] == ("rusi-security",)
+    assert not any(key.startswith(("host-", "obom", "hbom")) for key in packs)
+
+
+def test_the_pack_categories_cover_every_pack():
+    cdx_audit = analyzers.default().by_name("cdx-audit")
+    categories = cdx_audit.run.pack_categories
+    named = {pack for packs in cdx_audit.run.audit_packs.values() for pack in packs}
+    # Every pack the table runs names its finding category once.
+    assert named <= set(categories)
+    assert categories["cbom-security"] == "crypto"
+    assert categories["rootfs-hardening"] == "binary-hardening"
+    assert categories["golem-security"] == "code"
+    assert categories["kosi-security"] == "code"
+    assert categories["rusi-security"] == "code"
 
 
 def test_the_scorer_stage_map_matches_the_registry():

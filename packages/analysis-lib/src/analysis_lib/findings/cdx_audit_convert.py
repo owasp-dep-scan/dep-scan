@@ -60,13 +60,23 @@ from analysis_lib.findings.model import (
 _SEVERITIES = ("critical", "high", "medium", "low", "info")
 _CONFIDENCES = ("high", "medium", "low")
 
-#: The audit categories that map onto finding categories other than
-#: ``supply-chain``, the category that already owns what they report.
+
+def _pack_categories() -> dict:
+    """The finding category of each audit pack, from the cdx-audit
+    registry entry: one source for the pack table and for what its
+    annotations become."""
+    from analysis_lib.analyzers import default
+
+    spec = default().by_name("cdx-audit")
+    return dict(spec.run.pack_categories) if spec else {}
+
+
+#: The audit packs whose annotations become a finding category other than
+#: ``supply-chain``, the category every pack that is not named here feeds.
 CATEGORY_TO_FINDING_CATEGORY = {
-    "cbom-security": "crypto",
-    "cbom-compliance": "crypto",
-    "cbom-pqc": "crypto",
-    "rootfs-hardening": "binary-hardening",
+    pack: category
+    for pack, category in _pack_categories().items()
+    if category != "supply-chain"
 }
 
 #: The ``golem-go`` pack rules whose condition reads the

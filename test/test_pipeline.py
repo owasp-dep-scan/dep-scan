@@ -472,6 +472,9 @@ _NPM_COMPONENTS = [
 ]
 
 
+CONTAINER_PACKS = (*pipeline._AUDIT_PACKS["source"], *pipeline._AUDIT_PACKS["container"])
+
+
 def _audit_stub(monkeypatch, reports=None, fail=None):
     """Stub cdx-audit for the risk stage. ``reports`` maps a run kind
     (``direct`` or ``predictive``) to the report it writes, the direct
@@ -903,18 +906,13 @@ def test_a_lifecycle_run_audits_only_its_own_type_boms(tmp_path, monkeypatch):
             "pkg:cargo/time@0.1.45",
             ("package-integrity", "dependency-source", "cargo-security"),
         ),
-        ("docker", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
-        ("podman", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
-        ("rootfs", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
-        ("oci-dir", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
-        ("image", "application", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
-        ("bom", "container", "pkg:npm/a@1", pipeline.CONTAINER_AUDIT_CATEGORIES),
-        (
-            "bom",
-            "container",
-            "pkg:cargo/time@0.1.45",
-            (*pipeline.CONTAINER_AUDIT_CATEGORIES, "cargo-security"),
-        ),
+        ("docker", "application", "pkg:npm/a@1", CONTAINER_PACKS),
+        ("podman", "application", "pkg:npm/a@1", CONTAINER_PACKS),
+        ("rootfs", "application", "pkg:npm/a@1", CONTAINER_PACKS),
+        ("oci-dir", "application", "pkg:npm/a@1", CONTAINER_PACKS),
+        ("image", "application", "pkg:npm/a@1", CONTAINER_PACKS),
+        ("bom", "container", "pkg:npm/a@1", CONTAINER_PACKS),
+        ("bom", "container", "pkg:cargo/time@0.1.45", (*CONTAINER_PACKS, "cargo-security")),
     ],
 )
 def test_the_audit_categories_fit_the_bom(

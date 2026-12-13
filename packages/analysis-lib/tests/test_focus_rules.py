@@ -94,7 +94,7 @@ def test_bundled_table_loads_and_validates():
     assert rules.source == "bundled"
     assert rules.limit == DEFAULT_FOCUS_LIMIT
     assert len(rules.sha256) == 64
-    assert len(rules.rows) == 21
+    assert len(rules.rows) == 22
     assert not {'kev-listed', 'high-epss-reached'} & {row.id for row in rules.rows}
 
 

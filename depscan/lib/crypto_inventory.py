@@ -27,7 +27,8 @@ import os
 import posixpath
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from analysis_lib.evidence import EvidenceCaveat
+from analysis_lib import crypto_reach
+from analysis_lib.evidence import Evidence, EvidenceCaveat
 from analysis_lib.evidence.adapters import (
     STATUS_COMPLETED,
     AdapterResult,
@@ -215,17 +216,19 @@ def _report_bases(ctx, scan) -> List[str]:
     return bases
 
 
-def engine_reports(ctx, scan) -> List[Tuple[str, Any, str, Optional[str]]]:
+def engine_reports(ctx, scan) -> List[Tuple[str, Any, str, Optional[str], str]]:
     """The parsed golem, rusi and kosi reports of this scan type, as
-    ``(producer, report, scan-relative source, project root)`` tuples, read
-    from the scan's own places only: the report cdxgen persisted beside the
-    slices, then the raw report dep-scan's own run wrote under
-    ``analysis/<tool>/``."""
+    ``(producer, report, scan-relative source, project root, absolute
+    path)`` tuples, read from the scan's own places only: the report cdxgen
+    persisted beside the slices, then the raw report dep-scan's own run
+    wrote under ``analysis/<tool>/``. The absolute path is what the
+    crypto-reach join parses again when it names the report in its
+    document."""
     from depscan.lib.bom import GOLEM_TOOL, KOSI_TOOL, RUSI_TOOL, _find_named_report
 
     bases = _report_bases(ctx, scan)
     project_type = str(getattr(scan, "project_type", "") or "")
-    found: List[Tuple[str, Any, str, Optional[str]]] = []
+    found: List[Tuple[str, Any, str, Optional[str], str]] = []
     for tool in (GOLEM_TOOL, RUSI_TOOL, KOSI_TOOL):
         if project_type in tool.project_types:
             types = [project_type]
@@ -245,25 +248,37 @@ def engine_reports(ctx, scan) -> List[Tuple[str, Any, str, Optional[str]]]:
                 if report is None or key in read:
                     continue
                 read.add(key)
-                found.append((tool.name, report, relative, root))
+                found.append((tool.name, report, relative, root, key))
                 break
     return found
 
 
 def persisted_dosai_crypto(ctx, scan) -> List[Tuple[Any, str]]:
-    """The ``dosai-crypto.json`` reports cdxgen's evinse pass persisted
-    beside the slices, as ``(report, scan-relative source)`` pairs."""
+    """The dosai crypto reports of this scan directory, as ``(report,
+    scan-relative source)`` pairs: the ``dosai-crypto.json`` cdxgen's
+    evinse pass persisted beside the slices, and the ``dotnet-crypto.json``
+    the crypto pass itself wrote under ``analysis/dosai``."""
     import glob
 
-    found = []
+    primary = []
+    own = []
+    read = set()
     for base in _report_bases(ctx, scan):
-        pattern = os.path.join(glob.escape(base), "**", "dosai-crypto.json")
-        for path in sorted(glob.glob(pattern, recursive=True)):
-            report = _read_json(path)
-            if report is None:
-                continue
-            found.append((report, os.path.relpath(path, base).replace(os.sep, "/")))
-    return found
+        for name, sink in (("dosai-crypto.json", primary), ("dotnet-crypto.json", own)):
+            pattern = os.path.join(glob.escape(base), "**", name)
+            for path in sorted(glob.glob(pattern, recursive=True)):
+                key = os.path.realpath(path)
+                if key in read:
+                    continue
+                report = _read_json(path)
+                if report is None:
+                    continue
+                read.add(key)
+                sink.append((report, os.path.relpath(path, base).replace(os.sep, "/")))
+    # One tree, one answer: cdxgen's persisted report is the input the
+    # stage prefers; the crypto pass's own file under analysis/dosai is
+    # read only when nothing was persisted beside the slices.
+    return primary or own
 
 
 def _dosai_component_refs(bom_documents) -> set:
@@ -570,7 +585,9 @@ def crypto_result(
     # that reads this scan's tree and left no report.
     engine_tools = _engine_tools()
     read_engines = set()
-    for producer, report, relative, project_root in engine_reports(ctx, scan):
+    join_reports: List[Tuple[str, str, Any, Optional[str]]] = []
+    dosai_reports: List[Any] = []
+    for producer, report, relative, project_root, report_path in engine_reports(ctx, scan):
         result = crypto_adapter.extract(
             report,
             producer=producer,
@@ -581,6 +598,7 @@ def crypto_result(
             scan_root=tree if project_root else None,
         )
         read_engines.add(producer)
+        join_reports.append((producer, report_path, report, project_root))
         _add_engine(run, producer_records, records, producer, result)
     can_run_engines = bool(tree) and os.path.isdir(tree or "") and _scan_reads_tree(scan, ctx)
     for tool in engine_tools:
@@ -629,6 +647,7 @@ def crypto_result(
             )
             statuses.append(result)
             dosai_records.extend(result.records)
+            dosai_reports.append(report)
         records.extend(dosai_records)
         producer_records["dosai"] = dosai_records
         ok = [result for result in statuses if result.status == STATUS_COMPLETED]
@@ -669,9 +688,37 @@ def crypto_result(
                     **dosai_run,
                     **_block_from(result, PRODUCER_LANGUAGES["dosai"]),
                 }
+                # The pass wrote its report under analysis/dosai; read it
+                # back so the reach join resolves the entry points it names.
+                dosai_reports.extend(
+                    report for report, _relative in persisted_dosai_crypto(ctx, scan)
+                )
             run["dosai"] = dosai_run
     _add_counts(run, producer_records)
     detected = detected_languages(ctx, scan, records, documents) if blanket else set()
+    # The reach answers: dosai's own verdict on its records, the atom-tools
+    # crypto-reach join over the engine reports, and the atom flow join for
+    # the BOM records of the languages the engines do not read. They run on
+    # the records this stage built, before the store is written, so a
+    # reader of the store sees the answers beside the uses they are about.
+    atom_stored = (getattr(scan, "adapter_results", None) or {}).get("atom")
+    atom_records = [
+        record
+        for record in (getattr(atom_stored, "records", None) or [])
+        if isinstance(record, Evidence)
+    ]
+    dosai_ran = isinstance(run.get("dosai"), dict) and run["dosai"].get("status") == "completed"
+    roots = [str(root) for root in (tree, *(root for _p, _a, _r, root in join_reports)) if root]
+    reach_caveats = crypto_reach.attach_crypto_reach(
+        records,
+        engine_reports=[(producer, path, report) for producer, path, report, _root in join_reports],
+        dosai_reports=dosai_reports,
+        atom_records=atom_records,
+        source_roots=sorted(set(roots)),
+        dosai_ran=dosai_ran,
+        atom_ran=any(record.kind in ("reached-flow", "callsite") for record in atom_records),
+    )
+    caveats.extend({"kind": caveat.kind, "detail": caveat.detail} for caveat in reach_caveats)
     combined = None
     if records or run:
         combined = AdapterResult(
