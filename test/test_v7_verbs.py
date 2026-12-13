@@ -70,7 +70,10 @@ def test_bare_depscan_is_a_usage_error(monkeypatch, capsys):
     assert run_main(monkeypatch, []) == 2
     captured = capsys.readouterr()
     assert "usage: depscan" in captured.err
-    assert "{scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}" in captured.err
+    assert (
+        "{scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}"
+        in captured.err
+    )
 
 
 def test_unknown_verb_is_a_usage_error(monkeypatch, capsys):
@@ -475,9 +478,7 @@ def test_serve_document_keeps_the_loopback_host_verbatim(monkeypatch, capsys, se
     assert document["serving"]["url"] == "http://127.0.0.1:7070"
 
 
-def test_serve_document_honours_the_host_and_port_environment(
-    monkeypatch, capsys, serve_stubs
-):
+def test_serve_document_honours_the_host_and_port_environment(monkeypatch, capsys, serve_stubs):
     monkeypatch.setenv("DEPSCAN_HOST", "0.0.0.0")
     monkeypatch.setenv("DEPSCAN_PORT", "8443")
     code = run_main(monkeypatch, ["serve", "--format", "json"])
@@ -597,9 +598,7 @@ def vdb_home(tmp_path, monkeypatch):
 
 def test_vdb_path_json(monkeypatch, capsys, vdb_home):
     assert run_main(monkeypatch, ["vdb", "path", "--format", "json"]) == 0
-    assert json.loads(capsys.readouterr().out) == {
-        "path": str(vdb_home).replace(os.sep, "/")
-    }
+    assert json.loads(capsys.readouterr().out) == {"path": str(vdb_home).replace(os.sep, "/")}
 
 
 def test_vdb_info_json(monkeypatch, capsys, vdb_home):
@@ -829,9 +828,7 @@ def test_a_relative_rules_path_in_depscan_toml_resolves_next_to_the_file(
     config = config_dir / "depscan.toml"
     config.write_text('exploitability_rules = "rules.yaml"\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    code = run_main(
-        monkeypatch, ["config", "show", "--config", str(config), "--format", "json"]
-    )
+    code = run_main(monkeypatch, ["config", "show", "--config", str(config), "--format", "json"])
     assert code == 0
     origin = json.loads(capsys.readouterr().out)["exploitabilityRules"]
     assert origin["source"] == "override"

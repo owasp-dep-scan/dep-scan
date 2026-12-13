@@ -58,7 +58,9 @@ def test_the_review_step_keeps_its_reports_under_analysis_blint(monkeypatch, tmp
     nothing."""
     seen: dict[str, object] = {}
 
-    def fake_run(src_dirs, reports_dir, exclude=(), *, memory_safety=False, min_confidence="medium"):
+    def fake_run(
+        src_dirs, reports_dir, exclude=(), *, memory_safety=False, min_confidence="medium"
+    ):
         seen["src_dirs"] = list(src_dirs)
         seen["reports_dir"] = reports_dir
         return blint_mod.BlintReviewResult(success=True, files=[])
@@ -182,9 +184,7 @@ def test_a_clean_review_writes_only_the_coverage_report(monkeypatch, tmp_path):
     assert sorted(os.listdir(reports)) == [blint_mod.BLINT_COVERAGE_FILE]
 
 
-def test_records_blint_could_not_attribute_are_kept_in_the_coverage_report(
-    monkeypatch, tmp_path
-):
+def test_records_blint_could_not_attribute_are_kept_in_the_coverage_report(monkeypatch, tmp_path):
     stray = {"id": "CHECK_PIE", "filename": "/elsewhere"}
     monkeypatch.setattr(
         blint_mod, "analyze_many", _fake_analyze_many(batch=_batch(unmatched=[stray]))
@@ -219,9 +219,7 @@ def test_a_review_hands_the_patterns_to_blint(monkeypatch, tmp_path):
 
 
 def test_review_failure_is_returned_not_raised(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        blint_mod, "analyze_many", _fake_analyze_many(error=RuntimeError("boom"))
-    )
+    monkeypatch.setattr(blint_mod, "analyze_many", _fake_analyze_many(error=RuntimeError("boom")))
     result = blint_mod.run_blint_reviews([str(tmp_path)], str(tmp_path / "r"))
     assert result.success is False and "boom" in (result.command_output or "")
 
@@ -265,7 +263,9 @@ def test_a_review_asks_for_the_memory_safety_pipeline_only_when_blint_carries_it
 
     seen.clear()
     monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: False)
-    result = blint_mod.run_blint_reviews([str(tmp_path)], str(tmp_path / "without"), memory_safety=True)
+    result = blint_mod.run_blint_reviews(
+        [str(tmp_path)], str(tmp_path / "without"), memory_safety=True
+    )
     assert result.success
     assert not {"memory_safety", "min_confidence", "disassemble"} & set(seen)
     assert not [
@@ -356,7 +356,13 @@ def _tiny_library(tmp_path):
     source.write_text("int add(int a, int b) { return a + b; }\n", encoding="utf-8")
     target = tmp_path / ("libtiny.dylib" if sys.platform == "darwin" else "libtiny.so")
     subprocess.run(
-        [compiler, "-dynamiclib" if sys.platform == "darwin" else "-shared", "-o", str(target), str(source)],
+        [
+            compiler,
+            "-dynamiclib" if sys.platform == "darwin" else "-shared",
+            "-o",
+            str(target),
+            str(source),
+        ],
         check=True,
         capture_output=True,
     )
@@ -513,7 +519,10 @@ def test_two_binaries_of_one_name_keep_both_memory_safety_documents(monkeypatch,
     names its own binary."""
     first_report = _memory_safety_report()
     second_report = _memory_safety_report()
-    second_report.findings[0].to_dict = lambda: {"rule_id": "BLINT-MS-TOY-001", "fingerprint": "1" * 32}
+    second_report.findings[0].to_dict = lambda: {
+        "rule_id": "BLINT-MS-TOY-001",
+        "fingerprint": "1" * 32,
+    }
     units = [
         SimpleNamespace(
             metadata={"file_path": "/scan/root/a/libdup.so"},

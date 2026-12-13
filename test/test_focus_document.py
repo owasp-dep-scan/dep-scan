@@ -623,9 +623,7 @@ def test_a_reason_that_restates_the_entry_s_caveats_is_counted_once():
     assert total == 2
     assert [gap["reason"] for gap in gaps] == ["no rule ran over a.so", "no rule ran over b.so"]
 
-    with_more = dict(
-        memory, reason="atom timed out; no rule ran over a.so; no rule ran over b.so"
-    )
+    with_more = dict(memory, reason="atom timed out; no rule ran over a.so; no rule ran over b.so")
     gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [with_more]})
     assert total == 3
     assert gaps[0]["reason"] == with_more["reason"]

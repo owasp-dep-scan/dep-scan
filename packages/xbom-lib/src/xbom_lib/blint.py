@@ -251,8 +251,10 @@ def _symbol_names(metadata: Dict[str, Any]) -> Tuple[List[str], bool]:
             if not isinstance(entry, dict):
                 continue
             name = entry.get("name") or entry.get("short_name")
-            if isinstance(name, str) and name.strip() and not name.startswith(
-                _SYNTHETIC_NAME_PREFIX
+            if (
+                isinstance(name, str)
+                and name.strip()
+                and not name.startswith(_SYNTHETIC_NAME_PREFIX)
             ):
                 names.add(name.strip())
     ordered = sorted(names)
@@ -382,7 +384,9 @@ def run_blint_reviews(
         # The facts document stands even when nothing else had something to
         # report: the hardening facts and the symbols are the run's own
         # answer about every binary it parsed.
-        facts = [entry for entry in (_binary_facts(unit.metadata) for unit in batch.results) if entry]
+        facts = [
+            entry for entry in (_binary_facts(unit.metadata) for unit in batch.results) if entry
+        ]
         if facts:
             _write_report(reports_dir, BLINT_FACTS_FILE, {**header, "binaries": facts})
             files.append(BLINT_FACTS_FILE)
@@ -394,9 +398,11 @@ def run_blint_reviews(
                 report = getattr(unit, "memory_safety", None)
                 if report is None:
                     continue
-                exe_name = (unit.metadata or {}).get("file_path") if isinstance(
-                    unit.metadata, dict
-                ) else None
+                exe_name = (
+                    (unit.metadata or {}).get("file_path")
+                    if isinstance(unit.metadata, dict)
+                    else None
+                )
                 if not exe_name:
                     continue
                 name = f"{os.path.basename(exe_name)}-memory-safety".lower() + ".json"

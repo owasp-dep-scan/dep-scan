@@ -249,10 +249,14 @@ def test_windows_style_input_names_are_stripped_like_posix_ones(real_findings):
 def test_the_vendored_index_reads_both_property_names():
     index = memory_safety_adapter.build_vendored_index(
         [
-            {"purl": "pkg:generic/a@1", "properties": [
-                {"name": "cdx:vendored:path", "value": "vendor/a"}]},
-            {"purl": "pkg:generic/b@1", "properties": [
-                {"name": "cdx:cmake:sourceDir", "value": "cmake/b"}]},
+            {
+                "purl": "pkg:generic/a@1",
+                "properties": [{"name": "cdx:vendored:path", "value": "vendor/a"}],
+            },
+            {
+                "purl": "pkg:generic/b@1",
+                "properties": [{"name": "cdx:cmake:sourceDir", "value": "cmake/b"}],
+            },
         ],
         extra_components=[{"purl": "pkg:generic/root@1"}],
     )
@@ -262,10 +266,14 @@ def test_the_vendored_index_reads_both_property_names():
 def test_the_longest_vendored_directory_wins():
     index = memory_safety_adapter.build_vendored_index(
         [
-            {"purl": "pkg:generic/a@1", "properties": [
-                {"name": "cdx:vendored:path", "value": "vendor"}]},
-            {"purl": "pkg:generic/a-sub@1", "properties": [
-                {"name": "cdx:vendored:path", "value": "vendor/a"}]},
+            {
+                "purl": "pkg:generic/a@1",
+                "properties": [{"name": "cdx:vendored:path", "value": "vendor"}],
+            },
+            {
+                "purl": "pkg:generic/a-sub@1",
+                "properties": [{"name": "cdx:vendored:path", "value": "vendor/a"}],
+            },
         ]
     )
     assert memory_safety_adapter.vendored_purl("vendor/a/x.c", index) == "pkg:generic/a-sub@1"

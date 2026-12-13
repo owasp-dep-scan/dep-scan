@@ -79,10 +79,7 @@ def test_the_server_module_imports_without_the_sdk():
     extra included, so the import itself must stay SDK-free and the missing
     extra must surface only when the run path calls the loader.
     """
-    probe = (
-        "import sys; import depscan.mcp_server.server; "
-        "print('mcp' in sys.modules)"
-    )
+    probe = "import sys; import depscan.mcp_server.server; print('mcp' in sys.modules)"
     result = subprocess.run(
         [sys.executable, "-c", probe],
         capture_output=True,
@@ -136,9 +133,7 @@ def test_the_mcp_verb_is_registered():
 
 
 def test_the_mcp_verb_takes_allow_dirs():
-    args = build_parser().parse_args(
-        ["mcp", "--allow-dir", "/tmp/one", "--allow-dir", "/tmp/two"]
-    )
+    args = build_parser().parse_args(["mcp", "--allow-dir", "/tmp/one", "--allow-dir", "/tmp/two"])
     assert args.allow_dirs == ["/tmp/one", "/tmp/two"]
 
 
@@ -351,9 +346,7 @@ def test_confine_refuses_a_dotdot_that_escapes(rooted):
 def test_confine_allows_a_dotdot_that_stays_inside(rooted):
     (rooted.scan / "sub").mkdir()
     path = os.path.join(str(rooted.scan), "sub", os.pardir, "manifest.json")
-    assert confinement.confine(path, [str(rooted.root)]) == os.path.realpath(
-        rooted.inside_file
-    )
+    assert confinement.confine(path, [str(rooted.root)]) == os.path.realpath(rooted.inside_file)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the junction variant covers this on Windows")
@@ -565,9 +558,7 @@ def _install_stub_modules(monkeypatch, calls):
 
     async def tool_call(ctx, params):
         calls.append(("tools.handle_call_tool", params.name))
-        raise confinement.PathOutsideRootsError(
-            f"refusing /etc: {confinement.RULE_OUTSIDE}"
-        )
+        raise confinement.PathOutsideRootsError(f"refusing /etc: {confinement.RULE_OUTSIDE}")
 
     tools_stub = types.ModuleType("depscan.mcp_server.tools")
     setattr(tools_stub, "handle_list_tools", tool_list)
@@ -581,6 +572,7 @@ def _install_stub_modules(monkeypatch, calls):
         "handle_list_prompts",
         "handle_get_prompt",
     ):
+
         async def handler(ctx, params, _name=name):
             calls.append(_name)
             return _name + "-result"

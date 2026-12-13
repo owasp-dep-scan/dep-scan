@@ -204,10 +204,14 @@ def _severity_rank(severity: str) -> int:
 
 def _title(record: Evidence, rule: str) -> str:
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
-    keys = ("name", "summary", "message") if record.producer.name == "cdx-audit" else (
-        "summary",
-        "message",
-        "name",
+    keys = (
+        ("name", "summary", "message")
+        if record.producer.name == "cdx-audit"
+        else (
+            "summary",
+            "message",
+            "name",
+        )
     )
     for key in keys:
         text = str(attributes.get(key) or "").strip()
@@ -273,9 +277,7 @@ def _evidence(record: Evidence) -> Optional[List[str]]:
 
 def _coverage(record: Evidence) -> Coverage:
     reasons = [
-        CoverageReason(
-            capability=CRYPTO_CAPABILITY, reason=caveat.kind, detail=caveat.detail
-        )
+        CoverageReason(capability=CRYPTO_CAPABILITY, reason=caveat.kind, detail=caveat.detail)
         for caveat in record.caveats or []
         if caveat.kind in _COVERAGE_CAVEAT_KINDS
     ]
@@ -389,9 +391,7 @@ def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[
     return findings
 
 
-def _engine_findings(
-    merges: Dict[str, _Merge], assets: List[Asset], kind: str
-) -> List[_Merge]:
+def _engine_findings(merges: Dict[str, _Merge], assets: List[Asset], kind: str) -> List[_Merge]:
     """The located engine findings an audit annotation with no file
     describes: those of the same kind on every asset the annotation names.
     The audit rules name the algorithm component, which the BOM keeps once
@@ -443,8 +443,7 @@ def _merge(
     for location in locations:
         known = existing.locations or []
         if not any(
-            (loc.file, loc.line, loc.function)
-            == (location.file, location.line, location.function)
+            (loc.file, loc.line, loc.function) == (location.file, location.line, location.function)
             for loc in known
         ):
             existing.locations = (known or []) + [location]

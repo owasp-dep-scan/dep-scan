@@ -281,9 +281,7 @@ def extract(
             continue
         rule_id = as_str(item.get("ruleId"))
         if not rule_id.startswith(f"{prefix}-MS-"):
-            dropped.append(
-                f"finding {index}: the rule id {rule_id} does not name {producer}"
-            )
+            dropped.append(f"finding {index}: the rule id {rule_id} does not name {producer}")
             continue
         file = as_str(item.get("file")).replace("\\", "/")
         function = as_str(item.get("function")) or None

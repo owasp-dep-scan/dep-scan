@@ -578,9 +578,7 @@ def run_dosai_crypto(
         extra_env=extra_env,
     )
     if sdk_missing:
-        return DosaiResult(
-            success=False, skipped=True, command_output=out, version=version
-        )
+        return DosaiResult(success=False, skipped=True, command_output=out, version=version)
     if not ok:
         return DosaiResult(success=False, command_output=out, version=version)
     return DosaiResult(success=True, crypto_path=crypto_path, command_output=out, version=version)

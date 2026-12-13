@@ -75,16 +75,12 @@ def test_cli_generator_passes_deep_for_true_string(monkeypatch, tmp_path):
 
 def test_cli_generator_passes_deep_for_boolean_true(monkeypatch, tmp_path):
     """The depscan server and the blint fallback set deep to a real boolean."""
-    args = _capture_cdxgen_args(
-        monkeypatch, tmp_path, {"project_type": ["dotnet"], "deep": True}
-    )
+    args = _capture_cdxgen_args(monkeypatch, tmp_path, {"project_type": ["dotnet"], "deep": True})
     assert "--deep" in args
 
 
 def test_cli_generator_omits_deep_for_boolean_false(monkeypatch, tmp_path):
-    args = _capture_cdxgen_args(
-        monkeypatch, tmp_path, {"project_type": ["dotnet"], "deep": False}
-    )
+    args = _capture_cdxgen_args(monkeypatch, tmp_path, {"project_type": ["dotnet"], "deep": False})
     assert "--deep" not in args
 
 

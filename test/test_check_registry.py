@@ -91,7 +91,9 @@ def test_the_doctor_row_states_the_registry_caveat():
     )
     cdx_audit = analyzers.REGISTRY.by_name("cdx-audit")
     assert cdx_audit is not None
-    assert supply_chain.caveats == (() if cdx_audit.docs.caveat is None else (cdx_audit.docs.caveat,))
+    assert supply_chain.caveats == (
+        () if cdx_audit.docs.caveat is None else (cdx_audit.docs.caveat,)
+    )
 
 
 def test_the_requirement_capabilities_match_the_registry():
@@ -513,9 +515,7 @@ def test_the_test_analyzer_is_picked_up_everywhere(probe, monkeypatch, tmp_path,
     ran["rebuild"] = 0
     store_rebuild.rebuild_store(scan_dir)
     assert ran["rebuild"] > 0, "the rebuild never read the probe report"
-    dumped = [
-        json.loads(line) for line in store_rebuild.dump_store(scan_dir).splitlines() if line
-    ]
+    dumped = [json.loads(line) for line in store_rebuild.dump_store(scan_dir).splitlines() if line]
     assert probe_record_id in json.dumps(dumped), "the rebuilt store lacks the probe record"
 
     # The shipped registry never carried the probe.

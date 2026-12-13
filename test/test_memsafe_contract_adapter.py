@@ -120,7 +120,9 @@ def test_the_kosi_report_s_purl_is_the_subject(kosi_report):
     assert record.attributes["cwe"] == 130
 
 
-def test_a_finding_without_a_purl_in_a_vendored_directory_carries_the_component_s_purl(rusi_findings):
+def test_a_finding_without_a_purl_in_a_vendored_directory_carries_the_component_s_purl(
+    rusi_findings,
+):
     bom = [
         {
             "name": "vendored-lib",
@@ -129,7 +131,9 @@ def test_a_finding_without_a_purl_in_a_vendored_directory_carries_the_component_
         }
     ]
     result = _extract(rusi_findings, "rusi", bom_components=bom)
-    assert all(record.subject.purls == ["pkg:generic/vendored-lib@1.0"] for record in result.records)
+    assert all(
+        record.subject.purls == ["pkg:generic/vendored-lib@1.0"] for record in result.records
+    )
 
 
 def test_a_findings_key_that_is_not_an_array_is_not_assessed():

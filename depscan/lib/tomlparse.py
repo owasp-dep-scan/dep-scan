@@ -56,6 +56,7 @@ IGNORED_KEYS = {
     ),
 }
 
+
 class ArgumentParser(argparse.ArgumentParser):
     """A wrapper of the argparse.ArgumentParser class that adds the ability to
     specify the values for arguments using a TOML file.
@@ -185,14 +186,10 @@ class ArgumentParser(argparse.ArgumentParser):
             # command-line arguments win over the TOML config.
             dest = key.replace("-", "_")
             if dest in IGNORED_KEYS:
-                LOG.warning(
-                    "The key '%s' in %s is ignored: %s.", key, config, IGNORED_KEYS[dest]
-                )
+                LOG.warning("The key '%s' in %s is ignored: %s.", key, config, IGNORED_KEYS[dest])
                 continue
             if dest in CLI_ONLY_KEYS:
-                LOG.warning(
-                    "The key '%s' in %s is ignored: %s.", key, config, CLI_ONLY_KEYS[dest]
-                )
+                LOG.warning("The key '%s' in %s is ignored: %s.", key, config, CLI_ONLY_KEYS[dest])
                 continue
             if dest not in changed_args:
                 if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:

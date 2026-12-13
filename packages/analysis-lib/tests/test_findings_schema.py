@@ -286,6 +286,7 @@ def _is_copy(values) -> bool:
     hits = len(set(values) & _CATEGORY_SET)
     return hits >= _COPY_THRESHOLD and hits * 4 >= len(set(values)) * 3
 
+
 #: How many backticked category names one documentation paragraph may carry.
 #: The check and capability names share some words with the categories
 #: (``license``, ``supply-chain``, ``crypto``), so a paragraph listing the
@@ -348,8 +349,20 @@ def test_the_guard_sees_partial_and_const_copies():
     partial = {"properties": {"c": {"enum": ["vulnerability", "malware", "code", "crypto"]}}}
     consts = {"oneOf": [{"const": name} for name in ("code", "crypto", "health", "mobile")]}
     scope = {"enum": ["code", "crypto", "mobile"]}
-    checks = {"enum": ["all", "vulnerabilities", "reachability", "license", "supply-chain",
-                       "binary", "memory-safety", "mobile", "code", "crypto"]}
+    checks = {
+        "enum": [
+            "all",
+            "vulnerabilities",
+            "reachability",
+            "license",
+            "supply-chain",
+            "binary",
+            "memory-safety",
+            "mobile",
+            "code",
+            "crypto",
+        ]
+    }
     assert not list(_schema_copies("x.json", checks))
     assert list(_schema_copies("x.json", partial))
     assert list(_schema_copies("x.json", consts))
@@ -644,7 +657,11 @@ def _base_focus() -> Dict[str, Any]:
                     "barrier": None,
                     "intelligence": [],
                     "movedByIntelligence": None,
-                    "fix": {"fixedVersions": ["4.17.21"], "targetVersion": "4.17.21", "recommendation": None},
+                    "fix": {
+                        "fixedVersions": ["4.17.21"],
+                        "targetVersion": "4.17.21",
+                        "recommendation": None,
+                    },
                 },
                 "clusterId": cluster["id"],
                 "next": [{"kind": "why", "label": "Explain", "command": f"depscan why {fid}"}],

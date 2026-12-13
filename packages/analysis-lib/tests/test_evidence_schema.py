@@ -338,9 +338,7 @@ def test_schema_and_model_agree():
         return keys
 
     assert set(schema["properties"]) == set(json_keys(Evidence))
-    object_defs = {
-        name for name in schema["$defs"] if "properties" in _definition(schema, name)
-    }
+    object_defs = {name for name in schema["$defs"] if "properties" in _definition(schema, name)}
     assert object_defs == set(mapping)
     for def_name, model_class in mapping.items():
         definition = _definition(schema, def_name)

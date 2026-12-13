@@ -101,9 +101,7 @@ def test_a_late_text_format_wins_back_text(vdb_home, empty_store, monkeypatch, c
         json.loads(captured.out)
 
 
-def test_the_raw_front_end_accepts_format_before_the_subcommand(
-    vdb_home, empty_store, capsys
-):
+def test_the_raw_front_end_accepts_format_before_the_subcommand(vdb_home, empty_store, capsys):
     assert vdb_cli.main(["--format", "json", "info"]) == 0
     document = json.loads(capsys.readouterr().out)
     assert document["vdbHome"] == json_path(str(vdb_home))
@@ -238,7 +236,9 @@ def test_a_failed_flavor_download_prints_the_error_document(vdb_home, monkeypatc
         raise RuntimeError("connection reset by peer")
 
     monkeypatch.setattr(vdb_setup, "download_vdb_with_retries", failing_refresh)
-    assert run_depscan(monkeypatch, ["vdb", "download", "--flavor", "full", "--format", "json"]) == 1
+    assert (
+        run_depscan(monkeypatch, ["vdb", "download", "--flavor", "full", "--format", "json"]) == 1
+    )
     captured = capsys.readouterr()
     document = json.loads(captured.out)
     assert document["error"]["exitCode"] == 1
@@ -307,7 +307,9 @@ def test_vdb_progress_prints_stay_off_stdout_in_json(vdb_home, monkeypatch, caps
         return {"image": url, "meta": {}}
 
     monkeypatch.setattr(vdb_setup, "download_vdb_with_retries", chatty_refresh)
-    assert run_depscan(monkeypatch, ["vdb", "download", "--flavor", "full", "--format", "json"]) == 0
+    assert (
+        run_depscan(monkeypatch, ["vdb", "download", "--flavor", "full", "--format", "json"]) == 0
+    )
     captured = capsys.readouterr()
     document = json.loads(captured.out)
     # Positive control: the refresh ran and its progress reached stderr.
@@ -320,8 +322,7 @@ def test_vdb_progress_prints_stay_off_stdout_in_json(vdb_home, monkeypatch, caps
 
 def test_a_usage_error_inside_a_subcommand_writes_the_document(monkeypatch, capsys):
     assert (
-        run_depscan(monkeypatch, ["vdb", "download", "--flavor", "bogus", "--format", "json"])
-        == 2
+        run_depscan(monkeypatch, ["vdb", "download", "--flavor", "bogus", "--format", "json"]) == 2
     )
     captured = capsys.readouterr()
     document = json.loads(captured.out)

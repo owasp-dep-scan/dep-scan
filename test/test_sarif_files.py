@@ -325,9 +325,7 @@ def test_saved_documents_count_files_not_runs(scan_dir, monkeypatch):
             type("T", (), {"vulnerabilities": [ADVISORY]})(),
         ]
 
-    monkeypatch.setattr(
-        "analysis_lib.findings.sarif_write.MAX_UPLOAD_BYTES", 2_000, raising=True
-    )
+    monkeypatch.setattr("analysis_lib.findings.sarif_write.MAX_UPLOAD_BYTES", 2_000, raising=True)
     documents, files_needed = sarif_lib.saved_scan_documents(_Result(), padded)
     assert files_needed == len(documents)
     assert files_needed >= 2, "the tiny cap forces the size split this test counts"

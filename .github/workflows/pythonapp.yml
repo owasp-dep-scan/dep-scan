@@ -26,6 +26,7 @@ jobs:
     - name: Ruff
       run: |
         uv run ruff check .
+        uv run ruff format --check .
     - name: Pyrefly
       run: |
         uv run pyrefly check

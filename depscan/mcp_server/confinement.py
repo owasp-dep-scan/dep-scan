@@ -119,13 +119,10 @@ def confine(path: str, roots: Iterable[str]) -> str:
     """
     roots_tuple = tuple(roots)
     if not roots_tuple:
-        raise PathOutsideRootsError(
-            f"refusing {path}: no allowed roots are configured"
-        )
+        raise PathOutsideRootsError(f"refusing {path}: no allowed roots are configured")
     if not path:
         raise PathOutsideRootsError(
-            f"refusing an empty path: {RULE_OUTSIDE} (allowed roots: "
-            f"{', '.join(roots_tuple)})"
+            f"refusing an empty path: {RULE_OUTSIDE} (allowed roots: {', '.join(roots_tuple)})"
         )
     resolved = os.path.realpath(path)
     if _inside(resolved, roots_tuple):

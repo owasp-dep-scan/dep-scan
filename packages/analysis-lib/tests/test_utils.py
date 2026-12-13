@@ -378,7 +378,9 @@ def test_refs_to_vdr_keeps_own_ghsa_in_merged_group():
     urls = [*NODE_FORGE_URLS, "https://github.com/advisories/GHSA-86w9-cpqp-85rv"]
     alias_ids = ["CVE-2026-33894", "CVE-2026-85393", "GHSA-ppp5-5v6c-4jwp"]
 
-    _advisories, refs, *_rest = advisory.refs_to_vdr(_references(urls), "cve-2026-85393", alias_ids)
+    _advisories, refs, *_rest = advisory.refs_to_vdr(
+        _references(urls), "cve-2026-85393", alias_ids
+    )
 
     assert [r["id"] for r in refs] == [
         "CVE-2026-85393",
@@ -400,7 +402,9 @@ def test_refs_to_vdr_merged_group_filter_covers_every_reference_kind():
     ]
     alias_ids = ["CVE-2026-33894", "CVE-2026-85393", "GHSA-ppp5-5v6c-4jwp"]
 
-    _advisories, refs, *_rest = advisory.refs_to_vdr(_references(urls), "cve-2026-85393", alias_ids)
+    _advisories, refs, *_rest = advisory.refs_to_vdr(
+        _references(urls), "cve-2026-85393", alias_ids
+    )
 
     assert [r["id"] for r in refs] == ["GHSA-86w9-cpqp-85rv", "CVE-2026-85393"]
 
@@ -635,26 +639,28 @@ def test_analyze_cve_vuln_handles_missing_cve_metadata_and_affected():
         ids_seen={},
     )
 
-    updated_counts, vdict, add_to_pkg_group_rows, likely_false_positive = prioritize.analyze_cve_vuln(
-        {
-            "cve_id": "CVE-2024-1234",
-            "matched_by": "",
-            "matching_vers": "",
-            "purl_prefix": "pkg:npm/demo",
-            "source_data": cve_record,
-        },
-        reached_purls={},
-        direct_purls={},
-        reached_services={},
-        endpoint_reached_purls={},
-        optional_pkgs=[],
-        required_pkgs=[],
-        prebuild_purls={},
-        build_purls={},
-        postbuild_purls={},
-        purl_identities={},
-        bom_dependency_tree=[],
-        counts=counts,
+    updated_counts, vdict, add_to_pkg_group_rows, likely_false_positive = (
+        prioritize.analyze_cve_vuln(
+            {
+                "cve_id": "CVE-2024-1234",
+                "matched_by": "",
+                "matching_vers": "",
+                "purl_prefix": "pkg:npm/demo",
+                "source_data": cve_record,
+            },
+            reached_purls={},
+            direct_purls={},
+            reached_services={},
+            endpoint_reached_purls={},
+            optional_pkgs=[],
+            required_pkgs=[],
+            prebuild_purls={},
+            build_purls={},
+            postbuild_purls={},
+            purl_identities={},
+            bom_dependency_tree=[],
+            counts=counts,
+        )
     )
 
     assert updated_counts is counts

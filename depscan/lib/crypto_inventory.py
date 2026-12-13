@@ -540,7 +540,9 @@ def crypto_result(
     bom_records: List[Any] = []
     bom_results = []
     for document, relative, path in bom_documents:
-        project_root = _project_root_for(scan, path, getattr(scan, "bom_dir", None) or ctx.reports_dir)
+        project_root = _project_root_for(
+            scan, path, getattr(scan, "bom_dir", None) or ctx.reports_dir
+        )
         result = crypto_adapter.extract_bom(
             document,
             source=relative or "bom",
@@ -656,9 +658,7 @@ def crypto_result(
         producer_records["dosai"] = dosai_records
         ok = [result for result in statuses if result.status == STATUS_COMPLETED]
         run["dosai"] = (
-            _block_from(ok[0], PRODUCER_LANGUAGES["dosai"])
-            if ok
-            else _block_from(statuses[0], ())
+            _block_from(ok[0], PRODUCER_LANGUAGES["dosai"]) if ok else _block_from(statuses[0], ())
         )
     elif dosai_applies and _dosai_component_refs(documents):
         run["dosai"] = {
@@ -671,9 +671,7 @@ def crypto_result(
         producer_records["dosai"] = [
             record
             for record in bom_records
-            if any(
-                asset.ref in dosai_refs for asset in (record.subject.assets or ())
-            )
+            if any(asset.ref in dosai_refs for asset in (record.subject.assets or ()))
         ]
     elif dosai_applies:
         if not tree or not os.path.isdir(tree or "") or not _scan_reads_tree(scan, ctx):
@@ -715,7 +713,9 @@ def crypto_result(
     roots = [str(root) for root in (tree, *(root for _p, _a, _r, root in join_reports)) if root]
     reach_caveats = crypto_reach.attach_crypto_reach(
         records,
-        engine_reports=[(producer, path, report) for producer, path, report, _root in join_reports],
+        engine_reports=[
+            (producer, path, report) for producer, path, report, _root in join_reports
+        ],
         dosai_reports=dosai_reports,
         atom_records=atom_records,
         source_roots=sorted(set(roots)),
@@ -847,6 +847,7 @@ def _crypto_tree(ctx) -> Tuple[Optional[str], Optional[str]]:
 # The CBOM document
 # ---------------------------------------------------------------------------
 
+
 def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> Optional[dict]:
     """The scan's CBOM from its BOM documents, as CycloneDX 1.7: the
     cryptographic-asset components, the components that provide them, and
@@ -940,9 +941,7 @@ def _cbom_component(
 ) -> dict:
     """One component as the CBOM carries it, through the crypto adapter's
     CBOM redaction."""
-    return crypto_adapter.redact_cbom_component(
-        component, paths, tally, source_root=source_root
-    )
+    return crypto_adapter.redact_cbom_component(component, paths, tally, source_root=source_root)
 
 
 def _provider_component(

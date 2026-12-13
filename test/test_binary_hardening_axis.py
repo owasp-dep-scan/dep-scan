@@ -69,7 +69,9 @@ def test_a_hardened_binary_is_a_proven_barrier_and_an_unhardened_one_is_unlikely
         return Evidence(
             schema_version="1",
             id="r",
-            producer=EvidenceProducer(name="blint", version="4.1.1", report_schema_version="unknown"),
+            producer=EvidenceProducer(
+                name="blint", version="4.1.1", report_schema_version="unknown"
+            ),
             kind="presence",
             polarity="positive",
             subject=EvidenceSubject(purls=["pkg:generic/app@1"]),

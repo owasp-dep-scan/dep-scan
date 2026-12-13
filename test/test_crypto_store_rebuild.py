@@ -93,8 +93,13 @@ def test_the_rebuild_reads_the_golem_crypto_from_the_slices_report(tmp_path):
     rebuild_store(str(scan))
     records = _records(scan)
     assert _crypto_records(records, "golem"), "golem's crypto findings are in the store"
-    assert [r for r in records if r["producer"]["name"] == "cdxgen" and r["kind"] == "occurrence"
-            and (r.get("subject") or {}).get("assets")], "the BOM's crypto inventory is in the store"
+    assert [
+        r
+        for r in records
+        if r["producer"]["name"] == "cdxgen"
+        and r["kind"] == "occurrence"
+        and (r.get("subject") or {}).get("assets")
+    ], "the BOM's crypto inventory is in the store"
 
 
 def test_the_rebuild_reads_the_golem_crypto_from_a_raw_report_too(tmp_path):
@@ -108,9 +113,9 @@ def test_a_scan_that_never_ran_crypto_keeps_the_inventory_out_of_its_store(tmp_p
     rebuild_store(str(scan))
     records = _records(scan)
     assert not _crypto_records(records, "golem")
-    assert not [
-        r for r in records if (r.get("subject") or {}).get("assets")
-    ], "no crypto asset record for a scan that did not run the check"
+    assert not [r for r in records if (r.get("subject") or {}).get("assets")], (
+        "no crypto asset record for a scan that did not run the check"
+    )
 
 
 def test_the_dosai_crypto_report_beside_the_slices_is_read(tmp_path):
@@ -119,7 +124,13 @@ def test_the_dosai_crypto_report_beside_the_slices_is_read(tmp_path):
     _write(scan / relative, _recorded("dosai-crypto-polyglot.json"))
     manifest = json.loads((scan / scan_directory.MANIFEST_FILE).read_text())
     manifest["files"].append(
-        {"path": relative, "role": "other", "producer": "cdxgen", "projectType": "go", "projectToken": "root"}
+        {
+            "path": relative,
+            "role": "other",
+            "producer": "cdxgen",
+            "projectType": "go",
+            "projectToken": "root",
+        }
     )
     _write(scan / scan_directory.MANIFEST_FILE, manifest)
     rebuild_store(str(scan))

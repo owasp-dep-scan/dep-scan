@@ -151,6 +151,8 @@ uv run pytest test/test_github.py packages/server-lib/tests/test_simple.py
 uv run ruff check test/test_github.py packages/server-lib/src/server_lib/simple.py packages/server-lib/tests/test_simple.py
 ```
 
+Python code is formatted with `ruff format` (line length 99, settings in `pyproject.toml`), and CI fails when a file is not. Run `uv run ruff format <files>` on the files you change before committing. The scan fixtures under `test/data` and `contrib/corpus/fixtures` are excluded, because the analyzers and the corpus labels read them by line.
+
 If you change package metadata, regenerate the lockfile:
 
 ```bash

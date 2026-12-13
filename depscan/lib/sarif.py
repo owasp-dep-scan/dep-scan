@@ -203,8 +203,7 @@ def _scopes(
     # A unit the repository table does not list is named by its name, the
     # only thing the declarations say about where it lives.
     unit_scopes = {
-        name: tree.scope(paths[name] if name in paths else name)
-        for name in placement.unit_names
+        name: tree.scope(paths[name] if name in paths else name) for name in placement.unit_names
     }
 
     def scope_of(finding: Mapping[str, Any]) -> str:

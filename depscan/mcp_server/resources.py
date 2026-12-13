@@ -205,9 +205,7 @@ def _document(scan_root: str, parsed: ParsedResourceUri) -> Any:
     if findings_document is None:
         raise _missing_document_error(scan_root, scan_directory.FINDINGS_FILE)
     if not isinstance(findings_document.get("findings"), list):
-        raise _unreadable_document_error(
-            scan_root, scan_directory.FINDINGS_FILE, "findings array"
-        )
+        raise _unreadable_document_error(scan_root, scan_directory.FINDINGS_FILE, "findings array")
     if parsed.kind == "findings":
         return findings_document
     for finding in findings_document.get("findings") or []:

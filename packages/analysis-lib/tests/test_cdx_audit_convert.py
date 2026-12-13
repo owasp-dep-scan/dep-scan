@@ -41,7 +41,9 @@ def test_direct_records_map_onto_supply_chain_findings():
     assert first.producer.name == "cdx-audit"
     assert first.producer.version == "13.9.0"
     assert first.evidence, "the finding carries the audit's evidence"
-    messages = {p.value for f in deprecated for p in f.properties or [] if p.name == "cdx-audit:message"}
+    messages = {
+        p.value for f in deprecated for p in f.properties or [] if p.name == "cdx-audit:message"
+    }
     assert any("is deprecated" in message for message in messages)
 
 
@@ -104,7 +106,7 @@ def test_crypto_finding_ids_survive_a_different_bom_ref_spelling():
     report = json.loads((DATA_DIR / "container-report.json").read_text())
     moved = json.loads(json.dumps(report))
     renamed = 0
-    for result_findings in (moved["results"][0].get("findings") or []):
+    for result_findings in moved["results"][0].get("findings") or []:
         ref = (result_findings.get("location") or {}).get("bomRef") or ""
         if ref.startswith("crypto/"):
             # The same OID under another name: the name is spelling, the
@@ -119,6 +121,7 @@ def test_crypto_finding_ids_survive_a_different_bom_ref_spelling():
     second = findings_from_cdx_audit_records(
         adapter.extract(moved, source="audit.json", producer_version="13.9.0").records
     )
+
     def crypto_ids(findings):
         return {f.id for f in findings if f.category == "crypto"}
 
@@ -217,7 +220,9 @@ def test_a_random_bom_ref_does_not_enter_a_predictive_fingerprint():
         changed = json.loads(json.dumps(report))
         changed["results"][0]["findings"][0]["location"] = {"bomRef": ref, "file": file}
         records = adapter.extract(changed, source="p.json", producer_version="13.9.0").records
-        return {f.id for f in findings_from_cdx_audit_records(records) if f.rule == finding["ruleId"]}
+        return {
+            f.id for f in findings_from_cdx_audit_records(records) if f.rule == finding["ruleId"]
+        }
 
     first = ids("efc6cc3a-b5a7-4d50-bece-73c66878af86")
     assert first == ids("ea0e8247-0c1d-4e55-9a3b-2b4f2b3c9d10")
@@ -420,8 +425,12 @@ def test_two_versions_of_one_package_merge_into_one_finding():
     report = json.loads((DATA_DIR / "direct-report.json").read_text())
     finding = report["results"][0]["findings"][0]
     report["results"][0]["findings"] = [
-        dict(finding, location={"purl": "pkg:pypi/acorn@8.11.3", "bomRef": "pkg:pypi/acorn@8.11.3"}),
-        dict(finding, location={"purl": "pkg:pypi/acorn@8.14.1", "bomRef": "pkg:pypi/acorn@8.14.1"}),
+        dict(
+            finding, location={"purl": "pkg:pypi/acorn@8.11.3", "bomRef": "pkg:pypi/acorn@8.11.3"}
+        ),
+        dict(
+            finding, location={"purl": "pkg:pypi/acorn@8.14.1", "bomRef": "pkg:pypi/acorn@8.14.1"}
+        ),
     ]
     records = adapter.extract(report, source="audit.json", producer_version="13.9.0").records
     assert len(records) == 2

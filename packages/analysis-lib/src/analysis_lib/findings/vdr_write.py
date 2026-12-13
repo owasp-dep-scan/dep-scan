@@ -266,9 +266,7 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
             f"decision ({'; '.join(described)})"
         ]
         if undecided:
-            parts.append(
-                f"the other {len(undecided)} state the evidence table's result"
-            )
+            parts.append(f"the other {len(undecided)} state the evidence table's result")
         analysis: Dict[str, Any] = {"state": "in_triage", "detail": "; ".join(parts)}
     else:
         statuses = [vex_status(finding) for finding in group]

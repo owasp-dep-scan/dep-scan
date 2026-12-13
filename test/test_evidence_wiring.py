@@ -773,9 +773,7 @@ def test_reachability_off_still_writes_a_store_without_reachability_records(scan
     assert enrichment["analyzers"] == []
 
 
-@pytest.mark.parametrize(
-    "left_behind", [("evidence.db",)]
-)
+@pytest.mark.parametrize("left_behind", [("evidence.db",)])
 def test_a_scan_that_never_reaches_enrichment_lists_no_earlier_evidence(
     scan_stubs, tmp_path, left_behind
 ):
@@ -1977,7 +1975,9 @@ def test_a_refused_bom_still_names_itself_on_a_finding_graded_from_another(
 
     healthy = document("urn:uuid:00000000-0000-0000-0000-000000000001", [3, 7])
     (bom_dir / "first.cdx.json").write_text(json.dumps(healthy), encoding="utf-8")
-    (bom_dir / "second.cdx.json").write_text(json.dumps(document(_REFUSED_SERIAL, [5])), encoding="utf-8")
+    (bom_dir / "second.cdx.json").write_text(
+        json.dumps(document(_REFUSED_SERIAL, [5])), encoding="utf-8"
+    )
     result = api.scan(
         api.scan_options(
             bom_dir=str(bom_dir),

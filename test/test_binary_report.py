@@ -62,6 +62,7 @@ def scan_stubs(monkeypatch):
     monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
     monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: calls["database"].append(1))
     monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
+
     class StubVDRAnalyzer:
         def __init__(self, vdr_options):
             calls["matching"].append(vdr_options)

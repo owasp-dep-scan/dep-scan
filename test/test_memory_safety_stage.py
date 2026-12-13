@@ -52,7 +52,13 @@ def _parse_report(files, units=None):
         "total": len(files),
         "counts": {"byOutcome": {"partial": len(files)}},
         "records": [
-            {"frontend": "c", "file": f, "outcome": "partial", "stage": "parse", "message": "syntax"}
+            {
+                "frontend": "c",
+                "file": f,
+                "outcome": "partial",
+                "stage": "parse",
+                "message": "syntax",
+            }
             for f in files
         ],
     }
@@ -140,9 +146,7 @@ def _context(tmp_path, monkeypatch, *, deps=True, configure=False):
     ctx.reports_dir = str(reports)
     ctx.source_root = str(src)
     ctx.chen_dirs_before = set()
-    ctx.depscan_options.update(
-        {**vars(args), "src_dir": str(src), "reports_dir": str(reports)}
-    )
+    ctx.depscan_options.update({**vars(args), "src_dir": str(src), "reports_dir": str(reports)})
     return ctx
 
 
@@ -217,8 +221,12 @@ def test_the_stage_runs_atom_and_records_the_entry(tmp_path, monkeypatch):
         findings=findings,
         parse_report=_parse_report(
             ["src/ua.c"],
-            units={"total": 1, "records": [{"frontend": "c", "file": "src/ua.c",
-                                            "includeDirectories": ["/usr/include"]}]},
+            units={
+                "total": 1,
+                "records": [
+                    {"frontend": "c", "file": "src/ua.c", "includeDirectories": ["/usr/include"]}
+                ],
+            },
         ),
         output="MemoryApiPass: memory-api profiles: glib\nMacro census: CONFIG_X\n",
     )
@@ -261,7 +269,9 @@ def test_the_stage_runs_atom_and_records_the_entry(tmp_path, monkeypatch):
     assert atom_run["inputName"] == "tree-root"
     assert atom_run["sarif"].endswith("-memory-safety.sarif")
     assert atom_run["units"]["records"][0] == {
-        "frontend": "c", "file": "src/ua.c", "includeDirectoryCount": 1
+        "frontend": "c",
+        "file": "src/ua.c",
+        "includeDirectoryCount": 1,
     }
     assert any(t.endswith("memory-safety.json") for t in entry["targets"])
     assert not any(os.path.isabs(t) for t in entry["targets"])
@@ -491,7 +501,9 @@ def test_a_reuse_atom_failure_falls_back_to_a_fresh_build(tmp_path, monkeypatch)
         str(tmp_path),
         calls,
         findings=_findings_document(),
-        outcome=lambda args: (3, False) if "--reuse-atom" in args and "json" in args else (0, False),
+        outcome=lambda args: (
+            (3, False) if "--reuse-atom" in args and "json" in args else (0, False)
+        ),
     )
     ctx = _context(tmp_path, monkeypatch, deps=False)
     scan = _type_scan(ctx)
@@ -588,7 +600,9 @@ def test_dependency_packages_run_with_their_own_budget(tmp_path, monkeypatch):
     calls = []
     site = _site_package(tmp_path)
     bom_file = _package_bom(tmp_path, _occurrence_component())
-    _stub_atom(monkeypatch, str(tmp_path), calls, findings=lambda language, args: _findings_document())
+    _stub_atom(
+        monkeypatch, str(tmp_path), calls, findings=lambda language, args: _findings_document()
+    )
     ctx = _context(tmp_path, monkeypatch, deps=True)
     scan = _type_scan(ctx, bom_file=bom_file)
     _c_tree(tmp_path, "app.c")
@@ -601,7 +615,9 @@ def test_dependency_packages_run_with_their_own_budget(tmp_path, monkeypatch):
     assert trees == {str(tmp_path / "tree-root"), os.path.realpath(site)}
     app_args = next(a for a, _w, _t in json_runs if _tree_of(a) == str(tmp_path / "tree-root"))
     # The application run leaves the install directory to the package run.
-    assert str(tmp_path / "tree-root" / "site-packages") in app_args[app_args.index("--exclude") + 1]
+    assert (
+        str(tmp_path / "tree-root" / "site-packages") in app_args[app_args.index("--exclude") + 1]
+    )
     package_args = next(a for a, _w, _t in json_runs if _tree_of(a) == os.path.realpath(site))
     assert package_args[package_args.index("-l") + 1] == "c"
     # A package run reads an empty BOM, never the tree's or the package's.
@@ -621,7 +637,9 @@ def test_dependencies_run_without_first_party_c(tmp_path, monkeypatch):
     calls = []
     _site_package(tmp_path)
     bom_file = _package_bom(tmp_path, _occurrence_component())
-    _stub_atom(monkeypatch, str(tmp_path), calls, findings=lambda language, args: _findings_document())
+    _stub_atom(
+        monkeypatch, str(tmp_path), calls, findings=lambda language, args: _findings_document()
+    )
     ctx = _context(tmp_path, monkeypatch, deps=True)
     scan = _type_scan(ctx, bom_file=bom_file, project_type="python")
     pipeline.stage_memory_safety(ctx, scan)
@@ -703,18 +721,14 @@ def test_the_package_cap_and_the_shared_budget_cut_packages(tmp_path, monkeypatc
     assert "past the cap of 3" in lines and "pkg:pypi/pkg3@0.1" in lines
 
 
-def test_a_tree_without_installs_reports_native_dependencies_not_assessed(
-    tmp_path, monkeypatch
-):
+def test_a_tree_without_installs_reports_native_dependencies_not_assessed(tmp_path, monkeypatch):
     calls = []
     _stub_atom(monkeypatch, str(tmp_path), calls, findings=[])
     ctx = _context(tmp_path, monkeypatch, deps=True)
     scan = _type_scan(ctx)
     _c_tree(tmp_path, "app.c")
     pipeline.stage_memory_safety(ctx, scan)
-    assert scan.not_assessed and "no installed dependency directory" in " ".join(
-        scan.not_assessed
-    )
+    assert scan.not_assessed and "no installed dependency directory" in " ".join(scan.not_assessed)
 
 
 def test_the_boundary_inventory_is_read_from_the_bom(tmp_path, monkeypatch):

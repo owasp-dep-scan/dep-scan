@@ -1746,12 +1746,12 @@ def test_profile_research_runs_the_audit_for_the_crypto_pack_alone(
     assert stages["licenses"]["status"] == "completed"
     assert stages["risk"]["status"] == "completed", "the crypto pack's audit ran"
     assert scan_stubs["risk"], "the research profile runs the audit for the crypto pack"
-    findings = json.loads(
-        (Path(reports) / "depscan.findings.json").read_text()
-    ).get("findings") or []
-    assert not [
-        f for f in findings if f.get("category") == "supply-chain"
-    ], "the crypto-only audit reported no supply-chain finding"
+    findings = (
+        json.loads((Path(reports) / "depscan.findings.json").read_text()).get("findings") or []
+    )
+    assert not [f for f in findings if f.get("category") == "supply-chain"], (
+        "the crypto-only audit reported no supply-chain finding"
+    )
     # Positive control: the scan itself ran.
     assert scan_stubs["cdxgen"], "the cdxgen process never ran"
 
@@ -1781,7 +1781,10 @@ def test_the_supply_chain_audit_keeps_its_capability_and_registry_lookups(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
     code, reports = _research_scan(
-        monkeypatch, tmp_path, "--checks", "vulnerabilities,reachability,license,supply-chain,crypto"
+        monkeypatch,
+        tmp_path,
+        "--checks",
+        "vulnerabilities,reachability,license,supply-chain,crypto",
     )
     assert code == 0
     assert scan_stubs["risk"], "the audit never ran"
@@ -1793,7 +1796,9 @@ def test_the_supply_chain_audit_keeps_its_capability_and_registry_lookups(
     assert stages["risk"]["capabilities"] == ["supply-chain"]
 
 
-@pytest.mark.parametrize("checks, expected", [("vulnerabilities", False), ("vulnerabilities,crypto", True)])
+@pytest.mark.parametrize(
+    "checks, expected", [("vulnerabilities", False), ("vulnerabilities,crypto", True)]
+)
 def test_include_crypto_reaches_cdxgen_only_with_the_crypto_check(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env, checks, expected
 ):
@@ -1899,9 +1904,7 @@ def test_research_without_cdx_audit_records_why(
     stages = {stage["name"]: stage for stage in manifest["stages"]}
     assert "check-supply-chain" not in stages
     assert scan_stubs["risk"] == [], "the audit did not run"
-    analyzers = {
-        entry.get("name"): entry for entry in manifest.get("analyzers") or []
-    }
+    analyzers = {entry.get("name"): entry for entry in manifest.get("analyzers") or []}
     audit = analyzers.get("cdx-audit") or {}
     assert audit.get("status") == "not-assessed", "the missing binary reads as a reason"
     assert "cdx-audit" in str(audit.get("reason"))

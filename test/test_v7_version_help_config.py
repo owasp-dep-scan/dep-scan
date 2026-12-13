@@ -138,9 +138,7 @@ def test_config_show_json_prints_values_verbatim(monkeypatch, capsys, clean_opti
 
 
 def test_config_show_unknown_check_writes_the_error_document(monkeypatch, capsys):
-    code = run_main(
-        monkeypatch, ["config", "show", "--checks", "bogus", "--format", "json"]
-    )
+    code = run_main(monkeypatch, ["config", "show", "--checks", "bogus", "--format", "json"])
     assert code == 2
     document, captured = read_one_document(capsys)
     assert document["error"]["exitCode"] == 2

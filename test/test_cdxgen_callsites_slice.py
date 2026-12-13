@@ -46,9 +46,7 @@ def test_no_slices_arguments_for_multiple_types(tmp_path):
     assert args == []
 
 
-def test_research_profile_generator_passes_the_callsites_path(
-    monkeypatch, tmp_path
-):
+def test_research_profile_generator_passes_the_callsites_path(monkeypatch, tmp_path):
     """The research profile is what runs the analyzers that write the slice,
     so its argument list must name the callsites file next to the others."""
     captured = {}

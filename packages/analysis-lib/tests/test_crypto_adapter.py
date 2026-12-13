@@ -145,7 +145,9 @@ def test_a_public_key_component_shares_the_identity_its_ref_spells():
         },
     )
     record = crypto_adapter.extract_bom(_bom(key), source="bom.json").records[0]
-    assert record.subject.assets[0].identity == f"fingerprint=spki-sha256:{'cd' * 32};kind=public-key"
+    assert (
+        record.subject.assets[0].identity == f"fingerprint=spki-sha256:{'cd' * 32};kind=public-key"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -177,7 +179,9 @@ def test_a_golem_tls_finding_is_about_the_protocol():
         r for r in result.records if r.kind == "occurrence" and r.attributes.get("protocol")
     )
     finding = next(
-        r for r in result.records if r.attributes.get("ruleId") == "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
+        r
+        for r in result.records
+        if r.attributes.get("ruleId") == "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
     )
     assert finding.subject.assets[0].identity == "kind=protocol;name=tls"
     assert protocol.subject.assets[0].identity == finding.subject.assets[0].identity
@@ -240,9 +244,7 @@ def test_a_rusi_finding_joins_only_the_occurrence_at_its_line_and_algorithm():
     )
     # A second SHA-1 component keeps the OID from naming one component, so
     # only the exact position can join.
-    other = _component(
-        "crypto/algorithm/SHA-1@1.3.14.3.2.26#other", "SHA-1", oid="1.3.14.3.2.26"
-    )
+    other = _component("crypto/algorithm/SHA-1@1.3.14.3.2.26#other", "SHA-1", oid="1.3.14.3.2.26")
     result = crypto_adapter.extract_rusi(
         report, source="r", bom_components=[sha1, other], dependencies=[]
     )
@@ -259,9 +261,7 @@ def test_a_rusi_finding_joins_only_the_occurrence_at_its_line_and_algorithm():
         oid="1.2.840.113549.2.5",
         props=[("cdx:rusi:crypto:sourceLocation", "src/job.rs:12:3")],
     )
-    result = crypto_adapter.extract_rusi(
-        report, source="r", bom_components=[md5], dependencies=[]
-    )
+    result = crypto_adapter.extract_rusi(report, source="r", bom_components=[md5], dependencies=[])
     assert all(r.subject.assets[0].ref is None for r in result.records if r.kind == "weakness")
 
 
@@ -297,7 +297,11 @@ def test_a_kosi_asset_no_operation_names_still_becomes_a_record():
         }
     ]
     result = crypto_adapter.extract_kosi(report, source="k")
-    sites = {(r.locations[0].file, r.locations[0].line) for r in result.records if r.kind == "occurrence"}
+    sites = {
+        (r.locations[0].file, r.locations[0].line)
+        for r in result.records
+        if r.kind == "occurrence"
+    }
     assert sites == {("src/Hash.kt", 9)}
 
 
@@ -429,7 +433,9 @@ def test_one_malformed_item_costs_one_record():
 
 
 def test_a_bom_component_with_a_string_algorithm_block_is_read():
-    component = _component("crypto/algorithm/AES@2.16.840.1.101.3.4.1", "AES", oid="2.16.840.1.101.3.4.1")
+    component = _component(
+        "crypto/algorithm/AES@2.16.840.1.101.3.4.1", "AES", oid="2.16.840.1.101.3.4.1"
+    )
     component["cryptoProperties"]["algorithmProperties"] = "unexpected"
     broken = {"type": "cryptographic-asset", "bom-ref": "x", "cryptoProperties": 7, "evidence": []}
     result = crypto_adapter.extract_bom(_bom(component, broken), source="bom.json")
@@ -478,9 +484,7 @@ def test_dosai_protocols_are_records():
 def test_a_host_absolute_bom_location_outside_the_root_is_not_kept(tmp_path):
     root = tmp_path / "tree"
     root.mkdir()
-    cert = _component(
-        "crypto/certificate/ca@sha256:" + "ab" * 32, "ca", asset_type="certificate"
-    )
+    cert = _component("crypto/certificate/ca@sha256:" + "ab" * 32, "ca", asset_type="certificate")
     cert["evidence"] = {
         "occurrences": [
             {"location": "/home/alice/secrets/ca.pem"},
@@ -488,7 +492,10 @@ def test_a_host_absolute_bom_location_outside_the_root_is_not_kept(tmp_path):
         ]
     }
     result = crypto_adapter.extract_bom(_bom(cert), source="bom.json", source_root=str(root))
-    blob = json.dumps([r.to_dict() if hasattr(r, "to_dict") else r.attributes for r in result.records], default=str)
+    blob = json.dumps(
+        [r.to_dict() if hasattr(r, "to_dict") else r.attributes for r in result.records],
+        default=str,
+    )
     assert "alice" not in blob
     files = [r.locations[0].file for r in result.records if r.locations]
     assert files == ["certs/ca.pem"]
@@ -499,9 +506,7 @@ def test_a_leading_slash_location_below_the_root_is_kept_relative(tmp_path):
     root = tmp_path / "rootfs"
     (root / "etc" / "ssl").mkdir(parents=True)
     (root / "etc" / "ssl" / "ca.pem").write_text("x")
-    cert = _component(
-        "crypto/certificate/ca@sha256:" + "ab" * 32, "ca", asset_type="certificate"
-    )
+    cert = _component("crypto/certificate/ca@sha256:" + "ab" * 32, "ca", asset_type="certificate")
     cert["evidence"] = {"occurrences": [{"location": "/etc/ssl/ca.pem"}]}
     result = crypto_adapter.extract_bom(_bom(cert), source="bom.json", source_root=str(root))
     assert [r.locations[0].file for r in result.records] == ["etc/ssl/ca.pem"]
@@ -517,7 +522,15 @@ def _redact(value, name=""):
 
 
 def test_secret_field_names_match_in_any_case_and_form():
-    for field in ("Password", "API_SECRET", "clientSecret", "privateKey", "PrivateKey", "authToken", "value"):
+    for field in (
+        "Password",
+        "API_SECRET",
+        "clientSecret",
+        "privateKey",
+        "PrivateKey",
+        "authToken",
+        "value",
+    ):
         out, _ = _redact({field: "hunter2"})
         assert out[field] == "<redacted>", field
     out, _ = _redact({"keySizeBits": "256", "algorithm": "AES"})
@@ -598,8 +611,9 @@ def test_the_cbom_component_helper_relativises_paths_and_strips_material(tmp_pat
     assert cleaned["evidence"]["occurrences"][0]["location"] == "keys/k.pem"
     assert "location" not in cleaned["evidence"]["occurrences"][1]
     assert "value" not in cleaned["cryptoProperties"]["relatedCryptoMaterialProperties"]
-    assert cleaned["cryptoProperties"]["relatedCryptoMaterialProperties"]["fingerprint"][
-        "content"
-    ] == "ab" * 32
+    assert (
+        cleaned["cryptoProperties"]["relatedCryptoMaterialProperties"]["fingerprint"]["content"]
+        == "ab" * 32
+    )
     assert component["properties"][0]["value"].startswith(str(root)), "the input is not changed"
     assert tally.caveats()

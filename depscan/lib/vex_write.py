@@ -228,9 +228,7 @@ def _apply_decisions(args: argparse.Namespace, result) -> List[str]:
     return warnings
 
 
-def _selected_findings(
-    args: argparse.Namespace, result, alias_map
-) -> List[Dict[str, Any]]:
+def _selected_findings(args: argparse.Namespace, result, alias_map) -> List[Dict[str, Any]]:
     """The findings the selectors and the ``--include`` statuses keep.
 
     The ``--include`` filter reads the statement each finding states

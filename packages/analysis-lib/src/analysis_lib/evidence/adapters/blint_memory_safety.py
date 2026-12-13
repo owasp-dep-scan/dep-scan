@@ -372,9 +372,7 @@ def coverage_gaps(report, source_root: Optional[str] = None) -> List[str]:
                 f"no memory-safety rule ran over {label}; the binary's memory safety "
                 "is not assessed"
             )
-        entries = [
-            entry for entry in record.get("not_assessed") or [] if isinstance(entry, dict)
-        ]
+        entries = [entry for entry in record.get("not_assessed") or [] if isinstance(entry, dict)]
         for entry in entries[:_MAX_NOT_ASSESSED_STATEMENTS]:
             reason = as_str(entry.get("reason")) or "not assessed"
             detail = as_str(entry.get("detail"))

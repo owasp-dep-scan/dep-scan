@@ -97,9 +97,7 @@ def test_the_napi_binary_is_its_platform_package_s(tmp_path):
     assert len(result.records) == 2
     assert all(record.subject.purls == [PLATFORM_PURL] for record in result.records)
     assert all(
-        record.locations
-        and record.locations[0].file == NPM_BINARY
-        for record in result.records
+        record.locations and record.locations[0].file == NPM_BINARY for record in result.records
     )
 
 
@@ -117,9 +115,7 @@ def test_the_numpy_binaries_are_numpy_s(tmp_path):
     assert len(result.records) == 2
     assert all(record.subject.purls == [NUMPY_PURL] for record in result.records)
     assert all(
-        record.locations
-        and record.locations[0].file == NUMPY_BINARY
-        for record in result.records
+        record.locations and record.locations[0].file == NUMPY_BINARY for record in result.records
     )
 
 
@@ -284,9 +280,15 @@ def test_a_directory_two_wheels_install_into_is_attributed_to_neither(tmp_path):
     (site / "gamma").mkdir()
     document = {
         "components": [
-            _component("pkg:pypi/alpha@1.0", "lib/python3.15/site-packages/alpha-1.0.dist-info/METADATA"),
-            _component("pkg:pypi/beta@2.0", "lib/python3.15/site-packages/beta-2.0.dist-info/METADATA"),
-            _component("pkg:pypi/gamma@3.0", "lib/python3.15/site-packages/gamma-3.0.dist-info/METADATA"),
+            _component(
+                "pkg:pypi/alpha@1.0", "lib/python3.15/site-packages/alpha-1.0.dist-info/METADATA"
+            ),
+            _component(
+                "pkg:pypi/beta@2.0", "lib/python3.15/site-packages/beta-2.0.dist-info/METADATA"
+            ),
+            _component(
+                "pkg:pypi/gamma@3.0", "lib/python3.15/site-packages/gamma-3.0.dist-info/METADATA"
+            ),
         ]
     }
     index = install_path_index([document], str(tree))

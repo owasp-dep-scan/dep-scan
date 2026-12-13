@@ -213,9 +213,7 @@ def test_findings_that_state_the_same_thing_share_one_statement():
 
 def test_statements_of_different_statuses_stay_apart():
 
-    other = finding(
-        purl="pkg:npm/tar@6.0.0", triage={"state": "not_affected", "author": "alice"}
-    )
+    other = finding(purl="pkg:npm/tar@6.0.0", triage={"state": "not_affected", "author": "alice"})
     other["rule"] = "CVE-2026-1"
     other["id"] = "dsf1:CVE-2026-1-pkg:npm/tar@6.0.0"
     document, counts = build_openvex_vex(

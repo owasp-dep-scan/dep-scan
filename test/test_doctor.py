@@ -1060,9 +1060,7 @@ def test_kosi_found_as_a_jar_is_probed_through_its_launcher(fakes, monkeypatch, 
     monkeypatch.setattr(
         kosi_mod, "find_executable", lambda name: "/opt/jdk/bin/java" if name == "java" else None
     )
-    monkeypatch.setattr(
-        kosi_mod, "kosi_command", lambda binary: [sys.executable, str(launcher)]
-    )
+    monkeypatch.setattr(kosi_mod, "kosi_command", lambda binary: [sys.executable, str(launcher)])
     jar = tmp_path / "kosi-all.jar"
     jar.write_text("not a real jar", encoding="utf-8")
     monkeypatch.setenv("KOSI_CMD", str(jar))
@@ -1444,7 +1442,9 @@ def test_optional_packages_from_the_cdxgen_install_state_their_versions(fakes, t
     )
     hbom = doctor_mod._optional_package_status(str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom")
     assert (hbom.path, hbom.source, hbom.version) == (str(hbom_dir), "cdxgen-install", "0.8.0")
-    safer = doctor_mod._optional_package_status(str(cdxgen_bin), "safer-exec", "@cdxgen", "safer-exec")
+    safer = doctor_mod._optional_package_status(
+        str(cdxgen_bin), "safer-exec", "@cdxgen", "safer-exec"
+    )
     assert (safer.path, safer.source, safer.version) == (str(safer_dir), "cdxgen-install", "1.3.0")
 
 
@@ -1455,14 +1455,18 @@ def test_optional_package_checkout_beside_cdxgen_is_found(fakes, tmp_path):
     checkout = _optional_package(
         cdxgen_bin.parent.parent / "@cdxgen" / "cdx-hbom", "@cdxgen/cdx-hbom", "0.9.1"
     )
-    status = doctor_mod._optional_package_status(str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom")
+    status = doctor_mod._optional_package_status(
+        str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom"
+    )
     assert status.path == str(checkout)
     assert status.version == "0.9.1"
 
 
 def test_missing_optional_packages_name_the_remedy(fakes, tmp_path):
     cdxgen_bin = _cdxgen_install(tmp_path)
-    status = doctor_mod._optional_package_status(str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom")
+    status = doctor_mod._optional_package_status(
+        str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom"
+    )
     assert status.path is None
     assert "@cdxgen/cdx-hbom" in (status.reason or "")
 
@@ -1490,8 +1494,9 @@ def test_osquery_bundle_binary_is_probed_inside_the_app(fakes, monkeypatch, tmp_
     monkeypatch.setattr(
         doctor_mod,
         "_run_version_probe",
-        lambda path, args, require_success=False: probed.append((path, args))
-        or "osqueryi version 5.24.1",
+        lambda path, args, require_success=False: (
+            probed.append((path, args)) or "osqueryi version 5.24.1"
+        ),
     )
     status = doctor_mod._osquery_stated_version(
         doctor_mod.ToolStatus(name="osquery", path=str(app), source="plugins-dir")

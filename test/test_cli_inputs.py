@@ -215,9 +215,7 @@ def harness(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline.search, "load_custom_data", lambda d: None)
     monkeypatch.setattr(pipeline, "get_pkgs_by_scope", lambda pkg_list: {})
     monkeypatch.setattr(pipeline, "annotate_vdr", lambda v, t: None)
-    monkeypatch.setattr(
-        html_report, "render_documents", lambda *a, **k: None, raising=False
-    )
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
 
     def fake_get_all_pkg_list(from_dir):

@@ -203,7 +203,9 @@ def build_selectors(
         except DecisionsError as exc:
             raise QueryError(str(exc).replace("query: ", "")) from exc
     for key in selectors:
-        if key != "focus" and key not in SELECTOR_KEYS:  # pragma: no cover - the checks refuse it first
+        if (
+            key != "focus" and key not in SELECTOR_KEYS
+        ):  # pragma: no cover - the checks refuse it first
             raise QueryError(f"{key!r} is not a selector")
     return selectors
 

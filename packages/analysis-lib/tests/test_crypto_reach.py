@@ -77,7 +77,14 @@ def _attrs_of(record):
 
 
 def _ids(records):
-    return [(r.producer.name, r.locations[0].file if r.locations else None, r.locations[0].line if r.locations else None) for r in records]
+    return [
+        (
+            r.producer.name,
+            r.locations[0].file if r.locations else None,
+            r.locations[0].line if r.locations else None,
+        )
+        for r in records
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -99,8 +106,18 @@ def test_dosai_verdict_true_names_the_entry_points_and_the_exposure():
     report = {
         "CryptoDataFlows": {
             "EntryPoints": [
-                {"Id": "ep1", "Route": "/upload", "HttpMethod": "POST", "AuthorizationRequired": False},
-                {"Id": "ep2", "Route": "/export", "HttpMethod": "GET", "AuthorizationRequired": True},
+                {
+                    "Id": "ep1",
+                    "Route": "/upload",
+                    "HttpMethod": "POST",
+                    "AuthorizationRequired": False,
+                },
+                {
+                    "Id": "ep2",
+                    "Route": "/export",
+                    "HttpMethod": "GET",
+                    "AuthorizationRequired": True,
+                },
             ]
         }
     }
@@ -126,7 +143,12 @@ def test_dosai_anonymous_entry_points_expose_the_use():
     report = {
         "CryptoDataFlows": {
             "EntryPoints": [
-                {"Id": "ep1", "Route": "/upload", "HttpMethod": "POST", "AuthorizationRequired": False}
+                {
+                    "Id": "ep1",
+                    "Route": "/upload",
+                    "HttpMethod": "POST",
+                    "AuthorizationRequired": False,
+                }
             ]
         }
     }
@@ -147,7 +169,12 @@ def test_dosai_authenticated_entry_points_keep_the_use_out():
     report = {
         "CryptoDataFlows": {
             "EntryPoints": [
-                {"Id": "ep1", "Route": "/export", "HttpMethod": "GET", "AuthorizationRequired": True}
+                {
+                    "Id": "ep1",
+                    "Route": "/export",
+                    "HttpMethod": "GET",
+                    "AuthorizationRequired": True,
+                }
             ]
         }
     }
@@ -639,9 +666,7 @@ def test_a_rule_id_never_joins_a_record_to_an_item_at_another_place():
         attributes={"ruleId": "RUSI-CRYPTO-WEAK-HASH"},
     )
     assert index.for_record(other) is None
-    placeless = _record(
-        "rusi", "weakness", attributes={"ruleId": "RUSI-CRYPTO-WEAK-HASH"}
-    )
+    placeless = _record("rusi", "weakness", attributes={"ruleId": "RUSI-CRYPTO-WEAK-HASH"})
     assert index.for_record(placeless) is item
 
 

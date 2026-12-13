@@ -105,7 +105,9 @@ def test_from_dict_rejects_unknown_nested_property():
 def test_from_dict_rejects_missing_nested_required():
     document = _example("health.json")
     document["coverage"]["reasons"] = [{"reason": "data-missing"}]
-    with pytest.raises(ValueError, match="missing required properties for CoverageReason: capability"):
+    with pytest.raises(
+        ValueError, match="missing required properties for CoverageReason: capability"
+    ):
         Finding.from_dict(document)
 
 

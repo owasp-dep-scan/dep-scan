@@ -95,7 +95,7 @@ def test_bundled_table_loads_and_validates():
     assert rules.limit == DEFAULT_FOCUS_LIMIT
     assert len(rules.sha256) == 64
     assert len(rules.rows) == 22
-    assert not {'kev-listed', 'high-epss-reached'} & {row.id for row in rules.rows}
+    assert not {"kev-listed", "high-epss-reached"} & {row.id for row in rules.rows}
 
 
 @pytest.mark.parametrize(
@@ -686,7 +686,8 @@ def test_usage_data_has_one_definition():
     recorded = _finding(properties=[{"name": "depscan:usage_data", "value": "true"}])
     assert scan_has_usage_data([graded_only, recorded]) is True
     recorded_false = _finding(
-        properties=[{"name": "depscan:usage_data", "value": "false"}], insights="Used in 2 locations"
+        properties=[{"name": "depscan:usage_data", "value": "false"}],
+        insights="Used in 2 locations",
     )
     assert scan_has_usage_data([recorded_false]) is False
     # A finding written before the property existed answers from the insights

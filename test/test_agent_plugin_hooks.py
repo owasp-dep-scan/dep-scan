@@ -19,9 +19,7 @@ import pytest
 
 from contrib import gen_agent_manifests
 
-HOOKS_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "agent-plugin", "hooks"
-)
+HOOKS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent-plugin", "hooks")
 CHECK_SCRIPT = os.path.join(HOOKS_DIR, "check_depscan.py")
 STALE_SCRIPT = os.path.join(HOOKS_DIR, "stale_lockfile.py")
 _REPO_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -172,9 +170,7 @@ def test_version_parser_reads_both_forms():
         assert check_depscan.parse_version("7.0.0-alpha.1") == check_depscan.parse_version(
             "7.0.0a1"
         )
-        assert check_depscan.parse_version("7.0.0-rc.2") == check_depscan.parse_version(
-            "7.0.0rc2"
-        )
+        assert check_depscan.parse_version("7.0.0-rc.2") == check_depscan.parse_version("7.0.0rc2")
         assert check_depscan.is_older("6.9.9", "7.0.0-0.dev.0")
         assert not check_depscan.is_older("7.0.0", "7.0.0-0.dev.0")
         assert check_depscan.is_older("7.0.0.dev0", "7.0.0")

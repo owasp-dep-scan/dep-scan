@@ -84,7 +84,9 @@ class _SchemaObject:
         )
         missing = sorted(name for name in required if name not in data)
         if missing:
-            raise ValueError(f"missing required properties for {cls.__name__}: {', '.join(missing)}")
+            raise ValueError(
+                f"missing required properties for {cls.__name__}: {', '.join(missing)}"
+            )
         kwargs: Dict[str, Any] = {}
         for name, hint in get_type_hints(cls).items():
             if name in data:

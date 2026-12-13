@@ -88,9 +88,7 @@ def test_a_stale_converted_slice_is_cleared_when_kosi_runs(tmp_path, monkeypatch
     bom_file = _bom(tmp_path / "sbom-kotlin.cdx.json")
     stale = tmp_path / KOSI_REACHABLES_SLICE_FILE
     stale.write_text("[]")
-    bom_mod.run_kosi_reachability(
-        bom_file, str(tmp_path), options={"project_type": ["kotlin"]}
-    )
+    bom_mod.run_kosi_reachability(bom_file, str(tmp_path), options={"project_type": ["kotlin"]})
     assert not stale.exists(), "a slice left by an earlier run must not survive"
 
 

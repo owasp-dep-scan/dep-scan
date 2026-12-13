@@ -21,22 +21,22 @@ import sys
 
 # Mach-O 64-bit magic, little-endian. Covers both arm64 and x86_64 thin
 # (single-arch) executables, which is what cdxgen ships per arch.
-MACHO_MAGIC_64_LE = b'\xcf\xfa\xed\xfe'
+MACHO_MAGIC_64_LE = b"\xcf\xfa\xed\xfe"
 
 
 def _restore_cdxgen_magic():
-    if sys.platform != 'darwin':
+    if sys.platform != "darwin":
         return
-    meipass = getattr(sys, '_MEIPASS', None)
+    meipass = getattr(sys, "_MEIPASS", None)
     if not meipass:
         return
-    cdxgen_path = os.path.join(meipass, 'local_bin', 'cdxgen')
+    cdxgen_path = os.path.join(meipass, "local_bin", "cdxgen")
     if not os.path.exists(cdxgen_path):
         return
     try:
-        with open(cdxgen_path, 'r+b') as f:
+        with open(cdxgen_path, "r+b") as f:
             magic = f.read(4)
-            if magic == b'\x00\x00\x00\x00':
+            if magic == b"\x00\x00\x00\x00":
                 f.seek(0)
                 f.write(MACHO_MAGIC_64_LE)
         # Defensive: ensure the exec bit is set. PyInstaller preserves file

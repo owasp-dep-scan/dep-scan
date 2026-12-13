@@ -224,9 +224,7 @@ def build_server(
             # Tool failures become isError results the client can show the
             # model, never a protocol-level break that would end the session.
             return types.CallToolResult(
-                content=[
-                    types.TextContent(type="text", text=f"{type(exc).__name__}: {exc}")
-                ],
+                content=[types.TextContent(type="text", text=f"{type(exc).__name__}: {exc}")],
                 is_error=True,
             )
 

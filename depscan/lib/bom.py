@@ -784,16 +784,16 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
     # For lifecycle analysis, we need to generate multiple BOM files
     if lifecycle_analysis_mode:
         result = create_lifecycle_boms(cdxgen_lib, src_dir, generator_options)
-        if result.success and blint_reviews_requested(options) and not options.get(
-            "skip_blint_review"
+        if (
+            result.success
+            and blint_reviews_requested(options)
+            and not options.get("skip_blint_review")
         ):
             # The binary check's review runs beside the lifecycle documents
             # exactly as it does beside the single BOM below: a scan that
             # asked for it reads its hardening findings from the reports
             # this run wrote, not from nothing.
-            review_not_assessed = _run_blint_review(
-                result.primary or bom_file, src_dir, options
-            )
+            review_not_assessed = _run_blint_review(result.primary or bom_file, src_dir, options)
             return dataclass_replace(result, review_not_assessed=review_not_assessed)
         return result
     # Invoke the cdxgen library directly

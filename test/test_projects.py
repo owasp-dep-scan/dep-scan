@@ -12,7 +12,12 @@ from depscan.lib.projects import (
     type_project_roots,
 )
 
-FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test", "data", "polyglot-monorepo")
+FIXTURE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "test",
+    "data",
+    "polyglot-monorepo",
+)
 
 
 def roots_of(ptype, root=FIXTURE, exclusions=None):
@@ -74,9 +79,7 @@ def test_no_path_separator_survives_in_the_token(tmp_path):
 
 def test_excluded_projects_are_not_roots():
     exclusions = ExclusionSet.from_options({"cdxgen_args": "--exclude **/migrator/**"})
-    assert roots_of("python", exclusions=exclusions) == [
-        os.path.join(FIXTURE, "services", "api")
-    ]
+    assert roots_of("python", exclusions=exclusions) == [os.path.join(FIXTURE, "services", "api")]
 
 
 def test_gradle_multi_project_is_one_root(tmp_path):
@@ -95,7 +98,7 @@ def test_gradle_multi_project_is_one_root(tmp_path):
 def test_a_sln_directory_is_not_a_root_but_its_csproj_dirs_are(tmp_path):
     root = tmp_path / "solution"
     (root / "App").mkdir(parents=True)
-    (root / "App" / "App.csproj").write_text("<Project Sdk=\"Microsoft.NET.Sdk\" />")
+    (root / "App" / "App.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />')
     (root / "Solution.sln").write_text("Microsoft Visual Studio Solution File\n")
     roots = roots_of("dotnet", root=str(tmp_path))
     assert roots == [str(root / "App")]

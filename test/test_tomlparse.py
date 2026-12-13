@@ -105,9 +105,7 @@ def test_a_spec_version_key_is_warned_about_and_ignored(tmp_path, caplog):
     for key in ("spec-version", "spec_version"):
         caplog.clear()
         with caplog.at_level(logging.WARNING):
-            args = _parse_with_config(
-                build_parser(), f'{key} = "1.6"\n', [], tmp_path
-            )
+            args = _parse_with_config(build_parser(), f'{key} = "1.6"\n', [], tmp_path)
         assert getattr(args, "spec_version", None) is None
         assert f"The key '{key}'" in caplog.text
         assert "is ignored" in caplog.text

@@ -51,9 +51,7 @@ _VERSION_RE = re.compile(
     r"^(?P<release>\d+(?:\.\d+)*)"
     r"(?:(?P<pre>a|b|c|rc)(?P<prenum>\d+)|\.dev(?P<dev>\d+))?$"
 )
-_SEMVER_RE = re.compile(
-    r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$"
-)
+_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$")
 _PRE_NAMES = {"a": "alpha", "b": "beta", "c": "rc", "rc": "rc"}
 
 
@@ -269,17 +267,11 @@ def update_marketplace(shared, existing):
     """
     marketplace = json.loads(json.dumps(existing))
     entry = next(
-        (
-            plugin
-            for plugin in marketplace.get("plugins", [])
-            if plugin.get("name") == PLUGIN_NAME
-        ),
+        (plugin for plugin in marketplace.get("plugins", []) if plugin.get("name") == PLUGIN_NAME),
         None,
     )
     if entry is None:
-        raise RuntimeError(
-            f'.claude-plugin/marketplace.json has no "{PLUGIN_NAME}" plugin'
-        )
+        raise RuntimeError(f'.claude-plugin/marketplace.json has no "{PLUGIN_NAME}" plugin')
     for key in ("description", "homepage", "repository", "keywords"):
         entry[key] = shared[key]
     entry["displayName"] = shared["marketplace"]["displayName"]
@@ -305,11 +297,7 @@ def render_all():
 
 
 def stale_manifests():
-    return [
-        item["file"]
-        for item in render_all()
-        if item["content"] != item["current"]
-    ]
+    return [item["file"] for item in render_all() if item["content"] != item["current"]]
 
 
 def main() -> int:

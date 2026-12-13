@@ -84,6 +84,7 @@ def is_generated_notes(notes: str) -> bool:
     """Whether an OpenVEX statement's ``status_notes`` mark it generated."""
     return notes == GENERATED_NOTE_MARKER or notes.startswith(GENERATED_NOTE_PREFIX)
 
+
 #: The line the OpenVEX writer appends to ``status_notes`` when the
 #: CycloneDX justification it states is one several CycloneDX values
 #: share, so the exact value survives the round trip. The OpenVEX
@@ -196,7 +197,7 @@ def _producers(finding: Dict[str, Any], axis: Optional[str] = None):
     if not isinstance(sources, dict):
         return []
     names = []
-    for axis_name in ((axis,) if axis else ("presence", "reach", "exposure", "barrier")):
+    for axis_name in (axis,) if axis else ("presence", "reach", "exposure", "barrier"):
         for name in sources.get(axis_name) or []:
             if isinstance(name, str) and name not in names:
                 names.append(name)
@@ -219,9 +220,7 @@ def _generated_detail(finding: Dict[str, Any], row: Optional[str] = None) -> str
             "the reach axis is refuted: no path from any root reaches the vulnerable code"
         )
     elif row == "exposure":
-        parts.append(
-            "the exposure axis is refuted: no untrusted input reaches the path"
-        )
+        parts.append("the exposure axis is refuted: no untrusted input reaches the path")
     evidence = _evidence_ids(finding)
     producers = _producers(finding)
     if producers:
@@ -240,12 +239,11 @@ def _triage_facts(finding: Dict[str, Any], axes: Dict[str, str], refutable: bool
     makes noise, so they are named only when no row decided, and the
     exposure note only for a category the table refutes."""
     parts = []
-    unlikely = [
-        axis for axis in ("presence", "reach", "exposure") if axes.get(axis) == "unlikely"
-    ]
+    unlikely = [axis for axis in ("presence", "reach", "exposure") if axes.get(axis) == "unlikely"]
     if unlikely:
         parts.append(
-            "the " + " and ".join(f"{axis} axis is unlikely" for axis in unlikely)
+            "the "
+            + " and ".join(f"{axis} axis is unlikely" for axis in unlikely)
             + ", which the analyzers judge from absence and is not a refutation"
         )
     barrier = axes.get("barrier")
@@ -513,8 +511,10 @@ def vex_status(
     A generated ``not_affected`` always names what produced it, the row
     and the evidence behind it; the invariant is checked here, so a writer
     cannot state a clean bill that says nothing."""
-    status = _from_decision(decision, finding) if decision is not None else _from_table(
-        finding, exposure_justification=exposure_justification
+    status = (
+        _from_decision(decision, finding)
+        if decision is not None
+        else _from_table(finding, exposure_justification=exposure_justification)
     )
     if (
         not status.from_decision

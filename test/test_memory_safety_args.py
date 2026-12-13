@@ -251,10 +251,13 @@ def test_package_dirs_come_from_occurrences_inside_the_tree(tmp_path):
 
 
 def test_a_tree_without_installs_names_no_package(tmp_path):
-    assert _purls(
-        tmp_path,
-        _component("pkg:pypi/nativepkg@0.1", occurrences=["site-packages/nativepkg/_accel.c"]),
-    ) == []
+    assert (
+        _purls(
+            tmp_path,
+            _component("pkg:pypi/nativepkg@0.1", occurrences=["site-packages/nativepkg/_accel.c"]),
+        )
+        == []
+    )
 
 
 def test_the_installed_package_json_cdxgen_records_names_the_package(tmp_path):
@@ -323,7 +326,10 @@ def test_a_wheel_s_dist_info_names_the_directories_its_record_installed(tmp_path
         _component(
             "pkg:pypi/cext@1.0",
             properties=[
-                ("internal:SrcFile", ".venv/lib/python3.12/site-packages/cext-1.0.dist-info/METADATA")
+                (
+                    "internal:SrcFile",
+                    ".venv/lib/python3.12/site-packages/cext-1.0.dist-info/METADATA",
+                )
             ],
         ),
     ) == [("pkg:pypi/cext@1.0", ".venv/lib/python3.12/site-packages/cext")]
@@ -344,12 +350,15 @@ def test_a_package_directory_whose_real_path_leaves_the_tree_is_never_read(tmp_p
     tree = tmp_path / "tree"
     (tree / "node_modules").mkdir(parents=True)
     os.symlink(outside, tree / "node_modules" / "escape")
-    assert _purls(
-        tree,
-        _component("pkg:npm/escape@1.0.0", occurrences=["node_modules/escape/a.c"]),
-        _component("pkg:npm/dotdot@1.0.0", occurrences=["../outside/a.c"]),
-        _component("pkg:npm/abs@1.0.0", properties=[("cdx:npm:resolvedPath", str(outside))]),
-    ) == []
+    assert (
+        _purls(
+            tree,
+            _component("pkg:npm/escape@1.0.0", occurrences=["node_modules/escape/a.c"]),
+            _component("pkg:npm/dotdot@1.0.0", occurrences=["../outside/a.c"]),
+            _component("pkg:npm/abs@1.0.0", properties=[("cdx:npm:resolvedPath", str(outside))]),
+        )
+        == []
+    )
 
 
 def test_the_timeout_shows_as_exit_124_or_atom_s_line():
@@ -368,7 +377,7 @@ def _fake_atom(tmp_path, monkeypatch, body):
     if sys.platform == "win32":
         pytest.skip("the fake atom shim is a POSIX script")
     shim = tmp_path / "atom"
-    shim.write_text(f"#!/bin/sh\nexec {sys.executable} {script} \"$@\"\n")
+    shim.write_text(f'#!/bin/sh\nexec {sys.executable} {script} "$@"\n')
     shim.chmod(0o755)
     monkeypatch.setattr(memory_safety_lib, "find_atom", lambda: str(shim))
 

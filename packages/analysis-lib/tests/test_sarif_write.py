@@ -197,7 +197,9 @@ def test_a_location_walks_declaring_manifest_then_root_manifest_then_message():
         [doc_finding], declaring={"pkg:npm/semver@7.6.0": ["libs/semver/package-lock.json"]}
     )
     location = document["runs"][0]["results"][0]["locations"][0]
-    assert location["physicalLocation"]["artifactLocation"]["uri"] == "libs/semver/package-lock.json"
+    assert (
+        location["physicalLocation"]["artifactLocation"]["uri"] == "libs/semver/package-lock.json"
+    )
     assert "declares the affected package" in location["message"]["text"]
 
     document = one_log([doc_finding], root_manifests=["package.json"])
@@ -402,9 +404,7 @@ def test_every_run_carries_a_distinct_tool_and_category(monkeypatch):
     monkeypatch.setattr(sarif_write, "MAX_RESULTS_PER_RUN", 2)
     runs = sarif_write.build_runs(findings)
     assert len(runs) == sarif_write.SCOPE_BUCKETS
-    keys = {
-        (r["tool"]["driver"]["name"], category_of(r["automationDetails"]["id"])) for r in runs
-    }
+    keys = {(r["tool"]["driver"]["name"], category_of(r["automationDetails"]["id"])) for r in runs}
     assert len(keys) == len(runs), "no two runs share a tool and category"
     ids = [r["automationDetails"]["id"] for r in runs]
     assert ids[0] == automation_id("", "bucket-01") == "dep-scan/root/bucket-01/"
@@ -564,9 +564,9 @@ def test_short_and_full_descriptions_differ_and_help_names_every_fix():
     assert "varies" in rule["help"]["text"]
 
     advisory = {"id": "CVE-2026-1", "description": "CVE-2026-1 affects pkg:npm/lodash@4.17.20."}
-    rule = build_runs([finding()], advisory_entries={"CVE-2026-1": advisory})[0]["tool"][
-        "driver"
-    ]["rules"][0]
+    rule = build_runs([finding()], advisory_entries={"CVE-2026-1": advisory})[0]["tool"]["driver"][
+        "rules"
+    ][0]
     assert rule["shortDescription"]["text"] != rule["fullDescription"]["text"]
 
 

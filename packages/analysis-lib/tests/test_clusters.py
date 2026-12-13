@@ -63,9 +63,15 @@ def _vuln_finding(
 
 def test_one_component_with_three_advisories_and_one_target():
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2024-0001", "pkg:pypi/requests@2.31.0", fixed=["2.32.0"]),
-        _vuln_finding("dsf1:" + "2" * 64, "CVE-2024-0002", "pkg:pypi/requests@2.31.0", fixed=["2.32.4"]),
-        _vuln_finding("dsf1:" + "3" * 64, "CVE-2026-0003", "pkg:pypi/requests@2.31.0", fixed=["2.33.0"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-2024-0001", "pkg:pypi/requests@2.31.0", fixed=["2.32.0"]
+        ),
+        _vuln_finding(
+            "dsf1:" + "2" * 64, "CVE-2024-0002", "pkg:pypi/requests@2.31.0", fixed=["2.32.4"]
+        ),
+        _vuln_finding(
+            "dsf1:" + "3" * 64, "CVE-2026-0003", "pkg:pypi/requests@2.31.0", fixed=["2.33.0"]
+        ),
     ]
     clusters = build_remedy_clusters(findings, focus_positions={1: 1})
     assert len(clusters) == 1
@@ -88,8 +94,12 @@ def test_one_component_with_three_advisories_and_one_target():
 
 def test_component_with_no_single_fixing_version_lists_unresolved():
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2024-1001", "pkg:npm/example@1.0.0", fixed=["1.2.0"]),
-        _vuln_finding("dsf1:" + "2" * 64, "CVE-2024-1002", "pkg:npm/example@1.0.0", fixed=["2.0.0"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-2024-1001", "pkg:npm/example@1.0.0", fixed=["1.2.0"]
+        ),
+        _vuln_finding(
+            "dsf1:" + "2" * 64, "CVE-2024-1002", "pkg:npm/example@1.0.0", fixed=["2.0.0"]
+        ),
         _vuln_finding("dsf1:" + "3" * 64, "CVE-2024-1003", "pkg:npm/example@1.0.0", fixed=None),
     ]
     # Simulate a split-branch advisory where CVE-2024-1001 still affects 2.0.0.
@@ -158,7 +168,10 @@ def test_major_version_crossing_and_ecosystem_commands():
     assert crosses_major(["1.0.0"], "2.0.0", "generic") == "unknown"
     assert crosses_major(["20260101"], "20260201", "pypi") == "unknown"
 
-    assert upgrade_command("pkg:npm/%40babel/traverse", "7.23.2") == "npm install @babel/traverse@7.23.2"
+    assert (
+        upgrade_command("pkg:npm/%40babel/traverse", "7.23.2")
+        == "npm install @babel/traverse@7.23.2"
+    )
     assert upgrade_command("pkg:maven/org.lz4/lz4-java", "1.8.0") is None
     assert upgrade_instruction("pkg:maven/org.lz4/lz4-java", "1.8.0")[1] == (
         "Update org.lz4:lz4-java to 1.8.0 in pom.xml (or build.gradle)."
@@ -171,7 +184,9 @@ def test_major_version_crossing_and_ecosystem_commands():
 
 def test_offline_target_check_with_stub_and_positive_control():
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2024-47081", "pkg:pypi/requests@2.31.0", fixed=["2.32.4"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-2024-47081", "pkg:pypi/requests@2.31.0", fixed=["2.32.4"]
+        ),
     ]
     called = []
 
@@ -234,8 +249,12 @@ def test_multi_branch_component_never_picks_downgrade_or_still_affected_target()
     versions ['7.5.11', '8.21.0'] and another advisory fixed at 8.20.1 each
     get the target on their own line: 7.5.11 and 8.21.0, never 8.20.1."""
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2026-48779", "pkg:npm/ws@7.4.6", fixed=["7.5.11", "8.21.0"]),
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2026-48779", "pkg:npm/ws@8.18.0", fixed=["7.5.11", "8.21.0"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-2026-48779", "pkg:npm/ws@7.4.6", fixed=["7.5.11", "8.21.0"]
+        ),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-2026-48779", "pkg:npm/ws@8.18.0", fixed=["7.5.11", "8.21.0"]
+        ),
         _vuln_finding("dsf1:" + "2" * 64, "CVE-2024-37890", "pkg:npm/ws@7.4.6", fixed=["7.5.10"]),
         _vuln_finding("dsf1:" + "3" * 64, "CVE-2026-45736", "pkg:npm/ws@8.18.0", fixed=["8.20.1"]),
     ]
@@ -245,11 +264,15 @@ def test_multi_branch_component_never_picks_downgrade_or_still_affected_target()
             "affects": [
                 {
                     "ref": "pkg:npm/ws@7.4.6",
-                    "versions": [{"range": "vers:npm/>=7.0.0|<7.5.11|!=7.5.11", "status": "affected"}],
+                    "versions": [
+                        {"range": "vers:npm/>=7.0.0|<7.5.11|!=7.5.11", "status": "affected"}
+                    ],
                 },
                 {
                     "ref": "pkg:npm/ws@8.18.0",
-                    "versions": [{"range": "vers:npm/>=8.0.0|<8.21.0|!=8.21.0", "status": "affected"}],
+                    "versions": [
+                        {"range": "vers:npm/>=8.0.0|<8.21.0|!=8.21.0", "status": "affected"}
+                    ],
                 },
             ],
         }
@@ -301,7 +324,9 @@ def test_semver_target_still_affected_in_database_moves_to_its_fix():
     """CVE-2022-25883 lists 7.5.2 as fixed, but the database says 7.5.2 is
     still affected and fixed in 7.5.3."""
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2022-25883", "pkg:npm/semver@7.3.8", fixed=["7.5.2"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-2022-25883", "pkg:npm/semver@7.3.8", fixed=["7.5.2"]
+        ),
     ]
 
     def lookup(eco, purl):
@@ -337,7 +362,9 @@ def test_missing_or_empty_database_is_unverified_not_verified(tmp_path, monkeypa
 
     monkeypatch.setattr(clusters_mod, "_default_db_lookup", never)
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2024-47081", "pkg:pypi/requests@2.31.0", fixed=["2.32.4"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-2024-47081", "pkg:pypi/requests@2.31.0", fixed=["2.32.4"]
+        ),
     ]
     cluster = build_remedy_clusters(findings, verify_with_db=True)[0]
     assert cluster["targetCheck"] == "unverified"
@@ -367,14 +394,19 @@ def test_fixed_version_below_current_is_never_a_target():
 
 def test_each_version_in_use_gets_a_target_on_its_own_line():
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-1", "pkg:npm/minimatch@3.0.5", fixed=["3.1.4", "10.2.3"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-1", "pkg:npm/minimatch@3.0.5", fixed=["3.1.4", "10.2.3"]
+        ),
         _vuln_finding("dsf1:" + "2" * 64, "CVE-2", "pkg:npm/minimatch@10.2.6", fixed=["11.0.1"]),
         _vuln_finding("dsf1:" + "3" * 64, "CVE-3", "pkg:npm/ws@7.4.6", fixed=["7.5.10"]),
         _vuln_finding("dsf1:" + "4" * 64, "CVE-4", "pkg:npm/ws@8.18.0", fixed=["8.20.1"]),
     ]
     by_pkg = {c["package"]: c for c in build_remedy_clusters(findings)}
     minimatch = by_pkg["pkg:npm/minimatch"]
-    lines = {tuple(t["fromVersions"]): (t["targetVersion"], t["crossesMajor"]) for t in minimatch["targets"]}
+    lines = {
+        tuple(t["fromVersions"]): (t["targetVersion"], t["crossesMajor"])
+        for t in minimatch["targets"]
+    }
     assert lines == {("3.0.5",): ("3.1.4", "no"), ("10.2.6",): ("11.0.1", "yes")}
     assert minimatch["targetVersion"] is None
     assert minimatch["crossesMajor"] == "yes"
@@ -401,9 +433,7 @@ def _decl(direct, path, handle="project:js/root", parents=None):
 def test_transitive_npm_component_gets_override_not_install():
     purl = "pkg:npm/jws@0.2.6"
     findings = [_vuln_finding("dsf1:" + "a" * 64, "CVE-2016-1000223", purl, fixed=["3.0.0"])]
-    declarations = {
-        comparable_purl(purl): [_decl(False, ["pkg:npm/jsonwebtoken@0.4.0", purl])]
-    }
+    declarations = {comparable_purl(purl): [_decl(False, ["pkg:npm/jsonwebtoken@0.4.0", purl])]}
     cluster = build_remedy_clusters(findings, declarations_by_comparable=declarations)[0]
     target = cluster["targets"][0]
     assert target["upgradeCommand"] is None
@@ -437,7 +467,9 @@ def test_component_both_direct_and_transitive_mentions_both():
     assert "express-jwt" not in lines["0.4.0"]["recommendation"]
 
     # One version that is both direct and transitive gets the install and the override.
-    both = {comparable_purl(direct): [_decl(True, [direct]), _decl(False, ["pkg:npm/a@1.0.0", direct])]}
+    both = {
+        comparable_purl(direct): [_decl(True, [direct]), _decl(False, ["pkg:npm/a@1.0.0", direct])]
+    }
     cluster = build_remedy_clusters(findings[:1], declarations_by_comparable=both)[0]
     target = cluster["targets"][0]
     assert target["upgradeCommand"] == "npm install jsonwebtoken@4.2.2"
@@ -462,7 +494,9 @@ def test_upgrade_commands_refuse_unsafe_names_and_versions():
     assert upgrade_command("pkg:composer/a/b", "1.2.0") == "composer require 'a/b:^1.2.0'"
     assert upgrade_command("pkg:pypi/requests", "2.32.4") == "pip install 'requests>=2.32.4'"
 
-    findings = [_vuln_finding("dsf1:" + "1" * 64, "CVE-1", "pkg:npm/foo%3Bid@1.0.0", fixed=["1.0.1"])]
+    findings = [
+        _vuln_finding("dsf1:" + "1" * 64, "CVE-1", "pkg:npm/foo%3Bid@1.0.0", fixed=["1.0.1"])
+    ]
     cluster = build_remedy_clusters(findings)[0]
     assert cluster["upgradeCommand"] is None
     assert "naming rules" in cluster["targets"][0]["upgradeNote"]
@@ -481,7 +515,9 @@ def test_go_major_moves_use_the_module_path_and_keep_the_v_prefix():
     assert command == "go get github.com/a/b/v2@v2.0.0"
     assert note is not None and "+incompatible" in note
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-1", "pkg:golang/github.com/a/b/v2@v2.1.0", fixed=["2.2.0"]),
+        _vuln_finding(
+            "dsf1:" + "1" * 64, "CVE-1", "pkg:golang/github.com/a/b/v2@v2.1.0", fixed=["2.2.0"]
+        ),
     ]
     cluster = build_remedy_clusters(findings)[0]
     assert cluster["targetVersion"] == "v2.2.0"
@@ -520,12 +556,23 @@ def test_direct_parents_are_all_listed_per_line_and_project():
     ]
     declarations = {
         comparable_purl(v1): [
-            _decl(False, ["pkg:npm/zeta@1.0.0", v1], handle="project:js/a",
-                  parents=[["pkg:npm/zeta@1.0.0", v1], ["pkg:npm/omega@1.0.0", "pkg:npm/x@1.0.0", v1]]),
+            _decl(
+                False,
+                ["pkg:npm/zeta@1.0.0", v1],
+                handle="project:js/a",
+                parents=[
+                    ["pkg:npm/zeta@1.0.0", v1],
+                    ["pkg:npm/omega@1.0.0", "pkg:npm/x@1.0.0", v1],
+                ],
+            ),
         ],
         comparable_purl(v2): [
-            _decl(False, ["pkg:npm/alpha@1.0.0", v2], handle="project:js/b",
-                  parents=[["pkg:npm/alpha@1.0.0", v2]]),
+            _decl(
+                False,
+                ["pkg:npm/alpha@1.0.0", v2],
+                handle="project:js/b",
+                parents=[["pkg:npm/alpha@1.0.0", v2]],
+            ),
         ],
     }
     cluster = build_remedy_clusters(findings, declarations_by_comparable=declarations)[0]
@@ -538,7 +585,9 @@ def test_direct_parents_are_all_listed_per_line_and_project():
     }
     lines = {t["fromVersions"][0]: t for t in cluster["targets"]}
     assert "alpha" not in lines["1.0.0"]["recommendation"]
-    assert "zeta" in lines["1.0.0"]["recommendation"] and "omega" in lines["1.0.0"]["recommendation"]
+    assert (
+        "zeta" in lines["1.0.0"]["recommendation"] and "omega" in lines["1.0.0"]["recommendation"]
+    )
     assert "alpha" in lines["2.0.0"]["recommendation"]
     assert "zeta" not in lines["2.0.0"]["recommendation"]
 

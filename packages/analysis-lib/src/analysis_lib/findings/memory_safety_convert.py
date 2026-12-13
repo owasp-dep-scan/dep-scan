@@ -87,7 +87,9 @@ def _coverage(record: Evidence) -> Coverage:
     """The finding's coverage from the record's caveats: ``assessed``, with
     one reason per caveat that names a gap the run hit."""
     reasons = [
-        CoverageReason(capability=MEMORY_SAFETY_CAPABILITY, reason=caveat.kind, detail=caveat.detail)
+        CoverageReason(
+            capability=MEMORY_SAFETY_CAPABILITY, reason=caveat.kind, detail=caveat.detail
+        )
         for caveat in record.caveats or []
         if caveat.kind in _COVERAGE_CAVEAT_KINDS
     ]
@@ -312,7 +314,9 @@ def _link_shipped_binary(
             f"the binary {binary or 'the component ships as'} {' and '.join(causes)}; "
             f"whether the function {function} is in it is not assessed"
         )
-        reason = CoverageReason(capability=MEMORY_SAFETY_CAPABILITY, reason="coverage-gap", detail=detail)
+        reason = CoverageReason(
+            capability=MEMORY_SAFETY_CAPABILITY, reason="coverage-gap", detail=detail
+        )
         if reason not in reasons:
             reasons.append(reason)
     if evidence and finding.evidence != evidence:

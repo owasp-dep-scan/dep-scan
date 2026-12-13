@@ -537,9 +537,7 @@ def test_a_syntax_tier_kosi_report_runs_kosi_on_the_resolved_tier(tmp_path, monk
     bom_file = tmp_path / "sbom-kotlin.cdx.json"
     bom_file.write_text(json.dumps({"components": []}))
     (tmp_path / "kotlin-semantics.slices.json").write_text(
-        json.dumps(
-            {"tool": {"name": "kosi"}, "options": {"backend": "syntax"}, "callGraph": {}}
-        ),
+        json.dumps({"tool": {"name": "kosi"}, "options": {"backend": "syntax"}, "callGraph": {}}),
         encoding="utf-8",
     )
 
@@ -693,8 +691,9 @@ def test_the_binary_check_reviews_binaries_beside_the_lifecycle_boms(tmp_path, m
     monkeypatch.setattr(
         bom_mod,
         "create_lifecycle_boms",
-        lambda cdxgen_lib, src_dir, options: seen.__setitem__("lifecycle", seen["lifecycle"] + 1)
-        or lifecycle_result,
+        lambda cdxgen_lib, src_dir, options: (
+            seen.__setitem__("lifecycle", seen["lifecycle"] + 1) or lifecycle_result
+        ),
     )
     monkeypatch.setattr(
         bom_mod,

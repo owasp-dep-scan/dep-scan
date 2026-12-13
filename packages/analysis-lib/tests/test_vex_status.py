@@ -287,9 +287,7 @@ def test_an_unanswered_axis_blocks_only_the_rows_that_depend_on_it():
         "barrier": "not_assessed",
     }
     for justification in EXPOSURE_JUSTIFICATIONS:
-        status = vex_status(
-            finding(axes=refuted_exposure), exposure_justification=justification
-        )
+        status = vex_status(finding(axes=refuted_exposure), exposure_justification=justification)
         assert status.cyclonedx["state"] == "not_affected"
         assert status.cyclonedx["justification"] == justification
         assert status.openvex_justification == OPENVEX_JUSTIFICATION[justification]

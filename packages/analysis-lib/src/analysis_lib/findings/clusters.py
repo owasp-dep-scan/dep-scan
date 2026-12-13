@@ -309,7 +309,11 @@ def _parent_text(parents: Sequence[Mapping[str, Any]], *, limit: int = 2) -> str
         text = _short_purl(str(parent["purl"]))
         projects = list(parent.get("projects") or [])
         if multi_project and projects:
-            text += f" (in {projects[0]}" + (f" and {len(projects) - 1} more" if len(projects) > 1 else "") + ")"
+            text += (
+                f" (in {projects[0]}"
+                + (f" and {len(projects) - 1} more" if len(projects) > 1 else "")
+                + ")"
+            )
         names.append(text)
     joined = " or ".join(names)
     if len(parents) > limit:
@@ -485,8 +489,10 @@ def database_status() -> str:
             has_shards = any(name.endswith(".vdb7") for name in os.listdir(shards_dir))
         except OSError:
             has_shards = False
-    if not data_file or not index_file or not (
-        os.path.isfile(data_file) and os.path.isfile(index_file)
+    if (
+        not data_file
+        or not index_file
+        or not (os.path.isfile(data_file) and os.path.isfile(index_file))
     ):
         return "ready" if has_shards else "missing"
     row = None
@@ -666,13 +672,9 @@ def _dependency_summary(
         dep_type = "transitive"
     else:
         dep_type = "unknown"
-    ordered = sorted(
-        parents_by_purl.values(), key=lambda p: (-len(p["projects"]), p["purl"])
-    )
+    ordered = sorted(parents_by_purl.values(), key=lambda p: (-len(p["projects"]), p["purl"]))
     total = len(ordered) + extra_total
-    parents = [
-        {**p, "projects": sorted(p["projects"])} for p in ordered[:MAX_DIRECT_PARENTS]
-    ]
+    parents = [{**p, "projects": sorted(p["projects"])} for p in ordered[:MAX_DIRECT_PARENTS]]
     note: Optional[str] = None
     if dep_type in ("transitive", "both"):
         # directParents and the recommendation name the parents.
@@ -1041,7 +1043,9 @@ def build_remedy_clusters(
 
         targets: List[Dict[str, Any]] = []
         for target, slot in merged.items():
-            line_decls = [d for key in sorted(slot["comparables"]) for d in decls_by_cmp.get(key, ())]
+            line_decls = [
+                d for key in sorted(slot["comparables"]) for d in decls_by_cmp.get(key, ())
+            ]
             line_type, line_parents, _total, _note = _dependency_summary(line_decls)
             resolved_findings = [f for _, f, _ in slot["resolved"]]
             count = len(slot["resolved"])

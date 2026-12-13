@@ -170,8 +170,7 @@ def _linked_finding(atom_records, facts_records, function=FUNCTION):
 
 def _has_binary_evidence(finding) -> bool:
     return any(
-        str(evidence).startswith("blint/binarySymbols/v1=")
-        for evidence in finding.evidence or []
+        str(evidence).startswith("blint/binarySymbols/v1=") for evidence in finding.evidence or []
     )
 
 
@@ -189,8 +188,7 @@ def test_the_function_in_the_shipped_binary_is_the_finding_s_evidence(atom_recor
     finding = _linked_finding(atom_records, facts)
     assert f"blint/binarySymbols/v1={DIGEST}" in (finding.evidence or [])
     assert any(
-        prop.name == "blint:binary" and prop.value == BINARY
-        for prop in finding.properties or []
+        prop.name == "blint:binary" and prop.value == BINARY for prop in finding.properties or []
     )
     assert finding.coverage.state == "assessed"
     assert finding.coverage.reasons is None
@@ -209,17 +207,14 @@ def test_a_truncated_symbol_list_cannot_tell_and_states_so(atom_records):
     """A name list that is not the whole table cannot answer for a
     function it does not carry: the finding states that as a coverage
     reason and its evidence cites no binary."""
-    truncated = _truncated_facts(
-        bom_components=[{"type": "library", "name": "ls", "purl": PURL}]
-    )
+    truncated = _truncated_facts(bom_components=[{"type": "library", "name": "ls", "purl": PURL}])
     assert truncated
     finding = _linked_finding(atom_records, truncated)
     assert not _has_binary_evidence(finding)
     reasons = finding.coverage.reasons or []
     details = [reason.detail or "" for reason in reasons if reason.reason == "coverage-gap"]
     assert any(
-        "is stripped and its symbol list is not the whole table" in detail
-        and FUNCTION in detail
+        "is stripped and its symbol list is not the whole table" in detail and FUNCTION in detail
         for detail in details
     )
 
@@ -242,9 +237,7 @@ def test_the_shipped_binary_raises_presence_beside_atom(atom_records):
 
 
 def test_a_truncated_binary_leaves_presence_with_atom(atom_records):
-    truncated = _truncated_facts(
-        bom_components=[{"type": "library", "name": "ls", "purl": PURL}]
-    )
+    truncated = _truncated_facts(bom_components=[{"type": "library", "name": "ls", "purl": PURL}])
     finding = _linked_finding(atom_records, truncated)
     assessment = assess_finding_axes(
         finding.to_dict(), _spec(), load_rules(), records=[*atom_records, *truncated]
