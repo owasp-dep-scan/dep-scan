@@ -47,6 +47,24 @@ The findings of the three cdx-audit crypto packs and of the producers are always
 
 Select them in a policy with `crypto_kind`, for example `--fail-on "category=crypto,crypto_kind=misuse"`. [The finding categories page](../results/finding-categories#crypto) describes the category.
 
+## Reachability and grading
+
+Every crypto finding and every inventoried use carries presence and reach answers in the evidence store, so a weak algorithm in a request handler grades above the same algorithm in a test. The answers come from the engine's own verdict first, then from joins over the engine reports, then from atom's data flows:
+
+| Language | Answer source | Granularity |
+| --- | --- | --- |
+| .NET | dosai's own reachability verdict per finding (`ReachableFromEntryPoint`, the entry points and whether they require authorization) | the finding's record |
+| Go | the atom-tools `crypto-reach` join over golem's report | the package |
+| Rust | the join over rusi's report | the function |
+| Kotlin, Java | the join over kosi's report | the function and file |
+| JavaScript, TypeScript, Scala, and the languages no engine reads | atom's reached flows: an exact `file:line` on a reached flow, else the file the flow passes through | the flow, else the file |
+
+A use in a test, an example or a file nothing reaches (golem's own per-node verdict) carries presence `unlikely` with that evidence. A record the answering engine could not anchor keeps `not_assessed` with the reason, and a budget cut is a coverage caveat on the analyzer entry: a cut is never read as "unreachable".
+
+Each answer names the engine that gave it, the granularity it was given at, and the evidence, as `crypto:reach`, `crypto:reachEngine`, `crypto:reachGranularity`, `crypto:reachEvidence` and `crypto:reachReason` attributes of the record; the finding's `exploitability.sources` points at the records behind its grade. The exposure axis reads the same answers: an entry point that requires no authorization, or a TLS setting that applies to a listening server (an nginx or Apache configuration, or a `tls.createServer`, `https.createServer` or `http2.createSecureServer` call), is exposure `likely`; no entry point named either way is `unknown`. Services and endpoints a SaaSBOM names are not read for exposure yet. The barrier axis reads `proven` from a stated non-security use, or an observed post-quantum group on the TLS connection. A FIPS provider in the configuration is not read yet, because cdxgen reports none.
+
+The crypto findings grade through the exploitability rule table like every finding: a reached misuse behind an exposed path grades high, a reached misuse grades moderate, a use nothing reaches grades low, and a test or example use falls to the `not-shipped` row. A migration finding never grades `critical` on its own ([exploitability](../results/exploitability) carries the rows and the fixed rules).
+
 ## How coverage reads
 
 The manifest's `crypto` analyzer entry records, under `run.producers`, one block per producer with its status, version, the reason it did not run, and its own record and finding counts. The counts of different producers are never added together: two producers that report the same use count in both blocks. Under `run.coverage.languages` every language of the scan has one of three readings:

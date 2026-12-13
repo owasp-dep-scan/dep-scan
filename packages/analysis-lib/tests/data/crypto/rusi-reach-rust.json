@@ -1,0 +1,4804 @@
+{
+ "tool": {
+  "name": "rusi",
+  "version": "4.6.0",
+  "description": "Rust source analysis inspector"
+ },
+ "runtime": {
+  "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "host": "aarch64-macos",
+  "working_directory": "/private/workdir/crypto-polyglot"
+ },
+ "options": {
+  "directory": "/private/workdir/crypto-polyglot",
+  "backend": "stable",
+  "analysis_scope": "default",
+  "call_graph_mode": "static",
+  "data_flow_mode": "security-deps",
+  "include_tests": false,
+  "max_call_candidates": 8,
+  "platforms": "host"
+ },
+ "modules": [
+  {
+   "name": "cryptopg",
+   "version": "1.0.0",
+   "manifest_path": "/private/workdir/crypto-polyglot/Cargo.toml",
+   "workspace_member": true
+  }
+ ],
+ "packages": [
+  {
+   "id": "pkg-b9fb8891799b752e",
+   "name": "cryptopg",
+   "package_path": "cryptopg",
+   "purl": "pkg:cargo/cryptopg@1.0.0",
+   "manifest_path": "/private/workdir/crypto-polyglot/Cargo.toml",
+   "module": {
+    "name": "cryptopg",
+    "version": "1.0.0",
+    "manifest_path": "/private/workdir/crypto-polyglot/Cargo.toml",
+    "workspace_member": true
+   },
+   "files": [
+    "src/dead_hash.rs",
+    "src/gcm.rs",
+    "src/job.rs",
+    "src/lib.rs",
+    "src/main.rs"
+   ]
+  }
+ ],
+ "crypto": {
+  "libraries": [
+   {
+    "id": "crypto-library-01afb8e9fe87860e",
+    "path": "md5",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 8,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-047d99c0a0e060d0",
+    "path": "sha1",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 9,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-6cb26f29acde3e88",
+    "path": "md5",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 5,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-94a7b80c2ee4cb27",
+    "path": "sha2",
+    "family": "hash",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 9,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   },
+   {
+    "id": "crypto-library-c7779d9e1ebba9eb",
+    "path": "aes_gcm",
+    "family": "aead",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 9,
+     "column": 1
+    },
+    "properties": {
+     "evidence": "import",
+     "confidence": "medium"
+    }
+   }
+  ],
+  "components": [],
+  "materials": [
+   {
+    "id": "crypto-material-0f88e9e2a4a8185b",
+    "kind": "key",
+    "name": "keys",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "function": "cryptopg::job::nightly_export",
+    "confidence": "medium",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 29,
+     "column": 13
+    },
+    "properties": {}
+   },
+   {
+    "id": "crypto-material-cd6fdd54340c48bd",
+    "kind": "nonce",
+    "name": "nonce",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "function": "cryptopg::gcm::seal",
+    "confidence": "medium",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 16,
+     "column": 13
+    },
+    "properties": {}
+   }
+  ],
+  "findings": [],
+  "properties": {}
+ },
+ "call_graph": {
+  "mode": "static",
+  "nodes": [
+   {
+    "id": "cg-node-00776efbb14a113d",
+    "name": "collect",
+    "qualified_name": "collect",
+    "canonical_name": "collect",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "id": "cg-node-2abb2fb1713e4b9c",
+    "name": "iter",
+    "qualified_name": "iter",
+    "canonical_name": "iter",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "id": "cg-node-2cc61321a9f85838",
+    "name": "new",
+    "qualified_name": "md5::Md5::new",
+    "canonical_name": "md5::Md5::new",
+    "kind": "external-function",
+    "package_path": "md5",
+    "purl": "pkg:cargo/md5",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 10,
+     "column": 22
+    }
+   },
+   {
+    "id": "cg-node-322195a9d0640ba0",
+    "name": "new",
+    "qualified_name": "aes_gcm::Aes256Gcm::new",
+    "canonical_name": "aes_gcm::Aes256Gcm::new",
+    "kind": "external-function",
+    "package_path": "aes_gcm",
+    "purl": "pkg:cargo/aes-gcm",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 15,
+     "column": 18
+    }
+   },
+   {
+    "id": "cg-node-444f6a24a0890326",
+    "name": "fill_bytes",
+    "qualified_name": "fill_bytes",
+    "canonical_name": "fill_bytes",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 17,
+     "column": 5
+    }
+   },
+   {
+    "id": "cg-node-55b429c61df63593",
+    "name": "into_bytes",
+    "qualified_name": "into_bytes",
+    "canonical_name": "into_bytes",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 65
+    }
+   },
+   {
+    "id": "cg-node-595da4134142b387",
+    "name": "new",
+    "qualified_name": "Vec::new",
+    "canonical_name": "Vec::new",
+    "kind": "external-function",
+    "package_path": "Vec",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 29,
+     "column": 20
+    }
+   },
+   {
+    "id": "cg-node-6a5ee68993a90a6d",
+    "name": "finalize",
+    "qualified_name": "finalize",
+    "canonical_name": "finalize",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "id": "cg-node-94099404e2c50415",
+    "name": "push",
+    "qualified_name": "push",
+    "canonical_name": "push",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 31,
+     "column": 9
+    }
+   },
+   {
+    "id": "cg-node-a09206c066dc75c9",
+    "name": "update",
+    "qualified_name": "update",
+    "canonical_name": "update",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 11,
+     "column": 5
+    }
+   },
+   {
+    "id": "cg-node-cd028c89d224ca33",
+    "name": "into",
+    "qualified_name": "into",
+    "canonical_name": "into",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 15,
+     "column": 33
+    }
+   },
+   {
+    "id": "cg-node-da3ec26f2577c8ba",
+    "name": "args",
+    "qualified_name": "std::env::args",
+    "canonical_name": "std::env::args",
+    "kind": "external-function",
+    "package_path": "std",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 30
+    }
+   },
+   {
+    "id": "cg-node-de9c270c1524de7a",
+    "name": "map",
+    "qualified_name": "map",
+    "canonical_name": "map",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "id": "cg-node-ea82e72c0e4e8647",
+    "name": "new",
+    "qualified_name": "sha2::Sha256::new",
+    "canonical_name": "sha2::Sha256::new",
+    "kind": "external-function",
+    "package_path": "sha2",
+    "purl": "pkg:cargo/sha2",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 13,
+     "column": 22
+    }
+   },
+   {
+    "id": "cg-node-ed862d7cd992fb52",
+    "name": "encrypt",
+    "qualified_name": "encrypt",
+    "canonical_name": "encrypt",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 18,
+     "column": 5
+    }
+   },
+   {
+    "id": "cg-node-fd53809d34887da2",
+    "name": "skip",
+    "qualified_name": "skip",
+    "canonical_name": "skip",
+    "kind": "external-function",
+    "package_path": "",
+    "purl": "",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 30
+    }
+   },
+   {
+    "id": "cg-node-ffcd172867d73773",
+    "name": "new",
+    "qualified_name": "sha1::Sha1::new",
+    "canonical_name": "sha1::Sha1::new",
+    "kind": "external-function",
+    "package_path": "sha1",
+    "purl": "pkg:cargo/sha1",
+    "file_path": "",
+    "local": false,
+    "external": true,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 14,
+     "column": 22
+    }
+   },
+   {
+    "id": "decl-1abdb7feae839573",
+    "name": "seal",
+    "qualified_name": "cryptopg::gcm::seal",
+    "canonical_name": "cryptopg::gcm::seal",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/gcm.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 14,
+     "column": 8
+    }
+   },
+   {
+    "id": "decl-32b91bd8b6790cfd",
+    "name": "closure_15_14",
+    "qualified_name": "cryptopg::dead_hash::closure_15_14",
+    "canonical_name": "cryptopg::dead_hash::closure_15_14",
+    "kind": "closure",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/dead_hash.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 15,
+     "column": 14
+    }
+   },
+   {
+    "id": "decl-514d6a198b0987cb",
+    "name": "legacy_checksum",
+    "qualified_name": "cryptopg::dead_hash::legacy_checksum",
+    "canonical_name": "cryptopg::dead_hash::legacy_checksum",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/dead_hash.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 9,
+     "column": 8
+    }
+   },
+   {
+    "id": "decl-5ceb7761322e6f2b",
+    "name": "hex_tail",
+    "qualified_name": "cryptopg::job::hex_tail",
+    "canonical_name": "cryptopg::job::hex_tail",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/job.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 36,
+     "column": 4
+    }
+   },
+   {
+    "id": "decl-6451b7c62e52e6aa",
+    "name": "main",
+    "qualified_name": "cryptopg::main",
+    "canonical_name": "cryptopg::main",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/main.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/main.rs",
+     "line": 6,
+     "column": 4
+    }
+   },
+   {
+    "id": "decl-81202bc7b5b06df2",
+    "name": "hex_tail",
+    "qualified_name": "cryptopg::hex_tail",
+    "canonical_name": "cryptopg::hex_tail",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/lib.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 18,
+     "column": 4
+    }
+   },
+   {
+    "id": "decl-9013acac9b5e8133",
+    "name": "file_digest",
+    "qualified_name": "cryptopg::file_digest",
+    "canonical_name": "cryptopg::file_digest",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/lib.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 12,
+     "column": 8
+    }
+   },
+   {
+    "id": "decl-aeba1da311a718e1",
+    "name": "closure_37_22",
+    "qualified_name": "cryptopg::job::closure_37_22",
+    "canonical_name": "cryptopg::job::closure_37_22",
+    "kind": "closure",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/job.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 37,
+     "column": 22
+    }
+   },
+   {
+    "id": "decl-b96371b84f64fae0",
+    "name": "dedup_key",
+    "qualified_name": "cryptopg::job::dedup_key",
+    "canonical_name": "cryptopg::job::dedup_key",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/job.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 20,
+     "column": 8
+    }
+   },
+   {
+    "id": "decl-cd061c8046eb676f",
+    "name": "nightly_export",
+    "qualified_name": "cryptopg::job::nightly_export",
+    "canonical_name": "cryptopg::job::nightly_export",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/job.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 28,
+     "column": 8
+    }
+   },
+   {
+    "id": "decl-d1058901f12c4d10",
+    "name": "closure_7_59",
+    "qualified_name": "cryptopg::closure_7_59",
+    "canonical_name": "cryptopg::closure_7_59",
+    "kind": "closure",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/main.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 59
+    }
+   },
+   {
+    "id": "decl-e8a06e566b91d794",
+    "name": "content_id",
+    "qualified_name": "cryptopg::job::content_id",
+    "canonical_name": "cryptopg::job::content_id",
+    "kind": "function",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/job.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/job.rs",
+     "line": 13,
+     "column": 8
+    }
+   },
+   {
+    "id": "decl-f96f01ced0a5c6c9",
+    "name": "closure_19_22",
+    "qualified_name": "cryptopg::closure_19_22",
+    "canonical_name": "cryptopg::closure_19_22",
+    "kind": "closure",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "file_path": "src/lib.rs",
+    "local": true,
+    "external": false,
+    "receiver": null,
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 19,
+     "column": 22
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "cg-edge-01c7f1f580e4288f",
+    "source_id": "decl-6451b7c62e52e6aa",
+    "target_id": "cg-node-fd53809d34887da2",
+    "call_type": "external",
+    "line": 7,
+    "column": 30,
+    "callee_text": "skip",
+    "receiver": "std :: env :: args ()",
+    "method": "skip"
+   },
+   {
+    "id": "cg-edge-05cdbcf66db1f6fa",
+    "source_id": "decl-5ceb7761322e6f2b",
+    "target_id": "cg-node-00776efbb14a113d",
+    "call_type": "external",
+    "line": 37,
+    "column": 5,
+    "callee_text": "collect",
+    "receiver": "bytes . iter () . map (| byte | format ! (\"{byte:02x}\"))",
+    "method": "collect"
+   },
+   {
+    "id": "cg-edge-06341602e083a4de",
+    "source_id": "decl-6451b7c62e52e6aa",
+    "target_id": "cg-node-00776efbb14a113d",
+    "call_type": "external",
+    "line": 7,
+    "column": 30,
+    "callee_text": "collect",
+    "receiver": "std :: env :: args () . skip (1) . map (| arg | arg . into_bytes ())",
+    "method": "collect"
+   },
+   {
+    "id": "cg-edge-19fd61ddb6cf0952",
+    "source_id": "decl-6451b7c62e52e6aa",
+    "target_id": "decl-d1058901f12c4d10",
+    "call_type": "higher-order",
+    "line": 7,
+    "column": 59,
+    "callee_text": "cryptopg::closure_7_59"
+   },
+   {
+    "id": "cg-edge-1dfbe65b10312f39",
+    "source_id": "decl-cd061c8046eb676f",
+    "target_id": "decl-e8a06e566b91d794",
+    "call_type": "static",
+    "line": 31,
+    "column": 36,
+    "callee_text": "content_id"
+   },
+   {
+    "id": "cg-edge-23d3204a2fcd0b70",
+    "source_id": "decl-1abdb7feae839573",
+    "target_id": "cg-node-444f6a24a0890326",
+    "call_type": "external",
+    "line": 17,
+    "column": 5,
+    "callee_text": "fill_bytes",
+    "receiver": "rand :: rngs :: OsRng",
+    "method": "fill_bytes"
+   },
+   {
+    "id": "cg-edge-45d17e8216bdb409",
+    "source_id": "decl-81202bc7b5b06df2",
+    "target_id": "decl-f96f01ced0a5c6c9",
+    "call_type": "higher-order",
+    "line": 19,
+    "column": 22,
+    "callee_text": "cryptopg::closure_19_22"
+   },
+   {
+    "id": "cg-edge-49d7493d18fa1485",
+    "source_id": "decl-cd061c8046eb676f",
+    "target_id": "decl-b96371b84f64fae0",
+    "call_type": "static",
+    "line": 31,
+    "column": 53,
+    "callee_text": "dedup_key"
+   },
+   {
+    "id": "cg-edge-4c47e028a9ac46aa",
+    "source_id": "decl-d1058901f12c4d10",
+    "target_id": "cg-node-55b429c61df63593",
+    "call_type": "external",
+    "line": 7,
+    "column": 65,
+    "callee_text": "into_bytes",
+    "receiver": "arg",
+    "method": "into_bytes"
+   },
+   {
+    "id": "cg-edge-50023173d7ca9438",
+    "source_id": "decl-514d6a198b0987cb",
+    "target_id": "cg-node-2cc61321a9f85838",
+    "call_type": "external",
+    "line": 10,
+    "column": 22,
+    "callee_text": "md5::Md5::new"
+   },
+   {
+    "id": "cg-edge-615a43f8e783c781",
+    "source_id": "decl-6451b7c62e52e6aa",
+    "target_id": "decl-cd061c8046eb676f",
+    "call_type": "static",
+    "line": 8,
+    "column": 16,
+    "callee_text": "cryptopg::job::nightly_export"
+   },
+   {
+    "id": "cg-edge-63c01301ca39482e",
+    "source_id": "decl-b96371b84f64fae0",
+    "target_id": "cg-node-a09206c066dc75c9",
+    "call_type": "external",
+    "line": 22,
+    "column": 5,
+    "callee_text": "update",
+    "receiver": "hasher",
+    "method": "update"
+   },
+   {
+    "id": "cg-edge-681a39e0ac3ea79e",
+    "source_id": "decl-9013acac9b5e8133",
+    "target_id": "decl-81202bc7b5b06df2",
+    "call_type": "static",
+    "line": 15,
+    "column": 5,
+    "callee_text": "hex_tail"
+   },
+   {
+    "id": "cg-edge-68c5e69844d85cea",
+    "source_id": "decl-81202bc7b5b06df2",
+    "target_id": "cg-node-00776efbb14a113d",
+    "call_type": "external",
+    "line": 19,
+    "column": 5,
+    "callee_text": "collect",
+    "receiver": "bytes . iter () . map (| byte | format ! (\"{byte:02x}\"))",
+    "method": "collect"
+   },
+   {
+    "id": "cg-edge-69ee71fa947b4801",
+    "source_id": "decl-514d6a198b0987cb",
+    "target_id": "decl-32b91bd8b6790cfd",
+    "call_type": "higher-order",
+    "line": 15,
+    "column": 14,
+    "callee_text": "cryptopg::dead_hash::closure_15_14"
+   },
+   {
+    "id": "cg-edge-700c35c22d27f76b",
+    "source_id": "decl-cd061c8046eb676f",
+    "target_id": "cg-node-595da4134142b387",
+    "call_type": "external",
+    "line": 29,
+    "column": 20,
+    "callee_text": "Vec::new"
+   },
+   {
+    "id": "cg-edge-7a3009d2cbb22eb6",
+    "source_id": "decl-514d6a198b0987cb",
+    "target_id": "cg-node-de9c270c1524de7a",
+    "call_type": "external",
+    "line": 12,
+    "column": 5,
+    "callee_text": "map",
+    "receiver": "hasher . finalize () . iter ()",
+    "method": "map"
+   },
+   {
+    "id": "cg-edge-7ae81999441d925c",
+    "source_id": "decl-1abdb7feae839573",
+    "target_id": "cg-node-322195a9d0640ba0",
+    "call_type": "external",
+    "line": 15,
+    "column": 18,
+    "callee_text": "aes_gcm::Aes256Gcm::new"
+   },
+   {
+    "id": "cg-edge-8346617bf9c0ca36",
+    "source_id": "decl-514d6a198b0987cb",
+    "target_id": "cg-node-2abb2fb1713e4b9c",
+    "call_type": "external",
+    "line": 12,
+    "column": 5,
+    "callee_text": "iter",
+    "receiver": "hasher . finalize ()",
+    "method": "iter"
+   },
+   {
+    "id": "cg-edge-8bf66f0df0db8b45",
+    "source_id": "decl-b96371b84f64fae0",
+    "target_id": "decl-81202bc7b5b06df2",
+    "call_type": "static",
+    "line": 23,
+    "column": 5,
+    "callee_text": "hex_tail"
+   },
+   {
+    "id": "cg-edge-9ab3056a373cb49f",
+    "source_id": "decl-514d6a198b0987cb",
+    "target_id": "cg-node-00776efbb14a113d",
+    "call_type": "external",
+    "line": 12,
+    "column": 5,
+    "callee_text": "collect",
+    "receiver": "hasher . finalize () . iter () . map (| byte | format ! (\"{byte:02x}\"))",
+    "method": "collect"
+   },
+   {
+    "id": "cg-edge-a0b68feef159b27e",
+    "source_id": "decl-e8a06e566b91d794",
+    "target_id": "cg-node-a09206c066dc75c9",
+    "call_type": "external",
+    "line": 15,
+    "column": 5,
+    "callee_text": "update",
+    "receiver": "hasher",
+    "method": "update"
+   },
+   {
+    "id": "cg-edge-a57a7c3a205ce442",
+    "source_id": "decl-9013acac9b5e8133",
+    "target_id": "cg-node-a09206c066dc75c9",
+    "call_type": "external",
+    "line": 14,
+    "column": 5,
+    "callee_text": "update",
+    "receiver": "hasher",
+    "method": "update"
+   },
+   {
+    "id": "cg-edge-a80c8386a34215b4",
+    "source_id": "decl-e8a06e566b91d794",
+    "target_id": "cg-node-ffcd172867d73773",
+    "call_type": "external",
+    "line": 14,
+    "column": 22,
+    "callee_text": "sha1::Sha1::new"
+   },
+   {
+    "id": "cg-edge-a8ddcbfb83a34897",
+    "source_id": "decl-5ceb7761322e6f2b",
+    "target_id": "cg-node-de9c270c1524de7a",
+    "call_type": "external",
+    "line": 37,
+    "column": 5,
+    "callee_text": "map",
+    "receiver": "bytes . iter ()",
+    "method": "map"
+   },
+   {
+    "id": "cg-edge-b1dce07c0d2a20dc",
+    "source_id": "decl-b96371b84f64fae0",
+    "target_id": "cg-node-2cc61321a9f85838",
+    "call_type": "external",
+    "line": 21,
+    "column": 22,
+    "callee_text": "md5::Md5::new"
+   },
+   {
+    "id": "cg-edge-b1fc6141c7422999",
+    "source_id": "decl-6451b7c62e52e6aa",
+    "target_id": "cg-node-da3ec26f2577c8ba",
+    "call_type": "external",
+    "line": 7,
+    "column": 30,
+    "callee_text": "std::env::args"
+   },
+   {
+    "id": "cg-edge-b9c82ec020708b54",
+    "source_id": "decl-1abdb7feae839573",
+    "target_id": "cg-node-cd028c89d224ca33",
+    "call_type": "external",
+    "line": 18,
+    "column": 21,
+    "callee_text": "into",
+    "receiver": "nonce",
+    "method": "into"
+   },
+   {
+    "id": "cg-edge-bea8c69375d0deeb",
+    "source_id": "decl-514d6a198b0987cb",
+    "target_id": "cg-node-a09206c066dc75c9",
+    "call_type": "external",
+    "line": 11,
+    "column": 5,
+    "callee_text": "update",
+    "receiver": "hasher",
+    "method": "update"
+   },
+   {
+    "id": "cg-edge-c3fafca3d2f97779",
+    "source_id": "decl-81202bc7b5b06df2",
+    "target_id": "cg-node-de9c270c1524de7a",
+    "call_type": "external",
+    "line": 19,
+    "column": 5,
+    "callee_text": "map",
+    "receiver": "bytes . iter ()",
+    "method": "map"
+   },
+   {
+    "id": "cg-edge-ccfa6c2cd278d70b",
+    "source_id": "decl-e8a06e566b91d794",
+    "target_id": "cg-node-6a5ee68993a90a6d",
+    "call_type": "external",
+    "line": 16,
+    "column": 15,
+    "callee_text": "finalize",
+    "receiver": "hasher",
+    "method": "finalize"
+   },
+   {
+    "id": "cg-edge-d2fa6c39c7d78be3",
+    "source_id": "decl-1abdb7feae839573",
+    "target_id": "cg-node-ed862d7cd992fb52",
+    "call_type": "external",
+    "line": 18,
+    "column": 5,
+    "callee_text": "encrypt",
+    "receiver": "cipher",
+    "method": "encrypt"
+   },
+   {
+    "id": "cg-edge-d667bdf82bc3c979",
+    "source_id": "decl-6451b7c62e52e6aa",
+    "target_id": "cg-node-de9c270c1524de7a",
+    "call_type": "external",
+    "line": 7,
+    "column": 30,
+    "callee_text": "map",
+    "receiver": "std :: env :: args () . skip (1)",
+    "method": "map"
+   },
+   {
+    "id": "cg-edge-d8215d8d31a595f2",
+    "source_id": "decl-9013acac9b5e8133",
+    "target_id": "cg-node-6a5ee68993a90a6d",
+    "call_type": "external",
+    "line": 15,
+    "column": 15,
+    "callee_text": "finalize",
+    "receiver": "hasher",
+    "method": "finalize"
+   },
+   {
+    "id": "cg-edge-d8f1a5a6ae907aba",
+    "source_id": "decl-514d6a198b0987cb",
+    "target_id": "cg-node-6a5ee68993a90a6d",
+    "call_type": "external",
+    "line": 12,
+    "column": 5,
+    "callee_text": "finalize",
+    "receiver": "hasher",
+    "method": "finalize"
+   },
+   {
+    "id": "cg-edge-d9d6b3a88d570620",
+    "source_id": "decl-1abdb7feae839573",
+    "target_id": "cg-node-cd028c89d224ca33",
+    "call_type": "external",
+    "line": 15,
+    "column": 33,
+    "callee_text": "into",
+    "receiver": "key",
+    "method": "into"
+   },
+   {
+    "id": "cg-edge-dd5094e2fdb37394",
+    "source_id": "decl-81202bc7b5b06df2",
+    "target_id": "cg-node-2abb2fb1713e4b9c",
+    "call_type": "external",
+    "line": 19,
+    "column": 5,
+    "callee_text": "iter",
+    "receiver": "bytes",
+    "method": "iter"
+   },
+   {
+    "id": "cg-edge-de10fead5a5d5ba8",
+    "source_id": "decl-cd061c8046eb676f",
+    "target_id": "cg-node-94099404e2c50415",
+    "call_type": "external",
+    "line": 31,
+    "column": 9,
+    "callee_text": "push",
+    "receiver": "keys",
+    "method": "push"
+   },
+   {
+    "id": "cg-edge-e614d8a0aeea0e0b",
+    "source_id": "decl-5ceb7761322e6f2b",
+    "target_id": "cg-node-2abb2fb1713e4b9c",
+    "call_type": "external",
+    "line": 37,
+    "column": 5,
+    "callee_text": "iter",
+    "receiver": "bytes",
+    "method": "iter"
+   },
+   {
+    "id": "cg-edge-e944a3c640a39e31",
+    "source_id": "decl-b96371b84f64fae0",
+    "target_id": "cg-node-6a5ee68993a90a6d",
+    "call_type": "external",
+    "line": 23,
+    "column": 15,
+    "callee_text": "finalize",
+    "receiver": "hasher",
+    "method": "finalize"
+   },
+   {
+    "id": "cg-edge-eb9cf3c9a276ad21",
+    "source_id": "decl-e8a06e566b91d794",
+    "target_id": "decl-81202bc7b5b06df2",
+    "call_type": "static",
+    "line": 16,
+    "column": 5,
+    "callee_text": "hex_tail"
+   },
+   {
+    "id": "cg-edge-f57e4ef7c4a8fe50",
+    "source_id": "decl-5ceb7761322e6f2b",
+    "target_id": "decl-aeba1da311a718e1",
+    "call_type": "higher-order",
+    "line": 37,
+    "column": 22,
+    "callee_text": "cryptopg::job::closure_37_22"
+   },
+   {
+    "id": "cg-edge-fba326491ee7dab5",
+    "source_id": "decl-9013acac9b5e8133",
+    "target_id": "cg-node-ea82e72c0e4e8647",
+    "call_type": "external",
+    "line": 13,
+    "column": 22,
+    "callee_text": "sha2::Sha256::new"
+   }
+  ],
+  "diagnostics": [
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target Vec::new",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 29,
+     "column": 20
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target aes_gcm::Aes256Gcm::new",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 15,
+     "column": 18
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target collect",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target collect",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 37,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target collect",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 19,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target collect",
+    "package_path": "cryptopg",
+    "file_path": "src/main.rs",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 30
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target encrypt",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 18,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target fill_bytes",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 17,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target finalize",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target finalize",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 16,
+     "column": 15
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target finalize",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 23,
+     "column": 15
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target finalize",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 15,
+     "column": 15
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target into",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 15,
+     "column": 33
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target into",
+    "package_path": "cryptopg",
+    "file_path": "src/gcm.rs",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 18,
+     "column": 21
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target into_bytes",
+    "package_path": "cryptopg",
+    "file_path": "src/main.rs",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 65
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target iter",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target iter",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 37,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target iter",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 19,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target map",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 12,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target map",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 37,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target map",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 19,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target map",
+    "package_path": "cryptopg",
+    "file_path": "src/main.rs",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 30
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target md5::Md5::new",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 10,
+     "column": 22
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target md5::Md5::new",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 21,
+     "column": 22
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target push",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 31,
+     "column": 9
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target sha1::Sha1::new",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 14,
+     "column": 22
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target sha2::Sha256::new",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 13,
+     "column": 22
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target skip",
+    "package_path": "cryptopg",
+    "file_path": "src/main.rs",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 30
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target std::env::args",
+    "package_path": "cryptopg",
+    "file_path": "src/main.rs",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 30
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target update",
+    "package_path": "cryptopg",
+    "file_path": "src/dead_hash.rs",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 11,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target update",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 15,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target update",
+    "package_path": "cryptopg",
+    "file_path": "src/job.rs",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 22,
+     "column": 5
+    }
+   },
+   {
+    "kind": "resolution",
+    "message": "unresolved or external call target update",
+    "package_path": "cryptopg",
+    "file_path": "src/lib.rs",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 14,
+     "column": 5
+    }
+   }
+  ],
+  "stats": {
+   "node_count": 30,
+   "edge_count": 43
+  }
+ },
+ "data_flow": {
+  "mode": "security-deps",
+  "patterns": {
+   "sources": [
+    {
+     "target": "source",
+     "pattern": "env::args",
+     "category": "cli",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "env::args_os",
+     "category": "cli",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::env::args",
+     "category": "cli",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::env::args_os",
+     "category": "cli",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::io::stdin",
+     "category": "cli",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "stdin",
+     "category": "cli",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "env::var",
+     "category": "env",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "env::vars",
+     "category": "env",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "env::vars_os",
+     "category": "env",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::env::var",
+     "category": "env",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::env::var_os",
+     "category": "env",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::env::vars",
+     "category": "env",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::env::vars_os",
+     "category": "env",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "File::open",
+     "category": "file",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "fs::read",
+     "category": "file",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "fs::read_to_string",
+     "category": "file",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "read_to_end",
+     "category": "file",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "read_to_string",
+     "category": "file",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::fs::File::open",
+     "category": "file",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::fs::read",
+     "category": "file",
+     "relevant_arguments": []
+    },
+    {
+     "target": "source",
+     "pattern": "std::fs::read_to_string",
+     "category": "file",
+     "relevant_arguments": []
+    }
+   ],
+   "sinks": [
+    {
+     "target": "sink",
+     "pattern": "fs::remove_dir",
+     "category": "filesystem-delete",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::remove_dir_all",
+     "category": "filesystem-delete",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::remove_file",
+     "category": "filesystem-delete",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::remove_dir",
+     "category": "filesystem-delete",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::remove_dir_all",
+     "category": "filesystem-delete",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::remove_file",
+     "category": "filesystem-delete",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "open",
+     "category": "filesystem-open",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "OpenOptions"
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::set_permissions",
+     "category": "filesystem-permission",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::set_permissions",
+     "category": "filesystem-permission",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "File::open",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::read",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::read_dir",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::read_to_string",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::File::open",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::read",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::read_dir",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::read_to_string",
+     "category": "filesystem-read",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "File::create",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::copy",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::create_dir",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::create_dir_all",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::hard_link",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::rename",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fs::write",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::File::create",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::copy",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::create_dir",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::create_dir_all",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::hard_link",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::rename",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::fs::write",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::os::unix::fs::symlink",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "unix::fs::symlink",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "write!#io",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+     ],
+     "receiver_type": "File"
+    },
+    {
+     "target": "sink",
+     "pattern": "write!#io",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+     ],
+     "receiver_type": "BufWriter"
+    },
+    {
+     "target": "sink",
+     "pattern": "write!#io",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+     ],
+     "receiver_type": "LineWriter"
+    },
+    {
+     "target": "sink",
+     "pattern": "write_all",
+     "category": "filesystem-write",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "File"
+    },
+    {
+     "target": "sink",
+     "pattern": "Html",
+     "category": "html-response",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "HttpResponse::body",
+     "category": "html-response",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "RawHtml",
+     "category": "html-response",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "Response::body",
+     "category": "html-response",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "Response::with",
+     "category": "html-response",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "format!#html",
+     "category": "html-response",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "warp::reply::html",
+     "category": "html-response",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "TcpStream::connect",
+     "category": "network-connect",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "std::net::TcpStream::connect",
+     "category": "network-connect",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "delete",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Client"
+    },
+    {
+     "target": "sink",
+     "pattern": "delete",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Agent"
+    },
+    {
+     "target": "sink",
+     "pattern": "get",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Client"
+    },
+    {
+     "target": "sink",
+     "pattern": "get",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Agent"
+    },
+    {
+     "target": "sink",
+     "pattern": "hyper::Client::get",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "hyper::Client::request",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "isahc::get",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "isahc::post",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "patch",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Client"
+    },
+    {
+     "target": "sink",
+     "pattern": "patch",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Agent"
+    },
+    {
+     "target": "sink",
+     "pattern": "post",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Client"
+    },
+    {
+     "target": "sink",
+     "pattern": "post",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Agent"
+    },
+    {
+     "target": "sink",
+     "pattern": "put",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Client"
+    },
+    {
+     "target": "sink",
+     "pattern": "put",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Agent"
+    },
+    {
+     "target": "sink",
+     "pattern": "request",
+     "category": "network-request",
+     "relevant_arguments": [
+      2
+     ],
+     "receiver_type": "Client"
+    },
+    {
+     "target": "sink",
+     "pattern": "request",
+     "category": "network-request",
+     "relevant_arguments": [
+      2
+     ],
+     "receiver_type": "Agent"
+    },
+    {
+     "target": "sink",
+     "pattern": "reqwest::blocking::get",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "reqwest::get",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "send",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ],
+     "receiver_type": "RequestBuilder"
+    },
+    {
+     "target": "sink",
+     "pattern": "surf::get",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "surf::post",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "ureq::get",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "ureq::post",
+     "category": "network-request",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "write!#io",
+     "category": "network-request",
+     "relevant_arguments": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+     ],
+     "receiver_type": "TcpStream"
+    },
+    {
+     "target": "sink",
+     "pattern": "write_all",
+     "category": "network-request",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "TcpStream"
+    },
+    {
+     "target": "sink",
+     "pattern": "Command::new",
+     "category": "process-exec",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "arg",
+     "category": "process-exec",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Command"
+    },
+    {
+     "target": "sink",
+     "pattern": "args",
+     "category": "process-exec",
+     "relevant_arguments": [
+      1
+     ],
+     "receiver_type": "Command"
+    },
+    {
+     "target": "sink",
+     "pattern": "env",
+     "category": "process-exec",
+     "relevant_arguments": [
+      1,
+      2
+     ],
+     "receiver_type": "Command"
+    },
+    {
+     "target": "sink",
+     "pattern": "std::process::Command::new",
+     "category": "process-exec",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "batch_execute",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "exec",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "exec_drop",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "execute",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "execute_batch",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "execute_unprepared",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fetch",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fetch_all",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fetch_one",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "fetch_optional",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "first",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "get_result",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "get_results",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "load",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "load_iter",
+     "category": "sql-query",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "prepare",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "prepare_cached",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_and_then",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_drop",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_first",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_iter",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_map",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_one",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_opt",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "query_row",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    },
+    {
+     "target": "sink",
+     "pattern": "simple_query",
+     "category": "sql-query",
+     "relevant_arguments": [
+      1
+     ]
+    }
+   ],
+   "passthroughs": [
+    {
+     "target": "passthrough",
+     "pattern": "recv",
+     "category": "channel-io",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "send",
+     "category": "channel-io",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "back",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "cloned",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "copied",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "first",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "front",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "get",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_iter",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "iter",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "last",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "pop",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "pop_back",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "pop_front",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "remove",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "skip",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "swap_remove",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "take",
+     "category": "collection-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_inner",
+     "category": "extractor-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "CString::new",
+     "category": "ffi-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_ptr",
+     "category": "ffi-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "deref",
+     "category": "ffi-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_raw",
+     "category": "ffi-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "std::ffi::CString::new",
+     "category": "ffi-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "match_info",
+     "category": "http-request-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "param",
+     "category": "http-request-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "path",
+     "category": "http-request-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "query",
+     "category": "http-request-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "query_string",
+     "category": "http-request-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "uri",
+     "category": "http-request-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "url",
+     "category": "http-request-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "chain",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "chunks",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "chunks_exact",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "collect",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "drain",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "enumerate",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "filter",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "filter_map",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "find",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "find_map",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "flat_map",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "flatten",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "fold",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "inspect",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_keys",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_values",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "keys",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "map_while",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "max",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "max_by",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "max_by_key",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "min",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "min_by",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "min_by_key",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "next",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "nth",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "peekable",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "reduce",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "rev",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "skip_while",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "step_by",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "take_while",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "values",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "values_mut",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "windows",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "zip",
+     "category": "iterator-adapter",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "borrow",
+     "category": "lock-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "borrow_mut",
+     "category": "lock-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "get_mut",
+     "category": "lock-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "lock",
+     "category": "lock-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "read",
+     "category": "lock-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "write",
+     "category": "lock-accessor",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "add",
+     "category": "pointer-arithmetic",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "offset",
+     "category": "pointer-arithmetic",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "sub",
+     "category": "pointer-arithmetic",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "wrapping_add",
+     "category": "pointer-arithmetic",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "wrapping_offset",
+     "category": "pointer-arithmetic",
+     "relevant_arguments": [
+      0,
+      1
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Arc::new",
+     "category": "smart-pointer",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Mutex::new",
+     "category": "smart-pointer",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Rc::new",
+     "category": "smart-pointer",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "RefCell::new",
+     "category": "smart-pointer",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "diesel::dsl::sql_query",
+     "category": "sql-builder",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "sea_orm::Statement::from_sql_and_values",
+     "category": "sql-builder",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "sea_query::Query::from_string",
+     "category": "sql-builder",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "sql_query",
+     "category": "sql-builder",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "sqlx::query",
+     "category": "sql-builder",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "sqlx::query_as",
+     "category": "sql-builder",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "sqlx::query_scalar",
+     "category": "sql-builder",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "format!",
+     "category": "string-format",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "format!#html",
+     "category": "string-format",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "format!#sql",
+     "category": "string-format",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "bytes",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "chars",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "concat",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "escape_debug",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "escape_default",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "join",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "lines",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "repeat",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "replace",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "replacen",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "rsplit",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "rsplit_once",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "rsplitn",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "split",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "split_once",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "split_terminator",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "split_whitespace",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "splitn",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "strip_circumfix",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "strip_prefix",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "strip_suffix",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_ascii",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_ascii_end",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_ascii_start",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_end",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_end_matches",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_matches",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_start",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim_start_matches",
+     "category": "string-transform",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Box::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "BufReader::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Cell::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Cow::from",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Lazy::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "LazyCell::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "LazyLock::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Ok",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "OsStr::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "OsString::from",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Path::new",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "PathBuf::from",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Some",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "String::from",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "String::from_utf8",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "String::from_utf8_lossy",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "Vec::from",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "and_then",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_bytes",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_deref",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_deref_mut",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_encoded_bytes",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_mut_slice",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_os_str",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_path",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_ref",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_slice",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "as_str",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "canonicalize",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "clone",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "components",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "display",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "encode_b64",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "entry",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "expect",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "extension",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "file_name",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "file_stem",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "get_or_init",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "get_or_insert_with",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "get_or_try_init",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_boxed_str",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_bytes",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_owned",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_string",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "into_vec",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "leak",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "map",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "map_err",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "map_or",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "map_or_else",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "ok",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "ok_or",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "ok_or_else",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "or",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "or_else",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "or_insert",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "or_insert_with",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "or_insert_with_key",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "parent",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "str::from_utf8",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "then",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "then_some",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_ascii_lowercase",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_ascii_uppercase",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_lowercase",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_os_string",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_owned",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_path_buf",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_str",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_string",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_string_lossy",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_token_stream",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_uppercase",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "to_vec",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "trim",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "unwrap",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "unwrap_or",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "unwrap_or_default",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "unwrap_or_else",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "unwrap_unchecked",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "with_extension",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    },
+    {
+     "target": "passthrough",
+     "pattern": "with_file_name",
+     "category": "value-wrapper",
+     "relevant_arguments": [
+      0
+     ]
+    }
+   ]
+  },
+  "nodes": [
+   {
+    "id": "df-node-1401295ba5b267fd",
+    "kind": "source",
+    "name": "row",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::job::dedup_key",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 20,
+     "column": 8
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-1a2830b962ee8399",
+    "kind": "source",
+    "name": "std::env::args",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::main",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 30
+    },
+    "source": true,
+    "sink": false,
+    "category": "cli",
+    "parameter_index": null,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-517c907ada28d69e",
+    "kind": "source",
+    "name": "bytes",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::file_digest",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 12,
+     "column": 8
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-55a83ae387e12c91",
+    "kind": "local",
+    "name": "rows",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::main",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 6,
+     "column": 4
+    },
+    "source": false,
+    "sink": false,
+    "category": "",
+    "parameter_index": null,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-5992e276710bb586",
+    "kind": "source",
+    "name": "bytes",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::dead_hash::legacy_checksum",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 9,
+     "column": 8
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-5f9e71156d47c328",
+    "kind": "source",
+    "name": "byte",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::job::closure_37_22",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 37,
+     "column": 22
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-78baf037e864a915",
+    "kind": "source",
+    "name": "key",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::gcm::seal",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 14,
+     "column": 8
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-7b554e64d3906c3d",
+    "kind": "source",
+    "name": "byte",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::dead_hash::closure_15_14",
+    "position": {
+     "filename": "src/dead_hash.rs",
+     "line": 15,
+     "column": 14
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-7dd593d31f9dbfba",
+    "kind": "local",
+    "name": "row",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::job::nightly_export",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 28,
+     "column": 8
+    },
+    "source": false,
+    "sink": false,
+    "category": "",
+    "parameter_index": null,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-8575c72e8fdc53be",
+    "kind": "source",
+    "name": "bytes",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::job::content_id",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 13,
+     "column": 8
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-937fd2496dab4e5b",
+    "kind": "source",
+    "name": "rows",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::job::nightly_export",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 28,
+     "column": 8
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-a2640af8dd170b77",
+    "kind": "source",
+    "name": "bytes",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::job::hex_tail",
+    "position": {
+     "filename": "src/job.rs",
+     "line": 36,
+     "column": 4
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-c3b4cd191e3868bc",
+    "kind": "source",
+    "name": "bytes",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::hex_tail",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 18,
+     "column": 4
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-d553d555839e3bb8",
+    "kind": "source",
+    "name": "byte",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::closure_19_22",
+    "position": {
+     "filename": "src/lib.rs",
+     "line": 19,
+     "column": 22
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-eaecd26891e0af03",
+    "kind": "source",
+    "name": "arg",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::closure_7_59",
+    "position": {
+     "filename": "src/main.rs",
+     "line": 7,
+     "column": 59
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-0",
+    "parameter_index": 0,
+    "type_name": null,
+    "properties": {}
+   },
+   {
+    "id": "df-node-f54706938da2a931",
+    "kind": "source",
+    "name": "plaintext",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "function": "cryptopg::gcm::seal",
+    "position": {
+     "filename": "src/gcm.rs",
+     "line": 14,
+     "column": 8
+    },
+    "source": true,
+    "sink": false,
+    "category": "param-1",
+    "parameter_index": 1,
+    "type_name": null,
+    "properties": {}
+   }
+  ],
+  "edges": [
+   {
+    "id": "df-edge-19bd655759ba6ef8",
+    "source_id": "df-node-1a2830b962ee8399",
+    "target_id": "df-node-55a83ae387e12c91",
+    "kind": "assign",
+    "properties": {}
+   },
+   {
+    "id": "df-edge-37c93a620fece4a9",
+    "source_id": "df-node-937fd2496dab4e5b",
+    "target_id": "df-node-7dd593d31f9dbfba",
+    "kind": "assign",
+    "properties": {}
+   }
+  ],
+  "slices": [],
+  "summaries": [
+   {
+    "function_id": "decl-1abdb7feae839573",
+    "function": "cryptopg::gcm::seal",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "key",
+     "plaintext"
+    ],
+    "parameter_types": [
+     "& [u8 ; 32]",
+     "& [u8]"
+    ],
+    "return_type": "Result < Vec < u8 > , aes_gcm :: Error >",
+    "param_to_return": [],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-32b91bd8b6790cfd",
+    "function": "cryptopg::dead_hash::closure_15_14",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "byte"
+    ],
+    "parameter_types": [
+     "_"
+    ],
+    "return_type": "_",
+    "param_to_return": [
+     0
+    ],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-514d6a198b0987cb",
+    "function": "cryptopg::dead_hash::legacy_checksum",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "bytes"
+    ],
+    "parameter_types": [
+     "& [u8]"
+    ],
+    "return_type": "String",
+    "param_to_return": [],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-5ceb7761322e6f2b",
+    "function": "cryptopg::job::hex_tail",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "bytes"
+    ],
+    "parameter_types": [
+     "& [u8]"
+    ],
+    "return_type": "String",
+    "param_to_return": [
+     0
+    ],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-6451b7c62e52e6aa",
+    "function": "cryptopg::main",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [],
+    "parameter_types": [],
+    "return_type": "()",
+    "param_to_return": [],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-81202bc7b5b06df2",
+    "function": "cryptopg::hex_tail",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "bytes"
+    ],
+    "parameter_types": [
+     "& [u8]"
+    ],
+    "return_type": "String",
+    "param_to_return": [
+     0
+    ],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-9013acac9b5e8133",
+    "function": "cryptopg::file_digest",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "bytes"
+    ],
+    "parameter_types": [
+     "& [u8]"
+    ],
+    "return_type": "String",
+    "param_to_return": [],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-aeba1da311a718e1",
+    "function": "cryptopg::job::closure_37_22",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "byte"
+    ],
+    "parameter_types": [
+     "_"
+    ],
+    "return_type": "_",
+    "param_to_return": [
+     0
+    ],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-b96371b84f64fae0",
+    "function": "cryptopg::job::dedup_key",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "row"
+    ],
+    "parameter_types": [
+     "& [u8]"
+    ],
+    "return_type": "String",
+    "param_to_return": [],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-cd061c8046eb676f",
+    "function": "cryptopg::job::nightly_export",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "rows"
+    ],
+    "parameter_types": [
+     "& [Vec < u8 >]"
+    ],
+    "return_type": "Vec < String >",
+    "param_to_return": [],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-d1058901f12c4d10",
+    "function": "cryptopg::closure_7_59",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "arg"
+    ],
+    "parameter_types": [
+     "_"
+    ],
+    "return_type": "_",
+    "param_to_return": [
+     0
+    ],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-e8a06e566b91d794",
+    "function": "cryptopg::job::content_id",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "bytes"
+    ],
+    "parameter_types": [
+     "& [u8]"
+    ],
+    "return_type": "String",
+    "param_to_return": [],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   },
+   {
+    "function_id": "decl-f96f01ced0a5c6c9",
+    "function": "cryptopg::closure_19_22",
+    "package_path": "cryptopg",
+    "purl": "pkg:cargo/cryptopg@1.0.0",
+    "parameter_names": [
+     "byte"
+    ],
+    "parameter_types": [
+     "_"
+    ],
+    "return_type": "_",
+    "param_to_return": [
+     0
+    ],
+    "param_to_sink": {},
+    "source_returns": [],
+    "properties": {}
+   }
+  ],
+  "diagnostics": [
+   {
+    "kind": "missing-passthrough",
+    "message": "taint may be lost at 'aes_gcm::Aes256Gcm::new' (observed 1 times); consider adding it as a passthrough pattern",
+    "package_path": null,
+    "file_path": null,
+    "position": null
+   }
+  ],
+  "stats": {
+   "source_count": 14,
+   "sink_count": 0,
+   "slice_count": 0,
+   "node_count": 16,
+   "edge_count": 2,
+   "summary_count": 13
+  }
+ }
+}

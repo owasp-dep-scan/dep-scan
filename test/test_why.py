@@ -93,10 +93,11 @@ def test_a_reached_finding_names_its_rule_its_axes_and_the_witness_path(workspac
     assert document["kind"] == "finding"
     assert document["subject"]["handle"] == _id_of(workspace, LODASH_ADVISORY)
     assert document["scan"] == workspace.handle
-    # The grade and the table row that set it, from the bundled table.
+    # The grade and the table row that set it, from the bundled table. The
+    # three crypto rows sit above it, so the row's position is the fourth.
     assert document["grade"]["value"] == "high"
     rule = document["grade"]["rule"]
-    assert (rule["id"], rule["kind"], rule["position"]) == ("anonymous-route-reached", "table", 1)
+    assert (rule["id"], rule["kind"], rule["position"]) == ("anonymous-route-reached", "table", 4)
     assert rule["match"]["exposure"] == ["likely", "proven"]
     # Each axis carries its value and the records behind it.
     axes = document["axes"]

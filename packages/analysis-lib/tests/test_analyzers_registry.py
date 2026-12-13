@@ -83,21 +83,21 @@ def test_the_mappings_of_a_spec_are_read_only():
     atom = default().by_name("atom")
     assert cdx_audit is not None and atom is not None
     with pytest.raises(TypeError):
-        cdx_audit.run.audit_packs["direct"] = ("other",)  # type: ignore[index]
+        cdx_audit.run.audit_packs["source"] = ("other",)  # type: ignore[index]
     with pytest.raises(TypeError):
         atom.profiles["research"] = ProfileConfig(analyzer="other")  # type: ignore[index]
     with pytest.raises(TypeError):
         atom.axes["reach"] = "usage"  # type: ignore[index]
     with pytest.raises(TypeError):
         atom.budget["ci"] = Budget(minutes=1)  # type: ignore[index]
-    assert cdx_audit.run.audit_packs["direct"] == ("package-integrity", "dependency-source")
+    assert cdx_audit.run.audit_packs["source"] == ("package-integrity", "dependency-source")
     assert atom.profiles["research"].analyzer == "SemanticReachability"
 
 
 def test_a_spec_copies_the_mappings_it_is_given():
     """A caller that keeps the dict it built a spec from cannot change the
     spec through it either."""
-    packs = {"direct": ("one",)}
+    packs = {"source": ("one",)}
     budget = {"ci": Budget(minutes=5)}
     spec = AnalyzerSpec(
         name="probe",
@@ -108,9 +108,9 @@ def test_a_spec_copies_the_mappings_it_is_given():
         run=RunSpec(audit_packs=packs),
         budget=budget,
     )
-    packs["direct"] = ("two",)
+    packs["source"] = ("two",)
     budget["research"] = Budget(minutes=60)
-    assert spec.run.audit_packs["direct"] == ("one",)
+    assert spec.run.audit_packs["source"] == ("one",)
     assert dict(spec.budget) == {"ci": Budget(minutes=5)}
 
 

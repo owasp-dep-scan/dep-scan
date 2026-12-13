@@ -80,8 +80,12 @@ class RunSpec:
     failure path instead); ``project_type`` and ``technique`` are appended
     to the scan's internal lists when the check runs; ``audit`` turns the
     supply-chain audit on; ``audit_packs`` are the cdx-audit pack names per
-    target kind, with the packs every BOM gets first and the container-only
-    packs beside them.
+    target kind and per engine (``source`` for a source tree, ``container``
+    for an image, ``cargo`` for Cargo crates in a BOM, ``crypto`` for the
+    packs the crypto check adds, and ``source-<engine>`` for a source-tree
+    security pack the named engine's language runs); ``pack_categories``
+    names the finding category each pack's annotations become, as the
+    converters read it.
     """
 
     always_on: bool = False
@@ -89,9 +93,11 @@ class RunSpec:
     technique: Optional[str] = None
     audit: bool = False
     audit_packs: Mapping[str, Tuple[str, ...]] = field(default_factory=_empty)
+    pack_categories: Mapping[str, str] = field(default_factory=_empty)
 
     def __post_init__(self):
         object.__setattr__(self, "audit_packs", _read_only(self.audit_packs))
+        object.__setattr__(self, "pack_categories", _read_only(self.pack_categories))
 
 
 @dataclass(frozen=True)
@@ -301,8 +307,13 @@ class AnalyzerSpec:
     inventory; they carry no exploitability block whatever ``axes`` says.
     ``selectors`` names the selector keys the analyzer adds to the
     registry's selector table, for the keys only its findings answer.
-    :class:`Registry` refuses an axis, an evidence kind or a selector key it
-    does not know.
+    ``axes_match`` names the way the grading selects a finding's backing
+    records when the default (the finding's own producer, rule and place)
+    does not fit them: ``crypto`` selects every crypto producer's records
+    of the same use, because a finding and the reach answers about it come
+    from different producers. :class:`Registry` refuses an axis, an
+    evidence kind, a selector key or an ``axes_match`` value it does not
+    know.
     """
 
     name: str
@@ -322,6 +333,7 @@ class AnalyzerSpec:
     findings: Optional[str] = None
     categories: Tuple[str, ...] = ()
     axes: Mapping[str, Tuple[str, ...]] = field(default_factory=_empty)
+    axes_match: Optional[str] = None
     informational_rules: Tuple[str, ...] = ()
     selectors: Tuple[str, ...] = ()
     docs: Docs = Docs()
@@ -383,6 +395,11 @@ class Registry:
                         f"{spec.name} names the selector key {name!r}, which the selector "
                         "table does not declare"
                     )
+            if spec.axes_match is not None and spec.axes_match not in AXES_MATCHES:
+                raise ValueError(
+                    f"{spec.name} declares the axes_match {spec.axes_match!r}; the known "
+                    f"ways to select a finding's records are {', '.join(AXES_MATCHES)}"
+                )
             if spec.axes and spec.categories:
                 for category in spec.categories:
                     if category in graders:
@@ -505,6 +522,10 @@ _SOURCE_LIKE = frozenset({"source", "git", "bom", "bom-dir", "android", "ios"})
 #: The evidence kinds a reachability analyzer fills the reach axis from:
 #: the kinds that count as reached evidence (``REACHED_COUNTED_KINDS``).
 _REACH_KINDS = ("reached-flow", "usage", "entry-point")
+
+#: The ways a spec's grading may select a finding's backing records, beyond
+#: the default of the finding's own producer, rule and place.
+AXES_MATCHES = ("crypto",)
 
 
 def _slices_apply(target: TargetInfo) -> bool:
@@ -684,14 +705,42 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
     requirements=("tool:cdx-audit",),
     run=RunSpec(
         audit=True,
+        # The audit packs per target kind. A source tree audits the
+        # package-level packs, a container adds the image packs, a BOM with
+        # Cargo crates adds the crate pack, and the crypto check adds the
+        # cbom packs to every target kind whatever the supply-chain check's
+        # own list. The golem, kosi and rusi security packs run on source
+        # trees of the engine's language when the engines run (the
+        # reachability check, or the crypto check that runs them for its
+        # own reports); their rules read the evidence properties the
+        # engines wrote into the BOM, so an engine that produced nothing
+        # yields no findings from its pack. The host rows (the obom,
+        # host-topology and hbom packs) land with the host target; 7.0.0
+        # adds none.
         audit_packs={
-            "direct": ("package-integrity", "dependency-source"),
+            "source": ("package-integrity", "dependency-source"),
             "container": ("container-risk", "rootfs-hardening", "cbom-security"),
             "cargo": ("cargo-security",),
-            # What the crypto check adds to every target kind: misuse and
-            # certificate findings, compliance findings and the post-quantum
-            # migration findings.
             "crypto": ("cbom-security", "cbom-compliance", "cbom-pqc"),
+            "source-golem": ("golem-security",),
+            "source-kosi": ("kosi-security",),
+            "source-rusi": ("rusi-security",),
+        },
+        # The finding category each pack's annotations become, as the
+        # converters read it. Everything not named here is a supply-chain
+        # finding.
+        pack_categories={
+            "package-integrity": "supply-chain",
+            "dependency-source": "supply-chain",
+            "container-risk": "supply-chain",
+            "rootfs-hardening": "binary-hardening",
+            "cbom-security": "crypto",
+            "cbom-compliance": "crypto",
+            "cbom-pqc": "crypto",
+            "cargo-security": "supply-chain",
+            "golem-security": "code",
+            "kosi-security": "code",
+            "rusi-security": "code",
         },
     ),
     reports=ReportSpec(role="raw-report", rebuild=True),
@@ -777,15 +826,32 @@ _CRYPTO_SPEC = AnalyzerSpec(
     implemented=True,
     target_kinds=TARGET_KINDS,
     requirements=("tool:cdxgen",),
-    optional=("tool:golem", "tool:rusi", "tool:kosi", "tool:dosai"),
+    optional=(
+        "tool:golem",
+        "tool:rusi",
+        "tool:kosi",
+        "tool:dosai",
+        "tool:trustinspector",
+        "tool:tracebom",
+        "tool:scalasem",
+    ),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="crypto",
     findings="findings_from_crypto_records",
     categories=("crypto",),
     # An engine's finding proves the use was there; the cbom-security pack's
-    # annotation proves it through the audit. Reach, exposure and barrier
-    # wait for the crypto reachability and exploitability work.
-    axes={"presence": ("weakness", "annotation")},
+    # annotation proves it through the audit. The reach answers live on the
+    # occurrence records of the same use, whatever producer wrote them, so
+    # the grading selects a crypto finding's records the crypto way
+    # (``axes_match``) and the reach, exposure and barrier readers read the
+    # crypto reach work's answers beside the engine's own verdicts.
+    axes={
+        "presence": ("weakness", "annotation", "occurrence"),
+        "reach": ("occurrence", "weakness"),
+        "exposure": ("occurrence", "weakness"),
+        "barrier": ("occurrence", "weakness", "annotation"),
+    },
+    axes_match="crypto",
     selectors=("crypto_kind",),
     docs=Docs(
         doctor=(
@@ -794,7 +860,12 @@ _CRYPTO_SPEC = AnalyzerSpec(
             "cdxgen's source analysis for JavaScript, TypeScript, Scala and the atom "
             "flows for Java and Python, cdx-audit's cbom-security, cbom-compliance and cbom-pqc packs for the "
             "misuse, certificate and post-quantum findings, and the certificates and TLS configuration of "
-            "every target. Java and Python algorithms come from text matching and are "
+            "every target. Reach comes from each engine's own verdict first (dosai per "
+            "record), then the atom-tools crypto-reach joins (golem per package, rusi "
+            "per function, kosi per function or file), then the atom flows for "
+            "JavaScript and Java and Python; trustinspector, tracebom and scalasem "
+            "feed the certificates, the runtime traces and the Scala uses when "
+            "present. Java and Python algorithms come from text matching and are "
             "low-confidence until atom ships structured records."
         ),
     ),
@@ -818,7 +889,15 @@ _CODE_SPEC = AnalyzerSpec(
     issue=605,
     implemented=False,
     categories=("code",),
-    docs=Docs(doctor="Findings from the analyzers' own code rules."),
+    docs=Docs(
+        doctor="Findings from the analyzers' own code rules.",
+        caveat=(
+            "cdx-audit's golem-security, kosi-security and rusi-security packs "
+            "already report code-category findings on source trees, from the "
+            "evidence the reachability engines wrote into the BOM; the atom "
+            "code analyzer itself is still to come"
+        ),
+    ),
 )
 
 

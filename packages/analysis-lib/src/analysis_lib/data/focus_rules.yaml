@@ -184,6 +184,18 @@ rules:
       grade: high
     action: include
 
+  # The code findings stay out of the focus set unless they are graded high
+  # or critical: cdx-audit's golem, kosi and rusi security packs report
+  # code-level signals whose grades rest on the audit annotation alone, and
+  # an ungraded signal is reviewed in bulk with depscan query --category
+  # code, not given a focus slot.
+  - id: code-high
+    description: Code finding graded high or critical.
+    match:
+      category: code
+      grade: high
+    action: include
+
   # Remaining exclusions. The id no-matching-rule is reserved for this
   # catch-all row: it is also the id recorded for a finding no row matched.
   - id: informational

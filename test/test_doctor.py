@@ -1018,6 +1018,12 @@ def test_documented_capability_table_matches_the_code():
     assert doctor_mod.capability_table_markdown() in text
 
 
+def test_capability_table_notes_end_with_one_full_stop():
+    """The table adds the full stop after each note, so a note that carries
+    its own leaves two."""
+    assert ".." not in doctor_mod.capability_table_markdown()
+
+
 @pytest.mark.parametrize(
     "output, expected",
     [
@@ -1377,6 +1383,140 @@ def test_missing_scalasem_names_the_remedy(fakes):
     assert "SCALASEM_CMD" in (scalasem.reason or "")
 
 
+# --- the crypto work's optional tools -----------------------------------------
+
+
+def _cdxgen_install(tmp_path, version="13.10.0"):
+    """A fake cdxgen package with its own manifest, returning the bin path."""
+    package = tmp_path / "global" / "node_modules" / "@cyclonedx" / "cdxgen"
+    cdxgen_bin = package / "bin" / "cdxgen.js"
+    cdxgen_bin.parent.mkdir(parents=True)
+    cdxgen_bin.write_text("// cdxgen placeholder\n", encoding="utf-8")
+    (package / "package.json").write_text(
+        json.dumps({"name": "@cyclonedx/cdxgen", "version": version}),
+        encoding="utf-8",
+    )
+    return cdxgen_bin
+
+
+def _optional_package(directory, name, version):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "package.json").write_text(
+        json.dumps({"name": name, "version": version}),
+        encoding="utf-8",
+    )
+    return directory
+
+
+def test_tracebom_ships_in_the_cdxgen_package(fakes, tmp_path):
+    """tracebom has no version of its own: the probe reports the cdxgen
+    package it ships with, at the path of the trace module."""
+    cdxgen_bin = _cdxgen_install(tmp_path)
+    module = cdxgen_bin.parent.parent / "lib" / "inventory" / "dynamic.js"
+    module.parent.mkdir(parents=True)
+    module.write_text("// dynamic trace placeholder\n", encoding="utf-8")
+    tracebom = doctor_mod._tracebom_status(str(cdxgen_bin))
+    assert tracebom.path == str(module)
+    assert tracebom.source == "cdxgen-install"
+    assert tracebom.version == "13.10.0"
+    assert tracebom.usable
+
+
+def test_tracebom_without_cdxgen_names_the_reason(fakes):
+    tracebom = doctor_mod._tracebom_status(None)
+    assert tracebom.path is None
+    assert "cdxgen package" in (tracebom.reason or "")
+
+
+def test_optional_packages_from_the_cdxgen_install_state_their_versions(fakes, tmp_path):
+    """cdx-hbom and safer-exec are optional cdxgen packages; the probe
+    reports the version each package's manifest states, whatever it is."""
+    cdxgen_bin = _cdxgen_install(tmp_path)
+    hbom_dir = _optional_package(
+        cdxgen_bin.parent.parent / "node_modules" / "@cdxgen" / "cdx-hbom",
+        "@cdxgen/cdx-hbom",
+        "0.8.0",
+    )
+    safer_dir = _optional_package(
+        cdxgen_bin.parent.parent / "node_modules" / "@cdxgen" / "safer-exec",
+        "@cdxgen/safer-exec",
+        "1.3.0",
+    )
+    hbom = doctor_mod._optional_package_status(str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom")
+    assert (hbom.path, hbom.source, hbom.version) == (str(hbom_dir), "cdxgen-install", "0.8.0")
+    safer = doctor_mod._optional_package_status(str(cdxgen_bin), "safer-exec", "@cdxgen", "safer-exec")
+    assert (safer.path, safer.source, safer.version) == (str(safer_dir), "cdxgen-install", "1.3.0")
+
+
+def test_optional_package_checkout_beside_cdxgen_is_found(fakes, tmp_path):
+    """A development build keeps the optional package in a checkout beside
+    the cdxgen package; the probe finds it there too."""
+    cdxgen_bin = _cdxgen_install(tmp_path)
+    checkout = _optional_package(
+        cdxgen_bin.parent.parent / "@cdxgen" / "cdx-hbom", "@cdxgen/cdx-hbom", "0.9.1"
+    )
+    status = doctor_mod._optional_package_status(str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom")
+    assert status.path == str(checkout)
+    assert status.version == "0.9.1"
+
+
+def test_missing_optional_packages_name_the_remedy(fakes, tmp_path):
+    cdxgen_bin = _cdxgen_install(tmp_path)
+    status = doctor_mod._optional_package_status(str(cdxgen_bin), "cdx-hbom", "@cdxgen", "cdx-hbom")
+    assert status.path is None
+    assert "@cdxgen/cdx-hbom" in (status.reason or "")
+
+
+def test_osquery_states_the_version_its_binary_prints(plugins_env, fakes, monkeypatch):
+    """The osquery copy the plugins directory ships is probed for the
+    version it states, and the version is reported, never compared."""
+    report = doctor_mod.doctor()
+    osquery = _tool_entries(report)["osquery"]
+    if osquery.path is None:
+        pytest.skip("this machine has no osquery plugin binary to probe")
+    assert osquery.version, "the osquery probe reports the version the binary states"
+
+
+def test_osquery_bundle_binary_is_probed_inside_the_app(fakes, monkeypatch, tmp_path):
+    """The macOS plugins ship osquery inside a bundle; the probe runs the
+    binary inside it and keeps the stated version."""
+    app = tmp_path / "osqueryi-darwin-arm64.app"
+    binary = app / "Contents" / "MacOS"
+    binary.mkdir(parents=True)
+    fake = binary / "osqueryi"
+    fake.write_text("#!/bin/sh\necho 'osqueryi version 5.24.1'\n", encoding="utf-8")
+    fake.chmod(0o755)
+    probed = []
+    monkeypatch.setattr(
+        doctor_mod,
+        "_run_version_probe",
+        lambda path, args, require_success=False: probed.append((path, args))
+        or "osqueryi version 5.24.1",
+    )
+    status = doctor_mod._osquery_stated_version(
+        doctor_mod.ToolStatus(name="osquery", path=str(app), source="plugins-dir")
+    )
+    assert probed == [(str(fake), ["--version"])]
+    assert status.version == "5.24.1"
+    assert status.path == str(fake)
+
+
+def test_the_crypto_capability_names_its_optional_tools_without_gating_on_them(
+    plugins_env, fakes, monkeypatch
+):
+    """trustinspector, tracebom and scalasem feed the crypto capability
+    when present; none of them gates it, and the JSON lists them."""
+    for name in ("TRUSTINSPECTOR_CMD", "SCALASEM_CMD"):
+        monkeypatch.delenv(name, raising=False)
+    report = doctor_mod.doctor()
+    crypto = next(row for row in report.capabilities if row.name == "crypto")
+    assert "tool:trustinspector" in crypto.optional
+    assert "tool:tracebom" in crypto.optional
+    assert "tool:scalasem" in crypto.optional
+    assert crypto.status == "available"
+    assert not [name for name in crypto.optional if name in crypto.missing]
+
+
 # --- the capability rows -------------------------------------------------------
 
 
@@ -1389,9 +1529,13 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert supply_chain.description == (
         "Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting."
     )
-    # No shipped analyzer carries a caveat today: the registry builds the
-    # rows, and a caveat a row carries again shows up here.
+    # The supply-chain row carries no caveat; the code row carries the
+    # security-pack one, as its own field in the JSON and a note line in
+    # the text, with the description left as the analyzer wrote it.
     assert supply_chain.caveats == ()
+    code = next(spec for spec in doctor_mod.CAPABILITIES if spec.name == "code")
+    assert code.caveats, "the code row carries the security-pack caveat"
+    assert code.description == "Findings from the analyzers' own code rules."
     assert doctor_mod.run_doctor_command(["--format", "json"]) == 0
     document = json.loads(capsys.readouterr().out)
     validate("depscan-doctor", document)
@@ -1399,5 +1543,8 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     assert rows["supply-chain"]["description"] == supply_chain.description
     assert rows["supply-chain"]["caveats"] == list(supply_chain.caveats)
     assert rows["vulnerabilities"]["caveats"] == []
+    assert rows["code"]["caveats"] == list(code.caveats)
     assert doctor_mod.run_doctor_command([]) == 0
-    assert "    note: " not in capsys.readouterr().out
+    text_out = capsys.readouterr().out
+    assert "    note: " in text_out
+    assert "security packs" in text_out

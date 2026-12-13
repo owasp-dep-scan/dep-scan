@@ -765,6 +765,119 @@ def _scalasem_status(cdxgen_path: Optional[str]) -> ToolStatus:
     return status
 
 
+#: The optional cdxgen packages the crypto work reads: the hardware BOM
+#: collector and the tracing runtime the dynamic trace mode loads. Both are
+#: optional dependencies of the cdxgen package, or a checkout of the same
+#: name beside it in a development build.
+_CDXGEN_OPTIONAL_PACKAGES = (
+    ("cdx-hbom", "@cdxgen", "cdx-hbom"),
+    ("safer-exec", "@cdxgen", "safer-exec"),
+)
+
+
+def _package_json_version(directory: str) -> Optional[str]:
+    """The version one package's ``package.json`` in ``directory`` states,
+    or None when the file is missing or not that reading's business."""
+    try:
+        with open(os.path.join(directory, "package.json"), encoding="utf-8") as fp:
+            package = json.load(fp)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(package, dict):
+        return None
+    version = str(package.get("version") or "")
+    return version or None
+
+
+def _optional_package_status(cdxgen_path: Optional[str], name: str, *package_path: str) -> ToolStatus:
+    """One optional cdxgen package: the version its own manifest states.
+
+    The lookup is cdxgen's: the package installed inside the cdxgen
+    package, then a checkout of the same name beside it in a development
+    build, then the directory ``GLOBAL_NODE_MODULES_PATH`` names. The
+    version is whatever the package's ``package.json`` states, reported as
+    it stands and never compared with anything.
+    """
+    status = ToolStatus(name=name)
+    roots = _cdxgen_package_roots(cdxgen_path)
+    global_modules = os.environ.get("GLOBAL_NODE_MODULES_PATH", "").strip()
+    if global_modules:
+        roots.append(os.path.dirname(global_modules))
+    for root in roots:
+        for candidate in (
+            os.path.join(root, "node_modules", *package_path),
+            os.path.join(root, *package_path),
+        ):
+            version = _package_json_version(candidate)
+            if version and os.path.isdir(candidate):
+                status.path = candidate
+                status.source = "cdxgen-install"
+                status.version = version
+                return status
+    status.reason = (
+        f"{name} was not found; install {'/'.join(package_path)} with cdxgen, "
+        "which loads it when the feature that reads it runs"
+    )
+    return status
+
+
+def _tracebom_status(cdxgen_path: Optional[str]) -> ToolStatus:
+    """tracebom, the dynamic-trace mode of the cdxgen package.
+
+    tracebom ships inside cdxgen and has no version of its own, so the
+    probe reports the cdxgen package it ships with: found when the trace
+    module is in the package, with cdxgen's version, and not found when
+    cdxgen itself is not."""
+    status = ToolStatus(name="tracebom")
+    if not cdxgen_path:
+        status.reason = "cdxgen was not found, and tracebom ships inside the cdxgen package"
+        return status
+    for root in _cdxgen_package_roots(cdxgen_path):
+        entry = os.path.join(root, "lib", "inventory", "dynamic.js")
+        if os.path.isfile(entry):
+            status.path = entry
+            status.source = "cdxgen-install"
+            status.version = _cdxgen_package_version(cdxgen_path) or ""
+            return status
+    status.reason = (
+        "the cdxgen package carries no dynamic-trace module, so no runtime "
+        "trace can run; tracebom needs the trace mode of the cdxgen package"
+    )
+    return status
+
+
+def _cdxgen_package_version(cdxgen_path: Optional[str]) -> Optional[str]:
+    """The version the cdxgen package's own manifest states."""
+    for root in _cdxgen_package_roots(cdxgen_path):
+        version = _package_json_version(root)
+        if version:
+            return version
+    return None
+
+
+#: The osquery binary inside the macOS app bundle the plugins directory
+#: ships, relative to the bundle.
+_OSQUERY_BUNDLE_BINARY = os.path.join("Contents", "MacOS", "osqueryi")
+
+
+def _osquery_stated_version(status: ToolStatus) -> ToolStatus:
+    """The version the osquery binary states, run from the plugins copy.
+
+    A bundle directory is opened at its binary; a plain binary is probed
+    as it stands. A probe that fails leaves the version the plugins
+    manifest stated, and states that source; the version is never
+    compared with anything."""
+    path = status.path or ""
+    if not path or not os.path.isdir(path) and not os.path.isfile(path):
+        return status
+    binary = os.path.join(path, _OSQUERY_BUNDLE_BINARY) if os.path.isdir(path) else path
+    output = _run_version_probe(binary, ["--version"])
+    if output:
+        status.version = _parse_first_number(output) or status.version
+        status.path = binary if os.path.isdir(path) else path
+    return status
+
+
 def _manifest_package_version(plugins_dir: str) -> Optional[str]:
     package = read_plugins_manifest(plugins_dir).get("package") or {}
     version = str(package.get("version") or "")
@@ -970,14 +1083,18 @@ class CapabilitySpec:
     requirements: it cannot run here whatever tools are installed, and
     inventing requirements for it would promise checks that do not exist.
     ``issue`` is the dep-scan issue that designs or tracks the capability.
-    ``caveats`` are facts about the analysis behind the row a reader must
-    see beside it, from the analyzer registry.
+    ``optional`` names the tools the capability reads when they are
+    present, as ``tool:<name>``; they never gate the capability, and a
+    missing one is a not-assessed entry in the scan, not an unavailable
+    capability. ``caveats`` are facts about the analysis behind the row a
+    reader must see beside it, from the analyzer registry.
     """
 
     name: str
     description: str
     issue: int
     requirements: Tuple[str, ...] = ()
+    optional: Tuple[str, ...] = ()
     implemented: bool = False
     caveats: Tuple[str, ...] = ()
 
@@ -1022,6 +1139,7 @@ def _capability_rows(
                     description=source.docs.doctor,
                     issue=source.issue or 0,
                     requirements=source.requirements,
+                    optional=source.optional,
                     implemented=implemented,
                     caveats=(source.docs.caveat,) if source.docs.caveat else (),
                 ),
@@ -1070,6 +1188,7 @@ class CapabilityStatus:
     issue: int
     description: str
     missing: List[str] = field(default_factory=list)
+    optional: Tuple[str, ...] = ()
     caveats: Tuple[str, ...] = ()
 
     def to_dict(self) -> Dict[str, Any]:
@@ -1078,6 +1197,7 @@ class CapabilityStatus:
             "status": self.status,
             "missing": self.missing,
             "requirements": list(self.requirements),
+            "optional": list(self.optional),
             "issue": issue_url(self.issue),
             "description": self.description,
             "caveats": list(self.caveats),
@@ -1133,6 +1253,7 @@ def _evaluate_capabilities(
                     requirements=spec.requirements,
                     issue=spec.issue,
                     description=spec.description,
+                    optional=spec.optional,
                     caveats=spec.caveats,
                 )
             )
@@ -1150,6 +1271,7 @@ def _evaluate_capabilities(
                 issue=spec.issue,
                 description=spec.description,
                 missing=missing,
+                optional=spec.optional,
                 caveats=spec.caveats,
             )
         )
@@ -1238,8 +1360,12 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
         cdxgen_status = cdxgen.result()
         plugins = pool.submit(_plugins_status, cdxgen_status.path, get_plugins_bin_target())
         scalasem = pool.submit(_scalasem_status, cdxgen_status.path)
+        tracebom = pool.submit(_tracebom_status, cdxgen_status.path)
+        hbom = pool.submit(_optional_package_status, cdxgen_status.path, "cdx-hbom", "@cdxgen", "cdx-hbom")
+        safer_exec = pool.submit(_optional_package_status, cdxgen_status.path, "safer-exec", "@cdxgen", "safer-exec")
         dosai_status = dosai.result()
         dotnet = pool.submit(_dotnet_status, dosai_status.path)
+        plugin_entries = plugins.result()
         entries = [
             cdxgen_status,
             atom.result(),
@@ -1247,8 +1373,11 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
             edga.result(),
             node.result(),
             _python_status(),
-            *plugins.result(),
+            *plugin_entries,
             scalasem.result(),
+            tracebom.result(),
+            hbom.result(),
+            safer_exec.result(),
             golem.result(),
             go.result(),
             rusi.result(),
@@ -1259,6 +1388,11 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
             _blint_status(),
             _blintdb_status(),
         ]
+    # The osquery copy the plugins directory ships states its version only
+    # when the binary runs; the probe never compares it with anything.
+    for entry in entries:
+        if entry.name == "osquery" and entry.path and not entry.reason:
+            _osquery_stated_version(entry)
     return entries, {entry.name: entry for entry in entries}
 
 

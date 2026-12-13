@@ -3193,24 +3193,15 @@ def _cdx_audit_packs() -> Mapping[str, Tuple[str, ...]]:
     return spec.run.audit_packs if spec else {}
 
 
-#: The direct-audit categories a supply-chain check runs, from the
-#: cdx-audit registry entry's pack table. Source and BOM scans audit the
-#: package-level packs that replace the retired registry audit; container
-#: scans add the image hardening packs to them.
+#: The audit pack table, per target kind and per engine, from the
+#: registry. Source and BOM scans audit the package-level packs that
+#: replace the retired registry audit; container scans add the image
+#: hardening packs to them; a BOM that carries Cargo crates adds the crate
+#: pack; the crypto check adds the cbom packs to every target kind; and a
+#: source tree of an engine's language adds that engine's security pack
+#: when the engines run. The host rows land with the host target and are
+#: not in 7.0.0.
 _AUDIT_PACKS = _cdx_audit_packs()
-DIRECT_AUDIT_CATEGORIES = _AUDIT_PACKS["direct"]
-CONTAINER_AUDIT_CATEGORIES = (
-    *DIRECT_AUDIT_CATEGORIES,
-    *_AUDIT_PACKS["container"],
-)
-
-#: The pack a BOM that carries Cargo crates gets in addition: it holds the
-#: crate rules (vendored native libraries, alternate registries, proc-macro
-#: crates) the package-integrity pack lacks.
-CARGO_AUDIT_CATEGORIES = _AUDIT_PACKS["cargo"]
-
-#: The packs the crypto check adds to every audit, or runs alone.
-CRYPTO_AUDIT_CATEGORIES = _AUDIT_PACKS["crypto"]
 
 #: The project types that name a container image or root filesystem: the
 #: aliases cdxgen accepts for its ``oci`` type (``lib/core/env.js``
@@ -3246,11 +3237,24 @@ class _AuditBom:
     path: str
     container: bool = False
     purl_types: Set[str] = field(default_factory=set)
+    #: The engines whose evidence the BOM carries, by name: a component
+    #: property prefixed with the engine's own namespace means the engine
+    #: ran for this scan and wrote its answer into the BOM.
+    engine_evidence: Set[str] = field(default_factory=set)
+
+
+#: The property namespaces that name the engine that wrote them.
+_ENGINE_PROPERTY_PREFIXES = (
+    ("cdx:golem:", "golem"),
+    ("cdx:rusi:", "rusi"),
+    ("cdx:kosi:", "kosi"),
+)
 
 
 def _read_audit_bom(scan, path: str) -> _AuditBom:
     """What one BOM holds that decides how it is audited: whether its root
-    component is a container, and the purl types of its components."""
+    component is a container, the purl types of its components, and the
+    engines whose evidence properties it carries."""
     document = _bom_document(scan, path)
     info = _AuditBom(path=path)
     if not isinstance(document, dict):
@@ -3265,35 +3269,65 @@ def _read_audit_bom(scan, path: str) -> _AuditBom:
         purl = component.get("purl")
         if isinstance(purl, str) and purl.startswith("pkg:") and "/" in purl:
             info.purl_types.add(purl[4:].split("/", 1)[0].lower())
+        for prop in component.get("properties") or []:
+            name = str(prop.get("name") or "") if isinstance(prop, dict) else ""
+            for prefix, engine in _ENGINE_PROPERTY_PREFIXES:
+                if name.startswith(prefix):
+                    info.engine_evidence.add(engine)
     return info
 
 
+def _engine_security_pack_keys(ctx, scan, bom: _AuditBom) -> tuple:
+    """The source-tree security packs of the engines that ran for this
+    scan.
+
+    The golem, kosi and rusi security packs run when their engines ran:
+    their rules read the evidence properties the engine wrote into the
+    BOM, so the BOM carrying an engine's properties is what says the pack
+    has something to read. An engine that ran but wrote no properties, or
+    one that never ran, yields no findings from its pack either way; a
+    pack the installed cdx-audit lacks is reported as dropped, the way
+    every audit pack is."""
+    return tuple(
+        f"source-{engine}"
+        for engine in ("golem", "rusi", "kosi")
+        if engine in bom.engine_evidence and f"source-{engine}" in _AUDIT_PACKS
+    )
+
+
 def _audit_categories(ctx, scan, bom: _AuditBom) -> tuple:
-    """The direct-audit categories for one BOM of this type scan.
+    """The audit categories for one BOM of this type scan, from the
+    registry's pack table.
 
     A container scan (any alias of the container type, or a BOM whose root
-    component is a container) adds the image packs. A BOM that carries
-    Cargo crates also gets the cargo-security pack, which holds the crate
-    rules (vendored native libraries, alternate registries, proc-macro
-    crates) the package-integrity pack lacks. The crypto check adds the
-    cbom-security pack to every target kind whatever the supply-chain
-    check's own pack list: its findings are the crypto misuse and
-    certificate findings of D2, and one audit run carries them, so the
-    container scans that already had the pack see it once."""
+    component is a container) audits the source packs plus the image packs.
+    A BOM that carries Cargo crates also gets the cargo-security pack,
+    which holds the crate rules (vendored native libraries, alternate
+    registries, proc-macro crates) the package-integrity pack lacks. The
+    crypto check adds the cbom packs to every target kind whatever the
+    supply-chain check's own pack list: its findings are the crypto misuse
+    and certificate findings, and one audit run carries them, so the
+    container scans that already had the pack see it once. A source tree of
+    an engine's language gets that engine's security pack when the engines
+    run."""
     types = {str(ptype).lower() for ptype in [*ctx.project_types, scan.project_type]}
     crypto_on = bool(ctx.depscan_options.get("include_crypto"))
     supply_chain = ctx.perform_risk_audit
     if not supply_chain:
         # The audit runs for the crypto check alone: its packs are the crypto
         # pack, never the supply-chain ones.
-        return CRYPTO_AUDIT_CATEGORIES if crypto_on else ()
-    categories = list(DIRECT_AUDIT_CATEGORIES)
+        return tuple(_AUDIT_PACKS.get("crypto", ())) if crypto_on else ()
+    source = list(_AUDIT_PACKS.get("source", ()))
+    container_only = list(_AUDIT_PACKS.get("container", ()))
+    categories = list(source)
     if bom.container or types & CONTAINER_PROJECT_TYPES:
-        categories = list(CONTAINER_AUDIT_CATEGORIES)
+        categories += [pack for pack in container_only if pack not in categories]
     if "cargo" in bom.purl_types:
-        categories.extend(CARGO_AUDIT_CATEGORIES)
+        categories += [pack for pack in _AUDIT_PACKS.get("cargo", ()) if pack not in categories]
     if crypto_on:
-        categories.extend(c for c in CRYPTO_AUDIT_CATEGORIES if c not in categories)
+        categories += [pack for pack in _AUDIT_PACKS.get("crypto", ()) if pack not in categories]
+    for key in _engine_security_pack_keys(ctx, scan, bom):
+        categories += [pack for pack in _AUDIT_PACKS.get(key, ()) if pack not in categories]
     return tuple(categories)
 
 
@@ -5093,6 +5127,26 @@ def stage_crypto(ctx, scan) -> bool:
                 "detail": "the scan's BOM documents could not be read, so no crypto "
                 "inventory was kept",
             }
+        )
+    if scan.adapter_results.get("atom") is None:
+        # The flow answers read atom's records, and a scan with reachability
+        # off has none, because enrichment skipped the adapter. The slices
+        # cdxgen wrote for the research BOM profile are already on disk, so
+        # the adapter reads them here rather than leaving every flow answer
+        # unanchored; a scan whose cdxgen wrote no slices keeps the
+        # not-assessed reason it always gave.
+        reachability_options = ReachabilityAnalysisKV(
+            project_types=[scan.project_type],
+            src_dir=ctx.src_dir,
+            bom_dir=scan.bom_dir or ctx.reports_dir,
+            require_multi_usage=ctx.depscan_options.get("require_multi_usage", False),
+            source_tags=ctx.depscan_options.get("source_tags"),
+            sink_tags=ctx.depscan_options.get("sink_tags"),
+            evidence_file=os.path.join(ctx.reports_dir, scan_directory.EVIDENCE_DB_FILE),
+            source_root=ctx.source_root,
+        )
+        scan.adapter_results["atom"] = _attribute_atom_result(
+            ctx, scan, _atom_adapter_result(ctx, scan, reachability_options)
         )
     combined, run, stage_caveats, detected = crypto_inventory.crypto_result(
         ctx, scan, bom_files
