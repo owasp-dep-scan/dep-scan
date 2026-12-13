@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "pinned-fs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@1.2.3", "/data"]
+    },
+    "unpinned-fs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"]
+    },
+    "remote-tools": {
+      "url": "http://tools.example.com/mcp"
+    }
+  }
+}

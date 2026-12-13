@@ -1332,6 +1332,56 @@
       },
       "labels": "labels/crypto-clean-fixture.json",
       "notes": "The whole tree is the negative control: the findings labels carry no expected entry. Scored locally with the full run, like the other crypto items."
+    },
+    {
+      "name": "services-fixture",
+      "description": "A Flask service whose two routes call a vulnerable requests pin, beside an OpenAPI document, a compose file and a route-less worker module importing six. No producer states authentication for a Flask route today, so the served packages grade exposure unknown and six, served by no route, keeps not_assessed.",
+      "source": "fixture:services-fixture",
+      "sha256": "5d57ddaa9f9f2551fe52d35d5c9ec148b1e31b0d8b9d016fe0f50b0ec0f8707d",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/services-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "python"
+        ],
+        "args": [
+          "--checks",
+          "services,vulnerabilities,reachability",
+          "--bom-profile",
+          "research"
+        ]
+      },
+      "labels": "labels/services-fixture.json",
+      "notes": "Scored locally with the full run: the scan drives cdxgen and atom over the fixture copy, so it carries no ci subset."
+    },
+    {
+      "name": "ai-fixture",
+      "description": "A Python and TypeScript AI project: an OpenAI chat handler taking its prompt from the request, two unpinned Hub model loads (one with trust_remote_code), a torch.load, a Modelfile and a GGUF reference, an .mcp.json with pinned, unpinned and cleartext HTTP servers, a .claude/settings.json with a network hook and wildcard permissions, and a skill. The labels separate what today's producers can fire from the hand truth no producer records yet.",
+      "source": "fixture:ai-fixture",
+      "sha256": "86e1693778ad681cd80ac59a0217613a2382cd6ae62751471ae19635950cc0af",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ai-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "python"
+        ],
+        "args": [
+          "--checks",
+          "ai,services,vulnerabilities,supply-chain,reachability",
+          "--bom-profile",
+          "research"
+        ]
+      },
+      "labels": "labels/ai-fixture.json",
+      "notes": "Scored locally with the full run: the scan drives cdxgen, atom and cdx-audit over the fixture copy, so it carries no ci subset."
     }
   ]
 }

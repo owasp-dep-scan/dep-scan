@@ -46,6 +46,12 @@
         },
         "two-manifests": {
           "$ref": "#/$defs/join-two-manifests"
+        },
+        "service-exposure": {
+          "$ref": "#/$defs/join-service-exposure"
+        },
+        "ai-inventory": {
+          "$ref": "#/$defs/join-ai-inventory"
         }
       }
     }
@@ -803,6 +809,171 @@
           }
         }
       ]
+    },
+    "join-service-exposure": {
+      "type": "object",
+      "required": ["source", "packages"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["purl", "exposure"],
+            "additionalProperties": false,
+            "properties": {
+              "purl": {
+                "$ref": "#/$defs/purl"
+              },
+              "exposure": {
+                "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"]
+              },
+              "citation": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "hand"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "packages": {
+                "items": {
+                  "required": ["citation"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "join-ai-inventory": {
+      "type": "object",
+      "required": ["source"],
+      "anyOf": [
+        {
+          "required": ["models"]
+        },
+        {
+          "required": ["datasets"]
+        },
+        {
+          "required": ["mcpServers"]
+        },
+        {
+          "required": ["agentConfigs"]
+        }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        },
+        "datasets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        },
+        "agentConfigs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "hand"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "models": {
+                "items": {
+                  "required": ["citation"]
+                }
+              },
+              "datasets": {
+                "items": {
+                  "required": ["citation"]
+                }
+              },
+              "mcpServers": {
+                "items": {
+                  "required": ["citation"]
+                }
+              },
+              "agentConfigs": {
+                "items": {
+                  "required": ["citation"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "aiInventoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": ["purl"]
+        },
+        {
+          "required": ["name"]
+        }
+      ],
+      "properties": {
+        "purl": {
+          "$ref": "#/$defs/purl"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "citation": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   }
 }

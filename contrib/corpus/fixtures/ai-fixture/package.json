@@ -1,0 +1,8 @@
+{
+  "name": "ai-fixture",
+  "version": "1.0.0",
+  "dependencies": {
+    "express": "4.21.0",
+    "openai": "4.60.0"
+  }
+}

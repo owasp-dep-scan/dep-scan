@@ -1859,6 +1859,99 @@ def score_join_two_manifests(scan: ItemScan, labels: dict) -> dict:
 
 
 #: The join evaluators, in the report order of the vision's table.
+def score_join_service_exposure(scan: ItemScan, labels: dict) -> dict:
+    """Each labelled package must carry the exposure its joined service states.
+
+    The answer is read from the scan's evidence records through the
+    same service index the exploitability grading uses, so a broken
+    service join (or a producer that stopped stating authentication)
+    reads as a miss here, not as a clean run: a package the labels say
+    a stated-authentication service serves must grade exposure
+    ``unlikely``, one a public service serves ``likely``, and one no
+    service joins to ``not_assessed``.
+    """
+    from analysis_lib.findings.exploitability import service_package_index
+
+    packages = ((labels.get("joins") or {}).get("service-exposure") or {}).get("packages") or []
+    if not packages:
+        return {"outcome": "partial", "reason": "the item labels no service-exposed packages"}
+    index = service_package_index(scan.evidence)
+    matched = 0
+    missed = []
+    for entry in packages:
+        found_entry = index.get(comparable_purl(entry["purl"]))
+        found = str(found_entry.get("exposure")) if found_entry else "not_assessed"
+        if found == entry["exposure"]:
+            matched += 1
+        else:
+            missed.append({"purl": entry["purl"], "expected": entry["exposure"], "found": found})
+    return {
+        "outcome": "partial" if missed else "measured",
+        "packages": len(packages),
+        "matched": matched,
+        "missed": missed,
+    }
+
+
+def score_join_ai_inventory(scan: ItemScan, labels: dict) -> dict:
+    """Each labelled inventory entry must be among the scan's AI records.
+
+    An entry matches by its purl (comparable) or by the name its asset
+    identity carries, against the evidence records' ``model``,
+    ``dataset``, ``mcp-server`` and ``agent-config`` assets. An entry
+    the inventory pass did not produce is a miss: the pass is the only
+    producer of these records, so a miss names a broken pass or a
+    collector gap, never a clean inventory.
+    """
+    section = (labels.get("joins") or {}).get("ai-inventory") or {}
+    groups = (
+        ("models", "model"),
+        ("datasets", "dataset"),
+        ("mcpServers", "mcp-server"),
+        ("agentConfigs", "agent-config"),
+    )
+    expected = [(kind, entry) for group, kind in groups for entry in section.get(group) or []]
+    if not expected:
+        return {"outcome": "partial", "reason": "the item labels no AI inventory"}
+    by_kind: dict = {}
+    for record in scan.evidence:
+        subject = getattr(record, "subject", None)
+        purls = {
+            comparable_purl(purl)
+            for purl in getattr(subject, "purls", None) or []
+            if isinstance(purl, str)
+        }
+        for asset in getattr(subject, "assets", None) or []:
+            name = ""
+            for part in str(getattr(asset, "identity", "") or "").split(";"):
+                key, _, value = part.partition("=")
+                if key == "name":
+                    name = value
+            by_kind.setdefault(str(getattr(asset, "type", "")), []).append((name, purls))
+    matched = 0
+    missed = []
+    for kind, entry in expected:
+        candidates = by_kind.get(kind, [])
+        hit = False
+        for name, purls in candidates:
+            if entry.get("purl") and comparable_purl(entry["purl"]) in purls:
+                hit = True
+                break
+            if entry.get("name") and entry["name"] == name:
+                hit = True
+                break
+        if hit:
+            matched += 1
+        else:
+            missed.append({"kind": kind, "entry": entry, "found": len(candidates)})
+    return {
+        "outcome": "partial" if missed else "measured",
+        "expected": len(expected),
+        "matched": matched,
+        "missed": missed,
+    }
+
+
 JOIN_EVALUATORS = {
     "advisory-usage-reach": score_join_advisory_usage_reach,
     "route-package": score_join_route_package,
@@ -1867,6 +1960,8 @@ JOIN_EVALUATORS = {
     "component-runtime": score_join_component_runtime,
     "two-producers": score_join_two_producers,
     "two-manifests": score_join_two_manifests,
+    "service-exposure": score_join_service_exposure,
+    "ai-inventory": score_join_ai_inventory,
 }
 
 

@@ -1,0 +1,61 @@
+{
+  "item": "services-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "vulnerability",
+        "purl": "pkg:pypi/requests@2.19.1",
+        "rules": [
+          "CVE-2018-18074",
+          "CVE-2023-32681",
+          "CVE-2024-35195",
+          "CVE-2024-47081",
+          "CVE-2026-25645"
+        ],
+        "citation": "requirements.txt:2 pins requests==2.19.1; app.py:11 and app.py:19 call requests.get from the /public and /internal handlers."
+      },
+      {
+        "category": "vulnerability",
+        "purl": "pkg:pypi/flask@3.0.3",
+        "rules": [
+          "CVE-2026-27205"
+        ],
+        "citation": "requirements.txt:1 pins Flask==3.0.3; app.py:5 builds the Flask application serving both routes."
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "service",
+        "file": "app.py",
+        "rules": [
+          "service-public-classified-data"
+        ],
+        "reason": "No producer states a data classification or a trust zone for these Flask routes today, so the classified-data rule assesses no fact here; if it fires, the label must be reviewed."
+      }
+    ]
+  },
+  "joins": {
+    "service-exposure": {
+      "source": "hand",
+      "notes": "Atom records the route handlers in app.py through the OpenAPI usages it writes, and no producer states authentication for a Flask route today (the atom service detector guesses it from call text, which dep-scan never reads as stated), so both served packages grade exposure unknown with the route's file as the join. worker.py is served by no route, so six keeps not_assessed.",
+      "packages": [
+        {
+          "purl": "pkg:pypi/requests@2.19.1",
+          "exposure": "unknown",
+          "citation": "app.py:11 and app.py:19 call requests.get inside the /public and /internal handlers; neither handler carries a stated authentication fact from any producer."
+        },
+        {
+          "purl": "pkg:pypi/flask@3.0.3",
+          "exposure": "unknown",
+          "citation": "app.py:8 and app.py:17 serve the routes through Flask; no producer states authentication for the routes."
+        },
+        {
+          "purl": "pkg:pypi/six@1.16.0",
+          "exposure": "not_assessed",
+          "citation": "worker.py:5 imports six and no route or service serves worker.py."
+        }
+      ]
+    }
+  }
+}

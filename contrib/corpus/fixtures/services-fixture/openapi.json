@@ -1,0 +1,18 @@
+{
+  "openapi": "3.0.0",
+  "info": {"title": "Shop API", "version": "1.0.0"},
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {"type": "http", "scheme": "bearer"}
+    }
+  },
+  "paths": {
+    "/public": {"get": {"responses": {"200": {"description": "ok"}}}},
+    "/internal": {
+      "get": {
+        "security": [{"bearerAuth": []}],
+        "responses": {"200": {"description": "ok"}}
+      }
+    }
+  }
+}
