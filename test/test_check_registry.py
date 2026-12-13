@@ -153,6 +153,7 @@ def test_the_audit_packs_match_the_registry():
 
 def test_the_pack_categories_cover_every_pack():
     cdx_audit = analyzers.default().by_name("cdx-audit")
+    assert cdx_audit is not None
     categories = cdx_audit.run.pack_categories
     named = {pack for packs in cdx_audit.run.audit_packs.values() for pack in packs}
     # Every pack the table runs names its finding category once.

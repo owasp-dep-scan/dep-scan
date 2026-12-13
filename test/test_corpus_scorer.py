@@ -23,13 +23,6 @@ USED = ["pkg:npm/lodash@4.17.21", "pkg:npm/express@4.19.2"]
 UNUSED = ["pkg:npm/chalk@5.3.0"]
 
 
-def _reach_labels():
-    return {
-        "used": [{"purl": p} for p in USED],
-        "unused": [{"purl": p} for p in UNUSED],
-    }
-
-
 def _purl(name, version="1.0.0"):
     return f"pkg:npm/{name}@{version}"
 

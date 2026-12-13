@@ -316,7 +316,7 @@ def test_the_golem_crypto_duplicate_rules_stay_out_when_the_crypto_report_ran():
     assert {finding.rule for finding in kept} == {"GOLEM-SEC-003", "GOLEM-SEC-008"}
     skipped = findings_from_cdx_audit_records(duplicates, skip_crypto_packs=False)
     assert {finding.rule for finding in skipped} == {"GOLEM-SEC-003", "GOLEM-SEC-008"}
-    from analysis_lib.evidence import EvidenceLocation, EvidenceProducer
+    from analysis_lib.evidence import EvidenceLocation
     from analysis_lib.evidence.adapters import build_record
 
     golem_ran = build_record(

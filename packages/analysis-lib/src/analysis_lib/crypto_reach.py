@@ -344,7 +344,8 @@ def _axes_from_join_item(reach: Mapping[str, Any]) -> Dict[str, Any]:
     anchor the record never reads as an answer.
     """
     engine = str(reach.get("Engine") or "")
-    answer = reach.get("Reach") if isinstance(reach.get("Reach"), Mapping) else {}
+    raw_answer = reach.get("Reach")
+    answer: Mapping[str, Any] = raw_answer if isinstance(raw_answer, Mapping) else {}
     granularity = str(answer.get("granularity") or "")
     state = str(answer.get("state") or "")
     if state == "reachable-from-endpoint":
@@ -468,14 +469,16 @@ class _JoinIndex:
         engine = record.producer.name
         file = _record_file(record)
         line = _record_line(record)
-        for key in (
+        for place_key in (
             (engine, file, line),
             (engine, file, None),
-            (engine, file),
         ):
-            found = self.by_place.get(key) or self.by_file.get(key)
+            found = self.by_place.get(place_key)
             if found:
                 return found[0]
+        found = self.by_file.get((engine, file))
+        if found:
+            return found[0]
         attrs = record.attributes if isinstance(record.attributes, dict) else {}
         rule = str(attrs.get("ruleId") or "")
         if rule:
