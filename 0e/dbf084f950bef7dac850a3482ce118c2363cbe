@@ -1,0 +1,28 @@
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_a2d7ee18d9f36f::t_d5e7ddfe006175 392
+packages/analysis-lib/tests/test_exploitability.py
+  s_a2d7ee18d9f36f::t_1ee5c481e21961 1731,1742,1746
+test/test_check_registry.py
+  s_a2d7ee18d9f36f::t_262416bf7ad7de 156
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_a2d7ee18d9f36f::t_2106644285a2e9 347-348
+  s_a2d7ee18d9f36f::t_b555ccfaecc1f0 472,476,479-481
+packages/analysis-lib/tests/test_cdx_audit_convert.py
+  s_a2d7ee18d9f36f::t_357fea6940267d 319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0edbf084f950bef7dac850a3482ce118c2363cbe",
+  "prompts": {},
+  "sessions": {
+    "s_a2d7ee18d9f36f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_647d8c03-7a8a-4ceb-a4f7-461feeac8528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
