@@ -895,7 +895,7 @@ _CODE_SPEC = AnalyzerSpec(
             "cdx-audit's golem-security, kosi-security and rusi-security packs "
             "already report code-category findings on source trees, from the "
             "evidence the reachability engines wrote into the BOM; the atom "
-            "code analyzer itself is still to come."
+            "code analyzer itself is still to come"
         ),
     ),
 )

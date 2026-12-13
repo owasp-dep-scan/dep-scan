@@ -1018,6 +1018,12 @@ def test_documented_capability_table_matches_the_code():
     assert doctor_mod.capability_table_markdown() in text
 
 
+def test_capability_table_notes_end_with_one_full_stop():
+    """The table adds the full stop after each note, so a note that carries
+    its own leaves two."""
+    assert ".." not in doctor_mod.capability_table_markdown()
+
+
 @pytest.mark.parametrize(
     "output, expected",
     [
