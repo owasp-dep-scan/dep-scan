@@ -35,7 +35,9 @@
     "data": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["vulnerabilityDatabase"],
+      "required": [
+        "vulnerabilityDatabase"
+      ],
       "properties": {
         "vulnerabilityDatabase": {
           "$ref": "#/$defs/vulnerabilityDatabase"
@@ -54,22 +56,37 @@
     "tool": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "path", "version", "source", "reason"],
+      "required": [
+        "name",
+        "path",
+        "version",
+        "source",
+        "reason"
+      ],
       "properties": {
         "name": {
           "type": "string",
           "description": "The tool name the capability table refers to, for example cdxgen, golem, dotnet or cdxgen-plugins."
         },
         "path": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The path the tool was found at, or null when it was not found."
         },
         "version": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The version read with the tool's own version option, the plugins manifest, or the installed Python distribution. Null when it could not be read; a null version alone does not make a tool unusable."
         },
         "source": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "enum": [
             "path",
             "env",
@@ -88,7 +105,10 @@
           "description": "The environment variable that named the tool, present only when source is env."
         },
         "reason": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Why the tool is missing or unusable, naming the remedy. The version a tool reports never makes it unusable. Null when the tool satisfies its requirements."
         },
         "minVersion": {
@@ -125,21 +145,33 @@
           "description": "Whether the database files exist. A missing database is a reported state; the doctor command never downloads or repairs one."
         },
         "directory": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The directory vdb keeps the database in."
         },
         "image": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The image reference recorded by the last download marker, or a shards marker. Null when no marker exists."
         },
         "flavor": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The flavor of the recorded image (one of the published flavors, such as full, full-10y or app-only) or shards for a shard-set marker. Null when the marker is missing or names no known flavor."
         },
         "shards": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled", "present"],
+          "required": [
+            "enabled",
+            "present"
+          ],
           "properties": {
             "enabled": {
               "type": "boolean",
@@ -150,14 +182,20 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name", "ageDays"],
+                "required": [
+                  "name",
+                  "ageDays"
+                ],
                 "properties": {
                   "name": {
                     "type": "string",
                     "description": "The shard name in the local store."
                   },
                   "ageDays": {
-                    "type": ["number", "null"],
+                    "type": [
+                      "number",
+                      "null"
+                    ],
                     "description": "The age of the shard in days, or null when the store does not say."
                   }
                 }
@@ -167,15 +205,24 @@
           }
         },
         "createdUtc": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "When the database was built, from vdb's metadata. Null when the metadata is missing or unreadable."
         },
         "ageHours": {
-          "type": ["number", "null"],
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "The age of the database in hours. Null when the build time is unknown."
         },
         "stale": {
-          "type": ["boolean", "null"],
+          "type": [
+            "boolean",
+            "null"
+          ],
           "description": "Whether the database is past VDB_AGE_HOURS. Null when the age is unknown."
         },
         "maxAgeHours": {
@@ -183,19 +230,31 @@
           "description": "The VDB_AGE_HOURS window this installation uses."
         },
         "cveDataCount": {
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "description": "Rows in the cve_data tables at build time, from vdb's metadata. Null when unknown."
         },
         "cveIndexCount": {
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "description": "Rows in the cve_index tables at build time, from vdb's metadata. Null when unknown."
         },
         "extendedMetadataPresent": {
-          "type": ["boolean", "null"],
+          "type": [
+            "boolean",
+            "null"
+          ],
           "description": "Whether the extended search-metadata tables are populated (the *-extended flavors). Null when neither a row count nor the build metadata could answer."
         },
         "cveMetadataRows": {
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "description": "Rows in cve_metadata, counted through a read-only connection. Null when the database could not be opened or the table does not exist."
         }
       }
@@ -218,7 +277,11 @@
         },
         "status": {
           "type": "string",
-          "enum": ["available", "unavailable", "not-implemented"],
+          "enum": [
+            "available",
+            "unavailable",
+            "not-implemented"
+          ],
           "description": "available means every requirement is satisfied on this machine. unavailable names the missing requirements in missing. not-implemented means this dep-scan version does not contain the analysis; the issue field links to where it is designed."
         },
         "missing": {
@@ -250,13 +313,24 @@
             "type": "string"
           },
           "description": "Facts about the analysis behind the capability that a reader must see beside it, for example a finding category its analyzer emits while that category's own capability is not implemented. Empty when there are none. A report written before this field existed leaves it out."
+        },
+        "optional": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The tools the capability reads when they are present, as tool:<name>. They never gate the capability: a missing one is a not-assessed entry in the scan, not an unavailable capability. Empty when there are none. A report written before this field existed leaves it out."
         }
       }
     },
     "platform": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["os", "arch", "libc"],
+      "required": [
+        "os",
+        "arch",
+        "libc"
+      ],
       "properties": {
         "os": {
           "type": "string",
@@ -267,8 +341,15 @@
           "description": "The machine architecture, for example arm64 or x86_64."
         },
         "libc": {
-          "type": ["string", "null"],
-          "enum": ["glibc", "musl", null],
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "glibc",
+            "musl",
+            null
+          ],
           "description": "The C library, which decides the cdxgen plugin binary token on Linux (linux or linuxmusl). Null outside Linux."
         }
       }
