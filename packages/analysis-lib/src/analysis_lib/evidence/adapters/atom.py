@@ -43,8 +43,11 @@ services, so the engine never parses node tags.
 The report schema keeps a witness node to ``file``, ``line``, ``method`` and
 ``symbol``. atom's nodes carry more than that (the source ``code``, the
 ``tags`` string, signatures and class names); the tag string survives as the
-service purls it marks and the rest is left out of the record rather than
-reshaped into fields the schema does not have.
+service purls it marks, and a reached flow also keeps the tag words of its
+first and last nodes as ``sourceTags`` and ``sinkTags`` attributes, because
+the AI data-flow findings read which tags a flow runs between. The rest is
+left out of the record rather than reshaped into fields the schema does
+not have.
 """
 
 import json
@@ -375,6 +378,23 @@ def _flow_record(
     service_purls = _flow_service_purls(flow)
     if service_purls:
         attributes["servicePurls"] = sorted(service_purls)
+    # The tag words the flow runs between, without the package and
+    # component pieces the service walk reads: a prompt-injection flow
+    # is a framework-input source reaching an ai-prompt sink, and no
+    # other record field states either tag.
+    for attribute, node in (
+        ("sourceTags", nodes[0] if nodes else None),
+        ("sinkTags", nodes[-1] if nodes else None),
+    ):
+        if node is None:
+            continue
+        words = [
+            piece
+            for piece in _split_tag_pieces(node.get("tags"))
+            if not piece.startswith(("pkg:", "comp-"))
+        ]
+        if words:
+            attributes[attribute] = words
     return build_record(
         source=source,
         producer=producer,
