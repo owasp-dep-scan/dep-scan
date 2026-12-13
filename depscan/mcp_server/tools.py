@@ -897,6 +897,7 @@ def list_services_tool(args, roots, allow_scans=False, allow_propose=False):
             "name": row["name"],
             "endpoints": row["endpoints"],
             "authentication": row["authentication"],
+            "direction": row["direction"],
             "trustZone": row["trustZone"],
             "source": row["source"],
             "findings": row["findings"],
