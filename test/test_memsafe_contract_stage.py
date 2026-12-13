@@ -236,3 +236,34 @@ def test_bom_properties_without_a_report_name_the_missing_report(tmp_path):
         "the BOM's properties say golem ran its memory-safety pass" in reason
         for reason in scan.not_assessed
     )
+
+
+def test_two_types_of_one_tree_run_the_rusi_pass_once(tmp_path, monkeypatch):
+    from depscan.lib import pipeline
+    from xbom_lib import rusi as rusi_mod
+
+    called = []
+
+    def fake_pass(src_dir, out_path, **kwargs):
+        called.append(out_path)
+        with open(out_path, "w", encoding="utf-8") as fp:
+            json.dump(_load("rusi-findings.json"), fp)
+        return rusi_mod.RusiResult(success=True, report_path=out_path)
+
+    monkeypatch.setattr(rusi_mod, "run_rusi_memory_safety", fake_pass)
+    monkeypatch.setattr(
+        "depscan.lib.pipeline.memory_safety_lib.has_rust_sources", lambda tree: True
+    )
+    ctx, first = _stage_context(
+        tmp_path,
+        "rust",
+        _bom({"type": "library", "name": "shared", "purl": "pkg:cargo/shared@1.0.0"}),
+        src_files=["Cargo.toml"],
+    )
+    second = pipeline.TypeScan(project_type="go")
+    second.bom_files = list(first.bom_files)
+    ctx.scans.append(second)
+    assert pipeline.stage_memory_safety(ctx, first)
+    assert pipeline.stage_memory_safety(ctx, second)
+    assert len(called) == 1, called
+    assert len(_findings(ctx.evidence_records)) == 2

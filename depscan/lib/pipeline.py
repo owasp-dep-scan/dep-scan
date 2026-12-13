@@ -4108,9 +4108,16 @@ def _plugin_memsafe_results(
     for producer in contract_adapter.PRODUCER_NAMES:
         version = _doctor_analyzer_version(producer, ctx)
         found = list(places.get(producer, []))
-        if producer == "rusi" and tree and not _has_memsafe_findings(
-            [document for document, _path in found]
+        rusi_key = "rusi:" + os.path.realpath(tree) if tree else ""
+        if (
+            producer == "rusi"
+            and tree
+            and rusi_key not in ctx.memory_safety_trees
+            and not _has_memsafe_findings([document for document, _path in found])
         ):
+            # One pass per tree: another type of the same scan that reads
+            # the same tree already ran it and holds its findings.
+            ctx.memory_safety_trees[rusi_key] = str(scan.project_type or "")
             document, run = _run_rusi_memsafe_pass(
                 ctx, scan, tree, options, token, unit, not_assessed
             )
