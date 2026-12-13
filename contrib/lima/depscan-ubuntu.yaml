@@ -71,7 +71,12 @@ provision:
     bash nodesource_setup.sh
     apt install -y nodejs
     rm nodesource_setup.sh
-    npm install -g node-gyp @cdxgen/cdxgen@13.9.0
+    npm install -g node-gyp
+    # cdxgen from its master branch, packed and installed like a release.
+    git clone --depth 1 https://github.com/cdxgen/cdxgen.git /tmp/cdxgen-master
+    (cd /tmp/cdxgen-master && npm pack --silent --ignore-scripts --pack-destination /tmp)
+    npm install -g /tmp/cdxgen-cdxgen-*.tgz
+    rm -rf /tmp/cdxgen-master /tmp/cdxgen-cdxgen-*.tgz
     npx node-gyp install
     node -v
     npm -v

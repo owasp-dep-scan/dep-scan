@@ -80,7 +80,7 @@ wheels = [
 
 [[package]]
 name = "appthreat-vulnerability-db"
-version = "7.0.7"
+version = "7.0.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "appdirs" },
@@ -93,9 +93,9 @@ dependencies = [
     { name = "rich" },
     { name = "semver" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/19/c6/c4e2cff92b05005739c7719959709d46d652615a0c5880f68980f27eb13f/appthreat_vulnerability_db-7.0.7.tar.gz", hash = "sha256:5f5115962a3ad4aa9a49b3ca3e95ec73049d2c30727bb752d5d4709709522829", size = 519982, upload-time = "2026-11-24T02:30:35.145Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8a/58/87fcf5bfffd00dadc83bd2dd2d6c70e1b2dd17291820d4b77aa74f06c401/appthreat_vulnerability_db-7.0.9.tar.gz", hash = "sha256:7e0e28eae50d2e80077be9e44892e7b0fde62e3a6ed638527abb2fa8f79078a3", size = 624430, upload-time = "2026-12-12T17:54:36.199Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bb/3d/fc060319423a191c186ec52b7fa916a64d1c8ecc2dcdcbb7fe5792000748/appthreat_vulnerability_db-7.0.7-py3-none-any.whl", hash = "sha256:d56ab43a0211ce6ce70a6634b2c1374862a8f0dfd18228f73b9b3bed593346db", size = 297417, upload-time = "2026-11-24T02:30:33.379Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/00/9653e8d1da18ca114ece3e70896acfc19f231bd61c88acc30614f3a26956/appthreat_vulnerability_db-7.0.9-py3-none-any.whl", hash = "sha256:279feb55bed2335c92a18a70eae9df19458e7f491411cc6918a79f4818c3a106", size = 360882, upload-time = "2026-12-12T17:54:35.167Z" },
 ]
 
 [[package]]
@@ -246,7 +246,7 @@ wheels = [
 [[package]]
 name = "blint"
 version = "4.1.1"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/AppThreat/blint.git?rev=3f29220bf5f664492ccef3eec61658143f833f7f#3f29220bf5f664492ccef3eec61658143f833f7f" }
 dependencies = [
     { name = "apkinspector" },
     { name = "appdirs" },
@@ -260,13 +260,10 @@ dependencies = [
     { name = "orjson" },
     { name = "packageurl-python" },
     { name = "pydantic", extra = ["email"] },
+    { name = "pyelftools" },
     { name = "pyyaml" },
     { name = "rich" },
     { name = "wasm-tools" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/1e/dd/725045c70ee77dfff3952bce3dedbb960bd80e059d81c232a795b725189c/blint-4.1.1.tar.gz", hash = "sha256:3d8d5648e47d017d52951362bd7efe17a185c61d66e51856f3e58c01121d00b0", size = 1322838, upload-time = "2026-11-24T02:33:37.591Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/28/cb/59177172876cad25bde30818e8b1f6a248135ee597856e63e5e16e314a5d/blint-4.1.1-py3-none-any.whl", hash = "sha256:e51b8cb68d8e3f22fc16e9548b9ea6eff55b2fd360655e9f45208270b042df33", size = 1399805, upload-time = "2026-11-24T02:33:36.006Z" },
 ]
 
 [[package]]
@@ -803,7 +800,7 @@ wheels = [
 
 [[package]]
 name = "ds-analysis-lib"
-version = "7.0.0b2"
+version = "7.0.0b3"
 source = { editable = "packages/analysis-lib" }
 dependencies = [
     { name = "appthreat-vulnerability-db" },
@@ -819,7 +816,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.7,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.9,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "jsonschema", specifier = "~=4.26.0" },
@@ -832,7 +829,7 @@ requires-dist = [
 
 [[package]]
 name = "ds-server-lib"
-version = "7.0.0b2"
+version = "7.0.0b3"
 source = { editable = "packages/server-lib" }
 dependencies = [
     { name = "appthreat-vulnerability-db" },
@@ -852,7 +849,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.7,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.9,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "ds-analysis-lib", editable = "packages/analysis-lib" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "~=9.2.0" },
@@ -865,7 +862,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "ds-xbom-lib"
-version = "7.0.0b2"
+version = "7.0.0b3"
 source = { editable = "packages/xbom-lib" }
 
 [[package]]
@@ -1364,70 +1361,79 @@ wheels = [
 
 [[package]]
 name = "multi-demangle"
-version = "2.1.1"
+version = "2.1.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c6/7b/56d77b4171d89276ad93a3ab11fbb2a44d85b0904c0467841cb9d41c5997/multi_demangle-2.1.1.tar.gz", hash = "sha256:e453c1c1286935e0653ffc570a327dc9b2509bba5c29170660d63a1640537366", size = 403237, upload-time = "2026-10-10T16:14:01.897Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/3c/a40da0d36f1653ac0c55d1cdb2751188cb00c0410c4fa14d16254f0269f8/multi_demangle-2.1.2.tar.gz", hash = "sha256:0f2f0fec74cbcdea62608e8fae97bb580834a34ac4c69dd1cd3bee98350e4a5e", size = 406378, upload-time = "2026-12-03T10:31:30.626Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/6f/1b99f955311e1068f6fb5136538475284b82c0e5644e13659319a339be93/multi_demangle-2.1.1-cp311-cp311-macosx_10_12_x86_64.whl", hash = "sha256:c8a8c6138bc7073640b4aec95aeca9450ffe72eb35a744696398b47d7189ddd3", size = 870399, upload-time = "2026-10-10T16:11:36.534Z" },
-    { url = "https://files.pythonhosted.org/packages/d2/e2/707ff37403cd998cb2fbb373720cfa0bec76e60804677346c93dbcba0b44/multi_demangle-2.1.1-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:49fac8d357aaada128acd2056e969f2100f15427eecc68c4f27046a05eedeb3e", size = 846708, upload-time = "2026-10-10T16:11:38.119Z" },
-    { url = "https://files.pythonhosted.org/packages/8b/df/089a2c77f5be03c296b57ef6e1b729c465ee309f42557a3f47fb24dcf01f/multi_demangle-2.1.1-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:2d2ce30022f20f2fa1bca8166eff047c46aa5f6239740b25137b467e87f4331d", size = 945203, upload-time = "2026-10-10T16:11:39.837Z" },
-    { url = "https://files.pythonhosted.org/packages/f2/d2/3d95156569dcffc2d1f574a63d11bfd62fb317959a50d89f13fb6c3e5914/multi_demangle-2.1.1-cp311-cp311-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:323d89bd07a749416e0f6ae547ab0b93cd8a32672631ba51508bc3d85ac544b9", size = 1039475, upload-time = "2026-10-10T16:11:41.486Z" },
-    { url = "https://files.pythonhosted.org/packages/a6/13/8529c6bd59ad17a6d86ea838f0aab274c9946d6e4a596dc7c789aa02b9d1/multi_demangle-2.1.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:33a347c7c294407d2185682afb6d18bcbc2127cbae3f3c997b9d508849f59b82", size = 948069, upload-time = "2026-10-10T16:11:43.491Z" },
-    { url = "https://files.pythonhosted.org/packages/56/d1/ea2f4ecb8cf2cade73077f8d9aaddc84bd9ef50745d988264f234b748561/multi_demangle-2.1.1-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:3e60b780e249e8118356944156cf5fd9ae5be8fa4c5089464dc6b864b943beb6", size = 7386240, upload-time = "2026-10-10T16:11:45.661Z" },
-    { url = "https://files.pythonhosted.org/packages/f9/0a/bddc7be8eb1e29f3b30bd46a77f3f6ea18311671e94d54c46e79980b7db0/multi_demangle-2.1.1-cp311-cp311-musllinux_1_2_i686.whl", hash = "sha256:e3ec35fb7df1de53aab62bb9fb8d8697ea592eb4cb02b9868c1a8dd27c131884", size = 7548798, upload-time = "2026-10-10T16:11:48.223Z" },
-    { url = "https://files.pythonhosted.org/packages/cc/40/1a13a6b57d6c0e0b5ae40e56af220dbf53bc7324bf2991ed2626e625f675/multi_demangle-2.1.1-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:33e081b67280188d52be51a5cb37f610e12ebab971a84184fed0ab178c0b4bcc", size = 7615844, upload-time = "2026-10-10T16:11:50.675Z" },
-    { url = "https://files.pythonhosted.org/packages/21/1a/0d1f411c4acbbb7a6a1c68ad408cb15851ee5f8df49a45acecafc7454ea4/multi_demangle-2.1.1-cp311-cp311-win_amd64.whl", hash = "sha256:76d5e7013bd3b5337b07176d2304ce40cb86b5657f4a1ace40f76a87277fbb85", size = 766132, upload-time = "2026-10-10T16:11:52.645Z" },
-    { url = "https://files.pythonhosted.org/packages/b5/68/3f4fb942440421fcc37304c11647f0e211fa4c670e8b4953aee62bedc82b/multi_demangle-2.1.1-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:3d64afbde0d1d0007213eb56b12e293c1a587a5fb747354894edd36040b12e04", size = 868215, upload-time = "2026-10-10T16:11:54.468Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/59/12531b03977de0b6eb735c1098e9c52e9d1d9389b657c2b15e41d6a8408e/multi_demangle-2.1.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:ad5bf3f6815c35255e4940509b8f065e398333e134b55bfab11852bbee5124dc", size = 842509, upload-time = "2026-10-10T16:11:56.147Z" },
-    { url = "https://files.pythonhosted.org/packages/73/90/bf8a495e8dcb6995234b378b6b140d332de3b7af6e6a2698818016cbc0bd/multi_demangle-2.1.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:65cf7aba8fc874d0f5cc74fd8d9265e09886ab616d5910ea5f37bc4db80b24e1", size = 941076, upload-time = "2026-10-10T16:11:57.794Z" },
-    { url = "https://files.pythonhosted.org/packages/5a/11/54ace15d404174a8ad5e81cc759319653da13c6e91ebe641000282fc2941/multi_demangle-2.1.1-cp312-cp312-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:142cdf5ee06a8fa1dc328cd0815108f6ae395a2a917c535ca08c4b99134eed31", size = 1032643, upload-time = "2026-10-10T16:11:59.558Z" },
-    { url = "https://files.pythonhosted.org/packages/69/a5/203a192f2a7ed1bcafc10566d37b972e81f60864688aee213011934e0ef0/multi_demangle-2.1.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ba48bdcf225ef6f7134cdcfca8bcc1ca92df807a067eed39e2bd535934fb191b", size = 944573, upload-time = "2026-10-10T16:12:01.282Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/93/799a0ea36c75ab9ac59a2479ea8dd9e5540f5d9e6f6e686787f02ee21261/multi_demangle-2.1.1-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:55d4dc7e7831850e0cf43ca99cfe872044ca84000916170be8b22bf3c73d2976", size = 7382073, upload-time = "2026-10-10T16:12:03.418Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/af/5b2b26e55e6d393eec6f035696d7dd22713d47d6e80cd3630b1a072158d9/multi_demangle-2.1.1-cp312-cp312-musllinux_1_2_i686.whl", hash = "sha256:2bcd4a6e54598c1a45f656b20ae9d11943ef6b2ee6657e5eb850face1a62f21f", size = 7542962, upload-time = "2026-10-10T16:12:05.798Z" },
-    { url = "https://files.pythonhosted.org/packages/6c/a7/8254b550c0f6fe172c4d0a481b51b56e1cefcad313999d0452ff7960d5a4/multi_demangle-2.1.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:e35fa04c534248c7c7b18bda2d2bcb05bb581899a6a87aee253d64d5dac35f60", size = 7611990, upload-time = "2026-10-10T16:12:08.531Z" },
-    { url = "https://files.pythonhosted.org/packages/7b/12/6298a85b6e9a02641cc33b31db4ceb11820c22b69c6d2a50f2eb8451348e/multi_demangle-2.1.1-cp312-cp312-win_amd64.whl", hash = "sha256:a24686a6eb7615f3dee75797ebcf7826c3da2e8420c4fd53e78ba5a0b72e252d", size = 765431, upload-time = "2026-10-10T16:12:11.095Z" },
-    { url = "https://files.pythonhosted.org/packages/e5/54/898652cf08598459a3385830d1d935d6083cb292dba66210864805791141/multi_demangle-2.1.1-cp313-cp313-macosx_10_12_x86_64.whl", hash = "sha256:053fa9a994a40d9772a6339c990295d62c446112ba74aa99e43e5d2b96a730f9", size = 869245, upload-time = "2026-10-10T16:12:12.967Z" },
-    { url = "https://files.pythonhosted.org/packages/82/eb/91ea08762f2f816974ad960cf1c2f8f8041c8138440e92496ac36d6f6d66/multi_demangle-2.1.1-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:dd21739f687043e2a036487b6c22b14fbc0e12217400ae46969df1d73992328b", size = 838835, upload-time = "2026-10-10T16:12:14.641Z" },
-    { url = "https://files.pythonhosted.org/packages/28/54/8f74977d2a7fe74b5d84b827d187aa78ae11902f42369f7efe7ffd060d60/multi_demangle-2.1.1-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:84b49d7d1a42e7d79c16d10560e367f2ab011ddccbab6d6f9f06ced008eb3e5a", size = 941249, upload-time = "2026-10-10T16:12:16.333Z" },
-    { url = "https://files.pythonhosted.org/packages/bb/38/d46ec020f65e4ba0b97042024a015d42b3eda3e8333e031f83f5ef7cf60d/multi_demangle-2.1.1-cp313-cp313-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:35ebccc51ff56a764de8b2138c8e2c01582dd8fc65d157e3ebcb8afd2c2bfa94", size = 1033717, upload-time = "2026-10-10T16:12:18.027Z" },
-    { url = "https://files.pythonhosted.org/packages/2b/29/98c3a43d526ae79148fbb15769b070a20540567c6ec9a8644f5c457b03b4/multi_demangle-2.1.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:f0d5a5c26b39c20d91116e0c1bb057163e2942b7d1baaaab6fabd58f228837b4", size = 944091, upload-time = "2026-10-10T16:12:20.023Z" },
-    { url = "https://files.pythonhosted.org/packages/c4/28/4023dac6f8c684fd8eb88167c56572ffdc26c7f907094341b6c157178751/multi_demangle-2.1.1-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:9553d921ef01851a4ec8dd1cc64c0a69ba4aedbe2b0c5caaf2b2e0ceabe5fb54", size = 7381782, upload-time = "2026-10-10T16:12:22.25Z" },
-    { url = "https://files.pythonhosted.org/packages/5d/e0/f1f7505863d8e4664ae28bf756a22bbe87c2833f5981d54392b4c008f3d2/multi_demangle-2.1.1-cp313-cp313-musllinux_1_2_i686.whl", hash = "sha256:bb109034e0d28410ef8f8308bb5941fd732faf6e6e4df161aec41dba8eb1259b", size = 7544210, upload-time = "2026-10-10T16:12:25.034Z" },
-    { url = "https://files.pythonhosted.org/packages/ef/bb/bf02818252b360a3d8bea41341db0f9328a85049b1428fc248ec8bf2ef7e/multi_demangle-2.1.1-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:650d2a00828e23ebd644b56d2e49bf206abb838d133c81aa571a1a50d0940d57", size = 7611110, upload-time = "2026-10-10T16:12:27.78Z" },
-    { url = "https://files.pythonhosted.org/packages/10/7c/58fa6d676c025059e0b881100d2ae25016bafb3daf5fd17553203c816ece/multi_demangle-2.1.1-cp313-cp313-win_amd64.whl", hash = "sha256:5ca6432c050414bdb6b5e1ef7d70cd3f884372840699be2745b3b673bc74546c", size = 764721, upload-time = "2026-10-10T16:12:29.768Z" },
-    { url = "https://files.pythonhosted.org/packages/14/0a/72adc441acdbdcdbc9bad28af01dd3f42d02db54cbd47fb0415c45cfaff5/multi_demangle-2.1.1-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:311de426ef2144b138000495b5c26a40d3e126fb6ccf1c5443b8992c36a17965", size = 868777, upload-time = "2026-10-10T16:12:31.522Z" },
-    { url = "https://files.pythonhosted.org/packages/0e/b2/98d51a502b40da628d612b13b7e68f2c0a4ba5ed2cfbcc2564c32b80d265/multi_demangle-2.1.1-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:371cdf830332703aadf419461dcdc7bc988823fc99d8e6ebe1acfd3b554c2294", size = 843143, upload-time = "2026-10-10T16:12:33.194Z" },
-    { url = "https://files.pythonhosted.org/packages/0c/a7/e33584fcdc59d822841f4ab9d1a1f411ad3a4f0d7536bf15fdca3bb36bb5/multi_demangle-2.1.1-cp314-cp314-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:bfadc1b22241eab2bb8a1d20943327f171a91677e766347384a54bd4ae05a02b", size = 941932, upload-time = "2026-10-10T16:12:35.321Z" },
-    { url = "https://files.pythonhosted.org/packages/1d/10/bde1cb765292c238a83a5ffcf2ff2df320be74c88836ccec6bba828171a5/multi_demangle-2.1.1-cp314-cp314-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:3aedfbe2f71a2152c1c5adb601dca7c1e73c55ac1bca8cebe8d1389bc6c9adc6", size = 1034008, upload-time = "2026-10-10T16:12:37.323Z" },
-    { url = "https://files.pythonhosted.org/packages/6f/19/0a3815918c5d1bec5762823d5a7b72fa1671d7e40b9fcfb97a0bfded2279/multi_demangle-2.1.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5cea72a7f70ae37d0794dbc42e76a04c8028381c66e7c51a8ccfcfbcee2fc506", size = 947179, upload-time = "2026-10-10T16:12:39.272Z" },
-    { url = "https://files.pythonhosted.org/packages/a0/a2/33dd19c5214804fdfb1c122af130a99a3c17f51cde623af152bd4da7b186/multi_demangle-2.1.1-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:276379bec0a5fbfcc8f33414713a1379b9948235cecc7d0b529424c2c04516c8", size = 7383378, upload-time = "2026-10-10T16:12:41.428Z" },
-    { url = "https://files.pythonhosted.org/packages/1b/45/39de97407f43363f19a52ca93eb110a9ae79a98e6fcf9c333f2625d47a21/multi_demangle-2.1.1-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:42e676b6759d3844a534ade1c9bfb32375c247bb71c456826e5f235c1d1e9a6e", size = 7545215, upload-time = "2026-10-10T16:12:43.977Z" },
-    { url = "https://files.pythonhosted.org/packages/6b/da/9417697fa5ef541b67266d8ec0fb98c2a887e953af0ede37bf999e515635/multi_demangle-2.1.1-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:3bfca9c81353173b77d9ab7a2070e8e6ff2ebcc04861bc4be2038181e290751a", size = 7612128, upload-time = "2026-10-10T16:12:46.51Z" },
-    { url = "https://files.pythonhosted.org/packages/11/77/b2372e1e6824a060a5cf5cc351bb0364c065188f8bd443c322f80288747e/multi_demangle-2.1.1-cp314-cp314-win_amd64.whl", hash = "sha256:d3ab785e385bccc81f94dae58eaddcad9402997c1c9a1fe389dbc1fccd4fe8de", size = 764860, upload-time = "2026-10-10T16:12:48.515Z" },
-    { url = "https://files.pythonhosted.org/packages/fc/58/554d9a45a003ce9a333d57ebda9d774f27c3fe51f585dde98a40f8ad291b/multi_demangle-2.1.1-cp314-cp314t-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:f0ec9977396421d001f353a3ac18cfdf6c6e5913582dba02f39b347478914332", size = 942159, upload-time = "2026-10-10T16:12:50.203Z" },
-    { url = "https://files.pythonhosted.org/packages/d6/f7/a0f4a1f1154b7758e74c7266a3a605ddef96a49c89bd4c7388eaa6596b69/multi_demangle-2.1.1-cp314-cp314t-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:a8cdb56cf4ee3935964ccedf1d02c296e96c1b7fbd40eb87703fa63b2cee8369", size = 1033207, upload-time = "2026-10-10T16:12:51.88Z" },
-    { url = "https://files.pythonhosted.org/packages/ce/9e/08ad2515ac803ebcf0699a17546ebadb3f0b3cce777104a8e5331426a6d3/multi_demangle-2.1.1-cp314-cp314t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:d3b9966d683e1c095c04ae2e9d175888d6012a68dad6dd952f52bf0b3154e747", size = 945333, upload-time = "2026-10-10T16:12:54.143Z" },
-    { url = "https://files.pythonhosted.org/packages/c7/dc/203a7363eaf223bc0ed381d4cb282ade58a106e58dc18334368cd873c9f1/multi_demangle-2.1.1-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:9c871f508072616a900f6a2f361f5cac19301e2ea1a0b173aaf898e75f6f112c", size = 7383349, upload-time = "2026-10-10T16:12:56.308Z" },
-    { url = "https://files.pythonhosted.org/packages/e1/de/b17ca6c912aa39c2755d2ebcaae698b8f555247f5255a104b9fcf29bdd6e/multi_demangle-2.1.1-cp314-cp314t-musllinux_1_2_i686.whl", hash = "sha256:9b9dde326895c7e50e7ee317c7a47add0ad645a47d1d1a570a708377558594f8", size = 7543885, upload-time = "2026-10-10T16:12:58.791Z" },
-    { url = "https://files.pythonhosted.org/packages/94/66/5131c1b87f2e41ffd88c191570dc6bb99acfd6ff39ca06c9ed140830eb62/multi_demangle-2.1.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:6e076e58a4909ca8c1cd0d2ea43a2fc0528800012006708cfb3b2377de03d3d0", size = 7612125, upload-time = "2026-10-10T16:13:01.621Z" },
-    { url = "https://files.pythonhosted.org/packages/89/c1/eadd3e3b781e8a4e56ac66473346b60d86215526af55195d40b3f194e392/multi_demangle-2.1.1-cp315-cp315-macosx_10_12_x86_64.whl", hash = "sha256:c1a3706e2ea06318a93da6820ff2c01f32b864c7ddd3f180be9966f419c757f7", size = 870779, upload-time = "2026-10-10T16:13:03.919Z" },
-    { url = "https://files.pythonhosted.org/packages/8b/52/14c42ce51b2f2ab902bdad6b93dbcfc3c4a0ff2a6ebc3032b63f9425c123/multi_demangle-2.1.1-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:d8093cf54fceb98c8eb2da77e8312946fa8186854d1f430d3639a545133d07f9", size = 843290, upload-time = "2026-10-10T16:13:06.008Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/d9/b24be26ccf70121b724b35d426275ae4dea32cb7beec31679dc82b22eeed/multi_demangle-2.1.1-cp315-cp315-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:e6b5e9f7896ffd8d34bd2f4e24e484210d2a7db26c83adf38b58a1fe55b6df7c", size = 941775, upload-time = "2026-10-10T16:13:08.008Z" },
-    { url = "https://files.pythonhosted.org/packages/92/fb/92330c0f51004c5f727734850b148827a8f6e012ef40502fbf090c5897ce/multi_demangle-2.1.1-cp315-cp315-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:e7f2c0d8c04bb0bfc680adbe2ec78481e72ccf49b7fbc954a22df0d98a81cc75", size = 1035004, upload-time = "2026-10-10T16:13:10.345Z" },
-    { url = "https://files.pythonhosted.org/packages/8e/88/073c06f23760594d3e9a70f372c0a342982871e7e7601a78eb100fe08d58/multi_demangle-2.1.1-cp315-cp315-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:0b8ea0339108eea3da4106fef3ea53def1ae5166ed9b5e6c111a8bd0485afd5d", size = 947387, upload-time = "2026-10-10T16:13:12.047Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/b6/a3482b68a3cf655555880fb1d011e67b911c6b02f75cea5442eac7039bcb/multi_demangle-2.1.1-cp315-cp315-win32.whl", hash = "sha256:a3c8bb0588e0b2e6785551e84264be4f229516b206de160fcfe238b31aa70de1", size = 706823, upload-time = "2026-10-10T16:13:14.004Z" },
-    { url = "https://files.pythonhosted.org/packages/30/1d/faec46d8e814e1208c04544b1693f5713dc4ba29a3dffb4e54064214891d/multi_demangle-2.1.1-cp315-cp315-win_amd64.whl", hash = "sha256:649705943610bd8e96882a9a74823f2611be95105bd0e10dcdce3fd3acf06585", size = 765374, upload-time = "2026-10-10T16:13:15.715Z" },
-    { url = "https://files.pythonhosted.org/packages/59/bb/4e1bf65bdcfcb260caba0c9094b72f4a3b5a5eee344ecc3f02eb90c5f9dc/multi_demangle-2.1.1-cp315-cp315t-macosx_10_12_x86_64.whl", hash = "sha256:e95f32c103098c74600f1c78fee290035b90278edb67cc1f4483ea1645aa9977", size = 870457, upload-time = "2026-10-10T16:13:17.485Z" },
-    { url = "https://files.pythonhosted.org/packages/a2/4d/9161a82bd30664a8ddc87a7567a1502048f2d136fa6e68d5d017c2ab860f/multi_demangle-2.1.1-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:ce5685a432154f823a51b3c960afc9b78085932a34e864ed7062ff164b7544ca", size = 841583, upload-time = "2026-10-10T16:13:19.82Z" },
-    { url = "https://files.pythonhosted.org/packages/7d/8b/efb70330493129ed70d96a918b2a26ab443841889a87e009a60048fdcc80/multi_demangle-2.1.1-cp315-cp315t-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:83c6b6be37208c95b4f857b27853fbc93eeccf8eb89edb7e5379ec75d772c7b3", size = 941162, upload-time = "2026-10-10T16:13:21.751Z" },
-    { url = "https://files.pythonhosted.org/packages/f6/26/de7989c52ed7b506be2bb0f9120cfb1e332746bbf73fb44cd47a9e1e3cc4/multi_demangle-2.1.1-cp315-cp315t-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:6e35a811bd5b84a2badc1e8c7b5c8eb335ae32defa73e15a7775fa603a437d1b", size = 1033739, upload-time = "2026-10-10T16:13:23.488Z" },
-    { url = "https://files.pythonhosted.org/packages/82/53/5d4657a404af71cd9337bb49bd49e0e6071a3e3851fa34ca054e5f77cfac/multi_demangle-2.1.1-cp315-cp315t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:2f511be5d9c73b0fb1dabf2affc688a1fa7d6f7860003b3c4ea19063742525ab", size = 945923, upload-time = "2026-10-10T16:13:25.289Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/93/09b83b8ff2ae3cff41079449cd629edbb97102c2f85d07115344fc5d443f/multi_demangle-2.1.1-pp311-pypy311_pp73-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:c69643e8a5517888d4ad4a622678ed978352ee3a323c106933299e83872af34d", size = 947066, upload-time = "2026-10-10T16:13:49.169Z" },
-    { url = "https://files.pythonhosted.org/packages/de/21/ac94e1d2224e3d6ae9d2a3e1dd914d56f8fffdc4483aed3c41e40b4cb266/multi_demangle-2.1.1-pp311-pypy311_pp73-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:307c0e25d8135bba2ff81ac33b4eba038aa100ed0e22f04a908d54ff0f4030d0", size = 1039685, upload-time = "2026-10-10T16:13:50.879Z" },
-    { url = "https://files.pythonhosted.org/packages/00/80/c5372cebe2153f207ac798f0f542fa6c01225a4655c30337c8c9e54dd5fc/multi_demangle-2.1.1-pp311-pypy311_pp73-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5184791866b9278fb0c936d198c8221ab419a68aa1627aeaca7beb88c2a4cd7f", size = 949618, upload-time = "2026-10-10T16:13:52.84Z" },
-    { url = "https://files.pythonhosted.org/packages/e2/71/edd790e5819104539e7a752a3ec0e09283ca0c3b81334dac1411c2b9547e/multi_demangle-2.1.1-pp311-pypy311_pp73-musllinux_1_2_aarch64.whl", hash = "sha256:f09fd666dcb89297b9077e5a69d264f3d70222ad4b360a6dd465fff8a2d4aa6f", size = 7387749, upload-time = "2026-10-10T16:13:54.994Z" },
-    { url = "https://files.pythonhosted.org/packages/09/63/14496bd4e930625c7d0dc5dac28c0ed134d98ddc675494d067e4d2f77958/multi_demangle-2.1.1-pp311-pypy311_pp73-musllinux_1_2_i686.whl", hash = "sha256:d9530589eb951ef7e6d2f8de2b8325758f5117b53cd3d16a183584aaeede2c04", size = 7550130, upload-time = "2026-10-10T16:13:57.476Z" },
-    { url = "https://files.pythonhosted.org/packages/cf/d0/8df0e6c93235dcf2875a238e12954dab3c55742a082fdad672c82d423da7/multi_demangle-2.1.1-pp311-pypy311_pp73-musllinux_1_2_x86_64.whl", hash = "sha256:9d6d09bb951a47c6caf705553488f336563ef6d6a2591504a61c1a95e9e36198", size = 7618628, upload-time = "2026-10-10T16:13:59.828Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/8d/1cec71248a6eb37ee5efa104d2a57ea3f2c4902ca8e5265face74834eefe/multi_demangle-2.1.2-cp311-cp311-macosx_10_12_x86_64.whl", hash = "sha256:380b2797a56b3d4da149135879b1b83054d848f2c6a6ebc62b1dce3d041adb72", size = 869196, upload-time = "2026-12-03T10:29:23.48Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/46/3951f44bbfdb2e9496569437fb7b082becd90d93f931f778b8902faecaa2/multi_demangle-2.1.2-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:b0a42c161c62d294916083b4a9e1bfe475fd79d29c4b879ffa874ffc3a6f411a", size = 847229, upload-time = "2026-12-03T10:29:25.101Z" },
+    { url = "https://files.pythonhosted.org/packages/11/63/de8eca3a150545513192211a8c18ad6930591cb5f3458b101a4800b5a847/multi_demangle-2.1.2-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3d869fede95cee36ec50b136b6591e73283e1f5709a5125f54e49e1fb582ce14", size = 948301, upload-time = "2026-12-03T10:29:27.125Z" },
+    { url = "https://files.pythonhosted.org/packages/02/05/9e518a234731012149587be7e9cc3209879f19af3c07b980cccd35e775e6/multi_demangle-2.1.2-cp311-cp311-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:0ee2321985d4fef90fba7f4bf9dc2da987a4c2c78c5b99f90c087b892026840d", size = 1041421, upload-time = "2026-12-03T10:29:28.812Z" },
+    { url = "https://files.pythonhosted.org/packages/68/89/753dd2f311ec13c9868aa132474ca2d25126e71ff89604c249e434b9c27e/multi_demangle-2.1.2-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e648566b72f6b82924fcc764d3dee8d915d7bda6e1706bf56c821d841dd32a23", size = 950038, upload-time = "2026-12-03T10:29:30.724Z" },
+    { url = "https://files.pythonhosted.org/packages/60/da/35849ec65860d36af74f3cd3e4a65ffa754d303c7049b4f443533fa91f01/multi_demangle-2.1.2-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:43b8f52c10818a3f17714986b58ded78401f5f0feeb10f9fafe2e2fbd8a4c388", size = 7389128, upload-time = "2026-12-03T10:29:32.444Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/90/48cc1d222c33e31134377cdd04d131604f0ad7c16d46045ff89cb0e4c95f/multi_demangle-2.1.2-cp311-cp311-musllinux_1_2_i686.whl", hash = "sha256:d14febfdbd0dd7d31849f69a888f0820ba4e81ef92495629bcfee147140cb01a", size = 7550583, upload-time = "2026-12-03T10:29:34.565Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/58/e2cbe99ab7a2753c93f379cf852a6a2a9b0fd1262b30870d614f71f9491c/multi_demangle-2.1.2-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:e904ef982ee51dd1fcfaa112f4f3ee569d39d50f2674119689275a99850c7135", size = 7619239, upload-time = "2026-12-03T10:29:36.809Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/58/17acc068b06e28434242724af4f267fac78f763b5d2827bab93f7e7881c4/multi_demangle-2.1.2-cp311-cp311-win_amd64.whl", hash = "sha256:9e8604fad9d8dc2d565fd944504e6e880410eddd19a34913e33fdd5ec06597d8", size = 773481, upload-time = "2026-12-03T10:29:38.418Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/a4/e124903299fc53e08d86f22652d9eb286490ad8a1b922a3064129a8071be/multi_demangle-2.1.2-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:e0c20bbf4393bc03fd49669a2f9a4f0eaf5358717127fe336b398c839a6fe43d", size = 866413, upload-time = "2026-12-03T10:29:39.952Z" },
+    { url = "https://files.pythonhosted.org/packages/79/08/5167d3d2b1a5a3e12bcdc787d1cbdb7d1fc26a70f76cfeb9a8c2e4683929/multi_demangle-2.1.2-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:d020ee9fdeb16eba17e9f76aaaa00174e134bdb0a895d6043e706bef43ee8d69", size = 844983, upload-time = "2026-12-03T10:29:42Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/8c/2ac5857dc274856bdb41022a5fbc9ddc13f4b6736588138012233a27b504/multi_demangle-2.1.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3ac292bf7f1bfc60568528bc6e59dcc1bd93e575750fd32afd761a556fb85e90", size = 941847, upload-time = "2026-12-03T10:29:43.8Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/14/e693ff853ae7a641cd4cb78292dfc29068863d17fb5dcdcaba3ba0289209/multi_demangle-2.1.2-cp312-cp312-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:395c47d27590f197d7d8850cf2d276806dbd6320299085c1e602260bac76743a", size = 1035845, upload-time = "2026-12-03T10:29:45.182Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/53/3b1a888582e4f17beb9843599b658ab15dc22880a445aec80acefc3d7653/multi_demangle-2.1.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:cbc9dc76dc0af24f3e763ec27770cd9c7fefd465730ecf0337027b6dc43e7070", size = 947337, upload-time = "2026-12-03T10:29:46.527Z" },
+    { url = "https://files.pythonhosted.org/packages/08/71/907483e7681fea75e6ff02248bfbcac8b96d8169b2f549de982101eb63e1/multi_demangle-2.1.2-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:2a90906c3d4a55e9d3596dc665e6b6b475372889b08b377e64c1de440ed9e379", size = 7382389, upload-time = "2026-12-03T10:29:48.242Z" },
+    { url = "https://files.pythonhosted.org/packages/84/ad/2cc424d983ec179681342b0e9fc079a644e6ff6c188124b321b92acaddc1/multi_demangle-2.1.2-cp312-cp312-musllinux_1_2_i686.whl", hash = "sha256:b77e874f0e6f9ddf14f5727eaf0ee8a3e65ced6b7389cd5c64ba35b477ee9887", size = 7545755, upload-time = "2026-12-03T10:29:50.655Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/f5/cb81717f6a3cc616a75689c24e80f11b1cdd5411237a0d6079ea6df11148/multi_demangle-2.1.2-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:3ba3e9128488851e183db9841bfe8d99ac808c7cb2b6a2e95ce0e26692805bb4", size = 7615255, upload-time = "2026-12-03T10:29:53.347Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/c9/1ab2551c9d6f8cbdf1a19577bfdf0752a224f80c6c0df639fcda9c011b63/multi_demangle-2.1.2-cp312-cp312-win_amd64.whl", hash = "sha256:1a5a9dbaf3f207f1724b242b913b423d0a39f62e8a206faeea5b86f2d9af967b", size = 772561, upload-time = "2026-12-03T10:29:55.155Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/e0/06e0ce80f8eb776c1a83dff05e43dd85d816ec7eceb7d417adc5f1e8532e/multi_demangle-2.1.2-cp313-cp313-macosx_10_12_x86_64.whl", hash = "sha256:0220453a79c81c4c32cac263fe30df306551f361d038710c0b9c3d8fd2d0a6d0", size = 865736, upload-time = "2026-12-03T10:29:56.512Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/85/704187aeaf80a3b788dbd078cb62ac0e7ab6123a5029c4bc8a4029eba45f/multi_demangle-2.1.2-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:5b35e7e31aa583e2c50c7693f1cad9cf6bc2d4c281c4156101a98bd8f4987ab3", size = 843090, upload-time = "2026-12-03T10:29:58.474Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/2e/e28daf40d3b6ecc1759554714a52102e08f3f4cd721cddcd151530e5348e/multi_demangle-2.1.2-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e53b23f02ca9e4b1a66237e20fd9938000cef656fa2f794da42b580c0fd06a35", size = 941765, upload-time = "2026-12-03T10:29:59.879Z" },
+    { url = "https://files.pythonhosted.org/packages/42/2b/c18a6d1c0851861445f3cb81bc555fa08ac51a5bf8e2bee0693c0c6feb94/multi_demangle-2.1.2-cp313-cp313-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:171d082e61528b2d2a25cd2150b4c9c772d590129258262f7bb9c10867469b49", size = 1035195, upload-time = "2026-12-03T10:30:01.667Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/56/4f8952a0e3a21f15f3016c8591649f7ac1c99ab3fcc7bd30a0bd105b3557/multi_demangle-2.1.2-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ced9d23a9daedbf1b496483b877b9bd730bc5010d4839e059af5ed010f04f675", size = 946841, upload-time = "2026-12-03T10:30:03.094Z" },
+    { url = "https://files.pythonhosted.org/packages/25/60/7972f44f188b85e9386d354cdfabc356931551099dcdbc35eceb3364e8e3/multi_demangle-2.1.2-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:85cba53b56735c5ab069d0cd863a226b4c25edacda9174a77e5d2377a558bb0f", size = 7381923, upload-time = "2026-12-03T10:30:04.846Z" },
+    { url = "https://files.pythonhosted.org/packages/53/10/c2c7994f8908f2b8fa56cde7eb28f4a22c6d3a3b8e2a7c07d3f8f8613950/multi_demangle-2.1.2-cp313-cp313-musllinux_1_2_i686.whl", hash = "sha256:fa65226301eff360b771c51bd003fb3f7bf9eb4dfa309c7d5a3f85111d74b24b", size = 7545673, upload-time = "2026-12-03T10:30:07.1Z" },
+    { url = "https://files.pythonhosted.org/packages/71/6e/da418cf8848008d1d22ac5aa59e7f9132e71e64c0797701e079431bd8f06/multi_demangle-2.1.2-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:9f3a0c0f888649d80cb10cb3da5d9099997c75b3d53314e37d52a07547f60757", size = 7615011, upload-time = "2026-12-03T10:30:09.156Z" },
+    { url = "https://files.pythonhosted.org/packages/61/e1/1f467f2da4de95580bb12990f6ff93eccdf6e99a68f7e1fd43ef31b5f1a7/multi_demangle-2.1.2-cp313-cp313-win_amd64.whl", hash = "sha256:27a2ca89842ac57da43a8cc7d85d64ef94caea226cca75806ef8320f0c6b13db", size = 771885, upload-time = "2026-12-03T10:30:10.873Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/94/1143761451f8f882d7ab2943bd1b4800abc91f76a225623df1f54709c9e6/multi_demangle-2.1.2-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:aed9ab642d0eeb72fd5f4a510c07ca1f681105c707ff4b108f7fd9a1b470f189", size = 867565, upload-time = "2026-12-03T10:30:12.628Z" },
+    { url = "https://files.pythonhosted.org/packages/50/65/56a57da6e563acbd5ab2b6f66bc45e04fae978c06e3040ff58aecadf1a46/multi_demangle-2.1.2-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:c8c01de70f0a8bab34e6d77c51c95018a0135ffd4051bea8fc2d3113a7990b9c", size = 845232, upload-time = "2026-12-03T10:30:14.155Z" },
+    { url = "https://files.pythonhosted.org/packages/92/23/cf6e1f1f2723ea39370d5b11892b8115d4fec953792e425be8ee755a31e2/multi_demangle-2.1.2-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:f67ca69d9eb61e72af938b9534c76f1e1553e02e05ded39a4cf24e8d4ee97fff", size = 944796, upload-time = "2026-12-03T10:30:16.544Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/31/3b649a0d41145d28e991ee35fcdf9c307ceafe501050250d85de496cddec/multi_demangle-2.1.2-cp314-cp314-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:37635ed688a965c1697dbe3f64e813680cb441847d19084273befdc1296e7de4", size = 1036348, upload-time = "2026-12-03T10:30:18.317Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/bd/72185a729dd059123deec3eb27f7546d28598ef77fbbceaef0a3d2d8f0fd/multi_demangle-2.1.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:294bc342e639b79e04a7188722538a270bf7bb4ba605976ee8bada4f6c5f688c", size = 945532, upload-time = "2026-12-03T10:30:19.792Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/86/abba2ab34c6e883aa543e71ea71e18e3d54693cca1a3de9c5b3a63894740/multi_demangle-2.1.2-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:4f9a3c0e6ecf460c6378df187bef2ce953fb6c88acb9fd282ff0e56a251b7248", size = 7386284, upload-time = "2026-12-03T10:30:21.668Z" },
+    { url = "https://files.pythonhosted.org/packages/04/aa/d71751e1566f9749c200fdf066f208b9550283bb321e2967a4dd5c315147/multi_demangle-2.1.2-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:8ac9d67f1dc7df2cb8f76afdea155f8d41bdff610e3b581e9565a8fee56c1989", size = 7546611, upload-time = "2026-12-03T10:30:23.954Z" },
+    { url = "https://files.pythonhosted.org/packages/db/97/b30ab5b837b3732fcdb1a08e6283cf1981267535b32e2c9bf5442fe8a530/multi_demangle-2.1.2-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:fb04fbe304e366fa92b3be2bf87bcc4f3bdac633fc13f9fca00834edcc62cd05", size = 7613623, upload-time = "2026-12-03T10:30:26.063Z" },
+    { url = "https://files.pythonhosted.org/packages/60/3f/1b3a0cde1cfaa09d56995c74eca6b82bada6772b201112ce2a7ce628a553/multi_demangle-2.1.2-cp314-cp314-win_amd64.whl", hash = "sha256:ef82c1799f237389fd5900673c669be01b4efb8ec40d1dd91cfd643bfbf3ae50", size = 772762, upload-time = "2026-12-03T10:30:28.368Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/4f/4b9144d14e1fbe6ecffbde574eb81b526a7793928147df5ba9e71ea5cec1/multi_demangle-2.1.2-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:271cc4a228440b5ef8c1d84c9df269b78a850866a32e25b1e934c1c78ce32665", size = 943673, upload-time = "2026-12-03T10:30:29.841Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/42/38b71f7d2bb3a55310796a2d9d33a88143cf814a6cadb0c18c92ddcac416/multi_demangle-2.1.2-cp314-cp314t-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:92cdc3f3da4449d86d8ca8124e77a9b001f8826b9364f74c65aa30c1e15393b9", size = 1036513, upload-time = "2026-12-03T10:30:31.406Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/f2/813faf17fe37b9af95102965b8c917276e2f7c9155a9214d03554bd5132d/multi_demangle-2.1.2-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5c54384040aa36878414ba884db48dd23f0f3302f9d388d0bb0634c67271251e", size = 948116, upload-time = "2026-12-03T10:30:32.897Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/31/ae7e67d715e4b2f8fe56233a643a88c202d731152992916b71f4919f8e1c/multi_demangle-2.1.2-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:bebd67afca18fb3eb8b61c3adaeba05b3b0f633a922326511b3050e01cfc45a7", size = 7383690, upload-time = "2026-12-03T10:30:35.316Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/48/eb0ce2e19b00aca5e30c9c7aea23198256b937aec46cb5858f7660700ea0/multi_demangle-2.1.2-cp314-cp314t-musllinux_1_2_i686.whl", hash = "sha256:1e2c38d901fe2778c7dcf7463060099ee84cf6be10c6a2252cf7501df0fdafd3", size = 7545863, upload-time = "2026-12-03T10:30:37.234Z" },
+    { url = "https://files.pythonhosted.org/packages/e2/0c/603704e58c4aa550f67bac16f1073f48daf33d9c40dc8c9622b92ff20f56/multi_demangle-2.1.2-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:9bdbe79439e82e70990508dd0628f572ac01529424ecc78b63e988962ddc1265", size = 7616114, upload-time = "2026-12-03T10:30:39.165Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/8a/cfb01071264951b71fa7f6ab67943f6f0e51f6000a659059c88600afd2ca/multi_demangle-2.1.2-cp315-cp315-macosx_10_12_x86_64.whl", hash = "sha256:78f62111bd8b48c42a9eb8460fde350cf37bc40dd9485952e8e5915bc08cd46a", size = 867632, upload-time = "2026-12-03T10:30:41.255Z" },
+    { url = "https://files.pythonhosted.org/packages/19/4e/7f3530b5941103c3f771f76de1157f5de94b848f93bb122e2f9cdc5c18ba/multi_demangle-2.1.2-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:fb5a4be3a2b24da4d0477683508eaae1f0e19ad10f526d401bbdaf974a1a4a1c", size = 846486, upload-time = "2026-12-03T10:30:42.575Z" },
+    { url = "https://files.pythonhosted.org/packages/11/71/baf963fac1360661e2b38ab0aae34da8d6aa1e456c80080171977495698e/multi_demangle-2.1.2-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:914004140962441a1df5a660596a279b8014f5a27c6dadb3777f5465cb4f78a8", size = 945151, upload-time = "2026-12-03T10:30:44.224Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/c6/edcdcfa6986f86eba42bcc8395e22cc99a4ce8b7c32b2a3edce3c5e21e8c/multi_demangle-2.1.2-cp315-cp315-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:f1edf33056af7847917593e98635af6d52f26364e924d8b8720916153ae95d89", size = 1036509, upload-time = "2026-12-03T10:30:45.628Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/06/ec44b555b02c81e689307073d34295e02643c37ea8bbc7d8a109292f6bee/multi_demangle-2.1.2-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:74904443a1405ea21cbf143df10cfadf0562b51a61dd2f3082caad4c4b288226", size = 945531, upload-time = "2026-12-03T10:30:47.078Z" },
+    { url = "https://files.pythonhosted.org/packages/35/76/37610a7f401fe7780433452c540d6fb75842cf0f6b26e469e4c3ffe77a50/multi_demangle-2.1.2-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:9ee07070bea25361771405007cc0439e3f51c9dfc72662fdeea7cfcd2e8a57a5", size = 7385988, upload-time = "2026-12-03T10:30:48.794Z" },
+    { url = "https://files.pythonhosted.org/packages/61/e6/a2941a9116b74487c6ce6dbcc4b6dd6bed45cd7002cb585c7511528d2624/multi_demangle-2.1.2-cp315-cp315-musllinux_1_2_i686.whl", hash = "sha256:e84206b2652772153100c7cbab1acd00b48f3437f49cecb5094207e6dc7e5f2a", size = 7546384, upload-time = "2026-12-03T10:30:50.724Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/81/db15628ec5145e4dc6b1faa167e304e6c148cd34339ee3c0e623f9a45ef5/multi_demangle-2.1.2-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:89a2ff05f07c47f9dad409d05b04d8f11e70112655231346733339ee026fb813", size = 7613556, upload-time = "2026-12-03T10:30:52.969Z" },
+    { url = "https://files.pythonhosted.org/packages/94/d0/fe91677f160353d6090342d999b8012704a3ede4454235974f7f4796be5c/multi_demangle-2.1.2-cp315-cp315-win32.whl", hash = "sha256:5f05ac62e274c9a72253c464f5ae183b6b98a02841349b62543107f66ebaab93", size = 709502, upload-time = "2026-12-03T10:30:54.737Z" },
+    { url = "https://files.pythonhosted.org/packages/31/12/10b1e6477bec6f2f7653c5fc7b30892aa1352f1c4eb241852bb729c18c56/multi_demangle-2.1.2-cp315-cp315-win_amd64.whl", hash = "sha256:a42975438e79a59e44a4e4980a9c1474f688c0dab5dd69f15270bdddf041f35b", size = 772409, upload-time = "2026-12-03T10:30:56.184Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/05/be3e6b78012e8ee5e17c07108413c80b9e11ec9d771e60e95f41e6c76d68/multi_demangle-2.1.2-cp315-cp315t-macosx_10_12_x86_64.whl", hash = "sha256:2428b90a4c86efeb9c7d6b43c8a9709572a71c7405e36def14bf66c0aba6cd72", size = 867390, upload-time = "2026-12-03T10:30:57.591Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/7b/5966bf1190ca5595ac452862ee73d6648c75d426cc029ffe0565c94d7309/multi_demangle-2.1.2-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:97873820e1e2903c652669ac919c7f44cf7924dee372e192e6ccdfe5a8544c38", size = 840086, upload-time = "2026-12-03T10:30:59.021Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/e7/0e2a22e45c79cd96d6d1f9c90beb2d8485c91b59a8570f8e212d5e8156ed/multi_demangle-2.1.2-cp315-cp315t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:c42ab7b5e954219f2859a15f9c54dff37280b9ac73af59807473f8bfcf2b63ce", size = 942191, upload-time = "2026-12-03T10:31:00.41Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/7c/a89c99d9f4f59aff2da2531db34f99f13267d89051c16e8ec9b64230a6e3/multi_demangle-2.1.2-cp315-cp315t-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:1de630915b81c1ba8c1fa6efca0b4358f13fa78d4f99a3db0743c2596c58b60f", size = 1037755, upload-time = "2026-12-03T10:31:02.123Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/93/5833af4590fce6be78ddbfbc60c032a1953a0afd8696e5c72a3324efbc69/multi_demangle-2.1.2-cp315-cp315t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c70269f3afbcb3f03124eac547839b98cfea2530981cfe7952c5b7c0471bf780", size = 948085, upload-time = "2026-12-03T10:31:03.778Z" },
+    { url = "https://files.pythonhosted.org/packages/26/ab/adf558d6d71dec1e7e4b16aaccc84156053b4916a73a73545374040c6227/multi_demangle-2.1.2-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:ce5db9bb5ed9fee46281d352ca75b30a1ee20e8330872310cdc0b49f8332d4ca", size = 7381998, upload-time = "2026-12-03T10:31:05.511Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/76/acca6f09fd0cbb81d77cab570018dc2cdc61ff571ad00651230de864a713/multi_demangle-2.1.2-cp315-cp315t-musllinux_1_2_i686.whl", hash = "sha256:4f9c2d42ceb4763501eee10e7f000da8128a0fa0547714cbbdac48a8fe0dde32", size = 7547111, upload-time = "2026-12-03T10:31:07.676Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/90/bc1980af7e569e7f8af5219a10d4ad2c20148d096f0c5a5814f8077ca110/multi_demangle-2.1.2-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:0399c42e9845efd3a5698f01f23efb5c786bfcee703dfe17d590bdf453efbc0d", size = 7616328, upload-time = "2026-12-03T10:31:10.003Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/44/06e3c060f9d3fdfa8eb09c28bcd8de8fc5c4e2a8b5b935771e9c15dc1b6e/multi_demangle-2.1.2-pp311-pypy311_pp73-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d5d43cb2a22e660dea7f3e6666322028410c643f8ce717393adbb018cf360698", size = 948351, upload-time = "2026-12-03T10:31:11.751Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/16/0ae40643fc9aad625c903259d69412d3312f75948c8bdbc49203a7198313/multi_demangle-2.1.2-pp311-pypy311_pp73-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:c179fec0465eb8ad08e5fe5b76299093644ddab0400616d9c4a7cbed1c29ae68", size = 1041316, upload-time = "2026-12-03T10:31:13.143Z" },
+    { url = "https://files.pythonhosted.org/packages/94/c9/02dc121ce7c93bf2c00770f9b388e1bdf728f5665fb474bff9211f6f934f/multi_demangle-2.1.2-pp311-pypy311_pp73-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:d985451cf9711e5bb2a15a65ac5642b0a22aed037e5722b5094e7f66961b597d", size = 951923, upload-time = "2026-12-03T10:31:14.976Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/5e/8209cf2e28996ffd62c8c80ed9f6a861d0f586a5e8daaed142ec7f58e370/multi_demangle-2.1.2-pp311-pypy311_pp73-musllinux_1_2_aarch64.whl", hash = "sha256:39bccc07045c68322c51e5b61484cf156a9a31cdda2fce42f51ab10bbf945b4c", size = 7389825, upload-time = "2026-12-03T10:31:16.744Z" },
+    { url = "https://files.pythonhosted.org/packages/68/f0/1fc9868eb1a17c1b024680eab3e6705c35234446a98cd76820cef73112c2/multi_demangle-2.1.2-pp311-pypy311_pp73-musllinux_1_2_i686.whl", hash = "sha256:9aed2a066e58b3b196d2687b203b205d83b84c60d9761cecd8d9803f3d7c52a9", size = 7550690, upload-time = "2026-12-03T10:31:19.267Z" },
+    { url = "https://files.pythonhosted.org/packages/25/f8/745eaf55db18efa6ed8fef971f21bc1a50034e73f33afb78b3a3b954951a/multi_demangle-2.1.2-pp311-pypy311_pp73-musllinux_1_2_x86_64.whl", hash = "sha256:8f06eb25d8d40a9f174a2e1f40897356996016e3010b300d4964025725f013cb", size = 7620711, upload-time = "2026-12-03T10:31:22.137Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/28/812db20b0cb9dfa0296238e0817f810f46ccfea6c0235fd676f9ebc9dadd/multi_demangle-2.1.2-pp312-pypy312_pp80-musllinux_1_2_aarch64.whl", hash = "sha256:f1569e522b2b46c4fc6598df48c6e365ea95e93fbc97084350fa758d41215c4b", size = 7387669, upload-time = "2026-12-03T10:31:24.504Z" },
+    { url = "https://files.pythonhosted.org/packages/67/cd/1005413aa3b82d30d6c4a4beca8085600d71039ee391c56b256f6b352b34/multi_demangle-2.1.2-pp312-pypy312_pp80-musllinux_1_2_i686.whl", hash = "sha256:63c34c064e39c70f2c3f50d46d0e8e2e612ffad7d24914285d59b8037970b05e", size = 7547745, upload-time = "2026-12-03T10:31:26.866Z" },
+    { url = "https://files.pythonhosted.org/packages/34/e6/30eb3d4ea47c4d28abad8aa8122821577a20e5ce47dc80988fbd98fd8988/multi_demangle-2.1.2-pp312-pypy312_pp80-musllinux_1_2_x86_64.whl", hash = "sha256:c333e6f7129f790de82137e997d23e13b2955b7994668a51e73523183a409a9d", size = 7617980, upload-time = "2026-12-03T10:31:29.019Z" },
 ]
 
 [[package]]
@@ -1515,7 +1521,7 @@ wheels = [
 
 [[package]]
 name = "owasp-depscan"
-version = "7.0.0b2"
+version = "7.0.0b3"
 source = { editable = "." }
 dependencies = [
     { name = "appthreat-vulnerability-db" },
@@ -1565,11 +1571,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.7,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.9,<8" },
     { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.0.5" },
     { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.0.5" },
-    { name = "blint", marker = "extra == 'all'", specifier = "~=4.1.1" },
-    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.1.1" },
+    { name = "blint", marker = "extra == 'all'", git = "https://github.com/AppThreat/blint.git?rev=3f29220bf5f664492ccef3eec61658143f833f7f" },
+    { name = "blint", marker = "extra == 'ext'", git = "https://github.com/AppThreat/blint.git?rev=3f29220bf5f664492ccef3eec61658143f833f7f" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },
@@ -1798,6 +1804,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/85/4c/9c4e2eff5ab28816b5ab3d615d193294f80a945671cb4e2daa16cd0dd6c8/pydantic_core-2.50.5-pp311-pypy311_pp80-macosx_11_0_arm64.whl", hash = "sha256:ef461e9299ae665fab67c6f054847178b8fd510da10b4ef745a074b922efbf0a", size = 2091110, upload-time = "2026-11-19T12:56:34.328Z" },
     { url = "https://files.pythonhosted.org/packages/a5/38/f0790736e0baf5307b473d123555af947d9bedec509726db5e670c09cd76/pydantic_core-2.50.5-pp311-pypy311_pp80-manylinux_2_28_x86_64.whl", hash = "sha256:1f22c36d952f33bac936273ca0be115693a1d7c1c9496ca7d699e6a338656d6e", size = 2282074, upload-time = "2026-11-19T12:56:35.597Z" },
     { url = "https://files.pythonhosted.org/packages/78/85/8c9120a1910ace8990fdfecbf9beb785e7d642fff94281df2df2b5735a16/pydantic_core-2.50.5-pp311-pypy311_pp80-win_amd64.whl", hash = "sha256:b6f48c4bf1c77ace644b125f168418438fbc9b8e4c3b290915cc7d055d83c8b1", size = 2339507, upload-time = "2026-11-19T12:56:36.826Z" },
+]
+
+[[package]]
+name = "pyelftools"
+version = "0.33"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a3/11/767522582afab1b884d277de0e6e011640cb9d7292a38694b4b1a1df1ae8/pyelftools-0.33.tar.gz", hash = "sha256:660d82dcbeb8e83d1702bd97f223f761625da06111c0cc988eac6b8ab0c1b61f", size = 15068655, upload-time = "2026-05-29T12:56:22.553Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/46/2a/f9697576603dae937727827505a6126a066affb227034e77e6f9068910da/pyelftools-0.33-py3-none-any.whl", hash = "sha256:f215ad5f47d3f1373a21496a6c9e0707c622840d0622f23ff7ce08678b020036", size = 201178, upload-time = "2026-05-29T12:56:20.587Z" },
 ]
 
 [[package]]

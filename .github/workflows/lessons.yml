@@ -89,9 +89,13 @@ jobs:
         run: |
           uv sync --all-extras --all-packages
           echo "${{ github.workspace }}/.venv/bin" >> "$GITHUB_PATH"
-          npm install -g @cdxgen/cdxgen@13.9.0 @appthreat/atom@4.0.7
+          npm install -g @appthreat/atom@4.0.7
           sudo apt-get update
           sudo apt-get install -y php-cli ruby
+
+      - name: Install cdxgen, blint and vulnerability-db from their default branches
+        if: ${{ !matrix.skip }}
+        uses: ./.github/actions/master-tools
 
       - name: Prefetch the vulnerability database
         if: ${{ !matrix.skip }}

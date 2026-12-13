@@ -71,7 +71,14 @@ jobs:
       # leave the release without bom.json.
       - name: Generate SBOM with cdxgen
         run: |
-          npm install -g @cdxgen/cdxgen@13.9.0
+          # cdxgen 13.10.0 is not on npm yet: install the pinned master commit.
+          CDXGEN_COMMIT=1ae9ffa57d38ea45fb4f5b3165b5593c4c01aec7
+          mkdir "$RUNNER_TEMP/cdxgen-src" "$RUNNER_TEMP/cdxgen-pack"
+          git -C "$RUNNER_TEMP/cdxgen-src" init --quiet
+          git -C "$RUNNER_TEMP/cdxgen-src" fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git "$CDXGEN_COMMIT"
+          git -C "$RUNNER_TEMP/cdxgen-src" checkout --quiet FETCH_HEAD
+          (cd "$RUNNER_TEMP/cdxgen-src" && npm pack --silent --ignore-scripts --pack-destination "$RUNNER_TEMP/cdxgen-pack" >/dev/null)
+          npm install -g "$RUNNER_TEMP"/cdxgen-pack/cdxgen-cdxgen-*.tgz
           cdxgen -t python -o bom.json . --profile research
       - name: Name the release kind
         id: release
@@ -264,7 +271,14 @@ jobs:
           fi
       - name: Generate the image SBOM with cdxgen
         run: |
-          npm install -g @cdxgen/cdxgen@13.9.0
+          # cdxgen 13.10.0 is not on npm yet: install the pinned master commit.
+          CDXGEN_COMMIT=1ae9ffa57d38ea45fb4f5b3165b5593c4c01aec7
+          mkdir "$RUNNER_TEMP/cdxgen-src" "$RUNNER_TEMP/cdxgen-pack"
+          git -C "$RUNNER_TEMP/cdxgen-src" init --quiet
+          git -C "$RUNNER_TEMP/cdxgen-src" fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git "$CDXGEN_COMMIT"
+          git -C "$RUNNER_TEMP/cdxgen-src" checkout --quiet FETCH_HEAD
+          (cd "$RUNNER_TEMP/cdxgen-src" && npm pack --silent --ignore-scripts --pack-destination "$RUNNER_TEMP/cdxgen-pack" >/dev/null)
+          npm install -g "$RUNNER_TEMP"/cdxgen-pack/cdxgen-cdxgen-*.tgz
           cdxgen -t docker -o depscan-oci-image.cdx.json "${IMAGE_REF}"
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}

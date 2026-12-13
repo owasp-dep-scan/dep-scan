@@ -1,6 +1,5 @@
-# The code-scanning-upload job scans this fixture with this file: one
-# known advisory on lodash 4.17.20 is a person's decision, so the upload
-# carries one suppressed result and the API check can tell the two apart.
+# One known advisory on lodash 4.17.20 is a person's decision, so a scan of
+# this fixture carries one suppressed result next to the open ones.
 [[triage]]
 advisory = "CVE-2020-28500"
 purl = "pkg:npm/lodash"

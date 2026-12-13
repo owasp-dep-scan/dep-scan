@@ -1,16 +1,16 @@
 [project]
 name = "ds-server-lib"
-version = "7.0.0b2"
+version = "7.0.0b3"
 description = "Server library for owasp depscan"
 authors = [
     {name = "Team AppThreat", email = "cloud@appthreat.com"},
 ]
 dependencies = [
-    "appthreat-vulnerability-db>=7.0.7,<8",
+    "appthreat-vulnerability-db>=7.0.9,<8",
     "custom-json-diff~=2.1.6",
     "quart~=0.20",
     "rich~=15.0.0",
-    "ds-analysis-lib~=7.0.0b2"
+    "ds-analysis-lib~=7.0.0b3"
 ]
 
 requires-python = ">=3.11"

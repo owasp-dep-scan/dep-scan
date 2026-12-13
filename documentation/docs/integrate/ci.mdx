@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: owasp-dep-scan/dep-scan@24e7ec20ab7868261842cf7ec85453ed23163e46  # v7.0.0b2
+      - uses: owasp-dep-scan/dep-scan@ca9a396dce6f9558e44ae125530c9fb885e3be23  # v7.0.0b3
         with:
           path: src
           profile: research
@@ -38,7 +38,7 @@ jobs:
 
 Pin the action to the full commit SHA of a release tag, the same way the other actions above are pinned; a branch name such as `master` moves with every merge. The first release that carries the action is `v7.0.0b1`; for a later release, `git ls-remote https://github.com/owasp-dep-scan/dep-scan refs/tags/<tag>` prints the commit to pin.
 
-The inputs are `image` (the container image to run, pinned by digest by default; pass the image your workflow built to scan with it, the way this repository's own `code-scanning-upload` job does), `path`, `type`, `profile`, `checks`, `decisions`, `args`, `reports-dir` (default `depscan-scan`), `artifact-name`, `sarif-category` (default `dep-scan/root/`, the category a single-scope scan names), `upload-sarif` (default `true`), `comment` (default `true`), `report-url`, and `vdb-database-url` and `vdb-flavor` for a pinned or mirrored database, which the job can also set as `VDB_DATABASE_URL` and `VDB_FLAVOR` environment. The outputs are `gate-exit-code`, `reports-dir`, `artifact-name`, `baseline-found` and `baseline-run-id`, `summary-file` (the path of the Markdown summary the action wrote), `summary-ok` and `comment-id`.
+The inputs are `image` (the container image to run, pinned by digest by default; pass the image your workflow built to scan with it), `path`, `type`, `profile`, `checks`, `decisions`, `args`, `reports-dir` (default `depscan-scan`), `artifact-name`, `sarif-category` (default `dep-scan/root/`, the category a single-scope scan names), `upload-sarif` (default `true`), `comment` (default `true`), `report-url`, and `vdb-database-url` and `vdb-flavor` for a pinned or mirrored database, which the job can also set as `VDB_DATABASE_URL` and `VDB_FLAVOR` environment. The outputs are `gate-exit-code`, `reports-dir`, `artifact-name`, `baseline-found` and `baseline-run-id`, `summary-file` (the path of the Markdown summary the action wrote), `summary-ok` and `comment-id`.
 
 `args` takes further arguments for `depscan scan`, split on spaces, tabs and newlines and on nothing else: quotes and backslashes reach dep-scan as literal characters and globs are not expanded, so `args: --fail-on category=vulnerability,reach=reached --vdb-flavor app-only` passes four arguments, and an argument cannot contain a space. A value that needs one belongs in the decisions file or a config file.
 
@@ -54,8 +54,6 @@ The summary is written by `depscan report --format markdown` inside the containe
 
 The comment carries the summary behind a hidden marker line that names the repository and the pull request, and a second hidden line with the run id and attempt that wrote it. A later run finds the comment by the marker among the comments `github-actions[bot]` wrote, so a marker someone else pastes is never edited, and updates it in place, so a pull request never collects one comment per push. A summary over GitHub's 65,536-character comment limit is cut, with a line pointing at the job summary and the artifact.
 
-This repository's own workflow `.github/workflows/code-scanning.yml` is the worked example. Its `code-scanning-baseline` job runs on pushes to `master`, builds the image, scans the fixture `test/data/ci-fixture` and stores the scan directory with `upload-sarif: 'false'` and `comment: 'false'`, so the fixture's alerts never reach the default branch. Its `code-scanning-upload` job runs on pull requests from this repository: it builds the image from the pull request, passes it to the action as `image:`, scans the fixture with the fixture's decisions file against the master baseline, and then checks the summary file, the artifact's `depscan.html`, the pull request comment (one comment, holding the summary and this run's id), that a stored master baseline was used, and the alerts the upload made.
-
 ## The image and the cache
 
 The published image carries the toolchain, so the runner installs nothing. The image runs as the unprivileged user `owasp`, so run it as the runner's user to let it write into the mounted checkout, with `HOME` pointed at a writable directory for the tools' caches:
@@ -65,11 +63,11 @@ The published image carries the toolchain, so the runner installs nothing. The i
   run: |
     mkdir -p reports
     docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" \
-      ghcr.io/owasp-dep-scan/dep-scan@sha256:3c6a948a4630bbe4394341e2be706c4ec96397cce9b8344ce44849529c7c7de2 \
+      ghcr.io/owasp-dep-scan/dep-scan@sha256:81e3f1de3105cc89d872c1c14d53b4ee891a3b778b49a27ff18da93be7814d4d \
       depscan scan /app --reports-dir /app/reports --profile ci
 ```
 
-Pin the image by digest. The examples on this page, the action and the templates under `contrib/ci/` all name the same digest: the `v7.0.0b2` release image, built from commit `24e7ec20`; `docker buildx imagetools inspect` on a digest shows the commit it was built from in its `org.opencontainers.image.revision` label. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
+Pin the image by digest. The examples on this page, the action and the templates under `contrib/ci/` all name the same digest: the `v7.0.0b3` release image, built from commit `ca9a396d`; `docker buildx imagetools inspect` on a digest shows the commit it was built from in its `org.opencontainers.image.revision` label. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
 
 Mount or cache a directory as `VDB_HOME` and the database survives between jobs; without it, every job downloads the flavor again. Pin the database flavor for the job (`depscan vdb download --flavor app-only` as a step, or `vdb_flavor` in the config file), because a job that resolves a different flavor than the cache holds re-downloads.
 
@@ -188,7 +186,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e VDB_HOME=/db -v "$PWD/vdb-home:/db" \
             -v "$PWD:/app" \
-            ghcr.io/owasp-dep-scan/dep-scan@sha256:3c6a948a4630bbe4394341e2be706c4ec96397cce9b8344ce44849529c7c7de2 \
+            ghcr.io/owasp-dep-scan/dep-scan@sha256:81e3f1de3105cc89d872c1c14d53b4ee891a3b778b49a27ff18da93be7814d4d \
             depscan scan /app -t js --profile research \
               --vdb-flavor app-only --reports-dir /app/reports --fail-on-error \
               --fail-on "category=vulnerability,reach=reached"
