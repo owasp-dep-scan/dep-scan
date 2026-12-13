@@ -609,7 +609,7 @@ def _write_cc_wrapper(tmp_path: Path):
     log = tmp_path / "cc-invocations.log"
     wrapper.write_text(
         f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> {shlex.quote(str(log))}\n"
-        f"exec {shlex.quote(real_cc)} \"$@\"\n",
+        f'exec {shlex.quote(real_cc)} "$@"\n',
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
@@ -617,9 +617,7 @@ def _write_cc_wrapper(tmp_path: Path):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the CC wrapper is a POSIX shell script")
-def test_golem_runs_no_c_compiler_by_default_and_cc_with_opt_in(
-    tmp_path, golem_env, monkeypatch
-):
+def test_golem_runs_no_c_compiler_by_default_and_cc_with_opt_in(tmp_path, golem_env, monkeypatch):
     """golem's package loader must not run the C compiler unless the operator
     opted in with allow_cgo.
 

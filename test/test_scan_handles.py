@@ -85,9 +85,7 @@ def test_the_scan_handle_survives_a_rewrite_of_the_manifest_file(tmp_path):
 def test_two_scans_of_different_content_have_different_handles(tmp_path):
     first = _single_scan(tmp_path / "one")
     second = ScanFixture(tmp_path / "two", start_utc="2026-12-02T10:00:00Z")
-    second.project(
-        Project(None, "js", "root", ".", components=[Dep(LODASH)], direct=[LODASH])
-    )
+    second.project(Project(None, "js", "root", ".", components=[Dep(LODASH)], direct=[LODASH]))
     second.advisory("CVE-2021-23337", LODASH)
     second.grade("CVE-2021-23337", LODASH)
     second.write()

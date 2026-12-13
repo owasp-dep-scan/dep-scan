@@ -66,13 +66,9 @@ CRYPTO_PRODUCERS = ("golem", "rusi", "kosi", "dosai", "cdxgen")
 #: prefix, the ``_test`` suffix of Go, Rust and Kotlin, and the
 #: ``.test.``/``.spec.`` file names of JavaScript, all under the source
 #: root, with forward slashes.
-_TEST_DIRS = frozenset(
-    {"test", "tests", "__tests__", "spec", "specs", "e2e", "testdata"}
-)
+_TEST_DIRS = frozenset({"test", "tests", "__tests__", "spec", "specs", "e2e", "testdata"})
 _EXAMPLE_DIRS = frozenset({"example", "examples", "samples", "sample"})
-_TEST_FILE = re.compile(
-    r"(^|/)(test_[^/]*|[^/]*_test)\.[^/]+$|(^|/)[^/]*\.(test|spec)\.[^.]+$"
-)
+_TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.[^/]+$|(^|/)[^/]*\.(test|spec)\.[^.]+$")
 _TEST_TREE = re.compile(r"(^|/)src/test/")
 
 #: The property a TLS component carries when a trace saw the connection
@@ -187,7 +183,10 @@ def _add_caveat(record: Evidence, detail: str) -> None:
     if not detail:
         return
     caveat = EvidenceCaveat(kind="coverage-gap", detail=detail)
-    if not any(existing.kind == "coverage-gap" and existing.detail == detail for existing in record.caveats or []):
+    if not any(
+        existing.kind == "coverage-gap" and existing.detail == detail
+        for existing in record.caveats or []
+    ):
         record.caveats = list(record.caveats or []) + [caveat]
 
 
@@ -221,9 +220,7 @@ def dosai_entry_points(report: Any) -> Dict[str, Dict[str, Any]]:
     return entry_points
 
 
-def _dosai_axes(
-    record: Evidence, entry_points: Dict[str, Dict[str, Any]]
-) -> None:
+def _dosai_axes(record: Evidence, entry_points: Dict[str, Dict[str, Any]]) -> None:
     """dosai's own verdict, mapped onto the record.
 
     ``ReachableFromEntryPoint`` true names the entry points that reach the
@@ -251,9 +248,7 @@ def _dosai_axes(
             evidence={"entryPoints": labels or point_ids},
         )
         if required and not any(required):
-            _set_exposure(
-                record, value="likely", evidence={"entryPoints": labels or point_ids}
-            )
+            _set_exposure(record, value="likely", evidence={"entryPoints": labels or point_ids})
         elif required and all(required):
             _set_exposure(record, value="unlikely")
         else:
@@ -433,9 +428,7 @@ def _axes_from_join_item(reach: Mapping[str, Any]) -> Dict[str, Any]:
             "value": "unknown",
             "granularity": granularity or "function",
             "evidence": {
-                key: answer.get(key)
-                for key in ("callers", "note", "reason")
-                if answer.get(key)
+                key: answer.get(key) for key in ("callers", "note", "reason") if answer.get(key)
             },
         }
     if state == "no-location":
@@ -457,7 +450,9 @@ class _JoinIndex:
     for its own engine's records.
     """
 
-    def __init__(self, document: Optional[Mapping[str, Any]], source_roots: Sequence[str] = ()) -> None:
+    def __init__(
+        self, document: Optional[Mapping[str, Any]], source_roots: Sequence[str] = ()
+    ) -> None:
         roots = [str(root or "").replace(os.sep, "/").rstrip("/") for root in source_roots if root]
         self.by_place: Dict[Tuple[str, str, Optional[int]], List[Mapping[str, Any]]] = {}
         self.by_file: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
@@ -530,9 +525,7 @@ def _relative_to_root(file: str, roots: Sequence[str]) -> str:
     return path
 
 
-def _apply_join(
-    records: Iterable[Evidence], index: _JoinIndex, reason: str
-) -> None:
+def _apply_join(records: Iterable[Evidence], index: _JoinIndex, reason: str) -> None:
     """Attach the join answers to the golem, rusi and kosi records.
 
     The join never overwrites an answer the record already carries, so
@@ -664,9 +657,7 @@ class _FlowIndex:
         return {}
 
 
-def _apply_atom_flows(
-    records: Iterable[Evidence], flows: _FlowIndex, atom_ran: bool
-) -> None:
+def _apply_atom_flows(records: Iterable[Evidence], flows: _FlowIndex, atom_ran: bool) -> None:
     """Attach the atom flow answers to the cdxgen records (the JavaScript,
     TypeScript, Java and Python inventory) and to any record no engine
     answered for."""

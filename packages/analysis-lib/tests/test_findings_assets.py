@@ -293,8 +293,11 @@ def test_a_bom_ref_with_a_parameter_set_tail_builds_an_asset():
 
 
 def test_a_bom_ref_without_an_oid_tail_builds_no_asset():
-    for ref in ("file:/usr/bin/su", "urn:uuid:0d9f3c2a-1b4e-4f6a-9c8d-2e7f1a0b3c4d",
-                "crypto/algorithm/md5"):
+    for ref in (
+        "file:/usr/bin/su",
+        "urn:uuid:0d9f3c2a-1b4e-4f6a-9c8d-2e7f1a0b3c4d",
+        "crypto/algorithm/md5",
+    ):
         assert asset_from_bom_ref(ref) is None, ref
 
 
@@ -342,10 +345,14 @@ def test_a_key_materials_path_digest_ignores_the_home_directory():
 
 
 def test_the_fingerprint_uses_the_identity_across_bom_refs():
-    first = make_asset("workload", kind="Pod", namespace="web", name="api",
-                       ref="workload/web/api")
-    second = make_asset("workload", kind="Pod", namespace="web", name="api",
-                        ref="urn:uuid:2222dddd-1b4e-4f6a-9c8d-2e7f1a0b3c4d")
+    first = make_asset("workload", kind="Pod", namespace="web", name="api", ref="workload/web/api")
+    second = make_asset(
+        "workload",
+        kind="Pod",
+        namespace="web",
+        name="api",
+        ref="urn:uuid:2222dddd-1b4e-4f6a-9c8d-2e7f1a0b3c4d",
+    )
     base = finding_fingerprint("isolation", "ISO-1", [], assets=[first])
     assert finding_fingerprint("isolation", "ISO-1", [], assets=[second]) == base
     assert fingerprint_symbol(first).startswith("asset/workload/")
@@ -601,8 +608,12 @@ def test_an_hbom_fixture_leaks_no_serial_hostname_or_user(monkeypatch):
 def test_the_hbom_fixture_keeps_its_ids_across_bom_serial_numbers(monkeypatch):
     """Two runs whose BOMs carry different serial numbers give the same
     finding ids and the same record ids."""
-    first_records, first, _ = _convert("urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79", monkeypatch)
-    second_records, second, _ = _convert("urn:uuid:9b1d2c44-7a0e-4c3b-8f55-0c1e2d3f4a5b", monkeypatch)
+    first_records, first, _ = _convert(
+        "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79", monkeypatch
+    )
+    second_records, second, _ = _convert(
+        "urn:uuid:9b1d2c44-7a0e-4c3b-8f55-0c1e2d3f4a5b", monkeypatch
+    )
     assert [f.id for f in first] == [f.id for f in second]
     assert [r.id for r in first_records] == [r.id for r in second_records]
 

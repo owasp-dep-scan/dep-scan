@@ -549,7 +549,10 @@ def test_the_closed_sets_of_the_tools_are_the_sets_the_data_model_names():
         tool: load_schema(f"depscan-mcp-{tool}-input")["properties"]
         for tool in ("list_findings", "list_components", "get_evidence", "get_slices", "resolve")
     }
-    assert properties["list_findings"]["category"]["$ref"] == "depscan-finding.schema.json#/$defs/category"
+    assert (
+        properties["list_findings"]["category"]["$ref"]
+        == "depscan-finding.schema.json#/$defs/category"
+    )
     assert load_schema("finding")["$defs"]["category"]["enum"] == list(CATEGORIES)
     assert properties["list_findings"]["grade"]["items"]["enum"] == list(GRADE_ORDER)
     assert properties["list_findings"]["triage"]["items"]["enum"] == [*TRIAGE_STATES, "none"]

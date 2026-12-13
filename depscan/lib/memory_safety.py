@@ -300,9 +300,7 @@ def run_process(
         return ProcessRun(returncode=ATOM_TIMEOUT_EXIT, output=output or "", killed=True)
 
 
-def export_compile_commands_cmake(
-    tree: str, build_dir: str, timeout_ms: int
-) -> Optional[str]:
+def export_compile_commands_cmake(tree: str, build_dir: str, timeout_ms: int) -> Optional[str]:
     """A compilation database CMake exports for ``tree``, or None.
 
     This runs the project's CMake configure, which the user allows with
@@ -623,9 +621,7 @@ def _component_locations(component: dict) -> List[Tuple[str, bool]]:
     return locations
 
 
-def package_dirs_with_native_sources(
-    bom_documents: List[dict], tree: str
-) -> List[NativePackage]:
+def package_dirs_with_native_sources(bom_documents: List[dict], tree: str) -> List[NativePackage]:
     """The installed dependency directories of ``bom_documents`` that carry
     C or C++ sources, in the BOM's component order.
 

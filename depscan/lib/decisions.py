@@ -766,9 +766,7 @@ def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
                 expires = to_utc_timestamp(prop.get("value"))
         for ref in affects or [""]:
             if ref in per_component:
-                statements.append(
-                    _cyclonedx_statement(per_component[ref], advisory, ref, refs)
-                )
+                statements.append(_cyclonedx_statement(per_component[ref], advisory, ref, refs))
             elif analysis is not None:
                 statement = _cyclonedx_statement(analysis, advisory, ref, refs)
                 statement["expires"] = statement["expires"] or expires
@@ -819,9 +817,7 @@ def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]],
             vulnerability = vulnerability.get("name")
         advisory = str(vulnerability or "").strip() or None
         detail = statement.get("detail") or notes
-        justification = _OPENVEX_JUSTIFICATION.get(
-            str(statement.get("justification") or "")
-        )
+        justification = _OPENVEX_JUSTIFICATION.get(str(statement.get("justification") or ""))
         marker = vex_status_lib.JUSTIFICATION_NOTE_PREFIX
         if marker in notes:
             named = ""

@@ -90,9 +90,7 @@ def normalise_purl(purl: str) -> str:
         parsed = PackageURL.from_string(purl)
     except ValueError as exc:
         raise ValueError(f"invalid purl {purl!r} in finding components") from exc
-    stripped = PackageURL(
-        type=parsed.type, namespace=parsed.namespace or None, name=parsed.name
-    )
+    stripped = PackageURL(type=parsed.type, namespace=parsed.namespace or None, name=parsed.name)
     return stripped.to_string()
 
 

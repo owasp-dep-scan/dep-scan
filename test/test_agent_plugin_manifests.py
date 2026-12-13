@@ -70,12 +70,8 @@ def test_committed_manifests_match_the_generator():
 
 def test_mcp_configurations_are_identical_and_conservative():
     """The Claude Code and Codex MCP files carry the same conservative object."""
-    claude = json.loads(
-        (gen.REPO_ROOT / "agent-plugin" / ".mcp.json").read_text(encoding="utf-8")
-    )
-    codex = json.loads(
-        (gen.REPO_ROOT / "agent-plugin" / "mcp.json").read_text(encoding="utf-8")
-    )
+    claude = json.loads((gen.REPO_ROOT / "agent-plugin" / ".mcp.json").read_text(encoding="utf-8"))
+    codex = json.loads((gen.REPO_ROOT / "agent-plugin" / "mcp.json").read_text(encoding="utf-8"))
     assert claude == codex == gen.MCP_CONFIG
     assert "allow-scans" not in json.dumps(claude)
     assert claude["mcpServers"]["depscan"]["args"] == ["mcp"]

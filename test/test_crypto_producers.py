@@ -89,7 +89,10 @@ def test_golem_on_the_go_module(tmp_path, golem_cmd):
         rules.setdefault(record.attributes.get("ruleId"), set()).add(file)
     # The git object id (a non-security use) and the dead password hash both
     # use SHA-1; golem reports both.
-    assert rules.get("GOLEM-CRYPTO-WEAK-SHA1") == {"internal/gitid/gitid.go", "internal/legacy/legacy.go"}
+    assert rules.get("GOLEM-CRYPTO-WEAK-SHA1") == {
+        "internal/gitid/gitid.go",
+        "internal/legacy/legacy.go",
+    }
     assert rules.get("GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY") == {"internal/tlsconfig/tls.go"}
     # The negative control stays quiet: the GCM seal with a random nonce is
     # correct use, and the current release reports nothing in it.
@@ -159,7 +162,9 @@ def test_rusi_on_the_rust_subtree(tmp_path, rusi_cmd):
         for record in records
         if record.kind == "occurrence" and record.attributes.get("crate")
     }
-    assert "src/job.rs" in library_files, "the md-5 and sha1 uses of job.rs belong in the inventory"
+    assert "src/job.rs" in library_files, (
+        "the md-5 and sha1 uses of job.rs belong in the inventory"
+    )
     assert "src/gcm.rs" in library_files, "the aes-gcm use of gcm.rs belongs in the inventory"
     assert "src/lib.rs" in library_files
     assert not [r for r in records if r.kind == "weakness"]
@@ -213,7 +218,16 @@ def kosi_report(tmp_path):
     else:
         command = [jar]
     run = subprocess.run(
-        [*command, "analyze", "--dir", str(tree), "--backend", "resolved", "--out", str(report_path)],
+        [
+            *command,
+            "analyze",
+            "--dir",
+            str(tree),
+            "--backend",
+            "resolved",
+            "--out",
+            str(report_path),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -240,14 +254,14 @@ def test_kosi_on_the_kotlin_subtree(tmp_path, kosi_report):
             file = record.locations[0].file if record.locations else ""
             rules.setdefault(record.attributes.get("ruleId"), set()).add(file)
     assert "ecb-mode" in rules
-    assert all(
-        file == "kotlin/src/main/kotlin/demo/Crypto.kt" for file in rules["ecb-mode"]
-    )
+    assert all(file == "kotlin/src/main/kotlin/demo/Crypto.kt" for file in rules["ecb-mode"])
     assert "weak-digest" in rules
     findings = findings_from_crypto_records(records)
     ecb = [f for f in findings if f.rule == "ecb-mode"]
-    assert ecb and ecb[0].properties and any(
-        p.name == "crypto.kind" and p.value == "misuse" for p in ecb[0].properties
+    assert (
+        ecb
+        and ecb[0].properties
+        and any(p.name == "crypto.kind" and p.value == "misuse" for p in ecb[0].properties)
     )
 
 
@@ -260,7 +274,13 @@ def test_dosai_on_the_dotnet_subtree(tmp_path):
 
     tree = tmp_path / "dotnet-tree"
     tree.mkdir()
-    for name in ("CryptoFixture.csproj", "Gcm.cs", "Hashing.cs", "UploadHandler.cs", "TlsClient.cs"):
+    for name in (
+        "CryptoFixture.csproj",
+        "Gcm.cs",
+        "Hashing.cs",
+        "UploadHandler.cs",
+        "TlsClient.cs",
+    ):
         shutil.copy(POLYGLOT / name, tree / name)
     out = tmp_path / "out"
     out.mkdir()
@@ -288,9 +308,7 @@ def test_dosai_on_the_dotnet_subtree(tmp_path):
     # The negative control stays quiet: the AES-GCM seal with a random
     # nonce reports no finding.
     assert not any(
-        record.locations
-        and record.locations[0].file == "Gcm.cs"
-        and record.kind == "weakness"
+        record.locations and record.locations[0].file == "Gcm.cs" and record.kind == "weakness"
         for record in records
     )
     findings = findings_from_crypto_records(records)
@@ -331,11 +349,7 @@ def test_cdxgen_crypto_on_the_js_fixture(tmp_path):
     )
     records = _records(result)
     assert result.status == "completed"
-    identities = {
-        asset.identity
-        for record in records
-        for asset in record.subject.assets or []
-    }
+    identities = {asset.identity for record in records for asset in record.subject.assets or []}
     assert any(identity.startswith("oid=1.2.840.113549.2.5") for identity in identities), (
         "the MD5 of src/cache.js belongs in the inventory"
     )

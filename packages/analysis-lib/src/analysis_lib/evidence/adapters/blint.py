@@ -381,7 +381,9 @@ def extract(
         attributes: Dict[str, Any] = (
             attributes_override
             if attributes_override is not None
-            else {key: paths.redact(value) for key, value in entry.items() if key not in _PATH_FIELDS}
+            else {
+                key: paths.redact(value) for key, value in entry.items() if key not in _PATH_FIELDS
+            }
         )
         exe_name = paths.relative(entry.get("exe_name"))
         if exe_name is not None:

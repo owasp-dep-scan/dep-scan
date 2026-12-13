@@ -153,7 +153,9 @@ def test_kind_mapping_table():
     shipped = set(audit_rules())
     assert len(shipped) == 21
     for rule in shipped:
-        expected = "migration" if rule in {"CBS-007", "CBS-008", "CBC-005", "CBC-006"} else "misuse"
+        expected = (
+            "migration" if rule in {"CBS-007", "CBS-008", "CBC-005", "CBC-006"} else "misuse"
+        )
         assert crypto_kind_for_rule(rule) == expected
 
 
@@ -162,7 +164,11 @@ def _golem_sha1_record():
     result = crypto_adapter.extract_golem(
         report, source="analysis/golem/go/golem-report.json", producer_version="4.5.0"
     )
-    return next(r for r in _weaknesses(result.records) if r.attributes.get("ruleId") == "GOLEM-CRYPTO-WEAK-SHA1")
+    return next(
+        r
+        for r in _weaknesses(result.records)
+        if r.attributes.get("ruleId") == "GOLEM-CRYPTO-WEAK-SHA1"
+    )
 
 
 def _audit_sha1_record():
@@ -192,9 +198,7 @@ def test_engine_findings_on_the_same_asset_and_file_merge():
     )
     golem = _golem_sha1_record()
     kosi_weak = [
-        r
-        for r in _weaknesses(kosi_result.records)
-        if r.attributes.get("ruleId") == "weak-digest"
+        r for r in _weaknesses(kosi_result.records) if r.attributes.get("ruleId") == "weak-digest"
     ]
     assert kosi_weak, "the real kosi report carries weak-digest findings"
     # Same file as golem's finding, the case two producers of one tree give.
@@ -209,8 +213,7 @@ def test_engine_findings_on_the_same_asset_and_file_merge():
     assert finding.producer.name == "golem", "the earlier producer's rule survives"
     assert finding.rule == "GOLEM-CRYPTO-WEAK-SHA1"
     assert finding.properties and any(
-        p.name == "crypto:also-reported-by" and "kosi" in p.value
-        for p in finding.properties
+        p.name == "crypto:also-reported-by" and "kosi" in p.value for p in finding.properties
     )
 
 
@@ -248,9 +251,7 @@ def test_fingerprints_keep_algorithms_and_files_apart():
     # file are two findings.
     assert crypto_finding_fingerprint(
         (asset("oid=1.3.14.3.2.26"),), file="a.go", kind="misuse"
-    ) != crypto_finding_fingerprint(
-        (asset("oid=1.3.14.3.2.26"),), file="a.go", kind="migration"
-    )
+    ) != crypto_finding_fingerprint((asset("oid=1.3.14.3.2.26"),), file="a.go", kind="migration")
     cert_a = crypto_finding_fingerprint(
         (asset("fingerprint=sha256:abcd;kind=certificate"),), file="c.crt"
     )
@@ -289,12 +290,16 @@ def test_a_key_materials_bytes_never_reach_the_records():
 
 def _audit_records(name, producer_version="13.10.0"):
     result = cdx_audit_adapter.extract(
-        _load(name), source="analysis/cdx-audit/x/cdx-audit.json", producer_version=producer_version
+        _load(name),
+        source="analysis/cdx-audit/x/cdx-audit.json",
+        producer_version=producer_version,
     )
     return [r for r in result.records if r.kind == "annotation" and r.polarity == "negative"]
 
 
-def _audit_record(rule, file="certs/server.crt", severity="low", identity=None, producer_rule=None):
+def _audit_record(
+    rule, file="certs/server.crt", severity="low", identity=None, producer_rule=None
+):
     """A hand-built cdx-audit annotation of the certificate the recorded
     audit reports on, so merge cases can vary the rule and the severity."""
     base = _audit_records("cdx-audit-pqc-crypto.json")[0]
@@ -312,7 +317,11 @@ def test_the_pqc_pack_becomes_migration_crypto_findings():
     assert all(is_crypto_audit_annotation(r) for r in records)
     findings = findings_from_cdx_audit_records(records)
     assert {f.category for f in findings} == {"crypto"}
-    pqc = [f for f in findings if "PQC-006" in {f.rule, *(_prop(f, "crypto:audit-rules") or "").split(",")}]
+    pqc = [
+        f
+        for f in findings
+        if "PQC-006" in {f.rule, *(_prop(f, "crypto:audit-rules") or "").split(",")}
+    ]
     assert pqc and _prop(pqc[0], "crypto.kind") == "migration"
     # The cdx-audit converter and the crypto converter give one id.
     assert {f.id for f in findings} == {f.id for f in findings_from_crypto_records(records)}
@@ -345,11 +354,15 @@ def test_the_golem_pack_rules_that_restate_a_crypto_finding_are_skipped_when_the
     base = _audit_records("cdx-audit-pqc-crypto.json")[0]
     attributes = dict(base.attributes)
     attributes.update({"id": rule, "category": "golem-security"})
-    record = replace(base, attributes=attributes, locations=[], subject=replace(base.subject, assets=None))
+    record = replace(
+        base, attributes=attributes, locations=[], subject=replace(base.subject, assets=None)
+    )
     assert [f.rule for f in findings_from_cdx_audit_records([record])] == [rule]
     # Without a golem crypto report in the scan, the restatement is the
     # only finding of its kind and stays.
-    assert [f.rule for f in findings_from_cdx_audit_records([record], skip_crypto_packs=True)] == [rule]
+    assert [f.rule for f in findings_from_cdx_audit_records([record], skip_crypto_packs=True)] == [
+        rule
+    ]
     golem_ran = build_record(
         source="reports/golem-crypto.json",
         producer=EvidenceProducer(name="golem", version="1", report_schema_version="1"),
@@ -425,12 +438,17 @@ def test_a_fileless_audit_annotation_joins_every_place_the_engines_found_the_ass
         locations=[replace(golem.locations[0], file="cmd/other.go", line=3)],
     )
     audit = _audit_records("cdx-audit-go-crypto.json")
-    sha1_audit = [r for r in audit if any(a.identity == "oid=1.3.14.3.2.26" for a in r.subject.assets or [])]
+    sha1_audit = [
+        r for r in audit if any(a.identity == "oid=1.3.14.3.2.26" for a in r.subject.assets or [])
+    ]
     assert len(sha1_audit) == 1 and not sha1_audit[0].locations
     findings = findings_from_crypto_records([golem, elsewhere, *sha1_audit])
     assert len(findings) == 2, "one finding per place, none standing apart"
     assert all(f.locations for f in findings) and golem.locations
-    assert {(f.locations or [])[0].file for f in findings} == {golem.locations[0].file, "cmd/other.go"}
+    assert {(f.locations or [])[0].file for f in findings} == {
+        golem.locations[0].file,
+        "cmd/other.go",
+    }
     for finding in findings:
         assert finding.producer.name == "golem"
         merged = _prop(finding, "crypto:merged-rules")
@@ -450,7 +468,9 @@ def test_a_fileless_audit_annotation_does_not_join_another_asset_or_kind():
         sha1,
         subject=replace(
             sha1.subject,
-            assets=[replace(a, identity="oid=2.16.840.1.101.3.4.2.1") for a in sha1.subject.assets],
+            assets=[
+                replace(a, identity="oid=2.16.840.1.101.3.4.2.1") for a in sha1.subject.assets
+            ],
         ),
     )
     findings = findings_from_crypto_records([golem, other_asset])

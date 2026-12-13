@@ -114,9 +114,7 @@ def test_a_go_tree_with_no_report_runs_golem_and_credits_go(tmp_path, engines):
     tree = _tree(tmp_path, "go.mod", "main.go")
     report = _recorded("golem-crypto-polyglot.json")
     engines.answers["golem"] = (report, "")
-    combined, run, _caveats, detected = inventory.crypto_result(
-        _ctx(tmp_path, tree), _scan(), []
-    )
+    combined, run, _caveats, detected = inventory.crypto_result(_ctx(tmp_path, tree), _scan(), [])
     assert engines.calls == ["golem"], "golem was the only engine the tree needs"
     assert run["golem"]["status"] == "completed"
     assert run["golem"]["languages"] == ["go"]
@@ -134,9 +132,7 @@ def test_a_go_tree_with_no_report_runs_golem_and_credits_go(tmp_path, engines):
 
 def test_a_missing_engine_is_not_assessed_with_its_reason(tmp_path, engines):
     tree = _tree(tmp_path, "go.mod")
-    _combined, run, _caveats, detected = inventory.crypto_result(
-        _ctx(tmp_path, tree), _scan(), []
-    )
+    _combined, run, _caveats, detected = inventory.crypto_result(_ctx(tmp_path, tree), _scan(), [])
     assert engines.calls == ["golem"], "the stage asked for golem"
     assert run["golem"] == {"status": "not-assessed", "reason": "golem is not installed"}
     go = inventory.coverage_block(run, ["universal"], detected)["languages"]["go"]
@@ -162,17 +158,13 @@ def test_kosi_reads_java_and_kotlin(tmp_path, engines):
     assert set(run["kosi"]["languages"]) >= {"kotlin", "java"}
 
 
-def test_an_empty_kosi_answer_from_the_syntax_tier_is_not_a_clean_read(
-    tmp_path, engines
-):
+def test_an_empty_kosi_answer_from_the_syntax_tier_is_not_a_clean_read(tmp_path, engines):
     tree = _tree(tmp_path, "build.gradle.kts")
     report = copy.deepcopy(_recorded("kosi-crypto-polyglot.json"))
     report["crypto"] = {key: [] for key in report["crypto"]}
     report["options"] = {"backend": "syntax"}
     engines.answers["kosi"] = (report, "")
-    _combined, run, _caveats, detected = inventory.crypto_result(
-        _ctx(tmp_path, tree), _scan(), []
-    )
+    _combined, run, _caveats, detected = inventory.crypto_result(_ctx(tmp_path, tree), _scan(), [])
     assert engines.calls == ["kosi"], "the stub was reached"
     assert run["kosi"]["status"] == "not-assessed"
     assert "syntax tier publishes no crypto evidence" in run["kosi"]["reason"]
@@ -255,15 +247,11 @@ def test_a_bom_scan_does_not_run_an_engine_it_has_no_tree_for(tmp_path, engines)
     assert "no source tree" in run["golem"]["reason"]
 
 
-def test_a_generated_bom_credits_cdxgen_for_its_own_language_with_none_found(
-    tmp_path, engines
-):
+def test_a_generated_bom_credits_cdxgen_for_its_own_language_with_none_found(tmp_path, engines):
     tree = _tree(tmp_path, "pyproject.toml")
     bom = _bom(tmp_path, [{"type": "library", "bom-ref": "a", "name": "a"}])
     scan = _scan(project_type="python", generated=[bom])
-    _combined, run, _caveats, detected = inventory.crypto_result(
-        _ctx(tmp_path, tree), scan, [bom]
-    )
+    _combined, run, _caveats, detected = inventory.crypto_result(_ctx(tmp_path, tree), scan, [bom])
     assert run["cdxgen"]["status"] == "completed"
     assert run["cdxgen"]["languages"] == ["python"]
     python = inventory.coverage_block(run, ["python"], detected)["languages"]["python"]
@@ -277,9 +265,7 @@ def test_cdxgen_in_a_universal_scan_is_credited_for_the_languages_its_components
     tree = _tree(tmp_path, "package.json", "pom.xml", "pyproject.toml")
     bom = _bom(tmp_path, [_crypto_component("c1", "src/seal.js")])
     scan = _scan(generated=[bom])
-    _combined, run, _caveats, detected = inventory.crypto_result(
-        _ctx(tmp_path, tree), scan, [bom]
-    )
+    _combined, run, _caveats, detected = inventory.crypto_result(_ctx(tmp_path, tree), scan, [bom])
     assert run["cdxgen"]["languages"] == ["js"]
     languages = inventory.coverage_block(run, ["universal"], detected)["languages"]
     assert languages["js"]["status"] == "assessed"
@@ -292,9 +278,7 @@ def test_the_counts_stay_per_producer(tmp_path, engines):
     tree = _tree(tmp_path, "go.mod", "Cargo.toml")
     engines.answers["golem"] = (_recorded("golem-crypto-polyglot.json"), "")
     engines.answers["rusi"] = (_recorded("rusi-crypto-polyglot.json"), "")
-    combined, run, _caveats, _detected = inventory.crypto_result(
-        _ctx(tmp_path, tree), _scan(), []
-    )
+    combined, run, _caveats, _detected = inventory.crypto_result(_ctx(tmp_path, tree), _scan(), [])
     assert combined is not None
     by_producer = {}
     for record in combined.records:

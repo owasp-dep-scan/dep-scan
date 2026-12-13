@@ -530,9 +530,7 @@ def _filtered_findings(args: Dict[str, Any], findings: List[Dict[str, Any]]):
     schema refuses any other argument name before this runs, so no filter
     is ever silently ignored.
     """
-    selectors = {
-        key: args[key] for key in analyzers_lib.mcp_selector_keys() if key in args
-    }
+    selectors = {key: args[key] for key in analyzers_lib.mcp_selector_keys() if key in args}
     matched = []
     for finding in findings:
         if not isinstance(finding, dict):

@@ -313,7 +313,7 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         note="The flag never reached cdxgen in v7. dep-scan passes cdxgen's "
         "--deep itself where it helps, such as the build lifecycle BOM, and "
         "--cdxgen-args=--deep passes it to cdxgen on request. For "
-        "Rust, use `[tools.rusi]` with `args = [\"--backend\", \"compiler\"]` in "
+        'Rust, use `[tools.rusi]` with `args = ["--backend", "compiler"]` in '
         "depscan.toml, which builds the target and is for trusted code only.",
     ),
     OptionRow(

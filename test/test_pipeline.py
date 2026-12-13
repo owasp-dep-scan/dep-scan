@@ -942,9 +942,7 @@ def test_the_audit_categories_fit_the_bom(
     assert tuple(args[args.index("--categories") + 1].split(",")) == tuple(expected)
 
 
-def test_the_engine_security_packs_run_on_the_boms_their_evidence_sits_in(
-    tmp_path, monkeypatch
-):
+def test_the_engine_security_packs_run_on_the_boms_their_evidence_sits_in(tmp_path, monkeypatch):
     """A Go source scan whose BOM carries golem's evidence properties gets
     the golem-security pack on top of the package packs; a BOM without the
     engine's evidence gets no security pack, and neither does a scan whose
@@ -2474,7 +2472,9 @@ def test_the_blint_adapter_reads_the_reports_where_the_review_writes_them(tmp_pa
         Path(__file__).parent.parent / "packages" / "analysis-lib" / "tests" / "data" / "blint"
     )
 
-    def fake_run(src_dirs, reports_dir, exclude=(), *, memory_safety=False, min_confidence="medium"):
+    def fake_run(
+        src_dirs, reports_dir, exclude=(), *, memory_safety=False, min_confidence="medium"
+    ):
         os.makedirs(reports_dir, exist_ok=True)
         for name in ("findings.json", "reviews.json"):
             shutil.copy2(blint_data / name, os.path.join(reports_dir, name))

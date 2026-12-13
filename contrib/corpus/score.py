@@ -1365,9 +1365,11 @@ def score_crypto_reach(scan: ItemScan, labels: dict) -> dict:
             reached = answer.get("reach") in REACHED_ANSWERS
             dead = answer.get("reach") in DEAD_ANSWERS
             unshipped = answer.get("presence") == "unlikely"
-            if (expected_reached and reached) or (
-                expected_test and unshipped
-            ) or (expected_dead and dead):
+            if (
+                (expected_reached and reached)
+                or (expected_test and unshipped)
+                or (expected_dead and dead)
+            ):
                 cell["hits"] += 1
             if reached:
                 cell["reachedPredicted"] += 1

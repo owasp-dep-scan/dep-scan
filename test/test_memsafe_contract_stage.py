@@ -78,7 +78,13 @@ def test_the_recorded_plugin_reports_become_findings_with_their_fingerprints(tmp
     ctx, scan = _stage_context(
         tmp_path,
         "universal",
-        _bom({"type": "library", "name": "native-dep", "purl": "pkg:golang/example.com/native-dep@1.0.0"}),
+        _bom(
+            {
+                "type": "library",
+                "name": "native-dep",
+                "purl": "pkg:golang/example.com/native-dep@1.0.0",
+            }
+        ),
         reports=[
             ("analysis/golem/universal/root/golem.json", _load("golem-report.json")),
             ("analysis/kosi/universal/root/kosi.json", _load("kosi-report.json")),
@@ -111,7 +117,13 @@ def test_the_findings_name_the_version_the_doctor_read(tmp_path):
     ctx, scan = _stage_context(
         tmp_path,
         "universal",
-        _bom({"type": "library", "name": "native-dep", "purl": "pkg:golang/example.com/native-dep@1.0.0"}),
+        _bom(
+            {
+                "type": "library",
+                "name": "native-dep",
+                "purl": "pkg:golang/example.com/native-dep@1.0.0",
+            }
+        ),
         reports=[
             ("analysis/golem/universal/root/golem.json", _load("golem-report.json")),
             ("analysis/kosi/universal/root/kosi.json", _load("kosi-report.json")),
@@ -184,7 +196,9 @@ def test_a_skipped_rusi_pass_is_a_not_assessed_entry(tmp_path, monkeypatch):
 
     def fake_pass(src_dir, out_path, **kwargs):
         called.append(src_dir)
-        return rusi_mod.RusiResult(success=False, skipped=True, command_output="rusi binary not found")
+        return rusi_mod.RusiResult(
+            success=False, skipped=True, command_output="rusi binary not found"
+        )
 
     monkeypatch.setattr(rusi_mod, "run_rusi_memory_safety", fake_pass)
     monkeypatch.setattr(
@@ -200,7 +214,9 @@ def test_a_skipped_rusi_pass_is_a_not_assessed_entry(tmp_path, monkeypatch):
     assert called, "the rusi pass must be attempted on a tree with Rust sources"
     entry = scan.analyzer_entries["memory-safety"]
     assert entry["status"] == "not-assessed"
-    assert any("rusi memory-safety: the pass was skipped" in reason for reason in scan.not_assessed)
+    assert any(
+        "rusi memory-safety: the pass was skipped" in reason for reason in scan.not_assessed
+    )
 
 
 def test_a_kosi_syntax_tier_report_states_its_passes(tmp_path):
@@ -217,8 +233,7 @@ def test_a_kosi_syntax_tier_report_states_its_passes(tmp_path):
     )
     assert pipeline.stage_memory_safety(ctx, scan)
     assert any(
-        "kosi memory-safety: kosi's syntax tier does not run the memory-safety passes"
-        in reason
+        "kosi memory-safety: kosi's syntax tier does not run the memory-safety passes" in reason
         for reason in scan.not_assessed
     )
 
@@ -226,7 +241,13 @@ def test_a_kosi_syntax_tier_report_states_its_passes(tmp_path):
 def test_bom_properties_without_a_report_name_the_missing_report(tmp_path):
     from depscan.lib import pipeline
 
-    bom = _bom({"type": "library", "name": "native-dep", "purl": "pkg:golang/example.com/native-dep@1.0.0"})
+    bom = _bom(
+        {
+            "type": "library",
+            "name": "native-dep",
+            "purl": "pkg:golang/example.com/native-dep@1.0.0",
+        }
+    )
     bom["components"][0]["properties"] = [
         {"name": "cdx:golem:memorySafety:findingCount", "value": "2"}
     ]
@@ -267,6 +288,7 @@ def test_two_types_of_one_tree_run_the_rusi_pass_once(tmp_path, monkeypatch):
     assert pipeline.stage_memory_safety(ctx, second)
     assert len(called) == 1, called
     assert len(_findings(ctx.evidence_records)) == 2
+
     # The second entry names where the tree's rusi findings went; the first,
     # which ran the pass, does not.
     def rusi_notes(scan):
@@ -314,9 +336,7 @@ def test_a_stable_backend_run_states_that_the_compiler_rules_did_not_run(tmp_pat
     assert any("stable backend ran" in line for line in scan.not_assessed)
 
 
-def test_a_failed_rusi_pass_is_a_caveat_of_an_entry_that_read_other_records(
-    tmp_path, monkeypatch
-):
+def test_a_failed_rusi_pass_is_a_caveat_of_an_entry_that_read_other_records(tmp_path, monkeypatch):
     from depscan.lib import pipeline
     from xbom_lib import rusi as rusi_mod
 
@@ -331,7 +351,13 @@ def test_a_failed_rusi_pass_is_a_caveat_of_an_entry_that_read_other_records(
     ctx, scan = _stage_context(
         tmp_path,
         "universal",
-        _bom({"type": "library", "name": "native-dep", "purl": "pkg:golang/example.com/native-dep@1.0.0"}),
+        _bom(
+            {
+                "type": "library",
+                "name": "native-dep",
+                "purl": "pkg:golang/example.com/native-dep@1.0.0",
+            }
+        ),
         reports=[("analysis/golem/universal/root/golem.json", _load("golem-report.json"))],
         src_files=["Cargo.toml"],
     )

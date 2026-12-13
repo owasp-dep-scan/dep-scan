@@ -176,10 +176,13 @@ def scan_env(tmp_path, monkeypatch):
     (decoy / "depscan.manifest.json").write_text("{}", encoding="utf-8")
     (decoy / "depscan.findings.json").write_text("{}", encoding="utf-8")
 
-    assert run_main(
-        monkeypatch,
-        ["scan", str(bom_dir), "--reports-dir", str(reports), "--no-banner"],
-    ) == 0
+    assert (
+        run_main(
+            monkeypatch,
+            ["scan", str(bom_dir), "--reports-dir", str(reports), "--no-banner"],
+        )
+        == 0
+    )
     manifest_path = reports / "depscan.manifest.json"
     findings_path = reports / "depscan.findings.json"
     assert manifest_path.is_file(), "the scan directory was not written"
@@ -383,9 +386,7 @@ async def test_an_absolute_path_outside_the_roots_is_refused_naming_the_rule(sca
 
 @pytest.mark.asyncio
 async def test_a_dotdot_escape_in_a_uri_is_refused_naming_the_rule(scan_env):
-    escape = os.path.join(
-        str(scan_env.scan_dir), os.pardir, os.pardir, "outside", "other-scan"
-    )
+    escape = os.path.join(str(scan_env.scan_dir), os.pardir, os.pardir, "outside", "other-scan")
     uri = res_mod.scan_resource_uri(escape, "manifest")
     async with mcp_client([scan_env.root]) as client:
         with pytest.raises(MCPError) as excinfo:
@@ -598,9 +599,7 @@ async def test_both_prompts_are_listed_with_an_optional_scan_dir_argument(scan_e
 @pytest.mark.asyncio
 async def test_triage_findings_renders_the_scan_dir_and_the_tools_in_order(scan_env):
     async with mcp_client([scan_env.root]) as client:
-        result = await client.get_prompt(
-            "triage_findings", {"scan_dir": str(scan_env.scan_dir)}
-        )
+        result = await client.get_prompt("triage_findings", {"scan_dir": str(scan_env.scan_dir)})
     assert len(result.messages) == 1
     message = result.messages[0]
     assert message.role == "user"

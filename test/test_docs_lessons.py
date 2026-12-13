@@ -83,9 +83,7 @@ def test_page_embeds_the_script_verbatim():
     for directory in lesson_dirs():
         by_name[directory.name] = directory
     for page in pages:
-        assert page.stem in by_name, (
-            f"{page.name} has no lesson directory named {page.stem}"
-        )
+        assert page.stem in by_name, f"{page.name} has no lesson directory named {page.stem}"
         script = (by_name[page.stem] / "run.sh").read_text().rstrip("\n")
         blocks = [block.rstrip("\n") for block in fenced_bash_blocks(page.read_text())]
         assert script in blocks, (
@@ -106,9 +104,7 @@ def test_page_quotes_the_expectations():
             for line in (directory / "expect.txt").read_text().splitlines()
             if line.strip() and line not in quoted
         ]
-        assert not missing, (
-            f"{page.name} does not quote the expectation lines: {missing}"
-        )
+        assert not missing, f"{page.name} does not quote the expectation lines: {missing}"
 
 
 def test_workflow_runs_every_lesson():

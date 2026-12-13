@@ -521,9 +521,7 @@ def result_locations(
             physical = _physical_location(path, root=root)
             if physical is None:
                 continue
-            physical["message"] = {
-                "text": "The manifest that declares the affected package."
-            }
+            physical["message"] = {"text": "The manifest that declares the affected package."}
             locations.append(physical)
             if len(locations) >= MAX_LOCATIONS_PER_RESULT:
                 break
@@ -724,24 +722,18 @@ def build_runs(
         scoped.setdefault(sanitise_scope(scope), [])
     for finding in kept:
         rule_id = str(finding["rule"])
-        finding_properties: Dict[str, Any] = {
-            "category": str(finding.get("category") or "")
-        }
+        finding_properties: Dict[str, Any] = {"category": str(finding.get("category") or "")}
         exploitability = finding.get("exploitability")
         if isinstance(exploitability, Mapping):
             if exploitability.get("grade"):
                 finding_properties["grade"] = str(exploitability["grade"])
             axes = exploitability.get("axes")
             if isinstance(axes, Mapping):
-                finding_properties["axes"] = {
-                    axis: str(value) for axis, value in axes.items()
-                }
+                finding_properties["axes"] = {axis: str(value) for axis, value in axes.items()}
         result: Dict[str, Any] = {
             "ruleId": rule_id,
             "level": _level_of(_severity_of(finding)),
-            "message": {
-                "text": _result_message(finding, advisory_entries.get(rule_id))
-            },
+            "message": {"text": _result_message(finding, advisory_entries.get(rule_id))},
             "locations": result_locations(finding, declaring, tree, root_manifests),
             "partialFingerprints": {FINGERPRINT_KEY: str(finding["id"])},
             "properties": finding_properties,

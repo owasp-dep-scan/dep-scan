@@ -322,7 +322,9 @@ def _cluster_lines(
             lines.extend(_wrap_indent(p_line, indent="     ", width=width))
     total = int(doc.get("clustersTotal") or len(clusters))
     if total > len(shown):
-        lines.append(f"  ... and {total - len(shown)} more cluster(s) ({len(shown)} of {total} shown)")
+        lines.append(
+            f"  ... and {total - len(shown)} more cluster(s) ({len(shown)} of {total} shown)"
+        )
     return lines
 
 
@@ -545,9 +547,7 @@ def print_focus(
         from depscan.lib.logger import console as default_console
 
         width = getattr(console or default_console, "width", MAX_LINE_WIDTH) or MAX_LINE_WIDTH
-        sections = _rich_sections(
-            doc, level=level, audience=audience, width=width, preset=preset
-        )
+        sections = _rich_sections(doc, level=level, audience=audience, width=width, preset=preset)
         rich_views.print_sections(head or "dep-scan summary", sections, console=console)
         return
     import sys

@@ -203,7 +203,8 @@ def test_records_validate_against_the_evidence_schema_and_are_byte_stable():
 
 
 @pytest.mark.parametrize(
-    ("version", "recorded"), [("4.1.0", "4.1.0"), ("4.2.0", "4.2.0"), ("5.0.0", "5.0.0"), ("", "unknown")]
+    ("version", "recorded"),
+    [("4.1.0", "4.1.0"), ("4.2.0", "4.2.0"), ("5.0.0", "5.0.0"), ("", "unknown")],
 )
 def test_the_reports_are_read_whatever_blint_version_wrote_them(version, recorded):
     """The blint version the BOM states is recorded on the producer and never

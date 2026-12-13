@@ -75,23 +75,25 @@ def test_the_id_is_dsf1_and_the_atom_fingerprint_rides_in_the_evidence():
 def test_the_id_survives_a_moved_root_and_a_line_change():
     first = findings_from_memory_safety_records([_atom_record()])
     moved = memory_safety_adapter.extract(
-        [{
-            "rule": "MS-ALLOC-002",
-            "cwe": "CWE-416",
-            "kind": "use-after-free",
-            "file": "ms-c-fixture/src/ua.c",
-            "line": 99,
-            "column": 12,
-            "severity": "high",
-            "confidence": "high",
-            "message": "buf: a pointer already freed is read or written",
-            "function": "probe_after_release",
-            "flow": [
-                {"file": "src/ua.c", "line": 11, "code": "buf[0]", "role": "memory-operation"},
-            ],
-            "fingerprint": "2ddb4646823cd5e3ee30c6c64b5810ece9dead3037d68dbea6d9a096178b7999",
-            "atom": "app.atom",
-        }],
+        [
+            {
+                "rule": "MS-ALLOC-002",
+                "cwe": "CWE-416",
+                "kind": "use-after-free",
+                "file": "ms-c-fixture/src/ua.c",
+                "line": 99,
+                "column": 12,
+                "severity": "high",
+                "confidence": "high",
+                "message": "buf: a pointer already freed is read or written",
+                "function": "probe_after_release",
+                "flow": [
+                    {"file": "src/ua.c", "line": 11, "code": "buf[0]", "role": "memory-operation"},
+                ],
+                "fingerprint": "2ddb4646823cd5e3ee30c6c64b5810ece9dead3037d68dbea6d9a096178b7999",
+                "atom": "app.atom",
+            }
+        ],
         source="analysis/memory-safety/c-root-memory-safety.json",
         producer_version="4.0.7",
         source_root="/checkout/other/ms-c-fixture",
@@ -222,12 +224,20 @@ def test_distinct_atom_findings_that_share_every_dsf1_input_stay_distinct():
     frees = [f for f in findings if f.rule == "MS-ALLOC-001"]
     assert len(frees) == 2
     base = finding_fingerprint(
-        "memory-safety", "MS-ALLOC-001", [], file="src/double_free.c",
-        function="release_twice", symbols=["free"],
+        "memory-safety",
+        "MS-ALLOC-001",
+        [],
+        file="src/double_free.c",
+        function="release_twice",
+        symbols=["free"],
     )
     second = finding_fingerprint(
-        "memory-safety", "MS-ALLOC-001", [], file="src/double_free.c",
-        function="release_twice", symbols=["free", "occurrence/1"],
+        "memory-safety",
+        "MS-ALLOC-001",
+        [],
+        file="src/double_free.c",
+        function="release_twice",
+        symbols=["free", "occurrence/1"],
     )
     assert [f.id for f in frees] == [base, second]
     # A record that arrives twice (two project types read one run) is

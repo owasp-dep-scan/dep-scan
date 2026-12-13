@@ -314,9 +314,7 @@ def test_the_dependency_package_finding_is_attributed_to_the_package(tmp_path):
     occurrence names."""
     tree = tmp_path / "tree"
     shutil.copytree(os.path.join(FIXTURES, "ms-python-ext-fixture", "tree"), tree)
-    with open(
-        os.path.join(FIXTURES, "ms-python-ext-fixture", "bom.json"), encoding="utf-8"
-    ) as fp:
+    with open(os.path.join(FIXTURES, "ms-python-ext-fixture", "bom.json"), encoding="utf-8") as fp:
         bom = json.load(fp)
     packages = memory_safety_lib.package_dirs_with_native_sources([bom], str(tree))
     assert [p.purl for p in packages] == ["pkg:pypi/nativepkg@0.1"]

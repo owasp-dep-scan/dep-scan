@@ -44,7 +44,18 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+)
 
 if TYPE_CHECKING:
     from analysis_lib.evidence.adapters import AdapterResult
@@ -118,6 +129,7 @@ from depscan.lib.logger import DEBUG, LOG, console, log_console
 from depscan.lib import boundary_inventory
 from depscan.lib import memory_safety as memory_safety_lib
 from depscan.lib.progress import tool_activity
+
 
 def get_all_bom_files(from_dir):
     """The BOM files under ``from_dir``, without the CBOM the crypto stage
@@ -1461,7 +1473,10 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     if decisions is not None:
         scan_dir.decisions_record = decisions.record_for(str(ctx.reports_dir))
     if getattr(ctx, "decisions_outcome", "pending") == "pending" and (
-        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False)
+        ctx.scans
+        or ctx.blint_review_ran
+        or getattr(ctx, "memory_safety_ran", False)
+        or getattr(ctx, "crypto_ran", False)
     ):
         findings_document = scan_directory.write_findings(
             ctx.reports_dir,
@@ -1500,7 +1515,13 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         )
     # The SARIF files render from the final findings, decisions included;
     # the manifest lists them among the reports.
-    if ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False) or findings:
+    if (
+        ctx.scans
+        or ctx.blint_review_ran
+        or getattr(ctx, "memory_safety_ran", False)
+        or getattr(ctx, "crypto_ran", False)
+        or findings
+    ):
         from depscan.lib import sarif as sarif_lib
 
         sarif_files = sarif_lib.write_scan_sarif(
@@ -1532,7 +1553,13 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             )
     focus_doc = None
     if (
-        (ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False) or findings)
+        (
+            ctx.scans
+            or ctx.blint_review_ran
+            or getattr(ctx, "memory_safety_ran", False)
+            or getattr(ctx, "crypto_ran", False)
+            or findings
+        )
         and ctx.reports_dir
         and os.path.isdir(str(ctx.reports_dir))
     ):
@@ -1747,7 +1774,10 @@ def stage_decisions(ctx) -> bool:
     if scan_dir is None or ctx.decisions is None or ctx.decisions_outcome != "pending":
         return False
     wrote_findings = bool(
-        ctx.scans or ctx.blint_review_ran or getattr(ctx, "memory_safety_ran", False) or getattr(ctx, "crypto_ran", False)
+        ctx.scans
+        or ctx.blint_review_ran
+        or getattr(ctx, "memory_safety_ran", False)
+        or getattr(ctx, "crypto_ran", False)
     )
     findings: List[Dict[str, Any]] = []
     if wrote_findings:
@@ -4160,7 +4190,8 @@ def _plugin_memsafe_results(
             # as the scan's not-assessed line, so an entry that read other
             # records still carries it.
             caveats.extend(
-                {"kind": "coverage-gap", "detail": statement} for statement in not_assessed[stated:]
+                {"kind": "coverage-gap", "detail": statement}
+                for statement in not_assessed[stated:]
             )
             if run is not None:
                 producer_runs.append(run)
@@ -4474,10 +4505,7 @@ def _cdxgen_atom_file(ctx, scan, root: "_MemorySafetyRoot") -> Optional[str]:
         parts += [ptype, root.token, CDXGEN_ATOM_FILE]
         candidate = os.path.join(*parts)
         try:
-            if (
-                os.path.isfile(candidate)
-                and os.path.getmtime(candidate) >= started - _MTIME_SLACK
-            ):
+            if os.path.isfile(candidate) and os.path.getmtime(candidate) >= started - _MTIME_SLACK:
                 return candidate
         except OSError:
             continue
@@ -5148,9 +5176,7 @@ def stage_crypto(ctx, scan) -> bool:
         scan.adapter_results["atom"] = _attribute_atom_result(
             ctx, scan, _atom_adapter_result(ctx, scan, reachability_options)
         )
-    combined, run, stage_caveats, detected = crypto_inventory.crypto_result(
-        ctx, scan, bom_files
-    )
+    combined, run, stage_caveats, detected = crypto_inventory.crypto_result(ctx, scan, bom_files)
     caveats.extend(stage_caveats)
     completed = [
         name
@@ -5181,15 +5207,20 @@ def stage_crypto(ctx, scan) -> bool:
     elif hard_failures:
         status = "failed"
         reason = "; ".join(
-            f"{name}: {run[name].get('reason')}" for name in hard_failures if run[name].get("reason")
+            f"{name}: {run[name].get('reason')}"
+            for name in hard_failures
+            if run[name].get("reason")
         )
     else:
         status = "not-assessed"
-        reason = "; ".join(
-            f"{name}: {block.get('reason') or 'produced nothing readable'}"
-            for name, block in sorted(run.items())
-            if isinstance(block, dict)
-        ) or "no crypto producer ran for this scan"
+        reason = (
+            "; ".join(
+                f"{name}: {block.get('reason') or 'produced nothing readable'}"
+                for name, block in sorted(run.items())
+                if isinstance(block, dict)
+            )
+            or "no crypto producer ran for this scan"
+        )
     entry = _manifest_entry(
         ctx,
         scan,
@@ -5201,9 +5232,7 @@ def stage_crypto(ctx, scan) -> bool:
     )
     entry["run"] = {
         "producers": run,
-        "coverage": crypto_inventory.coverage_block(
-            run, [str(scan.project_type or "")], detected
-        ),
+        "coverage": crypto_inventory.coverage_block(run, [str(scan.project_type or "")], detected),
     }
     if cbom:
         entry["cbom"] = cbom
@@ -5801,9 +5830,7 @@ def _scan_target_info(ctx, scan) -> "analyzers_lib.TargetInfo":
         project_types=(project_type,) if project_type else (),
         has_boms=bool(scan.bom_files),
         has_reports=bool(scan.adapter_results),
-        has_native_sources=bool(
-            native_root and memory_safety_lib.has_native_sources(native_root)
-        ),
+        has_native_sources=bool(native_root and memory_safety_lib.has_native_sources(native_root)),
     )
 
 

@@ -164,8 +164,7 @@ def test_a_monorepo_and_malware_vdr_fixture_validates_and_reads_like_dt():
         },
     ]
     findings = [
-        finding.to_dict()
-        for finding in findings_from_entries(records, producer_version="7.0.0")
+        finding.to_dict() for finding in findings_from_entries(records, producer_version="7.0.0")
     ]
     assert len(findings) == 3
     categories = {finding["category"] for finding in findings}
@@ -175,9 +174,7 @@ def test_a_monorepo_and_malware_vdr_fixture_validates_and_reads_like_dt():
         "specVersion": "1.7",
         "serialNumber": "urn:uuid:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         "version": 1,
-        "metadata": {
-            "component": {"type": "application", "name": "monorepo", "bom-ref": "app-1"}
-        },
+        "metadata": {"component": {"type": "application", "name": "monorepo", "bom-ref": "app-1"}},
         "components": [
             {
                 "type": "library",

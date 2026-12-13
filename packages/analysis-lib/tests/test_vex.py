@@ -1287,8 +1287,7 @@ def _two_component_entry():
     # The application the scan would have built, from the findings the
     # analysis made for these entries.
     findings = [
-        finding.to_dict()
-        for finding in findings_from_entries([vuln], producer_version="7.0.0")
+        finding.to_dict() for finding in findings_from_entries([vuln], producer_version="7.0.0")
     ]
     application = apply_triage(findings, entries)
     assert annotate_vdr_analysis([vuln], application) == 1
@@ -1339,8 +1338,7 @@ def test_one_decision_about_every_component_writes_the_entry_analysis():
         }
     ).triage
     findings = [
-        finding.to_dict()
-        for finding in findings_from_entries([vuln], producer_version="7.0.0")
+        finding.to_dict() for finding in findings_from_entries([vuln], producer_version="7.0.0")
     ]
     assert annotate_vdr_analysis([vuln], apply_triage(findings, entries)) == 1
     assert vuln["analysis"]["state"] == "exploitable"

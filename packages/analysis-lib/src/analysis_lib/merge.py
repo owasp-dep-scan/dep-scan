@@ -179,4 +179,3 @@ def combine_vdrs(v1, v2):
         "purl_prefix": v1.get("purl_prefix") or v2.get("purl_prefix"),
         "fixed_location": v1.get("fixed_location") or v2.get("fixed_location"),
     }
-

@@ -58,9 +58,7 @@ def _read_file_version_info_version() -> str:
     # filevers=(6,3,0,0)  -> 6.3.0
     m = re.search(r"filevers\s*=\s*\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\)", text)
     if not m:
-        raise AssertionError(
-            f"Could not find filevers tuple in {FILE_VERSION_INFO_PATH}"
-        )
+        raise AssertionError(f"Could not find filevers tuple in {FILE_VERSION_INFO_PATH}")
     major, minor, patch, _build = m.groups()
     return f"{major}.{minor}.{patch}"
 
@@ -87,9 +85,7 @@ def _read_cdxgen_image_version_default() -> str:
         text,
     )
     if not m:
-        raise AssertionError(
-            f"Could not find CDXGEN_IMAGE_VERSION default in {CDXGEN_PY_PATH}"
-        )
+        raise AssertionError(f"Could not find CDXGEN_IMAGE_VERSION default in {CDXGEN_PY_PATH}")
     return m.group(1)
 
 
@@ -126,13 +122,8 @@ def main() -> int:
         print(f"  git tag (GITHUB_REF)                   : {git_tag}")
     else:
         print("  git tag (GITHUB_REF)                   : (not a tag push)")
-    print(
-        f"  CDXGEN_IMAGE_VERSION default (xbom_lib) : {cdxgen_image_version}"
-    )
-    print(
-        f"  CDXGEN_SEA_VERSION env (workflow)       : "
-        f"{cdxgen_sea_version or '(not set)'}"
-    )
+    print(f"  CDXGEN_IMAGE_VERSION default (xbom_lib) : {cdxgen_image_version}")
+    print(f"  CDXGEN_SEA_VERSION env (workflow)       : {cdxgen_sea_version or '(not set)'}")
     print("-" * 72)
 
     # Check 1: all depscan version sources agree. The Windows resource holds
@@ -145,15 +136,10 @@ def main() -> int:
     }
     release_match = re.match(r"\d+\.\d+\.\d+", pyproject_version)
     pyproject_release = release_match.group(0) if release_match else pyproject_version
-    if (
-        info_plist_version != pyproject_version
-        or file_version_info_version != pyproject_release
-    ):
+    if info_plist_version != pyproject_version or file_version_info_version != pyproject_release:
         errors.append(
             "depscan version mismatch across sources:\n"
-            + "\n".join(
-                f"    {src}: {ver}" for src, ver in depscan_sources.items()
-            )
+            + "\n".join(f"    {src}: {ver}" for src, ver in depscan_sources.items())
         )
 
     # Check 2: on tag push, the bare tag (minus optional 'v' prefix) matches

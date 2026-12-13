@@ -789,7 +789,9 @@ def _package_json_version(directory: str) -> Optional[str]:
     return version or None
 
 
-def _optional_package_status(cdxgen_path: Optional[str], name: str, *package_path: str) -> ToolStatus:
+def _optional_package_status(
+    cdxgen_path: Optional[str], name: str, *package_path: str
+) -> ToolStatus:
     """One optional cdxgen package: the version its own manifest states.
 
     The lookup is cdxgen's: the package installed inside the cdxgen
@@ -1361,8 +1363,12 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
         plugins = pool.submit(_plugins_status, cdxgen_status.path, get_plugins_bin_target())
         scalasem = pool.submit(_scalasem_status, cdxgen_status.path)
         tracebom = pool.submit(_tracebom_status, cdxgen_status.path)
-        hbom = pool.submit(_optional_package_status, cdxgen_status.path, "cdx-hbom", "@cdxgen", "cdx-hbom")
-        safer_exec = pool.submit(_optional_package_status, cdxgen_status.path, "safer-exec", "@cdxgen", "safer-exec")
+        hbom = pool.submit(
+            _optional_package_status, cdxgen_status.path, "cdx-hbom", "@cdxgen", "cdx-hbom"
+        )
+        safer_exec = pool.submit(
+            _optional_package_status, cdxgen_status.path, "safer-exec", "@cdxgen", "safer-exec"
+        )
         dosai_status = dosai.result()
         dotnet = pool.submit(_dotnet_status, dosai_status.path)
         plugin_entries = plugins.result()

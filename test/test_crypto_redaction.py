@@ -31,13 +31,9 @@ def _write_tree(tmp_path, key):
     tree = tmp_path / "redact-src"
     (tree / "keys").mkdir(parents=True)
     (tree / "keys" / "service.pem").write_text(key)
-    (tree / ".env").write_text(
-        f"SERVICE_API_KEY={API_KEY}\nSERVICE_URL=https://service.invalid\n"
-    )
+    (tree / ".env").write_text(f"SERVICE_API_KEY={API_KEY}\nSERVICE_URL=https://service.invalid\n")
     (tree / "settings.py").write_text(
-        "DATABASE_URL = (\n"
-        f'    "postgres://service_user:{PASSWORD}@db.invalid:5432/service"\n'
-        ")\n"
+        f'DATABASE_URL = (\n    "postgres://service_user:{PASSWORD}@db.invalid:5432/service"\n)\n'
     )
     (tree / "requirements.txt").write_text("idna==3.7\n")
     return tree
@@ -80,11 +76,16 @@ def test_the_three_values_stay_out_of_the_scan_directory(tmp_path, monkeypatch):
     monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: None)
     out = tmp_path / "scan-out"
     tokens = [
-        "scan", str(tree),
-        "-t", "python",
-        "--checks", "crypto",
-        "--profile", "offline",
-        "--reports-dir", str(out),
+        "scan",
+        str(tree),
+        "-t",
+        "python",
+        "--checks",
+        "crypto",
+        "--profile",
+        "offline",
+        "--reports-dir",
+        str(out),
     ]
     args = build_parser().parse_args(tokens)
     resolution = checks_table.resolve(args)
@@ -110,7 +111,9 @@ def test_the_three_values_stay_out_of_the_scan_directory(tmp_path, monkeypatch):
         LOG.removeHandler(handler)
 
     assert any(path.is_file() for path in out.rglob("*")), "the scan wrote no reports"
-    assert _holding(out, PASSWORD) == [], "the connection string's password is in the scan directory"
+    assert _holding(out, PASSWORD) == [], (
+        "the connection string's password is in the scan directory"
+    )
     assert _holding(out, API_KEY) == [], "the .env API key is in the scan directory"
     # The key's body is the value to keep out; its header travels with any
     # PEM the reports legitimately name.

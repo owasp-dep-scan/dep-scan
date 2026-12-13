@@ -36,9 +36,9 @@ def _vectors():
 
 def test_fingerprint_version_is_1():
     assert FINGERPRINT_VERSION == 1
-    assert finding_fingerprint("vulnerability", "CVE-2021-23337", ["pkg:npm/lodash@4.17.20"]).startswith(
-        "dsf1:"
-    )
+    assert finding_fingerprint(
+        "vulnerability", "CVE-2021-23337", ["pkg:npm/lodash@4.17.20"]
+    ).startswith("dsf1:")
 
 
 def test_vector_inputs_only_carry_known_keys():
@@ -58,9 +58,7 @@ def test_vector_reproduces(vector):
     digest = hashlib.sha256(vector["canonical"].encode("utf-8")).hexdigest()
     assert vector["id"] == f"dsf{FINGERPRINT_VERSION}:{digest}"
     # The normalisation contract: the module must serialise the same bytes.
-    canonical = json.dumps(
-        _canonical_payload(**kwargs), ensure_ascii=False, separators=(",", ":")
-    )
+    canonical = json.dumps(_canonical_payload(**kwargs), ensure_ascii=False, separators=(",", ":"))
     assert canonical == vector["canonical"], vector["name"]
 
 
@@ -155,7 +153,9 @@ def test_an_asset_beside_a_purl_leaves_the_id_alone():
 )
 def test_a_raw_asset_is_held_to_the_identity_rules(type_, identity):
     with pytest.raises(ValueError):
-        finding_fingerprint("crypto", "CBS-001", [], assets=[{"type": type_, "identity": identity}])
+        finding_fingerprint(
+            "crypto", "CBS-001", [], assets=[{"type": type_, "identity": identity}]
+        )
 
 
 def test_an_asset_is_one_symbol_per_identity():
@@ -182,7 +182,9 @@ def test_single_string_inputs_raise():
         finding_fingerprint("vulnerability", "CVE-2021-23337", "pkg:npm/lodash@4.17.20")
     with pytest.raises(ValueError, match="symbols"):
         finding_fingerprint(
-            "memory-safety", "RUSI-MS-PANIC-001", ["pkg:cargo/shopcart@0.1.0"],
+            "memory-safety",
+            "RUSI-MS-PANIC-001",
+            ["pkg:cargo/shopcart@0.1.0"],
             symbols="memcpy",
         )
 
@@ -199,7 +201,12 @@ def test_unknown_category_raises(category):
 
 @pytest.mark.parametrize(
     "path",
-    ["/home/user/app/package-lock.json", "C:\\work\\app\\main.c", "c:/work/main.c", "\\\\server\\share\\main.c"],
+    [
+        "/home/user/app/package-lock.json",
+        "C:\\work\\app\\main.c",
+        "c:/work/main.c",
+        "\\\\server\\share\\main.c",
+    ],
 )
 def test_absolute_paths_raise(path):
     with pytest.raises(ValueError, match="relative to the scan root"):

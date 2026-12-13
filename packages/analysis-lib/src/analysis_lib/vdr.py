@@ -282,5 +282,3 @@ class VDRAnalyzer(XBOMAnalyzer):
             exploitability=exploitability,
             rows_without_component=counts.no_matched_by_count,
         )
-
-

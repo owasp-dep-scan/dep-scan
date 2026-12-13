@@ -92,7 +92,11 @@ def test_bad_skill_name(tmp_path):
     """A frontmatter name that differs from its directory is named."""
     tree = _skill_tree(tmp_path, "depscan-scan")
     path = tree / "agent-plugin" / "skills" / "depscan-scan" / "SKILL.md"
-    _write(tree, "agent-plugin/skills/depscan-scan/SKILL.md", path.read_text(encoding="utf-8").replace("name: depscan-scan", "name: depscan-scan-2"))
+    _write(
+        tree,
+        "agent-plugin/skills/depscan-scan/SKILL.md",
+        path.read_text(encoding="utf-8").replace("name: depscan-scan", "name: depscan-scan-2"),
+    )
     problems = _problems(tree)
     assert any("does not match its directory" in p["problem"] for p in problems)
     assert all(not p["file"].startswith(str(tree)) for p in problems)
@@ -138,7 +142,10 @@ def test_duplicate_frontmatter_key(tmp_path):
         "---\n",
     )
     problems = _problems(tree)
-    assert any("invalid YAML frontmatter" in p["problem"] and "duplicate" in p["problem"] for p in problems)
+    assert any(
+        "invalid YAML frontmatter" in p["problem"] and "duplicate" in p["problem"]
+        for p in problems
+    )
 
 
 def test_broken_relative_link(tmp_path):
@@ -153,7 +160,9 @@ def test_broken_relative_link(tmp_path):
         ),
     )
     problems = _problems(tree)
-    assert any("link target not found: ../../reference/safety-guide.md" in p["problem"] for p in problems)
+    assert any(
+        "link target not found: ../../reference/safety-guide.md" in p["problem"] for p in problems
+    )
 
 
 def test_version_mismatch(tmp_path):
@@ -166,7 +175,9 @@ def test_version_mismatch(tmp_path):
     problems = _problems(tree)
     assert any("release versions differ" in p["problem"] for p in problems)
     mismatch = next(p for p in problems if "release versions differ" in p["problem"])
-    pyproject_version = tomllib.loads((tree / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    pyproject_version = tomllib.loads((tree / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]["version"]
     assert f"pyproject.toml={gen.pep440_to_semver(pyproject_version)}" in mismatch["problem"]
     assert "9.9.9" in mismatch["problem"]
 
@@ -180,7 +191,8 @@ def test_stale_manifest(tmp_path):
     _write_json(tree, "agent-plugin/gemini-extension.json", document)
     problems = _problems(tree)
     assert any(
-        p["file"] == "agent-plugin/gemini-extension.json" and "differs from the generated output" in p["problem"]
+        p["file"] == "agent-plugin/gemini-extension.json"
+        and "differs from the generated output" in p["problem"]
         for p in problems
     )
 

@@ -932,9 +932,7 @@ def test_a_finding_keyed_decision_reaches_the_vdr():
     ).triage
     from analysis_lib.findings.build import findings_from_entries
 
-    findings = [
-        f.to_dict() for f in findings_from_entries([vuln], producer_version="7.0.0")
-    ]
+    findings = [f.to_dict() for f in findings_from_entries([vuln], producer_version="7.0.0")]
     assert annotate_vdr_analysis([vuln], apply_triage(findings, entries, now=NOW)) == 1
     # The statement names the implied justification and the person.
     assert vuln["analysis"]["state"] == "false_positive"

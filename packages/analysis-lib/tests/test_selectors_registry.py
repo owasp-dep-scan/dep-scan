@@ -50,9 +50,9 @@ def test_the_gate_grammar_names_every_gate_key():
         if "gate" in key.surfaces:
             assert key.name in expect_properties, key.name
         if "query" in key.surfaces:
-            query_properties = json.loads(schema_text("depscan-query.schema.json"))[
-                "properties"
-            ]["selectors"]["properties"]
+            query_properties = json.loads(schema_text("depscan-query.schema.json"))["properties"][
+                "selectors"
+            ]["properties"]
             assert key.name in query_properties, key.name
             focus_match = json.loads(schema_text("depscan-focus-rules.schema.json"))["$defs"][
                 "rule"
@@ -79,11 +79,31 @@ def test_the_gate_grammar_names_every_gate_key():
         ({"exposure": "likely"}, {"exposure_axis": "unlikely"}, False),
         ({"cwe": [79]}, {"cwes": [79, 89]}, True),
         ({"cwe": [22]}, {"cwes": [79, 89]}, False),
-        ({"asset_type": "crypto-asset"}, {"assets": [{"type": "crypto-asset", "identity": "oid=1"}]}, True),
-        ({"asset_type": "kernel"}, {"assets": [{"type": "crypto-asset", "identity": "oid=1"}]}, False),
-        ({"asset": "oid=1"}, {"assets": [{"ref": "r", "type": "crypto-asset", "identity": "oid=1"}]}, True),
-        ({"asset": "r"}, {"assets": [{"ref": "r", "type": "crypto-asset", "identity": "oid=1"}]}, True),
-        ({"asset": "other"}, {"assets": [{"ref": "r", "type": "crypto-asset", "identity": "oid=1"}]}, False),
+        (
+            {"asset_type": "crypto-asset"},
+            {"assets": [{"type": "crypto-asset", "identity": "oid=1"}]},
+            True,
+        ),
+        (
+            {"asset_type": "kernel"},
+            {"assets": [{"type": "crypto-asset", "identity": "oid=1"}]},
+            False,
+        ),
+        (
+            {"asset": "oid=1"},
+            {"assets": [{"ref": "r", "type": "crypto-asset", "identity": "oid=1"}]},
+            True,
+        ),
+        (
+            {"asset": "r"},
+            {"assets": [{"ref": "r", "type": "crypto-asset", "identity": "oid=1"}]},
+            True,
+        ),
+        (
+            {"asset": "other"},
+            {"assets": [{"ref": "r", "type": "crypto-asset", "identity": "oid=1"}]},
+            False,
+        ),
         ({"asset_type": "workload"}, {}, False),
         ({"boundary": "container-host"}, {"isolation": {"boundary": "container-host"}}, True),
         ({"boundary": "hardware"}, {"isolation": {"boundary": "container-host"}}, False),
@@ -261,9 +281,7 @@ def test_a_registry_only_key_is_accepted_by_the_schemas_query_and_a_decisions_fi
     )
     for text in (decisions_schema, query_schema, focus_schema):
         assert "probe_key" in text
-    document = {
-        "expect": [{"id": "probe", "action": "warn", "probe_key": "one"}]
-    }
+    document = {"expect": [{"id": "probe", "action": "warn", "probe_key": "one"}]}
     from jsonschema import Draft202012Validator
     from analysis_lib.findings.schemas import FORMAT_CHECKER, _registry
 
@@ -322,8 +340,16 @@ def _resolved(schema, prop):
 @pytest.mark.parametrize(
     ("region", "filename", "path"),
     [
-        ("decisions-expect", "depscan-decisions.schema.json", ("properties", "expect", "items", "properties")),
-        ("query-selectors", "depscan-query.schema.json", ("properties", "selectors", "properties")),
+        (
+            "decisions-expect",
+            "depscan-decisions.schema.json",
+            ("properties", "expect", "items", "properties"),
+        ),
+        (
+            "query-selectors",
+            "depscan-query.schema.json",
+            ("properties", "selectors", "properties"),
+        ),
         ("mcp-list-findings", "depscan-mcp-list_findings-input.schema.json", ("properties",)),
     ],
 )
@@ -337,7 +363,9 @@ def test_the_generated_properties_are_at_least_as_strict_as_the_published_ones(
     new category)."""
     published = json.loads(
         open(
-            os.path.join(os.path.dirname(__file__), "data", "selectors", "published-constraints.json"),
+            os.path.join(
+                os.path.dirname(__file__), "data", "selectors", "published-constraints.json"
+            ),
             encoding="utf-8",
         ).read()
     )[region]
@@ -389,7 +417,11 @@ def test_a_spec_selector_names_a_declared_key():
         for name in spec.selectors:
             assert analyzers.selector_key(name) is not None, (spec.name, name)
     bad = analyzers.AnalyzerSpec(
-        name="probe", check=None, capability=None, issue=None, implemented=False,
+        name="probe",
+        check=None,
+        capability=None,
+        issue=None,
+        implemented=False,
         selectors=("unsafe-boundary-inventory",),
     )
     with pytest.raises(ValueError, match="unsafe-boundary-inventory"):

@@ -203,8 +203,7 @@ def make_asset(type: str, *, ref: Optional[str] = None, **fields) -> Asset:
             )
         if _SERIAL_MARKER.match(value):
             raise ValueError(
-                f"the identity field {name} reads as a serial number, which no identity "
-                "may carry"
+                f"the identity field {name} reads as a serial number, which no identity may carry"
             )
         if type == "host" and name == "id" and not _HOST_ID.match(value):
             raise ValueError(
@@ -490,9 +489,10 @@ def asset_from_component(component: Any, ref: Optional[str] = None) -> Optional[
                 or _organisation(component, "publisher")
                 or _organisation(component, "supplier")
             )
-            model = _property(component, "cdx:hbom:model", "cdx:hbom:modelNumber") or str(
-                component.get("name") or ""
-            ).strip()
+            model = (
+                _property(component, "cdx:hbom:model", "cdx:hbom:modelNumber")
+                or str(component.get("name") or "").strip()
+            )
             hardware_class = _property(component, "cdx:hbom:hardwareClass")
             if not (vendor and model and hardware_class):
                 return None

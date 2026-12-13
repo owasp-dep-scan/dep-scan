@@ -43,9 +43,7 @@ class _CreateBomSpy:
         self.calls.append((bom_file, src_dir, dict(options or {})))
         root_name = os.path.basename(src_dir)
         if root_name in self.failing:
-            return bom_lib.BomResult(
-                success=False, failure_reason="cdxgen exited with status 1"
-            )
+            return bom_lib.BomResult(success=False, failure_reason="cdxgen exited with status 1")
         files = []
         if self.documents:
             os.makedirs(os.path.dirname(bom_file), exist_ok=True)
@@ -59,7 +57,9 @@ class _CreateBomSpy:
             with open(bom_file, "w", encoding="utf-8") as fp:
                 json.dump(document, fp)
             files = [bom_file]
-        return bom_lib.BomResult(success=True, bom_files=files, primary=files[0] if files else None)
+        return bom_lib.BomResult(
+            success=True, bom_files=files, primary=files[0] if files else None
+        )
 
 
 @pytest.fixture()
@@ -75,7 +75,9 @@ def spy(monkeypatch):
 def test_every_root_gets_its_own_run_and_names(tmp_path, spy):
     stub = spy()
     roots = _make_roots(tmp_path)
-    result = create_boms_per_root(str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path))
+    result = create_boms_per_root(
+        str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path)
+    )
     assert result.success
     assert len(stub.calls) == 3
     for bom_file, src_dir, options in stub.calls:
@@ -90,9 +92,7 @@ def test_every_root_gets_its_own_run_and_names(tmp_path, spy):
         # under slices/<type>/<token>/, the atom side files under
         # analysis/atom/<type>/<token>/.
         assert options.get("project_token") == token
-        assert options.get("slices_dir") == str(
-            tmp_path / "reports" / "slices" / "js" / token
-        )
+        assert options.get("slices_dir") == str(tmp_path / "reports" / "slices" / "js" / token)
         assert options.get("side_files_dir") == str(
             tmp_path / "reports" / "analysis" / "atom" / "js" / token
         )
@@ -143,7 +143,9 @@ def test_a_per_project_run_carries_no_lifecycle_mode(tmp_path, spy):
 def test_a_failing_root_does_not_stop_the_others(tmp_path, spy):
     spy(failing={"services_b"})
     roots = _make_roots(tmp_path)
-    result = create_boms_per_root(str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path))
+    result = create_boms_per_root(
+        str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path)
+    )
     # The roots that ran keep their documents; the failed root is recorded
     # with the reason and the scan goes on.
     assert result.success
@@ -169,7 +171,9 @@ def test_fail_on_error_stops_the_scan_on_a_failed_root(tmp_path, spy):
 def test_a_root_without_documents_is_not_assessed(tmp_path, spy):
     spy(documents=False)
     roots = _make_roots(tmp_path)
-    result = create_boms_per_root(str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path))
+    result = create_boms_per_root(
+        str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path)
+    )
     assert not result.success
     assert result.bom_files == []
     assert all(not r.success for r in result.root_results)
@@ -178,7 +182,9 @@ def test_a_root_without_documents_is_not_assessed(tmp_path, spy):
     assert result.failure_reason is not None
     assert result.failure_reason.startswith("no project of the type 'js' produced a BOM: ")
     for name in ("services_a", "services_b", "services_c"):
-        assert f"{name} (the BOM for the project '{name}' was not created)" in result.failure_reason
+        assert (
+            f"{name} (the BOM for the project '{name}' was not created)" in result.failure_reason
+        )
 
 
 def test_a_crash_in_one_root_is_that_roots_failure(tmp_path, spy, monkeypatch):
@@ -191,7 +197,9 @@ def test_a_crash_in_one_root_is_that_roots_failure(tmp_path, spy, monkeypatch):
 
     monkeypatch.setattr(bom_lib, "create_bom", crashing)
     roots = _make_roots(tmp_path)
-    result = create_boms_per_root(str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path))
+    result = create_boms_per_root(
+        str(tmp_path), roots, str(tmp_path / "reports"), _options(tmp_path)
+    )
     assert result.success
     assert [r.safe_name for r in result.root_results if r.success] == ["services_a", "services_c"]
     failed = [r for r in result.root_results if not r.success][0]
@@ -279,9 +287,7 @@ def test_a_stale_document_of_an_earlier_run_is_removed(tmp_path, spy):
     # The stale document of the earlier layout is gone; the run wrote its
     # own in the project's place in the layout.
     assert not stale.exists()
-    fresh = (
-        reports / "boms" / "js" / "services_b" / "sbom-js-services_b.cdx.json"
-    )
+    fresh = reports / "boms" / "js" / "services_b" / "sbom-js-services_b.cdx.json"
     with open(fresh, encoding="utf-8") as fp:
         document = json.load(fp)
     assert document["components"][0]["purl"] == "pkg:npm/dep@services_b"
@@ -366,7 +372,9 @@ def test_usage_gaps_of_a_partial_root_name_its_packages(tmp_path, monkeypatch):
             safe_name="partial",
             success=True,
             bom_files=[str(bom_file)],
-            not_assessed=["project partial: atom did not finish within its timeout and was stopped"],
+            not_assessed=[
+                "project partial: atom did not finish within its timeout and was stopped"
+            ],
         ),
         ProjectRootResult(
             root=str(tmp_path / "clean"),
@@ -446,9 +454,7 @@ def test_a_timed_out_root_marks_only_its_own_atom_records(tmp_path, monkeypatch)
         "tags": "framework-input",
     }
     reachables_a.write_text(
-        json.dumps(
-            [{"purls": ["pkg:npm/dep@1.0.0"], "flows": [flow, {**flow, "lineNumber": 2}]}]
-        )
+        json.dumps([{"purls": ["pkg:npm/dep@1.0.0"], "flows": [flow, {**flow, "lineNumber": 2}]}])
     )
     for path in (slices_a, slices_b):
         path.write_text(
@@ -615,7 +621,9 @@ def test_the_projects_file_records_and_classifies_the_projects(tmp_path):
         (str(tmp_path / "copy" / "tools"), False, []),
     ]
     # A scan of another single type finds none of them.
-    assert _projects_from_scan_dir(later, SimpleNamespace(project_type="python"), str(reports)) == []
+    assert (
+        _projects_from_scan_dir(later, SimpleNamespace(project_type="python"), str(reports)) == []
+    )
 
 
 def test_a_per_project_bom_is_read_with_paths_from_the_scanned_tree(tmp_path):
@@ -640,25 +648,33 @@ def test_a_per_project_bom_is_read_with_paths_from_the_scanned_tree(tmp_path):
         cdxgen_reads={},
         bom_documents={},
         root_results=[
-            ProjectRootResult(root=str(tmp_path / "src" / name), safe_name=name, project_type="js",
-                              success=True, bom_files=[path])
+            ProjectRootResult(
+                root=str(tmp_path / "src" / name),
+                safe_name=name,
+                project_type="js",
+                success=True,
+                bom_files=[path],
+            )
             for name, path in (("web", web), ("api", api))
         ],
     )
     ctx = SimpleNamespace(source_root=str(tmp_path / "src"), reports_dir=str(reports))
     result = _cdxgen_adapter_result(ctx, scan)
     assert result is not None
-    files = sorted(
-        location.file for record in result.records for location in record.locations
-    )
+    files = sorted(location.file for record in result.records for location in record.locations)
     assert files == ["api/src/index.js", "web/src/index.js"]
 
 
 def test_a_package_two_projects_declare_is_loaded_once_and_required_wins(tmp_path):
     from depscan.lib.pipeline import _load_packages
 
-    dev = {"type": "library", "name": "a", "purl": "pkg:npm/a@1.0.0", "bom-ref": "a",
-           "scope": "optional"}
+    dev = {
+        "type": "library",
+        "name": "a",
+        "purl": "pkg:npm/a@1.0.0",
+        "bom-ref": "a",
+        "scope": "optional",
+    }
     run = {**dev, "scope": "required"}
     first = _bom(tmp_path / "sbom-js-one.cdx.json", [dev])
     second = _bom(tmp_path / "sbom-js-two.cdx.json", [run])
@@ -667,7 +683,9 @@ def test_a_package_two_projects_declare_is_loaded_once_and_required_wins(tmp_pat
     )
     ctx = SimpleNamespace(purl_pkg_list=[], args=SimpleNamespace(search_purl=None))
     _load_packages(ctx, scan)
-    assert [(p["purl"], p.get("scope")) for p in scan.pkg_list] == [("pkg:npm/a@1.0.0", "required")]
+    assert [(p["purl"], p.get("scope")) for p in scan.pkg_list] == [
+        ("pkg:npm/a@1.0.0", "required")
+    ]
 
 
 def test_the_dependency_trees_of_every_project_are_read(tmp_path):

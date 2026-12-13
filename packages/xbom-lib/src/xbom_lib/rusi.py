@@ -456,9 +456,7 @@ def run_rusi_memory_safety(
     out = cp.stdout or ""
     if cp.returncode != 0 or not os.path.exists(out_path):
         if logger:
-            logger.debug(
-                "rusi memory-safety produced no findings (rc=%s).", cp.returncode
-            )
+            logger.debug("rusi memory-safety produced no findings (rc=%s).", cp.returncode)
             logger.debug(out)
         return RusiResult(success=False, command_output=out, version=version)
 

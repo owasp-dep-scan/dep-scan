@@ -204,7 +204,9 @@ def redact_material(value: Any, paths: SourcePaths, tally: SkipTally, name: str 
     return value
 
 
-def _relative_file(paths: SourcePaths, file: Any, source_root: Optional[str] = None) -> Optional[str]:
+def _relative_file(
+    paths: SourcePaths, file: Any, source_root: Optional[str] = None
+) -> Optional[str]:
     """The record path of one file a BOM names, or None.
 
     A path under a source root is made relative to it. A path that no root
@@ -221,8 +223,10 @@ def _relative_file(paths: SourcePaths, file: Any, source_root: Optional[str] = N
             return held
         if source_root and text.startswith("/"):
             rooted = posixpath.normpath(text.lstrip("/"))
-            if rooted not in ("", ".") and not rooted.startswith("..") and os.path.exists(
-                os.path.join(source_root, *rooted.split("/"))
+            if (
+                rooted not in ("", ".")
+                and not rooted.startswith("..")
+                and os.path.exists(os.path.join(source_root, *rooted.split("/")))
             ):
                 return rooted
     return paths.relative(text)
@@ -246,7 +250,9 @@ def redact_cbom_component(
     """
     tally = tally if tally is not None else SkipTally()
     cleaned = json.loads(json.dumps(component))
-    material = as_dict(as_dict(cleaned.get("cryptoProperties")).get("relatedCryptoMaterialProperties"))
+    material = as_dict(
+        as_dict(cleaned.get("cryptoProperties")).get("relatedCryptoMaterialProperties")
+    )
     if "value" in material:
         # The CBOM names a material's type and place, never its value.
         material.pop("value")
@@ -702,7 +708,9 @@ def _joined(value: Any) -> str:
     """A list of ids as one comma-separated string. Producers write them as
     strings, and a number among them is read as its digits."""
     return ",".join(
-        str(item) for item in as_list(value) if isinstance(item, (str, int)) and not isinstance(item, bool)
+        str(item)
+        for item in as_list(value)
+        if isinstance(item, (str, int)) and not isinstance(item, bool)
     )
 
 
@@ -844,9 +852,7 @@ def extract_golem(
     tool = as_dict(report.get("tool"))
     version = producer_version or as_str(tool.get("version")) or "unknown"
     paths = _golem_source_paths(report, source_root, scan_root)
-    ctx = _context(
-        "golem", version, source, paths, bom_components, extra_components, dependencies
-    )
+    ctx = _context("golem", version, source, paths, bom_components, extra_components, dependencies)
     records: List = []
     by_id = {
         section: {
@@ -871,9 +877,7 @@ def extract_golem(
             if record is not None:
                 records.append(record)
     for item in as_list(crypto.get("findings")):
-        record = _guarded(
-            ctx, "golem crypto findings", _golem_finding_record, item, by_id
-        )
+        record = _guarded(ctx, "golem crypto findings", _golem_finding_record, item, by_id)
         if record is not None:
             records.append(record)
     return _finished(records, paths, ctx.tally)
@@ -911,7 +915,9 @@ def _golem_asset_record(ctx: _Context, asset):
     )
 
 
-def _golem_material_asset(material: dict, paths: SourcePaths) -> Tuple[Any, str, Optional[EvidenceLocation]]:
+def _golem_material_asset(
+    material: dict, paths: SourcePaths
+) -> Tuple[Any, str, Optional[EvidenceLocation]]:
     file, line = _golem_start(material)
     location, spelling = _location(paths, file, line)
     kind = as_str(material.get("type")) or as_str(material.get("materialType"))
@@ -1063,9 +1069,7 @@ def extract_rusi(
     tool = as_dict(report.get("tool"))
     version = producer_version or as_str(tool.get("version")) or "unknown"
     paths = _rusi_source_paths(report, source_root, scan_root)
-    ctx = _context(
-        "rusi", version, source, paths, bom_components, extra_components, dependencies
-    )
+    ctx = _context("rusi", version, source, paths, bom_components, extra_components, dependencies)
     records: List = []
     for section, label, builder in (
         ("libraries", "rusi crypto libraries", _rusi_library_record),
@@ -1080,7 +1084,9 @@ def extract_rusi(
     return _finished(records, paths, ctx.tally)
 
 
-def _rusi_spot(ctx: _Context, obj: dict) -> Tuple[Optional[EvidenceLocation], str, str, Optional[int]]:
+def _rusi_spot(
+    ctx: _Context, obj: dict
+) -> Tuple[Optional[EvidenceLocation], str, str, Optional[int]]:
     position = as_dict(obj.get("position"))
     location, spelling = _location(ctx.paths, as_str(obj.get("file_path")), position.get("line"))
     rel, line_no = _pos(spelling)
@@ -1260,9 +1266,7 @@ def extract_kosi(
     tool = as_dict(report.get("tool"))
     version = producer_version or as_str(tool.get("version")) or "unknown"
     paths = _kosi_source_paths(report, source_root, scan_root)
-    ctx = _context(
-        "kosi", version, source, paths, bom_components, extra_components, dependencies
-    )
+    ctx = _context("kosi", version, source, paths, bom_components, extra_components, dependencies)
     records: List = []
     assets_by_name: Dict[str, dict] = {}
     for asset in as_list(crypto.get("assets")):
@@ -1276,8 +1280,11 @@ def extract_kosi(
         key = _name_key(as_str(operation.get("asset")))
         used.add(key)
         record = _guarded(
-            ctx, "kosi crypto operations", _kosi_operation_record,
-            assets_by_name.get(key, {}), operation,
+            ctx,
+            "kosi crypto operations",
+            _kosi_operation_record,
+            assets_by_name.get(key, {}),
+            operation,
         )
         if record is not None:
             records.append(record)
@@ -1294,9 +1301,7 @@ def extract_kosi(
         if record is not None:
             records.append(record)
     for item in as_list(crypto.get("findings")):
-        record = _guarded(
-            ctx, "kosi crypto findings", _kosi_finding_record, item, assets_by_name
-        )
+        record = _guarded(ctx, "kosi crypto findings", _kosi_finding_record, item, assets_by_name)
         if record is not None:
             records.append(record)
     return _finished(records, paths, ctx.tally)
@@ -1328,7 +1333,9 @@ def _kosi_operation_record(ctx: _Context, asset: dict, operation: Optional[dict]
             "algorithm": name,
             "mode": as_str(asset.get("mode")),
             "padding": as_str(asset.get("padding")),
-            "keySizeBits": asset.get("keySizeBits") if isinstance(asset.get("keySizeBits"), (int, str)) else None,
+            "keySizeBits": asset.get("keySizeBits")
+            if isinstance(asset.get("keySizeBits"), (int, str))
+            else None,
             "curve": as_str(asset.get("curve")),
             "resolution": as_str(asset.get("resolution")),
             "form": as_str(asset.get("form")),
@@ -1346,12 +1353,16 @@ def _kosi_material_record(ctx: _Context, material):
         ctx.tally.add("kosi crypto materials that are not objects")
         return None
     position = as_dict(material.get("position"))
-    location, spelling = _location(ctx.paths, as_str(material.get("filePath")), position.get("line"))
+    location, spelling = _location(
+        ctx.paths, as_str(material.get("filePath")), position.get("line")
+    )
     kind = as_str(material.get("kind"))
     return _emit(
         ctx,
         kind="occurrence",
-        asset_obj=_material_asset(kind, as_str(material.get("name")), as_line(position.get("line"))),
+        asset_obj=_material_asset(
+            kind, as_str(material.get("name")), as_line(position.get("line"))
+        ),
         joined_ref="",
         discriminator=neutral_discriminator(material, ctx.paths, spelling),
         location=location,
@@ -1371,7 +1382,9 @@ def _kosi_finding_record(ctx: _Context, finding, assets_by_name):
     asset_name = as_str(finding.get("asset"))
     engine_asset = assets_by_name.get(_name_key(asset_name), {})
     position = as_dict(finding.get("position"))
-    location, spelling = _location(ctx.paths, as_str(finding.get("filePath")), position.get("line"))
+    location, spelling = _location(
+        ctx.paths, as_str(finding.get("filePath")), position.get("line")
+    )
     joined = _unique(ctx.index.by_name.get(_name_key(asset_name), []))
     return _emit(
         ctx,
@@ -1437,9 +1450,7 @@ def extract_dosai(
         return _not_assessed(f"the report is {tool_name}'s, not dosai's")
     version = producer_version or as_str(metadata.get("AnalyzerVersion")) or "unknown"
     paths = _dosai_source_paths(report, source_root, scan_root)
-    ctx = _context(
-        "dosai", version, source, paths, bom_components, extra_components, dependencies
-    )
+    ctx = _context("dosai", version, source, paths, bom_components, extra_components, dependencies)
     records: List = []
     by_id = {
         section: {
@@ -1637,7 +1648,10 @@ def _dosai_finding_record(ctx: _Context, finding, by_id):
 def _bom_attributes(properties: Dict[str, List[str]]) -> Dict[str, Any]:
     """A component's properties as record attributes: the value, or the
     list of values for a name that repeats."""
-    return {name: values[0] if len(values) == 1 else list(values) for name, values in properties.items()}
+    return {
+        name: values[0] if len(values) == 1 else list(values)
+        for name, values in properties.items()
+    }
 
 
 @guard_extract("crypto:bom")
@@ -1706,9 +1720,7 @@ def _bom_component_records(
         for occurrence in as_list(as_dict(component.get("evidence")).get("occurrences"))
         if isinstance(occurrence, dict)
     ]
-    attributed = bool(occurrences) or any(
-        _ATTRIBUTION_PROPERTY.match(name) for name in properties
-    )
+    attributed = bool(occurrences) or any(_ATTRIBUTION_PROPERTY.match(name) for name in properties)
     low_confidence = not attributed and as_str(crypto.get("assetType")) == "algorithm"
     caveats = []
     if low_confidence:

@@ -56,7 +56,9 @@ def _spelled(value, root):
 def _extract(document, **kwargs):
     from analysis_lib.evidence.adapters import blint_memory_safety as adapter
 
-    kwargs.setdefault("source", f"analysis/blint/binary/root/{LIBSIZES.rsplit('/', 1)[-1]}-memory-safety.json")
+    kwargs.setdefault(
+        "source", f"analysis/blint/binary/root/{LIBSIZES.rsplit('/', 1)[-1]}-memory-safety.json"
+    )
     kwargs.setdefault("source_root", ROOT)
     return adapter.extract(document, **kwargs)
 
@@ -121,7 +123,9 @@ def test_the_install_path_and_the_name_match_attribute_the_binary():
     assert result.records[0].subject.purls == ["pkg:generic/app@1"]
     by_name = _extract(
         _load("libsizes.so-memory-safety.json"),
-        bom_components=[{"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes@1"}],
+        bom_components=[
+            {"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes@1"}
+        ],
     )
     assert by_name.records[0].subject.purls == ["pkg:generic/libsizes@1"]
     # A binary scan's SBOM lists the scanned binaries under its root
@@ -162,12 +166,10 @@ def test_an_unmodelled_binary_states_its_gap():
     assert result.records == []
     gaps = adapter.coverage_gaps(document, ROOT)
     assert (
-        "no memory-safety rule ran over lib/libgap.so; the binary's memory safety "
-        "is not assessed"
+        "no memory-safety rule ran over lib/libgap.so; the binary's memory safety is not assessed"
     ) in gaps
     assert (
-        "lib/libgap.so was not assessed: unknown-architecture "
-        "(no instruction model for i386)"
+        "lib/libgap.so was not assessed: unknown-architecture (no instruction model for i386)"
     ) in gaps
 
 
@@ -235,7 +237,13 @@ def test_a_document_that_cannot_be_read_is_not_assessed():
     assert "names no binary path" in (no_binary.reason or "")
 
     outside = adapter.extract(
-        {**_load("libsizes.so-memory-safety.json"), "binary": {**_load("libsizes.so-memory-safety.json")["binary"], "path": "/elsewhere/lib/libsizes.so"}},
+        {
+            **_load("libsizes.so-memory-safety.json"),
+            "binary": {
+                **_load("libsizes.so-memory-safety.json")["binary"],
+                "path": "/elsewhere/lib/libsizes.so",
+            },
+        },
         source="analysis/blint/binary/root/x.json",
     )
     assert outside.status == "not-assessed"
@@ -401,7 +409,11 @@ def test_a_rebuild_reads_the_review_documents_with_the_project_s_bom(tmp_path):
                         "name": "tree",
                         "purl": "pkg:generic/tree",
                         "components": [
-                            {"type": "library", "name": "libsizes.so", "purl": "pkg:generic/libsizes.so"}
+                            {
+                                "type": "library",
+                                "name": "libsizes.so",
+                                "purl": "pkg:generic/libsizes.so",
+                            }
                         ],
                     }
                 },
@@ -415,7 +427,12 @@ def test_a_rebuild_reads_the_review_documents_with_the_project_s_bom(tmp_path):
             {
                 "sourceRoot": "../tree",
                 "files": [
-                    {"path": "sbom-binary.cdx.json", "role": "bom", "producer": "blint", "projectType": "binary"},
+                    {
+                        "path": "sbom-binary.cdx.json",
+                        "role": "bom",
+                        "producer": "blint",
+                        "projectType": "binary",
+                    },
                     *(
                         {
                             "path": f"analysis/blint/binary/root/{name}",

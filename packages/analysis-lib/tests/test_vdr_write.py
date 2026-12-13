@@ -287,9 +287,7 @@ def test_a_mixed_entry_names_both_sides_in_its_detail():
     which components carry a decision and which state the table's result,
     never one component's Decided-by sentence alone. On master the whole
     detail was the decided component's sentence."""
-    record = advisory(
-        affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/tar@6.0.0"}]
-    )
+    record = advisory(affects=[{"ref": "pkg:npm/lodash@4.17.20"}, {"ref": "pkg:npm/tar@6.0.0"}])
     first = _decided_finding(record, "pkg:npm/lodash@4.17.20")
     second = build([dict(record, affects=[{"ref": "pkg:npm/tar@6.0.0"}])])[0]
     rendered = render_entries([record], [first, second])

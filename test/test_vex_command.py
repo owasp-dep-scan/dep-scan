@@ -246,13 +246,15 @@ def test_a_generated_statement_carries_its_marker(fmt):
     decided = dict(refuted, triage={"state": "in_triage", "author": "alice"})
     if fmt == "cyclonedx":
         document, _ = build_cyclonedx_vex(
-            [refuted], serial_number="urn:uuid:55555555-5555-4555-8555-555555555555",
+            [refuted],
+            serial_number="urn:uuid:55555555-5555-4555-8555-555555555555",
             timestamp="2026-12-03T00:00:00Z",
         )
         entry = document["vulnerabilities"][0]
         assert {"name": "depscan:vex:generated", "value": "true"} in entry["properties"]
         document, _ = build_cyclonedx_vex(
-            [decided], serial_number="urn:uuid:55555555-5555-4555-8555-555555555555",
+            [decided],
+            serial_number="urn:uuid:55555555-5555-4555-8555-555555555555",
             timestamp="2026-12-03T00:00:00Z",
         )
         entry = document["vulnerabilities"][0]
@@ -334,7 +336,8 @@ def test_a_marked_statement_applies_as_no_decision(fmt, tmp_path, caplog):
     if fmt == "cyclonedx":
         for entry in written["vulnerabilities"]:
             entry["properties"] = [
-                prop for prop in entry.get("properties") or []
+                prop
+                for prop in entry.get("properties") or []
                 if prop.get("name") != "depscan:vex:generated"
             ]
     else:
@@ -421,10 +424,7 @@ def test_a_requires_configuration_statement_round_trips_exactly(tmp_path):
     )
     statement = document["statements"][0]
     assert statement["justification"] == "vulnerable_code_cannot_be_controlled_by_adversary"
-    assert (
-        "depscan cyclonedx justification: requires_configuration"
-        in statement["status_notes"]
-    )
+    assert "depscan cyclonedx justification: requires_configuration" in statement["status_notes"]
     path = tmp_path / "config.openvex.json"
     path.write_text(json.dumps(document))
     entries, _ = read_vex_document(str(path))
@@ -580,9 +580,7 @@ def test_third_party_dates_are_read_as_utc(raw, utc, tmp_path):
     entry = read_vex_document(str(path))[0][0]
     assert entry.created == utc
     assert entry.expires == utc.replace("2026", "2027", 1)
-    finding = dict(
-        _finding_with({"presence": "proven"}), triage=entry.to_triage_document()
-    )
+    finding = dict(_finding_with({"presence": "proven"}), triage=entry.to_triage_document())
     document, _ = build_openvex_vex(
         [finding], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:15151515"
     )
@@ -682,8 +680,10 @@ def test_a_rewritten_statement_keeps_its_date_and_one_attribution(tmp_path):
     assert analysis["firstIssued"] == "2026-11-02T08:00:00Z"
     # An OpenVEX decided statement without a timestamp has no date: the
     # document's generation time is not when the person decided.
-    undated = dict(finding, triage={"state": "not_affected", "author": "alice",
-                                    "justification": "code_not_reachable"})
+    undated = dict(
+        finding,
+        triage={"state": "not_affected", "author": "alice", "justification": "code_not_reachable"},
+    )
     openvex, _ = build_openvex_vex(
         [undated], timestamp="2026-12-03T00:00:00Z", document_id="urn:uuid:18181818"
     )
@@ -727,8 +727,7 @@ def _vdr_round_trip(tmp_path, decisions):
         ],
     }
     findings = [
-        finding.to_dict()
-        for finding in findings_from_entries([record], producer_version="7.0.0")
+        finding.to_dict() for finding in findings_from_entries([record], producer_version="7.0.0")
     ]
     entries = [
         TriageEntry(index=index, advisory="CVE-2026-1", **fields)

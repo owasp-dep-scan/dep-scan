@@ -29,7 +29,9 @@ DATA_DIR = Path(__file__).parent / "data"
 FIXTURE_DIR = DATA_DIR / "scan-directory"
 # The demo BOM the analysis-lib CSAF builder tests use; build_csaf turns it
 # into a CSAF document that passes the bundled schema and semantic tests.
-CSAF_DEMO_BOM = REPO_ROOT / "packages" / "analysis-lib" / "tests" / "data" / "vex" / "demo_bom.json"
+CSAF_DEMO_BOM = (
+    REPO_ROOT / "packages" / "analysis-lib" / "tests" / "data" / "vex" / "demo_bom.json"
+)
 
 
 def run_main(monkeypatch, argv):
@@ -269,9 +271,7 @@ def test_an_unexpected_error_prints_the_error_document(monkeypatch, capfd, tmp_p
         calls.append(path)
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(
-        "depscan.validate_cli.validate_document", raising_validate_document
-    )
+    monkeypatch.setattr("depscan.validate_cli.validate_document", raising_validate_document)
     code = run_main(monkeypatch, ["validate", path, "--format", "json"])
     assert code == 1
     captured = capfd.readouterr()
@@ -284,9 +284,7 @@ def test_an_unexpected_error_prints_the_error_document(monkeypatch, capfd, tmp_p
     assert calls == [path]
 
 
-def test_an_unexpected_error_in_text_mode_keeps_stdout_empty(
-    monkeypatch, capfd, caplog, tmp_path
-):
+def test_an_unexpected_error_in_text_mode_keeps_stdout_empty(monkeypatch, capfd, caplog, tmp_path):
     """The message and its traceback go to the logs, which the command line
     writes on stderr; pytest owns the logging handlers, so the record is
     asserted through caplog instead of the stream."""

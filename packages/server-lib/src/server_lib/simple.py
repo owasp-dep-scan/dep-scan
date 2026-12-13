@@ -773,9 +773,7 @@ async def run_scan():
             # with the request's other temporary files. A scan that stops
             # early raises, and a failed request must not come back
             # looking like a BOM with no vulnerabilities.
-            scan_reports_dir = tempfile.mkdtemp(
-                prefix="depscan-scan-", dir=_get_server_temp_dir()
-            )
+            scan_reports_dir = tempfile.mkdtemp(prefix="depscan-scan-", dir=_get_server_temp_dir())
             temp_paths.append(scan_reports_dir)
             if logger_instance:
                 logger_instance.debug("Scanning %s", bom_file_path)

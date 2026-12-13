@@ -53,9 +53,7 @@ _SCHEMA_FILE = "openvex_0.2.0_json_schema.json"
 
 #: The RFC 3339 date-time shape, the one form the schema's ``date-time``
 #: format names.
-_RFC3339 = re.compile(
-    r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$"
-)
+_RFC3339 = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$")
 
 
 def load_schema() -> Dict[str, Any]:

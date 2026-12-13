@@ -1020,7 +1020,13 @@ def test_crypto_reach_scores_one_cell_per_engine_and_granularity():
         _reach_record("golem", "internal/seal/seal.go", "golem", "package", "likely"),
         _reach_record("dosai", "Server/Weak.cs", "dosai", "record", "likely"),
         _reach_record(
-            "rusi", "src/hash.rs", "rusi", "function", "unlikely", presence="unlikely", kind="weakness"
+            "rusi",
+            "src/hash.rs",
+            "rusi",
+            "function",
+            "unlikely",
+            presence="unlikely",
+            kind="weakness",
         ),
     ]
     labels = _reach_labels(
@@ -1054,9 +1060,7 @@ def test_two_records_of_one_file_score_the_same_whatever_their_order(order):
     the strongest reach, so the label scores the same in either order."""
     records = [
         _reach_record("dosai", "TlsClient.cs", "dosai", "record", "likely", kind="weakness"),
-        _reach_record(
-            "dosai", "TlsClient.cs", "dosai", "record", "unlikely", presence="unlikely"
-        ),
+        _reach_record("dosai", "TlsClient.cs", "dosai", "record", "unlikely", presence="unlikely"),
     ]
     records = [records[i] for i in order]
     labels = _reach_labels(
@@ -1100,9 +1104,7 @@ def test_an_answer_from_a_producer_that_does_not_read_the_language_is_not_scored
     assert scored["engines"]["kosi:function"]["hits"] == 1
     assert scored["unanswered"] == []
     # With no reading producer behind an answer the label is counted apart.
-    scored = corpus_score.score_crypto_reach(
-        _inventory_scan(records[:1], {}), labels
-    )
+    scored = corpus_score.score_crypto_reach(_inventory_scan(records[:1], {}), labels)
     assert scored["engines"] == {}
     assert scored["unanswered"] == ["app/Handler.java"]
 

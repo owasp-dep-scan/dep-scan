@@ -229,9 +229,7 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
         details = [
             str(caveat["detail"])
             for caveat in analyzer.get("caveats") or []
-            if aname not in inventory_only
-            and isinstance(caveat, Mapping)
-            and caveat.get("detail")
+            if aname not in inventory_only and isinstance(caveat, Mapping) and caveat.get("detail")
         ]
         if status in ("not-assessed", "failed"):
             reason = str(analyzer.get("reason") or f"analyzer {status}")

@@ -59,9 +59,7 @@ def _scan_with_two_crypto_producers():
     standalone = findings_from_cdx_audit_records(audit_records, skip_crypto_packs=True)
     scan.converter_finding_ids["cdx-audit"] = {f.id for f in standalone}
     scan.analyzer_entries["cdx-audit"] = {"name": "cdx-audit", "findingCount": len(standalone)}
-    final = [
-        f.to_dict() for f in findings_from_crypto_records(golem_records + audit_records)
-    ]
+    final = [f.to_dict() for f in findings_from_crypto_records(golem_records + audit_records)]
     return scan, final
 
 

@@ -74,9 +74,7 @@ def _pack_categories() -> dict:
 #: The audit packs whose annotations become a finding category other than
 #: ``supply-chain``, the category every pack that is not named here feeds.
 CATEGORY_TO_FINDING_CATEGORY = {
-    pack: category
-    for pack, category in _pack_categories().items()
-    if category != "supply-chain"
+    pack: category for pack, category in _pack_categories().items() if category != "supply-chain"
 }
 
 #: The ``golem-go`` pack rules whose condition reads the
@@ -105,10 +103,10 @@ def _golem_crypto_ran(records) -> bool:
             return True
     return False
 
+
 #: The capability a finding's coverage caveats name, as the doctor names the
 #: check that ran the audit.
 SUPPLY_CHAIN_CAPABILITY = "supply-chain"
-
 
 
 #: A bom-ref that starts with a UUID, bare or as a ``urn:uuid:`` URN; a
@@ -117,6 +115,7 @@ _RANDOM_REF = re.compile(
     r"^(urn:uuid:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])",
     re.IGNORECASE,
 )
+
 
 def _severity(value: Any) -> str:
     """The finding severity of a cdx-audit severity. A finding that states
@@ -241,8 +240,10 @@ def findings_from_cdx_audit_records(
             value = attributes.get(key)
             if value in (None, ""):
                 continue
-            if key == "bomRef" and assets and all(
-                stable_asset_identity(asset) for asset in assets
+            if (
+                key == "bomRef"
+                and assets
+                and all(stable_asset_identity(asset) for asset in assets)
             ):
                 # The bom-ref that named the asset is on the asset as its
                 # ref; the property would say it twice. An asset whose

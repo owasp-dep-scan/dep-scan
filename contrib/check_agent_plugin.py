@@ -41,9 +41,7 @@ from contrib import gen_agent_manifests
 pep440_to_semver = gen_agent_manifests.pep440_to_semver
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-AGENT_PLUGINS_SCHEMA = (
-    REPO_ROOT / "contrib" / "schemas" / "agent-plugins-1.0.0.plugin.schema.json"
-)
+AGENT_PLUGINS_SCHEMA = REPO_ROOT / "contrib" / "schemas" / "agent-plugins-1.0.0.plugin.schema.json"
 
 # https://agentskills.io/specification
 SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -67,16 +65,12 @@ def _no_duplicate_keys(loader, node, deep=False):
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=deep)
         if key in mapping:
-            raise yaml.MarkedYAMLError(
-                f"duplicate mapping key {key!r}", key_node.start_mark
-            )
+            raise yaml.MarkedYAMLError(f"duplicate mapping key {key!r}", key_node.start_mark)
         mapping[key] = loader.construct_object(value_node, deep=deep)
     return mapping
 
 
-_StrictLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicate_keys
-)
+_StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicate_keys)
 
 
 def frontmatter(path: Path) -> dict:

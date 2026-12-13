@@ -188,7 +188,9 @@ def test_cluster_rows_show_each_target_and_no_placeholder_command():
     assert "- ws: upgrade 7.4.6 to 7.5.10 and 8.18.0 to 8.20.1" in text
     assert "`npm install ws@7.5.10`, `npm install ws@8.20.1`" in text
     assert "None" not in text
-    assert "- org.a/b: update org.a:b to 1.2 in pom.xml (or build.gradle) (fixes 1 finding)" in text
+    assert (
+        "- org.a/b: update org.a:b to 1.2 in pom.xml (or build.gradle) (fixes 1 finding)" in text
+    )
 
 
 def _outside_code_spans(md: str) -> str:

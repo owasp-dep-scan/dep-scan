@@ -242,7 +242,7 @@ def _subject(finding: Dict[str, Any], ref: Optional[str], paths: "SourcePaths") 
     # redaction reads the decoded tail after the ref's type segments.
     prefix_match = _CRYPTO_REF_PREFIX.match(raw)
     prefix = prefix_match.group(0) if prefix_match else ""
-    decoded = unquote(raw[len(prefix):])
+    decoded = unquote(raw[len(prefix) :])
     cleaned = _scrub(paths.redact(decoded), identifying)
     safe = raw if cleaned == decoded else prefix + cleaned
     return _Subject(
