@@ -771,6 +771,119 @@ SERVER_CONFIG_SOURCES = ("nginx", "apache")
 SERVER_SETTING_PREFIXES = ("tls.createserver", "https.createserver", "http2.createsecureserver")
 
 
+def _crypto_service_value(attributes: Mapping[str, Any]) -> Optional[str]:
+    """The exposure a service record states, for the crypto records it
+    joins to: a public service or one with no stated authentication
+    states ``likely``, an internal or authenticated one ``unlikely``,
+    and a stdio MCP server ``unknown``, because whoever launched it
+    drives it. A service that states none of these answers nothing."""
+    transport = str(attributes.get("transport") or "").strip().lower()
+    if transport:
+        first = transport.split(",")[0].strip()
+        if first not in ("streamable-http", "sse", "http", "https", "websocket", "ws", "wss"):
+            return "unknown"
+    if attributes.get("authenticated") is True:
+        return "unlikely"
+    if attributes.get("authenticated") is False:
+        return "likely"
+    zone = str(attributes.get("trustZone") or "").strip().lower()
+    if zone in ("public", "external", "internet", "internet-facing"):
+        return "likely"
+    if zone in ("internal", "private", "cluster", "vpc", "member"):
+        return "unlikely"
+    if attributes.get("x-trust-boundary") is True:
+        return "unknown"
+    return None
+
+
+def _apply_service_exposure(records: Iterable[Evidence], crypto: Iterable[Evidence]) -> None:
+    """Exposure from a joined service, where a service answered.
+
+    A CycloneDX service joined to the crypto record's package, or
+    serving from the record's file, states whether the use sits behind
+    a public or an authenticated boundary; that answer stands over the
+    TLS-server rule below, which applies only where no service
+    answered. ``unknown`` from a service (a stdio MCP server, a
+    boundary crossing with no authentication fact) does not block the
+    TLS rule, which is the more specific fact for a server setting.
+    """
+    rank = {"likely": 0, "unknown": 1, "unlikely": 2}
+    by_purl: Dict[str, Tuple[str, str]] = {}
+    by_file: Dict[str, Tuple[str, str]] = {}
+
+    def offer(table: Dict[str, Tuple[str, str]], key: str, value: str, evidence: str) -> None:
+        current = table.get(key)
+        if current is None or rank[value] < rank[current[0]]:
+            table[key] = (value, evidence)
+
+    for record in records:
+        if record.kind != "entry-point":
+            continue
+        attributes = record.attributes if isinstance(record.attributes, Mapping) else {}
+        value: Optional[str] = None
+        purls: List[str] = []
+        if record.producer.name == "cdxgen" and "detector" in attributes:
+            value = _crypto_service_value(attributes)
+            purls = [
+                purl
+                for purl in attributes.get("joinedPurls") or []
+                if isinstance(purl, str) and purl
+            ]
+        elif record.producer.name in ("kosi", "golem", "rusi"):
+            raw = attributes.get("authentication")
+            words = set()
+            if isinstance(raw, str):
+                words = {word.strip().lower() for word in raw.replace(",", " ").split()}
+            elif isinstance(raw, list):
+                words = {
+                    word.strip().lower()
+                    for item in raw
+                    if isinstance(item, str)
+                    for word in item.replace(",", " ").split()
+                }
+            if words & {"anonymous", "none", "no-auth", "unauthenticated", "public"}:
+                value = "likely"
+            elif words:
+                value = "unlikely"
+            else:
+                value = "unknown"
+            purls = list(record.subject.purls)
+            for field in ("handlerPurl", "modulePurl"):
+                if isinstance(attributes.get(field), str):
+                    purls.append(attributes[field])
+        if value is None:
+            continue
+        name = str(attributes.get("name") or "").strip()
+        evidence = (
+            f"the service {name} this use joins to"
+            if name
+            else "a CycloneDX service this use joins to"
+        )
+        for purl in purls:
+            offer(by_purl, purl, value, evidence)
+        for location in record.locations or []:
+            if location.file:
+                offer(by_file, _fold_file(location.file), value, evidence)
+    if not by_purl and not by_file:
+        return
+    for record in crypto:
+        if record.kind not in ("occurrence", "weakness"):
+            continue
+        attrs = record.attributes if isinstance(record.attributes, dict) else {}
+        if attrs.get(EXPOSURE_ATTR) in ("likely", "unlikely"):
+            continue
+        answer = None
+        for purl in record.subject.purls:
+            if purl in by_purl:
+                candidate = by_purl[purl]
+                if answer is None or rank[candidate[0]] < rank[answer[0]]:
+                    answer = candidate
+        if answer is None:
+            answer = by_file.get(_record_file(record))
+        if answer is not None:
+            _set_exposure(record, value=answer[0], evidence=answer[1])
+
+
 def _apply_tls_exposure(records: Iterable[Evidence]) -> None:
     """Exposure ``likely`` for a TLS setting that applies to a listening
     server: its configuration file (nginx, Apache) or the call that creates
@@ -859,5 +972,6 @@ def attach_crypto_reach(
     _apply_atom_flows(crypto, flows, atom_ran)
     _apply_test_paths(crypto)
     _apply_barriers(crypto)
+    _apply_service_exposure(records, crypto)
     _apply_tls_exposure(crypto)
     return caveats

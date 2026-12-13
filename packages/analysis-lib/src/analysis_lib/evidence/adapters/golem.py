@@ -794,6 +794,10 @@ def extract(
             continue
         path_ = as_str(ep.get("path"))
         handler = as_str(ep.get("handler"))
+        # golem states the middleware it recognised per route; keeping
+        # the word lets the exposure grading tell an authenticated route
+        # from one golem simply could not classify (no word at all).
+        authentication = as_str(ep.get("authentication")) or as_str(ep.get("Authentication"))
         pos = as_dict(as_dict(ep.get("range")).get("start"))
         where = _Locations(paths)
         location = where.location(pos, handler or path_)
@@ -807,7 +811,8 @@ def extract(
                 locations=tuple(loc for loc in (location,) if loc),
                 # the endpoint service tag is what attributes the handler
                 # purl to reached_services in the engine
-                attributes={"servicePurls": [handler_vpurl]},
+                attributes={"servicePurls": [handler_vpurl]}
+                | ({"authentication": authentication} if authentication else {}),
                 caveats=where.caveats(base_caveats),
             )
         )
