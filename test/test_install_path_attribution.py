@@ -296,3 +296,22 @@ def test_a_package_json_that_names_another_version_does_not_take_the_directory(t
     index = install_path_index([document], str(tree))
     assert index["node_modules/foo"] == "pkg:npm/foo@1.0.0"
     assert index["node_modules/a/node_modules/foo"] == "pkg:npm/foo@2.0.0"
+
+
+def test_a_location_no_file_system_can_hold_never_stops_the_index(tmp_path):
+    from depscan.lib.memory_safety import install_path_index
+
+    tree = _tree(tmp_path)
+    document = {
+        "components": [
+            {
+                "purl": "pkg:npm/bad@1",
+                "evidence": {"occurrences": [{"location": "node_modules/bad\x00name/index.js"}]},
+                "properties": [{"name": "cdx:npm:resolvedPath", "value": "x\x00y"}],
+            },
+            {"purl": "pkg:npm/%40napi-rs/nice@1.1.1"},
+            {"purl": 5, "name": None},
+        ]
+    }
+    index = install_path_index([document, "not a document"], str(tree))
+    assert index == {"node_modules/@napi-rs/nice": "pkg:npm/%40napi-rs/nice@1.1.1"}

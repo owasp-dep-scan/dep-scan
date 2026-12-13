@@ -722,8 +722,15 @@ def install_path_index(bom_documents: List[dict], tree: str) -> Dict[str, str]:
                 named.add(npm_dir)
     for purl, component in components:
         for location, directory in _component_locations(component):
-            for package_dir in _package_dirs_for_location(location, tree, directory):
-                real_dir = os.path.realpath(package_dir)
+            try:
+                package_dirs = _package_dirs_for_location(location, tree, directory)
+                real_dirs = [os.path.realpath(package_dir) for package_dir in package_dirs]
+            except (OSError, ValueError):
+                # A location no file system can hold (an embedded NUL, a
+                # path on another drive) names no directory; it never stops
+                # the scan that reads the index.
+                continue
+            for real_dir in real_dirs:
                 if not _within(real_dir, real_tree) or not os.path.isdir(real_dir):
                     continue
                 relative = _relative_dir(real_dir, real_tree)
