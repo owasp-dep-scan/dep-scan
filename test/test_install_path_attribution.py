@@ -189,8 +189,9 @@ def test_a_stand_in_file_recognised_as_a_binary_is_attributed_by_its_install_pat
     if not blint_lib.BLINT_AVAILABLE:
         pytest.skip("blint is not installed")
     real_binary = _real_compiled_artifact()
-    # lief ships with blint, so an environment that has blint has the module.
-    assert real_binary is not None, "blint's lief package carries no compiled module"
+    # Every CPython has compiled extension modules, so a missing one is a
+    # failure to see, never a reason to skip.
+    assert real_binary is not None, "no compiled extension module found for this Python"
     tree = _tree(tmp_path)
     shutil.copy(real_binary, tree / NPM_BINARY)
     reports = tmp_path / "review"
@@ -216,18 +217,31 @@ def test_a_stand_in_file_recognised_as_a_binary_is_attributed_by_its_install_pat
 
 
 def _real_compiled_artifact():
-    """A real compiled module of the environment's site-packages, or None.
+    """A real compiled extension module of this Python, or None.
 
-    blint itself is a compiled package on every platform; its extension
-    module is a binary the review parses, whatever the platform calls it.
+    The standard library ships several of them on every platform CPython
+    builds for (``lib-dynload`` on POSIX, ``DLLs`` on Windows); when the
+    interpreter was built with them statically linked, the installed
+    packages' own extension modules are read instead.
     """
-    import blint
+    import importlib
+    import importlib.machinery
+    import sysconfig
 
-    package = os.path.dirname(os.path.abspath(blint.__file__))
-    for root, _dirs, files in os.walk(os.path.dirname(package)):
-        for name in files:
-            if name.endswith((".so", ".pyd", ".dylib")) and "lief" in root:
-                return os.path.join(root, name)
+    suffixes = tuple(importlib.machinery.EXTENSION_SUFFIXES)
+    for module_name in ("_ctypes", "_decimal", "_json", "_struct", "select", "_socket"):
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError:
+            continue
+        path = getattr(module, "__file__", None)
+        if path and path.endswith(suffixes) and os.path.isfile(path):
+            return path
+    for key in ("platlib", "purelib"):
+        for root, _dirs, files in os.walk(sysconfig.get_paths()[key]):
+            for name in sorted(files):
+                if name.endswith(suffixes):
+                    return os.path.join(root, name)
     return None
 
 
