@@ -1,0 +1,1915 @@
+{
+ "tool": {
+  "name": "golem",
+  "version": "4.5.0",
+  "description": "Go Library Evidence Mapper: semantic Go source evidence and call graph analyzer"
+ },
+ "runtime": {
+  "goos": "darwin",
+  "goarch": "arm64",
+  "goVersion": "go1.27.4",
+  "languageVersion": "go1.27",
+  "workingDir": "/workdir/crypto-polyglot",
+  "patterns": [
+   "./..."
+  ],
+  "tests": false,
+  "targetGoos": "darwin",
+  "targetGoarch": "arm64"
+ },
+ "options": {
+  "directory": "/workdir/crypto-polyglot",
+  "noRecurse": false,
+  "includeAllFlows": false,
+  "patterns": [
+   "./..."
+  ],
+  "tests": false,
+  "includeStdlib": false,
+  "includeLocal": true,
+  "callGraphMode": "static",
+  "dataFlowMode": "all",
+  "dataFlowCallGraphMode": "static",
+  "dataFlowPacks": [
+   "all"
+  ],
+  "dataFlowWorkers": 4,
+  "dataFlowLargeRepoFunctions": 1000,
+  "dataFlowMaxFunctionInstructions": 200,
+  "dataFlowMaxTraceNodes": 64,
+  "dataFlowMaxTraceEdges": 128,
+  "dataFlowSkipGenerated": true,
+  "dataFlowSkipTests": true,
+  "maxProcs": 4,
+  "includeSsa": false,
+  "includeSources": false
+ },
+ "rootModules": [
+  {
+   "path": "example.com/cryptopg",
+   "dir": "/workdir/crypto-polyglot",
+   "goMod": "/workdir/crypto-polyglot/go.mod",
+   "goVersion": "1.22",
+   "main": true,
+   "purl": "pkg:golang/example.com/cryptopg"
+  }
+ ],
+ "modules": [
+  {
+   "path": "example.com/cryptopg",
+   "dir": "/workdir/crypto-polyglot",
+   "goMod": "/workdir/crypto-polyglot/go.mod",
+   "goVersion": "1.22",
+   "main": true,
+   "purl": "pkg:golang/example.com/cryptopg"
+  }
+ ],
+ "crypto": {
+  "libraries": [
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-library|crypto/aes|/workdir/crypto-polyglot/internal/gcm/seal.go|10",
+    "path": "crypto/aes",
+    "family": "symmetric",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 371,
+      "line": 10,
+      "column": 2
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 383,
+      "line": 10,
+      "column": 14
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-library|crypto/cipher|/workdir/crypto-polyglot/internal/gcm/seal.go|11",
+    "path": "crypto/cipher",
+    "family": "cipher-mode",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 385,
+      "line": 11,
+      "column": 2
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 400,
+      "line": 11,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-library|crypto/rand|/workdir/crypto-polyglot/internal/gcm/seal.go|12",
+    "path": "crypto/rand",
+    "family": "random",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 402,
+      "line": 12,
+      "column": 2
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 415,
+      "line": 12,
+      "column": 15
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gitid|crypto-library|crypto/sha1|/workdir/crypto-polyglot/internal/gitid/gitid.go|9",
+    "path": "crypto/sha1",
+    "family": "hash-legacy",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 385,
+      "line": 9,
+      "column": 2
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 398,
+      "line": 9,
+      "column": 15
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/legacy|crypto-library|crypto/sha1|/workdir/crypto-polyglot/internal/legacy/legacy.go|8",
+    "path": "crypto/sha1",
+    "family": "hash-legacy",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/legacy",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 320,
+      "line": 8,
+      "column": 8
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 333,
+      "line": 8,
+      "column": 21
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-library|crypto/tls|/workdir/crypto-polyglot/internal/tlsconfig/server.go|3",
+    "path": "crypto/tls",
+    "family": "protocol",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 26,
+      "line": 3,
+      "column": 8
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 38,
+      "line": 3,
+      "column": 20
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-library|crypto/tls|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|7",
+    "path": "crypto/tls",
+    "family": "protocol",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 266,
+      "line": 7,
+      "column": 8
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 278,
+      "line": 7,
+      "column": 20
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg|crypto-library|crypto/rand|/workdir/crypto-polyglot/main.go|9",
+    "path": "crypto/rand",
+    "family": "random",
+    "standard": true,
+    "usageScope": "runtime",
+    "packagePath": "example.com/cryptopg",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/main.go",
+      "offset": 352,
+      "line": 9,
+      "column": 2
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/main.go",
+      "offset": 365,
+      "line": 9,
+      "column": 15
+     }
+    }
+   }
+  ],
+  "assets": [
+   {
+    "id": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg.exportHandler",
+    "name": "CSPRNG",
+    "assetType": "algorithm",
+    "primitive": "drbg",
+    "strength": "strong",
+    "packagePath": "example.com/cryptopg",
+    "symbol": "crypto/rand.Read",
+    "function": "example.com/cryptopg.exportHandler",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/main.go",
+      "offset": 995,
+      "line": 30,
+      "column": 15
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/main.go",
+      "offset": 1004,
+      "line": 30,
+      "column": 24
+     }
+    }
+   },
+   {
+    "id": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg/internal/gcm.Seal",
+    "name": "CSPRNG",
+    "assetType": "algorithm",
+    "primitive": "drbg",
+    "strength": "strong",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/rand.Read",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 732,
+      "line": 26,
+      "column": 15
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 741,
+      "line": 26,
+      "column": 24
+     }
+    }
+   },
+   {
+    "id": "crypto-asset|algorithm|aes|block-cipher|2.16.840.1.101.3.4.1|example.com/cryptopg/internal/gcm.Seal",
+    "name": "aes",
+    "assetType": "algorithm",
+    "primitive": "block-cipher",
+    "strength": "strong",
+    "standard": "FIPS 197",
+    "oid": "2.16.840.1.101.3.4.1",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/aes.NewCipher",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 549,
+      "line": 17,
+      "column": 16
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 562,
+      "line": 17,
+      "column": 29
+     }
+    }
+   },
+   {
+    "id": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+    "name": "sha-1",
+    "assetType": "algorithm",
+    "primitive": "hash",
+    "strength": "weak",
+    "oid": "1.3.14.3.2.26",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "symbol": "crypto/sha1.Sum",
+    "function": "example.com/cryptopg/internal/gitid.ObjectId",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 533,
+      "line": 15,
+      "column": 9
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 541,
+      "line": 15,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/legacy.legacyPasswordHash",
+    "name": "sha-1",
+    "assetType": "algorithm",
+    "primitive": "hash",
+    "strength": "weak",
+    "oid": "1.3.14.3.2.26",
+    "packagePath": "example.com/cryptopg/internal/legacy",
+    "symbol": "crypto/sha1.Sum",
+    "function": "example.com/cryptopg/internal/legacy.legacyPasswordHash",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 393,
+      "line": 11,
+      "column": 9
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 401,
+      "line": 11,
+      "column": 17
+     }
+    }
+   }
+  ],
+  "operations": [
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-operation|encrypt/decrypt|aes|/workdir/crypto-polyglot/internal/gcm/seal.go|17|16",
+    "operationType": "encrypt/decrypt",
+    "algorithm": "aes",
+    "assetId": "crypto-asset|algorithm|aes|block-cipher|2.16.840.1.101.3.4.1|example.com/cryptopg/internal/gcm.Seal",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/aes.NewCipher",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 549,
+      "line": 17,
+      "column": 16
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 562,
+      "line": 17,
+      "column": 29
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm|crypto-operation|random|CSPRNG|/workdir/crypto-polyglot/internal/gcm/seal.go|26|15",
+    "operationType": "random",
+    "algorithm": "CSPRNG",
+    "assetId": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg/internal/gcm.Seal",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "symbol": "crypto/rand.Read",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 732,
+      "line": 26,
+      "column": 15
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+      "offset": 741,
+      "line": 26,
+      "column": 24
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gitid|crypto-operation|hash|sha-1|/workdir/crypto-polyglot/internal/gitid/gitid.go|15|9",
+    "operationType": "hash",
+    "algorithm": "sha-1",
+    "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "symbol": "crypto/sha1.Sum",
+    "function": "example.com/cryptopg/internal/gitid.ObjectId",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 533,
+      "line": 15,
+      "column": 9
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 541,
+      "line": 15,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/legacy|crypto-operation|hash|sha-1|/workdir/crypto-polyglot/internal/legacy/legacy.go|11|9",
+    "operationType": "hash",
+    "algorithm": "sha-1",
+    "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/legacy.legacyPasswordHash",
+    "packagePath": "example.com/cryptopg/internal/legacy",
+    "symbol": "crypto/sha1.Sum",
+    "function": "example.com/cryptopg/internal/legacy.legacyPasswordHash",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 393,
+      "line": 11,
+      "column": 9
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 401,
+      "line": 11,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|configure|TLS|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|11|21",
+    "operationType": "configure",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 403,
+      "line": 11,
+      "column": 21
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 427,
+      "line": 11,
+      "column": 45
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|use|TLS|/workdir/crypto-polyglot/internal/tlsconfig/server.go|8|22",
+    "operationType": "use",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "function": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 277,
+      "line": 8,
+      "column": 22
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 287,
+      "line": 8,
+      "column": 32
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|use|TLS|/workdir/crypto-polyglot/internal/tlsconfig/server.go|9|10",
+    "operationType": "use",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "function": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 299,
+      "line": 9,
+      "column": 10
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 309,
+      "line": 9,
+      "column": 20
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|use|TLS|/workdir/crypto-polyglot/internal/tlsconfig/server.go|9|33",
+    "operationType": "use",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.VersionTLS10",
+    "function": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 322,
+      "line": 9,
+      "column": 33
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 338,
+      "line": 9,
+      "column": 49
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|use|TLS|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|10|18",
+    "operationType": "use",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 370,
+      "line": 10,
+      "column": 18
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 380,
+      "line": 10,
+      "column": 28
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|crypto-operation|use|TLS|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|11|10",
+    "operationType": "use",
+    "algorithm": "TLS",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 392,
+      "line": 11,
+      "column": 10
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 402,
+      "line": 11,
+      "column": 20
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg|crypto-operation|random|CSPRNG|/workdir/crypto-polyglot/main.go|30|15",
+    "operationType": "random",
+    "algorithm": "CSPRNG",
+    "assetId": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg.exportHandler",
+    "packagePath": "example.com/cryptopg",
+    "symbol": "crypto/rand.Read",
+    "function": "example.com/cryptopg.exportHandler",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/main.go",
+      "offset": 995,
+      "line": 30,
+      "column": 15
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/main.go",
+      "offset": 1004,
+      "line": 30,
+      "column": 24
+     }
+    }
+   }
+  ],
+  "protocols": [
+   {
+    "id": "crypto-protocol|tls|",
+    "name": "TLS",
+    "type": "tls",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 277,
+      "line": 8,
+      "column": 22
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 287,
+      "line": 8,
+      "column": 32
+     }
+    }
+   },
+   {
+    "id": "crypto-protocol|tls|config|/workdir/crypto-polyglot/internal/tlsconfig/server.go|9|10",
+    "name": "TLS",
+    "type": "tls",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "symbol": "crypto/tls.Config",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 299,
+      "line": 9,
+      "column": 10
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 339,
+      "line": 9,
+      "column": 50
+     }
+    },
+    "properties": {
+     "minVersion": "1.0",
+     "minVersionSource": "constant"
+    }
+   }
+  ],
+  "findings": [
+   {
+    "id": "example.com/cryptopg/internal/gitid|GOLEM-CRYPTO-WEAK-SHA1|/workdir/crypto-polyglot/internal/gitid/gitid.go|15|9",
+    "ruleId": "GOLEM-CRYPTO-WEAK-SHA1",
+    "severity": "high",
+    "confidence": "type-resolved",
+    "summary": "SHA-1 cryptographic primitive detected.",
+    "recommendation": "Use SHA-256 or stronger unless compatibility requires SHA-1.",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "usageScope": "runtime",
+    "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+    "operationId": "example.com/cryptopg/internal/gitid|crypto-operation|hash|sha-1|/workdir/crypto-polyglot/internal/gitid/gitid.go|15|9",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 533,
+      "line": 15,
+      "column": 9
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+      "offset": 541,
+      "line": 15,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/legacy|GOLEM-CRYPTO-WEAK-SHA1|/workdir/crypto-polyglot/internal/legacy/legacy.go|11|9",
+    "ruleId": "GOLEM-CRYPTO-WEAK-SHA1",
+    "severity": "high",
+    "confidence": "type-resolved",
+    "summary": "SHA-1 cryptographic primitive detected.",
+    "recommendation": "Use SHA-256 or stronger unless compatibility requires SHA-1.",
+    "packagePath": "example.com/cryptopg/internal/legacy",
+    "usageScope": "runtime",
+    "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/legacy.legacyPasswordHash",
+    "operationId": "example.com/cryptopg/internal/legacy|crypto-operation|hash|sha-1|/workdir/crypto-polyglot/internal/legacy/legacy.go|11|9",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 393,
+      "line": 11,
+      "column": 9
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+      "offset": 401,
+      "line": 11,
+      "column": 17
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|11|21",
+    "ruleId": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY",
+    "severity": "critical",
+    "confidence": "type-resolved",
+    "summary": "TLS certificate verification is disabled.",
+    "recommendation": "Do not set InsecureSkipVerify except in tightly controlled test code.",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "usageScope": "runtime",
+    "operationId": "example.com/cryptopg/internal/tlsconfig|crypto-operation|configure|TLS|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|11|21",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 403,
+      "line": 11,
+      "column": 21
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+      "offset": 427,
+      "line": 11,
+      "column": 45
+     }
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig|GOLEM-CRYPTO-TLS-LEGACY-VERSION|MinVersion|/workdir/crypto-polyglot/internal/tlsconfig/server.go|9|10",
+    "ruleId": "GOLEM-CRYPTO-TLS-LEGACY-VERSION",
+    "severity": "high",
+    "confidence": "type-resolved",
+    "summary": "TLS is configured to accept a deprecated protocol version (1.0).",
+    "recommendation": "Set MinVersion to tls.VersionTLS12 or higher and leave MaxVersion unset or at TLS 1.2 or higher; RFC 8996 deprecates TLS 1.0 and 1.1.",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "usageScope": "runtime",
+    "range": {
+     "start": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 299,
+      "line": 9,
+      "column": 10
+     },
+     "end": {
+      "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+      "offset": 339,
+      "line": 9,
+      "column": 50
+     }
+    },
+    "properties": {
+     "field": "MinVersion",
+     "type": "crypto/tls.Config",
+     "version": "1.0"
+    }
+   }
+  ]
+ },
+ "dataFlow": {
+  "engine": "seam",
+  "mode": "all",
+  "nodes": [
+   {
+    "id": "seam-node|sink|example.com/cryptopg/internal/gcm.Seal|crypto/aes.NewCipher|NewCipher||/workdir/crypto-polyglot/internal/gcm/seal.go:17:29|crypto",
+    "kind": "sink",
+    "name": "NewCipher",
+    "symbol": "crypto/aes.NewCipher",
+    "type": "crypto/cipher.Block",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg",
+    "functionId": "example.com/cryptopg/internal/gcm.Seal",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+     "offset": 562,
+     "line": 17,
+     "column": 29
+    },
+    "sink": true,
+    "category": "crypto",
+    "taintKinds": [
+     "crypto-key",
+     "secret",
+     "user-input"
+    ],
+    "confidence": "high",
+    "properties": {
+     "model": "go.crypto-aes-newcipher.sink"
+    }
+   },
+   {
+    "id": "seam-source|example.com/cryptopg/internal/gcm.Seal|go.parameter-name.source|/workdir/crypto-polyglot/internal/gcm/seal.go:16:11",
+    "kind": "source",
+    "name": "key",
+    "type": "[]byte",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg",
+    "functionId": "example.com/cryptopg/internal/gcm.Seal",
+    "function": "example.com/cryptopg/internal/gcm.Seal",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+     "offset": 493,
+     "line": 16,
+     "column": 11
+    },
+    "source": true,
+    "category": "parameter",
+    "taintKinds": [
+     "user-input"
+    ],
+    "confidence": "low"
+   }
+  ],
+  "edges": [
+   {
+    "id": "seam-edge|sha256:f6f8d367ae986b981b2feceff6c05fb7ea2ef876f3cf50aa165b0dea6cf7e7db",
+    "sourceId": "seam-source|example.com/cryptopg/internal/gcm.Seal|go.parameter-name.source|/workdir/crypto-polyglot/internal/gcm/seal.go:16:11",
+    "targetId": "seam-node|sink|example.com/cryptopg/internal/gcm.Seal|crypto/aes.NewCipher|NewCipher||/workdir/crypto-polyglot/internal/gcm/seal.go:17:29|crypto",
+    "kind": "sink",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+     "offset": 562,
+     "line": 17,
+     "column": 29
+    }
+   }
+  ],
+  "slices": [
+   {
+    "id": "seam-slice|sha256:679c51e0d79cb60b09c298b32a59d6ad40a4354db406fe80643e5d4ef23b1aa5",
+    "sourceId": "seam-source|example.com/cryptopg/internal/gcm.Seal|go.parameter-name.source|/workdir/crypto-polyglot/internal/gcm/seal.go:16:11",
+    "sinkId": "seam-node|sink|example.com/cryptopg/internal/gcm.Seal|crypto/aes.NewCipher|NewCipher||/workdir/crypto-polyglot/internal/gcm/seal.go:17:29|crypto",
+    "flowKey": "df-flow|parameter|crypto|example.com/cryptopg/internal/gcm.Seal|example.com/cryptopg/internal/gcm.Seal|crypto/aes.NewCipher|0|crypto-key,secret,user-input|",
+    "nodeIds": [
+     "seam-source|example.com/cryptopg/internal/gcm.Seal|go.parameter-name.source|/workdir/crypto-polyglot/internal/gcm/seal.go:16:11",
+     "seam-node|sink|example.com/cryptopg/internal/gcm.Seal|crypto/aes.NewCipher|NewCipher||/workdir/crypto-polyglot/internal/gcm/seal.go:17:29|crypto"
+    ],
+    "edgeIds": [
+     "seam-edge|sha256:f6f8d367ae986b981b2feceff6c05fb7ea2ef876f3cf50aa165b0dea6cf7e7db"
+    ],
+    "edgeKinds": [
+     "sink"
+    ],
+    "pathLength": 1,
+    "sourceCategory": "parameter",
+    "sinkCategory": "crypto",
+    "sourceName": "key",
+    "sourceFunction": "example.com/cryptopg/internal/gcm.Seal",
+    "sourcePackagePath": "example.com/cryptopg/internal/gcm",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkName": "NewCipher",
+    "sinkSymbol": "crypto/aes.NewCipher",
+    "sinkFunction": "example.com/cryptopg/internal/gcm.Seal",
+    "sinkPackagePath": "example.com/cryptopg/internal/gcm",
+    "sinkPurl": "pkg:golang/example.com/cryptopg",
+    "purls": [
+     "pkg:golang/example.com/cryptopg"
+    ],
+    "sinkArgumentIndex": 0,
+    "taintKinds": [
+     "crypto-key",
+     "secret",
+     "user-input"
+    ],
+    "reachableFromRoots": true,
+    "ruleId": "GOLEM-DATAFLOW-CRYPTO-MATERIAL",
+    "ruleName": "Sensitive material reaches cryptographic API",
+    "severity": "high",
+    "riskScore": 75,
+    "sourceScope": "runtime",
+    "sinkScope": "runtime",
+    "sourceCriticality": "low",
+    "sinkCriticality": "high",
+    "confidence": "high",
+    "description": "parameter reaches crypto/aes.NewCipher"
+   }
+  ],
+  "stats": {
+   "sourceCount": 1,
+   "sinkCount": 1,
+   "sliceCount": 1,
+   "nodeCount": 2,
+   "edgeCount": 1,
+   "summaryCount": 0,
+   "functionCount": 633,
+   "instructionCount": 0,
+   "elapsedMillis": 350,
+   "uniqueFlowCount": 1,
+   "maxPathLength": 1,
+   "averagePathLength": 1
+  },
+  "sliceReachability": {
+   "status": "computed",
+   "algorithm": "rta",
+   "rootKinds": [
+    "exported",
+    "init",
+    "main",
+    "synthetic-registration"
+   ],
+   "reachablePackages": [
+    "example.com/cryptopg",
+    "example.com/cryptopg/internal/gcm",
+    "example.com/cryptopg/internal/gitid",
+    "example.com/cryptopg/internal/tlsconfig"
+   ],
+   "rootCount": 49,
+   "rootedSliceCount": 1,
+   "unrootedSliceCount": 0
+  }
+ },
+ "callGraph": {
+  "mode": "static",
+  "algorithm": "static",
+  "roots": [
+   {
+    "id": "example.com/cryptopg.exportHandler",
+    "function": "example.com/cryptopg.exportHandler",
+    "rootReason": "synthetic-registration"
+   },
+   {
+    "id": "example.com/cryptopg.exportJob",
+    "function": "example.com/cryptopg.exportJob",
+    "rootReason": "synthetic-registration"
+   },
+   {
+    "id": "example.com/cryptopg.init",
+    "function": "example.com/cryptopg.init",
+    "rootReason": "init"
+   },
+   {
+    "id": "example.com/cryptopg.main",
+    "function": "example.com/cryptopg.main",
+    "rootReason": "main"
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm.init",
+    "function": "example.com/cryptopg/internal/gcm.init",
+    "rootReason": "init"
+   },
+   {
+    "id": "example.com/cryptopg/internal/gitid.init",
+    "function": "example.com/cryptopg/internal/gitid.init",
+    "rootReason": "init"
+   },
+   {
+    "id": "example.com/cryptopg/internal/legacy.init",
+    "function": "example.com/cryptopg/internal/legacy.init",
+    "rootReason": "init"
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig.init",
+    "function": "example.com/cryptopg/internal/tlsconfig.init",
+    "rootReason": "init"
+   }
+  ],
+  "reachability": {
+   "nodes": [
+    {
+     "nodeId": "example.com/cryptopg.exportHandler",
+     "reachableFromRoots": true
+    },
+    {
+     "nodeId": "example.com/cryptopg.exportJob",
+     "reachableFromRoots": true,
+     "rootIds": [
+      "example.com/cryptopg.main"
+     ]
+    },
+    {
+     "nodeId": "example.com/cryptopg.init",
+     "reachableFromRoots": true
+    },
+    {
+     "nodeId": "example.com/cryptopg.main",
+     "reachableFromRoots": true
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/gcm.Seal",
+     "reachableFromRoots": true,
+     "minDepth": 1,
+     "rootIds": [
+      "example.com/cryptopg.exportHandler"
+     ]
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/gcm.init",
+     "reachableFromRoots": true,
+     "minDepth": 1,
+     "rootIds": [
+      "example.com/cryptopg.init"
+     ]
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/gitid.ObjectId",
+     "reachableFromRoots": true,
+     "minDepth": 1,
+     "rootIds": [
+      "example.com/cryptopg.exportJob"
+     ]
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/gitid.init",
+     "reachableFromRoots": true,
+     "minDepth": 1,
+     "rootIds": [
+      "example.com/cryptopg.init"
+     ]
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/legacy.init",
+     "reachableFromRoots": true
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/legacy.legacyPasswordHash",
+     "reachableFromRoots": false
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/tlsconfig.Insecure",
+     "reachableFromRoots": true,
+     "minDepth": 1,
+     "rootIds": [
+      "example.com/cryptopg.exportHandler"
+     ]
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+     "reachableFromRoots": true,
+     "minDepth": 1,
+     "rootIds": [
+      "example.com/cryptopg.main"
+     ]
+    },
+    {
+     "nodeId": "example.com/cryptopg/internal/tlsconfig.init",
+     "reachableFromRoots": true,
+     "minDepth": 1,
+     "rootIds": [
+      "example.com/cryptopg.init"
+     ]
+    }
+   ]
+  },
+  "nodes": [
+   {
+    "id": "example.com/cryptopg.exportHandler",
+    "name": "exportHandler",
+    "label": "example.com/cryptopg.exportHandler",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg",
+    "packageName": "main",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func(w net/http.ResponseWriter, r *net/http.Request)",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 635,
+     "line": 21,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg.exportJob",
+    "name": "exportJob",
+    "label": "example.com/cryptopg.exportJob",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg",
+    "packageName": "main",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func()",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1330,
+     "line": 43,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg.init",
+    "name": "init",
+    "label": "example.com/cryptopg.init",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg",
+    "packageName": "main",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "synthetic": true,
+    "syntheticKind": "package initializer",
+    "visibility": "local",
+    "signature": "func()",
+    "position": {}
+   },
+   {
+    "id": "example.com/cryptopg.main",
+    "name": "main",
+    "label": "example.com/cryptopg.main",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg",
+    "packageName": "main",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func()",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1437,
+     "line": 49,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm.Seal",
+    "name": "Seal",
+    "label": "example.com/cryptopg/internal/gcm.Seal",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "packageName": "gcm",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/gcm",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func(key []byte, plaintext []byte) ([]byte, error)",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/gcm/seal.go",
+     "offset": 488,
+     "line": 16,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gcm.init",
+    "name": "init",
+    "label": "example.com/cryptopg/internal/gcm.init",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/gcm",
+    "packageName": "gcm",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/gcm",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "synthetic": true,
+    "syntheticKind": "package initializer",
+    "visibility": "local",
+    "signature": "func()",
+    "position": {}
+   },
+   {
+    "id": "example.com/cryptopg/internal/gitid.ObjectId",
+    "name": "ObjectId",
+    "label": "example.com/cryptopg/internal/gitid.ObjectId",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "packageName": "gitid",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/gitid",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func(canonical []byte) string",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+     "offset": 489,
+     "line": 14,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/gitid.init",
+    "name": "init",
+    "label": "example.com/cryptopg/internal/gitid.init",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/gitid",
+    "packageName": "gitid",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/gitid",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "synthetic": true,
+    "syntheticKind": "package initializer",
+    "visibility": "local",
+    "signature": "func()",
+    "position": {}
+   },
+   {
+    "id": "example.com/cryptopg/internal/legacy.init",
+    "name": "init",
+    "label": "example.com/cryptopg/internal/legacy.init",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/legacy",
+    "packageName": "legacy",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/legacy",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "synthetic": true,
+    "syntheticKind": "package initializer",
+    "visibility": "local",
+    "signature": "func()",
+    "position": {}
+   },
+   {
+    "id": "example.com/cryptopg/internal/legacy.legacyPasswordHash",
+    "name": "legacyPasswordHash",
+    "label": "example.com/cryptopg/internal/legacy.legacyPasswordHash",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/legacy",
+    "packageName": "legacy",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/legacy",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func(password string) []byte",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+     "offset": 340,
+     "line": 10,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "name": "Insecure",
+    "label": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "packageName": "tlsconfig",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/tlsconfig",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func() *crypto/tls.Config",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+     "offset": 358,
+     "line": 10,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+    "name": "LegacyServer",
+    "label": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "packageName": "tlsconfig",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/tlsconfig",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "visibility": "local",
+    "signature": "func() *crypto/tls.Config",
+    "position": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+     "offset": 261,
+     "line": 8,
+     "column": 6
+    }
+   },
+   {
+    "id": "example.com/cryptopg/internal/tlsconfig.init",
+    "name": "init",
+    "label": "example.com/cryptopg/internal/tlsconfig.init",
+    "kind": "function",
+    "packagePath": "example.com/cryptopg/internal/tlsconfig",
+    "packageName": "tlsconfig",
+    "module": {
+     "path": "example.com/cryptopg",
+     "dir": "/workdir/crypto-polyglot",
+     "goMod": "/workdir/crypto-polyglot/go.mod",
+     "goVersion": "1.22",
+     "main": true,
+     "purl": "pkg:golang/example.com/cryptopg"
+    },
+    "purl": "pkg:golang/example.com/cryptopg#internal/tlsconfig",
+    "standard": false,
+    "local": true,
+    "external": false,
+    "synthetic": true,
+    "syntheticKind": "package initializer",
+    "visibility": "local",
+    "signature": "func()",
+    "position": {}
+   }
+  ],
+  "edges": [
+   {
+    "id": "example.com/cryptopg.exportHandler|example.com/cryptopg/internal/gcm.Seal|/workdir/crypto-polyglot/main.go|34|25|static",
+    "sourceId": "example.com/cryptopg.exportHandler",
+    "targetId": "example.com/cryptopg/internal/gcm.Seal",
+    "sourceName": "example.com/cryptopg.exportHandler",
+    "targetName": "example.com/cryptopg/internal/gcm.Seal",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg#internal/gcm",
+    "purls": [
+     "pkg:golang/example.com/cryptopg",
+     "pkg:golang/example.com/cryptopg#internal/gcm"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1121,
+     "line": 34,
+     "column": 25
+    }
+   },
+   {
+    "id": "example.com/cryptopg.exportHandler|example.com/cryptopg/internal/tlsconfig.Insecure|/workdir/crypto-polyglot/main.go|22|87|static",
+    "sourceId": "example.com/cryptopg.exportHandler",
+    "targetId": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "sourceName": "example.com/cryptopg.exportHandler",
+    "targetName": "example.com/cryptopg/internal/tlsconfig.Insecure",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg#internal/tlsconfig",
+    "purls": [
+     "pkg:golang/example.com/cryptopg",
+     "pkg:golang/example.com/cryptopg#internal/tlsconfig"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 777,
+     "line": 22,
+     "column": 87
+    }
+   },
+   {
+    "id": "example.com/cryptopg.exportJob|example.com/cryptopg/internal/gitid.ObjectId|/workdir/crypto-polyglot/main.go|45|29|static",
+    "sourceId": "example.com/cryptopg.exportJob",
+    "targetId": "example.com/cryptopg/internal/gitid.ObjectId",
+    "sourceName": "example.com/cryptopg.exportJob",
+    "targetName": "example.com/cryptopg/internal/gitid.ObjectId",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg#internal/gitid",
+    "purls": [
+     "pkg:golang/example.com/cryptopg",
+     "pkg:golang/example.com/cryptopg#internal/gitid"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1406,
+     "line": 45,
+     "column": 29
+    }
+   },
+   {
+    "id": "example.com/cryptopg.init|example.com/cryptopg/internal/gcm.init||0|0|static",
+    "sourceId": "example.com/cryptopg.init",
+    "targetId": "example.com/cryptopg/internal/gcm.init",
+    "sourceName": "example.com/cryptopg.init",
+    "targetName": "example.com/cryptopg/internal/gcm.init",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg#internal/gcm",
+    "purls": [
+     "pkg:golang/example.com/cryptopg",
+     "pkg:golang/example.com/cryptopg#internal/gcm"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {}
+   },
+   {
+    "id": "example.com/cryptopg.init|example.com/cryptopg/internal/gitid.init||0|0|static",
+    "sourceId": "example.com/cryptopg.init",
+    "targetId": "example.com/cryptopg/internal/gitid.init",
+    "sourceName": "example.com/cryptopg.init",
+    "targetName": "example.com/cryptopg/internal/gitid.init",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg#internal/gitid",
+    "purls": [
+     "pkg:golang/example.com/cryptopg",
+     "pkg:golang/example.com/cryptopg#internal/gitid"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {}
+   },
+   {
+    "id": "example.com/cryptopg.init|example.com/cryptopg/internal/tlsconfig.init||0|0|static",
+    "sourceId": "example.com/cryptopg.init",
+    "targetId": "example.com/cryptopg/internal/tlsconfig.init",
+    "sourceName": "example.com/cryptopg.init",
+    "targetName": "example.com/cryptopg/internal/tlsconfig.init",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg#internal/tlsconfig",
+    "purls": [
+     "pkg:golang/example.com/cryptopg",
+     "pkg:golang/example.com/cryptopg#internal/tlsconfig"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {}
+   },
+   {
+    "id": "example.com/cryptopg.main|example.com/cryptopg.exportJob|/workdir/crypto-polyglot/main.go|51|2|static",
+    "sourceId": "example.com/cryptopg.main",
+    "targetId": "example.com/cryptopg.exportJob",
+    "sourceName": "example.com/cryptopg.main",
+    "targetName": "example.com/cryptopg.exportJob",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg",
+    "purls": [
+     "pkg:golang/example.com/cryptopg"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1490,
+     "line": 51,
+     "column": 2
+    }
+   },
+   {
+    "id": "example.com/cryptopg.main|example.com/cryptopg/internal/tlsconfig.LegacyServer|/workdir/crypto-polyglot/main.go|52|73|static",
+    "sourceId": "example.com/cryptopg.main",
+    "targetId": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+    "sourceName": "example.com/cryptopg.main",
+    "targetName": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+    "sourcePurl": "pkg:golang/example.com/cryptopg",
+    "sinkPurl": "pkg:golang/example.com/cryptopg#internal/tlsconfig",
+    "purls": [
+     "pkg:golang/example.com/cryptopg",
+     "pkg:golang/example.com/cryptopg#internal/tlsconfig"
+    ],
+    "callType": "static",
+    "static": true,
+    "position": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1577,
+     "line": 52,
+     "column": 73
+    }
+   }
+  ],
+  "stats": {
+   "nodeCount": 13,
+   "edgeCount": 8
+  }
+ },
+ "apiEndpoints": [
+  {
+   "id": "example.com/cryptopg|endpoint|http-listener||/certs/server.crt|*ast.BasicLit|/workdir/crypto-polyglot/main.go|53|12",
+   "kind": "http-listener",
+   "framework": "net/http",
+   "path": "/certs/server.crt",
+   "host": "/certs/server.crt",
+   "scheme": "http",
+   "handler": "*ast.BasicLit",
+   "packagePath": "example.com/cryptopg",
+   "usageScope": "runtime",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1592,
+     "line": 53,
+     "column": 12
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1656,
+     "line": 53,
+     "column": 76
+    }
+   },
+   "properties": {
+    "listener": "true",
+    "tls": "true"
+   }
+  },
+  {
+   "id": "example.com/cryptopg|endpoint|http-route||/export|exportHandler|/workdir/crypto-polyglot/main.go|50|2",
+   "kind": "http-route",
+   "framework": "net/http",
+   "path": "/export",
+   "handler": "exportHandler",
+   "packagePath": "example.com/cryptopg",
+   "usageScope": "runtime",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1447,
+     "line": 50,
+     "column": 2
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1488,
+     "line": 50,
+     "column": 43
+    }
+   }
+  }
+ ],
+ "securitySignals": [
+  {
+   "id": "example.com/cryptopg/internal/gitid|weak-crypto|crypto/sha1.Sum|/workdir/crypto-polyglot/internal/gitid/gitid.go|15|9",
+   "category": "weak-crypto",
+   "severity": "high",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/gitid",
+   "symbol": "crypto/sha1.Sum",
+   "description": "Uses SHA-1 cryptographic primitives.",
+   "recommendation": "Use SHA-256 or stronger algorithms unless required for compatibility.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+     "offset": 533,
+     "line": 15,
+     "column": 9
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/gitid/gitid.go",
+     "offset": 541,
+     "line": 15,
+     "column": 17
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg/internal/legacy|weak-crypto|crypto/sha1.Sum|/workdir/crypto-polyglot/internal/legacy/legacy.go|11|9",
+   "category": "weak-crypto",
+   "severity": "high",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/legacy",
+   "symbol": "crypto/sha1.Sum",
+   "description": "Uses SHA-1 cryptographic primitives.",
+   "recommendation": "Use SHA-256 or stronger algorithms unless required for compatibility.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+     "offset": 393,
+     "line": 11,
+     "column": 9
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/legacy/legacy.go",
+     "offset": 401,
+     "line": 11,
+     "column": 17
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg/internal/tlsconfig|tls-insecure|tls.Config.InsecureSkipVerify|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|11|21",
+   "category": "tls-insecure",
+   "severity": "critical",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/tlsconfig",
+   "symbol": "tls.Config.InsecureSkipVerify",
+   "description": "Disables TLS certificate verification.",
+   "recommendation": "Do not set InsecureSkipVerify except in tightly controlled test code.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+     "offset": 403,
+     "line": 11,
+     "column": 21
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+     "offset": 427,
+     "line": 11,
+     "column": 45
+    }
+   },
+   "properties": {
+    "value": "true"
+   }
+  },
+  {
+   "id": "example.com/cryptopg/internal/tlsconfig|tls|crypto/tls.Config|/workdir/crypto-polyglot/internal/tlsconfig/server.go|8|22",
+   "category": "tls",
+   "severity": "medium",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/tlsconfig",
+   "symbol": "crypto/tls.Config",
+   "description": "Uses TLS configuration or APIs.",
+   "recommendation": "Review TLS versions, certificate validation, and cipher policy.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+     "offset": 277,
+     "line": 8,
+     "column": 22
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+     "offset": 287,
+     "line": 8,
+     "column": 32
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg/internal/tlsconfig|tls|crypto/tls.Config|/workdir/crypto-polyglot/internal/tlsconfig/server.go|9|10",
+   "category": "tls",
+   "severity": "medium",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/tlsconfig",
+   "symbol": "crypto/tls.Config",
+   "description": "Uses TLS configuration or APIs.",
+   "recommendation": "Review TLS versions, certificate validation, and cipher policy.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+     "offset": 299,
+     "line": 9,
+     "column": 10
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+     "offset": 309,
+     "line": 9,
+     "column": 20
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg/internal/tlsconfig|tls|crypto/tls.Config|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|10|18",
+   "category": "tls",
+   "severity": "medium",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/tlsconfig",
+   "symbol": "crypto/tls.Config",
+   "description": "Uses TLS configuration or APIs.",
+   "recommendation": "Review TLS versions, certificate validation, and cipher policy.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+     "offset": 370,
+     "line": 10,
+     "column": 18
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+     "offset": 380,
+     "line": 10,
+     "column": 28
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg/internal/tlsconfig|tls|crypto/tls.Config|/workdir/crypto-polyglot/internal/tlsconfig/tls.go|11|10",
+   "category": "tls",
+   "severity": "medium",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/tlsconfig",
+   "symbol": "crypto/tls.Config",
+   "description": "Uses TLS configuration or APIs.",
+   "recommendation": "Review TLS versions, certificate validation, and cipher policy.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+     "offset": 392,
+     "line": 11,
+     "column": 10
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/tls.go",
+     "offset": 402,
+     "line": 11,
+     "column": 20
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg/internal/tlsconfig|tls|crypto/tls.VersionTLS10|/workdir/crypto-polyglot/internal/tlsconfig/server.go|9|33",
+   "category": "tls",
+   "severity": "medium",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg/internal/tlsconfig",
+   "symbol": "crypto/tls.VersionTLS10",
+   "description": "Uses TLS configuration or APIs.",
+   "recommendation": "Review TLS versions, certificate validation, and cipher policy.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+     "offset": 322,
+     "line": 9,
+     "column": 33
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/internal/tlsconfig/server.go",
+     "offset": 338,
+     "line": 9,
+     "column": 49
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg|http-client|net/http.Get|/workdir/crypto-polyglot/main.go|23|19",
+   "category": "http-client",
+   "severity": "medium",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg",
+   "symbol": "net/http.Get",
+   "description": "Uses package-level HTTP client defaults.",
+   "recommendation": "Prefer configured clients with timeouts and transport policy.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 800,
+     "line": 23,
+     "column": 19
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 810,
+     "line": 23,
+     "column": 29
+    }
+   }
+  },
+  {
+   "id": "example.com/cryptopg|http-server|net/http.ListenAndServeTLS|/workdir/crypto-polyglot/main.go|53|12",
+   "category": "http-server",
+   "severity": "info",
+   "confidence": "type-resolved",
+   "usageScope": "runtime",
+   "packagePath": "example.com/cryptopg",
+   "symbol": "net/http.ListenAndServeTLS",
+   "description": "Starts an HTTPS server.",
+   "recommendation": "Review TLS certificate/key handling.",
+   "range": {
+    "start": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1592,
+     "line": 53,
+     "column": 12
+    },
+    "end": {
+     "filename": "/workdir/crypto-polyglot/main.go",
+     "offset": 1616,
+     "line": 53,
+     "column": 36
+    }
+   }
+  }
+ ]
+}

@@ -443,8 +443,10 @@ class _JoinIndex:
         self.by_place: Dict[Tuple[str, str, Optional[int]], List[Mapping[str, Any]]] = {}
         self.by_file: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
         self.by_rule: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
+        self.engines: set = set()
         for item in _join_items(document or {}):
             engine = str(item.get("Engine") or "")
+            self.engines.add(engine)
             file = _relative_to_root(str(item.get("File") or ""), roots)
             line = item.get("LineNumber")
             if file:
@@ -455,6 +457,10 @@ class _JoinIndex:
             rule = str(item.get("RuleId") or "")
             if rule:
                 self.by_rule.setdefault((engine, rule), []).append(item)
+
+    def has_items(self, engine: str) -> bool:
+        """Whether the join read any item of this engine at all."""
+        return engine in self.engines
 
     def for_record(self, record: Evidence) -> Optional[Mapping[str, Any]]:
         """The join item for one record of this engine: its exact place,
@@ -494,11 +500,20 @@ def _relative_to_root(file: str, roots: Sequence[str]) -> str:
 def _apply_join(
     records: Iterable[Evidence], index: _JoinIndex, reason: str
 ) -> None:
-    """Attach the join answers to the golem, rusi and kosi records."""
+    """Attach the join answers to the golem, rusi and kosi records.
+
+    The join never overwrites an answer the record already carries, so
+    attaching twice gives the same records as attaching once. A record the
+    join has no item for states which side was missing: the whole engine
+    when its report gave the join nothing to read, the record's own place
+    when its engine joined but has nothing at this place."""
     for record in records:
         if record.producer.name not in ("golem", "rusi", "kosi"):
             continue
         if record.kind not in ("occurrence", "weakness"):
+            continue
+        attrs = _attrs(record)
+        if attrs.get(REACH_ATTR):
             continue
         if reason:
             _set_reach(
@@ -507,6 +522,18 @@ def _apply_join(
                 engine="atom-tools",
                 granularity="",
                 reason=reason,
+            )
+            continue
+        if not index.has_items(record.producer.name):
+            _set_reach(
+                record,
+                value="not_assessed",
+                engine="atom-tools",
+                granularity="",
+                reason=(
+                    f"the crypto-reach join has no {record.producer.name} items "
+                    "(its report was not read, or carries no crypto section it joins)"
+                ),
             )
             continue
         item = index.for_record(record)
@@ -751,8 +778,18 @@ def attach_crypto_reach(
         _dosai_axes(record, entry_points)
 
     document, reason = _crypto_reach_document(engine_reports)
-    if reason:
-        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=reason))
+    engine_records = [
+        record
+        for record in crypto
+        if record.producer.name in ("golem", "rusi", "kosi")
+        and record.kind in ("occurrence", "weakness")
+    ]
+    if engine_records and document is None:
+        detail = reason or (
+            "the golem, rusi and kosi reports were not read, so the crypto-reach "
+            "join did not run for their records"
+        )
+        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
     _apply_join(crypto, _JoinIndex(document, source_roots), reason)
 
     flows = _FlowIndex(atom_records)
