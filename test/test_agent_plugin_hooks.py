@@ -13,15 +13,23 @@ import json
 import os
 import subprocess
 import sys
+import tomllib
 
 import pytest
+
+from contrib import gen_agent_manifests
 
 HOOKS_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "agent-plugin", "hooks"
 )
 CHECK_SCRIPT = os.path.join(HOOKS_DIR, "check_depscan.py")
 STALE_SCRIPT = os.path.join(HOOKS_DIR, "stale_lockfile.py")
-PLUGIN_VERSION = "7.0.0-beta.2"
+_REPO_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+with open(os.path.join(_REPO_ROOT, "pyproject.toml"), "rb") as _handle:
+    #: The release version in PEP 440 form, which an installed depscan reports.
+    RELEASE_VERSION = tomllib.load(_handle)["project"]["version"]
+#: The same version in the semver form the plugin manifests carry.
+PLUGIN_VERSION = gen_agent_manifests.pep440_to_semver(RELEASE_VERSION)
 
 #: The environment of a machine where depscan cannot be found at all.
 HIDDEN_ENV = {
@@ -114,7 +122,7 @@ def test_older_depscan_warns(tmp_path):
 
 def test_equal_version_is_silent(tmp_path):
     """The installed release that matches the plugin's version is not older."""
-    fake_env = _make_fake_install(tmp_path, version="7.0.0b2", with_mcp=True)
+    fake_env = _make_fake_install(tmp_path, version=RELEASE_VERSION, with_mcp=True)
     result = _parse_hook_output(_run_hook(CHECK_SCRIPT, env=_env_with(fake_env)))
     assert result is None
 
