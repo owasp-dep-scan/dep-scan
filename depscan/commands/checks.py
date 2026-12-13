@@ -128,11 +128,13 @@ def profiles(registry: Optional[analyzers_registry.Registry] = None) -> Dict[str
         ),
         # Semantic reachability and license with cdxgen's research BOM profile,
         # and the crypto check: the inventory and findings the CBOM producers
-        # report. The supply-chain check is left out: its predictive audit can
+        # report. The services and ai checks ride along: the research profile
+        # already produces the evidence their rules read. The supply-chain
+        # check is left out: its predictive audit can
         # take up to half an hour per type and is not needed for reachability
         # work. Name it in --checks to add it, with the predictive audit.
         "research": ProfileSpec(
-            checks=("vulnerabilities", "reachability", "license", "crypto"),
+            checks=("vulnerabilities", "reachability", "license", "crypto", "services", "ai"),
             options=(*_reachability_analyzer(registry, "research"), ("profile", "research")),
         ),
         # No database download, no remote cdxgen, no image pulls.
@@ -256,6 +258,14 @@ def resolve(
         # evidence pass over the language producers, and the audit runs with
         # the cbom-security pack so source scans see the misuse findings.
         options["include_crypto"] = True
+    if "services" in enabled:
+        options["services"] = True
+    if "ai" in enabled:
+        # The ai check turns on the AI findings converters and the AI
+        # audit packs; the inventory pass itself runs from the tree's
+        # markers (see the pipeline), so a default scan of an AI tree
+        # still records what is there.
+        options["ai"] = True
     append_project_types: List[str] = []
     append_techniques: List[str] = []
     for name, spec in table.items():

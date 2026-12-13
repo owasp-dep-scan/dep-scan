@@ -88,6 +88,13 @@ class DatabaseCoverage:
     #: The build time of the connected database, as its metadata records it.
     build_date: Optional[str] = None
     uncovered: Dict[str, Set[str]] = field(default_factory=dict)
+    #: The purl types no advisory source covers, with the model and
+    #: dataset purls of each the scan carried: a Hugging Face model is
+    # carried as inventory, never matched, and reads "no advisory
+    #: source" rather than clean. Keyed by type like ``uncovered`` but a
+    #: separate condition, so a generic library package of the same
+    #: type keeps its own coverage answer.
+    no_advisory_source: Dict[str, Set[str]] = field(default_factory=dict)
     stale_shards: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     metadata_gated: List[Dict[str, str]] = field(default_factory=list)
     #: Whether the metadata tables the search filters read are present, as
@@ -187,6 +194,28 @@ class DatabaseCoverage:
         self.note_uncovered(ptype, purl)
         return True
 
+    def note_no_advisory_source_components(self, components: Iterable[Any]) -> None:
+        """Record the model and dataset purls no advisory source covers.
+
+        A Hugging Face purl type has no advisory source whatever
+        component type carries it; a ``generic`` purl has none only on a
+        model or dataset component, so a generic library package keeps
+        its own answer. Components are BOM component dicts of either
+        kind the scan loads: its packages, or the AI inventory BOM's.
+        """
+        for component in components or []:
+            if not isinstance(component, dict):
+                continue
+            purl = component.get("purl")
+            if not isinstance(purl, str) or not purl.startswith("pkg:"):
+                continue
+            ptype = purl_type_of(purl)
+            if ptype == "huggingface" or str(component.get("type") or "") in (
+                "machine-learning-model",
+                "data",
+            ):
+                self.no_advisory_source.setdefault(ptype, set()).add(purl)
+
     def record_components(self, pkg_list: List[Dict[str, Any]]) -> None:
         """Record what the database can say about every component a search
         is about to look up, versionless ones included.
@@ -198,6 +227,7 @@ class DatabaseCoverage:
         """
         from analysis_lib.search import canonicalize_search_purl
 
+        self.note_no_advisory_source_components(pkg_list)
         for ptype, purls in components_by_type(pkg_list).items():
             for purl in purls:
                 self._bom_purls.setdefault(canonicalize_search_purl(purl), purl)
@@ -280,6 +310,16 @@ class DatabaseCoverage:
             document["metadataTablesPresent"] = self.metadata_tables_present
         if self.metadata_gated:
             document["metadataGated"] = list(self.metadata_gated)
+        no_source = [
+            (ptype, components)
+            for ptype, components in sorted(self.no_advisory_source.items())
+            if components
+        ]
+        if no_source:
+            document["noAdvisorySourceTypes"] = [
+                {"type": ptype, "components": sorted(components)}
+                for ptype, components in no_source
+            ]
         return document
 
     def missing_lines(self) -> List[str]:
@@ -346,6 +386,19 @@ class DatabaseCoverage:
             )
         for line in self.metadata_lines():
             lines.append(f"Database metadata: {line}.")
+        no_source = [
+            (ptype, components)
+            for ptype, components in sorted(self.no_advisory_source.items())
+            if components
+        ]
+        if no_source:
+            count = sum(len(components) for _t, components in no_source)
+            types = ", ".join(t for t, _c in no_source)
+            lines.append(
+                f"No advisory source: purl type(s) {types} carry {count} model or dataset "
+                "component(s) no advisory database covers; they were not matched and are "
+                "not assessed as clean."
+            )
         return lines
 
 

@@ -813,7 +813,7 @@ _SAASBOM_SPEC = AnalyzerSpec(
         caveat=(
             "Authentication a producer states only by matching call text is read as unknown; "
             "only dosai, kosi, golem, rusi, scalasem and a stated OpenAPI security requirement "
-            "on an operation count as stated."
+            "on an operation count as stated"
         ),
     ),
     corpus=CorpusSpec(stage="services"),
@@ -840,7 +840,7 @@ _AIBOM_SPEC = AnalyzerSpec(
         caveat=(
             "A purl type with no advisory source, such as a Hugging Face model, is reported "
             "as not assessed rather than clean. The ai-performance rules AIP-001 and AIP-002 "
-            "fail to evaluate in cdxgen today and are recorded as not assessed, not copied."
+            "fail to evaluate in cdxgen today and are recorded as not assessed, not copied"
         ),
     ),
     corpus=CorpusSpec(stage="ai"),
