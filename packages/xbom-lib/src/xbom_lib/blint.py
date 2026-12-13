@@ -1,5 +1,6 @@
 import contextlib
 import datetime
+import hashlib
 import inspect
 import json
 import os
@@ -399,6 +400,13 @@ def run_blint_reviews(
                 if not exe_name:
                     continue
                 name = f"{os.path.basename(exe_name)}-memory-safety".lower() + ".json"
+                if name in files:
+                    # Two binaries of one name (the same library in two
+                    # package directories) must not overwrite each other's
+                    # document: the later one's name carries a digest of its
+                    # own path, and the document names the binary inside.
+                    digest = hashlib.sha256(str(exe_name).encode("utf-8")).hexdigest()[:8]
+                    name = f"{os.path.basename(exe_name)}-{digest}-memory-safety".lower() + ".json"
                 _write_report(reports_dir, name, _memory_safety_document(report))
                 files.append(name)
     except Exception as e:  # blint is best effort; see the docstring

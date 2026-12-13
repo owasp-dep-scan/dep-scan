@@ -505,3 +505,39 @@ def test_nothing_to_inventory_is_a_failure_with_blints_reason(monkeypatch, tmp_p
     )
     assert result.success is False
     assert result.command_output == "no analyzable inputs were discovered"
+
+
+def test_two_binaries_of_one_name_keep_both_memory_safety_documents(monkeypatch, tmp_path):
+    """The same library name in two package directories writes two
+    documents; the second never overwrites the first, and each document
+    names its own binary."""
+    first_report = _memory_safety_report()
+    second_report = _memory_safety_report()
+    second_report.findings[0].to_dict = lambda: {"rule_id": "BLINT-MS-TOY-001", "fingerprint": "1" * 32}
+    units = [
+        SimpleNamespace(
+            metadata={"file_path": "/scan/root/a/libdup.so"},
+            findings=[],
+            reviews=[],
+            memory_safety=first_report,
+        ),
+        SimpleNamespace(
+            metadata={"file_path": "/scan/root/b/LIBDUP.so"},
+            findings=[],
+            reviews=[],
+            memory_safety=second_report,
+        ),
+    ]
+    batch = SimpleNamespace(results=units, coverage=dict(_COVERAGE), unmatched=[])
+    monkeypatch.setattr(blint_mod, "analyze_many", lambda paths, **kwargs: batch)
+    monkeypatch.setattr(blint_mod, "blint_memory_safety_supported", lambda: True)
+    monkeypatch.setattr(blint_mod, "package_version", lambda name: "4.1.1")
+    reports = tmp_path / "r"
+    result = blint_mod.run_blint_reviews([str(tmp_path)], str(reports), memory_safety=True)
+    assert result.success, result.command_output
+    written = sorted(name for name in os.listdir(reports) if name.endswith("-memory-safety.json"))
+    assert len(written) == 2
+    fingerprints = {
+        json.loads((reports / name).read_text())["findings"][0]["fingerprint"] for name in written
+    }
+    assert fingerprints == {"0" * 32, "1" * 32}
