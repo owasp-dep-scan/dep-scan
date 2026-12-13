@@ -8,8 +8,6 @@ dataset and agent-file components of the AI inventory. Expectations are
 read from these shapes, not recorded from a run.
 """
 
-import pytest
-
 from analysis_lib.evidence.adapters import STATUS_COMPLETED
 from analysis_lib.evidence.adapters.cdxgen import extract
 from analysis_lib.findings.schemas import validate

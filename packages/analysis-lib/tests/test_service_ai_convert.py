@@ -81,6 +81,7 @@ def test_a_public_service_with_classified_data_and_no_stated_auth_fires():
     assert _rules(findings) == ["service-public-classified-data"]
     validate("finding", findings[0].to_dict())
     assert findings[0].category == "service"
+    assert findings[0].assets is not None
     assert findings[0].assets[0].type == "service"
 
 
@@ -119,6 +120,7 @@ def test_a_cleartext_endpoint_crossing_a_boundary_fires():
     )
     findings = findings_from_service_records(_records(bom))
     assert _rules(findings) == ["service-cleartext-boundary"]
+    assert findings[0].properties is not None
     assert findings[0].properties[1].value == "http://api.example.com/orders"
 
 
@@ -157,6 +159,7 @@ def test_an_mcp_server_on_a_network_transport_without_auth_fires():
     bom = _bom(services=[_mcp_service(), _mcp_service(name="local", transport="stdio")])
     findings = findings_from_ai_records(_records(bom))
     assert _rules(findings) == ["mcp-network-no-auth"]
+    assert findings[0].assets is not None
     assert findings[0].assets[0].type == "mcp-server"
 
 
@@ -371,8 +374,10 @@ def test_untrusted_input_into_a_prompt_is_a_finding(tmp_path):
     assert finding.evidence == [records[0].id]
     # No service joined the flow's package, so exposure stays unassessed
     # and the fixed cap holds the grade at moderate.
-    assert finding.exploitability.axes.exposure == "not_assessed"
-    assert finding.exploitability.grade == "moderate"
+    assessment = finding.exploitability
+    assert assessment is not None
+    assert assessment.axes.exposure == "not_assessed"
+    assert assessment.grade == "moderate"
 
 
 def test_a_constant_into_a_prompt_is_not_a_finding(tmp_path):
@@ -418,12 +423,15 @@ def test_a_flow_on_a_public_service_grades_exposure_likely(tmp_path):
     findings = findings_from_ai_records(records, grading_rules=RULES)
     assert _rules(findings) == ["ai-flow-prompt-injection"]
     finding = findings[0]
-    assert finding.exploitability.axes.exposure == "likely"
-    assert (finding.exploitability.grade, finding.exploitability.rule) == (
+    assessment = finding.exploitability
+    assert assessment is not None
+    assert assessment.axes.exposure == "likely"
+    assert (assessment.grade, assessment.rule) == (
         "high",
         "anonymous-route-reached",
     )
     service = next(
         r for r in records if r.kind == "entry-point" and (r.attributes or {}).get("name") == "api"
     )
+    assert finding.evidence is not None
     assert service.id in finding.evidence

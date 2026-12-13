@@ -715,11 +715,8 @@ def _service_join(
     ref = as_hashable_str(service.get("bom-ref"))
     if ref and ref in edges:
         purls = sorted(
-            {
-                ref_to_purl.get(target) or (target if target.startswith("pkg:") else None)
-                for target in edges[ref]
-            }
-            - {None}
+            {ref_to_purl[target] for target in edges[ref] if target in ref_to_purl}
+            | {target for target in edges[ref] if target.startswith("pkg:")}
         )
         if purls:
             return "dependency-edge", tuple(purls)
@@ -738,7 +735,7 @@ def _service_record(
     paths: SourcePaths,
     caveats: List[EvidenceCaveat],
     skipped: SkipTally,
-    joins: Tuple[Dict[str, List[str]], Dict[str, Set[str]]],
+    joins: Tuple[Dict[str, List[str]], Dict[str, str]],
     occurrence_files: Dict[str, Set[str]],
 ):
     """The entry-point record of one CycloneDX service, or ``None`` when

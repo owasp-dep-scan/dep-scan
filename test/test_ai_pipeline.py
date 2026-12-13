@@ -229,6 +229,7 @@ def test_the_aibom_manifest_entry_states_its_run(tmp_path):
     )
     spec = analyzers_lib.default().by_name("aibom")
     entry = pipeline._service_ai_entry(ctx, scan, spec, analyzers_lib.TargetInfo(kind="source"))
+    assert entry is not None
     assert entry["status"] == "completed"
     assert entry["run"]["bom"] == pipeline.AI_BOM_FILENAME
     assert entry["run"]["markers"] == [".mcp.json"]
@@ -243,6 +244,7 @@ def test_the_aibom_entry_without_markers_is_not_assessed(tmp_path):
     scan = _scan(adapter_results={})
     spec = analyzers_lib.default().by_name("aibom")
     entry = pipeline._service_ai_entry(ctx, scan, spec, analyzers_lib.TargetInfo(kind="source"))
+    assert entry is not None
     assert entry["status"] == "not-assessed"
     assert "no AI markers" in entry["reason"]
 
@@ -262,6 +264,7 @@ def test_the_saasbom_entry_counts_its_services(tmp_path):
     )
     spec = analyzers_lib.default().by_name("saasbom")
     entry = pipeline._service_ai_entry(ctx, scan, spec, analyzers_lib.TargetInfo(kind="source"))
+    assert entry is not None
     assert entry["status"] == "completed"
     assert entry["run"]["services"] == 1
     assert entry["run"]["joinedServices"] == 0

@@ -253,11 +253,13 @@ def test_crypto_exposure_from_a_public_service_grades_above_an_internal_one():
         services = extract(bom, source="sbom.cdx.json").records
         crypto = _crypto_record(purl=REF)
         attach_crypto_reach([crypto, *services])
-        return crypto.attributes.get(EXPOSURE_ATTR), crypto.attributes.get(EXPOSURE_EVIDENCE_ATTR)
+        attributes = crypto.attributes or {}
+        return attributes.get(EXPOSURE_ATTR), attributes.get(EXPOSURE_EVIDENCE_ATTR)
 
     public_value, public_evidence = exposure(public_bom)
     internal_value, _internal_evidence = exposure(internal_bom)
     assert public_value == "likely"
+    assert public_evidence is not None
     assert "public-api" in public_evidence
     assert internal_value == "unlikely"
 
@@ -265,4 +267,4 @@ def test_crypto_exposure_from_a_public_service_grades_above_an_internal_one():
 def test_crypto_exposure_keeps_the_tls_server_rule_without_a_service():
     crypto = _crypto_record(attributes={"cdx:crypto:tls:settingSource": "tls.createServer"})
     attach_crypto_reach([crypto])
-    assert crypto.attributes.get(EXPOSURE_ATTR) == "likely"
+    assert (crypto.attributes or {}).get(EXPOSURE_ATTR) == "likely"
