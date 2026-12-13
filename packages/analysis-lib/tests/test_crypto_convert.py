@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 
-from analysis_lib.evidence import EvidenceLocation, EvidenceProducer
+from analysis_lib.evidence import EvidenceAsset, EvidenceLocation, EvidenceProducer
 from analysis_lib.evidence.adapters import build_record
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 from analysis_lib.evidence.adapters import cdx_audit as cdx_audit_adapter
@@ -357,6 +357,7 @@ def test_the_golem_pack_rules_that_restate_a_crypto_finding_are_skipped_when_the
         discriminator="crypto-use",
         polarity="positive",
         locations=(EvidenceLocation(file="internal/tlsconfig/tls.go", line=11),),
+        assets=(EvidenceAsset(type="crypto-asset", identity="oid=1.3.14.3.2.26"),),
     )
     both = findings_from_cdx_audit_records([record, golem_ran], skip_crypto_packs=True)
     assert both == []
