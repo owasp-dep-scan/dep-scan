@@ -267,6 +267,10 @@ def test_audit_categories_map_onto_their_own_finding_categories():
         record_with("CBS-001", "cbom-security"),
         record_with("RFS-001", "rootfs-hardening"),
         record_with("CI-002", "ci-permission"),
+        # The golem, kosi and rusi security packs are code-level signals.
+        record_with("GOLEM-SEC-001", "golem-security"),
+        record_with("KOSI-SEC-002", "kosi-security"),
+        record_with("RUSI-MS-TRUST-001", "rusi-security"),
         # A category the audit spelled no category for still maps through
         # the rule id.
         record_with("CBC-003", None),
@@ -277,8 +281,55 @@ def test_audit_categories_map_onto_their_own_finding_categories():
         "CBS-001": "crypto",
         "RFS-001": "binary-hardening",
         "CI-002": "supply-chain",
+        "GOLEM-SEC-001": "code",
+        "KOSI-SEC-002": "code",
+        "RUSI-MS-TRUST-001": "code",
         "CBC-003": "crypto",
     }
+
+
+def test_the_golem_crypto_duplicate_rules_stay_out_when_the_crypto_report_ran():
+    """GOLEM-SEC-003 and its crypto restatements restate a golem crypto
+    finding the scan already has with its own rule and place; they stay
+    out when the golem crypto report was read, and stand in when it was
+    not."""
+    from analysis_lib.evidence import Evidence, EvidenceProducer, EvidenceSubject
+
+    def record_with(rule):
+        return Evidence(
+            schema_version="1",
+            id=f"ev-{rule}",
+            producer=EvidenceProducer(
+                name="cdx-audit", version="13.10.0", report_schema_version="1"
+            ),
+            kind="annotation",
+            polarity="negative",
+            subject=EvidenceSubject(purls=["pkg:golang/example.com/app@1"]),
+            source="audit.json",
+            locations=[],
+            caveats=[],
+            attributes={"id": rule, "category": "golem-security", "severity": "low"},
+        )
+
+    duplicates = [record_with("GOLEM-SEC-003"), record_with("GOLEM-SEC-008")]
+    kept = findings_from_cdx_audit_records(duplicates, skip_crypto_packs=True)
+    assert {finding.rule for finding in kept} == {"GOLEM-SEC-003", "GOLEM-SEC-008"}
+    skipped = findings_from_cdx_audit_records(duplicates, skip_crypto_packs=False)
+    assert {finding.rule for finding in skipped} == {"GOLEM-SEC-003", "GOLEM-SEC-008"}
+    from analysis_lib.evidence import EvidenceLocation, EvidenceProducer
+    from analysis_lib.evidence.adapters import build_record
+
+    golem_ran = build_record(
+        source="reports/golem-crypto.json",
+        producer=EvidenceProducer(name="golem", version="1", report_schema_version="1"),
+        kind="occurrence",
+        discriminator="crypto-use",
+        polarity="positive",
+        locations=(EvidenceLocation(file="internal/tlsconfig/tls.go", line=11),),
+    )
+    with_crypto = [record_with("GOLEM-SEC-001"), *duplicates, golem_ran]
+    both = findings_from_cdx_audit_records(with_crypto, skip_crypto_packs=True)
+    assert {finding.rule for finding in both} == {"GOLEM-SEC-001"}
 
 
 def test_caveats_become_coverage_reasons():

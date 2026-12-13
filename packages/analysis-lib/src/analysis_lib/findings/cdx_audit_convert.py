@@ -91,6 +91,16 @@ GOLEM_CRYPTO_DUPLICATE_RULES = frozenset(
     {"GOLEM-SEC-003", "GOLEM-SEC-008", "GOLEM-SEC-009", "GOLEM-SEC-010", "GOLEM-SEC-011"}
 )
 
+
+def _golem_crypto_ran(records) -> bool:
+    """Whether the records hold golem crypto output: when they do, the
+    golem crypto restatements of the golem-security pack duplicate findings
+    the scan already carries with their own rule and place."""
+    for record in records or []:
+        if record.producer.name == "golem" and record.kind in ("occurrence", "weakness"):
+            return True
+    return False
+
 #: The capability a finding's coverage caveats name, as the doctor names the
 #: check that ran the audit.
 SUPPLY_CHAIN_CAPABILITY = "supply-chain"
@@ -156,7 +166,8 @@ def findings_from_cdx_audit_records(
     to a crypto converter that runs over the same records, which merges them
     with the engine findings on the same algorithm, and also leaves out the
     ``golem-go`` rules that restate golem's crypto findings
-    (:data:`GOLEM_CRYPTO_DUPLICATE_RULES`). The fingerprint carries the rule
+    (:data:`GOLEM_CRYPTO_DUPLICATE_RULES`) when golem's own crypto report
+    was read in the same scan. The fingerprint carries the rule
     id, the record's subject purls and the finding's file in its relative
     spelling, so a record from a moved root keeps its finding id and the
     same rule on two components gives two findings that can be suppressed
@@ -193,7 +204,11 @@ def findings_from_cdx_audit_records(
             if not skip_crypto_packs:
                 crypto_records.append(record)
             continue
-        if skip_crypto_packs and rule in GOLEM_CRYPTO_DUPLICATE_RULES:
+        if (
+            skip_crypto_packs
+            and rule in GOLEM_CRYPTO_DUPLICATE_RULES
+            and _golem_crypto_ran(records)
+        ):
             continue
         category = _category(attributes)
         title = str(attributes.get("name") or "").strip() or rule

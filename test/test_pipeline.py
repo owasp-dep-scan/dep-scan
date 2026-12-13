@@ -942,6 +942,76 @@ def test_the_audit_categories_fit_the_bom(
     assert tuple(args[args.index("--categories") + 1].split(",")) == tuple(expected)
 
 
+def test_the_engine_security_packs_run_on_the_boms_their_evidence_sits_in(
+    tmp_path, monkeypatch
+):
+    """A Go source scan whose BOM carries golem's evidence properties gets
+    the golem-security pack on top of the package packs; a BOM without the
+    engine's evidence gets no security pack, and neither does a scan whose
+    BOM carries nothing the engine wrote."""
+    packs = pipeline._AUDIT_PACKS
+    cases = [
+        ("cdx:golem:crypto:symbol", "golem-security"),
+        ("cdx:rusi:crypto:symbol", "rusi-security"),
+        ("cdx:kosi:crypto:symbol", "kosi-security"),
+    ]
+    for prop, pack in cases:
+        runs = _audit_stub(monkeypatch)
+        ctx = _ctx(tmp_path, ["-t", "go"])
+        ctx.perform_risk_audit = True
+        ctx.depscan_options["include_crypto"] = True
+        scan = pipeline.TypeScan(project_type="go")
+        bom = Path(ctx.reports_dir) / "sbom-go.cdx.json"
+        bom.write_text(
+            json.dumps(
+                {
+                    "bomFormat": "CycloneDX",
+                    "specVersion": "1.6",
+                    "metadata": {"component": {"name": "x", "type": "application"}},
+                    "components": [
+                        {
+                            "name": "c",
+                            "purl": "pkg:golang/example.com/app@1",
+                            "type": "library",
+                            "properties": [{"name": prop, "value": "crypto/sha1.Sum"}],
+                        }
+                    ],
+                }
+            )
+        )
+        scan.nominated_bom_file = str(bom)
+        assert pipeline.stage_analysis_risk(ctx, scan) is True
+        categories = tuple(runs[0][runs[0].index("--categories") + 1].split(","))
+        assert pack in categories, (prop, categories)
+        for other in ("golem-security", "rusi-security", "kosi-security"):
+            if other != pack:
+                assert other not in categories, (prop, categories)
+        assert categories[: len(packs["source"])] == packs["source"]
+
+    runs = _audit_stub(monkeypatch)
+    ctx = _ctx(tmp_path, ["-t", "go"])
+    ctx.perform_risk_audit = True
+    ctx.depscan_options["include_crypto"] = True
+    scan = pipeline.TypeScan(project_type="go")
+    bom = Path(ctx.reports_dir) / "sbom-go.cdx.json"
+    bom.write_text(
+        json.dumps(
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "metadata": {"component": {"name": "x", "type": "application"}},
+                "components": [
+                    {"name": "c", "purl": "pkg:golang/example.com/app@1", "type": "library"}
+                ],
+            }
+        )
+    )
+    scan.nominated_bom_file = str(bom)
+    assert pipeline.stage_analysis_risk(ctx, scan) is True
+    categories = tuple(runs[0][runs[0].index("--categories") + 1].split(","))
+    assert not any(key.startswith("source-") for key in categories)
+
+
 def test_a_purl_scan_audits_a_document_no_bom_glob_reads(tmp_path, monkeypatch):
     """The purl scan's input document is recorded as an output of the stage
     and named so no BOM directory scan of the reports directory reads it."""
