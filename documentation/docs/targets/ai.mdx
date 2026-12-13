@@ -1,0 +1,44 @@
+---
+sidebar_position: 9
+title: AI inventory
+---
+
+# AI inventory, checks and data flows
+
+The `ai` check inventories what a project carries for AI: models, datasets, MCP servers and agent configuration. It needs `cdxgen` on the PATH. The inventory pass runs on a source scan whenever the tree carries AI markers, whatever checks were named; the check's findings are reported under `--checks ai` (and by the `research` profile and `--checks all`).
+
+```bash
+depscan scan ./my-agent --checks ai --no-banner
+```
+
+## The inventory pass
+
+When a source tree carries an AI marker, the scan runs one extra cdxgen pass over the `ai`, `mcp` and `ai-skill` project types and writes `sbom-ai.cdx.json` in the reports directory. The pass is separate so cdxgen's multi-type purl handling cannot rewrite a model purl in the main BOM. `--exclude-type ai` turns the pass off. A tree without markers runs no extra pass and produces exactly the scan it produced before.
+
+Markers are a Modelfile, a `*.gguf` or `*.safetensors` artifact, an `.mcp.json`, `mcp.json` or `claude_desktop_config.json`, a `.claude/` or `.cursor/` directory, a Copilot instructions file, an `AGENTS.md` or `CLAUDE.md`, a `SKILL.md` under a `skills/` directory, or an AI SDK package (OpenAI, Anthropic, transformers, the MCP SDKs and kin) already named in the main BOM. The manifest's aibom analyzer entry lists the markers that ran the pass, or the reason it did not run.
+
+Models, datasets, MCP servers and agent-configuration files become evidence records with a `model`, `dataset`, `mcp-server` or `agent-config` asset and the properties cdxgen states (`cdx:ai:*`, `cdx:mcp:*`, `cdx:agent:*`, `cdx:file:kind` and kin, kept as given). A model purl type with no advisory source (a Hugging Face model, or a generic model purl) is named in the manifest's database coverage block as having no advisory source: it is inventoried, never matched, and never reads as clean.
+
+## Checks
+
+cdxgen's AI and MCP audit packs (`ai-governance`, `ai-security`, `ai-performance`, `ai-agent`, `mcp-server`) run on the inventory BOM when the pass ran, under the supply-chain check or the ai check; their findings are `ai` findings. The commit-history packs (`ai-oversight`, `ai-provenance`) run only with `--checks ai` on a git tree. Two rules of the ai-performance pack, `AIP-001` and `AIP-002`, fail to evaluate in cdxgen today (a numeric cast over a missing property); when the audit output reports that failure, the aibom entry records the rule as not assessed with the reason, and dep-scan does not restate their logic.
+
+Dep-scan's own rules, each only where the record states the fact it reads:
+
+- `mcp-network-no-auth`: an MCP server on a network transport with no stated authentication.
+- `mcp-unpinned-package`: an MCP server launched by `npx` or `uvx` from a package reference with no version.
+- `mcp-filesystem-root`: a filesystem MCP server rooted at `/` or the home directory (read from the launch arguments when the inventory records them).
+- `model-remote-code`: a model loaded with `trust_remote_code` or through an unsafe deserializer.
+- `model-unpinned-revision`: a Hugging Face model naming no pinned revision.
+- `agent-permission-bypass`: an agent configuration that bypasses permissions or allows every shell command.
+- `agent-hook-network`: an agent hook that runs a network command.
+
+## AI data flows
+
+Atom's reachable flows carry the tag words of their source and sink. Three shapes become `ai` findings, graded with the exploitability rule table (presence and reach from the flow, exposure from the same service answers the [services page](services) describes):
+
+- `ai-flow-prompt-injection`: untrusted input (a request handler's input) reaches `ai-prompt` or `ai-invoke`.
+- `ai-flow-output-to-sink`: model output reaches a code, shell, SQL or file sink. No producer writes the `ai-output` source tag today, so this rule assesses nothing until the producers do.
+- `ai-flow-mcp-input-to-sink`: an MCP tool argument reaches a code, shell, SQL or file sink.
+
+chen writes the `ai-prompt`, `ai-invoke`, `ai-model-artifact` and `mcp-input` tags for Python and Java today. JavaScript, TypeScript, PHP and Ruby record no AI tags, so their flows are not assessed by these rules; the scan says so in the aibom entry rather than reporting clean flows.

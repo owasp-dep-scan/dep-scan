@@ -1,0 +1,39 @@
+---
+sidebar_position: 8
+title: Services
+---
+
+# Services and exposure
+
+The `services` check is about what the scanned project serves and calls: every CycloneDX service in the scan's BOMs is kept as evidence, joined to the packages it runs on, and graded into the exposure axis of the project's findings. It needs `cdxgen` on the PATH. The service records are evidence on every scan, like the BOM's own usage records; the check's own findings are reported under `--checks services` (and by the `research` profile and `--checks all`).
+
+```bash
+depscan scan ./my-service --checks services --no-banner
+```
+
+## What is kept
+
+One evidence record per CycloneDX service, whatever producer wrote it: a route from the atom path, a whole API from a static OpenAPI file, a compose or Kubernetes placeholder, a dosai controller or outbound service, a kosi endpoint or outbound call, an MCP server, or an AI inference service. Each record carries the service's name, endpoints, trust zone and trust-boundary flag, its `data[]` flows with their classifications, its provider, the detector that produced it, and a `service` asset (an `mcp-server` asset for an MCP server). A service of the wrong shape costs one counted skip, never the BOM.
+
+A service joins to packages in two ways, in order: a `dependencies[]` edge from the service to a component, then the packages seen in the files the service is served from (its evidence occurrences). The join is stored on the record; the record names no package in its subject, so a service never counts a package as reached on the strength of the join alone.
+
+## Authentication is read only when a producer states it
+
+`authenticated` on a service is trusted only from a producer that states it from the framework or configuration it read: dosai, kosi, golem, rusi and scalasem, an MCP configuration, or an OpenAPI `security` requirement on the operation. The atom path in cdxgen sets `authenticated` when the call text contains "auth"; that guess is kept on the record as given and read as unknown, because it does not state that authentication stands on the route. A whole-API `authenticated` from a static OpenAPI file is read the same way: the file's schemes do not say which operations they protect.
+
+## Exposure from services
+
+The exposure axis follows a source list. Dosai's tier answer stands first for nuget packages when dosai ran (unchanged). Then an engine's own route answer: kosi, golem and rusi entry points carry the authentication word the engine recognised for the route. Then a joined CycloneDX service: stated authentication grades exposure `unlikely` with a likely barrier, stated no authentication grades `likely`, and no stated authentication grades `unknown` with the service named in the finding's evidence. A package no service joins to keeps exposure `not_assessed`.
+
+So a vulnerable package called from a public unauthenticated route grades above the same package behind a stated-authenticated route, and both are assessed where the unjoined package is not. `depscan query --exposure likely` selects exactly the first kind. The crypto check reads the same service answers: a crypto use joined to a public service grades above the same use on an internal one, and the TLS-server rule applies only where no service answered.
+
+A BOM profile without evidence, such as `generic`, writes no OpenAPI-derived services, so those services are not assessed; the doctor row for the check states this reason.
+
+## The check's own findings
+
+Two rules, in the `service` category, each naming the service asset it sits on:
+
+- `service-public-classified-data`: a public service (public trust zone or crossing a trust boundary) without stated authentication that handles data classified as sensitive.
+- `service-cleartext-boundary`: a service endpoint over cleartext `http://` on a service that crosses a trust boundary.
+
+A rule whose fact a service does not state makes no finding for that service.

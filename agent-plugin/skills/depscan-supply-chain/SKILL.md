@@ -55,11 +55,14 @@ audit and a not-assessed reason on the manifest's `risk` stage. An offline
 scan always carries the reason that the registry rules assessed none of the
 scan's packages: read the `notAssessed` list before calling a scan clean.
 
-The packs dep-scan runs are `package-integrity` and `dependency-source`,
-plus `cargo-security` when the BOM carries Cargo crates; a container image
-adds `container-risk`, `rootfs-hardening` and `cbom-security` to them. The
-CI, MCP and AI packs are not among them: Step 2 runs cdx-audit directly for
-those questions.
+The packs dep-scan runs are `package-integrity`, `dependency-source` and
+`ci-permission`, plus `cargo-security` when the BOM carries Cargo crates; a
+container image adds `container-risk`, `rootfs-hardening` and
+`cbom-security` to them. When the scan's AI inventory pass ran, the AI and
+MCP packs (`ai-governance`, `ai-security`, `ai-performance`, `ai-agent`,
+`mcp-server`) run on the inventory BOM under this check or `--checks ai`;
+Step 2 still runs cdx-audit directly for a question a saved BOM answers
+without a scan.
 
 The audit's findings are `supply-chain` findings in `depscan.findings.json`
 (a `cbom-security` rule becomes a `crypto` finding, a `rootfs-hardening`
@@ -116,9 +119,10 @@ cryptography (`cbom-security`), and browser or editor extensions
 
 ## Step 3: AI and MCP inventory
 
-For the model, server and skill inventory itself, use cdxgen's `ai-bom`
-skill (this plugin names it rather than repeating its guidance). The two
-project types it starts from:
+For the model, server and skill inventory itself, dep-scan's own
+`depscan-saasbom-aibom` skill covers the scan-side inventory; cdxgen's
+`ai-bom` skill covers a direct cdxgen inventory. The two project types the
+direct inventory starts from:
 
 ```bash
 CDXGEN_SECURE_MODE=true cdxgen -t mcp --no-install-deps \
