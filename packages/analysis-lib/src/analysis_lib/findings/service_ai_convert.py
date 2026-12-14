@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 from packageurl import PackageURL
 
 from analysis_lib.evidence import Evidence
+from analysis_lib.evidence.service_facts import is_outbound, service_direction
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.purls import comparable_purl
 from analysis_lib.findings.model import (
@@ -278,6 +279,10 @@ def findings_from_service_records(records: Iterable[Any], **kwargs: Any) -> List
         attributes = _attributes(record)
         if attributes.get("detector") == "mcp":
             continue
+        # A service the application calls (or a client's configuration of
+        # one) is not attack surface: neither rule is about it.
+        if is_outbound(attributes):
+            continue
         name = str(attributes.get("name") or "service")
         classifications = _classified_data(record)
         if classifications and _is_public(record) and attributes.get("authenticated") is not True:
@@ -314,7 +319,11 @@ def findings_from_service_records(records: Iterable[Any], **kwargs: Any) -> List
                     record,
                     category="service",
                     rule="service-cleartext-boundary",
-                    title=f"Service {name} serves a cleartext HTTP endpoint across a trust boundary",
+                    title=(
+                        f"Service {name} serves a cleartext HTTP endpoint across a trust boundary"
+                        if service_direction(attributes) == "inbound"
+                        else f"Service {name} lists a cleartext HTTP endpoint across a trust boundary"
+                    ),
                     severity="medium",
                     producer_name="saasbom",
                     capability="services",

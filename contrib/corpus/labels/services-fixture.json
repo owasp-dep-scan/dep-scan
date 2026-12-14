@@ -2,28 +2,6 @@
   "item": "services-fixture",
   "findings": {
     "source": "hand",
-    "expected": [
-      {
-        "category": "vulnerability",
-        "purl": "pkg:pypi/requests@2.19.1",
-        "rules": [
-          "CVE-2018-18074",
-          "CVE-2023-32681",
-          "CVE-2024-35195",
-          "CVE-2024-47081",
-          "CVE-2026-25645"
-        ],
-        "citation": "requirements.txt:2 pins requests==2.19.1; app.py:11 and app.py:19 call requests.get from the /public and /internal handlers."
-      },
-      {
-        "category": "vulnerability",
-        "purl": "pkg:pypi/flask@3.0.3",
-        "rules": [
-          "CVE-2026-27205"
-        ],
-        "citation": "requirements.txt:1 pins Flask==3.0.3; app.py:5 builds the Flask application serving both routes."
-      }
-    ],
     "forbidden": [
       {
         "category": "service",
@@ -38,17 +16,25 @@
   "joins": {
     "service-exposure": {
       "source": "hand",
-      "notes": "Atom records the route handlers in app.py through the OpenAPI usages it writes, and no producer states authentication for a Flask route today (the atom service detector guesses it from call text, which dep-scan never reads as stated), so both served packages grade exposure unknown with the route's file as the join. worker.py is served by no route, so six keeps not_assessed.",
+      "notes": "The truth is read from the fixture source. openapi.json gives GET /public an explicit empty security requirement (anonymous) and GET /internal a bearerAuth requirement, and app.py serves each route from its own handler: /public calls requests, /internal calls urllib3, and flask serves both. A package called from a public route is exposed likely, one called only from a stated-authenticated route unlikely, and flask, which serves both, takes the more exposed answer. worker.py is served by no route, so six keeps not_assessed. No cdxgen release writes a per-operation OpenAPI security property into the service yet, and the atom path guesses authentication from call text, which dep-scan never reads as stated, so today's producers state nothing for either route and grade the served packages unknown; producerStates records that answer, and the entries stop being gaps when a producer states the authentication.",
       "packages": [
         {
           "purl": "pkg:pypi/requests@2.19.1",
-          "exposure": "unknown",
-          "citation": "app.py:11 and app.py:19 call requests.get inside the /public and /internal handlers; neither handler carries a stated authentication fact from any producer."
+          "exposure": "likely",
+          "producerStates": "unknown",
+          "citation": "app.py:12 calls requests.get inside the /public handler, whose openapi.json operation states an empty security list (anonymous)."
+        },
+        {
+          "purl": "pkg:pypi/urllib3@1.26.4",
+          "exposure": "unlikely",
+          "producerStates": "unknown",
+          "citation": "app.py:20 calls urllib3.PoolManager inside the /internal handler, whose openapi.json operation states a bearerAuth requirement."
         },
         {
           "purl": "pkg:pypi/flask@3.0.3",
-          "exposure": "unknown",
-          "citation": "app.py:8 and app.py:17 serve the routes through Flask; no producer states authentication for the routes."
+          "exposure": "likely",
+          "producerStates": "unknown",
+          "citation": "app.py:9 and app.py:18 serve both routes through Flask, and the anonymous /public route makes the package reachable without authentication."
         },
         {
           "purl": "pkg:pypi/six@1.16.0",

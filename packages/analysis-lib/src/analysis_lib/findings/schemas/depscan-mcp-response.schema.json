@@ -63,6 +63,8 @@
             "explain_finding",
             "coverage",
             "list_components",
+            "list_services",
+            "list_ai_components",
             "list_projects",
             "get_evidence",
             "get_slices",

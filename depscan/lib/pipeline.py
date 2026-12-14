@@ -6667,7 +6667,12 @@ def _service_ai_entry(ctx, scan, spec, target) -> Optional[Dict[str, Any]]:
             and isinstance(record.attributes, dict)
             and "detector" in record.attributes
         ]
-        joined = [record for record in services if record.attributes.get("joinedPurls")]
+        joined = [
+            record
+            for record in services
+            if record.attributes.get("joinedPurls")
+            or record.attributes.get("joinedAmbiguousPurls")
+        ]
         entry = _manifest_entry(
             ctx,
             scan,

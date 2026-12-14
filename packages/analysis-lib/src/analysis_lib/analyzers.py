@@ -800,6 +800,7 @@ _SAASBOM_SPEC = AnalyzerSpec(
     implemented=True,
     target_kinds=_SERVICE_LIKE,
     requirements=("tool:cdxgen",),
+    optional=("tool:atom-tools",),
     reports=ReportSpec(role="bom"),
     findings="findings_from_service_records",
     categories=("service",),
@@ -808,12 +809,17 @@ _SAASBOM_SPEC = AnalyzerSpec(
             "CycloneDX services kept as evidence: their endpoints, stated authentication, "
             "trust zones and data flows, the join from a service to the packages it runs on, "
             "and the exposure axis graded from them. A BOM profile without evidence, such as "
-            "generic, writes no OpenAPI-derived services, so those services are not assessed."
+            "generic, writes no OpenAPI-derived services, so those services are not assessed; "
+            "the doctor cannot see the profile of a scan, so the scan's manifest names that "
+            "reason. atom-tools is optional: without it the atom OpenAPI entry points are "
+            "absent, and the services cdxgen read from other producers are kept."
         ),
         caveat=(
-            "Authentication a producer states only by matching call text is read as unknown; "
-            "only dosai, kosi, golem, rusi, scalasem and a stated OpenAPI security requirement "
-            "on an operation count as stated"
+            "Authentication a producer states only by matching call text, or that arrives as "
+            "the merged authenticated boolean of a service, is read as unknown; only the "
+            "properties dosai and kosi write for a route, the per-operation OpenAPI security "
+            "value of an OpenAPI file, and the services golem, rusi and scalasem write count "
+            "as stated. Outbound services and MCP client configuration are never exposure"
         ),
     ),
     corpus=CorpusSpec(stage="services"),

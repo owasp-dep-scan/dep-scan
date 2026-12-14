@@ -91,6 +91,10 @@
           "enum": ["stated-authenticated", "stated-unauthenticated", "not stated"],
           "description": "The authentication the producing detector stated for the service: stated-authenticated or stated-unauthenticated when a trusted producer (dosai, kosi, golem, rusi, scalasem, an MCP configuration, or an OpenAPI security requirement on the operation) stated it, not stated when no producer did. A value guessed from call text reads not stated."
         },
+        "direction": {
+          "enum": ["inbound", "outbound", "unknown"],
+          "description": "Whether the service is one the application serves (inbound), one it calls or a client configuration of a server it connects to (outbound), or neither is stated (unknown), as the producer states it. Outbound services are never graded as exposure of any package."
+        },
         "trustZone": {
           "type": "string",
           "description": "The trust zone the service states (for example public or internal), or - when it states none."

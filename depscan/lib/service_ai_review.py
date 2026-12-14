@@ -12,6 +12,7 @@ way. Nothing here runs a tool.
 
 from typing import Any, Dict, Iterable, List, Optional
 
+from analysis_lib.evidence.service_facts import redact_credentials, service_direction
 from rich import box
 from rich.markup import escape
 from rich.table import Table
@@ -76,9 +77,11 @@ def service_rows(
     """One row per distinct CycloneDX service in ``records``.
 
     Repeated records of one service (the same service in two BOM
-    documents) collapse onto one row keyed by its detector, name and
-    endpoints; the finding count names every finding on any of the
-    collapsed records.
+    documents) collapse onto one row keyed by its name, detector,
+    endpoints and bom-ref, and the rows come out in that order, so a
+    page of them is in name order. The finding count names every finding
+    on any of the collapsed records. Endpoints are shown without
+    credentials even when an older store kept them.
     """
     held = [record for record in records or [] if _is_service_record(record)]
     finding_dicts = [finding for finding in findings or [] if isinstance(finding, dict)]
@@ -86,8 +89,8 @@ def service_rows(
     for record in held:
         attributes = _attributes(record)
         key = (
-            str(attributes.get("detector") or ""),
             str(attributes.get("name") or ""),
+            str(attributes.get("detector") or ""),
             tuple(attributes.get("endpoints") or []),
             str(attributes.get("bomRef") or ""),
         )
@@ -124,7 +127,11 @@ def service_rows(
         rows.append(
             {
                 "name": str(attributes.get("name") or ""),
-                "endpoints": [str(endpoint) for endpoint in attributes.get("endpoints") or []],
+                "endpoints": [
+                    redact_credentials(str(endpoint))
+                    for endpoint in attributes.get("endpoints") or []
+                ],
+                "direction": service_direction(attributes),
                 "authentication": authentication,
                 "trustZone": str(attributes.get("trustZone") or "-"),
                 "source": str(attributes.get("detector") or "-"),

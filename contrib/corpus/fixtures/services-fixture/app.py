@@ -1,6 +1,7 @@
 from flask import Flask, request
 
 import requests
+import urllib3
 
 app = Flask(__name__)
 
@@ -16,8 +17,10 @@ def public():
 
 @app.route("/internal", methods=["GET"])
 def internal():
-    response = requests.get("https://internal.example.com/data", timeout=5)
-    return response.text
+    response = urllib3.PoolManager().request(
+        "GET", "https://internal.example.com/data", timeout=5
+    )
+    return response.data.decode()
 
 
 @app.route("/healthz", methods=["GET"])

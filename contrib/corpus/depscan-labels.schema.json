@@ -841,7 +841,12 @@
                 "$ref": "#/$defs/purl"
               },
               "exposure": {
-                "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"]
+                "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+                "description": "The exposure the hand truth gives the package, read from the item's source."
+              },
+              "producerStates": {
+                "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+                "description": "The answer today's producers give when none of them states a fact the hand truth needs. A package found at this answer is a known gap, not a miss."
               },
               "citation": {
                 "type": "string",

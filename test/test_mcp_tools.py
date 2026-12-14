@@ -2042,6 +2042,66 @@ def test_list_services_returns_the_scan_services(open_session, make_scan_dir):
     assert service["findings"] == 0
 
 
+def test_list_services_pages_in_name_order_across_detectors(open_session, make_scan_dir):
+    from analysis_lib.evidence import store as evidence_store
+    from analysis_lib.evidence.adapters.cdxgen import extract as cdxgen_extract
+
+    scan_dir = make_scan_dir("plain")
+    bom = {
+        "services": [
+            {
+                "name": "zeta",
+                "endpoints": ["https://user:pw@zeta.example.com/x?token=abc"],
+                "properties": [{"name": "cdx:dosai:authorizationRequired", "value": "true"}],
+            },
+            {
+                "name": "alpha",
+                "properties": [
+                    {"name": "cdx:mcp:transport", "value": "stdio"},
+                    {"name": "cdx:mcp:inventorySource", "value": "config-file"},
+                ],
+            },
+            {
+                "name": "mid",
+                "properties": [{"name": "cdx:kosi:service:baseUrl", "value": "https://m.test"}],
+            },
+            {
+                "name": "<script>",
+                "properties": [{"name": "cdx:dosai:authorizationRequired", "value": "false"}],
+            },
+        ],
+    }
+    result = cdxgen_extract(bom, source="sbom-python.cdx.json")
+    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), result.records)
+
+    async def scenario(session):
+        first = await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir), "limit": 3},
+            "depscan-mcp-list_services-output",
+        )
+        second = await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir), "limit": 3, "cursor": first["nextCursor"]},
+            "depscan-mcp-list_services-output",
+        )
+        return first, second
+
+    first, second = drive(open_session, scenario, (scan_dir.parent,))
+    names = [row["name"] for row in first["services"] + second["services"]]
+    # Name order, whatever detector wrote each service.
+    assert names == sorted(names)
+    assert names == ["<script>", "alpha", "mid", "zeta"]
+    assert first["total"] == second["total"] == 4
+    assert "nextCursor" not in second
+    by_name = {row["name"]: row for row in first["services"] + second["services"]}
+    assert by_name["alpha"]["direction"] == "outbound"
+    assert by_name["mid"]["direction"] == "outbound"
+    assert by_name["zeta"]["endpoints"] == ["https://zeta.example.com/x?token=***"]
+
+
 def test_list_ai_components_returns_the_inventory(open_session, make_scan_dir):
     scan_dir = make_scan_dir("plain")
     _seed_service_ai_evidence(scan_dir)
