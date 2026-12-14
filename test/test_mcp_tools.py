@@ -92,6 +92,19 @@ BOM_DOCUMENT = {
     ],
 }
 
+#: What cdxgen 13.10.0 wrote for a tree holding a .mcp.json (the document
+#: the AI inventory pass asks for), kept as a test data file.
+AI_BOM_DOCUMENT = json.loads(
+    (
+        Path(__file__).resolve().parents[1]
+        / "packages"
+        / "analysis-lib"
+        / "tests"
+        / "data"
+        / "cdxgen-13.10-mcp-config.cdx.json"
+    ).read_text(encoding="utf-8")
+)
+
 VULN_HIGH = {
     "id": "CVE-2024-1111",
     "bom-ref": "CVE-2024-1111/pkg:pypi/requests@2.32.1",
@@ -194,7 +207,9 @@ def scan_stubs(monkeypatch):
             # docker fails it the same way.
             return cdxgen_mod.BOMResult(success=False, command_output="pull failed")
         bom_file = args[args.index("-o") + 1]
-        Path(bom_file).write_text(json.dumps(BOM_DOCUMENT), encoding="utf-8")
+        asked = [str(args[i + 1]) for i, arg in enumerate(args[:-1]) if arg == "-t"]
+        document = AI_BOM_DOCUMENT if "ai" in asked else BOM_DOCUMENT
+        Path(bom_file).write_text(json.dumps(document), encoding="utf-8")
         return cdxgen_mod.BOMResult(success=True, command_output="BOM saved")
 
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
@@ -238,28 +253,34 @@ def make_scan_dir(tmp_path, scan_stubs):
     """Run one stubbed source scan and return its scan directory.
 
     ``vulns`` replaces what the matching stage returns, ``name`` places the
-    scan under its own directory, and ``checks_not_assessed`` records
+    scan under its own directory, ``files`` adds files to the source tree,
+    ``selected`` sets the internal options a resolved ``--checks`` list sets,
+    and ``checks_not_assessed`` records
     ``check-<name>`` stages the way the scan verb does for checks a doctor
     report turned off.
     """
 
-    def make(name, vulns=None, checks_not_assessed=None):
+    def make(name, vulns=None, checks_not_assessed=None, files=None, selected=None):
         if vulns is not None:
             scan_stubs["state"]["vulns"] = [dict(vuln) for vuln in vulns]
         src = tmp_path / "src"
         src.mkdir(exist_ok=True)
         (src / "app.py").write_text("import requests\n", encoding="utf-8")
+        for file_name, text in (files or {}).items():
+            (src / file_name).write_text(text, encoding="utf-8")
         reports = tmp_path / name / "reports"
-        result = api.scan(
-            api.scan_options(
-                src_dir_image=str(src),
-                project_type=["python"],
-                bom_engine="CdxgenGenerator",
-                reports_dir=str(reports),
-                no_banner=True,
-            ),
-            checks_not_assessed=checks_not_assessed,
+        options = api.scan_options(
+            src_dir_image=str(src),
+            project_type=["python"],
+            bom_engine="CdxgenGenerator",
+            reports_dir=str(reports),
+            no_banner=True,
         )
+        # The options the resolved checks set (--checks ai,services), which
+        # are internal dests rather than command line options.
+        for option, value in (selected or {}).items():
+            setattr(options, option, value)
+        result = api.scan(options, checks_not_assessed=checks_not_assessed)
         scan_stubs["state"]["vulns"] = [dict(VULN_HIGH)]
         return Path(result.reports_dir)
 
@@ -2055,6 +2076,61 @@ def test_list_services_on_a_scan_without_services_is_an_empty_page(open_session,
     document = drive(open_session, scenario, (scan_dir.parent,))
     assert document["total"] == 0
     assert document["services"] == []
+
+
+def test_a_scan_with_the_ai_and_services_checks_writes_a_manifest_the_tools_load(
+    open_session, make_scan_dir, scan_stubs
+):
+    # A scan of a tree with AI markers under --checks ai,services: the
+    # manifest carries the saasbom and aibom run blocks, validates against
+    # its schema, and the MCP tools read the scan directory.
+    scan_dir = make_scan_dir(
+        "ai",
+        files={"AGENTS.md": "# agents\n", ".mcp.json": "{}"},
+        selected={"ai": True, "services": True, "checks_requested": True},
+    )
+    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    validate("depscan-manifest", manifest)
+    entries = {entry["name"]: entry for entry in manifest["analyzers"]}
+    assert entries["aibom"]["status"] == "completed"
+    run = entries["aibom"]["run"]
+    assert run["bom"] == "sbom-ai.cdx.json"
+    assert run["mcpServers"] == 7
+    assert "JavaScript" in run["flowsNotAssessed"]
+    assert any(line.startswith("model-unpinned-revision") for line in run["notAssessedRules"])
+    assert isinstance(entries["saasbom"]["run"]["services"], int)
+    asked = [
+        call["args"] for call in scan_stubs["calls"]["cdxgen"] if "sbom-ai" in str(call["args"])
+    ]
+    assert len(asked) == 1
+    assert "--deep" not in asked[0] and "--profile" not in asked[0]
+    # The ai check alone audits the AI inventory BOM with the AI packs, once,
+    # and gives the package BOM no run (cdx-audit reads no category list as
+    # every pack).
+    audits = scan_stubs["calls"]["risk"]
+    assert len(audits) == 1
+    assert "sbom-ai.cdx.json" in audits[0][audits[0].index("--bom") + 1]
+    selected = audits[0][audits[0].index("--categories") + 1].split(",")
+    assert sorted(selected) == sorted(pipeline._AUDIT_PACKS["ai"])
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_ai_components",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_ai_components-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] >= 7
+
+
+def test_a_default_scan_of_a_tree_with_agent_files_runs_no_ai_pass(make_scan_dir, scan_stubs):
+    scan_dir = make_scan_dir("plain-ai", files={"AGENTS.md": "# agents\n"})
+    assert not [call for call in scan_stubs["calls"]["cdxgen"] if "sbom-ai" in str(call["args"])]
+    assert not (scan_dir / "sbom-ai.cdx.json").exists()
+    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    assert "aibom" not in {entry["name"] for entry in manifest["analyzers"]}
 
 
 def test_list_components_refuses_a_scan_without_a_bom(open_session, make_scan_dir):

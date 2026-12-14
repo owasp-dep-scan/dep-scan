@@ -261,10 +261,10 @@ def resolve(
     if "services" in enabled:
         options["services"] = True
     if "ai" in enabled:
-        # The ai check turns on the AI findings converters and the AI
-        # audit packs; the inventory pass itself runs from the tree's
-        # markers (see the pipeline), so a default scan of an AI tree
-        # still records what is there.
+        # The ai check turns on the AI inventory pass (which runs when the
+        # tree carries AI markers, see the pipeline), the AI findings
+        # converters and the AI audit packs. A scan that does not select
+        # the check never runs the pass, whatever the tree holds.
         options["ai"] = True
     append_project_types: List[str] = []
     append_techniques: List[str] = []
