@@ -1,0 +1,21 @@
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  s_7318da1b9edd46::t_a5bd33abebce66 41-48,206-217,226-234
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_7318da1b9edd46::t_d7f26a7c308f4a 437,448,455,698,767-833,836
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be4d1d6b7833f9e168cf3a5c1bae70c0de2ae7a9",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
