@@ -1,0 +1,57 @@
+---
+sidebar_position: 8
+title: Services
+---
+
+# Services and exposure
+
+The `services` check is about what the scanned project serves and calls: every CycloneDX service in the scan's BOMs is kept as evidence, joined to the packages it runs on, and graded into the exposure axis of the project's findings. It needs `cdxgen` on the PATH. The service records are evidence on every scan, like the BOM's own usage records; the check's own findings are reported under `--checks services` (and by the `research` profile and `--checks all`).
+
+```bash
+depscan scan ./my-service --checks services --no-banner
+```
+
+## What is kept
+
+One evidence record per CycloneDX service, whatever producer wrote it: a route from the atom path, a whole API from a static OpenAPI file, a compose or Kubernetes placeholder, a dosai controller or outbound service, a kosi endpoint or outbound call, an MCP server, or an AI inference service. Each record carries the service's name, endpoints, trust zone and trust-boundary flag, its `data[]` flows with their classifications, its provider, the detector that produced it, and a `service` asset (an `mcp-server` asset for an MCP server). A service of the wrong shape costs one counted skip, never the BOM.
+
+Each record also states a direction, from what the producer wrote: `outbound` for a call the application makes (a kosi client service, a dosai service with `cdx:service:direction=outbound`, a golem external host, a service marked `x-third-party`) and for an MCP server entry read from a client's configuration file, `inbound` for a route the application serves, and `unknown` when the producer states neither. An outbound service is never exposure: the exposure index, the crypto join and both service rules skip it, so an authenticated or anonymous call to a SaaS API changes no package's grade.
+
+Endpoints, descriptions and properties are stored without credentials: the user information of a URL, token-like query parameters, the value of a `NAME_KEY=value` environment pair or a `--token value` flag, and bearer tokens are replaced by `***`, and the property values that hold a secret by name are replaced whole. The same text is removed again when the services are listed.
+
+A service joins to packages in two ways, in order: a `dependencies[]` edge from the service to a component (repeated entries for one service are merged), then the packages seen in the files the service is served from (its evidence occurrences, with a `#12` or `#L12` line suffix read as a line). The join is stored on the record; the record names no package in its subject, so a service never counts a package as reached on the strength of the join alone.
+
+A file is a coarse join. When every service served from a file states the same authentication, each package seen in the file takes the answer. When they disagree (a public route and a gated one in one file), a package joins the service whose handler holds its line: a handler runs from the service's line to the next service's line in the file. A package with no line, or seen above every handler, or in a file where a service states no line, is joined as `unknown` and the record carries a caveat naming the file; it never takes the most exposed answer of the file.
+
+Services keep one asset identity across producers, by kind, group and name, because cdxgen merges the producers of one route into one service by name. Two records of one name from different producers therefore name one asset and one finding count, but they stay two records (the record id includes the `bom-ref` and the properties of each).
+
+## Authentication is read only when a producer states it
+
+Authentication is read from the properties of the detector that wrote the service, never from the `authenticated` boolean of a merged service: cdxgen keeps the first producer's boolean when it merges producers by name, so the boolean cannot say which producer stated it.
+
+- dosai: `cdx:dosai:authorizationRequired` (true or false), `cdx:dosai:allowAnonymous=true` (anonymous), or a `cdx:dosai:authScheme` (authenticated). `allowAnonymous=false` alone states nothing, because dosai writes it on every route that carries no attribute.
+- kosi: `cdx:kosi:endpoint:authentication`. The shared vocabulary reads `none`, `anonymous`, `public`, `exempt`, `no-auth`, `permitall` and similar words as anonymous and any other annotation as authentication. The route engines and the crypto join use the same words.
+- An OpenAPI file: the one property `cdx:openapi:operationSecurity` on the operation, read only when the OpenAPI file reader wrote the service (`internal:SrcFile` names the document). Its value is the operation's requirement list: an empty list, or a list holding an empty requirement, is anonymous; named requirements are authentication. A whole-API property, or a service that only claims the detector in `cdx:service:source`, states nothing.
+- scalasem, golem and rusi services, which write no per-route property, keep the boolean they carry.
+- An MCP server entry read from a client's configuration states nothing about the server.
+
+The atom path in cdxgen sets `authenticated` when the call text contains "auth"; that guess is kept on the record as given and read as unknown, because it does not state that authentication stands on the route.
+
+## Exposure from services
+
+The exposure axis follows a source list. Dosai's tier answer stands first for nuget packages when dosai ran (unchanged). Then an engine's own route answer: kosi, golem and rusi entry points carry the authentication word the engine recognised for the route. Then a joined CycloneDX service: stated authentication grades exposure `unlikely` with a likely barrier, stated no authentication grades `likely`, and no stated authentication grades `unknown` with the service named in the finding's evidence. Then atom OpenAPI entry points: an atom entry point joins to the packages its usages name in the same files and answers exposure `unknown`, because atom writes no `security` for an operation (it would be read the way an operation requirement is read once it does). A package no source joins to keeps exposure `not_assessed`.
+
+The atom source changes the axis from `not_assessed` to `unknown` on a scan that has atom OpenAPI output and no cdxgen service, and the explanation then names the atom entry point. The grade does not move: `unknown` exposure with no barrier fact caps at `moderate`, the same as `not_assessed`.
+
+So a vulnerable package called from a public unauthenticated route grades above the same package behind a stated-authenticated route, and both are assessed where the unjoined package is not. `depscan query --exposure likely` selects exactly the first kind. A package joined to a stated-authenticated service grades `low`, below the `moderate` an unjoined package is capped at: a stated barrier on the only route is a stated fact, as dosai's own barrier rule treats it, where the unjoined package has none. The crypto check reads the same service answers: a crypto use joined to a public service grades above the same use on an internal one. An authenticated service does not lower a TLS server setting, because the handshake happens before any application authentication, and the TLS-server rule decides those records. A file join lowers a crypto use only when the use's line falls inside the service's handler.
+
+A BOM profile without evidence, such as `generic`, writes no OpenAPI-derived services, so those services are not assessed. The doctor cannot see the profile of a scan, so the scan's manifest states that reason; the doctor row names `atom-tools` as an optional tool.
+
+## The check's own findings
+
+Two rules, in the `service` category, each naming the service asset it sits on:
+
+- `service-public-classified-data`: a public service (public trust zone or crossing a trust boundary) without stated authentication that handles data classified as sensitive.
+- `service-cleartext-boundary`: a service endpoint over cleartext `http://` on a service that crosses a trust boundary. The title says the service serves the endpoint when the producer states an inbound direction and that it lists the endpoint otherwise.
+
+A rule whose fact a service does not state makes no finding for that service, and neither rule looks at an outbound service.

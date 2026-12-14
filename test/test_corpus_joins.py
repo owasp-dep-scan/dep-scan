@@ -546,3 +546,128 @@ def test_runtime_join_reason_does_not_assume_an_operating_system(tmp_path):
     scored = corpus_score.score_join_component_runtime(_scan({}, tmp_path), labels)
     assert scored["outcome"] == "partial"
     assert "macOS" not in scored["reason"]
+
+
+def _ai_inventory_scan(tmp_path, purls):
+    from analysis_lib.evidence.adapters.cdxgen import extract
+
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [
+            {
+                "type": "machine-learning-model",
+                "name": purl.rsplit("/", 1)[-1],
+                "purl": purl,
+                "bom-ref": purl,
+            }
+            for purl in purls
+        ],
+    }
+    result = extract(bom, source="sbom-ai.cdx.json")
+    assert result.status == "completed"
+    _write_evidence(tmp_path, result.records)
+    return _scan({}, tmp_path)
+
+
+def test_ai_inventory_matches_models_by_name_whatever_the_purl_spelling(tmp_path):
+    labels = {
+        "joins": {
+            "ai-inventory": {
+                "source": "hand",
+                "models": [
+                    {"name": "gpt-4o-mini"},
+                    {"name": "llama3.2:3b"},
+                    {"name": "Mistral-7B-Instruct-v0.2"},
+                    {"name": "not-in-the-bom"},
+                ],
+            }
+        }
+    }
+    # cdxgen's multi-type pass spells two of these purls under pkg:npm; the
+    # labels name the models, not that spelling.
+    spelled = _ai_inventory_scan(
+        tmp_path,
+        [
+            "pkg:npm/openai/gpt-4o-mini",
+            "pkg:npm/ollama/llama3.2:3b",
+            "pkg:huggingface/mistralai/Mistral-7B-Instruct-v0.2",
+        ],
+    )
+    scored = corpus_score.score_join_ai_inventory(spelled, labels)
+    assert scored["matched"] == 3
+    assert [miss["entry"]["name"] for miss in scored["missed"]] == ["not-in-the-bom"]
+    # The same models under the purl types cdxgen should write still match.
+    corrected_dir = tmp_path / "corrected"
+    corrected_dir.mkdir()
+    corrected = _ai_inventory_scan(
+        corrected_dir,
+        [
+            "pkg:generic/openai/gpt-4o-mini",
+            "pkg:generic/ollama/llama3.2:3b",
+            "pkg:huggingface/mistralai/Mistral-7B-Instruct-v0.2@abc123",
+        ],
+    )
+    assert corpus_score.score_join_ai_inventory(corrected, labels)["matched"] == 3
+
+
+def _exposure_finding(purl, exposure):
+    return {
+        "category": "vulnerability",
+        "rule": "CVE-0",
+        "components": [purl],
+        "id": f"f-{purl}",
+        "exploitability": {"axes": {"exposure": exposure}},
+    }
+
+
+SERVICE_LABELS = {
+    "joins": {
+        "service-exposure": {
+            "packages": [
+                {
+                    "purl": "pkg:pypi/requests@2.19.1",
+                    "exposure": "likely",
+                    "producerStates": "unknown",
+                },
+                {
+                    "purl": "pkg:pypi/urllib3@1.26.4",
+                    "exposure": "unlikely",
+                    "producerStates": "unknown",
+                },
+                {"purl": "pkg:pypi/six@1.16.0", "exposure": "not_assessed"},
+            ]
+        }
+    }
+}
+
+
+def test_service_exposure_reads_the_exposure_of_the_scans_own_findings(tmp_path):
+    findings = [
+        _exposure_finding("pkg:pypi/requests@2.19.1", "likely"),
+        _exposure_finding("pkg:pypi/urllib3@1.26.4", "unlikely"),
+    ]
+    scan = _scan({"scan": {"types": ["python"]}}, tmp_path, findings)
+    scored = corpus_score.score_join_service_exposure(scan, SERVICE_LABELS)
+    # No evidence store exists in this scan directory: the answers come
+    # from the findings, not from a recomputed service index.
+    assert scored["outcome"] == "measured"
+    assert (scored["matched"], scored["consistent"], scored["missed"]) == (3, 3, [])
+
+
+def test_service_exposure_reports_a_producer_limit_as_a_gap_and_a_regression_as_a_miss(
+    tmp_path,
+):
+    findings = [
+        _exposure_finding("pkg:pypi/requests@2.19.1", "unknown"),
+        _exposure_finding("pkg:pypi/urllib3@1.26.4", "likely"),
+    ]
+    scan = _scan({"scan": {"types": ["python"]}}, tmp_path, findings)
+    scored = corpus_score.score_join_service_exposure(scan, SERVICE_LABELS)
+    assert scored["outcome"] == "partial"
+    assert scored["matched"] == 1
+    assert [gap["purl"] for gap in scored["gaps"]] == ["pkg:pypi/requests@2.19.1"]
+    assert scored["consistent"] == 2
+    assert scored["missed"] == [
+        {"purl": "pkg:pypi/urllib3@1.26.4", "expected": "unlikely", "found": "likely"}
+    ]

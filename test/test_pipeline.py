@@ -534,7 +534,9 @@ def test_stage_analysis_risk_runs_cdx_audit_on_the_type_bom(tmp_path, monkeypatc
     assert captured["cmd"] == "cdx-audit-fake"
     args = captured["args"]
     assert "--direct-bom-audit" in args
-    assert args[args.index("--categories") + 1] == "package-integrity,dependency-source"
+    assert (
+        args[args.index("--categories") + 1] == "package-integrity,dependency-source,ci-permission"
+    )
     assert args[args.index("--private-namespace") + 1] == "@mycorp"
     # Online, the direct audit looks the packages up in their registries
     # first, so its registry rules have something to read.
@@ -899,12 +901,17 @@ def test_a_lifecycle_run_audits_only_its_own_type_boms(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "project_type,root_type,purl,expected",
     [
-        ("npm", "application", "pkg:npm/a@1", ("package-integrity", "dependency-source")),
+        (
+            "npm",
+            "application",
+            "pkg:npm/a@1",
+            ("package-integrity", "dependency-source", "ci-permission"),
+        ),
         (
             "cargo",
             "application",
             "pkg:cargo/time@0.1.45",
-            ("package-integrity", "dependency-source", "cargo-security"),
+            ("package-integrity", "dependency-source", "ci-permission", "cargo-security"),
         ),
         ("docker", "application", "pkg:npm/a@1", CONTAINER_PACKS),
         ("podman", "application", "pkg:npm/a@1", CONTAINER_PACKS),

@@ -43,6 +43,7 @@ import posixpath
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 from datetime import datetime, timezone
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1858,6 +1859,152 @@ def score_join_two_manifests(scan: ItemScan, labels: dict) -> dict:
     return scored
 
 
+def _finding_exposures(findings: list, purl: str) -> set:
+    """The exposure values the scan's findings carry for one package.
+
+    Only findings that name the package (comparable purl) and carry an
+    exploitability block count; a finding whose exposure axis was not
+    assessed contributes ``not_assessed``."""
+    wanted = comparable_purl(purl)
+    values = set()
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+        if wanted not in {comparable_purl(component) for component in components}:
+            continue
+        axes = (finding.get("exploitability") or {}).get("axes")
+        if isinstance(axes, dict):
+            values.add(str(axes.get("exposure") or "not_assessed"))
+    return values
+
+
+def score_join_service_exposure(scan: ItemScan, labels: dict) -> dict:
+    """Each labelled package must carry the exposure the labels say.
+
+    The answer is read from the scan's own findings: the exposure axis of
+    the findings that name the package, as the pipeline graded them, so
+    the join, the authentication reading and the grading are all under
+    test and none is recomputed here. A package no finding names has no
+    graded exposure; its answer is read from the service index of the
+    scan's evidence records, which is the only place such a package's
+    service join shows.
+
+    An entry carries ``exposure``, the hand truth read from the fixture
+    source, and may carry ``producerStates``: the answer the producers
+    give today when none of them states a fact the hand truth needs (a
+    producer that does not write a route's authentication reads as
+    unknown). A package at its hand truth is ``matched``; one at its
+    ``producerStates`` answer only is a ``gap``, a known producer limit;
+    anything else is ``missed``, a regression. ``consistent`` counts
+    matched and gap entries, so a floor on it fails on a regression and
+    a floor on ``matched`` rises when a producer starts stating the fact.
+    """
+    packages = ((labels.get("joins") or {}).get("service-exposure") or {}).get("packages") or []
+    if not packages:
+        return {"outcome": "partial", "reason": "the item labels no service-exposed packages"}
+    from analysis_lib.findings.exploitability import service_package_index
+
+    index = None
+    findings = scan.findings
+    matched = 0
+    gaps = []
+    missed = []
+    for entry in packages:
+        found_values = _finding_exposures(findings, entry["purl"])
+        if found_values:
+            found = sorted(found_values)[0] if len(found_values) == 1 else "mixed"
+        else:
+            if index is None:
+                index = service_package_index(scan.evidence)
+            found_entry = index.get(comparable_purl(entry["purl"]))
+            found = str(found_entry.get("exposure")) if found_entry else "not_assessed"
+        if found == entry["exposure"]:
+            matched += 1
+        elif entry.get("producerStates") is not None and found == entry["producerStates"]:
+            gaps.append({"purl": entry["purl"], "expected": entry["exposure"], "found": found})
+        else:
+            missed.append({"purl": entry["purl"], "expected": entry["exposure"], "found": found})
+    return {
+        "outcome": "partial" if missed else "measured",
+        "packages": len(packages),
+        "matched": matched,
+        "gaps": gaps,
+        "consistent": matched + len(gaps),
+        "missed": missed,
+    }
+
+
+def score_join_ai_inventory(scan: ItemScan, labels: dict) -> dict:
+    """Each labelled inventory entry must be among the scan's AI records.
+
+    An entry matches by its purl (comparable) or by the name its asset
+    identity carries, against the evidence records' ``model``,
+    ``dataset``, ``mcp-server`` and ``agent-config`` assets. A model or
+    dataset names itself in its asset identity by purl, and cdxgen's
+    multi-type pass spells some model purls with the wrong type
+    (``pkg:npm/openai/gpt-4o-mini``), so a model or dataset entry's
+    ``name`` is compared with the last segment of that purl, whatever its
+    type or vendor, besides the identity name itself. An entry the
+    inventory pass did not produce is a miss: the pass is the only
+    producer of these records, so a miss names a broken pass or a
+    collector gap, never a clean inventory.
+    """
+    section = (labels.get("joins") or {}).get("ai-inventory") or {}
+    groups = (
+        ("models", "model"),
+        ("datasets", "dataset"),
+        ("mcpServers", "mcp-server"),
+        ("agentConfigs", "agent-config"),
+    )
+    expected = [(kind, entry) for group, kind in groups for entry in section.get(group) or []]
+    if not expected:
+        return {"outcome": "partial", "reason": "the item labels no AI inventory"}
+    by_kind: dict = {}
+    for record in scan.evidence:
+        subject = getattr(record, "subject", None)
+        purls = {
+            comparable_purl(purl)
+            for purl in getattr(subject, "purls", None) or []
+            if isinstance(purl, str)
+        }
+        for asset in getattr(subject, "assets", None) or []:
+            name = ""
+            for part in str(getattr(asset, "identity", "") or "").split(";"):
+                key, _, value = part.partition("=")
+                if key == "name":
+                    name = value
+            names = {name}
+            if str(getattr(asset, "type", "")) in ("model", "dataset") and name.startswith("pkg:"):
+                # The model's own name: the last segment of its purl, with
+                # the version and encoding removed.
+                tail = unquote(name.rsplit("/", 1)[-1].split("?", 1)[0])
+                names.add(tail.rsplit("@", 1)[0] if "@" in tail else tail)
+            by_kind.setdefault(str(getattr(asset, "type", "")), []).append((names, purls))
+    matched = 0
+    missed = []
+    for kind, entry in expected:
+        candidates = by_kind.get(kind, [])
+        hit = False
+        for names, purls in candidates:
+            if entry.get("purl") and comparable_purl(entry["purl"]) in purls:
+                hit = True
+                break
+            if entry.get("name") and entry["name"] in names:
+                hit = True
+                break
+        if hit:
+            matched += 1
+        else:
+            missed.append({"kind": kind, "entry": entry, "found": len(candidates)})
+    return {
+        "outcome": "partial" if missed else "measured",
+        "expected": len(expected),
+        "matched": matched,
+        "missed": missed,
+    }
+
+
 #: The join evaluators, in the report order of the vision's table.
 JOIN_EVALUATORS = {
     "advisory-usage-reach": score_join_advisory_usage_reach,
@@ -1867,6 +2014,8 @@ JOIN_EVALUATORS = {
     "component-runtime": score_join_component_runtime,
     "two-producers": score_join_two_producers,
     "two-manifests": score_join_two_manifests,
+    "service-exposure": score_join_service_exposure,
+    "ai-inventory": score_join_ai_inventory,
 }
 
 

@@ -1,4 +1,4 @@
-"""The ten MCP tools, driven through the SDK's in-memory client session.
+"""The MCP tools, driven through the SDK's in-memory client session.
 
 Every call goes over the protocol the way a client drives the server: the
 server is built with :func:`depscan.mcp_server.server.build_server`, the
@@ -53,7 +53,7 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The nineteen tools, in registration order.
+#: The twenty-one tools, in registration order.
 TOOL_NAMES = (
     "use_scan",
     "scan_summary",
@@ -65,6 +65,8 @@ TOOL_NAMES = (
     "explain_finding",
     "coverage",
     "list_components",
+    "list_services",
+    "list_ai_components",
     "list_projects",
     "get_evidence",
     "get_slices",
@@ -89,6 +91,19 @@ BOM_DOCUMENT = {
         }
     ],
 }
+
+#: What cdxgen 13.10.0 wrote for a tree holding a .mcp.json (the document
+#: the AI inventory pass asks for), kept as a test data file.
+AI_BOM_DOCUMENT = json.loads(
+    (
+        Path(__file__).resolve().parents[1]
+        / "packages"
+        / "analysis-lib"
+        / "tests"
+        / "data"
+        / "cdxgen-13.10-mcp-config.cdx.json"
+    ).read_text(encoding="utf-8")
+)
 
 VULN_HIGH = {
     "id": "CVE-2024-1111",
@@ -192,7 +207,9 @@ def scan_stubs(monkeypatch):
             # docker fails it the same way.
             return cdxgen_mod.BOMResult(success=False, command_output="pull failed")
         bom_file = args[args.index("-o") + 1]
-        Path(bom_file).write_text(json.dumps(BOM_DOCUMENT), encoding="utf-8")
+        asked = [str(args[i + 1]) for i, arg in enumerate(args[:-1]) if arg == "-t"]
+        document = AI_BOM_DOCUMENT if "ai" in asked else BOM_DOCUMENT
+        Path(bom_file).write_text(json.dumps(document), encoding="utf-8")
         return cdxgen_mod.BOMResult(success=True, command_output="BOM saved")
 
     monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
@@ -236,28 +253,34 @@ def make_scan_dir(tmp_path, scan_stubs):
     """Run one stubbed source scan and return its scan directory.
 
     ``vulns`` replaces what the matching stage returns, ``name`` places the
-    scan under its own directory, and ``checks_not_assessed`` records
+    scan under its own directory, ``files`` adds files to the source tree,
+    ``selected`` sets the internal options a resolved ``--checks`` list sets,
+    and ``checks_not_assessed`` records
     ``check-<name>`` stages the way the scan verb does for checks a doctor
     report turned off.
     """
 
-    def make(name, vulns=None, checks_not_assessed=None):
+    def make(name, vulns=None, checks_not_assessed=None, files=None, selected=None):
         if vulns is not None:
             scan_stubs["state"]["vulns"] = [dict(vuln) for vuln in vulns]
         src = tmp_path / "src"
         src.mkdir(exist_ok=True)
         (src / "app.py").write_text("import requests\n", encoding="utf-8")
+        for file_name, text in (files or {}).items():
+            (src / file_name).write_text(text, encoding="utf-8")
         reports = tmp_path / name / "reports"
-        result = api.scan(
-            api.scan_options(
-                src_dir_image=str(src),
-                project_type=["python"],
-                bom_engine="CdxgenGenerator",
-                reports_dir=str(reports),
-                no_banner=True,
-            ),
-            checks_not_assessed=checks_not_assessed,
+        options = api.scan_options(
+            src_dir_image=str(src),
+            project_type=["python"],
+            bom_engine="CdxgenGenerator",
+            reports_dir=str(reports),
+            no_banner=True,
         )
+        # The options the resolved checks set (--checks ai,services), which
+        # are internal dests rather than command line options.
+        for option, value in (selected or {}).items():
+            setattr(options, option, value)
+        result = api.scan(options, checks_not_assessed=checks_not_assessed)
         scan_stubs["state"]["vulns"] = [dict(VULN_HIGH)]
         return Path(result.reports_dir)
 
@@ -351,7 +374,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_eighteen_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_twenty_one_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
@@ -1967,6 +1990,207 @@ def test_list_components_returns_the_bom_components(open_session, make_scan_dir)
     assert component["version"] == "2.32.1"
     assert component["purl"] == "pkg:pypi/requests@2.32.1"
     assert component["bomRef"] == "pkg:pypi/requests@2.32.1"
+
+
+def _seed_service_ai_evidence(scan_dir):
+    """Write the services and AI inventory of a hand BOM into the scan's
+    evidence store, the way the scan pipeline's final build would."""
+    from analysis_lib.evidence import store as evidence_store
+    from analysis_lib.evidence.adapters.cdxgen import extract as cdxgen_extract
+
+    bom = {
+        "components": [
+            {
+                "type": "machine-learning-model",
+                "name": "model",
+                "purl": "pkg:huggingface/org/model",
+                "properties": [{"name": "cdx:ai:provider", "value": "huggingface"}],
+            }
+        ],
+        "services": [
+            {
+                "bom-ref": "urn:service:api:1",
+                "name": "public-api",
+                "endpoints": ["https://api.example.com/orders"],
+                "properties": [{"name": "cdx:dosai:authorizationRequired", "value": "false"}],
+            }
+        ],
+    }
+    result = cdxgen_extract(bom, source="sbom-python.cdx.json")
+    assert result.status == "completed"
+    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), result.records)
+
+
+def test_list_services_returns_the_scan_services(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("plain")
+    _seed_service_ai_evidence(scan_dir)
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_services-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 1
+    service = document["services"][0]
+    assert service["name"] == "public-api"
+    assert service["authentication"] == "stated-unauthenticated"
+    assert service["source"] == "dosai"
+    assert service["findings"] == 0
+
+
+def test_list_services_pages_in_name_order_across_detectors(open_session, make_scan_dir):
+    from analysis_lib.evidence import store as evidence_store
+    from analysis_lib.evidence.adapters.cdxgen import extract as cdxgen_extract
+
+    scan_dir = make_scan_dir("plain")
+    bom = {
+        "services": [
+            {
+                "name": "zeta",
+                "endpoints": ["https://user:pw@zeta.example.com/x?token=abc"],
+                "properties": [{"name": "cdx:dosai:authorizationRequired", "value": "true"}],
+            },
+            {
+                "name": "alpha",
+                "properties": [
+                    {"name": "cdx:mcp:transport", "value": "stdio"},
+                    {"name": "cdx:mcp:inventorySource", "value": "config-file"},
+                ],
+            },
+            {
+                "name": "mid",
+                "properties": [{"name": "cdx:kosi:service:baseUrl", "value": "https://m.test"}],
+            },
+            {
+                "name": "<script>",
+                "properties": [{"name": "cdx:dosai:authorizationRequired", "value": "false"}],
+            },
+        ],
+    }
+    result = cdxgen_extract(bom, source="sbom-python.cdx.json")
+    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), result.records)
+
+    async def scenario(session):
+        first = await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir), "limit": 3},
+            "depscan-mcp-list_services-output",
+        )
+        second = await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir), "limit": 3, "cursor": first["nextCursor"]},
+            "depscan-mcp-list_services-output",
+        )
+        return first, second
+
+    first, second = drive(open_session, scenario, (scan_dir.parent,))
+    names = [row["name"] for row in first["services"] + second["services"]]
+    # Name order, whatever detector wrote each service.
+    assert names == sorted(names)
+    assert names == ["<script>", "alpha", "mid", "zeta"]
+    assert first["total"] == second["total"] == 4
+    assert "nextCursor" not in second
+    by_name = {row["name"]: row for row in first["services"] + second["services"]}
+    assert by_name["alpha"]["direction"] == "outbound"
+    assert by_name["mid"]["direction"] == "outbound"
+    assert by_name["zeta"]["endpoints"] == ["https://zeta.example.com/x?token=***"]
+
+
+def test_list_ai_components_returns_the_inventory(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("plain")
+    _seed_service_ai_evidence(scan_dir)
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_ai_components",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_ai_components-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 1
+    component = document["components"][0]
+    assert component["kind"] == "model"
+    assert component["purl"] == "pkg:huggingface/org/model"
+    assert "provider huggingface" in component["detail"]
+
+
+def test_list_services_on_a_scan_without_services_is_an_empty_page(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("plain")
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_services",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_services-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 0
+    assert document["services"] == []
+
+
+def test_a_scan_with_the_ai_and_services_checks_writes_a_manifest_the_tools_load(
+    open_session, make_scan_dir, scan_stubs
+):
+    # A scan of a tree with AI markers under --checks ai,services: the
+    # manifest carries the saasbom and aibom run blocks, validates against
+    # its schema, and the MCP tools read the scan directory.
+    scan_dir = make_scan_dir(
+        "ai",
+        files={"AGENTS.md": "# agents\n", ".mcp.json": "{}"},
+        selected={"ai": True, "services": True, "checks_requested": True},
+    )
+    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    validate("depscan-manifest", manifest)
+    entries = {entry["name"]: entry for entry in manifest["analyzers"]}
+    assert entries["aibom"]["status"] == "completed"
+    run = entries["aibom"]["run"]
+    assert run["bom"] == "sbom-ai.cdx.json"
+    assert run["mcpServers"] == 7
+    assert "JavaScript" in run["flowsNotAssessed"]
+    assert any(line.startswith("model-unpinned-revision") for line in run["notAssessedRules"])
+    assert isinstance(entries["saasbom"]["run"]["services"], int)
+    asked = [
+        call["args"] for call in scan_stubs["calls"]["cdxgen"] if "sbom-ai" in str(call["args"])
+    ]
+    assert len(asked) == 1
+    assert "--deep" not in asked[0] and "--profile" not in asked[0]
+    # The ai check alone audits the AI inventory BOM with the AI packs, once,
+    # and gives the package BOM no run (cdx-audit reads no category list as
+    # every pack).
+    audits = scan_stubs["calls"]["risk"]
+    assert len(audits) == 1
+    assert "sbom-ai.cdx.json" in audits[0][audits[0].index("--bom") + 1]
+    selected = audits[0][audits[0].index("--categories") + 1].split(",")
+    assert sorted(selected) == sorted(pipeline._AUDIT_PACKS["ai"])
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_ai_components",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_ai_components-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] >= 7
+
+
+def test_a_default_scan_of_a_tree_with_agent_files_runs_no_ai_pass(make_scan_dir, scan_stubs):
+    scan_dir = make_scan_dir("plain-ai", files={"AGENTS.md": "# agents\n"})
+    assert not [call for call in scan_stubs["calls"]["cdxgen"] if "sbom-ai" in str(call["args"])]
+    assert not (scan_dir / "sbom-ai.cdx.json").exists()
+    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    assert "aibom" not in {entry["name"] for entry in manifest["analyzers"]}
 
 
 def test_list_components_refuses_a_scan_without_a_bom(open_session, make_scan_dir):

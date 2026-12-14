@@ -1332,6 +1332,56 @@
       },
       "labels": "labels/crypto-clean-fixture.json",
       "notes": "The whole tree is the negative control: the findings labels carry no expected entry. Scored locally with the full run, like the other crypto items."
+    },
+    {
+      "name": "services-fixture",
+      "description": "A Flask service with a public route (an explicit empty OpenAPI security requirement) that calls a vulnerable requests pin and a bearer-authenticated route that calls a vulnerable urllib3 pin, beside a compose file and a route-less worker module importing six. The hand truth is requests and flask likely, urllib3 unlikely and six not_assessed; no producer states a Flask route's authentication today, so the served packages grade unknown and the labels record that as a known gap.",
+      "source": "fixture:services-fixture",
+      "sha256": "54ef0452374eb6eb0ad2e4ad69ea386de3ead342c7476bbb03b896c39acc14bf",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/services-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "python"
+        ],
+        "args": [
+          "--checks",
+          "services,vulnerabilities,reachability",
+          "--bom-profile",
+          "research"
+        ]
+      },
+      "labels": "labels/services-fixture.json",
+      "notes": "Scored locally with the full run: the scan drives cdxgen and atom over the fixture copy, so it carries no ci subset."
+    },
+    {
+      "name": "ai-fixture",
+      "description": "A Python and TypeScript AI project: an OpenAI chat handler taking its prompt from the request, two unpinned Hub model loads (one with trust_remote_code) and one pinned to a commit, a torch.load, a Modelfile and a GGUF reference, an .mcp.json with pinned npx and uvx servers, an unpinned one, a cleartext remote client entry and a localhost one, a .claude/settings.json with a network hook and wildcard permissions, a settings.local.json whose hook only runs rsync, and a skill. The labels separate what today's producers can fire from the hand truth no producer records yet.",
+      "source": "fixture:ai-fixture",
+      "sha256": "90a49a046ff3a9398fcb010c87313f2f2c1fb85b582ef842614f47fb12159658",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ai-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "python"
+        ],
+        "args": [
+          "--checks",
+          "ai,services,vulnerabilities,supply-chain,reachability",
+          "--bom-profile",
+          "research"
+        ]
+      },
+      "labels": "labels/ai-fixture.json",
+      "notes": "Scored locally with the full run: the scan drives cdxgen, atom and cdx-audit over the fixture copy, so it carries no ci subset."
     }
   ]
 }

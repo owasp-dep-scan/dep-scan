@@ -55,6 +55,14 @@ A cryptographic use the crypto check flags. Every finding of the three cdx-audit
 
 A maintenance fact that is not a defect: a dependency far behind its latest release, a project the registry considers abandoned, an upgrade the ecosystem has moved past. Plan the upgrade the finding asks for; the finding is maintenance, not an exploit, and the gate treats it accordingly.
 
+## Service
+
+A fact about a CycloneDX service the scan kept as evidence: a public service without stated authentication that handles classified data, or an endpoint over cleartext HTTP that crosses a trust boundary. The finding names the service asset it sits on. State the service's authentication and trust zone, or move the data it handles behind the boundary it crosses ([services targets page](../targets/services)).
+
+## AI
+
+A fact about a model, a dataset, an MCP server or an agent configuration, or an AI data flow in the project's code: a model loaded through an unsafe deserializer, an MCP server on a network transport without authentication, an unpinned package, or untrusted input reaching a prompt. The finding names the asset it sits on, or the flow it follows. Review the model, MCP server or agent configuration the finding names, and pin, authenticate or narrow it ([AI targets page](../targets/ai)).
+
 ## Isolation
 
 A weakness in the boundary between a workload and what it should not reach: a container and its host, a pod and its node, a guest and its hypervisor, one tenant and another on shared hardware, or an agent and the machine it runs on. The category is reserved for the isolation analyzers, and nothing in this release produces an isolation finding; the category and the finding's `isolation` boundary object exist so the finding schema changes once. When the analyzers land, a finding here must name its `isolation.boundary` (`container-host`, `host-kernel`, `hypervisor`, `hardware` or `agent-sandbox`) and its `isolation.kind` (`configuration`, `runtime`, `kernel`, `hardware` or `firmware`); the schema refuses an isolation finding without the object and a finding of any other category with it. Close the boundary the finding names: tighten the isolation setting, move the workload, or accept the risk in writing. An isolation finding joins the focus set only when the exploitability rules grade it high or critical.

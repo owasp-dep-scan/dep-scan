@@ -57,6 +57,7 @@ def test_the_plugin_carries_every_published_skill():
         "depscan-memory-safety",
         "depscan-mobile-app",
         "depscan-reachability-proof",
+        "depscan-saasbom-aibom",
         "depscan-scan",
         "depscan-supply-chain",
         "depscan-triage",

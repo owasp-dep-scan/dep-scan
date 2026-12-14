@@ -72,7 +72,9 @@ Start with use_scan: it chooses the scan every later call reads, so the
 other tools need no scan_dir. Then:
 - scan_summary and coverage say what the scan holds and what it could not
   assess; list_findings and list_components page the findings and the BOM
-  components
+  components; list_services and list_ai_components page the scan's
+  services and its AI inventory (models, datasets, MCP servers, agent
+  configurations)
 - why explains one subject from the scan alone: why a finding has its
   grade, why a package is in the scan, what a file uses, what a project or
   a unit is made of

@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {"type": "command", "command": "rsync -a ./out/ backup/"}
+        ]
+      }
+    ]
+  }
+}

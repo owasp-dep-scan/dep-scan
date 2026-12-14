@@ -1272,8 +1272,13 @@ def _kosi_extract(bom=None):
 def test_the_kotlin_recording_keeps_the_kosi_component_properties():
     result = _kosi_extract()
     assert result.status == STATUS_COMPLETED
-    assert _kinds(result) == {"callstack": 1, "occurrence": 2}
+    assert _kinds(result) == {"callstack": 1, "occurrence": 2, "entry-point": 1}
     for record in result.records:
+        if record.kind == "entry-point":
+            # The outbound call kosi recorded as a service is now kept as
+            # attack surface; it names no package, so it changes no reach.
+            assert record.subject.purls == []
+            continue
         assert record.subject.purls == [OKHTTP_PURL]
         assert record.attributes["kosiProperties"] == {"cdx:kosi:reachableFromRoots": "true"}
         validate("evidence", record.to_dict())
@@ -1299,9 +1304,13 @@ def test_the_kosi_run_diagnostics_become_caveats_on_every_record():
         d.startswith("16 root cdx:kosi: properties") and "cdx:kosi:dataFlowCategories" in d
         for d in skipped
     )
-    assert "1 services kosi found as outbound calls name no package and became no record" in (
-        skipped
-    )
+    outbound = [
+        r
+        for r in result.records
+        if r.kind == "entry-point" and (r.attributes or {}).get("name") == "<unresolved>"
+    ]
+    assert len(outbound) == 1
+    assert outbound[0].locations[0].file == "src/main/kotlin/demo/App.kt"
 
 
 def test_a_degraded_kosi_run_and_its_error_diagnostics_are_coverage_gaps():
@@ -1348,7 +1357,11 @@ def test_a_kosi_endpoint_service_becomes_an_entry_point_naming_no_package():
         }
     )
     result = _kosi_extract(bom)
-    entry = next(r for r in result.records if r.kind == "entry-point")
+    entry = next(
+        r
+        for r in result.records
+        if r.kind == "entry-point" and (r.attributes or {}).get("name") == "service-orders{id}-get"
+    )
     assert entry.subject.purls == []
     assert entry.attributes["endpoints"] == ["/orders/{id}"]
     assert entry.attributes["authenticated"] is True

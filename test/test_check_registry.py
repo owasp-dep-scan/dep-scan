@@ -143,7 +143,7 @@ def test_the_audit_packs_match_the_registry():
     assert pipeline._AUDIT_PACKS == packs
     # The pack table carries a row per target kind and per engine, and
     # holds the host rows the host target will add; 7.0.0 adds none.
-    assert packs["source"] == ("package-integrity", "dependency-source")
+    assert packs["source"] == ("package-integrity", "dependency-source", "ci-permission")
     assert packs["container"] == ("container-risk", "rootfs-hardening", "cbom-security")
     assert packs["cargo"] == ("cargo-security",)
     assert packs["crypto"] == ("cbom-security", "cbom-compliance", "cbom-pqc")

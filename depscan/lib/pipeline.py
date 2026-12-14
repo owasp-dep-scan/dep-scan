@@ -44,6 +44,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
+from urllib.parse import unquote
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -92,10 +93,12 @@ from depscan.lib import (
     cdx_audit,
     crypto_review,
     explainer,
+    service_ai_review,
     supply_chain_review,
     utils,
 )
 from depscan.lib.exclusions import ExclusionSet
+from depscan.lib.projects import SKIPPED_DIRS
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import html_report
 from depscan.lib import logger as logger_lib
@@ -1334,6 +1337,8 @@ _FINDINGS_WHEN = {
     "cdx-audit": lambda ctx: _audit_requested(ctx),
     "crypto": lambda ctx: bool(ctx.depscan_options.get("include_crypto")) or _audit_requested(ctx),
     "memory-safety": lambda ctx: bool(ctx.depscan_options.get("memory_safety")),
+    "saasbom": lambda ctx: bool(ctx.depscan_options.get("services")),
+    "aibom": lambda ctx: bool(ctx.depscan_options.get("ai")),
 }
 
 
@@ -1371,8 +1376,12 @@ def build_findings_args(ctx):
 def _finding_converter_kwargs(ctx) -> Dict[str, Dict[str, Any]]:
     """The per-converter arguments a findings write runs with. The cdx-audit
     converter leaves the crypto packs' annotations to the crypto converter
-    in every scan."""
-    return {"cdx-audit": {"skip_crypto_packs": True}}
+    in every scan; the aibom converter grades its flow findings with the
+    scan's rule table."""
+    return {
+        "cdx-audit": {"skip_crypto_packs": True},
+        "aibom": {"grading_rules": getattr(ctx, "grading_rules", None)},
+    }
 
 
 def _final_count_filter(name: str):
@@ -1661,6 +1670,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
     if not target:
         return
     try:
+        services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
         html_report.render_documents(
             findings=findings,
             focus=focus_doc,
@@ -1671,6 +1681,8 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             dependencies=html_report.dependency_facts(
                 str(ctx.reports_dir), findings, manifest=manifest
             ),
+            services=services,
+            ai_inventory=ai_inventory,
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
@@ -2758,6 +2770,354 @@ def _type_has_markers(project_type: str) -> bool:
     return bool(markers_for_type(project_type))
 
 
+#: The AI inventory pass cdxgen runs, and the document it writes in the
+#: reports directory. The pass is separate from the scan's own BOMs so
+#: the multi-type purl rewrite cdxgen applies there cannot touch a
+#: model purl in the main inventory.
+AI_BOM_FILENAME = "sbom-ai.cdx.json"
+AI_PROJECT_TYPES = ("ai", "mcp", "ai-skill")
+
+#: The package names that mark a tree as carrying AI components when
+#: the main BOM already names them: the LLM SDKs, the MCP SDKs and the
+#: model hubs the inventory collectors read.
+AI_SDK_PURL_NAMES = frozenset(
+    {
+        "openai",
+        "anthropic",
+        "@anthropic-ai/sdk",
+        "transformers",
+        "huggingface_hub",
+        "huggingface-hub",
+        "ollama",
+        "mistralai",
+        "cohere",
+        "groq",
+        "litellm",
+        "mcp",
+        "@modelcontextprotocol/sdk",
+        "ai",
+        "@google/genai",
+        "google-genai",
+        "@huggingface/inference",
+        "@huggingface/transformers",
+        "pydantic_ai",
+        "pydantic-ai",
+        "crewai",
+        "dspy",
+        "llama_index",
+        "llama-index",
+        "vllm",
+        "sglang",
+    }
+)
+AI_SDK_PURL_PREFIXES = ("@modelcontextprotocol/", "@ai-sdk/", "@langchain/", "langchain")
+
+#: The directory names the marker walk never descends into: version control
+#: data, tool caches, dependency and vendored trees, build output and test
+#: fixtures, none of which can hold the project's own AI markers. The
+#: project walks' own list (:data:`depscan.lib.projects.SKIPPED_DIRS`) is the
+#: base, so the two never disagree about what a dependency tree is.
+_AI_WALK_SKIP_DIRS = frozenset(
+    {
+        *SKIPPED_DIRS,
+        ".chen",
+        "__pycache__",
+        "third_party",
+        "site-packages",
+        "dist-packages",
+        "dist",
+        "build",
+        "fixtures",
+        "__fixtures__",
+        "test-fixtures",
+        "testdata",
+    }
+)
+
+#: The file names that mark a tree as carrying AI components wherever
+#: they sit, and the directory names that do the same. A ``SKILL.md``
+#: under a ``skills/`` directory and the Copilot instructions file are
+#: matched on their relative path instead.
+AI_MARKER_FILENAMES = frozenset(
+    {
+        "Modelfile",
+        ".mcp.json",
+        "mcp.json",
+        "claude_desktop_config.json",
+        "AGENTS.md",
+        "CLAUDE.md",
+    }
+)
+AI_MARKER_SUFFIXES = (".gguf", ".safetensors")
+AI_MARKER_DIRS = frozenset({".claude", ".cursor"})
+
+
+def _ai_purl_name(purl: Any) -> str:
+    """The package name a purl carries, version and qualifiers removed and
+    percent-encoding decoded, as the marker list spells it (a scoped npm name
+    keeps its scope)."""
+    if not isinstance(purl, str) or not purl.startswith("pkg:"):
+        return ""
+    rest = purl[4:].split("/", 1)[-1] if "/" in purl[4:] else ""
+    # cdxgen spells a scoped npm purl with the scope's @ percent-encoded
+    # (pkg:npm/%40anthropic-ai/sdk@0.30.0).
+    rest = unquote(rest.split("?", 1)[0].split("#", 1)[0])
+    # The version separator is the @ after the name; a leading @ is the
+    # scope of an npm purl, not a version.
+    if rest.startswith("@"):
+        tail = rest[1:].rsplit("@", 1)
+        return "@" + tail[0] if len(tail) == 2 else rest
+    return rest.rsplit("@", 1)[0]
+
+
+def _ai_tree_markers(ctx) -> List[str]:
+    """The marker paths the scanned tree holds, in walk order and capped
+    so a manifest stays small: a Modelfile, a model artifact file, an MCP
+    or agent configuration file or directory, or a skill under a
+    ``skills/`` directory. The walk keeps out of the directories in
+    :data:`_AI_WALK_SKIP_DIRS` and of every path the scan's exclude
+    patterns name, and runs once per scan."""
+    cached = getattr(ctx, "ai_tree_markers", None)
+    if cached is not None:
+        return list(cached)
+    markers: List[str] = []
+    src_dir = str(getattr(ctx, "src_dir", "") or "")
+    if src_dir and os.path.isdir(src_dir):
+        exclusions = ExclusionSet.from_options(ctx.depscan_options)
+
+        def note(marker: str) -> None:
+            if marker not in markers and len(markers) < 20:
+                markers.append(marker)
+
+        for root, dirs, files in os.walk(src_dir):
+            relative_root = os.path.relpath(root, src_dir).replace(os.sep, "/")
+
+            def kept(name: str) -> bool:
+                relative = name if relative_root == "." else f"{relative_root}/{name}"
+                return not exclusions.excludes(relative)
+
+            dirs[:] = sorted(
+                name for name in dirs if name not in _AI_WALK_SKIP_DIRS and kept(name)
+            )
+            for dirname in dirs:
+                if dirname in AI_MARKER_DIRS:
+                    note(dirname if relative_root == "." else f"{relative_root}/{dirname}/")
+            for filename in sorted(files):
+                if not kept(filename):
+                    continue
+                relative = filename if relative_root == "." else f"{relative_root}/{filename}"
+                lowered = filename.lower()
+                if (
+                    filename in AI_MARKER_FILENAMES
+                    or lowered.endswith(AI_MARKER_SUFFIXES)
+                    or relative == ".github/copilot-instructions.md"
+                    or (filename == "SKILL.md" and "skills" in relative.split("/")[:-1])
+                ):
+                    note(relative)
+            if len(markers) >= 20:
+                break
+    ctx.ai_tree_markers = list(markers)
+    return markers
+
+
+def _ai_markers(ctx, scan) -> List[str]:
+    """Why this tree carries AI components: the marker paths and SDK
+    purls that say so, capped so a manifest stays small.
+
+    Two sources. The scanned tree itself (:func:`_ai_tree_markers`), and
+    the main BOMs the scan already generated, whose components name an AI
+    or MCP SDK package. An empty list means no pass runs.
+    """
+    markers = _ai_tree_markers(ctx)
+
+    def note(marker: str) -> None:
+        if marker not in markers and len(markers) < 20:
+            markers.append(marker)
+
+    for bom_file in scan.bom_files or []:
+        document = _bom_document(scan, bom_file)
+        if not isinstance(document, dict):
+            continue
+        for component in document.get("components") or []:
+            if not isinstance(component, dict):
+                continue
+            name = _ai_purl_name(component.get("purl")).lower()
+            if name in AI_SDK_PURL_NAMES or name.startswith(AI_SDK_PURL_PREFIXES):
+                note(f"purl:{component.get('purl')}")
+                if len(markers) >= 20:
+                    break
+    return markers
+
+
+def _ai_pass_types(ctx) -> List[str]:
+    """The cdxgen types the AI pass asks for: ``ai``, ``mcp`` and
+    ``ai-skill`` less the ones ``--exclude-type`` names. Naming ``ai`` (or
+    its aliases ``aibom`` and ``ai-bom``) turns the whole pass off."""
+    excluded = _excluded_types(ctx.args)
+    if excluded & {"ai", "aibom", "ai-bom"}:
+        return []
+    return [item for item in AI_PROJECT_TYPES if item not in excluded]
+
+
+def _ai_pass_options(ctx, scan, ai_file: str, types: List[str]) -> Dict[str, Any]:
+    """The options of the AI pass's cdxgen run: its own small set, never
+    the scan's. The pass asks for the AI types into one document, so none
+    of the scan's profile, deep, evidence, crypto, technique or lifecycle
+    options belong in it; what it keeps is what must hold for every cdxgen
+    run (offline and secure-mode settings, the user's tool configuration,
+    the doctor's report, the paths left out of the walk) and the
+    ``--fail-on-error`` flag."""
+    options = ctx.depscan_options
+    kept = {
+        key: options[key]
+        for key in (
+            "offline",
+            "vdb_offline",
+            "scan_profile",
+            "url",
+            "fail_on_error",
+            "reports_dir",
+        )
+        if options.get(key) is not None
+    }
+    # The user's tool environment applies to every cdxgen run; the tool
+    # arguments are the main scan's own (a --deep or a technique among them
+    # would undo the small option set), so only the environment is kept.
+    tools = options.get("tools")
+    if isinstance(tools, dict):
+        kept["tools"] = {
+            name: {"env": config["env"]}
+            for name, config in tools.items()
+            if isinstance(config, dict) and config.get("env")
+        }
+    # The paths the scan leaves out stay out of the pass: the fixture
+    # projects the discovery set aside, and the user's --exclude patterns.
+    excludes = list(getattr(scan, "cdxgen_excludes", None) or [])
+    excludes += [
+        pattern
+        for pattern in ExclusionSet.from_options(options).patterns
+        if pattern not in excludes
+    ]
+    return {
+        **kept,
+        "project_type": list(types),
+        "bom_file": ai_file,
+        "lifecycle_analysis_mode": False,
+        "lifecycles": [],
+        "reachability_analyzer": "off",
+        "skip_blint_review": True,
+        "project_token": None,
+        "cdxgen_excludes": excludes,
+        "doctor_report": ctx.doctor_report,
+    }
+
+
+def _record_ai_not_assessed(ctx, scan, reason: str, markers: List[str]) -> None:
+    scan.ai_not_assessed = reason
+    ctx.ai_not_assessed = reason
+    scan.ai_bom_file = None
+    ctx.ai_bom_file = None
+    scan.ai_markers = list(markers)
+    ctx.ai_markers = list(markers)
+    LOG.warning("No AI inventory pass: %s.", reason)
+
+
+def _run_ai_pass(ctx, scan) -> None:
+    """Run the separate AI inventory pass when the ``ai`` check is selected
+    and the tree has markers.
+
+    One pass per scan, from the scan root, asking cdxgen for the ai, mcp and
+    ai-skill types into ``sbom-ai.cdx.json`` with a small option set of its
+    own (:func:`_ai_pass_options`). The document is evidence and audit
+    input, never loaded as packages. A failed pass is recorded on the scan
+    as not assessed with its reason and the scan goes on, unless
+    ``--fail-on-error`` is set, which stops the scan the way a failed
+    producer does. ``--exclude-type`` removes the types it names, and the
+    whole pass when it names ``ai`` or all three.
+
+    A later type of the same scan shares the outcome of the first: its scan
+    records the document and the reason, and ``ai_bom_shared`` marks it as
+    not the one that audits and reads the document.
+    """
+    scan.ai_bom_file = None
+    scan.ai_bom_shared = False
+    scan.ai_markers = []
+    scan.ai_not_assessed = None
+    if not ctx.depscan_options.get("ai"):
+        return
+    if getattr(ctx, "ai_pass_attempted", False):
+        # An earlier type of this scan already ran the pass (or tried):
+        # share its outcome instead of running cdxgen once per type.
+        scan.ai_bom_file = getattr(ctx, "ai_bom_file", None)
+        scan.ai_bom_shared = scan.ai_bom_file is not None
+        scan.ai_markers = list(getattr(ctx, "ai_markers", []) or [])
+        scan.ai_not_assessed = getattr(ctx, "ai_not_assessed", None)
+        return
+    markers = _ai_markers(ctx, scan)
+    scan.ai_markers = list(markers)
+    if not markers:
+        # Nothing says the tree holds AI components yet; a later type's
+        # BOM may still name an AI SDK.
+        return
+    ctx.ai_pass_attempted = True
+    types = _ai_pass_types(ctx)
+    if not types:
+        reason = "the AI inventory pass was turned off by --exclude-type"
+        scan.ai_not_assessed = reason
+        ctx.ai_not_assessed = reason
+        ctx.ai_bom_file = None
+        ctx.ai_markers = list(markers)
+        LOG.info("No AI inventory pass: %s.", reason)
+        return
+    ai_file = os.path.join(str(ctx.reports_dir), AI_BOM_FILENAME)
+    LOG.info("AI inventory pass (markers: %s).", ", ".join(markers[:5]))
+    try:
+        from depscan.lib.bom import create_bom
+
+        result = create_bom(ai_file, str(ctx.src_dir), _ai_pass_options(ctx, scan, ai_file, types))
+    except ScanFailureError as exc:
+        # Only raised when --fail-on-error is set.
+        LOG.error("%s --fail-on-error is set; aborting the scan.", exc)
+        raise ScanStageError(f"{exc} --fail-on-error is set; aborting the scan.") from exc
+    except Exception as exc:  # noqa: BLE001 - a failed pass never stops the scan
+        _fail_ai_pass(
+            ctx,
+            scan,
+            f"the AI inventory pass could not run: {type(exc).__name__}: {exc}",
+            markers,
+        )
+        return
+    if result is not None and result.success and os.path.isfile(ai_file):
+        scan.ai_bom_file = ai_file
+        ctx.ai_bom_file = ai_file
+        # The inventory's model purls have no advisory source: say so in
+        # the database coverage record a scan without AI markers never
+        # gains, instead of letting them read as matched and clean.
+        coverage = getattr(ctx, "database_coverage", None)
+        if coverage is not None:
+            document = _bom_document(scan, ai_file)
+            if isinstance(document, dict):
+                coverage.note_no_advisory_source_components(document.get("components") or [])
+        scan.ai_markers = list(markers)
+        ctx.ai_markers = list(markers)
+        return
+    reason = getattr(result, "failure_reason", None) or (
+        "cdxgen wrote no AI inventory BOM (sbom-ai.cdx.json)"
+    )
+    _fail_ai_pass(ctx, scan, reason, markers)
+
+
+def _fail_ai_pass(ctx, scan, reason: str, markers: List[str]) -> None:
+    """Record a failed AI pass as not assessed, or stop the scan when
+    ``--fail-on-error`` is set, as for any other producer failure."""
+    _record_ai_not_assessed(ctx, scan, reason, markers)
+    if ctx.args.fail_on_error:
+        LOG.error("--fail-on-error is set; aborting the scan because the AI inventory failed.")
+        raise ScanStageError(
+            f"The AI inventory pass failed ({reason}) and --fail-on-error is set."
+        )
+
+
 def _produce_boms(ctx, scan):
     """Generate or collect the BOM documents for this project type.
 
@@ -2774,6 +3134,9 @@ def _produce_boms(ctx, scan):
     # a normal state (purl scans), not a failure.
     scan.bom_files = []
     scan.generated_bom_files = []
+    scan.ai_bom_file = None
+    scan.ai_markers = []
+    scan.ai_not_assessed = None
     # The document a producer explicitly nominates as the project's BOM.
     # Lifecycle runs nominate nothing: no one of their per-stage documents
     # represents the project.
@@ -2957,6 +3320,12 @@ def _produce_boms(ctx, scan):
     # The report template receives the BOM of the last type that got this
     # far, even when that type is skipped later for having no packages.
     ctx.bom_file = scan.bom_file
+    if _is_source_scan(args):
+        # The separate AI inventory pass, when the ai check is selected and
+        # the tree carries markers (see _run_ai_pass). A BOM, BOM-directory
+        # or purl scan has no tree to walk, so it never runs one; a scan
+        # without the ai check is unchanged whatever its tree holds.
+        _run_ai_pass(ctx, scan)
     return True
 
 
@@ -3266,6 +3635,9 @@ class _AuditBom:
 
     path: str
     container: bool = False
+    #: Whether this is the separate AI inventory BOM, whose services and
+    #: components the AI and MCP packs read.
+    ai: bool = False
     purl_types: Set[str] = field(default_factory=set)
     #: The engines whose evidence the BOM carries, by name: a component
     #: property prefixed with the engine's own namespace means the engine
@@ -3293,6 +3665,11 @@ def _read_audit_bom(scan, path: str) -> _AuditBom:
     root = metadata.get("component") if isinstance(metadata, dict) else None
     if isinstance(root, dict) and root.get("type") == "container":
         info.container = True
+    ai_file = getattr(scan, "ai_bom_file", None)
+    if os.path.basename(str(path)) == AI_BOM_FILENAME or (
+        ai_file and os.path.realpath(str(path)) == os.path.realpath(str(ai_file))
+    ):
+        info.ai = True
     from analysis_lib.packages import bom_components
 
     for component in bom_components(document):
@@ -3339,26 +3716,60 @@ def _audit_categories(ctx, scan, bom: _AuditBom) -> tuple:
     and certificate findings, and one audit run carries them, so the
     container scans that already had the pack see it once. A source tree of
     an engine's language gets that engine's security pack when the engines
-    run."""
+    run. The AI inventory BOM gets the AI and MCP packs and nothing else;
+    a BOM with no AI content runs none of them. The commit-history packs of
+    the ai check run once per scan. An empty tuple means no category applies
+    to the BOM, and the audit does not run it."""
     types = {str(ptype).lower() for ptype in [*ctx.project_types, scan.project_type]}
     crypto_on = bool(ctx.depscan_options.get("include_crypto"))
     supply_chain = ctx.perform_risk_audit
-    if not supply_chain:
-        # The audit runs for the crypto check alone: its packs are the crypto
-        # pack, never the supply-chain ones.
-        return tuple(_AUDIT_PACKS.get("crypto", ())) if crypto_on else ()
-    source = list(_AUDIT_PACKS.get("source", ()))
-    container_only = list(_AUDIT_PACKS.get("container", ()))
-    categories = list(source)
-    if bom.container or types & CONTAINER_PROJECT_TYPES:
-        categories += [pack for pack in container_only if pack not in categories]
-    if "cargo" in bom.purl_types:
-        categories += [pack for pack in _AUDIT_PACKS.get("cargo", ()) if pack not in categories]
-    if crypto_on:
-        categories += [pack for pack in _AUDIT_PACKS.get("crypto", ()) if pack not in categories]
-    for key in _engine_security_pack_keys(ctx, scan, bom):
-        categories += [pack for pack in _AUDIT_PACKS.get(key, ()) if pack not in categories]
+    ai_on = bool(ctx.depscan_options.get("ai"))
+    categories: List[str] = []
+    if bom.ai:
+        # The AI inventory BOM holds services and AI components, not the
+        # scan's packages: it gets the AI and MCP packs and nothing the
+        # supply-chain, crypto or engine checks add for a package BOM.
+        categories += list(_AUDIT_PACKS.get("ai", ()))
+    else:
+        if supply_chain:
+            categories += list(_AUDIT_PACKS.get("source", ()))
+            if bom.container or types & CONTAINER_PROJECT_TYPES:
+                categories += [
+                    pack for pack in _AUDIT_PACKS.get("container", ()) if pack not in categories
+                ]
+            if "cargo" in bom.purl_types:
+                categories += [
+                    pack for pack in _AUDIT_PACKS.get("cargo", ()) if pack not in categories
+                ]
+        if crypto_on:
+            categories += [
+                pack for pack in _AUDIT_PACKS.get("crypto", ()) if pack not in categories
+            ]
+        if supply_chain:
+            for key in _engine_security_pack_keys(ctx, scan, bom):
+                categories += [
+                    pack for pack in _AUDIT_PACKS.get(key, ()) if pack not in categories
+                ]
+    if ai_on and _carries_history_packs(ctx, bom):
+        categories += [
+            pack for pack in _AUDIT_PACKS.get("ai-history", ()) if pack not in categories
+        ]
     return tuple(categories)
+
+
+def _carries_history_packs(ctx, bom: _AuditBom) -> bool:
+    """Whether this BOM's audit run carries the commit-history packs
+    (ai-oversight, ai-provenance). They read the tree's git history, not a
+    BOM, so one run per scan covers them: the AI inventory BOM's when the
+    pass wrote one, else the first BOM audited. ``ai_history_run`` is set
+    once a run that carried them finished."""
+    if getattr(ctx, "ai_history_run", False):
+        return False
+    if not os.path.exists(os.path.join(str(ctx.src_dir), ".git")):
+        return False
+    if getattr(ctx, "ai_bom_file", None):
+        return bom.ai
+    return True
 
 
 def _purl_bom_file(ctx, scan) -> Optional[str]:
@@ -3423,6 +3834,13 @@ def _audit_bom_files(ctx, scan) -> List[str]:
         candidates = list(scan.generated_bom_files)
     else:
         candidates = list(scan.bom_files or [])
+    # The AI inventory BOM audits beside the scan's own BOMs: its packs
+    # read the services and components the main BOMs do not hold.
+    # A later type of the scan shares the document and leaves it to the
+    # type that ran the pass, so it is audited once per scan.
+    ai_file = getattr(scan, "ai_bom_file", None)
+    if ai_file and not getattr(scan, "ai_bom_shared", False) and os.path.isfile(str(ai_file)):
+        candidates.append(ai_file)
     selected = []
     seen = set()
     for bom_file in candidates:
@@ -3761,12 +4179,21 @@ def stage_analysis_risk(ctx, scan) -> bool:
         bom for bom in boms if predictive and bom.purl_types & set(PREDICTIVE_PURL_TYPES)
     ]
     for bom in boms:
+        categories = list(_audit_categories(ctx, scan, bom))
+        if not categories:
+            # cdx-audit reads no category list as every category, so a BOM
+            # no selected check has a pack for is not audited at all.
+            unassessed.append(
+                f"{os.path.basename(bom.path)}: no audit category applies to this BOM "
+                "for the selected checks"
+            )
+            continue
         report_file = _audit_report_file(ctx, scan, suffixes.get(bom.path), bom_path=bom.path)
         run_args = cdx_audit.build_audit_args(
             bom.path,
             report_file,
             direct=True,
-            categories=list(_audit_categories(ctx, scan, bom)),
+            categories=categories,
             private_ns=private_ns,
             fetch_registry_metadata=supply_chain,
             offline=offline,
@@ -3797,7 +4224,34 @@ def stage_analysis_risk(ctx, scan) -> bool:
                 "The installed cdx-audit does not have the audit packs %s, so they did not run.",
                 ", ".join(dropped),
             )
+        # A rule cdxgen could not evaluate (the ai-performance pack's
+        # numeric casts over a missing property) produced no finding and
+        # no record: its failure is stated where the AI packs are
+        # reported, as not assessed, never hidden behind the pack's
+        # other findings.
+        for failed in re.findall(
+            r"Failed to evaluate rule ([A-Za-z0-9_-]+): ([^\n]+)",
+            getattr(_result, "output", "") or "",
+        ):
+            note = f"{failed[0]}: cdxgen failed to evaluate the rule ({failed[1].strip()})"
+            noted = getattr(scan, "ai_rules_not_assessed", None)
+            if not isinstance(noted, list):
+                noted = []
+                scan.ai_rules_not_assessed = noted
+            if note not in noted:
+                from analysis_lib.evidence import EvidenceCaveat
+
+                noted.append(note)
+                LOG.warning("Not assessed (%s): %s.", os.path.basename(bom.path), note)
+                caveats.append(
+                    EvidenceCaveat(
+                        kind="coverage-gap",
+                        detail=f"the {failed[0]} audit rule was not assessed: {note}",
+                    )
+                )
         ran += 1
+        if set(_AUDIT_PACKS.get("ai-history", ())) & set(categories):
+            ctx.ai_history_run = True
         scan.audit_output_files.append(report_file)
         records.extend(adapter_result.records)
         caveats.extend(adapter_result.caveats)
@@ -5998,9 +6452,14 @@ def _blint_requested(ctx, scan) -> bool:
 
 def _audit_requested(ctx) -> bool:
     """Whether the risk stage runs the audit at all: the supply-chain check
-    asked for it, or the crypto check needs the cbom-security pack's
-    findings, which one audit run carries for both."""
-    return bool(ctx.perform_risk_audit or ctx.depscan_options.get("include_crypto"))
+    asked for it, the crypto check needs the cbom-security pack's
+    findings, or the ai check needs the AI and MCP packs on the AI
+    inventory BOM, each of which one audit run carries."""
+    return bool(
+        ctx.perform_risk_audit
+        or ctx.depscan_options.get("include_crypto")
+        or ctx.depscan_options.get("ai")
+    )
 
 
 def stage_analyzers(ctx, scan, stage: str) -> List[str]:
@@ -6014,6 +6473,8 @@ def stage_analyzers(ctx, scan, stage: str) -> List[str]:
         return [
             *_reachability_asked(ctx, scan),
             *(["blint"] if _blint_requested(ctx, scan) else []),
+            *(["saasbom"] if ctx.depscan_options.get("services") else []),
+            *(["aibom"] if ctx.depscan_options.get("ai") else []),
         ]
     if stage == "crypto":
         return ["crypto"] if ctx.depscan_options.get("include_crypto") else []
@@ -6160,6 +6621,152 @@ def _blint_entry(ctx, scan, spec, target) -> Optional[Dict[str, Any]]:
     )
 
 
+def _service_ai_entry(ctx, scan, spec, target) -> Optional[Dict[str, Any]]:
+    """The manifest entry of the saasbom or aibom analyzer for this type.
+
+    Neither analyzer runs a tool of its own: both read the cdxgen
+    adapter's records (services always; AI inventory from the AI BOM
+    when the pass ran). The entry is recorded only when the scan's
+    checks asked for the analyzer. ``completed`` means the records
+    were read, zero services or zero AI components included; the run
+    block counts what was read and, for aibom, the markers that ran
+    the pass and the audit rules cdxgen could not evaluate, so a
+    missing fact reads as not assessed with its reason, never as a
+    clean pass.
+    """
+    options = ctx.depscan_options or {}
+    if spec.name == "saasbom" and not options.get("services"):
+        return None
+    if spec.name == "aibom" and not options.get("ai"):
+        return None
+    registry = analyzers_lib.default()
+    if not registry.applies_to(spec, target):
+        return _manifest_entry(
+            ctx, scan, spec, status="not-applicable", reason=_not_applicable_reason(spec, target)
+        )
+    results = scan.adapter_results or {}
+    cdxgen_result = results.get("cdxgen")
+    records: List[Any] = []
+    for result in results.values():
+        if result is not None and getattr(result, "records", None):
+            records.extend(result.records)
+    doctor_reason = _analyzer_not_assessed_reason(ctx, spec)
+    if spec.name == "saasbom":
+        if cdxgen_result is None or cdxgen_result.status != "completed":
+            reason = (
+                (getattr(cdxgen_result, "reason", None) if cdxgen_result else None)
+                or doctor_reason
+                or "no BOM evidence was read for this type, so its services were not assessed"
+            )
+            return _manifest_entry(ctx, scan, spec, status="not-assessed", reason=reason)
+        services = [
+            record
+            for record in records
+            if record.kind == "entry-point"
+            and record.producer.name == "cdxgen"
+            and isinstance(record.attributes, dict)
+            and "detector" in record.attributes
+        ]
+        joined = [
+            record
+            for record in services
+            if record.attributes.get("joinedPurls")
+            or record.attributes.get("joinedAmbiguousPurls")
+        ]
+        entry = _manifest_entry(
+            ctx,
+            scan,
+            spec,
+            status="completed",
+            findings=_converter_count(spec, records),
+            targets=_record_targets(cdxgen_result),
+        )
+        entry["run"] = {
+            "services": len(services),
+            "joinedServices": len(joined),
+            "bomProfile": str(ctx.depscan_options.get("profile") or "unknown"),
+        }
+        return entry
+    # aibom
+    if getattr(scan, "ai_bom_shared", False):
+        # A later type of the scan shares the AI inventory the first type
+        # read and audited; its entry is that type's, not another copy.
+        return None
+    not_assessed = getattr(scan, "ai_not_assessed", None)
+    markers = list(getattr(scan, "ai_markers", []) or [])
+    ai_file = getattr(scan, "ai_bom_file", None)
+    counts = {"model": 0, "dataset": 0, "mcp-server": 0, "agent-config": 0}
+    for record in records:
+        for asset in record.subject.assets or []:
+            if asset.type in counts:
+                counts[asset.type] += 1
+    if not_assessed:
+        entry = _manifest_entry(ctx, scan, spec, status="not-assessed", reason=str(not_assessed))
+        entry["run"] = {
+            "markers": markers,
+            "bom": None,
+            "notAssessedRules": list(getattr(scan, "ai_rules_not_assessed", []) or []),
+        }
+        return entry
+    if ai_file:
+        status = "completed"
+        reason = None
+    elif _is_source_scan(ctx.args):
+        status = "not-assessed"
+        reason = doctor_reason or (
+            "no AI markers in this tree, so the AI inventory pass did not run"
+            if not markers
+            else "the AI inventory pass wrote no BOM for this scan"
+        )
+    elif any(counts.values()):
+        status = "completed"
+        reason = None
+    else:
+        status = "not-assessed"
+        reason = doctor_reason or "the supplied BOM carries no AI inventory"
+    entry = _manifest_entry(
+        ctx,
+        scan,
+        spec,
+        status=status,
+        reason=reason,
+        findings=_converter_count(spec, records) if status == "completed" else None,
+        targets=_record_targets(cdxgen_result) if cdxgen_result else None,
+    )
+    from analysis_lib.findings.service_ai_convert import (
+        AI_FLOWS_NOT_ASSESSED,
+        ai_rules_not_assessed,
+    )
+
+    not_assessed_rules = list(getattr(scan, "ai_rules_not_assessed", []) or [])
+    for line in ai_rules_not_assessed(records) if status == "completed" else []:
+        if line not in not_assessed_rules:
+            not_assessed_rules.append(line)
+    entry["run"] = {
+        "markers": markers,
+        "bom": AI_BOM_FILENAME if ai_file else None,
+        "models": counts["model"],
+        "datasets": counts["dataset"],
+        "mcpServers": counts["mcp-server"],
+        "agentConfigs": counts["agent-config"],
+        "notAssessedRules": not_assessed_rules,
+        "flowRecords": sum(1 for record in records if record.kind == "reached-flow"),
+        "flowsNotAssessed": list(AI_FLOWS_NOT_ASSESSED) if status == "completed" else [],
+    }
+    return entry
+
+
+def _converter_count(spec, records) -> Optional[int]:
+    """How many findings a spec's converter builds from ``records``, or
+    None when it has no converter or refuses them: the count is a
+    manifest convenience, never a gate on the findings themselves."""
+    try:
+        convert = analyzers_lib.import_findings_converter(spec)
+        return len(convert(records)) if convert is not None else None
+    except Exception:  # noqa: BLE001 - the count never fails the scan
+        return None
+
+
 def _enrichment_analyzer_entries(ctx, scan) -> List[Dict[str, Any]]:
     """The analyzer entries of one type's enrichment: the reachability
     analyzers the type asked for, then the evidence analyzers.
@@ -6205,6 +6812,12 @@ def _enrichment_analyzer_entries(ctx, scan) -> List[Dict[str, Any]]:
                     targets=_record_targets(result),
                 )
             )
+    for name in ("saasbom", "aibom"):
+        spec = registry.by_name(name)
+        if spec is not None:
+            entry = _service_ai_entry(ctx, scan, spec, target)
+            if entry is not None:
+                entries.append(entry)
     return entries
 
 
@@ -6499,7 +7112,20 @@ def _cdxgen_adapter_result(ctx, scan):
     base = scan.bom_dir or ctx.reports_dir
     gate_missed = {os.path.realpath(path) for path in scan.introspection_gate_missed}
     reads = []
-    for bom_file in scan.bom_files or []:
+    # The separate AI inventory BOM, when the pass ran: its records join
+    # the store beside the scan BOMs' records, but the document itself
+    # never enters scan.bom_files, so its components are never loaded
+    # as the scan's packages.
+    bom_files = list(scan.bom_files or [])
+    ai_file = getattr(scan, "ai_bom_file", None)
+    if (
+        ai_file
+        and not getattr(scan, "ai_bom_shared", False)
+        and os.path.isfile(str(ai_file))
+        and str(ai_file) not in bom_files
+    ):
+        bom_files.append(ai_file)
+    for bom_file in bom_files:
         if os.path.basename(str(bom_file)).endswith(".introspection.json"):
             # The introspection report of the BOM beside it, not a BOM: it
             # reaches this list because its name contains "bom" and it is
@@ -7808,6 +8434,40 @@ def _render_crypto(ctx, *, target=None) -> None:
         out.print(crypto_review.crypto_table(rows))
 
 
+def _render_services_ai(ctx, *, target=None) -> None:
+    """Print the services and AI inventory tables on the console.
+
+    The rows come from this scan's evidence records, the same records
+    the findings converters read, with the finding counts from the
+    findings those converters build under the same gates. A scan whose
+    BOMs carry no services and no AI inventory prints nothing here.
+    """
+    if ctx.args.no_vuln_table:
+        return
+    records = list(getattr(ctx, "evidence_records", None) or [])
+    if not records:
+        return
+    out = target if target is not None else console
+    converters = tuple(name for name in ("saasbom", "aibom") if _FINDINGS_WHEN[name](ctx))
+    findings = (
+        scan_directory.build_findings(
+            [],
+            converters=converters,
+            evidence_records=records,
+            grading_rules=getattr(ctx, "grading_rules", None),
+            converter_kwargs=_finding_converter_kwargs(ctx),
+        )
+        if converters
+        else []
+    )
+    rows = service_ai_review.service_rows(records, findings)
+    if rows:
+        out.print(service_ai_review.services_table(rows))
+    inventory = service_ai_review.ai_inventory_rows(records)
+    if not service_ai_review.ai_inventory_is_empty(inventory):
+        out.print(service_ai_review.ai_inventory_table(inventory))
+
+
 def prints_focus_summary() -> bool:
     """Whether the end of a scan prints the verdict and focus set: not under
     ``--quiet``, and not with JSON output, whose stdout is one document and
@@ -7824,6 +8484,7 @@ def stage_render_reports(ctx):
     _render_binary_review(ctx, target=rec)
     _render_supply_chain(ctx, target=rec)
     _render_crypto(ctx, target=rec)
+    _render_services_ai(ctx, target=rec)
     # The decisions and gate block prints last into the recorded level-2 report.
     decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
     # The level-2 text above joins the sections the console recorded since

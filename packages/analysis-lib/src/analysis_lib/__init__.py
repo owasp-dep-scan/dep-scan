@@ -27,6 +27,10 @@ BOM_EXCLUDE_PATTERNS = (
     "cdx-audit-*",
     "license-*.json",
     "depscan.cbom.json",
+    # The separate AI inventory BOM: its models and MCP servers are
+    # evidence, read through the scan's AI attribute, never packages a
+    # rescan matches advisories against a second time.
+    "sbom-ai.cdx.json",
 )
 
 

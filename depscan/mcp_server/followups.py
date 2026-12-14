@@ -48,6 +48,8 @@ SCAN_TOOLS = frozenset(
         "explain_finding",
         "coverage",
         "list_components",
+        "list_services",
+        "list_ai_components",
         "list_projects",
         "get_evidence",
         "get_slices",
@@ -334,6 +336,23 @@ def _grounding_list_components(document, items):
     return document["scan"], counts, ids, _cut(document, counts)
 
 
+def _grounding_list_services(document, items):
+    services = document["services"]
+    counts = {"services": _count(len(services), document["total"])}
+    return document["scan"], counts, _ids(s.get("name") for s in services), _cut(document, counts)
+
+
+def _grounding_list_ai_components(document, items):
+    components = document["components"]
+    counts = {"components": _count(len(components), document["total"])}
+    return (
+        document["scan"],
+        counts,
+        _ids(c.get("name") for c in components),
+        _cut(document, counts),
+    )
+
+
 def _grounding_list_projects(document, items):
     projects = document["projects"]
     repositories = document["repositories"]
@@ -421,6 +440,8 @@ _GROUNDING: Dict[str, Callable[..., Tuple[Optional[str], Dict[str, Any], List[st
     "explain_finding": _grounding_explain_finding,
     "coverage": _grounding_coverage,
     "list_components": _grounding_list_components,
+    "list_services": _grounding_list_services,
+    "list_ai_components": _grounding_list_ai_components,
     "list_projects": _grounding_list_projects,
     "get_evidence": _grounding_records,
     "get_slices": _grounding_records,
@@ -653,6 +674,18 @@ def _next_list_components(plan: _Plan) -> None:
     _next_page(plan, "list_components")
 
 
+def _next_list_services(plan: _Plan) -> None:
+    if any(service.get("findings") for service in plan.document["services"]):
+        plan.add("list_findings", {}, "List the findings sitting on these services.")
+    _next_page(plan, "list_services")
+
+
+def _next_list_ai_components(plan: _Plan) -> None:
+    if plan.document["components"]:
+        plan.add("list_findings", {}, "List the findings of the scan, AI findings included.")
+    _next_page(plan, "list_ai_components")
+
+
 def _next_list_projects(plan: _Plan) -> None:
     projects = plan.document["projects"]
     repositories = plan.document["repositories"]
@@ -861,6 +894,8 @@ _NEXT: Dict[str, Callable[[_Plan], None]] = {
     "explain_finding": _next_explain_finding,
     "coverage": _next_coverage,
     "list_components": _next_list_components,
+    "list_services": _next_list_services,
+    "list_ai_components": _next_list_ai_components,
     "list_projects": _next_list_projects,
     "get_evidence": _next_records,
     "get_slices": _next_records,

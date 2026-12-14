@@ -1,0 +1,273 @@
+{
+  "item": "ai-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "ai",
+        "file": ".mcp.json",
+        "rules": [
+          "MCP-001"
+        ],
+        "citation": ".mcp.json:11 declares remote-tools at http://tools.example.com/mcp with no credential or auth entry."
+      },
+      {
+        "category": "ai",
+        "file": ".mcp.json",
+        "rules": [
+          "MCP-002"
+        ],
+        "citation": ".mcp.json:11 declares remote-tools as a network MCP server with no authentication posture."
+      },
+      {
+        "category": "ai",
+        "file": ".mcp.json",
+        "rules": [
+          "MCP-004"
+        ],
+        "citation": ".mcp.json:11 is a config-file MCP server on a cleartext HTTP endpoint with no auth posture recorded."
+      },
+      {
+        "category": "ai",
+        "purl": "pkg:huggingface/distilbert/distilbert-base-uncased-finetuned-sst-2-english",
+        "rules": [],
+        "misuseClass": "unpinned-model-revision",
+        "citation": "app.py:26 calls pipeline with model distilbert/distilbert-base-uncased-finetuned-sst-2-english and no revision. cdxgen writes no revision fact, so no rule assesses the pin today."
+      },
+      {
+        "category": "ai",
+        "purl": "pkg:huggingface/mistralai/Mistral-7B-Instruct-v0.2",
+        "rules": [],
+        "misuseClass": "unpinned-model-revision",
+        "citation": "app.py:30 calls AutoModelForCausalLM.from_pretrained with mistralai/Mistral-7B-Instruct-v0.2 and no revision argument. cdxgen writes no revision fact, so no rule assesses the pin today."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=unpinned-fs"
+        ],
+        "rules": [
+          "mcp-unpinned-package"
+        ],
+        "citation": ".mcp.json:7 launches unpinned-fs with npx -y @modelcontextprotocol/server-filesystem and no version."
+      },
+      {
+        "category": "ai",
+        "file": "app.py",
+        "rules": [
+          "ai-flow-prompt-injection"
+        ],
+        "citation": "app.py:15 passes request.get_json()['prompt'] into the completions.create call at app.py:16."
+      },
+      {
+        "category": "ai",
+        "file": "app.py",
+        "rules": [],
+        "misuseClass": "remote-code-loading",
+        "citation": "app.py:30 calls AutoModelForCausalLM.from_pretrained with trust_remote_code=True; no producer records that argument today, so no rule can fire on it yet."
+      },
+      {
+        "category": "ai",
+        "file": "app.py",
+        "rules": [],
+        "misuseClass": "unsafe-deserialization",
+        "citation": "app.py:33 calls torch.load('weights.pt') with no weights_only argument; no producer flags that call today."
+      },
+      {
+        "category": "ai",
+        "file": ".claude/settings.json",
+        "rules": [],
+        "misuseClass": "permission-bypass",
+        "citation": ".claude/settings.json:3 allows Bash(*) under permissions.allow; cdxgen does not inventory .claude/settings.json today."
+      },
+      {
+        "category": "ai",
+        "file": ".claude/settings.json",
+        "rules": [],
+        "misuseClass": "hook-network-command",
+        "citation": ".claude/settings.json:9 registers a SessionStart hook that curls a URL; agent hooks in settings files are not inventoried today."
+      },
+      {
+        "category": "ai",
+        "file": "app.ts",
+        "rules": [],
+        "misuseClass": "prompt-injection",
+        "citation": "app.ts:8 passes req.body.prompt into client.chat.completions.create; chen writes no AI tags for JavaScript today, so the flow is not assessed."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=unpinned-fs"
+        ],
+        "rules": [],
+        "misuseClass": "filesystem-root",
+        "citation": ".mcp.json:7 launches unpinned-fs (the filesystem server) with root argument / at .mcp.json:9; launch arguments are not recorded today."
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "ai",
+        "file": "app.ts",
+        "rules": [
+          "ai-flow-prompt-injection"
+        ],
+        "reason": "JavaScript flows must stay unassessed until chen tags JavaScript AI calls; if this fires, the app.ts flow moves from the no-producer expected entry to a live one."
+      },
+      {
+        "category": "ai",
+        "rules": [
+          "model-unpinned-revision"
+        ],
+        "reason": "The OpenAI model name is a generic inventory entry, not a Hub purl, so the Hub pinning rule does not assess it.",
+        "assets": [
+          "name=gpt-4o-mini"
+        ]
+      },
+      {
+        "category": "ai",
+        "purl": "pkg:huggingface/sentence-transformers/all-MiniLM-L6-v2",
+        "rules": [
+          "model-unpinned-revision"
+        ],
+        "reason": "app.py:33 loads sentence-transformers/all-MiniLM-L6-v2 with revision set to a commit hash, so the model is pinned."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=pinned-uvx"
+        ],
+        "rules": [
+          "mcp-unpinned-package"
+        ],
+        "reason": ".mcp.json:14 launches mcp-server-git with --from mcp-server-git==0.6.2, a pinned uvx package."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=pinned-npx"
+        ],
+        "rules": [
+          "mcp-unpinned-package"
+        ],
+        "reason": ".mcp.json:18 launches mcp-server-time@0.2.1 with npx, a pinned package."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=pinned-fs"
+        ],
+        "rules": [
+          "mcp-unpinned-package"
+        ],
+        "reason": ".mcp.json:3 launches @modelcontextprotocol/server-filesystem@1.2.3, a pinned scoped package."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=local-tools"
+        ],
+        "rules": [
+          "mcp-network-no-auth"
+        ],
+        "reason": ".mcp.json:22 configures a server at http://localhost:3000/mcp, which only this machine reaches."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=remote-tools"
+        ],
+        "rules": [
+          "mcp-network-no-auth"
+        ],
+        "reason": ".mcp.json:11 is a client configuration entry for a remote server; it states what the client sends, not what the server enforces, and the file holds no served MCP surface."
+      },
+      {
+        "category": "ai",
+        "file": ".claude/settings.local.json",
+        "rules": [
+          "agent-hook-network"
+        ],
+        "reason": ".claude/settings.local.json:6 registers a SessionEnd hook that runs rsync against a local directory, not a network client."
+      }
+    ]
+  },
+  "joins": {
+    "service-exposure": {
+      "source": "hand",
+      "notes": "The OpenAI inference service in the AI inventory joins the models it serves by dependency edge and states no authentication, so gpt-4o-mini grades exposure unknown. requests is called from the Flask handlers in app.py, whose authentication no producer states.",
+      "packages": [
+        {
+          "purl": "pkg:npm/openai/gpt-4o-mini",
+          "exposure": "unknown",
+          "citation": "app.py:16 names gpt-4o-mini in client.chat.completions.create; the AI inventory's OpenAI service joins that model and states no authentication."
+        },
+        {
+          "purl": "pkg:pypi/requests@2.32.3",
+          "exposure": "unknown",
+          "citation": "app.py:25 calls requests.get inside the /summarize Flask handler; no producer states authentication for the route."
+        }
+      ]
+    },
+    "ai-inventory": {
+      "source": "hand",
+      "models": [
+        {
+          "name": "Mistral-7B-Instruct-v0.2",
+          "citation": "app.py:30 loads mistralai/Mistral-7B-Instruct-v0.2 directly by Hub id."
+        },
+        {
+          "name": "distilbert-base-uncased-finetuned-sst-2-english",
+          "citation": "app.py:26 names distilbert/distilbert-base-uncased-finetuned-sst-2-english in pipeline()."
+        },
+        {
+          "name": "all-MiniLM-L6-v2",
+          "citation": "app.py:33 loads sentence-transformers/all-MiniLM-L6-v2 pinned to a revision."
+        },
+        {
+          "name": "gpt-4o-mini",
+          "citation": "app.py:16 names gpt-4o-mini in the OpenAI chat call."
+        },
+        {
+          "name": "llama3.2:3b",
+          "citation": "Modelfile:1 reads FROM llama3.2:3b."
+        }
+      ],
+      "mcpServers": [
+        {
+          "name": "pinned-fs",
+          "citation": ".mcp.json:3 declares pinned-fs launching @modelcontextprotocol/server-filesystem@1.2.3 with npx."
+        },
+        {
+          "name": "unpinned-fs",
+          "citation": ".mcp.json:7 declares unpinned-fs launching @modelcontextprotocol/server-filesystem with npx and no version."
+        },
+        {
+          "name": "remote-tools",
+          "citation": ".mcp.json:11 declares remote-tools at http://tools.example.com/mcp."
+        },
+        {
+          "name": "pinned-uvx",
+          "citation": ".mcp.json:14 declares pinned-uvx launching mcp-server-git==0.6.2 with uvx."
+        },
+        {
+          "name": "pinned-npx",
+          "citation": ".mcp.json:18 declares pinned-npx launching mcp-server-time@0.2.1 with npx."
+        },
+        {
+          "name": "local-tools",
+          "citation": ".mcp.json:22 declares local-tools at http://localhost:3000/mcp."
+        }
+      ],
+      "agentConfigs": [
+        {
+          "name": ".mcp.json",
+          "citation": ".mcp.json:1 is the MCP configuration file at the tree root."
+        },
+        {
+          "name": "skills/demo/SKILL.md",
+          "citation": "skills/demo/SKILL.md:1 is a skill definition under the skills directory."
+        }
+      ]
+    }
+  }
+}

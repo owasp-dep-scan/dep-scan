@@ -205,6 +205,16 @@ CATEGORY_DOCS: Tuple[CategoryDocs, ...] = (
         action="Plan the upgrade the finding asks for; the finding is maintenance, not an exploit.",
     ),
     CategoryDocs(
+        name="service",
+        help_uri="https://depscan.readthedocs.io/targets/services/",
+        action="State the service's authentication and trust zone, or move the data it handles behind the boundary it crosses.",
+    ),
+    CategoryDocs(
+        name="ai",
+        help_uri="https://depscan.readthedocs.io/targets/ai/",
+        action="Review the model, MCP server or agent configuration the finding names, and pin, authenticate or narrow it.",
+    ),
+    CategoryDocs(
         name="isolation",
         help_uri="https://depscan.readthedocs.io/results/finding-categories/#isolation",
         action=(
@@ -714,17 +724,30 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
         # reachability check, or the crypto check that runs them for its
         # own reports); their rules read the evidence properties the
         # engines wrote into the BOM, so an engine that produced nothing
-        # yields no findings from its pack. The host rows (the obom,
+        # yields no findings from its pack. The source list also carries
+        # the ci-permission pack, whose rules read the workflow facts
+        # cdxgen writes into a source tree's BOM. The host rows (the obom,
         # host-topology and hbom packs) land with the host target; 7.0.0
         # adds none.
         audit_packs={
-            "source": ("package-integrity", "dependency-source"),
+            "source": ("package-integrity", "dependency-source", "ci-permission"),
             "container": ("container-risk", "rootfs-hardening", "cbom-security"),
             "cargo": ("cargo-security",),
             "crypto": ("cbom-security", "cbom-compliance", "cbom-pqc"),
             "source-golem": ("golem-security",),
             "source-kosi": ("kosi-security",),
             "source-rusi": ("rusi-security",),
+            # The AI inventory packs run on the separate AI BOM when the
+            # scan's AI pass ran; the commit-history packs run only with
+            # the ai check and a git tree the caller names.
+            "ai": (
+                "ai-governance",
+                "ai-security",
+                "ai-performance",
+                "ai-agent",
+                "mcp-server",
+            ),
+            "ai-history": ("ai-oversight", "ai-provenance"),
         },
         # The finding category each pack's annotations become, as the
         # converters read it. Everything not named here is a supply-chain
@@ -741,6 +764,14 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
             "golem-security": "code",
             "kosi-security": "code",
             "rusi-security": "code",
+            "ci-permission": "supply-chain",
+            "ai-governance": "ai",
+            "ai-security": "ai",
+            "ai-performance": "ai",
+            "ai-agent": "ai",
+            "ai-oversight": "ai",
+            "ai-provenance": "ai",
+            "mcp-server": "ai",
         },
     ),
     reports=ReportSpec(role="raw-report", rebuild=True),
@@ -753,6 +784,74 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
         doctor="Supply-chain audit through cdxgen's cdx-audit, and malware advisory reporting.",
     ),
     corpus=CorpusSpec(stage="risk"),
+)
+
+#: The target kinds that can carry services or AI inventory: a tree a
+#: scan walks, a git target, and the BOM kinds that hold the services and
+#: components a producer wrote. A purl, container, binary or app target
+#: names none of them.
+_SERVICE_LIKE = ("source", "git", "bom", "bom-dir")
+
+_SAASBOM_SPEC = AnalyzerSpec(
+    name="saasbom",
+    check="services",
+    capability="services",
+    issue=None,
+    implemented=True,
+    target_kinds=_SERVICE_LIKE,
+    requirements=("tool:cdxgen",),
+    optional=("tool:atom-tools",),
+    reports=ReportSpec(role="bom"),
+    findings="findings_from_service_records",
+    categories=("service",),
+    docs=Docs(
+        doctor=(
+            "CycloneDX services kept as evidence: their endpoints, stated authentication, "
+            "trust zones and data flows, the join from a service to the packages it runs on, "
+            "and the exposure axis graded from them. A BOM profile without evidence, such as "
+            "generic, writes no OpenAPI-derived services, so those services are not assessed; "
+            "the doctor cannot see the profile of a scan, so the scan's manifest names that "
+            "reason. atom-tools is optional: without it the atom OpenAPI entry points are "
+            "absent, and the services cdxgen read from other producers are kept."
+        ),
+        caveat=(
+            "Authentication a producer states only by matching call text, or that arrives as "
+            "the merged authenticated boolean of a service, is read as unknown; only the "
+            "properties dosai and kosi write for a route, the per-operation OpenAPI security "
+            "value of an OpenAPI file, and the services golem, rusi and scalasem write count "
+            "as stated. Outbound services and MCP client configuration are never exposure"
+        ),
+    ),
+    corpus=CorpusSpec(stage="services"),
+)
+
+_AIBOM_SPEC = AnalyzerSpec(
+    name="aibom",
+    check="ai",
+    capability="ai",
+    issue=None,
+    implemented=True,
+    target_kinds=_SERVICE_LIKE,
+    requirements=("tool:cdxgen",),
+    reports=ReportSpec(role="bom"),
+    findings="findings_from_ai_records",
+    categories=("ai",),
+    docs=Docs(
+        doctor=(
+            "AI inventory from a separate cdxgen pass over the ai, mcp and ai-skill types: "
+            "models, datasets, MCP servers and agent configuration, the AI and MCP audit "
+            "packs, and the AI data flows atom reachables record. The pass runs only when "
+            "the ai check is selected and the tree carries AI markers, and --exclude-type "
+            "ai turns it off."
+        ),
+        caveat=(
+            "A model or dataset with no advisory source, such as a Hugging Face model, is "
+            "reported as not assessed rather than clean. The ai-performance rules AIP-001 "
+            "and AIP-002 fail to evaluate in cdxgen today, and dep-scan's own rules whose "
+            "fact no producer writes are listed as not assessed, never passed"
+        ),
+    ),
+    corpus=CorpusSpec(stage="ai"),
 )
 
 _BLINT_SPEC = AnalyzerSpec(
@@ -916,6 +1015,8 @@ _SHIPPED_SPECS: Tuple[AnalyzerSpec, ...] = (
     _CDXGEN_SPEC,
     _TRACEBOM_SPEC,
     _CDX_AUDIT_SPEC,
+    _SAASBOM_SPEC,
+    _AIBOM_SPEC,
     _BLINT_SPEC,
     _CRYPTO_SPEC,
     _MEMORY_SAFETY_SPEC,
@@ -1837,6 +1938,8 @@ _FINDINGS_CONVERTER_MODULES = {
     "findings_from_cdx_audit_records": "analysis_lib.findings.cdx_audit_convert",
     "findings_from_memory_safety_records": "analysis_lib.findings.memory_safety_convert",
     "findings_from_crypto_records": "analysis_lib.findings.crypto_convert",
+    "findings_from_service_records": "analysis_lib.findings.service_ai_convert",
+    "findings_from_ai_records": "analysis_lib.findings.service_ai_convert",
     "build_vuln_findings": "analysis_lib.findings.build",
 }
 

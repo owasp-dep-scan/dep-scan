@@ -63,11 +63,27 @@ Five kinds of evidence become records:
    is malformed, that costs one ``record-skipped`` caveat on the BOM
    result, never a not-assessed BOM.
    A ledger the producer marked truncated adds a ``budget`` caveat.
-5. One ``entry-point`` record per service that carries a
-   ``cdx:kosi:endpoint:*`` property: a route kosi found the application
-   serving. It names no package (the purls stay empty), so it is kept as
-   attack surface without counting any package as reached; the name,
-   endpoints, authentication flags and properties are its attributes.
+5. One ``entry-point`` record per CycloneDX service, whatever producer
+   wrote it: a route, an OpenAPI document, a compose or Kubernetes
+   service, an outbound call, an MCP server or an AI inference service.
+   It names no package in its subject (the purls stay empty), so it is
+   kept as attack surface without counting any package as reached; the
+   name, endpoints, authentication, trust zone, data flows, provider
+   and properties are its attributes, with a ``service`` asset (an
+   ``mcp-server`` asset for an MCP server). Authentication is read as
+   stated only from a producer that states it (dosai, kosi, golem,
+   rusi, scalasem, an MCP configuration, or an OpenAPI ``security``
+   requirement on the operation); the value a substring detector
+   guessed is kept as given under ``authenticatedGiven`` and the state
+   stays unknown. The packages the service joins to, by a dependency
+   edge from the service or by a shared occurrence file, are its
+   ``joinedPurls`` attribute with the ``join`` that found them.
+6. One inventory record per model, dataset, MCP configuration or agent
+   configuration component that carries no occurrence or callstack: a
+   ``presence`` record with the component's purl, its asset (``model``,
+   ``dataset``, ``mcp-server`` or ``agent-config``) and its AI
+   properties as attributes. A component that does carry occurrences
+   keeps them, with the same asset and properties on those records.
 
 The remaining ``cdx:kosi:*`` properties travel with the records. A
 component's own ``cdx:kosi:*`` properties (``reachableFromRoots``,
@@ -82,9 +98,10 @@ becomes a ``timeout``, ``budget`` or ``coverage-gap`` caveat by its code,
 and they land on the result and on every occurrence, callstack and
 entry-point record of the BOM. The other run-level properties (the kosi
 and Kotlin versions, slice counts, source coverage, the root's own
-data-flow facts) are counted by name in a ``record-skipped`` caveat, and
-so are services kosi found as outbound calls (``cdx:kosi:service:*``),
-which name no package.
+data-flow facts) are counted by name in a ``record-skipped`` caveat.
+A service of the wrong shape (not an object, endpoints that are not an
+array of strings, or no name and no bom-ref) becomes no record and is
+counted once, never at the cost of the BOM.
 
 The population walk mirrors the package loader's: the root component's
 nested ``metadata.component.components``, the top-level ``components``,
@@ -123,10 +140,16 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from analysis_lib.evidence import (
+    EvidenceAsset,
     EvidenceCaveat,
     EvidenceLocation,
     EvidencePathNode,
     EvidenceProducer,
+)
+from analysis_lib.evidence.service_facts import (
+    authentication_from_words,
+    parse_openapi_operation_security,
+    redact_credentials,
 )
 from analysis_lib.evidence.adapters import (
     AdapterResult,
@@ -160,6 +183,75 @@ INTROSPECTION_BLOCKS: Tuple[Tuple[str, type], ...] = (
 
 PRODUCER_NAME = "cdxgen"
 
+#: The property prefixes that name the producer of a CycloneDX service,
+#: in the order a merged service's detector is settled: a service that
+#: carries several producers' properties takes the first match, because
+#: the later producers in the merge order are the ones whose facts the
+#: shared name carried. ``cdx:service:source``, when a producer writes
+#: it, names the detector outright and wins over every prefix.
+SERVICE_DETECTOR_PREFIXES = (
+    ("cdx:dosai:", "dosai"),
+    ("cdx:kosi:", "kosi"),
+    ("cdx:scalasem:", "scalasem"),
+    ("cdx:golem:", "golem"),
+    ("cdx:rusi:", "rusi"),
+    ("cdx:mcp:", "mcp"),
+    ("cdx:ai:", "ai"),
+)
+
+#: The detectors whose stated ``authenticated`` a reader may trust.
+#: Each records authentication from the framework or configuration it
+#: read, not from matching call text: dosai from framework attributes,
+#: kosi from annotations and filter chains, scalasem and golem and rusi
+#: from their route models, and an MCP configuration from the server
+#: entry the user wrote. The atom path is not in this list: it sets
+#: ``authenticated`` when the call text contains "auth", which does not
+#: state that authentication stands on the route.
+TRUSTED_AUTH_DETECTORS = frozenset({"dosai", "kosi", "scalasem", "golem", "rusi", "mcp"})
+
+#: The ``cdx:file:kind`` values of a file component that is an agent or
+#: MCP configuration: instruction, settings, hook, permission and skill
+#: files, and the MCP configuration files themselves.
+AGENT_CONFIG_FILE_KINDS = frozenset(
+    {
+        "agent-instructions",
+        "agent-config",
+        "agent-definition",
+        "agent-spec",
+        "ai-agent-file",
+        "copilot-instructions",
+        "copilot-setup-workflow",
+        "skill-file",
+        "settings",
+        "permission-policy",
+        "hook-file",
+        "workflow-file",
+        "custom-command",
+        "prompt-config-file",
+        "mcp-config",
+        "mcp-server-manifest",
+    }
+)
+
+#: The property prefixes of AI inventory facts a record keeps as given,
+#: beside the kosi properties the adapter already carries. A reader
+#: tolerant of properties a later cdxgen adds keeps every one of these
+#: as stated rather than naming each in advance.
+AI_PROPERTY_PREFIXES = (
+    "cdx:ai:",
+    "cdx:mcp:",
+    "cdx:mcpb:",
+    "cdx:agent:",
+    "cdx:skill:",
+    "cdx:tool:",
+    "cdx:gguf:",
+    "cdx:safetensors:",
+    "cdx:onnx:",
+    "cdx:huggingface:",
+    "cdx:file:",
+    "cdx:registry:server:",
+)
+
 #: The prefix of every property cdxgen writes from a kosi report.
 KOSI_PREFIX = "cdx:kosi:"
 KOSI_ENDPOINT_PREFIX = "cdx:kosi:endpoint:"
@@ -184,9 +276,10 @@ _ISO_TIMESTAMP_RE = re.compile(
 _AUDIT_ROW_RE = re.compile(r"^\|\s*(cdx:audit:[^|\s]+)\s*\|\s*(.*?)\s*\|\s*$", re.MULTILINE)
 
 
-#: An occurrence location as cdxgen releases before 12.4 spelled it, with
-#: the line after a ``#``.
-_LEGACY_LOCATION_RE = re.compile(r"^(.+)#(\d+)$")
+#: An occurrence location as cdxgen releases before 12.4 spelled it, and
+#: as the AI collector spells a model occurrence today, with the line
+#: after a ``#`` (``app.py#12``, ``app.py#L12``).
+_LEGACY_LOCATION_RE = re.compile(r"^(.+)#[Ll]?(\d+)$")
 
 
 def _parse_report(value: Any) -> Tuple[Optional[Any], Optional[str]]:
@@ -373,33 +466,632 @@ def _kosi_run_caveats(bom: dict, skipped: SkipTally) -> List[EvidenceCaveat]:
     return _dedupe(caveats)
 
 
-def _kosi_entry_point(
+def _property_values(pairs: List[Tuple[str, Any]], name: str) -> List[Any]:
+    """Every value a property name carries, in the order stated."""
+    return [value for prop_name, value in pairs if prop_name == name]
+
+
+def _property_texts(pairs: List[Tuple[str, Any]], *names: str) -> List[str]:
+    """The non-empty string values of the named properties."""
+    texts = []
+    for name in names:
+        for value in _property_values(pairs, name):
+            if isinstance(value, str) and value.strip():
+                texts.append(value.strip())
+    return texts
+
+
+def _service_detector(service: dict, pairs: List[Tuple[str, Any]]) -> str:
+    """Which producer wrote the service, as its property prefix names it.
+
+    A ``cdx:service:source`` property, when a producer writes one, names
+    the detector outright. Otherwise the first known prefix wins, then
+    the shapes the static producers leave: a compose file's
+    ``internal:ServiceName``, an OpenAPI file's ``internal:SrcFile``, and
+    the atom path's ``cdx:service:httpMethod`` alone.
+    """
+    stated = _property_texts(pairs, "cdx:service:source")
+    if stated:
+        return stated[0]
+    names = {name for name, _ in pairs}
+    for prefix, detector in SERVICE_DETECTOR_PREFIXES:
+        if any(name.startswith(prefix) for name in names):
+            return detector
+    if as_str(service.get("group")) == "mcp":
+        return "mcp"
+    for value in _property_texts(pairs, "internal:SrcFile"):
+        if "openapi" in value.lower():
+            return "openapi-file"
+    if "internal:ServiceName" in names:
+        return "compose"
+    if "cdx:service:httpMethod" in names:
+        return "atom"
+    return "unknown"
+
+
+#: The one property a producer may write the authentication of a single
+#: OpenAPI operation in, as the operation's ``security`` requirement list.
+#: It is read only from a service the OpenAPI file reader wrote.
+OPENAPI_OPERATION_SECURITY = "cdx:openapi:operationSecurity"
+
+#: The authentication words of an MCP server entry that name a scheme.
+_MCP_AUTH_SCHEMES = frozenset(
+    {"bearer", "oauth", "oauth2", "api-key", "apikey", "mtls", "basic", "token"}
+)
+
+#: The ``cdx:mcp:inventorySource`` values that name a client's own
+#: configuration of an MCP server, not a server this project serves.
+_MCP_CLIENT_SOURCES = frozenset({"config-file", "agent-file"})
+
+
+def _is_openapi_file_service(pairs: List[Tuple[str, Any]]) -> bool:
+    """Whether the OpenAPI file reader wrote the service: it names the
+    document in ``internal:SrcFile``. A service that only claims a
+    detector in ``cdx:service:source`` does not qualify."""
+    return any(
+        "openapi" in value.lower() or "swagger" in value.lower()
+        for value in _property_texts(pairs, "internal:SrcFile")
+    )
+
+
+def _detector_wrote_properties(detector: str, pairs: List[Tuple[str, Any]]) -> bool:
+    """Whether the service carries a property of the detector's own prefix.
+
+    ``cdx:service:source`` names a detector, but a service whose only
+    claim to a trusted detector is that name has nothing the detector
+    stated, so nothing it says is read."""
+    prefix = f"cdx:{detector}:"
+    return any(name.startswith(prefix) for name, _ in pairs)
+
+
+def _stated_authentication(
+    service: dict, pairs: List[Tuple[str, Any]], detector: str
+) -> Optional[bool]:
+    """The authentication a service's producer states, or ``None``.
+
+    Only the trusted detector's own properties count (see
+    :data:`TRUSTED_AUTH_DETECTORS`). cdxgen merges the producers of one
+    route into one service by name and keeps the first producer's
+    ``authenticated`` boolean, so that boolean says nothing about which
+    producer stated it and is read only for the detectors that write no
+    per-route property. The atom path's text match and a whole-API
+    OpenAPI flag stay unknown. A per-operation OpenAPI ``security``
+    requirement counts when the OpenAPI file reader wrote the service.
+    """
+    if _is_openapi_file_service(pairs):
+        for value in _property_values(pairs, OPENAPI_OPERATION_SECURITY):
+            state = parse_openapi_operation_security(value)
+            if state is not None:
+                return state
+    if detector not in TRUSTED_AUTH_DETECTORS or not _detector_wrote_properties(detector, pairs):
+        return None
+    if detector == "dosai":
+        for value in _property_texts(pairs, "cdx:dosai:authorizationRequired"):
+            if value.lower() == "true":
+                return True
+            if value.lower() == "false":
+                return False
+        # AllowAnonymous is false on every route that carries no
+        # attribute, so only true states anything.
+        if any(
+            value.lower() == "true" for value in _property_texts(pairs, "cdx:dosai:allowAnonymous")
+        ):
+            return False
+        if _property_texts(pairs, "cdx:dosai:authScheme"):
+            return True
+        return None
+    if detector == "kosi":
+        return authentication_from_words(
+            _property_texts(pairs, KOSI_ENDPOINT_PREFIX + "authentication")
+        )
+    if detector == "mcp":
+        sources = {value.lower() for value in _property_texts(pairs, "cdx:mcp:inventorySource")}
+        if sources & _MCP_CLIENT_SOURCES:
+            # A client's configuration of a server says what the client
+            # sends, not what the server requires.
+            return None
+        tokens = set()
+        for value in _property_texts(pairs, "cdx:mcp:authMode", "cdx:mcp:authPosture"):
+            tokens.update(token.strip().lower() for token in value.split(",") if token.strip())
+        if tokens & _MCP_AUTH_SCHEMES:
+            return True
+        if tokens == {"none"}:
+            return False
+        return None
+    stated = service.get("authenticated")
+    return stated if isinstance(stated, bool) else None
+
+
+def _service_direction(service: dict, pairs: List[Tuple[str, Any]]) -> str:
+    """Whether the service is one the application serves (``inbound``),
+    one it calls or a client configuration (``outbound``), or neither is
+    stated (``unknown``). Only what the producer states counts: dosai's
+    ``cdx:service:direction``, kosi's ``cdx:kosi:service:`` client rows
+    (its routes carry ``cdx:kosi:endpoint:`` properties), golem's external
+    ``cdx:golem:service:host``, the ``x-third-party`` mark, and an MCP
+    server entry read from a client's configuration."""
+    third = service.get("x-third-party")
+    if third is True or any(
+        value.lower() == "true"
+        for value in _property_texts(
+            pairs, "x-third-party", "cdx:service:xThirdParty", "cdx:service:x-third-party"
+        )
+    ):
+        return "outbound"
+    for value in _property_texts(pairs, "cdx:service:direction"):
+        lowered = value.lower()
+        if lowered == "outbound":
+            return "outbound"
+        if lowered in ("inbound", "bidirectional", "bi-directional", "both"):
+            return "inbound"
+    names = {name for name, _ in pairs}
+    has_endpoint = any(name.startswith(KOSI_ENDPOINT_PREFIX) for name in names)
+    if any(name.startswith(KOSI_SERVICE_PREFIX) for name in names) and not has_endpoint:
+        return "outbound"
+    if "cdx:golem:service:host" in names:
+        return "outbound"
+    if {
+        value.lower() for value in _property_texts(pairs, "cdx:mcp:inventorySource")
+    } & _MCP_CLIENT_SOURCES:
+        return "outbound"
+    if has_endpoint or _is_openapi_file_service(pairs):
+        return "inbound"
+    return "unknown"
+
+
+def _split_location(value: str) -> Tuple[str, Optional[int]]:
+    """A location string as its file and line: ``path:line[:col]`` and the
+    legacy ``path#line`` and ``path#Lline`` spellings give both parts, a
+    bare path gives no line."""
+    text = value.strip()
+    match = re.match(r"^(.+?):(\d+)(?::\d+)?$", text)
+    if match:
+        return match.group(1), as_line(match.group(2))
+    legacy = _LEGACY_LOCATION_RE.match(text)
+    if legacy:
+        return legacy.group(1), as_line(legacy.group(2))
+    return text, None
+
+
+def _parse_property_location(value: Any, paths: SourcePaths) -> Optional[EvidenceLocation]:
+    """The location a ``path:line:col`` property states, relativized."""
+    if not isinstance(value, str):
+        return None
+    path, line = _split_location(value)
+    if line is None:
+        return None
+    file = paths.relative(path)
+    if file is None:
+        return None
+    return EvidenceLocation(file=file, line=line)
+
+
+def _split_location_path(raw: str) -> Tuple[str, Optional[int]]:
+    """A component or service occurrence path with its legacy ``#12`` or
+    ``#L12`` line suffix taken off."""
+    legacy = _LEGACY_LOCATION_RE.match(raw.strip())
+    if legacy:
+        return legacy.group(1), as_line(legacy.group(2))
+    return raw.strip(), None
+
+
+def _service_locations(
+    service: dict, pairs: List[Tuple[str, Any]], paths: SourcePaths
+) -> Tuple[EvidenceLocation, ...]:
+    """Every place a service states it is served from: its evidence
+    occurrences and its ``*:location`` properties, relativized."""
+    locations: List[EvidenceLocation] = []
+    seen: Set[Tuple[Any, ...]] = set()
+
+    def add(location: Optional[EvidenceLocation]) -> None:
+        if location is None:
+            return
+        key = (location.file, location.line, location.method)
+        if key not in seen:
+            seen.add(key)
+            locations.append(location)
+
+    occurrences = as_list(as_dict(service.get("evidence")).get("occurrences"))
+    for occurrence in occurrences:
+        if not isinstance(occurrence, dict):
+            continue
+        raw = occurrence.get("location")
+        if isinstance(raw, dict):
+            path, legacy_line = _split_location_path(as_str(raw.get("path")))
+            file = paths.relative(path)
+            if file is not None:
+                add(
+                    EvidenceLocation(
+                        file=file,
+                        line=as_line(raw.get("line")) or legacy_line,
+                        method=as_str(occurrence.get("symbol")) or None,
+                    )
+                )
+        elif isinstance(raw, str) and raw.strip():
+            path, legacy_line = _split_location_path(raw)
+            file = paths.relative(path)
+            if file is not None:
+                add(
+                    EvidenceLocation(
+                        file=file,
+                        line=as_line(occurrence.get("line")) or legacy_line,
+                        method=as_str(occurrence.get("symbol")) or None,
+                    )
+                )
+    for name, value in pairs:
+        if name.endswith(":location"):
+            add(_parse_property_location(value, paths))
+    handlers = _property_texts(
+        pairs,
+        "cdx:kosi:endpoint:handler",
+        "cdx:scalasem:endpoint:handler",
+        "internal:operationId",
+    )
+    if handlers and locations and locations[0].method is None:
+        first = locations[0]
+        locations[0] = EvidenceLocation(file=first.file, line=first.line, method=handlers[0])
+    return tuple(locations)
+
+
+def _service_asset(
+    service: dict, pairs: List[Tuple[str, Any]], detector: str, name: str
+) -> Optional[EvidenceAsset]:
+    """The asset a service is about, when its name builds one.
+
+    An MCP server service carries the ``mcp-server`` asset type; every
+    other service the ``service`` type, whose namespace is the service's
+    group when it states one. A name the identity rules refuse (it
+    carries a separator or reads as a serial number) builds no asset;
+    the record still stands on its attributes.
+    """
+    try:
+        from analysis_lib.findings.assets import make_asset
+    except Exception:  # noqa: BLE001 - a missing builder costs the asset, not the record
+        return None
+    ref = as_hashable_str(service.get("bom-ref"))
+    try:
+        if detector == "mcp" or _property_texts(pairs, "cdx:mcp:transport"):
+            asset = make_asset("mcp-server", ref=ref, name=name)
+        else:
+            fields: Dict[str, str] = {
+                "kind": (_property_texts(pairs, "cdx:service:kind") or ["service"])[0],
+                "name": name,
+            }
+            group = as_str(service.get("group"))
+            if group:
+                fields["namespace"] = group
+            asset = make_asset("service", ref=ref, **fields)
+    except (TypeError, ValueError):
+        return None
+    return EvidenceAsset(type=asset.type, identity=asset.identity, ref=asset.ref)
+
+
+#: The purls seen in each occurrence file, with the lines each was seen
+#: at (``None`` for a sighting that states no line).
+OccurrenceFiles = Dict[str, Dict[str, Set[Optional[int]]]]
+
+
+def _service_joins(
+    bom: dict, population: List[Tuple[Any, str]], paths: SourcePaths
+) -> Tuple[Dict[str, List[str]], Dict[str, str], OccurrenceFiles]:
+    """The join indexes of one BOM: dependency edges by bom-ref, the
+    purl each component bom-ref resolves to, and the purls seen in each
+    occurrence file with their lines."""
+    ref_to_purl: Dict[str, str] = {}
+    occurrence_files: OccurrenceFiles = {}
+
+    def seen(file: Optional[str], purl: str, line: Optional[int]) -> None:
+        if file is not None:
+            occurrence_files.setdefault(file, {}).setdefault(purl, set()).add(line)
+
+    for component, _position in population:
+        if not isinstance(component, dict):
+            continue
+        purl = as_str(component.get("purl"))
+        ref = as_hashable_str(component.get("bom-ref"))
+        if purl and ref and ref not in ref_to_purl:
+            ref_to_purl[ref] = purl
+        if not purl:
+            continue
+        evidence = as_dict(component.get("evidence"))
+        for occurrence in as_list(evidence.get("occurrences")):
+            if not isinstance(occurrence, dict):
+                continue
+            raw = occurrence.get("location")
+            raw_line = occurrence.get("line")
+            if isinstance(raw, dict):
+                raw_line = raw.get("line") if raw_line is None else raw_line
+                raw = as_str(raw.get("path"))
+            if not isinstance(raw, str) or not raw.strip():
+                continue
+            path, legacy_line = _split_location_path(raw)
+            seen(paths.relative(path), purl, as_line(raw_line) or legacy_line)
+        callstack = evidence.get("callstack")
+        if isinstance(callstack, dict):
+            for frame in as_list(callstack.get("frames")):
+                if isinstance(frame, dict):
+                    seen(
+                        paths.relative(as_str(frame.get("fullFilename"))),
+                        purl,
+                        as_line(frame.get("line")),
+                    )
+    edges: Dict[str, List[str]] = {}
+    for entry in as_list(bom.get("dependencies")):
+        if not isinstance(entry, dict):
+            continue
+        ref = as_hashable_str(entry.get("ref"))
+        targets = [
+            target
+            for target in as_list(entry.get("dependsOn"))
+            if isinstance(target, str) and target
+        ]
+        if ref and targets:
+            # A ref listed in several entries depends on all their targets.
+            edges.setdefault(ref, []).extend(targets)
+    return edges, ref_to_purl, occurrence_files
+
+
+class _ServiceFacts:
+    """What one service states, read once for the join and the record."""
+
+    __slots__ = ("pairs", "detector", "stated", "direction", "locations")
+
+    def __init__(
+        self,
+        service: dict,
+        paths: SourcePaths,
+    ) -> None:
+        self.pairs = _properties(service)
+        self.detector = _service_detector(service, self.pairs)
+        self.stated = _stated_authentication(service, self.pairs, self.detector)
+        self.direction = _service_direction(service, self.pairs)
+        self.locations = _service_locations(service, self.pairs, paths)
+
+    @property
+    def state(self) -> str:
+        if self.stated is None:
+            return "unknown"
+        return "stated-true" if self.stated else "stated-false"
+
+
+#: A service served from a file, as the file join compares it: the
+#: service's position in the BOM, its authentication state, and the
+#: lines it states in the file.
+FileGroups = Dict[str, List[Tuple[int, str, Tuple[Optional[int], ...]]]]
+
+
+def _service_file_groups(facts: Dict[int, _ServiceFacts]) -> FileGroups:
+    """The services each file serves, leaving out the ones that describe a
+    call the application makes."""
+    groups: FileGroups = {}
+    for index, fact in facts.items():
+        if fact.direction == "outbound":
+            continue
+        by_file: Dict[str, List[Optional[int]]] = {}
+        for location in fact.locations:
+            by_file.setdefault(location.file, []).append(location.line)
+        for file, lines in by_file.items():
+            groups.setdefault(file, []).append((index, fact.state, tuple(lines)))
+    return groups
+
+
+def _service_join(
     service: dict,
+    index: int,
+    facts: _ServiceFacts,
+    edges: Dict[str, List[str]],
+    ref_to_purl: Dict[str, str],
+    occurrence_files: OccurrenceFiles,
+    file_groups: FileGroups,
+) -> Tuple[Optional[str], Tuple[str, ...], Tuple[str, ...], List[str]]:
+    """The packages a service joins to, in the order the join prefers: a
+    dependency edge from the service first, then the packages seen in the
+    files the service is served from.
+
+    A file is a coarse join. When every service served from the file
+    states the same authentication, every package seen in the file takes
+    that answer. When they disagree (a public route and a gated one),
+    a package joins the service whose handler span holds its line, a
+    span running from the service's line to the next service's line in
+    the file; a package with no line, or seen before every service's
+    line, or a file where some service states no line, is returned in
+    the second tuple as ambiguous, and the caller answers ``unknown`` for
+    it. The last value names the files that were ambiguous.
+    """
+    ref = as_hashable_str(service.get("bom-ref"))
+    if ref and ref in edges:
+        purls = sorted(
+            {ref_to_purl[target] for target in edges[ref] if target in ref_to_purl}
+            | {target for target in edges[ref] if target.startswith("pkg:")}
+        )
+        if purls:
+            return "dependency-edge", tuple(purls), (), []
+    joined: Set[str] = set()
+    ambiguous: Set[str] = set()
+    ambiguous_files: List[str] = []
+    for file in dict.fromkeys(location.file for location in facts.locations):
+        sightings = occurrence_files.get(file, {})
+        if not sightings:
+            continue
+        group = file_groups.get(file, [])
+        if len({state for _i, state, _lines in group}) <= 1:
+            joined.update(sightings)
+            continue
+        my_lines = sorted({line for i, _s, lines in group if i == index for line in lines if line})
+        starts = sorted({line for _i, _s, lines in group for line in lines if line is not None})
+        complete = all(any(line is not None for line in lines) for _i, _s, lines in group)
+        file_ambiguous = False
+        for purl, lines in sightings.items():
+            if not complete or None in lines:
+                ambiguous.add(purl)
+                file_ambiguous = True
+                continue
+            for line in (value for value in lines if value is not None):
+                start = max((value for value in starts if value <= line), default=None)
+                if start is None:
+                    ambiguous.add(purl)
+                    file_ambiguous = True
+                elif start in my_lines:
+                    joined.add(purl)
+        if file_ambiguous:
+            ambiguous_files.append(file)
+    ambiguous -= joined
+    if joined or ambiguous:
+        return "occurrence-file", tuple(sorted(joined)), tuple(sorted(ambiguous)), ambiguous_files
+    return None, (), (), []
+
+
+def _redacted(paths: SourcePaths, value: Any) -> Any:
+    """``value`` with the scan root and home directories taken out
+    (:meth:`SourcePaths.redact`) and credentials too: the user
+    information of a URL, token-like parameters and ``KEY=value`` pairs."""
+    return redact_credentials(paths.redact(value))
+
+
+#: The words that make a service property's whole value a credential.
+_SECRET_PROPERTY_RE = re.compile(
+    r"(token|secret|password|passwd|credential|api[-_]?key|private[-_]?key)", re.IGNORECASE
+)
+
+
+def _redacted_properties(paths: SourcePaths, grouped: Dict[str, Any]) -> Dict[str, Any]:
+    """The grouped service properties with credentials taken out: the
+    environment a launch command sets and any property whose name says it
+    holds a secret keep their name and lose their value."""
+    cleaned: Dict[str, Any] = {}
+    for name, value in grouped.items():
+        tail = name.rsplit(":", 1)[-1]
+        if name.startswith("cdx:mcp:env") or (
+            _SECRET_PROPERTY_RE.search(tail) and not tail.lower().endswith(("count", "kind"))
+        ):
+            cleaned[name] = ["***" for _ in value] if isinstance(value, list) else "***"
+        else:
+            cleaned[name] = _redacted(paths, value)
+    return cleaned
+
+
+def _service_record(
+    service: dict,
+    index: int,
+    facts: _ServiceFacts,
     producer: EvidenceProducer,
     source: str,
     paths: SourcePaths,
     caveats: List[EvidenceCaveat],
+    skipped: SkipTally,
+    joins: Tuple[Dict[str, List[str]], Dict[str, str]],
+    occurrence_files: OccurrenceFiles,
+    file_groups: FileGroups,
 ):
-    """The entry-point record of a route kosi found the application
-    serving, or ``None`` for a service that carries no
-    ``cdx:kosi:endpoint:*`` property."""
-    pairs = _properties(service)
-    if not any(name.startswith(KOSI_ENDPOINT_PREFIX) for name, _ in pairs):
+    """The entry-point record of one CycloneDX service, or ``None`` when
+    the service is malformed (counted once in ``skipped``)."""
+    edges, ref_to_purl = joins
+    pairs = facts.pairs
+    name = as_str(service.get("name")) or as_hashable_str(service.get("bom-ref")) or ""
+    endpoints_raw = service.get("endpoints")
+    endpoints: List[str] = []
+    malformed = not name
+    if endpoints_raw is not None:
+        if isinstance(endpoints_raw, list) and all(
+            isinstance(item, str) for item in endpoints_raw
+        ):
+            endpoints = list(endpoints_raw)
+        else:
+            malformed = True
+    data_raw = service.get("data")
+    if data_raw is not None and not isinstance(data_raw, list):
+        malformed = True
+    if malformed:
+        skipped.add(
+            "services entries with no name and no bom-ref, or with endpoints or data "
+            "values of the wrong type, became no record"
+        )
         return None
-    attributes: Dict[str, Any] = {}
-    for field in ("name", "endpoints", "authenticated", "x-trust-boundary"):
+    detector = facts.detector
+    stated = facts.stated
+    locations = facts.locations
+    join_kind, joined, ambiguous, ambiguous_files = _service_join(
+        service, index, facts, edges, ref_to_purl, occurrence_files, file_groups
+    )
+    attributes: Dict[str, Any] = {
+        "name": name,
+        "detector": detector,
+        "direction": facts.direction,
+    }
+    if endpoints:
+        attributes["endpoints"] = _redacted(paths, endpoints)
+    if stated is None:
+        attributes["authenticatedState"] = "unknown"
+        if service.get("authenticated") is not None:
+            attributes["authenticatedGiven"] = _redacted(paths, service.get("authenticated"))
+    else:
+        attributes["authenticated"] = stated
+        attributes["authenticatedState"] = "stated-true" if stated else "stated-false"
+    for field in ("group", "version"):
         if service.get(field) is not None:
-            attributes[field] = paths.redact(service[field])
-    attributes["properties"] = paths.redact(_grouped(pairs))
+            attributes[field] = _redacted(paths, service[field])
+    trust_zone = (
+        as_str(service.get("trustZone"))
+        or (_property_texts(pairs, "cdx:service:trustZone") or [None])[0]
+    )
+    if trust_zone:
+        attributes["trustZone"] = _redacted(paths, trust_zone)
+    boundary = service.get("x-trust-boundary")
+    if boundary is None:
+        for value in _property_texts(pairs, "cdx:service:xTrustBoundary"):
+            boundary = value.lower() == "true"
+            break
+    if boundary is not None:
+        attributes["x-trust-boundary"] = _redacted(paths, boundary)
+    if isinstance(service.get("provider"), (str, dict)):
+        attributes["provider"] = _redacted(paths, service["provider"])
+    if isinstance(service.get("description"), str):
+        attributes["description"] = _redacted(paths, service["description"])
+    if isinstance(data_raw, list) and data_raw:
+        attributes["data"] = _redacted(paths, data_raw)
+    ref = as_hashable_str(service.get("bom-ref"))
+    if ref:
+        attributes["bomRef"] = _redacted(paths, ref)
+    transports = _property_texts(pairs, "cdx:mcp:transport")
+    if transports:
+        attributes["transport"] = transports[0]
+    auth_modes = _property_texts(pairs, "cdx:mcp:authMode")
+    if auth_modes:
+        attributes["authMode"] = auth_modes[0]
+    tool_counts = _property_texts(pairs, "cdx:mcp:toolCount")
+    if tool_counts:
+        attributes["toolCount"] = tool_counts[0]
+    record_caveats = list(caveats)
+    if joined:
+        attributes["joinedPurls"] = list(joined)
+        attributes["join"] = join_kind
+    if ambiguous:
+        attributes["joinedAmbiguousPurls"] = list(ambiguous)
+        attributes["join"] = attributes.get("join") or join_kind
+        record_caveats.append(
+            EvidenceCaveat(
+                kind="coverage-gap",
+                detail=(
+                    "the services served from "
+                    + ", ".join(sorted(set(ambiguous_files)))
+                    + " state different authentication and a package seen there names no "
+                    "line inside this service's handler, so its exposure through this "
+                    "service is unknown"
+                ),
+            )
+        )
+    if pairs:
+        attributes["properties"] = _redacted_properties(paths, _grouped(pairs))
+    asset = _service_asset(service, pairs, detector, name)
     return build_record(
         source=source,
         producer=producer,
         kind="entry-point",
-        discriminator=stable_discriminator(
-            {key: value for key, value in service.items() if key != "bom-ref"}, paths
-        ),
+        discriminator=stable_discriminator(service, paths),
+        assets=(asset,) if asset is not None else (),
+        locations=locations,
         attributes=attributes,
-        caveats=tuple(caveats),
+        caveats=tuple(record_caveats),
     )
 
 
@@ -586,7 +1278,8 @@ def extract(
     evidence_caveats = base_caveats + kosi_caveats
 
     repeats: Dict[Tuple[Any, ...], int] = {}
-    for component, position in _population(bom, skipped):
+    population = _population(bom, skipped)
+    for component, position in population:
         if not isinstance(component, dict):
             skipped.add("components entries are not JSON objects and became no record")
             continue
@@ -620,22 +1313,42 @@ def extract(
             records.append(record)
 
     services = bom.get("services")
-    outbound = 0
-    for service in services if isinstance(services, list) else []:
+    edges, ref_to_purl, occurrence_files = _service_joins(bom, population, paths)
+    service_list = services if isinstance(services, list) else []
+    facts: Dict[int, _ServiceFacts] = {}
+    for position, service in enumerate(service_list):
+        if isinstance(service, dict):
+            try:
+                facts[position] = _ServiceFacts(service, paths)
+            except RecursionError:
+                continue
+    file_groups = _service_file_groups(facts)
+    for position, service in enumerate(service_list):
         if not isinstance(service, dict):
+            skipped.add("services entries are not JSON objects and became no record")
+            continue
+        if position not in facts:
+            skipped.add(TOO_DEEP_REASON)
             continue
         try:
-            record = _kosi_entry_point(service, producer, source, paths, evidence_caveats)
+            record = _service_record(
+                service,
+                position,
+                facts[position],
+                producer,
+                source,
+                paths,
+                evidence_caveats,
+                skipped,
+                (edges, ref_to_purl),
+                occurrence_files,
+                file_groups,
+            )
         except RecursionError:
             skipped.add(TOO_DEEP_REASON)
             continue
         if record is not None:
             records.append(record)
-        elif any(name.startswith(KOSI_SERVICE_PREFIX) for name, _ in _properties(service)):
-            outbound += 1
-    skipped.add(
-        "services kosi found as outbound calls name no package and became no record", outbound
-    )
 
     introspection_records: List = []
     introspection_caveats: List[EvidenceCaveat] = []
@@ -681,6 +1394,79 @@ def _is_declaration(occurrence: Any, declarations: Set[str]) -> bool:
     )
 
 
+def _purl_without_version(purl: str) -> str:
+    """A purl spelled without its version: the identity a model or
+    dataset asset carries, so the same model pinned and unpinned is one
+    asset. The version separator is the ``@`` after the last ``/`` that
+    a scoped name's leading ``@`` does not take."""
+    head, separator, tail = purl.rpartition("@")
+    if separator and head and "/" in tail:
+        return purl
+    if separator and head and "@" not in head.split("/", 1)[-1]:
+        return head
+    if separator and head and head.count("/") >= 2:
+        return head
+    return purl
+
+
+def _component_asset(
+    component: dict, pairs: List[Tuple[str, Any]], paths: SourcePaths
+) -> Optional[EvidenceAsset]:
+    """The asset a model, dataset or agent-configuration component is
+    about, or ``None`` for every other component.
+
+    A model or dataset is named by its purl without its version where
+    it has one, else by its component name. An agent configuration file
+    is named by its path below the scanned tree where the path
+    relativizes, else by its component name, redacted like every other
+    attribute string. A name the identity rules refuse builds no asset.
+    """
+    ctype = as_str(component.get("type"))
+    asset_type: Optional[str] = None
+    name: Optional[str] = None
+    if ctype == "machine-learning-model":
+        asset_type = "model"
+        purl = as_str(component.get("purl"))
+        name = _purl_without_version(purl) if purl else as_str(component.get("name"))
+    elif ctype == "data":
+        asset_type = "dataset"
+        purl = as_str(component.get("purl"))
+        name = _purl_without_version(purl) if purl else as_str(component.get("name"))
+    elif ctype == "file":
+        kinds = _property_texts(pairs, "cdx:file:kind")
+        if set(kinds) & AGENT_CONFIG_FILE_KINDS or _property_texts(
+            pairs, "cdx:agent:inventorySource"
+        ):
+            asset_type = "agent-config"
+            src_files = _property_texts(pairs, "internal:SrcFile")
+            relative = paths.relative(src_files[0]) if src_files else None
+            name = relative or as_str(component.get("name"))
+            if name and relative is None:
+                name = paths.redact(name)
+    if not asset_type or not name:
+        return None
+    try:
+        from analysis_lib.findings.assets import make_asset
+
+        asset = make_asset(
+            asset_type, ref=as_hashable_str(component.get("bom-ref")), name=str(name)
+        )
+    except (TypeError, ValueError):
+        return None
+    return EvidenceAsset(type=asset.type, identity=asset.identity, ref=asset.ref)
+
+
+def _ai_properties(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
+    """The AI inventory properties of a component, grouped by name."""
+    return _grouped(
+        [
+            pair
+            for pair in pairs
+            if any(pair[0].startswith(prefix) for prefix in AI_PROPERTY_PREFIXES)
+        ]
+    )
+
+
 def _component_records(
     component: dict,
     producer: EvidenceProducer,
@@ -704,6 +1490,9 @@ def _component_records(
     purls = _purls(component)
     component_ref = as_hashable_str(component.get("bom-ref"))
     kosi = _grouped([pair for pair in _properties(component) if pair[0].startswith(KOSI_PREFIX)])
+    all_pairs = _properties(component)
+    ai_properties = _ai_properties(all_pairs)
+    asset = _component_asset(component, all_pairs, paths)
     counts = repeats if repeats is not None else {}
 
     def record(kind: str, obj: Any, **fields: Any):
@@ -711,6 +1500,8 @@ def _component_records(
         attributes["bomPosition"] = position
         if kosi:
             attributes["kosiProperties"] = paths.redact(kosi)
+        if ai_properties:
+            attributes["aiProperties"] = paths.redact(ai_properties)
         discriminator = stable_discriminator(obj, paths)
         if kind == "occurrence":
             key = (purls, component_ref, position, discriminator)
@@ -725,9 +1516,52 @@ def _component_records(
             discriminator=discriminator,
             purls=purls,
             component_ref=component_ref,
+            assets=(asset,) if asset is not None else (),
             attributes=attributes or None,
             **fields,
         )
+
+    def finish() -> List:
+        """The component's records, plus its inventory record when it is
+        a model, a dataset or an agent configuration that no occurrence
+        or callstack named: the inventory the reports list must not lose
+        a component only because the producer recorded no use of it."""
+        if asset is not None and not records:
+            attributes: Dict[str, Any] = {
+                "bomPosition": position,
+                "componentType": as_str(component.get("type")),
+            }
+            comp_name = as_str(component.get("name"))
+            if comp_name:
+                attributes["name"] = paths.redact(comp_name)
+            if ai_properties:
+                attributes["aiProperties"] = paths.redact(ai_properties)
+            if "modelCard" in component:
+                attributes["modelCardPresent"] = True
+            licenses = component.get("licenses")
+            if isinstance(licenses, list) and licenses:
+                attributes["licenses"] = paths.redact(licenses)
+            src_files = _property_texts(all_pairs, "internal:SrcFile")
+            locations = ()
+            if src_files:
+                relative = paths.relative(src_files[0])
+                if relative is not None:
+                    locations = (EvidenceLocation(file=relative),)
+            records.append(
+                build_record(
+                    source=source,
+                    producer=producer,
+                    kind="presence",
+                    discriminator=stable_discriminator(component, paths),
+                    purls=purls,
+                    component_ref=component_ref,
+                    assets=(asset,),
+                    locations=locations,
+                    attributes=attributes,
+                    caveats=tuple(base_caveats),
+                )
+            )
+        return records
 
     raw_occurrences = evidence.get("occurrences")
     if isinstance(raw_occurrences, list):
@@ -799,12 +1633,12 @@ def _component_records(
 
     raw_callstack = evidence.get("callstack")
     if raw_callstack is None:
-        return records
+        return finish()
     if not raw_callstack:
         # A falsy callstack ({} or []) proves no usage on the component
         # reading either; it is counted, not dropped.
         skipped.add("evidence.callstack values are empty and became no record")
-        return records
+        return finish()
     if not isinstance(raw_callstack, dict):
         records.append(
             record(
@@ -814,7 +1648,7 @@ def _component_records(
                 caveats=tuple(base_caveats),
             )
         )
-        return records
+        return finish()
     raw_frames = raw_callstack.get("frames")
     if raw_frames is not None and not isinstance(raw_frames, list):
         # The callstack object itself is still truthy usage evidence, so
@@ -861,7 +1695,7 @@ def _component_records(
             caveats=tuple(caveats),
         )
     )
-    return records
+    return finish()
 
 
 def _annotation_record(

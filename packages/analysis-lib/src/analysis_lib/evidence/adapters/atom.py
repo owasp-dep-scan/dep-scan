@@ -43,8 +43,13 @@ services, so the engine never parses node tags.
 The report schema keeps a witness node to ``file``, ``line``, ``method`` and
 ``symbol``. atom's nodes carry more than that (the source ``code``, the
 ``tags`` string, signatures and class names); the tag string survives as the
-service purls it marks and the rest is left out of the record rather than
-reshaped into fields the schema does not have.
+service purls it marks, and a reached flow also keeps the tag words of its
+first and last nodes as ``sourceTags`` and ``sinkTags`` attributes, with the
+packages named on those two nodes as ``sourcePurls`` and ``sinkPurls``,
+because the AI data-flow findings read which tags a flow runs between and
+which package owns each end. The rest is
+left out of the record rather than reshaped into fields the schema does
+not have.
 """
 
 import json
@@ -375,6 +380,26 @@ def _flow_record(
     service_purls = _flow_service_purls(flow)
     if service_purls:
         attributes["servicePurls"] = sorted(service_purls)
+    # The tag words the flow runs between, without the package and
+    # component pieces the service walk reads: a prompt-injection flow
+    # is a framework-input source reaching an ai-prompt sink, and no
+    # other record field states either tag.
+    # The packages named on the first and last node say which package owns
+    # the source and the sink, so a finding about the flow is about those
+    # packages and not about every package the path passes through.
+    for attribute, purl_attribute, node in (
+        ("sourceTags", "sourcePurls", nodes[0] if nodes else None),
+        ("sinkTags", "sinkPurls", nodes[-1] if nodes else None),
+    ):
+        if node is None:
+            continue
+        pieces = _split_tag_pieces(node.get("tags"))
+        words = [piece for piece in pieces if not piece.startswith(("pkg:", "comp-"))]
+        if words:
+            attributes[attribute] = words
+            node_purls = [piece for piece in pieces if piece.startswith("pkg:")]
+            if node_purls:
+                attributes[purl_attribute] = list(dict.fromkeys(node_purls))
     return build_record(
         source=source,
         producer=producer,

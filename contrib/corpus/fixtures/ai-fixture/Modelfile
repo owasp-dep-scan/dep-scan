@@ -1,0 +1,2 @@
+FROM llama3.2:3b
+PARAMETER temperature 0.7

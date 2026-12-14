@@ -719,6 +719,12 @@ def extract(
                 attributes[key] = value
         if handler_vpurl and handler_vpurl != fw_vpurl:
             attributes["handlerPurl"] = handler_vpurl
+        # rusi states the authentication it recognised per endpoint, as
+        # golem does; keeping the word lets the exposure grading tell an
+        # authenticated route from one rusi could not classify.
+        authentication = as_str(ep.get("authentication")) or as_str(ep.get("Authentication"))
+        if authentication:
+            attributes["authentication"] = authentication
         records.append(
             build_record(
                 source=source,

@@ -78,7 +78,7 @@
         },
         "producer": {
           "type": "array",
-          "items": {"type": "string", "enum": ["dep-scan", "vdb", "atom", "rusi", "golem", "kosi", "dosai", "license", "cdxgen", "tracebom", "cdx-audit", "blint", "crypto", "memory-safety", "mobile", "code"]},
+          "items": {"type": "string", "enum": ["dep-scan", "vdb", "atom", "rusi", "golem", "kosi", "dosai", "license", "cdxgen", "tracebom", "cdx-audit", "saasbom", "aibom", "blint", "crypto", "memory-safety", "mobile", "code"]},
           "minItems": 1,
           "description": "Matches findings whose producer block names one of these producers: dep-scan for the vulnerability, malware and license findings dep-scan builds from its own matching, otherwise the tool that reported the finding, for example blint, cdx-audit, or atom for the C and C++ memory-safety findings."
         },

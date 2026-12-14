@@ -432,6 +432,31 @@
                 }
               }
             },
+            "noAdvisorySourceTypes": {
+              "type": "array",
+              "description": "The model and dataset components no advisory source covers at all, grouped by the purl type vdb has no source for (a Hugging Face or generic purl) or, for a model or dataset whose producer spelled another purl type, by its component type (machine-learning-model, data). They were not matched, and no database flavor or shard answers them.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "components"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "description": "The purl type with no advisory source, or the component type of a model or dataset under a purl type that has one."
+                  },
+                  "components": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The model or dataset purls of this group, as the BOM spells them, that the scan carried and did not match."
+                  }
+                }
+              }
+            },
             "staleShards": {
               "type": "array",
               "description": "The shards whose build lags the newest shard of the store by more than vdb's staleness threshold and that answered components of this scan; a lagging shard whose types a more specific fresh shard answers, or that answered nothing in the scan, is not listed. Their matches are kept, in the findings and in focus, and their components are not assessed for freshness.",
@@ -670,7 +695,7 @@
         },
         "run": {
           "$ref": "#/$defs/analyzerRun",
-          "description": "How the analyzer's runs were configured and how each ended, for the memory-safety analyzer: the atom runs, the memory-API configuration and the dependency package counts. Facts about the runs, never a limitation (the caveats state those). Absent for every other analyzer."
+          "description": "How the analyzer's runs were configured and how each ended: the atom runs, the memory-API configuration and the dependency package counts of the memory-safety analyzer, and what the saasbom and aibom analyzers read. Facts about the runs, never a limitation (the caveats state those). Absent for every other analyzer."
         }
       },
       "description": "One analyzer run, accounted for: what it completed, what it could not assess, what does not apply to this target and why, what it spent and what it covered."
@@ -739,9 +764,76 @@
               "description": "Packages whose run failed or whose findings could not be read."
             }
           }
+        },
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For the aibom analyzer, the files, directories and SDK purls that said the tree carries AI components and ran the AI inventory pass."
+        },
+        "bom": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For the aibom analyzer, the file name of the AI inventory BOM the pass wrote, or null when it wrote none."
+        },
+        "models": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For the aibom analyzer, the model components of the AI inventory."
+        },
+        "datasets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For the aibom analyzer, the dataset components of the AI inventory."
+        },
+        "mcpServers": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For the aibom analyzer, the MCP servers of the AI inventory."
+        },
+        "agentConfigs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For the aibom analyzer, the agent configuration files of the AI inventory."
+        },
+        "notAssessedRules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For the aibom analyzer, one line per AI rule that was not assessed: the audit rules cdxgen failed to evaluate, and the rules whose fact no producer writes, with the missing property named."
+        },
+        "flowsNotAssessed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For the aibom analyzer, the AI data flows no producer tags, so no finding of that kind means nothing: the languages (JavaScript, TypeScript, PHP, Ruby) and the model-output flows of every language."
+        },
+        "flowRecords": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For the aibom analyzer, the reached-flow records atom wrote that were read for AI flow findings. Zero means no flow was read, whatever the findings say."
+        },
+        "services": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For the saasbom analyzer, the service records read from the BOM."
+        },
+        "joinedServices": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For the saasbom analyzer, how many of those services joined to a package or a file."
+        },
+        "bomProfile": {
+          "type": "string",
+          "description": "For the saasbom analyzer, the BOM profile the scan asked cdxgen for, or unknown."
         }
       },
-      "description": "How the analyzer's runs were configured and how each one ended, for the memory-safety analyzer: facts about the runs, never a limitation of the analysis (the caveats state those). Nothing that counts coverage gaps reads it. No value is an absolute path."
+      "description": "How the analyzer's runs were configured and how each one ended: for the memory-safety analyzer the atom runs, the memory-API configuration and the dependency package counts; for the saasbom and aibom analyzers what they read (the counts, the AI markers, the rules and flows not assessed). Facts about the runs, never a limitation of the analysis (the caveats state those). Nothing that counts coverage gaps reads it. No value is an absolute path."
     },
     "atomRun": {
       "type": "object",

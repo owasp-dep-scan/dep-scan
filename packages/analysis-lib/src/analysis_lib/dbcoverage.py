@@ -38,6 +38,14 @@ DATA_STALE = "data-stale"
 
 APP_FLAVOR_PREFIX = "app"
 
+#: The component types that are models and datasets, which no advisory
+#: database describes whichever purl type names them.
+NO_ADVISORY_SOURCE_COMPONENT_TYPES = ("machine-learning-model", "data")
+
+#: The purl types vdb has no advisory source for: the Hub's own, and the
+#: generic type a locally described model or dataset uses.
+NO_ADVISORY_SOURCE_PURL_TYPES = ("huggingface", "generic")
+
 #: The purl types an application-only database does not carry. vdb builds
 #: those flavors with ``VDB_IGNORE_OS``, which drops the OS distro feeds
 #: (the ``deb``, ``rpm`` and ``apk`` rows vdb's OS group shards hold) and
@@ -88,6 +96,13 @@ class DatabaseCoverage:
     #: The build time of the connected database, as its metadata records it.
     build_date: Optional[str] = None
     uncovered: Dict[str, Set[str]] = field(default_factory=dict)
+    #: The purl types no advisory source covers, with the model and
+    #: dataset purls of each the scan carried: a Hugging Face model is
+    # carried as inventory, never matched, and reads "no advisory
+    #: source" rather than clean. Keyed by type like ``uncovered`` but a
+    #: separate condition, so a generic library package of the same
+    #: type keeps its own coverage answer.
+    no_advisory_source: Dict[str, Set[str]] = field(default_factory=dict)
     stale_shards: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     metadata_gated: List[Dict[str, str]] = field(default_factory=list)
     #: Whether the metadata tables the search filters read are present, as
@@ -187,6 +202,37 @@ class DatabaseCoverage:
         self.note_uncovered(ptype, purl)
         return True
 
+    def note_no_advisory_source_components(self, components: Iterable[Any]) -> None:
+        """Record the model and dataset components no advisory source covers.
+
+        A component is a model or a dataset by its component type
+        (``machine-learning-model``, ``data``), whatever purl type its
+        producer spelled: cdxgen's multi-type pass writes some model purls
+        as ``pkg:npm``, and that says nothing about npm. A purl type vdb has
+        no source for (:data:`NO_ADVISORY_SOURCE_PURL_TYPES`) is named by
+        that type; a model or dataset under any other purl type is named by
+        its component type. A library package under a type that has a
+        source keeps its own answer. Components are BOM component dicts of
+        either kind the scan loads: its packages, or the AI inventory
+        BOM's.
+        """
+        for component in components or []:
+            if not isinstance(component, dict):
+                continue
+            purl = component.get("purl")
+            if not isinstance(purl, str) or not purl.startswith("pkg:"):
+                continue
+            ptype = purl_type_of(purl)
+            component_type = str(component.get("type") or "")
+            is_model_or_data = component_type in NO_ADVISORY_SOURCE_COMPONENT_TYPES
+            if ptype == "huggingface":
+                key = ptype
+            elif is_model_or_data:
+                key = ptype if ptype in NO_ADVISORY_SOURCE_PURL_TYPES else component_type
+            else:
+                continue
+            self.no_advisory_source.setdefault(key, set()).add(purl)
+
     def record_components(self, pkg_list: List[Dict[str, Any]]) -> None:
         """Record what the database can say about every component a search
         is about to look up, versionless ones included.
@@ -198,6 +244,7 @@ class DatabaseCoverage:
         """
         from analysis_lib.search import canonicalize_search_purl
 
+        self.note_no_advisory_source_components(pkg_list)
         for ptype, purls in components_by_type(pkg_list).items():
             for purl in purls:
                 self._bom_purls.setdefault(canonicalize_search_purl(purl), purl)
@@ -280,6 +327,16 @@ class DatabaseCoverage:
             document["metadataTablesPresent"] = self.metadata_tables_present
         if self.metadata_gated:
             document["metadataGated"] = list(self.metadata_gated)
+        no_source = [
+            (ptype, components)
+            for ptype, components in sorted(self.no_advisory_source.items())
+            if components
+        ]
+        if no_source:
+            document["noAdvisorySourceTypes"] = [
+                {"type": ptype, "components": sorted(components)}
+                for ptype, components in no_source
+            ]
         return document
 
     def missing_lines(self) -> List[str]:
@@ -346,6 +403,19 @@ class DatabaseCoverage:
             )
         for line in self.metadata_lines():
             lines.append(f"Database metadata: {line}.")
+        no_source = [
+            (ptype, components)
+            for ptype, components in sorted(self.no_advisory_source.items())
+            if components
+        ]
+        if no_source:
+            count = sum(len(components) for _t, components in no_source)
+            types = ", ".join(t for t, _c in no_source)
+            lines.append(
+                f"No advisory source: {count} model or dataset component(s) ({types}) "
+                "have no advisory database that covers them; they were not matched and "
+                "are not assessed as clean."
+            )
         return lines
 
 

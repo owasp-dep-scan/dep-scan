@@ -90,7 +90,11 @@ def test_the_mappings_of_a_spec_are_read_only():
         atom.axes["reach"] = "usage"  # type: ignore[index]
     with pytest.raises(TypeError):
         atom.budget["ci"] = Budget(minutes=1)  # type: ignore[index]
-    assert cdx_audit.run.audit_packs["source"] == ("package-integrity", "dependency-source")
+    assert cdx_audit.run.audit_packs["source"] == (
+        "package-integrity",
+        "dependency-source",
+        "ci-permission",
+    )
     assert atom.profiles["research"].analyzer == "SemanticReachability"
 
 
@@ -126,6 +130,8 @@ def test_the_shipped_registry_lists_every_analyzer_in_order():
         "cdxgen",
         "tracebom",
         "cdx-audit",
+        "saasbom",
+        "aibom",
         "blint",
         "crypto",
         "memory-safety",
@@ -152,6 +158,8 @@ def test_the_check_lists():
         "reachability",
         "license",
         "supply-chain",
+        "services",
+        "ai",
         "binary",
         "crypto",
         "memory-safety",
@@ -163,6 +171,8 @@ def test_the_check_lists():
         "reachability",
         "license",
         "supply-chain",
+        "services",
+        "ai",
         "binary",
         "crypto",
         "memory-safety",
@@ -181,6 +191,8 @@ def test_the_doctor_rows_in_the_doctors_order():
         "license",
         "mcp",
         "supply-chain",
+        "services",
+        "ai",
         "binary",
         "crypto",
         "memory-safety",
@@ -242,14 +254,14 @@ def test_the_generated_enum_follows_the_registry():
     )
     updated = analyzers.decisions_schema_text(schema_text, default())
     assert (
-        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", '
-        '"crypto", "memory-safety"]' in updated
+        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "services", '
+        '"ai", "binary", "crypto", "memory-safety"]' in updated
     )
     assert "mobile and code are not assessed" in updated
     probe = Registry(default().specs + (_spec("probe", check="probe", capability="probe:other"),))
     updated = analyzers.decisions_schema_text(schema_text, probe)
     assert (
-        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "binary", '
+        '"enum": ["vulnerabilities", "reachability", "license", "supply-chain", "services", "ai", "binary", '
         '"crypto", "memory-safety", "probe"]' in updated
     )
     with pytest.raises(ValueError):

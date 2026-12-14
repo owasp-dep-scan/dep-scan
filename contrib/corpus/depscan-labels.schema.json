@@ -46,6 +46,12 @@
         },
         "two-manifests": {
           "$ref": "#/$defs/join-two-manifests"
+        },
+        "service-exposure": {
+          "$ref": "#/$defs/join-service-exposure"
+        },
+        "ai-inventory": {
+          "$ref": "#/$defs/join-ai-inventory"
         }
       }
     }
@@ -328,6 +334,14 @@
               "file": {
                 "$ref": "#/$defs/labelFile",
                 "description": "The negative control by file: no finding of this category with a location in this file. Omit to forbid the rules in every file."
+              },
+              "assets": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/assetIdentity"
+                },
+                "description": "The negative control by asset: no finding of this category that names these assets (an MCP server by name, say). Combine it with rules so only the rules that must stay quiet are forbidden."
               },
               "rules": {
                 "type": "array",
@@ -803,6 +817,176 @@
           }
         }
       ]
+    },
+    "join-service-exposure": {
+      "type": "object",
+      "required": ["source", "packages"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["purl", "exposure"],
+            "additionalProperties": false,
+            "properties": {
+              "purl": {
+                "$ref": "#/$defs/purl"
+              },
+              "exposure": {
+                "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+                "description": "The exposure the hand truth gives the package, read from the item's source."
+              },
+              "producerStates": {
+                "enum": ["proven", "likely", "unknown", "unlikely", "refuted", "not_assessed"],
+                "description": "The answer today's producers give when none of them states a fact the hand truth needs. A package found at this answer is a known gap, not a miss."
+              },
+              "citation": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "hand"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "packages": {
+                "items": {
+                  "required": ["citation"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "join-ai-inventory": {
+      "type": "object",
+      "required": ["source"],
+      "anyOf": [
+        {
+          "required": ["models"]
+        },
+        {
+          "required": ["datasets"]
+        },
+        {
+          "required": ["mcpServers"]
+        },
+        {
+          "required": ["agentConfigs"]
+        }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        },
+        "datasets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        },
+        "agentConfigs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiInventoryEntry"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "hand"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "models": {
+                "items": {
+                  "required": ["citation"]
+                }
+              },
+              "datasets": {
+                "items": {
+                  "required": ["citation"]
+                }
+              },
+              "mcpServers": {
+                "items": {
+                  "required": ["citation"]
+                }
+              },
+              "agentConfigs": {
+                "items": {
+                  "required": ["citation"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "aiInventoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": ["purl"]
+        },
+        {
+          "required": ["name"]
+        }
+      ],
+      "properties": {
+        "purl": {
+          "$ref": "#/$defs/purl"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "citation": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   }
 }

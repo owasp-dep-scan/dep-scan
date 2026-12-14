@@ -203,6 +203,26 @@ def dependency_facts(
     return out
 
 
+def service_ai_facts(
+    reports_dir: Optional[str],
+    findings: Any,
+) -> Tuple[List[Dict[str, Any]], Dict[str, List[Dict[str, Any]]]]:
+    """The services table and AI inventory of a scan directory, from its
+    evidence store: the rows :mod:`depscan.lib.service_ai_review`
+    builds from the same records the console tables read. A directory
+    without a readable store gives no facts and the page falls back to
+    its not-available lines."""
+    from depscan.lib import service_ai_review
+
+    records = service_ai_review.records_for_scan(reports_dir)
+    finding_dicts = [finding for finding in _l(findings) if isinstance(finding, dict)]
+    services = service_ai_review.service_rows(records, finding_dicts)
+    inventory = service_ai_review.ai_inventory_rows(records)
+    if service_ai_review.ai_inventory_is_empty(inventory):
+        inventory = {}
+    return services, inventory
+
+
 def _dependency_views(
     components: List[str],
     dependencies: Dict[str, List[Dict[str, Any]]],
@@ -740,6 +760,8 @@ def build_context(
     diff: Optional[Dict[str, Any]] = None,
     dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     generated_utc: Optional[str] = None,
+    services: Optional[List[Dict[str, Any]]] = None,
+    ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
 ) -> Dict[str, Any]:
     """The template context for one report, from the four documents.
 
@@ -809,6 +831,8 @@ def build_context(
         "stages": _stage_views(manifest_doc),
         "database": _database_view(manifest_doc),
         "gate": _gate_view(expectations, focus),
+        "services": services or [],
+        "ai_inventory": ai_inventory or {},
         "baseline": markdown_report.baseline_section_data(diff, focus),
         "orders": {
             "severity": list(SEVERITY_ORDER),
@@ -855,6 +879,8 @@ def render_documents(
     diff: Optional[Dict[str, Any]] = None,
     dependencies: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     generated_utc: Optional[str] = None,
+    services: Optional[List[Dict[str, Any]]] = None,
+    ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
 ) -> str:
     """Render the page from the four documents and write ``out_path``.
 
@@ -870,6 +896,8 @@ def render_documents(
         diff=diff,
         dependencies=dependencies,
         generated_utc=generated_utc,
+        services=services,
+        ai_inventory=ai_inventory,
     )
     environment = Environment(
         loader=FileSystemLoader(_TEMPLATE_DIR),

@@ -163,6 +163,8 @@
         "license",
         "crypto",
         "health",
+        "service",
+        "ai",
         "isolation"
       ],
       "description": "The kind of result. vulnerability covers advisory-backed findings; the other categories come from analyzers, binary analysis, code review and project health checks. Every other schema names its categories by referring to this definition, which is the only copy of the list."
@@ -188,9 +190,13 @@
             "kernel",
             "workload",
             "service",
+            "model",
+            "dataset",
+            "mcp-server",
+            "agent-config",
             "host"
           ],
-          "description": "What the asset is. The identity fields each type carries: a crypto-asset its OID and, when stated, its parameter set; a device its vendor, model and class; a firmware its vendor, model and version; an operating system its family, name and version; a kernel its release and architecture; a workload its kind, namespace, name and container; a service its kind, namespace and name; a host its salted identity hash, never its hostname (reserved; nothing in this release produces one)."
+          "description": "What the asset is. The identity fields each type carries: a crypto-asset its OID and, when stated, its parameter set; a device its vendor, model and class; a firmware its vendor, model and version; an operating system its family, name and version; a kernel its release and architecture; a workload its kind, namespace, name and container; a service its kind, name and, when stated, its namespace; a model, a dataset, an MCP server and an agent configuration its name; a host its salted identity hash, never its hostname (reserved; nothing in this release produces one)."
         },
         "identity": {
           "type": "string",
