@@ -182,7 +182,7 @@ def test_cdxgen_mcp_client_configuration_entries_make_the_right_findings():
     findings = _cdxgen_mcp_findings("cdxgen-13.10-mcp-config.cdx.json")
     by_server = {}
     for finding in findings:
-        name = next(p.value for p in finding.properties if p.name == "mcp:name")
+        name = next(p.value for p in finding.properties or [] if p.name == "mcp:name")
         by_server.setdefault(name, []).append(finding.rule)
     # Local-only HTTP servers (e, f) and a client entry for a remote server
     # (h) are no served surface without authentication.
@@ -207,7 +207,9 @@ def test_a_served_network_server_with_stated_no_auth_fires_but_not_on_loopback()
     findings = findings_from_ai_records(
         _records(_bom(services=[served, loopback, ipv6, configured]))
     )
-    assert [p.value for f in findings for p in f.properties if p.name == "mcp:name"] == ["served"]
+    assert [p.value for f in findings for p in f.properties or [] if p.name == "mcp:name"] == [
+        "served"
+    ]
 
 
 def test_a_credential_in_an_mcp_url_is_redacted_and_never_counts_as_auth():
@@ -386,7 +388,7 @@ def test_a_stated_floating_revision_fires_and_a_pin_in_the_purl_wins():
     )
     findings = findings_from_ai_records(_records(bom))
     assert _rules(findings) == ["model-unpinned-revision", "model-unpinned-revision"]
-    assert sorted(f.components[0] for f in findings) == [
+    assert sorted((f.components or [""])[0] for f in findings) == [
         "pkg:huggingface/org/floating",
         "pkg:huggingface/org/unpinned",
     ]

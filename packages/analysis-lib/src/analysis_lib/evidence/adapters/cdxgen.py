@@ -926,7 +926,7 @@ def _service_join(
                 ambiguous.add(purl)
                 file_ambiguous = True
                 continue
-            for line in lines:
+            for line in (value for value in lines if value is not None):
                 start = max((value for value in starts if value <= line), default=None)
                 if start is None:
                     ambiguous.add(purl)

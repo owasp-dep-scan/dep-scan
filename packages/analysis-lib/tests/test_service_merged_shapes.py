@@ -29,7 +29,7 @@ VULN = "pkg:pypi/vuln@1.0.0"
 FLASK = "pkg:pypi/flask@3.0.0"
 
 
-def _component(purl, file="app.py", line=1):
+def _component(purl, file="app.py", line=1) -> dict:
     return {
         "type": "library",
         "bom-ref": purl,

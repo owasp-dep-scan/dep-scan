@@ -310,6 +310,7 @@ def test_a_failed_pass_is_recorded_and_the_scan_goes_on(tmp_path, monkeypatch):
     spec = analyzers_lib.default().by_name("aibom")
     scan.adapter_results = {}
     entry = pipeline._service_ai_entry(ctx, scan, spec, analyzers_lib.TargetInfo(kind="source"))
+    assert entry is not None
     assert entry["status"] == "not-assessed"
     assert entry["reason"] == "cdxgen exited with status 1"
 
