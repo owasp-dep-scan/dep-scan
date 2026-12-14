@@ -500,3 +500,24 @@ def test_services_that_differ_only_by_bom_ref_are_distinct_records():
     second["bom-ref"] = "urn:b"
     records = [r for r in _records([first, second]) if r.kind == "entry-point"]
     assert len({r.id for r in records}) == 2
+
+
+def test_an_atom_entry_point_answers_unknown_exposure_without_moving_the_grade():
+    producer = EvidenceProducer(name="atom", version="1", report_schema_version="1")
+    route = build_record(
+        source="openapi.json",
+        producer=producer,
+        kind="entry-point",
+        discriminator="/orders",
+        locations=(EvidenceLocation(file="app.py", line=3),),
+        attributes={"endpoint": "/orders", "method": "get"},
+    )
+    components = [_component(VULN)]
+    seen = _records([], components)
+    with_route = _grade([route, *seen], components, VULN)
+    without = _grade(seen, components, VULN)
+    # atom writes no operation security, so the route states nothing: the
+    # axis reads unknown and the grade is the one an unjoined package gets.
+    assert with_route.axes.exposure == "unknown"
+    assert without.axes.exposure == "not_assessed"
+    assert with_route.grade == without.grade == "moderate"
