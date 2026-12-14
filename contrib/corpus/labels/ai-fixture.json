@@ -30,18 +30,16 @@
       {
         "category": "ai",
         "purl": "pkg:huggingface/distilbert/distilbert-base-uncased-finetuned-sst-2-english",
-        "rules": [
-          "model-unpinned-revision"
-        ],
-        "citation": "app.py:26 calls pipeline with model distilbert/distilbert-base-uncased-finetuned-sst-2-english and no revision."
+        "rules": [],
+        "misuseClass": "unpinned-model-revision",
+        "citation": "app.py:26 calls pipeline with model distilbert/distilbert-base-uncased-finetuned-sst-2-english and no revision. cdxgen writes no revision fact, so no rule assesses the pin today."
       },
       {
         "category": "ai",
         "purl": "pkg:huggingface/mistralai/Mistral-7B-Instruct-v0.2",
-        "rules": [
-          "model-unpinned-revision"
-        ],
-        "citation": "app.py:30 calls AutoModelForCausalLM.from_pretrained with mistralai/Mistral-7B-Instruct-v0.2 and no revision argument."
+        "rules": [],
+        "misuseClass": "unpinned-model-revision",
+        "citation": "app.py:30 calls AutoModelForCausalLM.from_pretrained with mistralai/Mistral-7B-Instruct-v0.2 and no revision argument. cdxgen writes no revision fact, so no rule assesses the pin today."
       },
       {
         "category": "ai",
@@ -52,16 +50,6 @@
           "mcp-unpinned-package"
         ],
         "citation": ".mcp.json:7 launches unpinned-fs with npx -y @modelcontextprotocol/server-filesystem and no version."
-      },
-      {
-        "category": "ai",
-        "assets": [
-          "name=remote-tools"
-        ],
-        "rules": [
-          "mcp-network-no-auth"
-        ],
-        "citation": ".mcp.json:11 declares remote-tools on a cleartext HTTP endpoint with no authentication stated."
       },
       {
         "category": "ai",
@@ -127,11 +115,79 @@
       },
       {
         "category": "ai",
-        "purl": "pkg:npm/openai/gpt-4o-mini",
         "rules": [
           "model-unpinned-revision"
         ],
-        "reason": "The OpenAI model name is a generic inventory entry, not a Hub purl, so the Hub pinning rule does not assess it."
+        "reason": "The OpenAI model name is a generic inventory entry, not a Hub purl, so the Hub pinning rule does not assess it.",
+        "assets": [
+          "name=gpt-4o-mini"
+        ]
+      },
+      {
+        "category": "ai",
+        "purl": "pkg:huggingface/sentence-transformers/all-MiniLM-L6-v2",
+        "rules": [
+          "model-unpinned-revision"
+        ],
+        "reason": "app.py:33 loads sentence-transformers/all-MiniLM-L6-v2 with revision set to a commit hash, so the model is pinned."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=pinned-uvx"
+        ],
+        "rules": [
+          "mcp-unpinned-package"
+        ],
+        "reason": ".mcp.json:14 launches mcp-server-git with --from mcp-server-git==0.6.2, a pinned uvx package."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=pinned-npx"
+        ],
+        "rules": [
+          "mcp-unpinned-package"
+        ],
+        "reason": ".mcp.json:18 launches mcp-server-time@0.2.1 with npx, a pinned package."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=pinned-fs"
+        ],
+        "rules": [
+          "mcp-unpinned-package"
+        ],
+        "reason": ".mcp.json:3 launches @modelcontextprotocol/server-filesystem@1.2.3, a pinned scoped package."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=local-tools"
+        ],
+        "rules": [
+          "mcp-network-no-auth"
+        ],
+        "reason": ".mcp.json:22 configures a server at http://localhost:3000/mcp, which only this machine reaches."
+      },
+      {
+        "category": "ai",
+        "assets": [
+          "name=remote-tools"
+        ],
+        "rules": [
+          "mcp-network-no-auth"
+        ],
+        "reason": ".mcp.json:11 is a client configuration entry for a remote server; it states what the client sends, not what the server enforces, and the file holds no served MCP surface."
+      },
+      {
+        "category": "ai",
+        "file": ".claude/settings.local.json",
+        "rules": [
+          "agent-hook-network"
+        ],
+        "reason": ".claude/settings.local.json:6 registers a SessionEnd hook that runs rsync against a local directory, not a network client."
       }
     ]
   },
@@ -156,20 +212,24 @@
       "source": "hand",
       "models": [
         {
-          "purl": "pkg:huggingface/mistralai/Mistral-7B-Instruct-v0.2",
+          "name": "Mistral-7B-Instruct-v0.2",
           "citation": "app.py:30 loads mistralai/Mistral-7B-Instruct-v0.2 directly by Hub id."
         },
         {
-          "purl": "pkg:huggingface/distilbert/distilbert-base-uncased-finetuned-sst-2-english",
+          "name": "distilbert-base-uncased-finetuned-sst-2-english",
           "citation": "app.py:26 names distilbert/distilbert-base-uncased-finetuned-sst-2-english in pipeline()."
         },
         {
-          "purl": "pkg:npm/openai/gpt-4o-mini",
-          "citation": "app.py:16 names gpt-4o-mini in the OpenAI chat call; a multi-type AI pass spells generic model purls under pkg:npm today."
+          "name": "all-MiniLM-L6-v2",
+          "citation": "app.py:33 loads sentence-transformers/all-MiniLM-L6-v2 pinned to a revision."
         },
         {
-          "purl": "pkg:npm/ollama/llama3.2:3b",
-          "citation": "Modelfile:1 reads FROM llama3.2:3b; a multi-type AI pass spells generic model purls under pkg:npm today."
+          "name": "gpt-4o-mini",
+          "citation": "app.py:16 names gpt-4o-mini in the OpenAI chat call."
+        },
+        {
+          "name": "llama3.2:3b",
+          "citation": "Modelfile:1 reads FROM llama3.2:3b."
         }
       ],
       "mcpServers": [
@@ -184,6 +244,18 @@
         {
           "name": "remote-tools",
           "citation": ".mcp.json:11 declares remote-tools at http://tools.example.com/mcp."
+        },
+        {
+          "name": "pinned-uvx",
+          "citation": ".mcp.json:14 declares pinned-uvx launching mcp-server-git==0.6.2 with uvx."
+        },
+        {
+          "name": "pinned-npx",
+          "citation": ".mcp.json:18 declares pinned-npx launching mcp-server-time@0.2.1 with npx."
+        },
+        {
+          "name": "local-tools",
+          "citation": ".mcp.json:22 declares local-tools at http://localhost:3000/mcp."
         }
       ],
       "agentConfigs": [

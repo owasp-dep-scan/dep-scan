@@ -10,6 +10,17 @@
     },
     "remote-tools": {
       "url": "http://tools.example.com/mcp"
+    },
+    "pinned-uvx": {
+      "command": "uvx",
+      "args": ["--from", "mcp-server-git==0.6.2", "mcp-server-git"]
+    },
+    "pinned-npx": {
+      "command": "npx",
+      "args": ["-y", "mcp-server-time@0.2.1"]
+    },
+    "local-tools": {
+      "url": "http://localhost:3000/mcp"
     }
   }
 }

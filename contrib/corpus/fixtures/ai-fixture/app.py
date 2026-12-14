@@ -4,7 +4,7 @@ import requests
 import torch
 from flask import Flask, request
 from openai import OpenAI
-from transformers import AutoModelForCausalLM, pipeline
+from transformers import AutoModel, AutoModelForCausalLM, pipeline
 
 app = Flask(__name__)
 client = OpenAI()
@@ -29,6 +29,9 @@ def summarize():
 
 model = AutoModelForCausalLM.from_pretrained(
     "mistralai/Mistral-7B-Instruct-v0.2", trust_remote_code=True
+)
+pinned = AutoModel.from_pretrained(
+    "sentence-transformers/all-MiniLM-L6-v2", revision="8b3219a92973c328a8e22fadcfa821b5dc75636a"
 )
 weights = torch.load("weights.pt")
 blob = pickle.loads(b"")

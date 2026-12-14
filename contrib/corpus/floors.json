@@ -381,7 +381,7 @@
     {
       "item": "ai-fixture",
       "path": "joins.ai-inventory.matched",
-      "minimum": 9
+      "minimum": 13
     },
     {
       "item": "ai-fixture",

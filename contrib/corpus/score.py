@@ -43,6 +43,7 @@ import posixpath
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 from datetime import datetime, timezone
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1858,7 +1859,6 @@ def score_join_two_manifests(scan: ItemScan, labels: dict) -> dict:
     return scored
 
 
-#: The join evaluators, in the report order of the vision's table.
 def score_join_service_exposure(scan: ItemScan, labels: dict) -> dict:
     """Each labelled package must carry the exposure its joined service states.
 
@@ -1898,8 +1898,13 @@ def score_join_ai_inventory(scan: ItemScan, labels: dict) -> dict:
 
     An entry matches by its purl (comparable) or by the name its asset
     identity carries, against the evidence records' ``model``,
-    ``dataset``, ``mcp-server`` and ``agent-config`` assets. An entry
-    the inventory pass did not produce is a miss: the pass is the only
+    ``dataset``, ``mcp-server`` and ``agent-config`` assets. A model or
+    dataset names itself in its asset identity by purl, and cdxgen's
+    multi-type pass spells some model purls with the wrong type
+    (``pkg:npm/openai/gpt-4o-mini``), so a model or dataset entry's
+    ``name`` is compared with the last segment of that purl, whatever its
+    type or vendor, besides the identity name itself. An entry the
+    inventory pass did not produce is a miss: the pass is the only
     producer of these records, so a miss names a broken pass or a
     collector gap, never a clean inventory.
     """
@@ -1927,17 +1932,23 @@ def score_join_ai_inventory(scan: ItemScan, labels: dict) -> dict:
                 key, _, value = part.partition("=")
                 if key == "name":
                     name = value
-            by_kind.setdefault(str(getattr(asset, "type", "")), []).append((name, purls))
+            names = {name}
+            if str(getattr(asset, "type", "")) in ("model", "dataset") and name.startswith("pkg:"):
+                # The model's own name: the last segment of its purl, with
+                # the version and encoding removed.
+                tail = unquote(name.rsplit("/", 1)[-1].split("?", 1)[0])
+                names.add(tail.rsplit("@", 1)[0] if "@" in tail else tail)
+            by_kind.setdefault(str(getattr(asset, "type", "")), []).append((names, purls))
     matched = 0
     missed = []
     for kind, entry in expected:
         candidates = by_kind.get(kind, [])
         hit = False
-        for name, purls in candidates:
+        for names, purls in candidates:
             if entry.get("purl") and comparable_purl(entry["purl"]) in purls:
                 hit = True
                 break
-            if entry.get("name") and entry["name"] == name:
+            if entry.get("name") and entry["name"] in names:
                 hit = True
                 break
         if hit:
@@ -1952,6 +1963,7 @@ def score_join_ai_inventory(scan: ItemScan, labels: dict) -> dict:
     }
 
 
+#: The join evaluators, in the report order of the vision's table.
 JOIN_EVALUATORS = {
     "advisory-usage-reach": score_join_advisory_usage_reach,
     "route-package": score_join_route_package,

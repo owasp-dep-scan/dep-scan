@@ -1360,9 +1360,9 @@
     },
     {
       "name": "ai-fixture",
-      "description": "A Python and TypeScript AI project: an OpenAI chat handler taking its prompt from the request, two unpinned Hub model loads (one with trust_remote_code), a torch.load, a Modelfile and a GGUF reference, an .mcp.json with pinned, unpinned and cleartext HTTP servers, a .claude/settings.json with a network hook and wildcard permissions, and a skill. The labels separate what today's producers can fire from the hand truth no producer records yet.",
+      "description": "A Python and TypeScript AI project: an OpenAI chat handler taking its prompt from the request, two unpinned Hub model loads (one with trust_remote_code) and one pinned to a commit, a torch.load, a Modelfile and a GGUF reference, an .mcp.json with pinned npx and uvx servers, an unpinned one, a cleartext remote client entry and a localhost one, a .claude/settings.json with a network hook and wildcard permissions, a settings.local.json whose hook only runs rsync, and a skill. The labels separate what today's producers can fire from the hand truth no producer records yet.",
       "source": "fixture:ai-fixture",
-      "sha256": "86e1693778ad681cd80ac59a0217613a2382cd6ae62751471ae19635950cc0af",
+      "sha256": "90a49a046ff3a9398fcb010c87313f2f2c1fb85b582ef842614f47fb12159658",
       "license": "Apache-2.0",
       "storage": {
         "kind": "fixture",

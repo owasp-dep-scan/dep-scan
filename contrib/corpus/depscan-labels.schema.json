@@ -335,6 +335,14 @@
                 "$ref": "#/$defs/labelFile",
                 "description": "The negative control by file: no finding of this category with a location in this file. Omit to forbid the rules in every file."
               },
+              "assets": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/assetIdentity"
+                },
+                "description": "The negative control by asset: no finding of this category that names these assets (an MCP server by name, say). Combine it with rules so only the rules that must stay quiet are forbidden."
+              },
               "rules": {
                 "type": "array",
                 "items": {
