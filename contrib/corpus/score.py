@@ -1859,36 +1859,78 @@ def score_join_two_manifests(scan: ItemScan, labels: dict) -> dict:
 
 
 #: The join evaluators, in the report order of the vision's table.
+def _finding_exposures(findings: list, purl: str) -> set:
+    """The exposure values the scan's findings carry for one package.
+
+    Only findings that name the package (comparable purl) and carry an
+    exploitability block count; a finding whose exposure axis was not
+    assessed contributes ``not_assessed``."""
+    wanted = comparable_purl(purl)
+    values = set()
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+        if wanted not in {comparable_purl(component) for component in components}:
+            continue
+        axes = (finding.get("exploitability") or {}).get("axes")
+        if isinstance(axes, dict):
+            values.add(str(axes.get("exposure") or "not_assessed"))
+    return values
+
+
 def score_join_service_exposure(scan: ItemScan, labels: dict) -> dict:
-    """Each labelled package must carry the exposure its joined service states.
+    """Each labelled package must carry the exposure the labels say.
 
-    The answer is read from the scan's evidence records through the
-    same service index the exploitability grading uses, so a broken
-    service join (or a producer that stopped stating authentication)
-    reads as a miss here, not as a clean run: a package the labels say
-    a stated-authentication service serves must grade exposure
-    ``unlikely``, one a public service serves ``likely``, and one no
-    service joins to ``not_assessed``.
+    The answer is read from the scan's own findings: the exposure axis of
+    the findings that name the package, as the pipeline graded them, so
+    the join, the authentication reading and the grading are all under
+    test and none is recomputed here. A package no finding names has no
+    graded exposure; its answer is read from the service index of the
+    scan's evidence records, which is the only place such a package's
+    service join shows.
+
+    An entry carries ``exposure``, the hand truth read from the fixture
+    source, and may carry ``producerStates``: the answer the producers
+    give today when none of them states a fact the hand truth needs (a
+    producer that does not write a route's authentication reads as
+    unknown). A package at its hand truth is ``matched``; one at its
+    ``producerStates`` answer only is a ``gap``, a known producer limit;
+    anything else is ``missed``, a regression. ``consistent`` counts
+    matched and gap entries, so a floor on it fails on a regression and
+    a floor on ``matched`` rises when a producer starts stating the fact.
     """
-    from analysis_lib.findings.exploitability import service_package_index
-
     packages = ((labels.get("joins") or {}).get("service-exposure") or {}).get("packages") or []
     if not packages:
         return {"outcome": "partial", "reason": "the item labels no service-exposed packages"}
-    index = service_package_index(scan.evidence)
+    from analysis_lib.findings.exploitability import service_package_index
+
+    index = None
+    findings = scan.findings
     matched = 0
+    gaps = []
     missed = []
     for entry in packages:
-        found_entry = index.get(comparable_purl(entry["purl"]))
-        found = str(found_entry.get("exposure")) if found_entry else "not_assessed"
+        found_values = _finding_exposures(findings, entry["purl"])
+        if found_values:
+            found = sorted(found_values)[0] if len(found_values) == 1 else "mixed"
+        else:
+            if index is None:
+                index = service_package_index(scan.evidence)
+            found_entry = index.get(comparable_purl(entry["purl"]))
+            found = str(found_entry.get("exposure")) if found_entry else "not_assessed"
         if found == entry["exposure"]:
             matched += 1
+        elif entry.get("producerStates") is not None and found == entry["producerStates"]:
+            gaps.append({"purl": entry["purl"], "expected": entry["exposure"], "found": found})
         else:
             missed.append({"purl": entry["purl"], "expected": entry["exposure"], "found": found})
     return {
         "outcome": "partial" if missed else "measured",
         "packages": len(packages),
         "matched": matched,
+        "gaps": gaps,
+        "consistent": matched + len(gaps),
         "missed": missed,
     }
 

@@ -1335,9 +1335,9 @@
     },
     {
       "name": "services-fixture",
-      "description": "A Flask service whose two routes call a vulnerable requests pin, beside an OpenAPI document, a compose file and a route-less worker module importing six. No producer states authentication for a Flask route today, so the served packages grade exposure unknown and six, served by no route, keeps not_assessed.",
+      "description": "A Flask service with a public route (an explicit empty OpenAPI security requirement) that calls a vulnerable requests pin and a bearer-authenticated route that calls a vulnerable urllib3 pin, beside a compose file and a route-less worker module importing six. The hand truth is requests and flask likely, urllib3 unlikely and six not_assessed; no producer states a Flask route's authentication today, so the served packages grade unknown and the labels record that as a known gap.",
       "source": "fixture:services-fixture",
-      "sha256": "5d57ddaa9f9f2551fe52d35d5c9ec148b1e31b0d8b9d016fe0f50b0ec0f8707d",
+      "sha256": "54ef0452374eb6eb0ad2e4ad69ea386de3ead342c7476bbb03b896c39acc14bf",
       "license": "Apache-2.0",
       "storage": {
         "kind": "fixture",

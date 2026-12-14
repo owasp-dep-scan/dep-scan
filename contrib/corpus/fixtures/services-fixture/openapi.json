@@ -7,7 +7,12 @@
     }
   },
   "paths": {
-    "/public": {"get": {"responses": {"200": {"description": "ok"}}}},
+    "/public": {
+      "get": {
+        "security": [],
+        "responses": {"200": {"description": "ok"}}
+      }
+    },
     "/internal": {
       "get": {
         "security": [{"bearerAuth": []}],
