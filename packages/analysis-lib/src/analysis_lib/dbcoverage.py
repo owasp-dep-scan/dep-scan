@@ -38,6 +38,14 @@ DATA_STALE = "data-stale"
 
 APP_FLAVOR_PREFIX = "app"
 
+#: The component types that are models and datasets, which no advisory
+#: database describes whichever purl type names them.
+NO_ADVISORY_SOURCE_COMPONENT_TYPES = ("machine-learning-model", "data")
+
+#: The purl types vdb has no advisory source for: the Hub's own, and the
+#: generic type a locally described model or dataset uses.
+NO_ADVISORY_SOURCE_PURL_TYPES = ("huggingface", "generic")
+
 #: The purl types an application-only database does not carry. vdb builds
 #: those flavors with ``VDB_IGNORE_OS``, which drops the OS distro feeds
 #: (the ``deb``, ``rpm`` and ``apk`` rows vdb's OS group shards hold) and
@@ -195,13 +203,18 @@ class DatabaseCoverage:
         return True
 
     def note_no_advisory_source_components(self, components: Iterable[Any]) -> None:
-        """Record the model and dataset purls no advisory source covers.
+        """Record the model and dataset components no advisory source covers.
 
-        A Hugging Face purl type has no advisory source whatever
-        component type carries it; a ``generic`` purl has none only on a
-        model or dataset component, so a generic library package keeps
-        its own answer. Components are BOM component dicts of either
-        kind the scan loads: its packages, or the AI inventory BOM's.
+        A component is a model or a dataset by its component type
+        (``machine-learning-model``, ``data``), whatever purl type its
+        producer spelled: cdxgen's multi-type pass writes some model purls
+        as ``pkg:npm``, and that says nothing about npm. A purl type vdb has
+        no source for (:data:`NO_ADVISORY_SOURCE_PURL_TYPES`) is named by
+        that type; a model or dataset under any other purl type is named by
+        its component type. A library package under a type that has a
+        source keeps its own answer. Components are BOM component dicts of
+        either kind the scan loads: its packages, or the AI inventory
+        BOM's.
         """
         for component in components or []:
             if not isinstance(component, dict):
@@ -210,11 +223,15 @@ class DatabaseCoverage:
             if not isinstance(purl, str) or not purl.startswith("pkg:"):
                 continue
             ptype = purl_type_of(purl)
-            if ptype == "huggingface" or str(component.get("type") or "") in (
-                "machine-learning-model",
-                "data",
-            ):
-                self.no_advisory_source.setdefault(ptype, set()).add(purl)
+            component_type = str(component.get("type") or "")
+            is_model_or_data = component_type in NO_ADVISORY_SOURCE_COMPONENT_TYPES
+            if ptype == "huggingface":
+                key = ptype
+            elif is_model_or_data:
+                key = ptype if ptype in NO_ADVISORY_SOURCE_PURL_TYPES else component_type
+            else:
+                continue
+            self.no_advisory_source.setdefault(key, set()).add(purl)
 
     def record_components(self, pkg_list: List[Dict[str, Any]]) -> None:
         """Record what the database can say about every component a search
