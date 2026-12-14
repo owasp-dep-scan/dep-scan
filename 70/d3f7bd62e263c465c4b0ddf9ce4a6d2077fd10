@@ -1,0 +1,23 @@
+documentation/docs/reference/doctor.mdx
+  s_7318da1b9edd46::t_532c80b9a4fff8 131
+documentation/docs/targets/services.mdx
+  s_7318da1b9edd46::t_336adf06704c79 18-26,30-38,42-44,46,48,55,57
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_7318da1b9edd46::t_ba7761a162f6c5 803,812-815,818-822
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70d3f7bd62e263c465c4b0ddf9ce4a6d2077fd10",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
