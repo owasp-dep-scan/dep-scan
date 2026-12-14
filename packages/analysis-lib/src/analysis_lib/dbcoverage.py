@@ -412,9 +412,9 @@ class DatabaseCoverage:
             count = sum(len(components) for _t, components in no_source)
             types = ", ".join(t for t, _c in no_source)
             lines.append(
-                f"No advisory source: purl type(s) {types} carry {count} model or dataset "
-                "component(s) no advisory database covers; they were not matched and are "
-                "not assessed as clean."
+                f"No advisory source: {count} model or dataset component(s) ({types}) "
+                "have no advisory database that covers them; they were not matched and "
+                "are not assessed as clean."
             )
         return lines
 
