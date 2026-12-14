@@ -1,0 +1,31 @@
+depscan/lib/boundary_inventory.py
+  s_09cb932ce62893::t_a29c391db6e768 50,54-60,78-85
+test/test_bom.py
+  s_09cb932ce62893::t_cb42fec2e1379e 578-580
+  s_09cb932ce62893::t_169646bd01612f 482-577,581-592,596-627,629-634
+  s_09cb932ce62893::t_69fe18ada1114c 635-636
+  s_09cb932ce62893::t_6d62475631aa83 593-595,628
+depscan/lib/pipeline.py
+  s_09cb932ce62893::t_fcd56a7e9160c0 3935
+depscan/lib/bom.py
+  s_09cb932ce62893::t_fe51ca999c3df5 2077,2080-2091,2094-2105
+  s_09cb932ce62893::t_7e13a10733e345 2458,2465-2470,2478,2491-2499,2501-2502
+  s_09cb932ce62893::t_9706782abc9fbe 1613-1618,1623
+  s_09cb932ce62893::t_e3e7b7a2385854 2076,2078-2079,2092-2093
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66adb2d8355cc8340f136122db13465ab1b7d9ae",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

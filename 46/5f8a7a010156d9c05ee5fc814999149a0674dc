@@ -1,0 +1,25 @@
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_b8c4caa2676327 1308,1334
+.github/workflows/join-eval.yml
+  s_7318da1b9edd46::t_c6c40182bea762 33-34,57,112
+documentation/docs/Develop/measuring.mdx
+  s_7318da1b9edd46::t_c6c40182bea762 274-276
+test/test_corpus_workflow.py
+  s_7318da1b9edd46::t_c6c40182bea762 69-70,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "465f8a7a010156d9c05ee5fc814999149a0674dc",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

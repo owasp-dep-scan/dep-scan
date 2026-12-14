@@ -1,0 +1,22 @@
+test/test_memsafe_contract_stage.py
+  s_09cb932ce62893::t_5f26b1fd2fff8d 109,120-129
+test/test_source_to_binary_link.py
+  s_09cb932ce62893::t_192547763390be 382
+  s_09cb932ce62893::t_f8cfa1a9074f66 352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dcea9450d8e407319ccc699c428dba54f6fea45c",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

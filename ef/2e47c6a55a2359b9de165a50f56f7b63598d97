@@ -1,0 +1,33 @@
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_e68a894660a9f9 1363,1365
+contrib/corpus/fixtures/ai-fixture/.claude/settings.local.json
+  s_7318da1b9edd46::t_f509d1c370e78b 1-11
+contrib/corpus/fixtures/ai-fixture/.mcp.json
+  s_7318da1b9edd46::t_78b2b5ed1d79d4 13-23
+contrib/corpus/fixtures/ai-fixture/app.py
+  s_7318da1b9edd46::t_23c709e3148226 7,33-35
+contrib/corpus/floors.json
+  s_7318da1b9edd46::t_4ef2f476cf6b7f 384
+contrib/corpus/labels/ai-fixture.json
+  s_7318da1b9edd46::t_426bf3453cb314 33-35,40-42,121-190,215,219,223-228,231-232,247-258
+contrib/corpus/score.py
+  s_7318da1b9edd46::t_0144e9be46cb05 46,1901-1907,1935-1941,1947,1951,1966
+test/test_corpus_joins.py
+  s_7318da1b9edd46::t_4dde50952bbd45 549-611
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef2e47c6a55a2359b9de165a50f56f7b63598d97",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

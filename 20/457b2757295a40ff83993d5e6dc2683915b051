@@ -1,0 +1,21 @@
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_7318da1b9edd46::t_e3e52de245a0be 486-501
+test/test_memsafe_contract_adapter.py
+  s_7318da1b9edd46::t_e3e52de245a0be 260-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20457b2757295a40ff83993d5e6dc2683915b051",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

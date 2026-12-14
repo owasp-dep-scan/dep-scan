@@ -1,0 +1,22 @@
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  h_0926447d100ad2 774-886,975
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  h_0926447d100ad2 797-800,814-815
+packages/analysis-lib/src/analysis_lib/evidence/adapters/rusi.py
+  h_0926447d100ad2 722-727
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  h_0926447d100ad2 5-7,27,357-526,539-546,568,619,650,677-680,696-702,759-771,848-852,861-865,870-873
+packages/analysis-lib/tests/test_service_exposure.py
+  h_0926447d100ad2 1-268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb2acdd207920916076a8657a34d61257145db71",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

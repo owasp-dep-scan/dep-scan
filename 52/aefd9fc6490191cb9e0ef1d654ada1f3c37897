@@ -1,0 +1,22 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint_memory_safety.py
+  s_7318da1b9edd46::t_0146bccecfc488 359-366,368-372,375-380
+  s_7318da1b9edd46::t_36c53a58652529 367
+test/test_blint_memory_safety_adapter.py
+  s_7318da1b9edd46::t_ed25a7c7fd47f7 596-616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52aefd9fc6490191cb9e0ef1d654ada1f3c37897",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

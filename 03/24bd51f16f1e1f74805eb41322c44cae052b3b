@@ -1,0 +1,19 @@
+contrib/corpus/floors.json
+  s_a2d7ee18d9f36f::t_41a100fcb262f5 330-339,359-360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0324bd51f16f1e1f74805eb41322c44cae052b3b",
+  "prompts": {},
+  "sessions": {
+    "s_a2d7ee18d9f36f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_647d8c03-7a8a-4ceb-a4f7-461feeac8528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

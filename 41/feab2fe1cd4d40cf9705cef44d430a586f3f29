@@ -1,0 +1,32 @@
+agent-plugin/evals/select-depscan-saasbom-aibom/graders/runs-the-command.md
+  h_0926447d100ad2 1-6
+agent-plugin/evals/select-depscan-saasbom-aibom/graders/skill-fired.md
+  h_0926447d100ad2 1-5
+agent-plugin/evals/select-depscan-saasbom-aibom/prompt.md
+  h_0926447d100ad2 1-8
+agent-plugin/skills/depscan-saasbom-aibom/SKILL.md
+  h_0926447d100ad2 1-93
+agent-plugin/skills/depscan-supply-chain/SKILL.md
+  h_0926447d100ad2 58-65,122-125
+documentation/docs/targets/ai.mdx
+  h_0926447d100ad2 1-44
+documentation/docs/targets/services.mdx
+  h_0926447d100ad2 1-39
+documentation/docs/targets/source-repositories.mdx
+  h_0926447d100ad2 59
+documentation/docs/targets/supply-chain.mdx
+  h_0926447d100ad2 31,35
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  h_0926447d100ad2 150-151,154,166,225,235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41feab2fe1cd4d40cf9705cef44d430a586f3f29",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

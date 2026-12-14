@@ -1,0 +1,67 @@
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 38,800-847,853-859,861,863,876,878-879,886-890,893-896,911-917,920-922,938-946,963-965
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 39-43,371,384,388-389,473-476,484-488
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 6670-6675
+packages/analysis-lib/tests/test_service_merged_shapes.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 1-523
+test/test_corpus_joins.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 612-673
+contrib/corpus/fixtures/services-fixture/requirements.txt
+  s_7318da1b9edd46::t_d4fec8e32b6fee 4
+contrib/corpus/depscan.corpus.json
+  s_7318da1b9edd46::t_d4fec8e32b6fee 1338,1340
+documentation/docs/reference/doctor.mdx
+  s_7318da1b9edd46::t_d4fec8e32b6fee 131
+test/test_mcp_tools.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 2045-2104
+contrib/corpus/fixtures/services-fixture/app.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 4,20-23
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdxgen.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 149-153,512-546,552-559,561-566,568-578,580,582-586,588-592,596,600,605-655,660-661,663,666-675,700-701,706,711-712,717,769-773,776,779,781-786,801,803,807-808,813-817,829-830,834-877,880-881,884-900,908,910-970,975-976,983-984,989,1010-1020,1022,1026,1032,1038,1045,1047,1049,1051,1054,1064,1068-1082,1084,1090,1094,1317-1326,1330-1332,1336-1337,1345
+contrib/corpus/score.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 1862-1881,1883-1901,1906-1909,1911,1914-1921,1924-1925,1932-1933
+depscan/lib/service_ai_review.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 15,80-84,93,130-134
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 803,812-815,818-822
+contrib/corpus/depscan-labels.schema.json
+  s_7318da1b9edd46::t_d4fec8e32b6fee 844-849
+contrib/corpus/floors.json
+  s_7318da1b9edd46::t_d4fec8e32b6fee 3,369,373-374
+documentation/docs/targets/services.mdx
+  s_7318da1b9edd46::t_d4fec8e32b6fee 18-26,30-38,42-44,46,48,55,57
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 900
+packages/analysis-lib/src/analysis_lib/findings/service_ai_convert.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 28,282-285,322-326
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-response.schema.json
+  s_7318da1b9edd46::t_d4fec8e32b6fee 66-67
+contrib/corpus/labels/services-fixture.json
+  s_7318da1b9edd46::t_d4fec8e32b6fee 19,23-31,35-37
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_services-output.schema.json
+  s_7318da1b9edd46::t_d4fec8e32b6fee 94-97
+packages/analysis-lib/tests/test_evidence_cdxgen_services.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 116-117,147-151
+packages/analysis-lib/src/analysis_lib/evidence/service_facts.py
+  s_7318da1b9edd46::t_d4fec8e32b6fee 1-169
+contrib/corpus/fixtures/services-fixture/openapi.json
+  s_7318da1b9edd46::t_d4fec8e32b6fee 10-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "16140110c72e3801bb53dcdd116d1b114b2ade3e",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

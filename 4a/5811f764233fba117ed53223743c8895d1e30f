@@ -1,0 +1,22 @@
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_7318da1b9edd46::t_6d2ad08d167173 919-920,1067-1070,1083-1086,1089-1092,1095-1101,1105-1107,1110-1111,1115-1123,1127-1128,1130,1214
+  s_7318da1b9edd46::t_81989d7caa4d11 1087-1088,1093-1094
+packages/analysis-lib/tests/test_exploitability.py
+  s_7318da1b9edd46::t_a875c6021144c2 1722-1771
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a5811f764233fba117ed53223743c8895d1e30f",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,89 @@
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_a2d7ee18d9f36f::t_d11858a8915b9e 86,93,100,111,113
+depscan/lib/crypto_inventory.py
+  s_a2d7ee18d9f36f::t_92c397613ad569 257-260
+  s_a2d7ee18d9f36f::t_de38c6aff9a3e4 699-703,710,712-713,715-716,718-720
+  s_a2d7ee18d9f36f::t_77a5047f903561 30-31
+  s_a2d7ee18d9f36f::t_29739e7dd1fbfe 691-695
+  s_a2d7ee18d9f36f::t_533fd9bc43d183 704-709,711,714,717,721
+  s_a2d7ee18d9f36f::t_ba8fbea365f8a4 589-590
+  s_a2d7ee18d9f36f::t_a413a3878e801a 219,221-226,231,251
+  s_a2d7ee18d9f36f::t_d0b36782dde26a 265,268-276
+  s_a2d7ee18d9f36f::t_048eae70d4e5fe 588,601
+  s_a2d7ee18d9f36f::t_b161dcffce043d 263-264,267,277-281
+  s_a2d7ee18d9f36f::t_eaecb3841474fc 650
+packages/analysis-lib/src/analysis_lib/data/exploitability_rules.yaml
+  s_a2d7ee18d9f36f::t_c2899b219ab756 74-102
+  s_a2d7ee18d9f36f::t_bf665f16d6c5b8 9,11-13
+test/test_doctor.py
+  s_a2d7ee18d9f36f::t_0bc13a2c5dab73 1347-1349,1351-1353,1361,1363-1365
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_a2d7ee18d9f36f::t_6caa83d5190f00 860-868
+  s_a2d7ee18d9f36f::t_d3c7e24dec593b 310-316,336
+  s_a2d7ee18d9f36f::t_547457a2356e84 398-402
+  s_a2d7ee18d9f36f::t_3ba2829a30ba5d 83-88,96,100
+  s_a2d7ee18d9f36f::t_70cb2690edcf57 526-529
+  s_a2d7ee18d9f36f::t_be32c52fecc985 797-805,811-822,831-836
+  s_a2d7ee18d9f36f::t_3739afb306aa8c 694-705,707,711-729
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_a2d7ee18d9f36f::t_d2f14ca19a0816 349,362-369
+depscan/lib/pipeline.py
+  s_a2d7ee18d9f36f::t_e40efe16805122 3236-3247
+  s_a2d7ee18d9f36f::t_1ca652d0380761 3277-3278,3280-3291
+  s_a2d7ee18d9f36f::t_7bdc662dc2d07d 3276,3279,3292-3293,3295-3296,3299-3308,3315-3318,3320,3322,3324-3326
+  s_a2d7ee18d9f36f::t_ca89faca9233d7 3252-3253,3268-3272
+  s_a2d7ee18d9f36f::t_3b14b443fe9ada 3192-3199
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_a2d7ee18d9f36f::t_f8fc48eecb8d8d 441-442,448
+  s_a2d7ee18d9f36f::t_a63bf0b5156fc1 1-302,307-431,435-440,446-447,449-450,454-479,492-720,722-730,735-741,745,752,754-755,757-762
+  s_a2d7ee18d9f36f::t_f1156278d53cb2 721,731-734,753,756
+  s_a2d7ee18d9f36f::t_e36a1cbe81ac6a 742-744,746-751
+  s_a2d7ee18d9f36f::t_851340d57c1664 482-484,486-490
+  s_a2d7ee18d9f36f::t_cb5644621522a3 303-306
+  s_a2d7ee18d9f36f::t_47e54e9a734905 432-434,443-445,451-453,480-481,485,491
+packages/analysis-lib/tests/test_focus_rules.py
+  s_a2d7ee18d9f36f::t_d11858a8915b9e 97
+test/test_pipeline.py
+  s_a2d7ee18d9f36f::t_0c6d22b2511448 475-477,909-915
+test/test_check_registry.py
+  s_a2d7ee18d9f36f::t_a39885da9f54f4 141-164
+packages/analysis-lib/src/analysis_lib/data/focus_rules.yaml
+  s_a2d7ee18d9f36f::t_8eb2312f6e66ad 187-198
+documentation/docs/reference/doctor.mdx
+  s_a2d7ee18d9f36f::t_485456ad0ac386 132
+  s_a2d7ee18d9f36f::t_20755e9a79a18c 136
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_a2d7ee18d9f36f::t_44f1b708eba1e7 63-75,77-79
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_a2d7ee18d9f36f::t_a21825cb41f671 643-673
+  s_a2d7ee18d9f36f::t_cf087031e5cf45 798
+  s_a2d7ee18d9f36f::t_4ee7cee830bb18 842-845,853,868-873,877
+  s_a2d7ee18d9f36f::t_95a04441cf16b7 778-785,788-793
+  s_a2d7ee18d9f36f::t_c05876c00994e9 392-394
+  s_a2d7ee18d9f36f::t_5d013658d9b6fe 980,983-984,987,993
+  s_a2d7ee18d9f36f::t_72d99ef9d664a0 417-428
+  s_a2d7ee18d9f36f::t_91b2ca9e190532 28-35
+  s_a2d7ee18d9f36f::t_8823bf6db2b6d9 65-74
+  s_a2d7ee18d9f36f::t_30603ae3eba358 714-769
+  s_a2d7ee18d9f36f::t_58092cfcb8967a 16,19-21
+  s_a2d7ee18d9f36f::t_301d8cdb3ed7ad 831-841,846-852,854-867,874-876,878-925
+  s_a2d7ee18d9f36f::t_783f10303f81c5 936-944,951-953,976-977,992,996-1001
+  s_a2d7ee18d9f36f::t_2afe6ef0dd7502 416
+  s_a2d7ee18d9f36f::t_654d3e7879d093 794
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3686f8061f123e6cd3f087e5d28a6a0403a2de31",
+  "prompts": {},
+  "sessions": {
+    "s_a2d7ee18d9f36f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_647d8c03-7a8a-4ceb-a4f7-461feeac8528",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,255 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint.py
+  s_7318da1b9edd46::t_fb63215794e3a2 384-386
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_7318da1b9edd46::t_fb63215794e3a2 136,715-717,746-750,786-790,796-800,809-813,849-851,864-866,979-981,1059-1060,1063
+packages/analysis-lib/tests/test_utils.py
+  s_7318da1b9edd46::t_fb63215794e3a2 381-383,405-407,642-663
+test/test_crypto_redaction.py
+  s_7318da1b9edd46::t_fb63215794e3a2 34,36,79-88,114-116
+test/test_crypto_stage.py
+  s_7318da1b9edd46::t_fb63215794e3a2 117,135,161,167,250,254,268,281
+packages/analysis-lib/tests/test_sarif_write.py
+  s_7318da1b9edd46::t_fb63215794e3a2 200-202,407,567-569
+test/test_focus_document.py
+  s_7318da1b9edd46::t_fb63215794e3a2 626
+test/test_doctor.py
+  s_7318da1b9edd46::t_fb63215794e3a2 1063,1445-1447,1458-1460,1467-1469,1497-1499
+depscan/mcp_server/resources.py
+  s_7318da1b9edd46::t_fb63215794e3a2 208
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_7318da1b9edd46::t_fb63215794e3a2 254-257,387-389,401-405
+test/test_mcp_resources.py
+  s_7318da1b9edd46::t_fb63215794e3a2 179-185,389,602
+test/test_memory_safety_stage.py
+  s_7318da1b9edd46::t_fb63215794e3a2 55-61,149,224-229,272-274,504-506,603-605,618-620,640-642,724,731
+contrib/check_agent_plugin.py
+  s_7318da1b9edd46::t_fb63215794e3a2 44,68,73
+packages/analysis-lib/tests/test_evidence_schema.py
+  s_7318da1b9edd46::t_fb63215794e3a2 341
+test/test_exclusions.py
+  s_7318da1b9edd46::t_fb63215794e3a2 157-165,185-193
+test/test_install_path_attribution.py
+  s_7318da1b9edd46::t_fb63215794e3a2 100,118,283-291
+packages/analysis-lib/tests/test_crypto_adapter.py
+  s_7318da1b9edd46::t_fb63215794e3a2 148-150,182-184,247,264,300-304,436-438,487,495-498,509,525-533,614-617
+contrib/gen_agent_manifests.py
+  s_7318da1b9edd46::t_fb63215794e3a2 54,270,274,300
+packages/analysis-lib/tests/test_vdr_write.py
+  s_7318da1b9edd46::t_fb63215794e3a2 290
+packages/analysis-lib/src/analysis_lib/evidence/adapters/crypto.py
+  s_7318da1b9edd46::t_fb63215794e3a2 207-209,226-229,253-255,711-713,855,880,918-920,1072,1087-1089,1269,1283-1287,1304,1336-1338,1356-1358,1363-1365,1385-1387,1453,1651-1654,1723
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_7318da1b9edd46::t_fb63215794e3a2 87,200,223,242,245-246,514-517
+packages/analysis-lib/tests/test_vex_status.py
+  s_7318da1b9edd46::t_fb63215794e3a2 290
+test/test_binary_report.py
+  s_7318da1b9edd46::t_fb63215794e3a2 65
+test/test_crypto_producers.py
+  s_7318da1b9edd46::t_fb63215794e3a2 92-95,165-167,221-230,257,261-264,277-283,311,352
+depscan/lib/bom.py
+  s_7318da1b9edd46::t_fb63215794e3a2 787-790,796
+depscan/lib/doctor.py
+  s_7318da1b9edd46::t_fb63215794e3a2 792-794,1366-1371
+packages/analysis-lib/src/analysis_lib/findings/assets.py
+  s_7318da1b9edd46::t_fb63215794e3a2 206,492-495
+test/test_memory_safety_fixtures.py
+  s_7318da1b9edd46::t_fb63215794e3a2 317
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint_memory_safety.py
+  s_7318da1b9edd46::t_fb63215794e3a2 375
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memsafe_contract.py
+  s_7318da1b9edd46::t_fb63215794e3a2 284
+test/test_binary_hardening_axis.py
+  s_7318da1b9edd46::t_fb63215794e3a2 72-74
+test/test_scan_handles.py
+  s_7318da1b9edd46::t_fb63215794e3a2 88
+contrib/bench_scan.py
+  s_7318da1b9edd46::t_fb63215794e3a2 25-27,33
+test/test_memory_safety_adapter.py
+  s_7318da1b9edd46::t_fb63215794e3a2 252-259,269-276
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_7318da1b9edd46::t_fb63215794e3a2 312-316,492-495,675,677,1046-1048
+test/test_docs_lessons.py
+  s_7318da1b9edd46::t_fb63215794e3a2 86,107
+test/test_v7_scan.py
+  s_7318da1b9edd46::t_fb63215794e3a2 1749-1754,1784-1787,1799-1801,1907
+test/test_v7_version_help_config.py
+  s_7318da1b9edd46::t_fb63215794e3a2 141
+test/test_v7_vdb.py
+  s_7318da1b9edd46::t_fb63215794e3a2 104,239-241,310-312,325
+test/test_corpus_scorer.py
+  s_7318da1b9edd46::t_fb63215794e3a2 1023-1029,1063,1107
+contrib/corpus/score.py
+  s_7318da1b9edd46::t_fb63215794e3a2 1368-1372
+packages/analysis-lib/tests/test_clusters.py
+  s_7318da1b9edd46::t_fb63215794e3a2 66-74,97-102,171-174,187-189,252-257,267-269,273-275,327-329,365-367,397-399,406-409,436,470-472,497-499,518-520,559-567,570-575,588-590
+packages/analysis-lib/tests/test_findings_schema.py
+  s_7318da1b9edd46::t_fb63215794e3a2 289,352-365,660-664
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  s_7318da1b9edd46::t_fb63215794e3a2 87-89
+packages/analysis-lib/src/analysis_lib/vex/openvex.py
+  s_7318da1b9edd46::t_fb63215794e3a2 56
+test/test_source_to_binary_link.py
+  s_7318da1b9edd46::t_fb63215794e3a2 173,191,210,217,240
+test/test_check_registry.py
+  s_7318da1b9edd46::t_fb63215794e3a2 94-96,518
+test/test_mcp_session.py
+  s_7318da1b9edd46::t_fb63215794e3a2 552-555
+depscan/lib/focus.py
+  s_7318da1b9edd46::t_fb63215794e3a2 232
+test/test_golem_integration.py
+  s_7318da1b9edd46::t_fb63215794e3a2 612,620
+test/test_agent_plugin_hooks.py
+  s_7318da1b9edd46::t_fb63215794e3a2 22,173
+test/test_mcp_core.py
+  s_7318da1b9edd46::t_fb63215794e3a2 82,136,349,561,575
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_7318da1b9edd46::t_fb63215794e3a2 90-92,317-319
+test/test_bom_per_root.py
+  s_7318da1b9edd46::t_fb63215794e3a2 46,60-62,78-80,95,146-148,174-176,185-187,200-202,290,375-377,457,624-626,651-657,664,671-677,686-688
+packages/analysis-lib/tests/test_crypto_reach.py
+  s_7318da1b9edd46::t_fb63215794e3a2 80-87,109-120,146-151,172-177,669
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  s_7318da1b9edd46::t_fb63215794e3a2 207-214,280,394,446
+packages/analysis-lib/src/analysis_lib/findings/fingerprint.py
+  s_7318da1b9edd46::t_fb63215794e3a2 93
+packages/xbom-lib/src/xbom_lib/dosai.py
+  s_7318da1b9edd46::t_fb63215794e3a2 581
+test/test_projects.py
+  s_7318da1b9edd46::t_fb63215794e3a2 15-20,82,101
+test/test_memory_safety_args.py
+  s_7318da1b9edd46::t_fb63215794e3a2 254-260,329-332,353-361,380
+test/test_blint_memory_safety_adapter.py
+  s_7318da1b9edd46::t_fb63215794e3a2 59-61,126-128,169,172,240-246,412-416,430-435
+packages/analysis-lib/tests/test_vex.py
+  s_7318da1b9edd46::t_fb63215794e3a2 1290,1341
+packages/analysis-lib/tests/test_decisions.py
+  s_7318da1b9edd46::t_fb63215794e3a2 935
+test/test_agent_plugin_check.py
+  s_7318da1b9edd46::t_fb63215794e3a2 95-99,145-148,163-165,178-180,194-195
+build/sea-hooks/verify_versions.py
+  s_7318da1b9edd46::t_fb63215794e3a2 61,88,125-126,139,142
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_7318da1b9edd46::t_fb63215794e3a2 524,725,732,736
+test/test_kosi_reachability.py
+  s_7318da1b9edd46::t_fb63215794e3a2 91
+depscan/lib/focus_render.py
+  s_7318da1b9edd46::t_fb63215794e3a2 325-327,550
+depscan/mcp_server/confinement.py
+  s_7318da1b9edd46::t_fb63215794e3a2 122,125
+depscan/lib/vex_write.py
+  s_7318da1b9edd46::t_fb63215794e3a2 231
+test/test_memsafe_contract_adapter.py
+  s_7318da1b9edd46::t_fb63215794e3a2 123-125,134-136
+test/test_sarif_files.py
+  s_7318da1b9edd46::t_fb63215794e3a2 328
+test/test_v7_rich_views.py
+  s_7318da1b9edd46::t_fb63215794e3a2 31-33,64-66,110-112,150-152,278-283,288-290
+test/test_memory_safety_convert.py
+  s_7318da1b9edd46::t_fb63215794e3a2 78-96,227-232,235-240
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_7318da1b9edd46::t_fb63215794e3a2 269
+depscan/commands/translate.py
+  s_7318da1b9edd46::t_fb63215794e3a2 316
+packages/analysis-lib/tests/test_crypto_convert.py
+  s_7318da1b9edd46::t_fb63215794e3a2 156-158,167-171,201,216,254,293-295,300-302,320-324,357-359,363-365,441-443,448-451,471-473
+build/sea-hooks/rt-depscan-cdxgen.py
+  s_7318da1b9edd46::t_fb63215794e3a2 24,28,30,33,37,39
+depscan/lib/tomlparse.py
+  s_7318da1b9edd46::t_fb63215794e3a2 59,189,192
+test/test_crypto_inventory.py
+  s_7318da1b9edd46::t_fb63215794e3a2 234,239-241
+test/test_bom.py
+  s_7318da1b9edd46::t_fb63215794e3a2 540,694-696
+packages/analysis-lib/tests/test_evidence_blint.py
+  s_7318da1b9edd46::t_fb63215794e3a2 206-207
+depscan/lib/scan_query.py
+  s_7318da1b9edd46::t_fb63215794e3a2 206-208
+test/test_tomlparse.py
+  s_7318da1b9edd46::t_fb63215794e3a2 108
+depscan/lib/decisions.py
+  s_7318da1b9edd46::t_fb63215794e3a2 769,820
+packages/analysis-lib/tests/test_selectors_registry.py
+  s_7318da1b9edd46::t_fb63215794e3a2 53-55,82-106,284,343-352,366-368,420-424
+test/test_deep_option.py
+  s_7318da1b9edd46::t_fb63215794e3a2 78,83
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_fb63215794e3a2 533
+test/test_cli_inputs.py
+  s_7318da1b9edd46::t_fb63215794e3a2 218
+test/test_cdxgen_callsites_slice.py
+  s_7318da1b9edd46::t_fb63215794e3a2 49
+test/test_crypto_store_rebuild.py
+  s_7318da1b9edd46::t_fb63215794e3a2 96-102,116-118,127-133
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_fb63215794e3a2 47-58,133,1476-1479,1518-1524,1556-1562,1777-1780,4193-4194,4508,5179,5210-5212,5216-5223,5235,5833
+test/test_evidence_wiring.py
+  s_7318da1b9edd46::t_fb63215794e3a2 776,1978-1980
+test/test_memsafe_contract_stage.py
+  s_7318da1b9edd46::t_fb63215794e3a2 81-87,120-126,199-201,217-219,236,244-250,291,339,354-360
+test/test_blint_reviews.py
+  s_7318da1b9edd46::t_fb63215794e3a2 61-63,187,222,266-268,359-365,522-525
+packages/analysis-lib/tests/test_findings_model.py
+  s_7318da1b9edd46::t_fb63215794e3a2 108-110
+test/test_agent_plugin_manifests.py
+  s_7318da1b9edd46::t_fb63215794e3a2 73-74
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdx_audit.py
+  s_7318da1b9edd46::t_fb63215794e3a2 245
+packages/analysis-lib/tests/test_vex_documents.py
+  s_7318da1b9edd46::t_fb63215794e3a2 216
+packages/xbom-lib/src/xbom_lib/rusi.py
+  s_7318da1b9edd46::t_fb63215794e3a2 459
+test/test_v7_validate_report.py
+  s_7318da1b9edd46::t_fb63215794e3a2 32-34,274,287
+packages/analysis-lib/tests/test_cdx_audit_convert.py
+  s_7318da1b9edd46::t_fb63215794e3a2 44-46,109,124,223-225,428-433
+test/test_v7_verbs.py
+  s_7318da1b9edd46::t_fb63215794e3a2 73-76,481,601,831
+depscan/lib/sarif.py
+  s_7318da1b9edd46::t_fb63215794e3a2 206
+test/test_vdr_fixtures.py
+  s_7318da1b9edd46::t_fb63215794e3a2 167,177
+packages/analysis-lib/tests/test_exploitability.py
+  s_7318da1b9edd46::t_fb63215794e3a2 112,133-135,172-174,210-215,226-228,272-292,370,1812,1939-1941,1946,1979-1981
+packages/analysis-lib/tests/test_focus_rules.py
+  s_7318da1b9edd46::t_fb63215794e3a2 98,689-690
+packages/analysis-lib/tests/test_findings_fingerprint.py
+  s_7318da1b9edd46::t_fb63215794e3a2 39-41,61,156-158,185-187,204-209
+packages/analysis-lib/tests/test_findings_assets.py
+  s_7318da1b9edd46::t_fb63215794e3a2 296-300,348-355,611-616
+test/test_markdown_report.py
+  s_7318da1b9edd46::t_fb63215794e3a2 191-193
+packages/server-lib/src/server_lib/simple.py
+  s_7318da1b9edd46::t_fb63215794e3a2 776
+test/test_vex_command.py
+  s_7318da1b9edd46::t_fb63215794e3a2 249-250,256-257,339-340,427,583,683-686,730
+depscan/lib/crypto_inventory.py
+  s_7318da1b9edd46::t_fb63215794e3a2 543-545,661,674,716-718,850,944
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_7318da1b9edd46::t_fb63215794e3a2 69,71,186-189,223,251,431,453-455,528,660
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_7318da1b9edd46::t_fb63215794e3a2 77,106,119,243-246
+test/test_finding_counts.py
+  s_7318da1b9edd46::t_fb63215794e3a2 62
+depscan/lib/memory_safety.py
+  s_7318da1b9edd46::t_fb63215794e3a2 303,624
+depscan/mcp_server/server.py
+  s_7318da1b9edd46::t_fb63215794e3a2 227
+test/test_pipeline.py
+  s_7318da1b9edd46::t_fb63215794e3a2 945,2475-2477
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e1d5c51a28fbc506f2ed0713cdebb2cd527e41d",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

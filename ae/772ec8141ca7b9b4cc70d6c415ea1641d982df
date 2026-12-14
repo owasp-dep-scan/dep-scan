@@ -1,0 +1,31 @@
+agent-plugin/skills/depscan-saasbom-aibom/SKILL.md
+  s_7318da1b9edd46::t_38bedb7a602c17 12-15,52-58,74-76,83-93
+agent-plugin/skills/depscan-supply-chain/SKILL.md
+  s_7318da1b9edd46::t_89d55286d280fd 61-64
+documentation/docs/reference/doctor.mdx
+  s_7318da1b9edd46::t_4e579544e33d4f 132
+documentation/docs/targets/ai.mdx
+  s_7318da1b9edd46::t_d8065def393d95 8,16,18,20,24,28-30,32,34-36,46-48
+documentation/docs/targets/supply-chain.mdx
+  s_7318da1b9edd46::t_827d579a4c4592 35
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_2960bd4c06bddd 166
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_7318da1b9edd46::t_c16a0e9c32852d 838-839,842-845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae772ec8141ca7b9b4cc70d6c415ea1641d982df",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

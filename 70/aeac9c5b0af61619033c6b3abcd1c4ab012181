@@ -1,0 +1,33 @@
+packages/analysis-lib/src/analysis_lib/evidence/service_facts.py
+  s_7318da1b9edd46::t_9d592ec575851e 1-169
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_7318da1b9edd46::t_7f055959e48f61 38,800-847,853-859,861,863,876,878-879,886-890,893-896,911-917,920-922,938-946,963-965
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdxgen.py
+  s_7318da1b9edd46::t_8cd84a21264616 149-153,512-546,552-559,561-566,568-578,580,582-586,588-592,596,600,605-655,660-661,663,666-675,700-701,706,711-712,717,769-773,776,779,781-786,801,803,807-808,813-817,829-830,834-877,880-881,884-900,908,910-970,975-976,983-984,989,1010-1020,1022,1026,1032,1038,1045,1047,1049,1051,1054,1064,1068-1082,1084,1090,1094,1317-1326,1330-1332,1336-1337,1345
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_7318da1b9edd46::t_cc07eb5bba1d2d 39-43,371,384,388-389,473-476,484-488
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_services-output.schema.json
+  s_7318da1b9edd46::t_826b860e11c3d4 94-97
+packages/analysis-lib/src/analysis_lib/findings/service_ai_convert.py
+  s_7318da1b9edd46::t_cf72064fb43a9c 25,279-282,319-323
+packages/analysis-lib/tests/test_evidence_cdxgen_services.py
+  s_7318da1b9edd46::t_6fa774f4db5b52 116-117,147-151
+packages/analysis-lib/tests/test_service_merged_shapes.py
+  s_7318da1b9edd46::t_113a961c751884 1-502
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70aeac9c5b0af61619033c6b3abcd1c4ab012181",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+test/test_doctor.py
+  s_09cb932ce62893::t_56f83246d8cd00 1055-1057
+  s_09cb932ce62893::t_171d7e8a4b458f 1046-1054,1058-1085
+  s_09cb932ce62893::t_a47cdec02a1b46 37
+depscan/lib/doctor.py
+  s_09cb932ce62893::t_25de417a37218f 409-417
+  s_09cb932ce62893::t_5f1c1caa3ab480 418-419
+  s_09cb932ce62893::t_9e046e809d05a3 198-204,207
+test/test_memsafe_contract_stage.py
+  s_09cb932ce62893::t_23cbc22c72797a 104-136
+documentation/docs/reference/doctor.mdx
+  s_09cb932ce62893::t_73d80961b88322 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "560b8da15150128264e166942450444ea47a415a",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

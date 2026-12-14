@@ -1,0 +1,53 @@
+test/data/memsafe-contract/pip-review-findings.json
+  s_09cb932ce62893::t_a532b532988038 1-22,25-37,40-44
+  s_09cb932ce62893::t_32e118615e91d1 23-24,38-39
+depscan/lib/pipeline.py
+  s_09cb932ce62893::t_f902ca1896fc89 6179-6196
+  s_09cb932ce62893::t_5e83b10a2ed357 6161
+depscan/lib/memory_safety.py
+  s_09cb932ce62893::t_092a3a9311e325 718
+  s_09cb932ce62893::t_d405adb6d5b9df 719-723
+  s_09cb932ce62893::t_f93a99df31a48a 724-727,729
+  s_09cb932ce62893::t_624e52f6dff9c7 728
+  s_09cb932ce62893::t_a7f81452a6a4b6 666-671,682-703,707,732-744
+  s_09cb932ce62893::t_50ab719b518931 37
+  s_09cb932ce62893::t_daaac42f54adee 672-681,704-706,708-717,730-731
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint.py
+  s_09cb932ce62893::t_00b09ef30b2562 23-32
+  s_09cb932ce62893::t_432a642891d16b 395-398
+  s_09cb932ce62893::t_1a34285e678937 281,295-299
+  s_09cb932ce62893::t_9b8fd20a696952 151-156,160-167,169-178
+test/data/memsafe-contract/npm-review-reviews.json
+  s_09cb932ce62893::t_32e118615e91d1 16-17
+  s_09cb932ce62893::t_d7299aa6f3bf21 1-15,18-21
+test/data/memsafe-contract/npm-review-findings.json
+  s_09cb932ce62893::t_32e118615e91d1 17-18
+  s_09cb932ce62893::t_09467ce215c64b 1-16,19-23
+test/test_install_path_attribution.py
+  s_09cb932ce62893::t_43c9b6edb7e474 1-38,42-47,51-180,182-188,191-213,216-231
+  s_09cb932ce62893::t_043cae26d0c902 39-41,48-50
+  s_09cb932ce62893::t_dce25eee6bea2c 181,189-190,214-215
+test/data/memsafe-contract/numpy-review-reviews.json
+  s_09cb932ce62893::t_a532b532988038 1-15,18-30,33-36
+  s_09cb932ce62893::t_32e118615e91d1 16-17,31-32
+test/data/memsafe-contract/node-modules-bom.json
+  s_09cb932ce62893::t_973d18e0e8313a 1-275
+test/data/memsafe-contract/site-packages-bom.json
+  s_09cb932ce62893::t_0a6e18d5daac4f 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f3fa7cb6e295060477940f8c43c853e927310ef",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

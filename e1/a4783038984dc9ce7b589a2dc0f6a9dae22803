@@ -1,0 +1,32 @@
+documentation/docs/results/finding-categories.mdx
+  h_0926447d100ad2 58-65
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  h_0926447d100ad2 207-216,727-729,733,740-750,767-774,789-848,1010-1011,1933-1934
+packages/analysis-lib/src/analysis_lib/findings/assets.py
+  h_0926447d100ad2 49-52,77-91
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  h_0926447d100ad2 221,343
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  h_0926447d100ad2 166-167,193-196,199
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_findings-input.schema.json
+  h_0926447d100ad2 58-59
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  h_0926447d100ad2 81
+packages/analysis-lib/src/analysis_lib/findings/service_ai_convert.py
+  h_0926447d100ad2 1-25
+packages/analysis-lib/tests/test_analyzers_registry.py
+  h_0926447d100ad2 93-97,133-134,161-162,174-175,194-195,257-258,264
+packages/analysis-lib/tests/test_findings_assets.py
+  h_0926447d100ad2 39-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1a4783038984dc9ce7b589a2dc0f6a9dae22803",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

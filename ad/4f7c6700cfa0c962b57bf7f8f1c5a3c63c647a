@@ -1,0 +1,18 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/atom.py
+  h_0926447d100ad2 46-50,381-397
+packages/analysis-lib/src/analysis_lib/findings/service_ai_convert.py
+  h_0926447d100ad2 3-16,19-616,618-627,629-679,682-700
+packages/analysis-lib/tests/test_service_ai_convert.py
+  h_0926447d100ad2 1-429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad4f7c6700cfa0c962b57bf7f8f1c5a3c63c647a",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

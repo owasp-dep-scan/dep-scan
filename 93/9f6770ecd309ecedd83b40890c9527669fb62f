@@ -1,0 +1,31 @@
+depscan/lib/crypto_inventory.py
+  s_7318da1b9edd46::t_b83305865f2c8a 808,835,855,890-891,899-900,903-906
+  s_7318da1b9edd46::t_255396a7ff27ad 31-36
+  s_3c879e0117ba89::t_7858e3cb5b422b 809,812,881,887-889,892-894,897-898
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_7318da1b9edd46::t_c397ade7015193 763
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "939f6770ecd309ecedd83b40890c9527669fb62f",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

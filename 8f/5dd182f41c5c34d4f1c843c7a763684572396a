@@ -1,0 +1,52 @@
+contrib/corpus/depscan-labels.schema.json
+  h_0926447d100ad2 49-54,812-976
+contrib/corpus/depscan.corpus.json
+  h_0926447d100ad2 1335-1384
+contrib/corpus/fixtures/ai-fixture/.mcp.json
+  h_0926447d100ad2 1-15
+contrib/corpus/fixtures/ai-fixture/Modelfile
+  h_0926447d100ad2 1-2
+contrib/corpus/fixtures/ai-fixture/app.py
+  h_0926447d100ad2 1-34
+contrib/corpus/fixtures/ai-fixture/app.ts
+  h_0926447d100ad2 1-13
+contrib/corpus/fixtures/ai-fixture/package.json
+  h_0926447d100ad2 1-8
+contrib/corpus/fixtures/ai-fixture/requirements.txt
+  h_0926447d100ad2 1-5
+contrib/corpus/fixtures/ai-fixture/skills/demo/SKILL.md
+  h_0926447d100ad2 1-8
+contrib/corpus/fixtures/ai-fixture/tiny-llama-q4_k_m.gguf
+  h_0926447d100ad2 1
+contrib/corpus/fixtures/services-fixture/app.py
+  h_0926447d100ad2 1-25
+contrib/corpus/fixtures/services-fixture/docker-compose.yml
+  h_0926447d100ad2 1-7
+contrib/corpus/fixtures/services-fixture/openapi.json
+  h_0926447d100ad2 1-18
+contrib/corpus/fixtures/services-fixture/requirements.txt
+  h_0926447d100ad2 1-3
+contrib/corpus/fixtures/services-fixture/worker.py
+  h_0926447d100ad2 1-7
+contrib/corpus/floors.json
+  h_0926447d100ad2 3,365-399
+contrib/corpus/labels/ai-fixture.json
+  h_0926447d100ad2 1-201
+contrib/corpus/labels/services-fixture.json
+  h_0926447d100ad2 1-61
+contrib/corpus/score.py
+  h_0926447d100ad2 1862-1954,1963-1964
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  h_0926447d100ad2 445-449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f5dd182f41c5c34d4f1c843c7a763684572396a",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

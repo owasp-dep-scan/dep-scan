@@ -1,0 +1,21 @@
+packages/xbom-lib/src/xbom_lib/kosi.py
+  s_7318da1b9edd46::t_6040cca1a0302b 36,111-119,128,202
+test/test_kosi_launch.py
+  s_7318da1b9edd46::t_c4b2c1c3451d17 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40fcbc43b5c9e86787a4c1344674600566a89fd8",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

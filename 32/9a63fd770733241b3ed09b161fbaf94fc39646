@@ -1,0 +1,45 @@
+depscan/lib/pipeline.py
+  s_09cb932ce62893::t_f3fb7d0004edbc 47
+  s_09cb932ce62893::t_46617b264cf441 6651-6664,6671-6674,6677
+  s_09cb932ce62893::t_029bd11308f6b7 4154-4155,4162,4166-4173,4183-4188,4193-4195,6483-6485,6591-6593
+test/test_blint_memory_safety_adapter.py
+  s_09cb932ce62893::t_ca17e3e3332587 255-260,263,265,305-308,310-313,318,323-334,339-340
+  s_09cb932ce62893::t_5fa4791d974a8e 343-349,360,364-401,407-417,419,423,432,435,437,443-447
+  s_09cb932ce62893::t_3b3f910dc520e0 11-16,177-202
+  s_09cb932ce62893::t_31374af1b3df32 433-434
+  s_09cb932ce62893::t_74a79f19a769d7 116,124-126,130,136-140
+  s_09cb932ce62893::t_77545c0f2cdb24 117-123,127-129,131-135
+  s_09cb932ce62893::t_0dcd5db4226ae9 203-204
+test/test_focus_document.py
+  s_09cb932ce62893::t_0efa97f2ba2a9e 605-644
+test/data/blint-memsafe/libsizes-budget-10-memory-safety.json
+  s_09cb932ce62893::t_fe9fb35bbdc5c9 1-233
+test/test_blint_reviews.py
+  s_09cb932ce62893::t_2323ac166247b1 11,349-365,369-372,374-376
+  s_09cb932ce62893::t_f0a46b58373944 383
+depscan/lib/focus.py
+  s_09cb932ce62893::t_0efa97f2ba2a9e 229-235,237,239-240,244-251,254
+  s_09cb932ce62893::t_347ed8a666b3e9 238,241-243
+depscan/lib/store_rebuild.py
+  s_09cb932ce62893::t_e860873e6fa3e4 473-497,500-502,506,508-509,521-529,536-538,541-544,547-552,554,558-559,563-564
+  s_09cb932ce62893::t_46617b264cf441 498-499,503-505,507,534-535,545-546
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint_memory_safety.py
+  s_09cb932ce62893::t_8153ac77a9f229 31-38,60,321-328
+  s_09cb932ce62893::t_74a79f19a769d7 239-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "329a63fd770733241b3ed09b161fbaf94fc39646",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

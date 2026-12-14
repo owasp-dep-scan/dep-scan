@@ -1,0 +1,58 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint.py
+  s_09cb932ce62893::t_1ba73454ee064d 160,426,586
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint_memory_safety.py
+  s_09cb932ce62893::t_d308305038438d 294,299-300,304,309
+  s_09cb932ce62893::t_a62bfbc97b0e5a 101-107,111-120
+  s_09cb932ce62893::t_a6dedc556c4d16 128
+  s_09cb932ce62893::t_20e2e4c2323dab 248,252
+  s_09cb932ce62893::t_e14f4d5fb9e15a 149
+  s_09cb932ce62893::t_897cfd0c85f304 1-100,108-110,121-127,129-148,150-247,249-251,253-272,275-293,295-298,301-303,305-308,310-381
+  s_09cb932ce62893::t_303eba31cd4d08 273-274
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_09cb932ce62893::t_2590ad8b14d722 3
+  s_09cb932ce62893::t_6f1e96f181c01f 124-125
+  s_09cb932ce62893::t_695049b92ee789 147-167,186
+depscan/lib/pipeline.py
+  s_09cb932ce62893::t_dfcbacea88ab7b 6243
+  s_09cb932ce62893::t_74148954e543ba 3982-4005
+  s_09cb932ce62893::t_f070de78f4f472 4646
+  s_09cb932ce62893::t_c1c4ab33a7dc25 6116-6156,6162-6167
+  s_09cb932ce62893::t_7028c4a9b643e4 6157-6161
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_09cb932ce62893::t_6f2381157a68cf 724-727
+depscan/lib/store_rebuild.py
+  s_09cb932ce62893::t_af54cf67975901 497,499-512,514-519
+  s_09cb932ce62893::t_7c186dbbc32254 484-492,494-496,513,520-536
+test/test_blint_memory_safety_adapter.py
+  s_09cb932ce62893::t_80dc29cd906c2d 176,183
+  s_09cb932ce62893::t_c7b1c6d1b0ef33 34-41
+  s_09cb932ce62893::t_f3ef6da6facbb5 1-33,42-108,110-175,177-182,184-218,220-225,227-228,230-241,243-267,271-288,290-319
+  s_09cb932ce62893::t_e4eab87ed4a1ec 109
+  s_09cb932ce62893::t_b42335a293890b 320-325
+  s_09cb932ce62893::t_f09bb5f172e69b 268-270
+  s_09cb932ce62893::t_eb917d17f49c0d 219,242
+  s_09cb932ce62893::t_a9850853caf2c0 226,229
+  s_09cb932ce62893::t_79dac19ea0ff97 289
+test/data/blint-memsafe/empty-registry/libsizes.so-memory-safety.json
+  s_09cb932ce62893::t_80a83143ad94bc 1-47
+test/data/blint-memsafe/libgap.so-memory-safety.json
+  s_09cb932ce62893::t_8e5965b30c4f48 1-55
+test/data/blint-memsafe/libsizes.so-memory-safety.json
+  s_09cb932ce62893::t_a70b3be19bc402 1-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68073a6442a2e667564f7091dcac4a68587a9969",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

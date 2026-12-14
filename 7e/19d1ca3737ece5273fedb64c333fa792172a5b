@@ -1,0 +1,21 @@
+test/test_crypto_redaction.py
+  s_3c879e0117ba89::t_e22e99fb032deb 95-96,100,113-117
+  s_3c879e0117ba89::t_665eea56c0ea10 17,19-22,27-42,94
+  s_3c879e0117ba89::t_d0d340f9432401 1-16,18,23-26,43-93,97-99,101-112,118-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e19d1ca3737ece5273fedb64c333fa792172a5b",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

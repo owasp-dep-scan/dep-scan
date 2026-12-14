@@ -1,0 +1,21 @@
+depscan/lib/store_rebuild.py
+  s_7318da1b9edd46::t_3a21caa33e75a8 717-726,772-779,787-788,798-799,894,913,920-943,979,1057-1082
+test/test_crypto_store_rebuild.py
+  s_7318da1b9edd46::t_654066179ab407 1-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ee1543d00319aa727a30132e7f36204c3a28893",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

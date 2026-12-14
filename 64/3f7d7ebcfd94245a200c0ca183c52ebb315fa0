@@ -1,0 +1,318 @@
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/cache_key.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-14
+depscan/lib/progress.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 48
+contrib/corpus/fixtures/crypto-polyglot-fixture/certs/server.crt
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-21
+packages/xbom-lib/src/xbom_lib/dosai.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 84-85,88,103,135,534-586
+contrib/corpus/fixtures/crypto-polyglot-fixture/kotlin/src/test/kotlin/demo/CryptoTest.kt
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-17
+test/test_crypto_inventory.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-316
+documentation/docs/targets/crypto.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-66
+packages/analysis-lib/src/analysis_lib/findings/assets.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 34,57-67,215-219,302-319,323-368,370-386,388,393-434
+  s_09cb932ce62893::t_d5b5a0b283ad4b 435-436
+contrib/corpus/fixtures/crypto-polyglot-fixture/ts/src/token.ts
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-8
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/gitid/gitid.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-17
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 130,144,156,167,170,185,246,248,253
+packages/analysis-lib/tests/data/crypto/cdx-audit-pqc-crypto.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-136
+contrib/corpus/fixtures/crypto-js-fixture/README.md
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-6
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 152,221,264-268,343-344
+contrib/corpus/fixtures/crypto-polyglot-fixture/package.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-7
+contrib/corpus/crypto-producers.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-153
+depscan/lib/crypto_review.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-98
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-486
+contrib/corpus/fixtures/crypto-clean-fixture/README.md
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-7
+packages/analysis-lib/tests/data/crypto/cdx-audit-go-crypto.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-134
+packages/analysis-lib/src/analysis_lib/__init__.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 17-19,29
+contrib/corpus/fixtures/crypto-js-fixture/LICENSE
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-21
+contrib/corpus/crypto_table.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-88
+contrib/corpus/fixtures/crypto-js-fixture/package.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-7
+depscan/lib/cdx_audit.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 165-167,253-282,285-337,382-383,433-448
+Dockerfile.al9
+  s_09cb932ce62893::t_12b7c0ca74d24d 66-71
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 162-164
+contrib/corpus/schema_validation.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 19-20,37-133
+documentation/docs/results/prioritization.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 28
+contrib/corpus/fixtures/crypto-js-fixture/src/seal.js
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-19
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/cache.js
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-13
+contrib/corpus/fixtures/crypto-polyglot-fixture/ts/tsconfig.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-11
+depscan/commands/checks.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 129-133,135,254-258
+test/test_kosi_launch.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-42
+documentation/docs/reference/doctor.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 130,132
+packages/analysis-lib/tests/test_bom_files.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-18
+contrib/corpus/fixtures/crypto-polyglot-fixture/java/src/test/java/org/example/VaultTest.java
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-17
+packages/analysis-lib/tests/data/crypto/golem-crypto-polyglot.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-458
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/tls-agent.js
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-11
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/gcm.rs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-19
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 677-680,758-789,827,1211-1222,1746
+contrib/corpus/fixtures/crypto-polyglot-fixture/Gcm.cs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-27
+contrib/corpus/fixtures/crypto-polyglot-fixture/java/src/main/java/org/example/Sealer.java
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-34
+documentation/docs/results/finding-categories.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 52
+packages/analysis-lib/tests/data/crypto/rusi-crypto-polyglot.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-148
+contrib/corpus/fixtures/crypto-clean-fixture/go.mod
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-3
+contrib/corpus/fixtures/crypto-polyglot-fixture/ts/package.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-15
+packages/analysis-lib/tests/data/crypto/README.md
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-46
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1315-1318,1358
+contrib/corpus/fixtures/crypto-polyglot-fixture/java/src/main/java/org/example/TlsClientConfig.java
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-34
+contrib/corpus/fixtures/crypto-polyglot-fixture/settings.gradle.kts
+  s_09cb932ce62893::t_12b7c0ca74d24d 1
+contrib/corpus/labels/crypto-js-fixture.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-88
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/dead_hash.rs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-17
+packages/xbom-lib/src/xbom_lib/kosi.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 36,111-119,128,202
+documentation/docs/reference/cli.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 95,99,275,291,626
+contrib/corpus/fixtures/crypto-js-fixture/ts/tsconfig.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-11
+contrib/corpus/fixtures/crypto-polyglot-fixture/go.mod
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-3
+documentation/docs/Develop/measuring.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 41-43,127-131,216,220-276
+  s_09cb932ce62893::t_b814f26455d6e2 277
+contrib/corpus/score.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 65,393-423,426-427,429-430,434-456,466-470,472-473,475,477-485,488-499,501,504-522,530,539,542-544,547-548,553-554,556,558-561,563,565-567,571-573,575-658,758-759,856-1208,1725-1726,1980-1986,1997-2000,2017-2020,2022-2034,2149-2207,2281-2285
+test/test_corpus_scorer.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 16,249,265-394,534-1002,1107-1109
+contrib/corpus/depscan.corpus.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1251-1334
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus-rules.schema.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 121-123
+test/test_crypto_producers.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-349
+depscan/lib/supply_chain_review.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 5-10,45-46,54
+test/test_crypto_stage.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-304
+test/test_mcp_tools.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 423-426,1192
+contrib/corpus/fixtures/crypto-polyglot-fixture/kotlin/src/main/kotlin/demo/Seal.kt
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-27
+documentation/docs/results/triage-and-gating.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 182,217-218,220
+documentation/docs/results/scan-directory.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 26-27,44-46,65,102-105,185
+contrib/corpus/fixtures/crypto-polyglot-fixture/Cargo.toml
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-12
+contrib/corpus/fixtures/crypto-polyglot-fixture/kotlin/src/main/kotlin/demo/Crypto.kt
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-26
+depscan/lib/crypto_inventory.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-1012
+depscan/lib/pipeline.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 54-55,79-86,122-132,201-209,372-383,1318-1319,1342-1345,1351,1355-1410,1460,1490,1499,1531,1746,1755,3208-3210,3274-3278,3280-3285,3291-3292,3602-3621,3653,3668-3669,3679-3683,3690-3691,3703,3716-3719,3723-3732,3747-3751,3755,3778-3785,3795,4956-5071,5744,5748-5750,5757-5758,5830-5836,5843,5849-5850,5860,6191-6199,6206-6208,6212,6214-6216,6227,6748,7607,7614-7638,7654
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/jobs/digest_job.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-12
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/legacy/legacy.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-13
+contrib/corpus/fixtures/crypto-polyglot-fixture/main.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-54
+depscan/lib/store_rebuild.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 767-863,876,944,960-992,995,1027-1044,1107-1132
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/tlsconfig/tls.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-12
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/legacy.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-12
+documentation/docs/targets/supply-chain.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 18
+packages/analysis-lib/src/analysis_lib/evidence/adapters/crypto.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-1809
+contrib/corpus/fixtures/crypto-clean-fixture/main.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-74
+contrib/corpus/fixtures/crypto-polyglot-fixture/java/src/main/java/org/example/VaultController.java
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-54
+contrib/corpus/fixtures/crypto-polyglot-fixture/Program.cs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-20
+contrib/corpus/labels/crypto-clean-fixture.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-55
+test/test_crypto_cdxgen_flag.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-100
+depscan/commands/scan.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 183-184
+contrib/corpus/fixtures/crypto-polyglot-fixture/LICENSE
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-21
+documentation/sidebars.ts
+  s_09cb932ce62893::t_12b7c0ca74d24d 54
+contrib/corpus/fixtures/crypto-polyglot-fixture/pom.xml
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-31
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/gcm/seal.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-30
+contrib/corpus/floors.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 3,230-348,350
+test/test_corpus_labels.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 9,625-847
+packages/analysis-lib/tests/test_findings_assets.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 210-212,281-283,287-292,297,301-343,588-590,592-596
+test/test_supply_chain_report.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 21,51,56-80,90,120-124,178-184,186-187,189-190,193-201
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/main.rs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-11
+contrib/corpus/fixtures/crypto-polyglot-fixture/requirements.txt
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-2
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/lib.rs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-25
+contrib/corpus/depscan-labels.schema.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 20-22,216-224,238-258,273,282-309,344-348,372-391,395-480
+contrib/corpus/fixtures/crypto-js-fixture/ts/src/routes.ts
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-13
+packages/analysis-lib/tests/data/crypto/kosi-crypto-polyglot.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-175
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 574-578,705,708-710,954-955
+contrib/corpus/fixtures/crypto-js-fixture/src/tls-agent.js
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-11
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/tlsconfig/server.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-10
+contrib/corpus/depscan-score.schema.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 225-227,287-300,328-372,462-651
+documentation/docs/results/coverage.mdx
+  s_09cb932ce62893::t_12b7c0ca74d24d 66
+packages/analysis-lib/src/analysis_lib/findings/fingerprint.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 213-255
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_findings-input.schema.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 59,62
+test/test_v7_scan.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1732,1736-1738,1747-1754,1759-1821,1873,1876-1890,1902-1907
+test/test_cdx_audit.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 663-758
+packages/analysis-lib/tests/test_crypto_adapter.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-605
+contrib/corpus/fixtures/crypto-js-fixture/ts/src/token.ts
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-8
+contrib/corpus/fixtures/crypto-polyglot-fixture/CryptoFixture.csproj
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-10
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 11-17,42-46,67-68,72-83,136-138,143-149,172,182-187,215-217,219-222,297
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/main.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-20
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 669
+test/test_doctor.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 119-132,148,505-510,599,1351-1353,1362
+  s_09cb932ce62893::t_c2ea8d3ce00c7a 646-647
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/legacy/legacy_test.go
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-16
+test/test_crypto_redaction.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-126
+contrib/corpus/fixtures/crypto-polyglot-fixture/ts/src/routes.ts
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-13
+contrib/corpus/fixtures/crypto-polyglot-fixture/Hashing.cs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-20
+depscan/lib/report.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 44,362-369,785
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/job.rs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-38
+packages/analysis-lib/tests/data/crypto/cdx-audit-crypto-polyglot.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-436
+packages/analysis-lib/tests/data/crypto/cdxgen-go-crypto-bom.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-358
+packages/analysis-lib/tests/test_crypto_convert.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-459
+contrib/corpus/fixtures/crypto-js-fixture/ts/package.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-15
+contrib/corpus/fixtures/crypto-polyglot-fixture/build.gradle.kts
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-20
+contrib/corpus/fixtures/crypto-polyglot-fixture/tests/test_cache_key.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-10
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/seal.js
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-19
+contrib/corpus/fixtures/crypto-js-fixture/src/cache.js
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-13
+test/test_finding_counts.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-106
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/gcm_encrypt.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-17
+packages/analysis-lib/tests/test_decisions.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 980,1097
+depscan/api.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 759,791-802
+  s_09cb932ce62893::t_ef3e9264fb5c4a 803
+test/test_pipeline.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 2663-2722
+contrib/corpus/labels/crypto-polyglot-fixture.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-599
+contrib/corpus/fixtures/crypto-clean-fixture/LICENSE
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-21
+Dockerfile
+  s_09cb932ce62893::t_12b7c0ca74d24d 68-73
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 81,124-127
+  s_09cb932ce62893::t_511648376988dc 128
+contrib/corpus/fixtures/crypto-polyglot-fixture/TlsClient.cs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-20
+contrib/corpus/fixtures/crypto-polyglot-fixture/UploadHandler.cs
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-20
+depscan/lib/scan_directory.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 49-51,587-589,1043,1076-1077
+contrib/corpus/fixtures/crypto-polyglot-fixture/README.md
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-19
+packages/analysis-lib/tests/data/crypto/dosai-crypto-polyglot.json
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-374
+test/test_check_registry.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 81-82,94,123
+test/test_crypto_store_rebuild.py
+  s_09cb932ce62893::t_12b7c0ca74d24d 1-128
+contrib/corpus/fixtures/crypto-polyglot-fixture/Cargo.lock
+  s_09cb932ce62893::t_29a6dd49089d0e 1-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "643f7d7ebcfd94245a200c0ca183c52ebb315fa0",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

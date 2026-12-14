@@ -1,0 +1,71 @@
+depscan/lib/progress.py
+  s_3c879e0117ba89::t_e0b914decb96d2 48
+test/test_check_registry.py
+  s_3c879e0117ba89::t_209ccddbef3654 81-82,94,123
+test/test_doctor.py
+  s_3c879e0117ba89::t_cdea64b43724a9 1332-1334,1343
+  s_3c879e0117ba89::t_d0f9ae1789b083 631-632
+depscan/commands/checks.py
+  s_3c879e0117ba89::t_2a802a8a6727f5 254-258
+  s_3c879e0117ba89::t_51c62ce5d09637 129-133,135
+depscan/lib/store_rebuild.py
+  s_3c879e0117ba89::t_fa5283ba223b7f 900
+  s_3c879e0117ba89::t_ff75e09e069fc4 717-793,806
+  s_3c879e0117ba89::t_bbc030bfc3a626 889-897
+  s_3c879e0117ba89::t_f7718a88c98523 932-949
+depscan/lib/scan_directory.py
+  s_3c879e0117ba89::t_cb4e62f2ce76c4 587-588
+  s_3c879e0117ba89::t_f76e1784f3bae8 49-51
+  s_3c879e0117ba89::t_cca214ac7a5928 589
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_3c879e0117ba89::t_fd6cec1f852742 162-163
+  s_3c879e0117ba89::t_9687a9dded4853 164
+depscan/lib/pipeline.py
+  s_3c879e0117ba89::t_2d87d5cc0601e8 3181-3185,3187-3192,3198-3199
+  s_3c879e0117ba89::t_008636ef2f1fa7 3540,3555-3556
+  s_3c879e0117ba89::t_183ebbea8ef0e3 6260
+  s_3c879e0117ba89::t_cb834cde73a117 4579-4675
+  s_3c879e0117ba89::t_e0d7e634ed27fb 5432-5436
+  s_3c879e0117ba89::t_384a42d3d3758a 4676-4677
+  s_3c879e0117ba89::t_aabc5384c1ecd9 1290-1291
+  s_3c879e0117ba89::t_f0fbdac39be22f 353-355
+  s_3c879e0117ba89::t_15dd2c2eade93f 1372,1410,1442,1657
+  s_3c879e0117ba89::t_0ad37250479b1f 344-352
+  s_3c879e0117ba89::t_d8d05673a75409 5445,5451-5452,5462
+  s_3c879e0117ba89::t_738b3eb43d0b30 5437-5438
+depscan/lib/crypto_inventory.py
+  s_3c879e0117ba89::t_d4da3d115f979a 30-31
+  s_3c879e0117ba89::t_271d6802f5c2ae 327,336
+  s_3c879e0117ba89::t_68f2d3e3a83031 218,220-224
+  s_3c879e0117ba89::t_5e0ffca562f87d 444-445,447
+  s_3c879e0117ba89::t_8a4445c3db6520 219,225,228
+  s_3c879e0117ba89::t_0ce4585c5acb44 272-281
+  s_3c879e0117ba89::t_363a9065d3fb21 184,188,193
+  s_3c879e0117ba89::t_4e4fb9b02d053a 140-157
+  s_3c879e0117ba89::t_7858e3cb5b422b 1-29,32-139,158-165,169,185-187,189-192,194-217,226-227,229-271,282-303,308,311-326,328-335,337-443,446,448-579
+  s_3c879e0117ba89::t_2261701474dbfb 166-168,170-183
+  s_3c879e0117ba89::t_51ad8c55ca2559 304-307,309-310
+documentation/docs/reference/doctor.mdx
+  s_3c879e0117ba89::t_5c37cee96414e8 130,132
+depscan/api.py
+  s_3c879e0117ba89::t_2dcf0afa3fce62 792-803
+  s_3c879e0117ba89::t_0eb19e10abe4ee 791
+documentation/docs/reference/cli.mdx
+  s_3c879e0117ba89::t_d3629d6fbfd88e 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4cc52fff7cdb3763ab4e0aa9aacd6c3088b68f71",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

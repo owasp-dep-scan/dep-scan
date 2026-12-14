@@ -1,0 +1,26 @@
+test/test_v7_scan.py
+  s_3c879e0117ba89::t_680a47cce2d23a 1821-1822,1824-1825
+  s_3c879e0117ba89::t_1e260c6365c352 1732,1736-1738,1747-1748,1752-1754
+  s_3c879e0117ba89::t_c63ddf7c8867b5 1749-1751,1810,1813-1816,1823,1826,1839-1844
+  s_3c879e0117ba89::t_bf54f069384fa5 1817-1820,1827
+test/test_mcp_tools.py
+  s_3c879e0117ba89::t_71de03b4c11cd5 423-426,1192
+contrib/corpus/floors.json
+  s_3c879e0117ba89::t_26c210fe4e9935 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0fdcd1640439f612ee3f3ffb1c63bc74eeb82d3a",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+contrib/corpus/labels/crypto-polyglot-fixture.json
+  s_3c879e0117ba89::t_da557e576d0686 103-104,114-115,155-156,159-162
+documentation/docs/Develop/measuring.mdx
+  s_3c879e0117ba89::t_5ca7df38d09891 41-42
+  s_3c879e0117ba89::t_1b71333f4cae36 232
+  s_3c879e0117ba89::t_f57d5f65668337 212,216-231
+contrib/corpus/floors.json
+  s_3c879e0117ba89::t_b7873daaf15848 3,230-247,249-252,254-257,259-262,264-312,314-317,319-322,324-327,329-332,334-337,339
+  s_3c879e0117ba89::t_65c53a01b33aac 248,253,258,263,313,318,323,328,333,338
+.github/workflows/join-eval.yml
+  s_3c879e0117ba89::t_73b406e3093e87 57,112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de807e369478e919b9cbd0d697b5a082e18b33b3",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

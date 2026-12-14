@@ -1,0 +1,19 @@
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_09cb932ce62893::t_8a791bb0aa8ac4 187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81556ed3ba87f176d19d209f3ec3c11a74026092",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

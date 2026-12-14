@@ -1,0 +1,75 @@
+test/test_blint_reviews.py
+  s_09cb932ce62893::t_9c6928dde9c18b 60
+test/test_pipeline.py
+  s_09cb932ce62893::t_9910cc0ffe013e 2409
+depscan/lib/pipeline.py
+  s_09cb932ce62893::t_1d43e8baf7c27f 6159-6160
+  s_09cb932ce62893::t_34c4499b5b3cfc 6126
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_09cb932ce62893::t_aaa3dd5dc70dba 708-710
+test/test_binary_hardening_axis.py
+  s_09cb932ce62893::t_215cdabf1709ef 1-27,29-129,149,154-155,158,161-166
+  s_09cb932ce62893::t_1cca444ea8bf7c 130-148,150-153,156-157,159,167-168
+  s_09cb932ce62893::t_bdd007522f046d 160
+  s_09cb932ce62893::t_0aa0ae071f164f 28
+test/test_exclusions.py
+  s_09cb932ce62893::t_47b7125ba4ac02 157,159,177,179
+depscan/lib/bom.py
+  s_09cb932ce62893::t_45f55ae6084a7c 2883-2887
+  s_09cb932ce62893::t_18a0a3bcdec8db 2880-2881
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint.py
+  s_09cb932ce62893::t_4a33f625315b12 23-31
+  s_09cb932ce62893::t_b9856ed7a200f4 512-568,570-573
+  s_09cb932ce62893::t_59d23d7d3fcfff 569
+  s_09cb932ce62893::t_bc3bb4ec530e78 367-371,374-377,413,424-425,427-430
+  s_09cb932ce62893::t_f988e05aa31137 372,378-385
+  s_09cb932ce62893::t_c0f34fbe7aed0f 314-319
+  s_09cb932ce62893::t_32a312eafa901c 287-288,302-305
+test/data/memsafe-contract/binary-facts.json
+  s_09cb932ce62893::t_12cfb95fee3e93 1-173
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_09cb932ce62893::t_c4bba80a8abe6c 540-541,543-546,548-551,553-554,557-558
+  s_09cb932ce62893::t_795a2d95047422 647-742
+  s_09cb932ce62893::t_329bd89a16ce81 440,464-466
+  s_09cb932ce62893::t_cbed5277983f6c 796-799,815-819
+  s_09cb932ce62893::t_894d3bc24eefff 547,634
+  s_09cb932ce62893::t_b21a7e66571e00 633,635-636
+  s_09cb932ce62893::t_42fe2aec48a8f5 869-872,890-893
+  s_09cb932ce62893::t_409bfbb2ba410e 555-556
+  s_09cb932ce62893::t_5a27a6cb24b56c 782
+  s_09cb932ce62893::t_dc74f0c05dc008 874,878-887,894
+  s_09cb932ce62893::t_f3f07f87d43795 542,552
+  s_09cb932ce62893::t_e3da97817b0062 373,395-398
+test/data/memsafe-contract/npm-binary-facts.json
+  s_09cb932ce62893::t_c1d485a6801e44 1-53
+test/test_unit_layout.py
+  s_09cb932ce62893::t_a23b4662e3a7e5 40
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_09cb932ce62893::t_1bc399ed8623f1 3
+  s_09cb932ce62893::t_addc83ec44cbcb 322-328
+  s_09cb932ce62893::t_704b3c7045c073 181-183,192-209
+  s_09cb932ce62893::t_add1dcd0fb81d3 180,189
+  s_09cb932ce62893::t_050f191e1e05aa 32-44
+  s_09cb932ce62893::t_ffcdb32ed586fa 245
+  s_09cb932ce62893::t_21e215a4f85b7e 212-244,246-267,274-276,289-295,311,314-317,330-334,354-374,377,384
+  s_09cb932ce62893::t_af8eec894ab9da 378-383
+  s_09cb932ce62893::t_cfb918c206824f 210-211
+test/test_cli.py
+  s_09cb932ce62893::t_39cf13d485b3de 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21385da28cf9488937925b8788c208304b0f5116",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

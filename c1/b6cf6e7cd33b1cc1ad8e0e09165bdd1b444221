@@ -1,0 +1,23 @@
+test/data/ci-fixture/package.json
+  s_7318da1b9edd46::t_d3a2d1cd485c89 5
+test/data/ci-fixture/.depscan/decisions.toml
+  s_7318da1b9edd46::t_d3a2d1cd485c89 1-2
+documentation/docs/integrate/ci.mdx
+  s_7318da1b9edd46::t_d3a2d1cd485c89 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c1b6cf6e7cd33b1cc1ad8e0e09165bdd1b444221",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

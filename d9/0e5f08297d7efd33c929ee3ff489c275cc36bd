@@ -1,0 +1,34 @@
+test/data/report-binary/depscan.manifest.json
+  s_09cb932ce62893::t_ace0a3ad431d95 330
+test/data/report-binary-clean/depscan.manifest.json
+  s_09cb932ce62893::t_ace0a3ad431d95 330
+documentation/docs/reference/doctor.mdx
+  s_09cb932ce62893::t_3cca771db25f50 131-132
+documentation/docs/targets/memory-safety.mdx
+  s_09cb932ce62893::t_df710f985c2d07 68-87,90
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_09cb932ce62893::t_38f36960e34e2f 711-717
+  s_09cb932ce62893::t_1af78ddea36788 749-752
+documentation/docs/targets/binaries.mdx
+  s_09cb932ce62893::t_83e6309ca0cfcd 46-55
+test/test_doctor.py
+  s_09cb932ce62893::t_ace0a3ad431d95 635-639
+test/data/report-vdr/depscan.manifest.json
+  s_09cb932ce62893::t_ace0a3ad431d95 373
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d90e5f08297d7efd33c929ee3ff489c275cc36bd",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

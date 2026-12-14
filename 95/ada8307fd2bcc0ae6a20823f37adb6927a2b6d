@@ -1,0 +1,42 @@
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_09cb932ce62893::t_64ed38132fccc2 519-529,534-539,741
+  s_09cb932ce62893::t_6813a30b7acef4 533
+depscan/lib/pipeline.py
+  s_09cb932ce62893::t_5ee8f53af0167d 227-230,4152-4155,4162-4171,4173-4203,4852,4885-4888,4909,6469,6471,6479-6481,6486,6488,6495-6498,6501,6515,6593-6598
+  s_09cb932ce62893::t_bcf640b4737217 4802-4806,4814-4815
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_09cb932ce62893::t_8127982502c96e 207-210,349-350
+test/test_exclusions.py
+  s_09cb932ce62893::t_5e514cb08adb83 159,179
+test/test_blint_memory_safety_adapter.py
+  s_09cb932ce62893::t_c3e9f524c07a72 329,331-332,337-338,424
+  s_09cb932ce62893::t_76f699e296f408 358-367,406,425
+  s_09cb932ce62893::t_18e9f8ec7c58a6 407,426,445-449,455,457
+  s_09cb932ce62893::t_4d555745da4484 327-328,330,333-336,339-357,368-405,408-423,427-444,450-454,456,458-463
+depscan/lib/bom.py
+  s_09cb932ce62893::t_75a19cc3ab1c26 2949-2951
+test/test_unit_layout.py
+  s_09cb932ce62893::t_8127982502c96e 40
+test/test_blint_reviews.py
+  s_09cb932ce62893::t_926c03201a40c1 359-360
+  s_09cb932ce62893::t_ec9ee810c52ca0 246-356,362-366
+  s_09cb932ce62893::t_76f699e296f408 357-358,361
+test/test_memory_safety_stage.py
+  s_09cb932ce62893::t_9cf58ec26b0896 184-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95ada8307fd2bcc0ae6a20823f37adb6927a2b6d",
+  "prompts": {},
+  "sessions": {
+    "s_09cb932ce62893": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_ae2de17a-768e-4897-ad34-4825000e5118",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

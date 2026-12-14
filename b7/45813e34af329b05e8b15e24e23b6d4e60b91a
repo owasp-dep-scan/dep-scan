@@ -1,0 +1,32 @@
+depscan/commands/checks.py
+  h_0926447d100ad2 131-133,137,261-268
+depscan/lib/pipeline.py
+  h_0926447d100ad2 1337-1338,1376-1381,2767-2983,3000-3002,3186-3191,3501-3503,3531-3535,3582-3583,3587-3588,3592-3602,3605-3618,3684-3688,4063-4087,6289-6296,6310-6311,6458-6583,6629-6634,6929-6937
+documentation/docs/reference/doctor.mdx
+  h_0926447d100ad2 131-132
+packages/analysis-lib/src/analysis_lib/__init__.py
+  h_0926447d100ad2 30-33
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  h_0926447d100ad2 816,843
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  h_0926447d100ad2 91-97,197-218,230,313-322,389-401
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  h_0926447d100ad2 435-459
+test/test_ai_pipeline.py
+  h_0926447d100ad2 1-267
+test/test_check_registry.py
+  h_0926447d100ad2 146
+test/test_pipeline.py
+  h_0926447d100ad2 537-539,904-909,914
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b745813e34af329b05e8b15e24e23b6d4e60b91a",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

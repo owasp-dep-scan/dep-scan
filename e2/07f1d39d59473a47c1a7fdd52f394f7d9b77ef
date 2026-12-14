@@ -1,0 +1,137 @@
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/tlsconfig/tls.go
+  s_3c879e0117ba89::t_39c2b17651d352 1-11
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/seal.js
+  s_3c879e0117ba89::t_184958c87c0cd5 1-19
+contrib/corpus/fixtures/crypto-polyglot-fixture/ts/tsconfig.json
+  s_3c879e0117ba89::t_23b9cc6e690da5 1-11
+contrib/corpus/fixtures/crypto-clean-fixture/main.go
+  s_3c879e0117ba89::t_f93079cfaf121f 1-16,18-74
+  s_3c879e0117ba89::t_0b03a6a86f6074 17
+contrib/corpus/fixtures/crypto-polyglot-fixture/LICENSE
+  s_3c879e0117ba89::t_da61ce0c38547a 1-21
+test/test_corpus_scorer.py
+  s_3c879e0117ba89::t_b43380eb0b7470 248,264-305
+  s_3c879e0117ba89::t_5e043abb532e98 567-570,583-584
+  s_3c879e0117ba89::t_4218294b3558f1 445-566,571-582,585-634
+contrib/corpus/fixtures/crypto-js-fixture/ts/tsconfig.json
+  s_3c879e0117ba89::t_447703b4aa7b64 1-11
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/lib.rs
+  s_3c879e0117ba89::t_7a459f6f9d6ca7 1-2,8,11-24
+  s_3c879e0117ba89::t_f65d0c739c329c 3-7,10,25
+  s_3c879e0117ba89::t_744e13d83f93e1 9
+contrib/corpus/fixtures/crypto-polyglot-fixture/java/src/main/java/org/example/TlsClientConfig.java
+  s_3c879e0117ba89::t_3f290c3e92ee06 1-34
+contrib/corpus/fixtures/crypto-polyglot-fixture/Cargo.toml
+  s_3c879e0117ba89::t_93fa50e6533489 1-12
+contrib/corpus/fixtures/crypto-polyglot-fixture/UploadHandler.cs
+  s_3c879e0117ba89::t_95f7526947659a 1-18
+contrib/corpus/fixtures/crypto-polyglot-fixture/kotlin/src/test/kotlin/demo/CryptoTest.kt
+  s_3c879e0117ba89::t_d47930d8551dea 1-17
+contrib/corpus/fixtures/crypto-polyglot-fixture/pom.xml
+  s_3c879e0117ba89::t_1e01c33e4a0e42 1-18
+contrib/corpus/depscan-labels.schema.json
+  s_3c879e0117ba89::t_c6544dd5101736 7-9,50-52,57-61,65-68,112-115,131-134,177-180,185-188,198-200,220-222,243-245,255-275,299-316,325-328,372-376,381-412,426-428,442-445,459-462,470-478,515-517,527-530,544-547,554-558,581-583,593-596,610-613,620-623,646-648,658-661,675-677,704-706,716-719,746-748,755-759,794-796,800-899
+contrib/corpus/labels/crypto-clean-fixture.json
+  s_3c879e0117ba89::t_74796bfdd240a6 1-45
+contrib/corpus/fixtures/crypto-polyglot-fixture/README.md
+  s_3c879e0117ba89::t_267ca3404c253c 1-9
+contrib/corpus/fixtures/crypto-polyglot-fixture/certs/server.crt
+  s_3c879e0117ba89::t_f53c5608e11813 1-22
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/cache.js
+  s_3c879e0117ba89::t_b757a6f4be8d72 1-13
+contrib/corpus/fixtures/crypto-js-fixture/package.json
+  s_3c879e0117ba89::t_447703b4aa7b64 1-7
+contrib/corpus/depscan.corpus.json
+  s_3c879e0117ba89::t_860c5d6040305d 1251-1336
+contrib/corpus/fixtures/crypto-polyglot-fixture/CryptoFixture.csproj
+  s_3c879e0117ba89::t_d9edfe1021ce72 1-9
+contrib/corpus/labels/crypto-js-fixture.json
+  s_3c879e0117ba89::t_92924bb8f5ea8a 1-79
+contrib/corpus/fixtures/crypto-polyglot-fixture/Gcm.cs
+  s_3c879e0117ba89::t_edb1e54e2cfe03 1-27
+contrib/corpus/fixtures/crypto-clean-fixture/go.mod
+  s_3c879e0117ba89::t_0f5e82dbb22c7c 1-3
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/gitid/gitid.go
+  s_3c879e0117ba89::t_7aea930d52882f 1-17
+contrib/corpus/fixtures/crypto-js-fixture/ts/src/token.ts
+  s_3c879e0117ba89::t_447703b4aa7b64 1-8
+contrib/corpus/fixtures/crypto-polyglot-fixture/internal/gcm/seal.go
+  s_3c879e0117ba89::t_3a3431230a24e4 1-30
+contrib/corpus/fixtures/crypto-js-fixture/LICENSE
+  s_3c879e0117ba89::t_0018b6872a0105 1-21
+contrib/corpus/fixtures/crypto-polyglot-fixture/package.json
+  s_3c879e0117ba89::t_7269367da523b8 1-7
+contrib/corpus/fixtures/crypto-polyglot-fixture/settings.gradle.kts
+  s_3c879e0117ba89::t_2ba4a41747983a 1
+contrib/corpus/fixtures/crypto-polyglot-fixture/build.gradle.kts
+  s_3c879e0117ba89::t_8d0aae3de55a7e 1-7
+contrib/corpus/fixtures/crypto-polyglot-fixture/requirements.txt
+  s_3c879e0117ba89::t_d3647a18d74703 1-3
+contrib/corpus/fixtures/crypto-polyglot-fixture/go.mod
+  s_3c879e0117ba89::t_69d5aab4382e66 1-3
+contrib/corpus/fixtures/crypto-polyglot-fixture/Hashing.cs
+  s_3c879e0117ba89::t_3ae88e4539e2b8 1-20
+contrib/corpus/fixtures/crypto-polyglot-fixture/ts/package.json
+  s_3c879e0117ba89::t_240bec3525a39f 1-7
+contrib/corpus/fixtures/crypto-js-fixture/ts/package.json
+  s_3c879e0117ba89::t_447703b4aa7b64 1-7
+contrib/corpus/schema_validation.py
+  s_3c879e0117ba89::t_661befe2fd4a8b 35-77
+contrib/corpus/fixtures/crypto-js-fixture/src/cache.js
+  s_3c879e0117ba89::t_447703b4aa7b64 1-13
+contrib/corpus/fixtures/crypto-js-fixture/src/seal.js
+  s_3c879e0117ba89::t_f0e62e9b47e543 1-19
+contrib/corpus/fixtures/crypto-polyglot-fixture/java/src/main/java/org/example/VaultController.java
+  s_3c879e0117ba89::t_86bf12ce10969f 1-34
+contrib/corpus/fixtures/crypto-js-fixture/README.md
+  s_3c879e0117ba89::t_447703b4aa7b64 1-6
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/cache_key.py
+  s_3c879e0117ba89::t_5a6ed7c483f440 1-14
+contrib/corpus/fixtures/crypto-clean-fixture/README.md
+  s_3c879e0117ba89::t_47d66a596d3fe0 1-7
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/gcm_encrypt.py
+  s_3c879e0117ba89::t_4f3781d5d186a3 1-17
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/dead_hash.rs
+  s_3c879e0117ba89::t_bd62742770d544 1-17
+contrib/corpus/fixtures/crypto-js-fixture/src/tls-agent.js
+  s_3c879e0117ba89::t_447703b4aa7b64 1-11
+contrib/corpus/labels/crypto-polyglot-fixture.json
+  s_3c879e0117ba89::t_b63981b26348f5 1-369
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/job.rs
+  s_3c879e0117ba89::t_8671940367fbcd 1-38
+contrib/corpus/fixtures/crypto-polyglot-fixture/app/jobs/digest_job.py
+  s_3c879e0117ba89::t_5e4f76e203bc29 1-12
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/tls-agent.js
+  s_3c879e0117ba89::t_cafd387eb6f5b9 1-11
+contrib/corpus/fixtures/crypto-polyglot-fixture/ts/src/token.ts
+  s_3c879e0117ba89::t_bb8a2c174a53ca 1-8
+contrib/corpus/fixtures/crypto-clean-fixture/LICENSE
+  s_3c879e0117ba89::t_0018b6872a0105 1-21
+contrib/corpus/fixtures/crypto-polyglot-fixture/kotlin/src/main/kotlin/demo/Crypto.kt
+  s_3c879e0117ba89::t_c8f9f287dd1b72 1-26
+contrib/corpus/fixtures/crypto-polyglot-fixture/TlsClient.cs
+  s_3c879e0117ba89::t_d32b9bbc078d8f 4
+  s_3c879e0117ba89::t_791e02ab8543e7 1-3,5-20
+contrib/corpus/fixtures/crypto-polyglot-fixture/java/src/test/java/org/example/VaultTest.java
+  s_3c879e0117ba89::t_6b650fc0070cfe 1-17
+contrib/corpus/fixtures/crypto-polyglot-fixture/src/gcm.rs
+  s_3c879e0117ba89::t_91218e299c279b 1-19
+contrib/corpus/fixtures/crypto-polyglot-fixture/Cargo.lock
+  s_3c879e0117ba89::t_947f096c00fb86 1-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e207f1d39d59473a47c1a7fdd52f394f7d9b77ef",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

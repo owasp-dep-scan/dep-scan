@@ -1,0 +1,22 @@
+packages/xbom-lib/src/xbom_lib/dosai.py
+  s_3c879e0117ba89::t_bfa7f8d3a6e372 135,534-586
+  s_3c879e0117ba89::t_7d400e2d55ad4e 84-85,88,103
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_3c879e0117ba89::t_ba2e25f2a02c00 574-578
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d97dd57bb5fd63ea87e4843a385721e2b941b27b",
+  "prompts": {},
+  "sessions": {
+    "s_3c879e0117ba89": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_87413f85-fccf-4277-9079-db4554de3981",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
