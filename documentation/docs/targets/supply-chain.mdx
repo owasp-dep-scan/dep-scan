@@ -32,7 +32,7 @@ Source and BOM scans audit the `package-integrity`, `dependency-source` and `ci-
 
 ## AI and agent components
 
-Projects that carry models, MCP servers or agent skills are inventoried by a separate cdxgen pass over the `ai`, `mcp` and `ai-skill` project types when the tree carries AI markers, written to `sbom-ai.cdx.json` and read as evidence, never loaded as packages. The AI and MCP audit packs (`ai-governance`, `ai-security`, `ai-performance`, `ai-agent`, `mcp-server`) run on that BOM under this check or the `ai` check, and dep-scan's own AI rules grade the configuration the packs do not reach. A model purl type with no advisory source is named in the database coverage block instead of reading clean. The [AI page](./ai) describes the inventory, the checks and the AI data flows.
+Projects that carry models, MCP servers or agent skills are inventoried by a separate cdxgen pass over the `ai`, `mcp` and `ai-skill` project types when the `ai` check is selected and the tree carries AI markers, written to `sbom-ai.cdx.json` and read as evidence, never loaded as packages. The AI and MCP audit packs (`ai-governance`, `ai-security`, `ai-performance`, `ai-agent`, `mcp-server`) run on that BOM and on nothing else, and dep-scan's own AI rules grade the configuration the packs do not reach. A model or dataset with no advisory source is named in the database coverage block instead of reading clean. The [AI page](./ai) describes the inventory, the checks and the AI data flows.
 
 ## Cryptographic assets
 

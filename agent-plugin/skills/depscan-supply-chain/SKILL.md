@@ -58,9 +58,10 @@ scan's packages: read the `notAssessed` list before calling a scan clean.
 The packs dep-scan runs are `package-integrity`, `dependency-source` and
 `ci-permission`, plus `cargo-security` when the BOM carries Cargo crates; a
 container image adds `container-risk`, `rootfs-hardening` and
-`cbom-security` to them. When the scan's AI inventory pass ran, the AI and
-MCP packs (`ai-governance`, `ai-security`, `ai-performance`, `ai-agent`,
-`mcp-server`) run on the inventory BOM under this check or `--checks ai`;
+`cbom-security` to them. When the scan selected `--checks ai` and its AI
+inventory pass ran, the AI and MCP packs (`ai-governance`, `ai-security`,
+`ai-performance`, `ai-agent`, `mcp-server`) run on the inventory BOM and
+the supply-chain packs do not;
 Step 2 still runs cdx-audit directly for a question a saved BOM answers
 without a scan.
 

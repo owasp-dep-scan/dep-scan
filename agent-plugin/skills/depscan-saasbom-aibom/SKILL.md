@@ -9,9 +9,10 @@ Use this skill when the question is about what the project serves, calls
 or carries for AI, rather than which CVEs its packages carry. dep-scan
 keeps every CycloneDX service in the scan's BOMs as evidence, joins each
 service to the packages it runs on, and grades the exposure axis from
-that join. For AI it runs a separate cdxgen pass when the tree carries
-markers and keeps the models, datasets, MCP servers and agent
-configurations as inventory records. The rules in
+that join. For AI it runs a separate cdxgen pass when the `ai` check is
+selected and the tree carries markers, and keeps the models, datasets,
+MCP servers and agent configurations as inventory records. A scan that
+does not select `ai` runs no AI pass, whatever files the tree holds. The rules in
 [reference/safety.md](../../reference/safety.md) apply throughout.
 
 ## Plugin settings
@@ -48,10 +49,13 @@ Read the manifest entries before calling anything clean:
   package; a BOM profile without evidence (such as `generic`) writes no
   OpenAPI-derived services, so those services are not assessed.
 - the `aibom` entry lists the markers that ran the AI pass (or the reason
-  it did not: no markers, or `--exclude-type ai`), the inventory counts,
-  and any audit rule cdxgen failed to evaluate. The ai-performance rules
-  `AIP-001` and `AIP-002` fail to evaluate in cdxgen today; when the
-  entry names them, report them as not assessed, never as passed.
+  it did not: no markers, `--exclude-type ai`, or a failed pass), the
+  inventory counts, and under `notAssessedRules` every rule that was not
+  assessed: the audit rules cdxgen failed to evaluate (`AIP-001` and
+  `AIP-002` today) and each of dep-scan's own rules whose fact no
+  producer writes, with the missing property named. Report those as not
+  assessed, never as passed. Its `flowsNotAssessed` list names the flow
+  languages no producer tags, and `flowRecords` counts the flows read.
 
 ## Authentication: stated, or not stated
 
@@ -67,20 +71,26 @@ stated.
 
 ## AI caveats to state
 
-- A Hugging Face model (or a generic model purl) has no advisory source:
-  the manifest's database coverage block names it under
-  `noAdvisorySourceTypes`. It was inventoried, not matched, and is not
+- A model or dataset has no advisory source (Hugging Face and generic
+  purls, and any model or dataset by its component type): the manifest's
+  database coverage block names it under `noAdvisorySourceTypes`. It was inventoried, not matched, and is not
   assessed as clean.
 - AI data-flow findings (`ai-flow-prompt-injection`,
   `ai-flow-mcp-input-to-sink`, `ai-flow-output-to-sink`) come from atom
   reachables. chen writes the AI and MCP tags for Python and Java today;
   JavaScript, TypeScript, PHP and Ruby flows are not assessed, and no
   producer writes the `ai-output` source tag yet, so model output into a
-  sink is not assessed either. Say so instead of reporting clean flows.
-- An unpinned model revision, an unpinned `npx` MCP launch, a network
-  MCP server without stated authentication, and an agent configuration
-  that allows every shell command are findings of the `ai` category;
-  name the rule id and the asset or flow it sits on.
+  sink is not assessed either; the aibom entry's `flowsNotAssessed` says
+  so. A flow finding sits on the package that owns the AI call or the
+  sink. Say what was not assessed instead of reporting clean flows.
+- An unpinned `npx` or `uvx` MCP launch, a served network MCP server
+  without stated authentication (a localhost server and a client
+  configuration entry for a remote server are not that), an unpinned
+  model revision a producer states, and an agent configuration that
+  allows every shell command are findings of the `ai` category; name the
+  rule id and the asset or flow it sits on. Several of these rules need
+  facts cdxgen does not write yet; the entry's `notAssessedRules` says
+  which.
 
 ## What this proves and what it does not
 

@@ -835,12 +835,14 @@ _AIBOM_SPEC = AnalyzerSpec(
             "AI inventory from a separate cdxgen pass over the ai, mcp and ai-skill types: "
             "models, datasets, MCP servers and agent configuration, the AI and MCP audit "
             "packs, and the AI data flows atom reachables record. The pass runs only when "
-            "the tree carries AI markers, and --exclude-type ai turns it off."
+            "the ai check is selected and the tree carries AI markers, and --exclude-type "
+            "ai turns it off."
         ),
         caveat=(
-            "A purl type with no advisory source, such as a Hugging Face model, is reported "
-            "as not assessed rather than clean. The ai-performance rules AIP-001 and AIP-002 "
-            "fail to evaluate in cdxgen today and are recorded as not assessed, not copied"
+            "A model or dataset with no advisory source, such as a Hugging Face model, is "
+            "reported as not assessed rather than clean. The ai-performance rules AIP-001 "
+            "and AIP-002 fail to evaluate in cdxgen today, and dep-scan's own rules whose "
+            "fact no producer writes are listed as not assessed, never passed"
         ),
     ),
     corpus=CorpusSpec(stage="ai"),

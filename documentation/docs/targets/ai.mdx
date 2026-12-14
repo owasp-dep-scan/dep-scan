@@ -5,7 +5,7 @@ title: AI inventory
 
 # AI inventory, checks and data flows
 
-The `ai` check inventories what a project carries for AI: models, datasets, MCP servers and agent configuration. It needs `cdxgen` on the PATH. The inventory pass runs on a source scan whenever the tree carries AI markers, whatever checks were named; the check's findings are reported under `--checks ai` (and by the `research` profile and `--checks all`).
+The `ai` check inventories what a project carries for AI: models, datasets, MCP servers and agent configuration. It needs `cdxgen` on the PATH. The check is opt-in: the inventory pass and its findings run on a source scan only when `ai` is selected, with `--checks ai`, the `research` profile or `--checks all`. A default scan of a tree that holds an `AGENTS.md` runs no extra pass and prints no AI table.
 
 ```bash
 depscan scan ./my-agent --checks ai --no-banner
@@ -13,25 +13,27 @@ depscan scan ./my-agent --checks ai --no-banner
 
 ## The inventory pass
 
-When a source tree carries an AI marker, the scan runs one extra cdxgen pass over the `ai`, `mcp` and `ai-skill` project types and writes `sbom-ai.cdx.json` in the reports directory. The pass is separate so cdxgen's multi-type purl handling cannot rewrite a model purl in the main BOM. `--exclude-type ai` turns the pass off. A tree without markers runs no extra pass and produces exactly the scan it produced before.
+When the `ai` check is selected and a source tree carries an AI marker, the scan runs one extra cdxgen pass over the `ai`, `mcp` and `ai-skill` project types and writes `sbom-ai.cdx.json` in the reports directory. The pass is separate so cdxgen's multi-type purl handling cannot rewrite a model purl in the main BOM, and it has its own small set of cdxgen options: the AI types only, with none of the scan's profile, `--deep`, crypto, evidence or technique options. `--exclude-type ai` turns the pass off, and `--exclude-type mcp` or `--exclude-type ai-skill` removes that type from it. A tree without markers runs no extra pass. A pass that fails is recorded in the manifest as not assessed with its reason, and `--fail-on-error` stops the scan, as it does for any other producer. A scan of several project types runs the pass once and audits the document once.
 
-Markers are a Modelfile, a `*.gguf` or `*.safetensors` artifact, an `.mcp.json`, `mcp.json` or `claude_desktop_config.json`, a `.claude/` or `.cursor/` directory, a Copilot instructions file, an `AGENTS.md` or `CLAUDE.md`, a `SKILL.md` under a `skills/` directory, or an AI SDK package (OpenAI, Anthropic, transformers, the MCP SDKs and kin) already named in the main BOM. The manifest's aibom analyzer entry lists the markers that ran the pass, or the reason it did not run.
+Markers are a Modelfile, a `*.gguf` or `*.safetensors` artifact, an `.mcp.json`, `mcp.json` or `claude_desktop_config.json`, a `.claude/` or `.cursor/` directory, a Copilot instructions file, an `AGENTS.md` or `CLAUDE.md`, a `SKILL.md` under a `skills/` directory, or an AI SDK package (OpenAI, Anthropic, transformers, the MCP SDKs and kin) already named in the main BOM. The marker walk honours the scan's `--exclude` patterns and skips dependency, vendored, generated and fixture trees (`node_modules`, `vendor`, `third_party`, virtual environments and any `site-packages`, `bower_components`, `dist`, `build`, `target`, `fixtures` and similar), so a copy of an `AGENTS.md` inside a dependency starts nothing. The manifest's aibom analyzer entry lists the markers that ran the pass, or the reason it did not run.
 
-Models, datasets, MCP servers and agent-configuration files become evidence records with a `model`, `dataset`, `mcp-server` or `agent-config` asset and the properties cdxgen states (`cdx:ai:*`, `cdx:mcp:*`, `cdx:agent:*`, `cdx:file:kind` and kin, kept as given). A model purl type with no advisory source (a Hugging Face model, or a generic model purl) is named in the manifest's database coverage block as having no advisory source: it is inventoried, never matched, and never reads as clean.
+Models, datasets, MCP servers and agent-configuration files become evidence records with a `model`, `dataset`, `mcp-server` or `agent-config` asset and the properties cdxgen states (`cdx:ai:*`, `cdx:mcp:*`, `cdx:agent:*`, `cdx:file:kind` and kin, kept as given). A model or dataset with no advisory source is named in the manifest's database coverage block: Hugging Face and generic purls by their purl type, and any other model or dataset by its component type (cdxgen spells some model purls as `pkg:npm`, which says nothing about npm packages). It is inventoried, never matched, and never reads as clean.
 
 ## Checks
 
-cdxgen's AI and MCP audit packs (`ai-governance`, `ai-security`, `ai-performance`, `ai-agent`, `mcp-server`) run on the inventory BOM when the pass ran, under the supply-chain check or the ai check; their findings are `ai` findings. The commit-history packs (`ai-oversight`, `ai-provenance`) run only with `--checks ai` on a git tree. Two rules of the ai-performance pack, `AIP-001` and `AIP-002`, fail to evaluate in cdxgen today (a numeric cast over a missing property); when the audit output reports that failure, the aibom entry records the rule as not assessed with the reason, and dep-scan does not restate their logic.
+cdxgen's AI and MCP audit packs (`ai-governance`, `ai-security`, `ai-performance`, `ai-agent`, `mcp-server`) run on the inventory BOM when the pass ran, under the supply-chain check or the ai check; their findings are `ai` findings. With `--checks ai` alone, cdx-audit is asked for exactly the AI categories and nothing else: the inventory BOM gets the AI and MCP packs and no supply-chain pack, and the scan's package BOMs are not audited. The commit-history packs (`ai-oversight`, `ai-provenance`) run once per scan, with `--checks ai` on a git tree. Two rules of the ai-performance pack, `AIP-001` and `AIP-002`, fail to evaluate in cdxgen today (a numeric cast over a missing property); when the audit output reports that failure, the aibom entry records the rule as not assessed with the reason, and dep-scan does not restate their logic.
 
 Dep-scan's own rules, each only where the record states the fact it reads:
 
-- `mcp-network-no-auth`: an MCP server on a network transport with no stated authentication.
-- `mcp-unpinned-package`: an MCP server launched by `npx` or `uvx` from a package reference with no version.
-- `mcp-filesystem-root`: a filesystem MCP server rooted at `/` or the home directory (read from the launch arguments when the inventory records them).
+- `mcp-network-no-auth`: an MCP server that serves a network transport and states no authentication. A server on localhost, `127.0.0.1` or `::1` (cdxgen's `local-only` exposure), and a client configuration entry for a remote server (an `.mcp.json` says what the client sends, not what the server enforces), make no finding. A credential in a URL is redacted and is never counted as authentication.
+- `mcp-unpinned-package`: an MCP server launched by `npx`, `bunx`, `pnpm dlx` or `uvx` (also as `npx.cmd` or by a full path) from a package with no pinned version. `name@1.2.3`, `name==1.2.3` and `--from name==1.2.3` are pins; no version, `latest`, `next` and ranges are not.
+- `mcp-filesystem-root`: a filesystem MCP server rooted at `/` or the home directory.
 - `model-remote-code`: a model loaded with `trust_remote_code` or through an unsafe deserializer.
-- `model-unpinned-revision`: a Hugging Face model naming no pinned revision.
+- `model-unpinned-revision`: a Hugging Face model whose producer states a floating revision. A version or a `revision` qualifier in the purl is a pin.
 - `agent-permission-bypass`: an agent configuration that bypasses permissions or allows every shell command.
-- `agent-hook-network`: an agent hook that runs a network command.
+- `agent-hook-network`: an agent hook whose command starts a network program (`curl`, `wget`, `nc`, `ncat`, `Invoke-WebRequest` and kin, also inside `bash -c`). The program is read from the command as tokens, so `rsync` or an echoed URL does not match.
+
+cdxgen writes none of the facts that four of these rules read today (`cdx:ai:revision` and `cdx:ai:pinned`, `cdx:ai:trustRemoteCode`, the agent permission mode and hook command properties, and the MCP launch arguments), so the rules cannot fire on a real scan yet. The aibom manifest entry lists each such rule under `notAssessedRules` with the missing property named, and a rule leaves the list as soon as a record states its property. A scan that shows none of these findings has not shown them clean.
 
 ## AI data flows
 
@@ -41,4 +43,6 @@ Atom's reachable flows carry the tag words of their source and sink. Three shape
 - `ai-flow-output-to-sink`: model output reaches a code, shell, SQL or file sink. No producer writes the `ai-output` source tag today, so this rule assesses nothing until the producers do.
 - `ai-flow-mcp-input-to-sink`: an MCP tool argument reaches a code, shell, SQL or file sink.
 
-chen writes the `ai-prompt`, `ai-invoke`, `ai-model-artifact` and `mcp-input` tags for Python and Java today. JavaScript, TypeScript, PHP and Ruby record no AI tags, so their flows are not assessed by these rules; the scan says so in the aibom entry rather than reporting clean flows.
+A flow finding is attached to the package that owns the AI call or the sink (for a Flask route into `openai`, the finding is on `openai`), not to every package on the path; the flow's exposure is still read from the whole path.
+
+chen writes the `ai-prompt`, `ai-invoke`, `ai-model-artifact` and `mcp-input` tags for Python and Java today. JavaScript, TypeScript, PHP and Ruby record no AI tags, and no language records an `ai-output` source, so those flows are not assessed by these rules. The aibom manifest entry lists them under `flowsNotAssessed` and counts the reached-flow records it read under `flowRecords`; zero records means no flow was read, whatever the findings say.
