@@ -1,0 +1,95 @@
+name: "Performance profile"
+description: "Time, memory and output size of dep-scan on a real project, or a proposed speed-up with proof that the output is unchanged"
+labels: ["performance-profile"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Profiles from real projects show where dep-scan is slow or runs out of memory on inputs the maintainers never see. See [an example](https://github.com/cdxgen/.github/blob/main/labs/EXAMPLES.md#performance). Security vulnerabilities in dep-scan go through the [security policy](https://github.com/owasp-dep-scan/dep-scan/security/policy), not here. For a single wrongly matched package, the False-Positive Finding form is quicker.
+  - type: textarea
+    id: versions
+    attributes:
+      label: "Versions and environment"
+      description: |
+        Everything someone needs to get the same result: the output of `depscan --version` or the commit, how dep-scan was installed (pip, uv, container image with its digest), the vulnerability database version and when it was downloaded, the versions of cdxgen, atom, blint and dosai it ran, the operating system and architecture, the Python version, and every flag and environment variable.
+      placeholder: |
+        dep-scan version or commit:
+        Installed from (pip, uv, image and digest):
+        Vulnerability database version and download date:
+        cdxgen / atom / blint / dosai versions:
+        OS and architecture:
+        Python version:
+        Command, flags and environment variables:
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: "The input"
+      description: |
+        A public repository and commit, or, for a private one, its shape: languages and package managers, number of manifests and lockfiles, files, size on disk.
+      placeholder: |
+        https://github.com/OWNER/REPO/tree/COMMIT
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: "Command"
+      description: |
+        The exact command and environment variables.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: measurements
+    attributes:
+      label: "Measurements"
+      description: |
+        Wall time, peak memory (maximum resident set size), and the size of the output (bytes of each report, and the number of findings). On Linux, `/usr/bin/time -v <command>` prints both; on macOS, `/usr/bin/time -l <command>`; on Windows, `Measure-Command` in PowerShell for time, and Task Manager or `Get-Process` for memory. Several runs are better than one.
+      placeholder: |
+        | Run | Wall time | Peak memory | Output |
+        | --- | --- | --- | --- |
+        | | | | |
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: "Where the time or memory goes"
+      description: |
+        If you can tell: run with `SCAN_DEBUG_MODE=debug` and look for the slowest stage, attach a `py-spy` or `cProfile` profile, or name the line of code you suspect.
+    validations:
+      required: false
+  - type: textarea
+    id: change
+    attributes:
+      label: "Proposed change, and proof the output is unchanged"
+      description: |
+        If you propose a speed-up, compare the output before and after, for example with SHA-256 over the output with timestamps removed.
+    validations:
+      required: false
+  - type: dropdown
+    id: ai-use
+    attributes:
+      label: AI use
+      description: The level that fits how this report was made, as in CONTRIBUTING.md. AI is welcome; the evidence has to hold either way.
+      options:
+        - None
+        - "Assist: AI did part of the work"
+        - "Pair: AI and I did it together, and I understand it in detail"
+        - "Copilot: AI did the work and asked me for decisions along the way"
+        - "Auto: I set the task, and AI agents carried it through"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: "The steps run from a clean checkout or a fresh image, as written here."
+          required: true
+        - label: "Nothing here is a live credential, a key that protects anything real, or anyone's personal data."
+          required: true
+        - label: "This is not a security vulnerability in the tool itself (those go through SECURITY.md, privately)."
+          required: true

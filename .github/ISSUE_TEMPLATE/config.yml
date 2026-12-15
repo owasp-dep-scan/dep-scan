@@ -1,2 +1,9 @@
 ---
 blank_issues_enabled: true
+contact_links:
+  - name: How to write a lab
+    url: https://github.com/cdxgen/.github/blob/main/labs/README.md
+    about: What a lab holds, with examples of reports that were fixed quickly. dep-scan shares this format with cdxgen.
+  - name: Discussions
+    url: https://github.com/owasp-dep-scan/dep-scan/discussions
+    about: Questions and ideas.

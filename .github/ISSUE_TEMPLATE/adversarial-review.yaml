@@ -1,0 +1,90 @@
+name: "Adversarial review"
+description: "An attempt to break a change, a release candidate, a feature or a test in dep-scan"
+labels: ["adversarial-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pick something that has landed or is about to be released, and try to break what it claims. Reviews that find nothing are useful too, when they say what was tried. See [examples](https://github.com/cdxgen/.github/blob/main/labs/EXAMPLES.md#adversarial-review). Security vulnerabilities in dep-scan go through the [security policy](https://github.com/owasp-dep-scan/dep-scan/security/policy), not here. For a single wrongly matched package, the False-Positive Finding form is quicker.
+  - type: input
+    id: target
+    attributes:
+      label: "What was reviewed"
+      description: |
+        A pull request, commit, release candidate, feature, or test or fixture.
+      placeholder: |
+        https://github.com/OWNER/REPO/pull/123
+    validations:
+      required: true
+  - type: textarea
+    id: claim
+    attributes:
+      label: "The claim you tested"
+      description: |
+        What the change, documentation or test says is true. Quote it if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: "Versions and environment"
+      description: |
+        Everything someone needs to get the same result: the output of `depscan --version` or the commit, how dep-scan was installed (pip, uv, container image with its digest), the vulnerability database version and when it was downloaded, the versions of cdxgen, atom, blint and dosai it ran, the operating system and architecture, the Python version, and every flag and environment variable.
+      placeholder: |
+        dep-scan version or commit:
+        Installed from (pip, uv, image and digest):
+        Vulnerability database version and download date:
+        cdxgen / atom / blint / dosai versions:
+        OS and architecture:
+        Python version:
+        Command, flags and environment variables:
+    validations:
+      required: true
+  - type: textarea
+    id: attempts
+    attributes:
+      label: "What you tried"
+      description: |
+        The inputs, environments and angles you used, including the ones that did not break anything.
+    validations:
+      required: true
+  - type: textarea
+    id: findings
+    attributes:
+      label: "What broke"
+      description: |
+        Each finding with its smallest reproducer, expected and actual output, and how you know the expected answer. Write "Nothing" if nothing broke.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: "Should the existing tests have caught it?"
+      description: |
+        If a test exists for this, say what it checks and what it misses.
+    validations:
+      required: false
+  - type: dropdown
+    id: ai-use
+    attributes:
+      label: AI use
+      description: The level that fits how this report was made, as in CONTRIBUTING.md. AI is welcome; the evidence has to hold either way.
+      options:
+        - None
+        - "Assist: AI did part of the work"
+        - "Pair: AI and I did it together, and I understand it in detail"
+        - "Copilot: AI did the work and asked me for decisions along the way"
+        - "Auto: I set the task, and AI agents carried it through"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: "The steps run from a clean checkout or a fresh image, as written here."
+          required: true
+        - label: "Nothing here is a live credential, a key that protects anything real, or anyone's personal data."
+          required: true
+        - label: "This is not a security vulnerability in the tool itself (those go through SECURITY.md, privately)."
+          required: true
