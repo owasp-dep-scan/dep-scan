@@ -172,12 +172,58 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
     if kind:
         kind_name = "atom:kind" if producer_name == "atom" else f"{producer_name}:kind"
         properties.append(FindingProperty(name=kind_name, value=str(kind)))
+    coverage_reasons = None
+    if producer_name == "blint":
+        # The trace roles blint proved the defect with, the function's
+        # stable identity and the slice the finding sits in ride as
+        # properties: the location names the binary and the offset, and
+        # none of dsf1's inputs change for carrying them.
+        roles = attributes.get("traceRoles")
+        if isinstance(roles, list) and roles:
+            properties.append(
+                FindingProperty(name="blint:trace", value=" > ".join(str(r) for r in roles))
+            )
+        identity = attributes.get("functionIdentity")
+        if identity:
+            properties.append(FindingProperty(name="blint:functionIdentity", value=str(identity)))
+        slice_index = attributes.get("slice")
+        if isinstance(slice_index, int) and not isinstance(slice_index, bool):
+            properties.append(FindingProperty(name="blint:slice", value=str(slice_index)))
+        # When blint's debug information named the source position, the
+        # finding carries it as a property beside the binary place, so a
+        # path join can use the file and line. When it named none (a
+        # stripped binary), the finding says its reach join can use the
+        # function name only, instead of leaving the absence silent.
+        source_file = attributes.get("sourceFile")
+        if source_file:
+            source_text = str(source_file)
+            if isinstance(attributes.get("sourceLine"), int):
+                source_text += f":{attributes['sourceLine']}"
+                if isinstance(attributes.get("sourceColumn"), int):
+                    source_text += f":{attributes['sourceColumn']}"
+            properties.append(FindingProperty(name="blint:source", value=source_text))
+        else:
+            coverage_reasons = [
+                CoverageReason(
+                    capability=MEMORY_SAFETY_CAPABILITY,
+                    reason="coverage-gap",
+                    detail=(
+                        "blint named no source position for this finding; a reach "
+                        "join for it can use the function name only"
+                    ),
+                )
+            ]
     if producer_name == "atom" and attributes.get("instances"):
         properties.append(
             FindingProperty(
                 name="atom:instances",
                 value=", ".join(str(v) for v in attributes.get("instances", [])),
             )
+        )
+    coverage = _coverage(record)
+    if coverage_reasons:
+        coverage = Coverage(
+            state=coverage.state, reasons=list(coverage.reasons or []) + coverage_reasons
         )
     finding = Finding(
         id=finding_fingerprint(
@@ -194,7 +240,7 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
         severity=attributes.get("severity")
         if attributes.get("severity") in _SEVERITIES
         else "unknown",
-        coverage=_coverage(record),
+        coverage=coverage,
         producer=Producer(name=producer_name, version=record.producer.version),
         confidence=attributes.get("confidence")
         if attributes.get("confidence") in _CONFIDENCES

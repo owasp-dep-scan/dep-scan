@@ -53,8 +53,8 @@ nyxstone disassembler installed; dep-scan does not ship it):
   committed document (the spelling the `blint-memsafe` fixtures use), so
   no machine path is committed. Hashes, addresses and traces are the
   producer's.
-- The i386 and ARM32 documents named the blint corpus checkout; their
-  binary paths are spelled `/scan/root/lib/<base name>`.
+- The i386, ARM32 and stripped ELF documents named the blint corpus
+  checkout; their binary paths are spelled `/scan/root/lib/<base name>`.
 - The two metadata documents are cut to the blocks dep-scan reads
   (`security_properties`, `security_properties_gaps`, `memory_safety`,
   the file hash, the architecture and the first five symbol names).

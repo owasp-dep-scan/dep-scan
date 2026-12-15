@@ -68,7 +68,8 @@ def test_a_finding_becomes_a_weakness_record():
 
     result = _extract(_load("libsizes.so-memory-safety.json"), producer_version="4.1.1")
     assert result.status == "completed"
-    assert len(result.records) == 2
+    # Two weakness records and the one coverage record of the document.
+    assert len(result.records) == 3
     record = result.records[0]
     assert record.kind == "weakness"
     assert record.polarity == "positive"
@@ -152,6 +153,7 @@ def test_the_install_path_and_the_name_match_attribute_the_binary():
     assert [record.subject.purls for record in nested.records] == [
         ["pkg:generic/libsizes@2"],
         ["pkg:generic/libsizes@2"],
+        ["pkg:generic/libsizes@2"],
     ]
     unattributed = _extract(_load("libsizes.so-memory-safety.json"))
     assert unattributed.records[0].subject.purls == []
@@ -163,7 +165,14 @@ def test_an_unmodelled_binary_states_its_gap():
     document = _load("libgap.so-memory-safety.json")
     result = _extract(document)
     assert result.status == "completed"
-    assert result.records == []
+    # No weakness record, but the coverage record states the run: no rule
+    # ran and no function was analysed.
+    assert [record.kind for record in result.records] == ["annotation"]
+    coverage = result.records[0].attributes["coverage"][0]
+    assert coverage["rulesRun"] == []
+    assert coverage["functionsAnalysed"] == 0
+    assert coverage["functionsKnown"] == 11
+    assert coverage["notAssessedCounts"]["unknown-architecture"] == 1
     gaps = adapter.coverage_gaps(document, ROOT)
     assert (
         "no memory-safety rule ran over lib/libgap.so; the binary's memory safety is not assessed"
@@ -179,7 +188,8 @@ def test_an_empty_registry_is_not_a_clean_run():
     document = _load(os.path.join("empty-registry", "libsizes.so-memory-safety.json"))
     result = _extract(document)
     assert result.status == "completed"
-    assert result.records == []
+    assert [record.kind for record in result.records] == ["annotation"]
+    assert result.records[0].attributes["coverage"][0]["rulesRun"] == []
     gaps = adapter.coverage_gaps(document, ROOT)
     assert gaps == [
         "no memory-safety rule ran over lib/libsizes.so; the binary's memory safety "
@@ -198,7 +208,8 @@ def test_a_document_with_findings_and_cut_functions_states_both():
 
     result = _extract(_load("libsizes-budget-10-memory-safety.json"))
     assert result.status == "completed"
-    assert len(result.records) == 1
+    # The one assessed finding and the document's coverage record.
+    assert len(result.records) == 2
     gaps = [caveat.detail for caveat in result.caveats if caveat.kind == "coverage-gap"]
     assert gaps[0] == (
         "blint memory-safety: function bad_memcpy_large_const was not assessed: "
@@ -227,7 +238,7 @@ def test_a_document_that_cannot_be_read_is_not_assessed():
         document = {**_load("libsizes.so-memory-safety.json"), "format_version": stated}
         other_version = _extract(document)
         assert other_version.status == "completed"
-        assert len(other_version.records) == 2
+        assert len(other_version.records) == 3
 
     no_binary = adapter.extract(
         {"format_version": "1", "binary": {}, "findings": []},
@@ -267,7 +278,8 @@ def test_a_document_that_cannot_be_read_is_not_assessed():
         source="analysis/blint/binary/root/x.json",
     )
     assert partly.status == "completed"
-    assert len(partly.records) == 1
+    # The one readable finding and the document's coverage record.
+    assert len(partly.records) == 2
     assert partly.caveats[0].kind == "record-skipped"
 
 
@@ -457,7 +469,9 @@ def test_a_rebuild_reads_the_review_documents_with_the_project_s_bom(tmp_path):
         ]
     finally:
         conn.close()
-    assert summary["records"] == 4, records
+    # The check finding, the hardening facts, the two weakness records and
+    # the document's coverage record.
+    assert summary["records"] == 5, records
     assert {tuple(record["subject"]["purls"]) for record in records} == {
         ("pkg:generic/libsizes.so",)
     }, "every record of the binary names the nested component"
@@ -628,5 +642,205 @@ def test_a_document_with_no_coverage_record_is_not_a_clean_run():
     gaps = adapter.coverage_gaps({**full, "findings": [], "coverage": [record]}, ROOT)
     assert len(gaps) == 1 and "names no rules that ran" in gaps[0], gaps
     result = _extract({**full, "findings": [], "coverage": []})
-    assert result.records == []
+    # The coverage record of the document states the empty coverage list
+    # as given; the gap caveat is what keeps the run from reading clean.
+    assert [record.kind for record in result.records] == ["annotation"]
+    assert result.records[0].attributes["coverage"] == []
     assert any(c.kind == "coverage-gap" for c in result.caveats)
+
+
+# --- the recorded documents of real runs over labelled builds ----------------
+#
+# Every document in ``blint-memsafe-v7`` is output the pinned blint wrote
+# (see its README for the commands); the labels the assertions check come
+# from the fixture sources there, never from dep-scan's own output.
+
+_V7 = os.path.join(_DATA, "..", "blint-memsafe-v7")
+_V7_ROOT = "/scan/root"
+
+
+def _load_v7(name):
+    with open(os.path.join(_V7, name), encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+def _extract_v7(name):
+    from analysis_lib.evidence.adapters import blint_memory_safety as adapter
+
+    return adapter.extract(
+        _load_v7(name), source=f"analysis/blint/binary/root/{name}", source_root=_V7_ROOT
+    )
+
+
+def _v7_findings(result):
+    from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+    return findings_from_memory_safety_records(result.records)
+
+
+def _properties(finding):
+    return {prop["name"]: prop["value"] for prop in finding.to_dict().get("properties") or []}
+
+
+def test_the_default_run_over_the_labelled_build():
+    """The default medium-threshold run over ``bad.c``: one COPY-001 defect
+    with its trace, source position and fingerprint, the two low-confidence
+    API reviews counted below the threshold, and the seven default rules
+    named as the rules that ran."""
+    result = _extract_v7("libbad.dylib-memory-safety.json")
+    assert result.status == "completed"
+    weaknesses = [record for record in result.records if record.kind == "weakness"]
+    assert len(weaknesses) == 1
+    record = weaknesses[0]
+    attributes = record.attributes
+    assert attributes["rule"] == "BLINT-MS-COPY-001"
+    assert attributes["cwe"] == 787
+    assert attributes["function"] == "_bad_overflow"
+    assert attributes["sourceFile"] == "bad.c"
+    assert attributes["sourceLine"] == 16
+    assert attributes["sourceColumn"] == 5
+    assert attributes["traceRoles"] == ["buffer-origin", "extent", "length", "sink"]
+    assert attributes["findingsBelowMinConfidence"] == 2
+    assert attributes["minConfidence"] == "medium"
+    assert attributes["coverage"]["rulesRun"] == [
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+        "BLINT-MS-COPY-001",
+        "BLINT-MS-COPY-002",
+        "BLINT-MS-HEAP-002",
+        "BLINT-MS-HEAP-004",
+        "BLINT-MS-HEAP-005",
+    ]
+    assert attributes["coverage"]["complete"] is True
+    assert attributes["coverage"]["functionsKnown"] == 5
+    assert attributes["coverage"]["functionsAnalysed"] == 5
+
+    findings = _v7_findings(result)
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.rule == "BLINT-MS-COPY-001"
+    assert finding.cwes == [787]
+    assert finding.locations[0].binary == "libbad.dylib"
+    assert finding.locations[0].function == "_bad_overflow"
+    assert finding.evidence and finding.evidence[0].startswith("blint/memorySafety/v1=")
+    properties = _properties(finding)
+    assert properties["blint:trace"] == "buffer-origin > extent > length > sink"
+    assert properties["blint:source"] == "bad.c:16:5"
+    assert properties["blint:functionIdentity"] == "sym:_bad_overflow"
+    assert not (finding.coverage.reasons or [])
+
+
+def test_the_low_confidence_run_shows_the_api_reviews_as_reviews():
+    """At low confidence the two API reviews of the same build appear as
+    info-severity findings apart from the defect, and the below-threshold
+    count drops to zero."""
+    result = _extract_v7("libbad-low.dylib-memory-safety.json")
+    weaknesses = [record for record in result.records if record.kind == "weakness"]
+    assert {record.attributes["rule"] for record in weaknesses} == {
+        "BLINT-MS-COPY-001",
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+    }
+    reviews = [
+        record for record in weaknesses if record.attributes["rule"].startswith("BLINT-MS-API-")
+    ]
+    assert len(reviews) == 2
+    assert all(record.attributes["severity"] == "info" for record in reviews)
+    assert all(record.attributes["findingsBelowMinConfidence"] == 0 for record in weaknesses)
+
+
+def test_a_stripped_builds_finding_has_no_name_and_no_source():
+    """The stripped hidden-visibility build: blint names the function only
+    by its shape identity, so the record carries no function name, and the
+    finding states that a reach join for it can use the function name only
+    (here not even that: the identity is a shape)."""
+    result = _extract_v7("libhidden-stripped.dylib-memory-safety.json")
+    weaknesses = [record for record in result.records if record.kind == "weakness"]
+    assert len(weaknesses) == 1
+    attributes = weaknesses[0].attributes
+    assert "function" not in attributes
+    assert attributes["functionIdentity"].startswith("shape:")
+    assert "sourceFile" not in attributes
+
+    findings = _v7_findings(result)
+    assert len(findings) == 1
+    assert findings[0].locations[0].function is None
+    reasons = [reason.detail for reason in findings[0].coverage.reasons or []]
+    assert any("function name only" in detail for detail in reasons)
+    properties = _properties(findings[0])
+    assert properties["blint:functionIdentity"].startswith("shape:")
+    assert "blint:source" not in properties
+
+
+def test_a_universal_binary_keeps_each_slice_apart():
+    """Both slices assessed: each finding carries its own architecture and
+    slice index instead of the document's primary slice facts."""
+    result = _extract_v7("libfat.dylib-memory-safety.json")
+    weaknesses = [record for record in result.records if record.kind == "weakness"]
+    assert len(weaknesses) == 2
+    by_slice = {record.attributes["slice"]: record for record in weaknesses}
+    assert by_slice[0].attributes["architecture"] == "x86_64"
+    assert by_slice[1].attributes["architecture"] == "aarch64"
+    annotation = [record for record in result.records if record.kind == "annotation"][0]
+    assert [entry["slice"] for entry in annotation.attributes["coverage"]] == [0, 1]
+    findings = _v7_findings(result)
+    assert len(findings) == 2
+    assert {_properties(finding).get("blint:slice") for finding in findings} == {"0", "1"}
+
+
+def test_i386_and_arm32_builds_are_not_assessed_with_blints_reasons():
+    """No default rule claims i386 or ARM32: the coverage record states
+    every known function as not assessed for that reason, never clean."""
+    from analysis_lib.evidence.adapters import blint_memory_safety as adapter
+
+    for name, arch, known in (
+        ("binary__bin18_detector_traps.i386.so-memory-safety.json", "i386", 16),
+        ("binary__bin18_detector_traps.arm32.so-memory-safety.json", "arm32", 17),
+    ):
+        result = _extract_v7(name)
+        assert result.status == "completed"
+        assert [record.kind for record in result.records] == ["annotation"]
+        coverage = result.records[0].attributes["coverage"][0]
+        assert coverage["architecture"] == arch
+        assert coverage["rulesRun"] == []
+        assert coverage["functionsAnalysed"] == 0
+        assert coverage["functionsKnown"] == known
+        # Every known function is accounted for: analysed, or not assessed
+        # under blint's reason (the ARM32 build also leaves one function
+        # not disassembled).
+        counts = coverage["notAssessedCounts"]
+        assert sum(counts.values()) == known - coverage["functionsAnalysed"]
+        assert counts["unknown-architecture"] >= known - 1
+        assert coverage["complete"] is False
+        gaps = adapter.coverage_gaps(_load_v7(name), _V7_ROOT)
+        assert any("no memory-safety rule ran over" in gap for gap in gaps)
+        assert any(f"no selected rule claims {arch}" in gap for gap in gaps)
+
+
+def test_a_budget_cut_run_counts_what_it_did_not_assess():
+    """The one-instruction budget: the rules ran, one function was analysed
+    and the rest are counted as budget-exhausted, with no findings."""
+    result = _extract_v7("libbad-budget.dylib-memory-safety.json")
+    assert [record.kind for record in result.records] == ["annotation"]
+    coverage = result.records[0].attributes["coverage"][0]
+    assert len(coverage["rulesRun"]) == 7
+    assert coverage["functionsAnalysed"] == 1
+    assert coverage["functionsKnown"] == 5
+    assert coverage["notAssessedCounts"]["budget-exhausted"] == 4
+    assert coverage["complete"] is False
+
+
+def test_the_stripped_elf_findings_carry_no_source_position():
+    """blint's committed stripped x86-64 build at low confidence: the
+    labelled COPY-001 defect is found by function name, with no source
+    position for any finding."""
+    result = _extract_v7("binary__bin01_libc_call_sizes.stripped.so-memory-safety.json")
+    weaknesses = [record for record in result.records if record.kind == "weakness"]
+    assert weaknesses
+    assert all("sourceFile" not in record.attributes for record in weaknesses)
+    assert any(
+        record.attributes["rule"] == "BLINT-MS-COPY-001"
+        and record.attributes["function"] == "bad_memcpy_large_const"
+        and record.attributes["cwe"] == 121
+        for record in weaknesses
+    )
