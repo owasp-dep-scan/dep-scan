@@ -1,0 +1,192 @@
+{
+  "format_version": "1",
+  "blint_version": "4.0.2",
+  "binary": {
+    "path": "/scan/root/libzl.so",
+    "sha256": "84a862629d96d556eebf16710372cf80f42b22062fd51b23592a6be0f1413fb1",
+    "format": "elf",
+    "architecture": "x86_64",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [
+    {
+      "id": "BLINT-MS-API-001",
+      "cwe": [
+        242
+      ],
+      "family": "API",
+      "title": "A call to gets, which has no safe form (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-API-002",
+      "cwe": [
+        676
+      ],
+      "family": "API",
+      "title": "A call to a Microsoft SDL banned function (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-COPY-001",
+      "cwe": [
+        121,
+        122,
+        787
+      ],
+      "family": "COPY",
+      "title": "A copy whose length exceeds the destination's proven extent",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-COPY-002",
+      "cwe": [
+        121,
+        787
+      ],
+      "family": "COPY",
+      "title": "A size argument larger than the destination's proven extent",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-002",
+      "cwe": [
+        415
+      ],
+      "family": "HEAP",
+      "title": "A second free of a pointer freed on every path to it",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-004",
+      "cwe": [
+        761
+      ],
+      "family": "HEAP",
+      "title": "A free of an allocation's address plus a non-zero offset",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-005",
+      "cwe": [
+        762
+      ],
+      "family": "HEAP",
+      "title": "A deallocation from a different family than the allocation",
+      "default_enabled": true,
+      "precision_note": ""
+    }
+  ],
+  "findings": [
+    {
+      "rule_id": "BLINT-MS-COPY-001",
+      "cwe": 121,
+      "title": "A copy writes past the proven size of a stack buffer",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "8eb840c9ffa54ac3b6f4d371cb5c85f4",
+      "fingerprint": "da438ae0c23a610a445fb777fbc09c7a",
+      "binary": {
+        "path": "/scan/root/libzl.so",
+        "sha256": "84a862629d96d556eebf16710372cf80f42b22062fd51b23592a6be0f1413fb1",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "function": {
+        "name": "zlib::inflate_bad(char const*)",
+        "start": "0x13f0",
+        "shape": "40caf85e76a78010",
+        "identity": "sym:zlib::inflate_bad(char const*)"
+      },
+      "address": "0x1409",
+      "source": {
+        "file": "/scan/root/zl.cpp",
+        "line": 9,
+        "column": 5
+      },
+      "trace": [
+        {
+          "address": "0x13fc",
+          "function_start": "0x13f0",
+          "function_name": null,
+          "function_shape": null,
+          "role": "buffer-origin",
+          "instruction": "lea rdi, [rbp - 32]"
+        },
+        {
+          "address": "0x13fc",
+          "function_start": "0x13f0",
+          "function_name": null,
+          "function_shape": null,
+          "role": "extent",
+          "instruction": "lea rdi, [rbp - 32]"
+        },
+        {
+          "address": "0x1404",
+          "function_start": "0x13f0",
+          "function_name": null,
+          "function_shape": null,
+          "role": "length",
+          "instruction": "mov edx, 256"
+        },
+        {
+          "address": "0x1409",
+          "function_start": "0x13f0",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "call 50"
+        }
+      ]
+    }
+  ],
+  "findings_below_min_confidence": 1,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/libzl.so",
+        "sha256": "84a862629d96d556eebf16710372cf80f42b22062fd51b23592a6be0f1413fb1",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "complete": true,
+      "functions_known": 2,
+      "functions_analysed": 2,
+      "not_assessed_counts": {
+        "unknown-architecture": 0,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [],
+      "rules_run": [
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+        "BLINT-MS-COPY-001",
+        "BLINT-MS-COPY-002",
+        "BLINT-MS-HEAP-002",
+        "BLINT-MS-HEAP-004",
+        "BLINT-MS-HEAP-005"
+      ],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 22
+      }
+    }
+  ]
+}
