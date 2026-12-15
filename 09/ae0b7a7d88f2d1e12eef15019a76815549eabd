@@ -1,0 +1,18 @@
+packages/analysis-lib/tests/test_analyzers_registry.py
+  h_0926447d100ad2 320-322,344-350
+test/test_v7_validate_report.py
+  h_0926447d100ad2 342-343
+test/test_why.py
+  h_0926447d100ad2 97-98,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09ae0b7a7d88f2d1e12eef15019a76815549eabd",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
