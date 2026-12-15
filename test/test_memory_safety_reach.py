@@ -72,10 +72,14 @@ def _graded(records):
 
 
 def test_the_called_vendored_defect_ranks_above_the_unreachable_one():
-    """``libx_parse`` is called from the first-party handler; the identical
-    defect in ``libx_unused`` is called by nothing. The called one grades
-    up on its reach axis with the calling record as witness, and the
-    unreachable one says no path reaches it."""
+    """``libx_parse`` is called from the first-party handler, which main
+    calls with its argument: a chain of calls atom stated reaches it from
+    the program's entry. The identical defect in ``libx_unused`` is called
+    by nothing atom states. The called one grades up on its reach axis with
+    the calling record as witness; the other has no stated path, which the
+    atom slices cannot turn into "no path exists" (they list the calls
+    that carry data), so its reach is unknown, which the table grades low
+    as a path nobody observed."""
     graded = _graded(_records())
     reached_document, reached = graded["libx_parse"]
     lost_document, lost = graded["libx_unused"]
@@ -84,11 +88,12 @@ def test_the_called_vendored_defect_ranks_above_the_unreachable_one():
     assert reached.rule == "memory-safety-reached"
     assert reached.witness  # the usage record that calls the function
     assert reached.sources
-    assert reached.sources["reach"] == ["atom"]
-    assert lost.axes.reach == "unlikely"
+    assert (reached.sources or {})["reach"] == ["atom"]
+    assert lost.axes.reach == "unknown"
     assert lost.grade == "low"
-    assert lost.rule == "memory-safety-unreached"
+    assert lost.rule == "not-observed"
     assert lost.witness is None
+    assert (lost.sources or {})["reach"] == ["atom"]
     order = ("critical", "high", "moderate", "low", "shielded", "unassessed")
     assert order.index(reached.grade) < order.index(lost.grade)
     # Both findings carry the same producer judgement; only the path moved.
@@ -104,45 +109,52 @@ def _inputs(records):
 
 def test_an_advisory_with_the_findings_cwe_is_corroborated():
     """An advisory whose CWE is a memory-safety class, on the component
-    whose vendored code carries an atom finding of that CWE, has its
-    Presence corroborated to proven, with the finding's producer named
+    whose binary carries a high-confidence blint finding of that CWE, has
+    its Presence corroborated to proven, with the finding's producer named
     and its record cited as evidence."""
-    from analysis_lib.findings.exploitability import annotate_exploitability
+    from analysis_lib.findings.exploitability import (
+        annotate_exploitability,
+        memory_safety_evidence,
+    )
 
-    records = _records()
+    records = _blint_records("libbad.dylib-memory-safety.json")
     inputs = _inputs(records)
-    vuln = {"id": "CVE-2026-0001", "cwes": [121], "affects": [{"ref": _LIBX}]}
+    vuln = {"id": "CVE-2026-0001", "cwes": [787], "affects": [{"ref": _LIBBAD}]}
     mapping = annotate_exploitability([dict(vuln)], inputs)
-    assessment = mapping[("CVE-2026-0001", _LIBX)]
+    assessment = mapping[("CVE-2026-0001", _LIBBAD)]
     assert assessment.axes.presence == "proven"
     assert assessment.sources
-    assert assessment.sources["presence"] == ["vdb", "atom"]
+    assert assessment.sources["presence"] == ["vdb", "blint"]
 
     finding_records = [record for record in records if record.kind == "weakness"]
-    assert len(finding_records) == 2
-    from analysis_lib.findings.exploitability import memory_safety_evidence
-
-    cited = memory_safety_evidence(vuln, _LIBX, inputs)
-    assert sorted(cited) == sorted(record.id for record in finding_records)
+    assert len(finding_records) == 1
+    cited = memory_safety_evidence(vuln, _LIBBAD, inputs)
+    assert cited == [finding_records[0].id]
 
 
 def test_affected_symbols_narrow_the_corroboration_to_the_function():
     """When the advisory names the affected function, only a finding in
-    that function corroborates; a finding of the same CWE elsewhere in
-    the component does not."""
+    that function corroborates. The finding is in the symbol
+    ``_bad_overflow`` (the Mach-O spelling of the C function), which the
+    advisory's ``bad_overflow`` and the exact symbol both name; the
+    advisory's own leading underscore is never dropped."""
     from analysis_lib.findings.exploitability import memory_safety_corroboration
 
-    inputs = _inputs(_records())
-    base = {"cwes": [121], "affects": [{"ref": _LIBX}]}
-    named = {**base, "id": "CVE-2026-0002", "affected_symbols": ["libx_parse"]}
-    ids, producers = memory_safety_corroboration(named, _LIBX, inputs)
-    assert len(ids) == 1
-    assert producers == ["atom"]
-    other = {**base, "id": "CVE-2026-0003", "affected_symbols": ["nosuchfn"]}
-    assert memory_safety_corroboration(other, _LIBX, inputs) == ([], [])
-    # A Mach-O-spelled symbol joins the same function.
-    underscored = {**base, "id": "CVE-2026-0004", "affected_symbols": ["_libx_parse"]}
-    assert len(memory_safety_corroboration(underscored, _LIBX, inputs)[0]) == 1
+    records = _blint_records("libbad.dylib-memory-safety.json")
+    inputs = _inputs(records)
+    base = {"cwes": [787], "affects": [{"ref": _LIBBAD}]}
+    for symbols, count in (
+        (["bad_overflow"], 1),
+        (["_bad_overflow"], 1),
+        (["bad_overflow()"], 1),
+        (["nosuchfn"], 0),
+        (["good_clean", "bad_overflow"], 1),
+        (["overflow"], 0),
+    ):
+        vuln = {**base, "id": "CVE-2026-0002", "affected_symbols": symbols}
+        ids, producers = memory_safety_corroboration(vuln, _LIBBAD, inputs)
+        assert len(ids) == count, symbols
+        assert producers == (["blint"] if count else [])
 
 
 def test_no_memory_safety_cwe_means_no_corroboration():
@@ -209,11 +221,47 @@ def test_a_coverage_record_never_corroborates_an_advisory():
     assert memory_safety_corroboration(vuln, _LIBBAD, inputs) == ([], [])
 
 
-def test_a_blint_findings_source_position_joins_the_first_party_path():
-    """The COPY-001 finding's source position (bad.c:16) joins the atom
-    usage records of the blintsrc tree, whose handler calls
-    ``bad_overflow``: reach likely, graded up, with the calling record
-    as witness."""
+def test_a_blint_finding_joins_the_first_party_path_atom_states():
+    """The executable's ``ov_live`` finding (``vuln.c:5``) joins the atom
+    usage records of the tree it was built from: ``handler`` calls it with
+    its argument and ``main`` calls ``handler``, so a chain of stated calls
+    leads from the entry to it. Reach is likely, the finding grades up and
+    the calling record is the witness."""
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+
+    tree = os.path.join(_REACH, "exe")
+    atom_result = atom_adapter.extract(
+        None,
+        usages_files=[os.path.join(tree, "usages.slices.json")],
+        callsites_files=[os.path.join(tree, "c-callsites.slices.json")],
+        source_root=tree,
+    )
+    assert atom_result.status == "completed"
+    from analysis_lib.evidence.adapters import blint_memory_safety as adapter
+
+    with open(os.path.join(tree, "app-memory-safety.json"), encoding="utf-8") as fp:
+        document = json.load(fp)
+    blint = adapter.extract(
+        document,
+        source="analysis/blint/binary/root/app-memory-safety.json",
+        source_root="/scan/root",
+        bom_components=[{"type": "library", "name": "app", "purl": "pkg:generic/app@1"}],
+    )
+    records = list(atom_result.records) + list(blint.records)
+    graded = _graded(records)
+    document, assessment = graded["_ov_live"]
+    assert document["properties"]
+    assert assessment.axes.reach == "likely"
+    assert assessment.rule == "memory-safety-reached"
+    assert assessment.witness
+
+
+def test_a_call_atom_does_not_state_leaves_the_reach_unknown():
+    """In the ``blintsrc`` tree ``handler`` calls ``bad_overflow()`` with no
+    argument, and atom's usages list only the calls that carry data: no
+    record states the call, so no path is joined and reach is unknown (the
+    file is covered, the producer looked and cannot say). The absence of a
+    stated call is not read as the absence of one."""
     from analysis_lib.evidence.adapters import atom as atom_adapter
 
     tree = os.path.join(_REACH, "blintsrc")
@@ -225,12 +273,11 @@ def test_a_blint_findings_source_position_joins_the_first_party_path():
     )
     assert atom_result.status == "completed"
     records = list(atom_result.records) + _blint_records("libbad.dylib-memory-safety.json")
-    graded = _graded(records)
-    document, assessment = graded["_bad_overflow"]
+    document, assessment = _graded(records)["_bad_overflow"]
     assert document["properties"]
-    assert assessment.axes.reach == "likely"
-    assert assessment.rule == "memory-safety-reached"
-    assert assessment.witness
+    assert assessment.axes.reach == "unknown"
+    assert (assessment.sources or {})["reach"] == ["atom"]
+    assert assessment.witness is None
 
 
 def test_a_blint_finding_without_a_source_position_is_joined_by_function_only():
