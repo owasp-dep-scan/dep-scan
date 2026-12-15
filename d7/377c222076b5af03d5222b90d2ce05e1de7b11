@@ -1,0 +1,55 @@
+depscan/lib/pipeline.py
+  s_7318da1b9edd46::t_8b8a8ebc980d94 5038-5048,5622,5688-5689,5757-5764
+  s_7318da1b9edd46::t_2dd44525c67584 5028-5030,5403-5421,5425-5565
+  s_7318da1b9edd46::t_1c93b4806de49f 5566-5567
+test/data/memsafe-reach/bare/callsites.slices.json
+  s_7318da1b9edd46::t_77078cabff69f5 1
+test/data/memsafe-reach/bare-index/callsites.slices.json
+  s_7318da1b9edd46::t_7af123da45bbd7 1
+test/data/memsafe-reach/bare/atom-memory-safety.json
+  s_7318da1b9edd46::t_77078cabff69f5 1
+test/data/memsafe-reach/bare-index/usages.slices.json
+  s_7318da1b9edd46::t_7af123da45bbd7 1
+test/test_memory_safety_bare_tree.py
+  s_7318da1b9edd46::t_9d4d39f6c8a3e2 1-117,120-121,123-143,147-148,152,154-175,178-237,239-256,258
+  s_7318da1b9edd46::t_c1e49979a6e80e 118-119,122,149-151,153,176-177,238,257,259
+  s_7318da1b9edd46::t_1d9576f53934f7 144-146
+test/data/memsafe-reach/README.md
+  s_7318da1b9edd46::t_7d979dcb5dd9be 105-133
+  s_7318da1b9edd46::t_1d9576f53934f7 134
+test/test_memory_safety_stage.py
+  s_7318da1b9edd46::t_86c57f4895f776 75-79,103-111
+  s_7318da1b9edd46::t_1d9576f53934f7 264-266
+test/data/memsafe-reach/bare/src/main.c
+  s_7318da1b9edd46::t_77078cabff69f5 1-8
+test/data/memsafe-reach/bare-index/src/main.c
+  s_7318da1b9edd46::t_7af123da45bbd7 1-3
+documentation/docs/targets/memory-safety.mdx
+  s_7318da1b9edd46::t_7d979dcb5dd9be 98-99
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_7318da1b9edd46::t_6ad405c54f9744 961-992
+test/data/memsafe-reach/bare-index/src/lib.zig
+  s_7318da1b9edd46::t_7af123da45bbd7 1
+test/data/memsafe-reach/bare/usages.slices.json
+  s_7318da1b9edd46::t_77078cabff69f5 1
+test/data/memsafe-reach/bare-index/atom-memory-safety.json
+  s_7318da1b9edd46::t_7af123da45bbd7 1
+test/data/memsafe-reach/bare-index/vendor/libx/libx.c
+  s_7318da1b9edd46::t_0708f20cf95c3e 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7377c222076b5af03d5222b90d2ce05e1de7b11",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
