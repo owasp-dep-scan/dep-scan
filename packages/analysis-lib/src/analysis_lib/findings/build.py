@@ -263,7 +263,7 @@ def findings_from_entries(
     producer_name: str = "dep-scan",
     producer_version: str,
     exploitability: Optional[Dict[Tuple[str, str], Exploitability]] = None,
-    evidence: Optional[Dict[str, List[str]]] = None,
+    evidence: Optional[Dict[Tuple[str, str], List[str]]] = None,
     usage_not_assessed: Optional[Dict[str, str]] = None,
     skipped: Optional[List[str]] = None,
     database_coverage=None,
@@ -281,8 +281,8 @@ def findings_from_entries(
     assessment this scan graded for it (see
     :func:`analysis_lib.findings.exploitability.annotate_exploitability`);
     a pair the map does not carry records no exploitability.
-    ``evidence`` maps an affects ref to the ids of the records that set its
-    axes, and ``usage_not_assessed`` maps a comparable purl to the reason
+    ``evidence`` maps an (advisory id, affects ref) pair to the ids of the
+    records that set its axes and corroborate it, and ``usage_not_assessed`` maps a comparable purl to the reason
     usage evidence of it in a BOM of the scan was not assessed (see
     :func:`finding_from_entry`).
 
@@ -317,7 +317,7 @@ def findings_from_entries(
                         if exploitability is not None
                         else None
                     ),
-                    evidence=(evidence or {}).get(str(component_ref)),
+                    evidence=(evidence or {}).get((advisory, str(component_ref))),
                     usage_not_assessed=(
                         usage_not_assessed.get(comparable_purl(str(component_ref)))
                         if usage_not_assessed
@@ -360,9 +360,10 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
                 if not isinstance(affect, dict) or not affect.get("ref"):
                     continue
                 ref = str(affect["ref"])
-                if ref in per_ref:
+                advisory = str(vuln.get("id") or "")
+                if (advisory, ref) in per_ref:
                     continue
-                graded = exploitability.get((str(vuln.get("id") or ""), ref))
+                graded = exploitability.get((advisory, ref))
                 ids = evidence_ids(inputs.evidence_for(ref), graded) if graded is not None else []
                 # An advisory about functions of a crypto library also cites
                 # the crypto uses of those functions the scan located.
@@ -376,7 +377,7 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
                     if record_id not in ids:
                         ids.append(record_id)
                 if ids:
-                    per_ref[ref] = ids
+                    per_ref[(advisory, ref)] = ids
     skipped: List[str] = []
     findings = [
         finding.to_dict()
