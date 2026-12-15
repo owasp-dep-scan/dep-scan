@@ -1,0 +1,25 @@
+documentation/docs/integrate/agents.mdx
+  s_7318da1b9edd46::t_5c179e5567b53a 22
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_2b95e27ddb4bd8 196
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-report-output.schema.json
+  s_7318da1b9edd46::t_0920f56136fec1 3
+packages/analysis-lib/tests/test_output_schemas.py
+  s_7318da1b9edd46::t_dfd92abe415ba9 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b58647f44b7d48c54f09d9484b6524bc603a804",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
