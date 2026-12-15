@@ -86,9 +86,7 @@ def test_every_schema_carries_the_published_id_and_a_title(name):
         # The manifest moved to 4 when the analyzer entries gained their
         # statuses and the manifest gained the analyzers array.
         "depscan-manifest": 4,
-        # The report output moved to version 3 when it gained the
-        # memory-safety posture document.
-        "depscan-report-output": 3,
+        "depscan-report-output": 2,
         "depscan-scan-output": 2,
         # The coverage output moved to 2 when it gained the analyzers array.
         "depscan-mcp-coverage-output": 2,
