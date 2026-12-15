@@ -165,6 +165,7 @@ reports/
 !test/data/atom4/*.slices.json
 !packages/analysis-lib/tests/data/atom/*.slices.json
 !test/data/repotests/**/*.slices.json
+!test/data/memsafe-reach/*.slices.json
 .idx/
 .theia/
 
