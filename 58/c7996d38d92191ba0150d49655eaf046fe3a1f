@@ -1,0 +1,26 @@
+test/data/memsafe-posture/README.md
+  s_7318da1b9edd46::t_7d979dcb5dd9be 17
+test/data/memsafe-posture/zigc-bare-usages.manifest.json
+  s_7318da1b9edd46::t_04b68c5734b324 1-798
+test/test_report_without_packages.py
+  s_7318da1b9edd46::t_623bea6d0c81fa 60
+  s_7318da1b9edd46::t_175269550f651b 1-59,61-95
+test/data/memsafe-posture/zigc-bare-usages.findings.json
+  s_7318da1b9edd46::t_7af123da45bbd7 1-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "58c7996d38d92191ba0150d49655eaf046fe3a1f",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
