@@ -42,9 +42,11 @@ Each document also becomes one ``annotation`` coverage record (marked
 count of findings the confidence threshold dropped and one coverage
 summary per binary or slice: the rules that ran, the functions known and
 analysed, whether the record is complete and the not-assessed counts by
-reason. The same facts ride on every weakness record of the document, so
-a binary blint assessed and found nothing in is stated in the evidence
-store exactly as one it could not assess is. A finding's own binary block
+reason. The facts are stated once there and not repeated on the weakness
+records, which carry the binary's digest and slice that name the coverage
+entry they belong to; a binary blint assessed and found nothing in is
+stated in the evidence store exactly as one it could not assess is. A
+finding's own binary block
 wins over the document's, so a universal binary's slices keep their own
 architecture and slice index; a function blint names only by its
 synthetic ``sub_`` address name carries no function name, only its
@@ -59,7 +61,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.evidence import (
     EvidenceCaveat,
@@ -96,16 +98,39 @@ _MAX_NOT_ASSESSED_STATEMENTS = 5
 COVERAGE_MARKER = "memory-safety-coverage"
 
 #: The name blint gives a function it found no symbol for: ``sub_`` and the
-#: function's address in hex. It names the place in one build, never the
-#: function, so it is not a function name a join may use.
-_SYNTHETIC_NAME_RE = re.compile(r"sub_[0-9a-f]+", re.IGNORECASE)
+#: function's start address in hex. It names the place in one build, never
+#: the function, so it is not a function name a join may use. A function
+#: really named ``sub_add`` or ``sub_cafe`` also reads as ``sub_`` and hex
+#: digits; only the name that spells the function's own start address is
+#: the synthetic one.
+_SYNTHETIC_NAME_RE = re.compile(r"sub_([0-9a-f]+)", re.IGNORECASE)
 
 
-def _real_name(value: Any) -> Optional[str]:
+def _address_value(value: Any) -> Optional[int]:
+    """A hex address blint writes (``0x3b8``) as a number, or None."""
+    text = as_str(value)
+    if text is None:
+        return None
+    try:
+        return int(text, 16)
+    except ValueError:
+        return None
+
+
+def _real_name(value: Any, start: Any = None) -> Optional[str]:
     """A function name blint states, or None for the synthetic ``sub_``
-    name it gives an unnamed function and for a missing or null name."""
+    name it gives an unnamed function (``sub_`` plus the function's own
+    ``start`` address) and for a missing or null name."""
     name = as_str(value)
-    if name is None or _SYNTHETIC_NAME_RE.fullmatch(name):
+    if name is None:
+        return None
+    synthetic = _SYNTHETIC_NAME_RE.fullmatch(name)
+    if synthetic is None:
+        return name
+    address = _address_value(start)
+    # A finding with no readable start address cannot say which name is its
+    # own address, so the ``sub_`` spelling stays synthetic there.
+    if address is None or int(synthetic.group(1), 16) == address:
         return None
     return name
 
@@ -149,7 +174,7 @@ def finding_problem(item: Any) -> Optional[str]:
         return "the finding carries no readable address"
     function = item.get("function")
     if not isinstance(function, dict) or not (
-        _real_name(function.get("name")) or as_str(function.get("identity"))
+        _real_name(function.get("name"), function.get("start")) or as_str(function.get("identity"))
     ):
         return "the finding names no function"
     return None
@@ -166,7 +191,9 @@ def _identity_of(item: dict) -> Optional[str]:
     when the document gives no identity. The synthetic ``sub_`` name of an
     unnamed function is never an identity."""
     function = _function_of(item)
-    return as_str(function.get("identity")) or _real_name(function.get("name"))
+    return as_str(function.get("identity")) or _real_name(
+        function.get("name"), function.get("start")
+    )
 
 
 def _binary_of(item: dict, document_binary: dict) -> dict:
@@ -213,6 +240,24 @@ def _document_rules(document: dict) -> List[Dict[str, Any]]:
             }
         )
     return rules
+
+
+def _review_rule_ids(document: dict) -> Set[str]:
+    """The ids of the rules the document's rules block titles as reviews.
+
+    blint's API-001 and API-002 report that a binary calls a function that
+    has no safe form, not that a call overflows; the block says so in the
+    title (``... (review)``) and the finding's severity is ``info``. A
+    finding of such a rule states a fact, and is never read as a defect."""
+    ids: Set[str] = set()
+    for entry in as_list(document.get("rules")):
+        if not isinstance(entry, dict):
+            continue
+        rule_id = as_str(entry.get("id"))
+        title = as_str(entry.get("title")) or ""
+        if rule_id and "(review)" in title.lower():
+            ids.add(rule_id)
+    return ids
 
 
 def _coverage_records(document: dict) -> List[Dict[str, Any]]:
@@ -365,13 +410,15 @@ def extract(
     purls, component_ref = binary_subject(
         binary_relative, components, binary_path=binary_relative, install_index=install_index
     )
-    # The facts the document states about its own run ride on every record
-    # it produces, so a reader of the evidence store alone can say which
-    # rules ran over this binary, how many findings the confidence
-    # threshold dropped and what the coverage record counted, without
-    # reopening the document.
+    # The facts the document states about its own run (the rules block, the
+    # threshold, the count it dropped and the coverage counts) are stated
+    # once, on the document's coverage annotation record. A weakness record
+    # carries only the digest and slice that name the coverage entry it
+    # belongs to, so a document with thousands of findings does not repeat
+    # them on each.
     document_rules = _document_rules(document)
     coverage_records = _coverage_records(document)
+    review_rules = _review_rule_ids(document)
     below = document.get("findings_below_min_confidence")
     document_facts: Dict[str, Any] = {
         "documentRules": document_rules,
@@ -380,17 +427,23 @@ def extract(
         if isinstance(below, int) and not isinstance(below, bool)
         else None,
     }
-
-    def _coverage_for(binary_block: dict) -> Optional[Dict[str, Any]]:
-        """The coverage record of the slice a finding's binary names: the
-        same digest and slice index, so a universal binary's slices keep
-        their own counts."""
-        sha256 = as_str(binary_block.get("sha256"))
-        index, _arch = _slice_of(binary_block)
-        for entry in coverage_records:
-            if entry.get("sha256") == sha256 and entry.get("slice") == index:
-                return entry
-        return coverage_records[0] if len(coverage_records) == 1 else None
+    # One binary is one build, so at most one component ships it. When the
+    # name match (no install path names the binary) finds several, the
+    # records are attributed to all of them for the review's evidence, and
+    # say so; a join that needs the one owner (an advisory's corroboration)
+    # reads that and takes none.
+    owner_caveats: Tuple[EvidenceCaveat, ...] = ()
+    if len(purls) > 1:
+        owner_caveats = (
+            EvidenceCaveat(
+                kind="attributed",
+                detail=(
+                    f"the binary {binary_relative} matches {len(purls)} components by name "
+                    f"({', '.join(sorted(purls))}) and no install path names its owner; its "
+                    "findings belong to one of them and corroborate no advisory"
+                ),
+            ),
+        )
 
     records = []
     dropped: List[str] = []
@@ -400,7 +453,7 @@ def extract(
             dropped.append(f"finding {index}: {problem}")
             continue
         function = _function_of(item)
-        name = _real_name(function.get("name"))
+        name = _real_name(function.get("name"), function.get("start"))
         offset = _offset_of(item.get("address"))
         rule_id = as_str(item.get("rule_id")) or ""
         finding_binary = _binary_of(item, binary_block)
@@ -420,11 +473,11 @@ def extract(
             "architecture": as_str(finding_binary.get("architecture")) or slice_arch,
             "sha256": as_str(finding_binary.get("sha256")),
             "slice": slice_index,
-            **document_facts,
         }
-        coverage_entry = _coverage_for(finding_binary)
-        if coverage_entry is not None:
-            attributes["coverage"] = coverage_entry
+        if len(purls) > 1:
+            attributes["ownerAmbiguous"] = True
+        if rule_id in review_rules:
+            attributes["review"] = True
         if name:
             attributes["function"] = name
         source_block = item.get("source")
@@ -451,6 +504,7 @@ def extract(
             path=_trace_path(trace),
             confidence=as_str(item.get("confidence")) or None,
             attributes=attributes,
+            caveats=owner_caveats,
         )
         records.append(record)
     caveats: List[EvidenceCaveat] = []

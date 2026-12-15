@@ -702,9 +702,18 @@ def test_the_default_run_over_the_labelled_build():
     assert attributes["sourceLine"] == 16
     assert attributes["sourceColumn"] == 5
     assert attributes["traceRoles"] == ["buffer-origin", "extent", "length", "sink"]
-    assert attributes["findingsBelowMinConfidence"] == 2
-    assert attributes["minConfidence"] == "medium"
-    assert attributes["coverage"]["rulesRun"] == [
+    # The document's own facts are stated once, on the coverage annotation;
+    # the weakness record carries only the digest and slice that name its
+    # entry (the stated-once check is test_document_facts_are_stated_once).
+    coverage = next(r for r in result.records if r.kind == "annotation").attributes
+    assert coverage["findingsBelowMinConfidence"] == 2
+    assert coverage["minConfidence"] == "medium"
+    entry = next(
+        entry
+        for entry in coverage["coverage"]
+        if entry["sha256"] == attributes["sha256"] and entry["slice"] == attributes["slice"]
+    )
+    assert entry["rulesRun"] == [
         "BLINT-MS-API-001",
         "BLINT-MS-API-002",
         "BLINT-MS-COPY-001",
@@ -713,9 +722,9 @@ def test_the_default_run_over_the_labelled_build():
         "BLINT-MS-HEAP-004",
         "BLINT-MS-HEAP-005",
     ]
-    assert attributes["coverage"]["complete"] is True
-    assert attributes["coverage"]["functionsKnown"] == 5
-    assert attributes["coverage"]["functionsAnalysed"] == 5
+    assert entry["complete"] is True
+    assert entry["functionsKnown"] == 5
+    assert entry["functionsAnalysed"] == 5
 
     findings = _v7_findings(result)
     assert len(findings) == 1
@@ -749,7 +758,8 @@ def test_the_low_confidence_run_shows_the_api_reviews_as_reviews():
     ]
     assert len(reviews) == 2
     assert all(record.attributes["severity"] == "info" for record in reviews)
-    assert all(record.attributes["findingsBelowMinConfidence"] == 0 for record in weaknesses)
+    coverage = next(r for r in result.records if r.kind == "annotation").attributes
+    assert coverage["findingsBelowMinConfidence"] == 0
 
 
 def test_a_stripped_builds_finding_has_no_name_and_no_source():
