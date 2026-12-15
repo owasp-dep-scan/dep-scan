@@ -342,6 +342,17 @@ def _grounding_list_services(document, items):
     return document["scan"], counts, _ids(s.get("name") for s in services), _cut(document, counts)
 
 
+def _grounding_list_memory_safety(document, items):
+    components = document["components"]
+    counts = {"components": _count(len(components), document["total"])}
+    return (
+        document["scan"],
+        counts,
+        _ids(component.get("component") for component in components),
+        _cut(document, counts),
+    )
+
+
 def _grounding_list_ai_components(document, items):
     components = document["components"]
     counts = {"components": _count(len(components), document["total"])}
@@ -442,6 +453,7 @@ _GROUNDING: Dict[str, Callable[..., Tuple[Optional[str], Dict[str, Any], List[st
     "list_components": _grounding_list_components,
     "list_services": _grounding_list_services,
     "list_ai_components": _grounding_list_ai_components,
+    "list_memory_safety": _grounding_list_memory_safety,
     "list_projects": _grounding_list_projects,
     "get_evidence": _grounding_records,
     "get_slices": _grounding_records,
@@ -680,6 +692,16 @@ def _next_list_services(plan: _Plan) -> None:
     _next_page(plan, "list_services")
 
 
+def _next_list_memory_safety(plan: _Plan) -> None:
+    if any(
+        fact.get("fact") in ("defect", "review")
+        for component in plan.document["components"]
+        for fact in component.get("facts") or []
+    ):
+        plan.add("list_findings", {}, "List the memory-safety findings behind these facts.")
+    _next_page(plan, "list_memory_safety")
+
+
 def _next_list_ai_components(plan: _Plan) -> None:
     if plan.document["components"]:
         plan.add("list_findings", {}, "List the findings of the scan, AI findings included.")
@@ -896,6 +918,7 @@ _NEXT: Dict[str, Callable[[_Plan], None]] = {
     "list_components": _next_list_components,
     "list_services": _next_list_services,
     "list_ai_components": _next_list_ai_components,
+    "list_memory_safety": _next_list_memory_safety,
     "list_projects": _next_list_projects,
     "get_evidence": _next_records,
     "get_slices": _next_records,

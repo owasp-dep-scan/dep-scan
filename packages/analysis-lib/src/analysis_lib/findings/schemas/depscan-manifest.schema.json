@@ -831,9 +831,65 @@
         "bomProfile": {
           "type": "string",
           "description": "For the saasbom analyzer, the BOM profile the scan asked cdxgen for, or unknown."
+        },
+        "pluginRuns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pluginRun"
+          },
+          "description": "For the memory-safety analyzer, one entry per plugin memory-safety pass dep-scan ran itself (rusi's stable-backend pass): what ran, how it ended and where its findings document lies."
         }
       },
-      "description": "How the analyzer's runs were configured and how each one ended: for the memory-safety analyzer the atom runs, the memory-API configuration and the dependency package counts; for the saasbom and aibom analyzers what they read (the counts, the AI markers, the rules and flows not assessed). Facts about the runs, never a limitation of the analysis (the caveats state those). Nothing that counts coverage gaps reads it. No value is an absolute path."
+      "description": "How the analyzer's runs were configured and how each one ended: for the memory-safety analyzer the atom runs, the memory-API configuration, the dependency package counts and the plugin passes; for the saasbom and aibom analyzers what they read (the counts, the AI markers, the rules and flows not assessed). Facts about the runs, never a limitation of the analysis (the caveats state those). Nothing that counts coverage gaps reads it. No value is an absolute path."
+    },
+    "pluginRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer",
+        "status"
+      ],
+      "properties": {
+        "producer": {
+          "type": "string",
+          "description": "The plugin that ran its memory-safety pass (rusi)."
+        },
+        "command": {
+          "type": "string",
+          "description": "The pass that ran (memory-safety)."
+        },
+        "backend": {
+          "type": "string",
+          "description": "The backend the pass ran with (stable for rusi, which never uses the compiler backend on an untrusted project)."
+        },
+        "minConfidence": {
+          "type": ["string", "null"],
+          "description": "The confidence floor the pass was given, or null when the scan named none."
+        },
+        "directory": {
+          "type": "string",
+          "description": "The tree the pass ran over, relative to the scan root or its base name."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "skipped",
+            "timed-out",
+            "failed"
+          ],
+          "description": "How the pass ended."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the pass did not complete, when it did not."
+        },
+        "findings": {
+          "type": "string",
+          "description": "The findings document the pass wrote, relative to the scan directory."
+        }
+      },
+      "description": "One plugin memory-safety pass dep-scan ran itself, and how it ended."
     },
     "atomRun": {
       "type": "object",

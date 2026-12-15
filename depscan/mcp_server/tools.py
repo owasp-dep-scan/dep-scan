@@ -954,6 +954,33 @@ def list_ai_components_tool(args, roots, allow_scans=False, allow_propose=False)
     return document, page, scan_dir
 
 
+def list_memory_safety_tool(args, roots, allow_scans=False, allow_propose=False):
+    """One page of the scan's memory-safety posture by component, with
+    the per-binary rows and the not-assessed list, from its evidence
+    records and findings."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    from depscan.lib import memory_safety_review
+
+    records = memory_safety_review.records_for_scan(scan_dir)
+    document_posture = memory_safety_review.posture(records, result.findings, result.manifest)
+    entries = document_posture["components"]
+    limit = _page_limit(args)
+    offset = _page_offset(args)
+    page = entries[offset : offset + limit]
+    document: Dict[str, Any] = {
+        "components": page,
+        "binaries": document_posture["binaries"],
+        "notAssessed": document_posture["notAssessed"],
+        "scan": result.handle,
+        "total": len(entries),
+    }
+    if offset + len(page) < len(entries):
+        document["nextCursor"] = _encode_cursor(offset + len(page))
+    return document, page, scan_dir
+
+
 def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     """The projects of a scan, one page at a time, with the repository
     units of a workspace scan.
@@ -1770,6 +1797,16 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "agent configurations with the risk properties each record "
         "states. Pass nextCursor from the previous page to read on.",
         list_ai_components_tool,
+    ),
+    _spec(
+        "list_memory_safety",
+        "List the memory-safety posture of a dep-scan scan from its "
+        "evidence records, one page of component rows at a time: defect, "
+        "review and unsafe-boundary facts per component with their "
+        "producers, the per-binary blint coverage and hardening rows, "
+        "and the explicit not-assessed list. Facts only, never a score. "
+        "Pass nextCursor from the previous page to read on.",
+        list_memory_safety_tool,
     ),
     _spec(
         "list_projects",

@@ -67,6 +67,7 @@ TOOL_NAMES = (
     "list_components",
     "list_services",
     "list_ai_components",
+    "list_memory_safety",
     "list_projects",
     "get_evidence",
     "get_slices",
@@ -2136,6 +2137,128 @@ def test_list_services_on_a_scan_without_services_is_an_empty_page(open_session,
     document = drive(open_session, scenario, (scan_dir.parent,))
     assert document["total"] == 0
     assert document["services"] == []
+
+
+def _seed_memory_safety_evidence(scan_dir):
+    """Write blint's recorded memory-safety records and the findings they
+    convert to into a stub scan directory, the way a scan that ran the
+    binary review would leave them."""
+    from analysis_lib.evidence import store as evidence_store
+    from analysis_lib.evidence.adapters import blint_memory_safety as blint_adapter
+    from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+    fixture = (
+        Path(__file__).parent / "data" / "blint-memsafe-v7" / "libbad.dylib-memory-safety.json"
+    )
+    document = json.loads(fixture.read_text(encoding="utf-8"))
+    result = blint_adapter.extract(
+        document,
+        source="analysis/blint/binary/root/libbad.dylib-memory-safety.json",
+        source_root="/scan/root",
+        bom_components=[
+            {"type": "library", "name": "libbad.dylib", "purl": "pkg:generic/libbad@1"}
+        ],
+    )
+    assert result.status == "completed"
+    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), result.records)
+    findings = [
+        finding.to_dict() for finding in findings_from_memory_safety_records(result.records)
+    ]
+    (scan_dir / "depscan.findings.json").write_text(
+        json.dumps({"findings": findings}), encoding="utf-8"
+    )
+    return findings
+
+
+def test_list_memory_safety_returns_the_posture(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("plain")
+    _seed_memory_safety_evidence(scan_dir)
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_memory_safety",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_memory_safety-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 1
+    component = document["components"][0]
+    assert component["component"] == "pkg:generic/libbad@1"
+    fact = component["facts"][0]
+    assert fact["rule"] == "BLINT-MS-COPY-001"
+    assert fact["cwe"] == [787]
+    assert fact["count"] == 1
+    binary = document["binaries"][0]
+    assert binary["binary"] == "libbad.dylib"
+    assert binary["coverage"]["findingsBelowMinConfidence"] == 2
+    assert binary["coverage"]["functionsAnalysed"] == 5
+    issues = {row.get("issue") for row in document["notAssessed"]}
+    assert "cdxgen#5000" in issues
+
+
+def test_list_memory_safety_spills_when_one_page_exceeds_the_budget(open_session, make_scan_dir):
+    """A page of 200 component rows over the response budget returns the
+    spill envelope instead of an oversized document, with the page written
+    inside the scan directory."""
+    from analysis_lib.evidence import EvidenceLocation, EvidenceProducer, store as evidence_store
+    from analysis_lib.evidence.adapters import build_record
+    from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+    scan_dir = make_scan_dir("plain")
+    records = []
+    for index in range(300):
+        purl = f"pkg:generic/comp{index:03d}@1"
+        records.append(
+            build_record(
+                source="analysis/memory-safety/c/root/c-root-memory-safety.json",
+                producer=EvidenceProducer(name="atom", version="4.0.7", report_schema_version="4"),
+                kind="weakness",
+                discriminator=f"finding-{index:064d}",
+                purls=(purl,),
+                locations=(
+                    EvidenceLocation(file=f"src/comp{index:03d}.c", line=1, method="parse"),
+                ),
+                attributes={
+                    "rule": "MS-BOUND-006",
+                    "cwe": "CWE-121",
+                    "severity": "high",
+                    "confidence": "medium",
+                    "message": "a write overruns a fixed buffer",
+                    "fingerprint": f"{index:064d}",
+                    "function": "parse",
+                },
+            )
+        )
+    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), records)
+    findings = [finding.to_dict() for finding in findings_from_memory_safety_records(records)]
+    assert len(findings) == 300
+    (scan_dir / "depscan.findings.json").write_text(
+        json.dumps({"findings": findings}), encoding="utf-8"
+    )
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_memory_safety",
+            {"scan_dir": str(scan_dir), "limit": 200},
+            "depscan-mcp-list_memory_safety-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    # The spill envelope, never an over-budget page.
+    assert "components" not in document
+    assert document["count"] == 200
+    spilled = Path(document["file"])
+    assert spilled.is_file()
+    assert (scan_dir / "mcp") in spilled.parents or str(spilled).startswith(str(scan_dir))
+    payload = json.loads(spilled.read_text(encoding="utf-8"))
+    assert len(payload["components"]) == 200
+    serialized = json.dumps(document, separators=(",", ":")).encode("utf-8")
+    from depscan.mcp_server.tools import TOOL_BUDGET_BYTES
+
+    assert len(serialized) <= TOOL_BUDGET_BYTES
 
 
 def test_a_scan_with_the_ai_and_services_checks_writes_a_manifest_the_tools_load(

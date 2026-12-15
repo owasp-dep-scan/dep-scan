@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-list_memory_safety-output:1",
+  "title": "dep-scan mcp list_memory_safety output",
+  "description": "The document the list_memory_safety tool of `depscan mcp` returns: one page of the scan's memory-safety posture by component, with the per-binary blint coverage and hardening rows and the explicit not-assessed list, with nextCursor when more component pages remain, or, when even one page would exceed the server's response budget, the spill envelope with the file the page was written to and the number of component rows in it. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them. The posture is facts with their producers, never a score.",
+  "oneOf": [
+    {
+      "title": "one page of posture rows",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["components", "binaries", "notAssessed", "scan", "total", "grounding", "next"],
+      "properties": {
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/component"
+          },
+          "description": "This page of per-component memory-safety facts, in component order."
+        },
+        "binaries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/binary"
+          },
+          "description": "One row per binary or slice blint stated coverage or hardening facts about: the rules that ran, the functions analysed of the functions known, the not-assessed reasons and counts, the findings below the confidence threshold, and the hardening present, absent and not assessed."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/notAssessed"
+          },
+          "description": "What no producer assessed, stated explicitly, each fact naming the producer that would carry it and the upstream issue when there is one (for example cdxgen#5000 for the language mix)."
+        },
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cursor to pass as the next call's cursor argument to read the page after this one. Present only when more component rows remain."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many component rows the scan holds, across every page."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    },
+    {
+      "title": "the result spilled to a file",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count", "grounding", "next"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of component rows the spilled file holds."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "facts"],
+      "properties": {
+        "component": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The component's purl, or (application) for findings in first-party code that name no component."
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fact"
+          },
+          "description": "The facts stated for this component, one per producer, rule, CWE and confidence for defects and reviews, and one per producer for the unsafe-boundary inventory."
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "producer"],
+      "properties": {
+        "fact": {
+          "type": "string",
+          "enum": ["defect", "review", "unsafe-boundary"],
+          "description": "defect for a producer's memory-safety finding, review for blint's counted-apart API reviews, unsafe-boundary for the per-component inventory counts."
+        },
+        "producer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The producer that stated the fact (atom, blint, rusi, golem or kosi)."
+        },
+        "rule": {
+          "type": "string",
+          "description": "The producer's rule id for defect and review facts."
+        },
+        "cwe": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 1},
+          "description": "The CWE numbers the finding names."
+        },
+        "confidence": {
+          "type": ["string", "null"],
+          "description": "The confidence the producer stated, or null when it stated none."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the fact counts (for unsafe-boundary facts, the sum of its kind counts)."
+        },
+        "kinds": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "For unsafe-boundary facts, the boundary kinds the producer stated."
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0},
+          "description": "For unsafe-boundary facts, the boundary count per kind name as stated."
+        },
+        "evidence": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The scan-directory-relative report paths the fact rests on."
+        }
+      }
+    },
+    "binary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binary"],
+      "properties": {
+        "binary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The binary's path relative to the scanned tree."
+        },
+        "components": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The components the binary was attributed to, when attribution named any."
+        },
+        "architecture": {
+          "type": ["string", "null"],
+          "description": "The architecture blint assessed, as blint spells it, or null when the document named none."
+        },
+        "slice": {
+          "type": ["integer", "null"],
+          "description": "The slice index within a universal binary, or null for a single-architecture file."
+        },
+        "evidence": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The scan-directory-relative report paths the row rests on."
+        },
+        "coverage": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "rulesRun": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The rule ids blint ran over this binary or slice. Empty means not assessed, never clean."
+            },
+            "functionsKnown": {
+              "type": ["integer", "null"],
+              "description": "The functions blint found in the binary."
+            },
+            "functionsAnalysed": {
+              "type": ["integer", "null"],
+              "description": "The functions the selected rules ran over to the end."
+            },
+            "complete": {
+              "type": "boolean",
+              "description": "Whether blint assessed the whole binary (no not-assessed entry)."
+            },
+            "notAssessedCounts": {
+              "type": "object",
+              "additionalProperties": {"type": "integer", "minimum": 0},
+              "description": "The functions not assessed, counted by blint's reason (unknown-architecture, budget-exhausted, and the rest)."
+            },
+            "findingsBelowMinConfidence": {
+              "type": ["integer", "null"],
+              "description": "How many findings the run's confidence threshold dropped."
+            },
+            "minConfidence": {
+              "type": ["string", "null"],
+              "description": "The confidence floor the run used."
+            },
+            "rulesNotRun": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/ruleNote"},
+              "description": "The registered rules the document names that did not run over this binary, each with the precision note blint states for it."
+            },
+            "rulesRunOffDefault": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/ruleNote"},
+              "description": "The off-by-default rules that ran anyway, each with its precision note."
+            }
+          },
+          "description": "blint's coverage record for this binary or slice, or null when the scan holds none."
+        },
+        "hardening": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "present": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The mitigations blint proved present, by the names blint uses."
+            },
+            "absent": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The mitigations blint determined absent."
+            },
+            "notAssessed": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The mitigations blint omitted or left undetermined for this binary; never read as absent."
+            },
+            "gaps": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The declared gaps in blint's hardening facts (for PE binaries), as stated."
+            },
+            "sanitizers": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The sanitizers blint determined in the binary, as named."
+            }
+          },
+          "description": "blint's hardening facts for this binary as present, absent and not assessed, or null when the scan holds none."
+        }
+      }
+    },
+    "ruleNote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The rule id."
+        },
+        "precisionNote": {
+          "type": "string",
+          "description": "Why blint ships the rule off by default, as blint states it."
+        }
+      }
+    },
+    "notAssessed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "reason"],
+      "properties": {
+        "fact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The fact no producer assessed (language mix per component, fuzzing evidence, a coverage gap of the scan)."
+        },
+        "subject": {
+          "type": "string",
+          "description": "What the missing fact is about: the scan, or the project type whose entry stated it."
+        },
+        "producer": {
+          "type": "string",
+          "description": "The producer that would state the fact, or dep-scan when the scan's own entry states the gap."
+        },
+        "issue": {
+          "type": "string",
+          "description": "The upstream issue that would carry the fact, such as cdxgen#5000."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the fact is not assessed, as stated."
+        },
+        "evidence": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "For file kinds with no analyzer, the files present."
+        }
+      }
+    }
+  }
+}

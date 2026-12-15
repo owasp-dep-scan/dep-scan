@@ -93,6 +93,7 @@ from depscan.lib import (
     cdx_audit,
     crypto_review,
     explainer,
+    memory_safety_review,
     service_ai_review,
     supply_chain_review,
     utils,
@@ -1671,6 +1672,9 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
         return
     try:
         services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
+        memory_safety = memory_safety_review.memory_safety_facts(
+            str(ctx.reports_dir), findings, manifest
+        )
         html_report.render_documents(
             findings=findings,
             focus=focus_doc,
@@ -1683,6 +1687,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             ),
             services=services,
             ai_inventory=ai_inventory,
+            memory_safety=memory_safety,
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
@@ -8482,6 +8487,36 @@ def _render_services_ai(ctx, *, target=None) -> None:
         out.print(service_ai_review.ai_inventory_table(inventory))
 
 
+def _render_memory_safety_posture(ctx, *, target=None) -> None:
+    """Print the memory-safety posture tables on the console.
+
+    The facts come from this scan's evidence records and the findings its
+    converters build under the same gates, with the analyzer entries the
+    scans carry standing in for the manifest until the directory is
+    written. A scan that did not ask for memory safety and produced no
+    memory-safety facts prints nothing here.
+    """
+    if ctx.args.no_vuln_table or not _FINDINGS_WHEN["memory-safety"](ctx):
+        return
+    records = list(getattr(ctx, "evidence_records", None) or [])
+    out = target if target is not None else console
+    findings = scan_directory.build_findings(
+        [],
+        converters=("memory-safety",),
+        evidence_records=records,
+        grading_rules=getattr(ctx, "grading_rules", None),
+        converter_kwargs=_finding_converter_kwargs(ctx),
+    )
+    entries = []
+    for scan in getattr(ctx, "scans", None) or []:
+        entries.extend((getattr(scan, "analyzer_entries", None) or {}).values())
+    document = memory_safety_review.posture(records, findings, {"analyzers": entries})
+    out.print(memory_safety_review.posture_table(document))
+    if document.get("binaries"):
+        out.print(memory_safety_review.binaries_table(document))
+    out.print(memory_safety_review.not_assessed_table(document))
+
+
 def prints_focus_summary() -> bool:
     """Whether the end of a scan prints the verdict and focus set: not under
     ``--quiet``, and not with JSON output, whose stdout is one document and
@@ -8499,6 +8534,7 @@ def stage_render_reports(ctx):
     _render_supply_chain(ctx, target=rec)
     _render_crypto(ctx, target=rec)
     _render_services_ai(ctx, target=rec)
+    _render_memory_safety_posture(ctx, target=rec)
     # The decisions and gate block prints last into the recorded level-2 report.
     decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
     # The level-2 text above joins the sections the console recorded since

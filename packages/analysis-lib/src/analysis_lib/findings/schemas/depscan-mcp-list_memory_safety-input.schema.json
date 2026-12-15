@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-list_memory_safety-input:1",
+  "title": "dep-scan mcp list_memory_safety input",
+  "description": "The arguments the list_memory_safety tool of `depscan mcp` accepts: a scan directory and the page controls. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory whose memory-safety posture is listed, as an absolute path. Leave it out to read the scan use_scan chose. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+    },
+    "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The opaque page cursor a previous call returned as nextCursor. The cursor is the base64url encoding of the page offset; a value the server cannot decode is a tool error."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 50,
+      "description": "The maximum number of component rows on the page. The default is 50 and the maximum 200; a larger value is a tool error."
+    }
+  }
+}

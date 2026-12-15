@@ -65,6 +65,7 @@
             "list_components",
             "list_services",
             "list_ai_components",
+            "list_memory_safety",
             "list_projects",
             "get_evidence",
             "get_slices",

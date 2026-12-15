@@ -74,7 +74,9 @@ other tools need no scan_dir. Then:
   assess; list_findings and list_components page the findings and the BOM
   components; list_services and list_ai_components page the scan's
   services and its AI inventory (models, datasets, MCP servers, agent
-  configurations)
+  configurations); list_memory_safety pages the memory-safety posture
+  (per-component facts, per-binary coverage and hardening, and what was
+  not assessed)
 - why explains one subject from the scan alone: why a finding has its
   grade, why a package is in the scan, what a file uses, what a project or
   a unit is made of

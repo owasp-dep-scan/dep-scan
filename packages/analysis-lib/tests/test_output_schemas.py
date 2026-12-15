@@ -86,7 +86,9 @@ def test_every_schema_carries_the_published_id_and_a_title(name):
         # The manifest moved to 4 when the analyzer entries gained their
         # statuses and the manifest gained the analyzers array.
         "depscan-manifest": 4,
-        "depscan-report-output": 2,
+        # The report output moved to version 3 when it gained the
+        # memory-safety posture document.
+        "depscan-report-output": 3,
         "depscan-scan-output": 2,
         # The coverage output moved to 2 when it gained the analyzers array.
         "depscan-mcp-coverage-output": 2,
@@ -223,6 +225,63 @@ def test_scan_output_rejects_an_entry_that_is_neither_scanned_nor_refused():
 # --- the report output -----------------------------------------------------------
 
 
+def _posture() -> Dict[str, Any]:
+    return {
+        "components": [
+            {
+                "component": "pkg:generic/libx@1",
+                "facts": [
+                    {
+                        "fact": "defect",
+                        "producer": "atom",
+                        "rule": "MS-BOUND-006",
+                        "cwe": [121],
+                        "confidence": "medium",
+                        "count": 2,
+                        "evidence": ["analysis/memory-safety/c/root/c-root-memory-safety.json"],
+                    }
+                ],
+            }
+        ],
+        "binaries": [
+            {
+                "binary": "lib/libbad.dylib",
+                "components": [],
+                "architecture": "aarch64",
+                "slice": None,
+                "evidence": [],
+                "coverage": {
+                    "rulesRun": ["BLINT-MS-COPY-001"],
+                    "functionsKnown": 5,
+                    "functionsAnalysed": 5,
+                    "complete": True,
+                    "notAssessedCounts": {},
+                    "findingsBelowMinConfidence": 2,
+                    "minConfidence": "medium",
+                    "rulesNotRun": [],
+                    "rulesRunOffDefault": [],
+                },
+                "hardening": {
+                    "present": ["nx"],
+                    "absent": ["pie"],
+                    "notAssessed": ["cet_ibt"],
+                    "gaps": [],
+                    "sanitizers": [],
+                },
+            }
+        ],
+        "notAssessed": [
+            {
+                "fact": "language mix per component",
+                "subject": "scan",
+                "producer": "cdxgen",
+                "issue": "cdxgen#5000",
+                "reason": "cdxgen does not report it yet",
+            }
+        ],
+    }
+
+
 def test_report_output_validates():
     _valid(
         "depscan-report-output",
@@ -230,9 +289,18 @@ def test_report_output_validates():
             "scanDir": "/tmp/scan/depscan-requests",
             "manifest": MANIFEST,
             "findings": [FINDING],
+            "memorySafety": _posture(),
         },
     )
     _invalid("depscan-report-output", {"scanDir": "/tmp/scan", "manifest": MANIFEST})
+    _invalid(
+        "depscan-report-output",
+        {
+            "scanDir": "/tmp/scan/depscan-requests",
+            "manifest": MANIFEST,
+            "findings": [FINDING],
+        },
+    )
 
 
 def test_report_output_carries_the_expectations_document():
@@ -248,6 +316,7 @@ def test_report_output_carries_the_expectations_document():
         "scanDir": "/tmp/scan/depscan-requests",
         "manifest": MANIFEST,
         "findings": [FINDING],
+        "memorySafety": _posture(),
         "expectations": expectations,
     }
     _valid("depscan-report-output", document)

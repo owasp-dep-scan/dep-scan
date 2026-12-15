@@ -17,7 +17,7 @@ from jsonschema import Draft202012Validator
 
 from analysis_lib.findings.schemas import load_schema, schema_names, validate
 
-#: The twenty-one tools, in the order the server registers them and the listing
+#: The twenty-two tools, in the order the server registers them and the listing
 #: carries their schemas: each tool's input schema, then its output schema.
 MCP_TOOL_NAMES = (
     "use_scan",
@@ -32,6 +32,7 @@ MCP_TOOL_NAMES = (
     "list_components",
     "list_services",
     "list_ai_components",
+    "list_memory_safety",
     "list_projects",
     "get_evidence",
     "get_slices",
