@@ -1229,7 +1229,7 @@ def _load_manifest_scan(reports_dir: str, manifest: Dict[str, Any]) -> ScanResul
     loads through.
     """
     assessed = scan_directory.matching_completed_types(manifest)
-    if not assessed:
+    if not assessed and not scan_directory.analysis_without_packages(manifest):
         raise ScanError(
             f"Cannot load a scan from '{reports_dir}': the manifest shows "
             "the matching stage did not complete, so the directory holds no "
