@@ -1,0 +1,27 @@
+.github/ISSUE_TEMPLATE/config.yml
+  s_043a950d1b80e0::t_0ec209d16be4ec 3-9
+.github/ISSUE_TEMPLATE/adversarial-review.yaml
+  s_043a950d1b80e0::t_939200b2e2326b 1-90
+.github/ISSUE_TEMPLATE/gap-analysis.yaml
+  s_043a950d1b80e0::t_4b6ed668dea4df 1-84
+.github/ISSUE_TEMPLATE/lab-report.yaml
+  s_043a950d1b80e0::t_34dda150a84cd7 1-112
+.github/ISSUE_TEMPLATE/performance-profile.yaml
+  s_043a950d1b80e0::t_11bee1951d6c4c 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "661b62318b2a43c6583f6ad312bdd7f853c962c2",
+  "prompts": {},
+  "sessions": {
+    "s_043a950d1b80e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2ecadb84-b8ea-4f98-b380-c770ca788302",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
