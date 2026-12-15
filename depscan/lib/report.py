@@ -401,10 +401,7 @@ def _render_memory_safety_posture(result) -> None:
     ]
     if not entries and memory_safety_review.posture_is_empty(document):
         return
-    console.print(memory_safety_review.posture_table(document))
-    if document.get("binaries"):
-        console.print(memory_safety_review.binaries_table(document))
-    console.print(memory_safety_review.not_assessed_table(document))
+    memory_safety_review.print_tables(document, console)
 
 
 def _run_json_report(

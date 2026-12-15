@@ -1,0 +1,86 @@
+{
+  "file_path": "/scan/root/plain-libc-demo.elf",
+  "hashes": {
+    "sha256": "08fdad45e3f39e6f11cfaa87f895f5cd345934c1efe95e8cfcbb28208db97a28"
+  },
+  "exe_type": "genericbinary",
+  "machine_type": "AARCH64",
+  "security_properties": {
+    "nx": true,
+    "w_xor_x": true,
+    "pie": true,
+    "relro": "partial",
+    "canary": true,
+    "stripped": false,
+    "is_signed": false,
+    "fortified": false,
+    "packed": false
+  },
+  "memory_safety": {
+    "sanitizers": [],
+    "cfi": false,
+    "fortify": {
+      "status": "unfortified",
+      "reason": null,
+      "symbols": []
+    },
+    "branch_protection": {
+      "note": {
+        "bti": false,
+        "pac": false,
+        "gcs": false
+      },
+      "instructions": {
+        "status": "not determined",
+        "landing_pad_function_count": null,
+        "pac_signed_nonleaf_function_count": null,
+        "gcs_instruction_count": null
+      }
+    },
+    "memtag": {
+      "mode": null,
+      "heap": false,
+      "stack": false,
+      "globals": false
+    },
+    "kcfi": {
+      "status": "not determined",
+      "check_count": null
+    }
+  },
+  "functions": [
+    {
+      "name": "_init"
+    },
+    {
+      "name": "main"
+    },
+    {
+      "name": "_start"
+    },
+    {
+      "name": "call_weak_fn"
+    },
+    {
+      "name": "deregister_tm_clones"
+    }
+  ],
+  "symtab_symbols": [],
+  "dynamic_symbols": [
+    {
+      "name": ""
+    },
+    {
+      "name": ""
+    },
+    {
+      "name": ""
+    },
+    {
+      "name": "memcpy"
+    },
+    {
+      "name": "strlen"
+    }
+  ]
+}

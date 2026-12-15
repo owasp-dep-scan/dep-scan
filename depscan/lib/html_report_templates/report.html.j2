@@ -542,59 +542,37 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 <section id="memory-safety">
 <h2>Memory-safety posture</h2>
 <p class="muted">Facts per component and per binary, each with its producer. What no producer assessed is listed explicitly; there is no score.</p>
-{% if memory_safety.components %}
+{% macro ms_table(section, code=()) %}
 <table class="plain">
-  <thead><tr><th>Component</th><th>Fact</th><th>Producer</th><th>Detail</th><th>Evidence</th></tr></thead>
+  <thead><tr>{% for column in section.columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
   <tbody>
-  {% for component in memory_safety.components[:50] %}
-    {% for fact in component.facts[:50] %}
-    <tr>
-      <td><code>{{ component.component }}</code></td>
-      <td>{{ fact.fact }}{% if fact.rule %} <code>{{ fact.rule }}</code>{% endif %}</td>
-      <td>{{ fact.producer }}</td>
-      <td>{% if fact.fact == 'unsafe-boundary' %}{{ fact.kinds | join(', ') }} {{ fact.counts }}{% else %}{% if fact.cwe %}CWE-{{ fact.cwe | join(', CWE-') }}, {% endif %}{% if fact.confidence %}{{ fact.confidence }}, {% endif %}{{ fact.count }} finding(s){% endif %}</td>
-      <td>{% for path in fact.evidence[:3] %}<code>{{ path }}</code> {% endfor %}</td>
-    </tr>
-    {% endfor %}
+  {% for row in section.rows %}
+    <tr>{% for cell in row %}<td>{% if loop.index0 in code %}<code>{{ cell }}</code>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
   {% endfor %}
   </tbody>
 </table>
+{% if section.truncated %}<p class="muted">{{ section.shown }} of {{ section.total }} rows shown, and {{ section.truncated }} more. The JSON export (<code>depscan report --format json</code>) holds them all.</p>{% endif %}
+{% endmacro %}
+{% if memory_safety %}
+{% if memory_safety.components.total %}
+{{ ms_table(memory_safety.components, (0, 4)) }}
 {% else %}
-  <p class="muted">No memory-safety findings in this scan's evidence.</p>
+  <p class="muted">{{ memory_safety.emptyState }}</p>
 {% endif %}
-{% if memory_safety.binaries %}
+{% if memory_safety.binaries.total %}
 <h3>Binaries (blint coverage and hardening)</h3>
-<table class="plain">
-  <thead><tr><th>Binary</th><th>Architecture</th><th>Rules run</th><th>Functions analysed</th><th>Not assessed</th><th>Below threshold</th><th>Hardening absent</th></tr></thead>
-  <tbody>
-  {% for binary in memory_safety.binaries[:50] %}
-    <tr>
-      <td><code>{{ binary.binary }}</code>{% if binary.slice is not none %} slice {{ binary.slice }}{% endif %}</td>
-      <td>{{ binary.architecture or '-' }}</td>
-      {% if binary.coverage %}
-      <td>{{ binary.coverage.rulesRun | length }}</td>
-      <td>{{ binary.coverage.functionsAnalysed }} of {{ binary.coverage.functionsKnown }}</td>
-      <td>{% if binary.coverage.notAssessedCounts %}{{ binary.coverage.notAssessedCounts }}{% else %}complete{% endif %}</td>
-      <td>{{ binary.coverage.findingsBelowMinConfidence if binary.coverage.findingsBelowMinConfidence is not none else '-' }}</td>
-      {% else %}
-      <td colspan="4">not assessed</td>
-      {% endif %}
-      <td>{% if binary.hardening %}{{ binary.hardening.absent | join(', ') or 'none stated' }}{% else %}not assessed{% endif %}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ ms_table(memory_safety.binaries, (0,)) }}
 {% endif %}
-{% if memory_safety.notAssessed %}
+{% if memory_safety.rules.total %}
+<h3>Rules not run or off by default (blint)</h3>
+{{ ms_table(memory_safety.rules, (0, 1)) }}
+{% endif %}
+{% if memory_safety.notAssessed.total %}
 <h3>Not assessed</h3>
-<table class="plain">
-  <thead><tr><th>Fact</th><th>Subject</th><th>Producer</th><th>Reason</th></tr></thead>
-  <tbody>
-  {% for row in memory_safety.notAssessed[:50] %}
-    <tr><td>{{ row.fact }}</td><td>{{ row.subject or '-' }}</td><td>{% if row.issue %}{{ row.issue }}{% else %}{{ row.producer }}{% endif %}</td><td>{{ row.reason }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ ms_table(memory_safety.notAssessed) }}
+{% endif %}
+{% else %}
+  <p class="muted">No memory-safety posture was built for this report; the memory-safety analysis is not assessed here.</p>
 {% endif %}
 </section>
 

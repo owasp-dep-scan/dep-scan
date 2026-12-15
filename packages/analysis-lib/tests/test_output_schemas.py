@@ -256,13 +256,18 @@ def _posture() -> Dict[str, Any]:
                     "notAssessedCounts": {},
                     "findingsBelowMinConfidence": 2,
                     "minConfidence": "medium",
-                    "rulesNotRun": [],
+                    "rulesNotRun": [
+                        {"id": "BLINT-MS-INT-001", "precisionNote": "reports too much"}
+                    ],
+                    "rulesNotRunKnown": True,
                     "rulesRunOffDefault": [],
                 },
                 "hardening": {
                     "present": ["nx"],
+                    "partial": ["relro"],
                     "absent": ["pie"],
-                    "notAssessed": ["cet_ibt"],
+                    "notAssessed": ["cet-ibt"],
+                    "descriptive": {"stripped": False},
                     "gaps": [],
                     "sanitizers": [],
                 },
