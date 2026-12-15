@@ -54,6 +54,7 @@ from analysis_lib.findings.model import (
     Location,
     Producer,
 )
+from analysis_lib.findings.symbol_names import symbol_matches
 from analysis_lib.purls import comparable_purl
 
 #: The capability a memory-safety finding's coverage names, as the doctor
@@ -257,30 +258,17 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
 
 
 def _symbol_hit(names: Iterable[Any], function: str) -> bool:
-    """Whether the function's symbol is among the binary's symbol names:
-    the exact name, or either spelling before the first parenthesis of a
-    demangled signature, each also with the one leading underscore the
-    Mach-O format puts on every C symbol (``_zcalloc`` for a function
-    ``zcalloc``). A mangled name that carries none of these spellings is
-    no hit: the join never guesses through an encoding it cannot read.
+    """Whether the function's symbol is among the binary's symbol names,
+    by the join every memory-safety join shares
+    (:func:`analysis_lib.findings.symbol_names.symbol_matches`): the exact
+    name, the Mach-O spelling with one more leading underscore
+    (``_zcalloc`` for ``zcalloc``), a compiler's clone of it
+    (``zcalloc.part.0``), or a mangled name that decodes to it. The
+    function's own leading underscore is never dropped: the symbol
+    ``helper`` is a different function from ``_helper``. A mangled name in
+    a scheme the join cannot read is no hit.
     """
-    want = str(function).strip()
-    base = want.split("(", 1)[0].strip()
-    for name in names or []:
-        name = str(name or "").strip()
-        if not name:
-            continue
-        head = name.split("(", 1)[0].strip()
-        for spelling in (want, base):
-            if not spelling:
-                continue
-            # Mach-O adds one underscore in front of the C name; a name that
-            # already starts with one (``_helper``) is ``__helper`` there,
-            # and the symbol ``helper`` is a different function.
-            bare = "_" + spelling
-            if name == spelling or head == spelling or name == bare or head == bare:
-                return True
-    return False
+    return any(symbol_matches(name, function) for name in names or [])
 
 
 def _facts_by_purl(records: Iterable[Evidence]) -> Dict[str, List[Evidence]]:
