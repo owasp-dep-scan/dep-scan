@@ -722,6 +722,7 @@ def test_the_default_run_over_the_labelled_build():
     finding = findings[0]
     assert finding.rule == "BLINT-MS-COPY-001"
     assert finding.cwes == [787]
+    assert finding.locations
     assert finding.locations[0].binary == "libbad.dylib"
     assert finding.locations[0].function == "_bad_overflow"
     assert finding.evidence and finding.evidence[0].startswith("blint/memorySafety/v1=")
@@ -766,9 +767,11 @@ def test_a_stripped_builds_finding_has_no_name_and_no_source():
 
     findings = _v7_findings(result)
     assert len(findings) == 1
+    assert findings[0].locations
     assert findings[0].locations[0].function is None
-    reasons = [reason.detail for reason in findings[0].coverage.reasons or []]
-    assert any("function name only" in detail for detail in reasons)
+    assert findings[0].coverage.reasons
+    reasons = [reason.detail for reason in findings[0].coverage.reasons]
+    assert any(detail and "function name only" in detail for detail in reasons)
     properties = _properties(findings[0])
     assert properties["blint:functionIdentity"].startswith("shape:")
     assert "blint:source" not in properties

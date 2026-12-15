@@ -65,7 +65,9 @@ def _graded(records):
     for finding in findings_from_memory_safety_records(records):
         document = finding.to_dict()
         function = document["locations"][0].get("function")
-        graded[function] = (document, assess_finding_axes(document, spec, rules, records))
+        assessment = assess_finding_axes(document, spec, rules, records)
+        assert assessment is not None
+        graded[function] = (document, assessment)
     return graded
 
 
@@ -81,6 +83,7 @@ def test_the_called_vendored_defect_ranks_above_the_unreachable_one():
     assert reached.grade == "moderate"
     assert reached.rule == "memory-safety-reached"
     assert reached.witness  # the usage record that calls the function
+    assert reached.sources
     assert reached.sources["reach"] == ["atom"]
     assert lost.axes.reach == "unlikely"
     assert lost.grade == "low"
@@ -112,6 +115,7 @@ def test_an_advisory_with_the_findings_cwe_is_corroborated():
     mapping = annotate_exploitability([dict(vuln)], inputs)
     assessment = mapping[("CVE-2026-0001", _LIBX)]
     assert assessment.axes.presence == "proven"
+    assert assessment.sources
     assert assessment.sources["presence"] == ["vdb", "atom"]
 
     finding_records = [record for record in records if record.kind == "weakness"]
