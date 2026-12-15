@@ -1824,11 +1824,12 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     _spec(
         "list_memory_safety",
         "List the memory-safety posture of a dep-scan scan from its "
-        "evidence records, one page of component rows at a time: defect, "
-        "review and unsafe-boundary facts per component with their "
-        "producers, the per-binary blint coverage and hardening rows, "
-        "and the explicit not-assessed list. Facts only, never a score. "
-        "Pass nextCursor from the previous page to read on.",
+        "evidence records, one page at a time: defect, review and "
+        "unsafe-boundary facts per component with their producers, the "
+        "per-binary blint coverage and hardening rows, and the explicit "
+        "not-assessed list, each paged by the same cursor with its own "
+        "total. Facts only, never a score. Pass nextCursor from the "
+        "previous page to read on.",
         list_memory_safety_tool,
     ),
     _spec(
