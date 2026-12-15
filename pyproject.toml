@@ -118,7 +118,7 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-blint = { git = "https://github.com/AppThreat/blint.git", rev = "3f29220bf5f664492ccef3eec61658143f833f7f" }
+blint = { git = "https://github.com/AppThreat/blint.git", rev = "eea2d764bfddb357e18a89b0305e6deb9b2f5a18" }
 ds-xbom-lib = { workspace = true }
 ds-analysis-lib = { workspace = true }
 ds-server-lib = { workspace = true }
