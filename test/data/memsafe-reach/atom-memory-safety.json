@@ -1,0 +1,74 @@
+[
+  {
+    "rule": "MS-BOUND-006",
+    "cwe": "CWE-121",
+    "kind": "fixed-extent-overrun",
+    "file": "vendor/libx/libx.c",
+    "line": 5,
+    "column": 21,
+    "severity": "high",
+    "confidence": "medium",
+    "message": "64: a write or copy overruns a fixed buffer's declared capacity - a constant length past the extent, an unbounded string copy into it, or a loop bounded by an unvalidated count",
+    "function": "libx_parse",
+    "flow": [
+      {
+        "file": "vendor/libx/libx.c",
+        "line": 5,
+        "code": "64",
+        "role": "length-argument"
+      },
+      {
+        "file": "vendor/libx/libx.c",
+        "line": 5,
+        "code": "memcpy(buf, in, 64)",
+        "role": "memory-operation"
+      },
+      {
+        "code": "origin: constant",
+        "role": "origin"
+      },
+      {
+        "code": "destination extent const:16",
+        "role": "destination"
+      }
+    ],
+    "fingerprint": "b83b7c196b17fd098aa2912fec2af6daf8f7c7177845eb76149afb1973e41873",
+    "atom": "c-root.atom"
+  },
+  {
+    "rule": "MS-BOUND-006",
+    "cwe": "CWE-121",
+    "kind": "fixed-extent-overrun",
+    "file": "vendor/libx/libx.c",
+    "line": 10,
+    "column": 21,
+    "severity": "high",
+    "confidence": "medium",
+    "message": "64: a write or copy overruns a fixed buffer's declared capacity - a constant length past the extent, an unbounded string copy into it, or a loop bounded by an unvalidated count",
+    "function": "libx_unused",
+    "flow": [
+      {
+        "file": "vendor/libx/libx.c",
+        "line": 10,
+        "code": "64",
+        "role": "length-argument"
+      },
+      {
+        "file": "vendor/libx/libx.c",
+        "line": 10,
+        "code": "memcpy(buf, in, 64)",
+        "role": "memory-operation"
+      },
+      {
+        "code": "origin: constant",
+        "role": "origin"
+      },
+      {
+        "code": "destination extent const:16",
+        "role": "destination"
+      }
+    ],
+    "fingerprint": "3d22a7688d19536c201c3d2cafd9a75d8238a53b60a97c34f44238ff98c1d56b",
+    "atom": "c-root.atom"
+  }
+]

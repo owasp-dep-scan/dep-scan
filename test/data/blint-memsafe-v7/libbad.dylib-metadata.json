@@ -1,0 +1,50 @@
+{
+  "file_path": "/scan/root/libbad.dylib",
+  "hashes": {
+    "sha256": "b47c2becc0e70ef8af6d7c9531a11dfa56982c81f50b50d2919938449b92f04e"
+  },
+  "exe_type": "MachO",
+  "security_properties": {
+    "nx": true,
+    "w_xor_x": true,
+    "pie": false,
+    "canary": false,
+    "stripped": false,
+    "is_signed": true,
+    "typed_allocation": false,
+    "hardened_runtime": false,
+    "library_validation": false,
+    "get_task_allow": false,
+    "packed": false
+  },
+  "security_properties_gaps": [
+    "has_nx_stack",
+    "has_nx_heap"
+  ],
+  "functions": [
+    {
+      "name": "_bad_double_free"
+    },
+    {
+      "name": "_bad_overflow"
+    },
+    {
+      "name": "_bad_gets"
+    },
+    {
+      "name": "_good_clean"
+    }
+  ],
+  "symtab_symbols": [
+    {
+      "name": "/scan/root/"
+    },
+    {
+      "name": "bad.c"
+    },
+    {
+      "name": "/var/folders/sj/g0xj1gyn05qcvc6r3j3syg6h0000gn/T/bad-591820.o"
+    }
+  ],
+  "dynamic_symbols": []
+}

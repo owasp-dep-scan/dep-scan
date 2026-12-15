@@ -1,0 +1,167 @@
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+    "sha256": "32f96dab7b9185fa9c779d2c3a1bbe8f960921d7fe1ebe6b9da14766039a2e48",
+    "format": "elf",
+    "architecture": "arm32",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [],
+  "findings": [],
+  "findings_below_min_confidence": 0,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+        "sha256": "32f96dab7b9185fa9c779d2c3a1bbe8f960921d7fe1ebe6b9da14766039a2e48",
+        "format": "elf",
+        "architecture": "arm32",
+        "slice": null
+      },
+      "complete": false,
+      "functions_known": 17,
+      "functions_analysed": 0,
+      "not_assessed_counts": {
+        "unknown-architecture": 16,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 1,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x106fc",
+          "name": "consume_trap",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10724",
+          "name": "bad_realloc_sole_reference",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10778",
+          "name": "good_realloc_second_reference",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x107d4",
+          "name": "good_free_replaced_by_heap",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1082c",
+          "name": "good_null_guard_on_copy",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10884",
+          "name": "bad_null_guard_on_other_value",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x108d0",
+          "name": "good_struct_member_copy",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10908",
+          "name": "bad_struct_member_copy",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10940",
+          "name": "bad_single_source_bound",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10970",
+          "name": "good_inline_buffer_free",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10a38",
+          "name": "good_loop_site_frees",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10ac8",
+          "name": "refill_trap",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10af0",
+          "name": "good_free_refilled_through_address",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10b28",
+          "name": "good_family_per_branch",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10ba4",
+          "name": "bad_family_after_join",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x10be4",
+          "name": "good_chk_unknown_object_size",
+          "detail": "no selected rule claims arm32"
+        },
+        {
+          "scope": "function",
+          "reason": "not-disassembled",
+          "address": "0x10c14",
+          "name": "sub_10c14",
+          "detail": null
+        }
+      ],
+      "rules_run": [],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 0
+      }
+    }
+  ]
+}
