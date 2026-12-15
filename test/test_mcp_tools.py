@@ -2198,67 +2198,201 @@ def test_list_memory_safety_returns_the_posture(open_session, make_scan_dir):
     assert "cdxgen#5000" in issues
 
 
-def test_list_memory_safety_spills_when_one_page_exceeds_the_budget(open_session, make_scan_dir):
-    """A page of 200 component rows over the response budget returns the
-    spill envelope instead of an oversized document, with the page written
-    inside the scan directory."""
-    from analysis_lib.evidence import EvidenceLocation, EvidenceProducer, store as evidence_store
+def _atom_weakness(index, *, evidence_padding=0):
+    """One hand-built atom weakness record for a stub scan: the paging
+    tests need hundreds of components and no real scan has that many.
+    ``evidence_padding`` lengthens its report path."""
+    from analysis_lib.evidence import EvidenceLocation, EvidenceProducer
     from analysis_lib.evidence.adapters import build_record
+
+    return build_record(
+        source=f"analysis/memory-safety/c/root/c-root-{index:04d}-memory-safety.json"
+        + "x" * evidence_padding,
+        producer=EvidenceProducer(name="atom", version="4.0.7", report_schema_version="4"),
+        kind="weakness",
+        discriminator=f"finding-{index:064d}",
+        purls=(f"pkg:generic/comp{index % 300:03d}@1",),
+        locations=(EvidenceLocation(file=f"src/comp{index % 300:03d}.c", line=1, method="parse"),),
+        attributes={
+            "rule": "MS-BOUND-006",
+            "cwe": "CWE-121",
+            "severity": "high",
+            "confidence": "medium",
+            "message": "a write overruns a fixed buffer",
+            "fingerprint": f"{index:064d}",
+            "function": "parse",
+        },
+    )
+
+
+def _write_posture_evidence(scan_dir, records):
+    from analysis_lib.evidence import store as evidence_store
     from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
 
-    scan_dir = make_scan_dir("plain")
-    records = []
-    for index in range(300):
-        purl = f"pkg:generic/comp{index:03d}@1"
-        records.append(
-            build_record(
-                source="analysis/memory-safety/c/root/c-root-memory-safety.json",
-                producer=EvidenceProducer(name="atom", version="4.0.7", report_schema_version="4"),
-                kind="weakness",
-                discriminator=f"finding-{index:064d}",
-                purls=(purl,),
-                locations=(
-                    EvidenceLocation(file=f"src/comp{index:03d}.c", line=1, method="parse"),
-                ),
-                attributes={
-                    "rule": "MS-BOUND-006",
-                    "cwe": "CWE-121",
-                    "severity": "high",
-                    "confidence": "medium",
-                    "message": "a write overruns a fixed buffer",
-                    "fingerprint": f"{index:064d}",
-                    "function": "parse",
-                },
-            )
-        )
     evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), records)
     findings = [finding.to_dict() for finding in findings_from_memory_safety_records(records)]
-    assert len(findings) == 300
     (scan_dir / "depscan.findings.json").write_text(
         json.dumps({"findings": findings}), encoding="utf-8"
     )
+    return findings
+
+
+def _blint_binaries(count):
+    """The coverage and finding records of ``count`` binaries, each the
+    real default-run libbad document with its paths moved to its own
+    directory (the only change)."""
+    import copy
+
+    from analysis_lib.evidence.adapters import blint_memory_safety as blint_adapter
+
+    fixture = (
+        Path(__file__).parent / "data" / "blint-memsafe-v7" / "libbad.dylib-memory-safety.json"
+    )
+    original = json.loads(fixture.read_text(encoding="utf-8"))
+    records = []
+    for index in range(count):
+        document = copy.deepcopy(original)
+        moved = f"/scan/root/d{index:03d}/libbad.dylib"
+        document["binary"]["path"] = moved
+        for entry in document["coverage"]:
+            entry["binary"]["path"] = moved
+        for finding in document["findings"]:
+            finding["binary"]["path"] = moved
+        result = blint_adapter.extract(
+            document,
+            source=f"analysis/blint/binary/root/d{index:03d}-memory-safety.json",
+            source_root="/scan/root",
+            bom_components=[],
+        )
+        assert result.status == "completed"
+        records.extend(result.records)
+    return records
+
+
+def test_list_memory_safety_cuts_a_page_to_fit_the_budget(open_session, make_scan_dir):
+    """Three hundred components at limit 200 would not fit the response
+    budget, so the page is cut to fewer rows with a cursor instead of
+    spilling; the pages together hold every component once."""
+    from depscan.mcp_server.tools import TOOL_BUDGET_BYTES
+
+    scan_dir = make_scan_dir("plain")
+    records = [_atom_weakness(index) for index in range(300)]
+    findings = _write_posture_evidence(scan_dir, records)
+    assert len(findings) == 300
+
+    async def scenario(session):
+        pages = []
+        cursor = None
+        while True:
+            arguments = {"scan_dir": str(scan_dir), "limit": 200}
+            if cursor:
+                arguments["cursor"] = cursor
+            page = await call_document(
+                session,
+                "list_memory_safety",
+                arguments,
+                "depscan-mcp-list_memory_safety-output",
+            )
+            pages.append(page)
+            cursor = page.get("nextCursor")
+            if not cursor:
+                return pages
+
+    pages = drive(open_session, scenario, (scan_dir.parent,))
+    assert len(pages) > 1
+    seen = []
+    for page in pages:
+        assert "file" not in page  # never the spill envelope
+        assert page["total"] == 300
+        assert len(json.dumps(page, separators=(",", ":")).encode("utf-8")) <= TOOL_BUDGET_BYTES
+        seen.extend(component["component"] for component in page["components"])
+    assert len(seen) == 300 and len(set(seen)) == 300
+
+
+def test_list_memory_safety_pages_binaries_and_not_assessed_rows(open_session, make_scan_dir):
+    """A scan with 150 blint binaries: the binary and not-assessed rows are
+    paged by the same cursor, no row repeats on a later page, each list
+    reports its own total, and every page stays inside the budget."""
+    from depscan.mcp_server.tools import TOOL_BUDGET_BYTES
+
+    from analysis_lib.evidence.adapters import boundaries as boundaries_adapter
+
+    scan_dir = make_scan_dir("plain")
+    # golem's real report for the Go fixture rides along, so a boundary
+    # fact with its confidence and the producer's declared gap pass the
+    # published page schema too.
+    data = Path(__file__).parent / "data" / "memory-safety"
+    boundary = boundaries_adapter.extract(
+        [json.loads((data / "go-boundary-bom.json").read_text(encoding="utf-8"))],
+        source="boms/go-bom.json",
+        golem_reports=[json.loads((data / "go-golem-report.json").read_text(encoding="utf-8"))],
+        source_root="/scan/root",
+    ).records
+    _write_posture_evidence(scan_dir, _blint_binaries(150) + boundary)
+
+    async def scenario(session):
+        pages = []
+        cursor = None
+        while True:
+            arguments = {"scan_dir": str(scan_dir), "limit": 50}
+            if cursor:
+                arguments["cursor"] = cursor
+            page = await call_document(
+                session,
+                "list_memory_safety",
+                arguments,
+                "depscan-mcp-list_memory_safety-output",
+            )
+            pages.append(page)
+            cursor = page.get("nextCursor")
+            if not cursor:
+                return pages
+
+    pages = drive(open_session, scenario, (scan_dir.parent,))
+    assert len(pages) >= 3
+    binaries = [row["binary"] for page in pages for row in page["binaries"]]
+    assert len(binaries) == 150 and len(set(binaries)) == 150
+    assert {page["totalBinaries"] for page in pages} == {150}
+    not_assessed = [
+        json.dumps(row, sort_keys=True) for page in pages for row in page["notAssessed"]
+    ]
+    assert len(not_assessed) == pages[0]["totalNotAssessed"]
+    assert len(set(not_assessed)) == len(not_assessed), "a not-assessed row repeated on a page"
+    assert pages[0]["notAssessed"] != pages[1]["notAssessed"] or not pages[1]["notAssessed"]
+    for page in pages:
+        assert len(json.dumps(page, separators=(",", ":")).encode("utf-8")) <= TOOL_BUDGET_BYTES
+
+
+def test_list_memory_safety_spills_when_one_row_exceeds_the_budget(open_session, make_scan_dir):
+    """One component whose evidence paths alone exceed the response budget
+    cannot be cut any further, so the answer is the spill envelope, which
+    counts every row of the file and stays small."""
+    from depscan.mcp_server.tools import TOOL_BUDGET_BYTES
+
+    scan_dir = make_scan_dir("plain")
+    records = []
+    for index in range(400):
+        record = _atom_weakness(index, evidence_padding=120)
+        record.subject.purls = ["pkg:generic/huge@1"]
+        records.append(record)
+    _write_posture_evidence(scan_dir, records)
 
     async def scenario(session):
         return await call_document(
             session,
             "list_memory_safety",
-            {"scan_dir": str(scan_dir), "limit": 200},
+            {"scan_dir": str(scan_dir)},
             "depscan-mcp-list_memory_safety-output",
         )
 
     document = drive(open_session, scenario, (scan_dir.parent,))
-    # The spill envelope, never an over-budget page.
     assert "components" not in document
-    assert document["count"] == 200
     spilled = Path(document["file"])
     assert spilled.is_file()
-    assert (scan_dir / "mcp") in spilled.parents or str(spilled).startswith(str(scan_dir))
     payload = json.loads(spilled.read_text(encoding="utf-8"))
-    assert len(payload["components"]) == 200
-    serialized = json.dumps(document, separators=(",", ":")).encode("utf-8")
-    from depscan.mcp_server.tools import TOOL_BUDGET_BYTES
-
-    assert len(serialized) <= TOOL_BUDGET_BYTES
+    rows = len(payload["components"]) + len(payload["binaries"]) + len(payload["notAssessed"])
+    assert document["count"] == rows and rows >= 1
+    assert len(json.dumps(document, separators=(",", ":")).encode("utf-8")) <= TOOL_BUDGET_BYTES
 
 
 def test_a_scan_with_the_ai_and_services_checks_writes_a_manifest_the_tools_load(

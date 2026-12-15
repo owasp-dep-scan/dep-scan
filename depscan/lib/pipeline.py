@@ -8516,10 +8516,13 @@ def _render_memory_safety_posture(ctx, *, target=None) -> None:
     """Print the memory-safety posture tables on the console.
 
     The facts come from this scan's evidence records and the findings its
-    converters build under the same gates, with the analyzer entries the
-    scans carry standing in for the manifest until the directory is
-    written. A scan that did not ask for memory safety and produced no
-    memory-safety facts prints nothing here.
+    converters build under the same gates. The manifest is not written
+    yet, so the stand-in carries what the scan directory has recorded so
+    far (the analyzer entries and stages, the doctor's tools and the
+    scanned tree), the same entries ``depscan report`` reads back, so the
+    level-2 text of a scan and of a later report state the same facts. A
+    scan that did not ask for memory safety and produced no memory-safety
+    facts prints nothing here.
     """
     if ctx.args.no_vuln_table or not _FINDINGS_WHEN["memory-safety"](ctx):
         return
@@ -8532,14 +8535,24 @@ def _render_memory_safety_posture(ctx, *, target=None) -> None:
         grading_rules=getattr(ctx, "grading_rules", None),
         converter_kwargs=_finding_converter_kwargs(ctx),
     )
-    entries = []
-    for scan in getattr(ctx, "scans", None) or []:
-        entries.extend((getattr(scan, "analyzer_entries", None) or {}).values())
-    document = memory_safety_review.posture(records, findings, {"analyzers": entries})
-    out.print(memory_safety_review.posture_table(document))
-    if document.get("binaries"):
-        out.print(memory_safety_review.binaries_table(document))
-    out.print(memory_safety_review.not_assessed_table(document))
+    scan_dir = getattr(ctx, "scan_dir", None)
+    entries = list(getattr(scan_dir, "analyzers", None) or [])
+    if not entries:
+        for scan in getattr(ctx, "scans", None) or []:
+            entries.extend((getattr(scan, "analyzer_entries", None) or {}).values())
+    manifest: Dict[str, Any] = {
+        "analyzers": entries,
+        "stages": list(getattr(scan_dir, "stages", None) or []),
+    }
+    if ctx.doctor_report is not None:
+        manifest["tools"] = ctx.doctor_report.to_dict().get("tools") or []
+    source_root = getattr(ctx, "source_root", None)
+    if source_root:
+        manifest["sourceRoot"] = source_root
+    document = memory_safety_review.posture(
+        records, findings, manifest, source_root=source_root if source_root else None
+    )
+    memory_safety_review.print_tables(document, out)
 
 
 def prints_focus_summary() -> bool:

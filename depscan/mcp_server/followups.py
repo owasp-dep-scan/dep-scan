@@ -344,7 +344,11 @@ def _grounding_list_services(document, items):
 
 def _grounding_list_memory_safety(document, items):
     components = document["components"]
-    counts = {"components": _count(len(components), document["total"])}
+    counts = {
+        "components": _count(len(components), document["total"]),
+        "binaries": _count(len(document["binaries"]), document["totalBinaries"]),
+        "notAssessed": _count(len(document["notAssessed"]), document["totalNotAssessed"]),
+    }
     return (
         document["scan"],
         counts,

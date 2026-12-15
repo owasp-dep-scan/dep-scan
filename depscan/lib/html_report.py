@@ -751,6 +751,17 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
     }
 
 
+def memory_safety_view(memory_safety: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The memory-safety section's tables as rows of text, the same rows
+    and caps the console prints, or an empty dictionary when the report
+    was given no posture document."""
+    if not memory_safety:
+        return {}
+    from depscan.lib import memory_safety_review
+
+    return memory_safety_review.view(memory_safety)
+
+
 def build_context(
     *,
     findings: Any,
@@ -834,7 +845,7 @@ def build_context(
         "gate": _gate_view(expectations, focus),
         "services": services or [],
         "ai_inventory": ai_inventory or {},
-        "memory_safety": memory_safety or {},
+        "memory_safety": memory_safety_view(memory_safety),
         "baseline": markdown_report.baseline_section_data(diff, focus),
         "orders": {
             "severity": list(SEVERITY_ORDER),

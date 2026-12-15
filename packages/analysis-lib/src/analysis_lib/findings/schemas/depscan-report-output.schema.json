@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:owasp:depscan:schema:report-output:3",
+  "$id": "urn:owasp:depscan:schema:report-output:2",
   "title": "dep-scan report output",
   "description": "The document `depscan report --format json` writes on stdout: the saved scan directory's documents as one object. Paths in scanDir are absolute with / separators; inside the manifest and the findings, paths keep the scan-directory-relative form those schemas define, with scanDir as their root. A directory that cannot be loaded produces the error document instead of this one.",
   "type": "object",
@@ -67,7 +67,7 @@
           "items": {
             "$ref": "#/$defs/memorySafetyNotAssessed"
           },
-          "description": "What no producer assessed, stated explicitly: the scan's own coverage gaps, and each fact no producer writes yet, naming the upstream issue that would carry it (for example cdxgen#5000 for the language mix)."
+          "description": "What no producer assessed, stated explicitly: the scan's own coverage gaps (an analyzer that did not complete or did not apply, an evidence store that could not be read, a binary no rule ran over, a gap a producer declared on its boundary inventory), and each fact no producer writes yet, naming the upstream issue that would carry it (for example cdxgen#5000 for the language mix) once the scan holds the language or ecosystem and the producer ran."
         }
       },
       "description": "The memory-safety posture of one scan as facts: where the memory-unsafe code is and what blint states protects it, with each missing fact listed as not assessed. Never a score, a percentage or a ranking."
@@ -116,12 +116,17 @@
         },
         "confidence": {
           "type": ["string", "null"],
-          "description": "The confidence the producer stated, or null when it stated none."
+          "description": "The confidence the producer stated, or null when it stated none. For unsafe-boundary facts, the call-site confidences the producer stated, joined with commas."
         },
         "count": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many findings the fact counts (for unsafe-boundary facts, the sum of its kind counts)."
+          "description": "How many findings the fact counts. Absent on unsafe-boundary facts, whose counts are of unlike things (call sites, files, signals) and are never summed; read counts instead."
+        },
+        "sitesOmitted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For unsafe-boundary facts, how many sites the producer's inventory left out of its report to stay within its cap."
         },
         "kinds": {
           "type": "array",
@@ -131,7 +136,7 @@
         "counts": {
           "type": "object",
           "additionalProperties": {"type": "integer", "minimum": 0},
-          "description": "For unsafe-boundary facts, the boundary count per kind name as stated."
+          "description": "For unsafe-boundary facts, the boundary count per kind name as stated, merged by name when a producer stated the same kind more than once. The kinds are unlike units, so no total is given."
         },
         "evidence": {
           "type": "array",
@@ -187,7 +192,7 @@
             },
             "complete": {
               "type": "boolean",
-              "description": "Whether blint assessed the whole binary (no not-assessed entry)."
+              "description": "Whether blint assessed the whole binary: no not-assessed entry and at least one rule ran. False when no rule ran, whatever the counts say."
             },
             "notAssessedCounts": {
               "type": "object",
@@ -196,7 +201,7 @@
             },
             "findingsBelowMinConfidence": {
               "type": ["integer", "null"],
-              "description": "How many findings the run's confidence threshold dropped."
+              "description": "How many findings the run's confidence threshold dropped. blint counts it once per document, so a universal binary carries it on its first slice row only and null on the others."
             },
             "minConfidence": {
               "type": ["string", "null"],
@@ -205,7 +210,11 @@
             "rulesNotRun": {
               "type": "array",
               "items": {"$ref": "#/$defs/memorySafetyRuleNote"},
-              "description": "The registered rules the document names that did not run over this binary, each with the precision note blint states for it."
+              "description": "The registered rules that did not run over this binary, each with the precision note blint states for it. Named from the document when it lists them and otherwise from the installed blint's rule registry; empty when no rule ran (the binary is not assessed) or when the registry could not be read (rulesNotRunKnown is then false)."
+            },
+            "rulesNotRunKnown": {
+              "type": "boolean",
+              "description": "False when the rules that did not run could not be named: the document lists only the rules that ran and the installed blint's registry was unavailable. The not-assessed list says so."
             },
             "rulesRunOffDefault": {
               "type": "array",
@@ -222,7 +231,12 @@
             "present": {
               "type": "array",
               "items": {"type": "string"},
-              "description": "The mitigations blint proved present, by the names blint uses."
+              "description": "The mitigations blint proved present. Each property appears once, as cet-ibt, cet-shadow-stack, fortify, stack-clash-protection, cfi, sanitizers, relro, nx, pie and the rest, with the memory-safety block of blint preferred over the summary boolean."
+            },
+            "partial": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The mitigations blint determined partly in place (relro when blint states partial)."
             },
             "absent": {
               "type": "array",
@@ -233,6 +247,11 @@
               "type": "array",
               "items": {"type": "string"},
               "description": "The mitigations blint omitted or left undetermined for this binary; never read as absent."
+            },
+            "descriptive": {
+              "type": "object",
+              "additionalProperties": {"type": "boolean"},
+              "description": "The descriptive properties blint stated (stripped, packed, is_signed), as stated. They are not mitigations and have no good or bad polarity here."
             },
             "gaps": {
               "type": "array",
