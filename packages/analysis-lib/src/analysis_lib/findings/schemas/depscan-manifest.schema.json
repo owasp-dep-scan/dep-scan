@@ -958,6 +958,38 @@
           "type": "string",
           "description": "Why the cdxgen atom file was not reused."
         },
+        "usages": {
+          "type": "object",
+          "description": "The atom usages run over the atom file this run built, made when the scan held no usage slices of its own (a tree with no package manifest never reaches the inventory stage). Its slices are the call evidence the reach of the memory-safety findings is read from.",
+          "properties": {
+            "command": {
+              "type": "string",
+              "description": "The atom command line, with paths relative to the scan directory."
+            },
+            "usages": {
+              "type": "string",
+              "description": "The usages slices file, relative to the scan directory."
+            },
+            "callsites": {
+              "type": "string",
+              "description": "The callsites slices file, relative to the scan directory."
+            },
+            "exitCode": {
+              "type": "integer",
+              "description": "atom's exit code."
+            },
+            "status": {
+              "type": "string",
+              "enum": ["completed", "timed-out", "failed", "unreadable"]
+            },
+            "reason": {
+              "type": "string",
+              "description": "Why the reach of the findings is not assessed, when the run gave no slices to read."
+            }
+          },
+          "required": ["command", "status"],
+          "additionalProperties": false
+        },
         "compileCommands": {
           "type": "string",
           "description": "found when the tree carries a compilation database, exported when CMake exported one, configure-failed when the allowed configure produced none, else none with --auto-defines."

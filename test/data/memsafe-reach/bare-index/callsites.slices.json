@@ -1,0 +1,1 @@
+{"callsites":[{"file":"src/main.c","line":2,"col":32,"method":"handler","module":"_string.h","path":"strcpy","kind":"call","via":"binding","resolvedMethod":"strcpy","builtin":true,"declaringModule":""}]}

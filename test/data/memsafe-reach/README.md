@@ -102,3 +102,33 @@ left out. No tree here has a reached-flow record: cdxgen's reachables
 slice over C source with no tagged sink is empty (`[]`), so the tests that
 need a native reached-flow, and the ones that need an entry point in C
 source, build that one record by hand and say so.
+
+## Trees with no package manifest
+
+A C tree with no package manifest never reaches the inventory stage, so
+cdxgen writes no slices for it. `depscan scan <tree> --checks memory-safety
+--offline` then runs `atom usages --reuse-atom` over the atom file the
+memory-safety run built (the `usages` object of the manifest's atom run
+names the command), and these files are what that scan wrote under
+`analysis/memory-safety/universal/root/`, with atom 4.0.7:
+
+- `bare/`: `src/main.c` has `main` calling `handler(first)` through a local
+  (`const char *first = argv[0]`) and a `dead_entry` that nothing calls;
+  both copy a string into a `char[8]`. `atom-memory-safety.json` is
+  `c-root-memory-safety.json`, `usages.slices.json` is
+  `c-root-usages.slices.json` and `callsites.slices.json` is
+  `c-root-callsites.slices.json`.
+- `bare-index/`: the same `handler` and a `main` that calls
+  `handler(v[0])`, plus `vendor/libx/libx.c` and `src/lib.zig`. atom's
+  usages list no call from `main` to `handler` here, because an index
+  expression argument carries no data from a parameter or a local that
+  atom states a call for: the `main` entry holds only its own definition
+  and the parameters `c` and `v`, each with an empty `invokedCalls`. The
+  tests use it as the case where the slices say nothing of a call that
+  exists.
+
+In both, the `tree-root/` prefix on `file` values is what the scan's
+working directory name left (the tests scan a directory of that name), the
+`atom` path field is spelled `c-root.atom`, and the SDK header path in the
+`string.h` slice is spelled `/usr/include`; findings, flows, fingerprints
+and slices are atom's.
