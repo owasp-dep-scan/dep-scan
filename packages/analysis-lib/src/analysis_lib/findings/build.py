@@ -346,7 +346,11 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
     with no grading inputs builds findings without either, which the
     coverage of the finding states. This is the one place the scan's
     entries become findings; every later reader reads what it returns."""
-    from analysis_lib.findings.exploitability import crypto_symbol_evidence, evidence_ids
+    from analysis_lib.findings.exploitability import (
+        crypto_symbol_evidence,
+        evidence_ids,
+        memory_safety_evidence,
+    )
 
     inputs = getattr(options, "exploitability_inputs", None)
     per_ref: dict = {}
@@ -363,6 +367,12 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
                 # An advisory about functions of a crypto library also cites
                 # the crypto uses of those functions the scan located.
                 for record_id in crypto_symbol_evidence(vuln, ref, inputs):
+                    if record_id not in ids:
+                        ids.append(record_id)
+                # A memory-safety finding in the component with the
+                # advisory's CWE corroborates it; the finding cites the
+                # records that located the defect.
+                for record_id in memory_safety_evidence(vuln, ref, inputs):
                     if record_id not in ids:
                         ids.append(record_id)
                 if ids:

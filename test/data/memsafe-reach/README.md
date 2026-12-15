@@ -21,3 +21,9 @@ Commands (from the tree root):
     cdxgen -t c -o bom.json .
     evinse -i bom.json -o bom.evinse.json -l c .
     depscan scan <tree> --target-kind source -t c --checks memory-safety,reachability
+
+`blintsrc/` is the same pair of slices over a second tree: the labelled
+`bad.c` of the `blint-memsafe-v7` fixtures beside a `main.c` whose
+`handler` calls `bad_overflow` and whose `main` calls `handler`. The
+blint finding for `bad_overflow` carries its source position in `bad.c`;
+the join to a path from `handler` is what the grading tests read here.

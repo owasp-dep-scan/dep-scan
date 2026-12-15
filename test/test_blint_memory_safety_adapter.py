@@ -351,7 +351,8 @@ def test_the_review_directorys_documents_reach_the_memory_safety_entry(tmp_path,
     entry = scan.analyzer_entries["memory-safety"]
     assert entry["status"] == "completed"
     assert entry["findingCount"] == 2
-    assert entry["recordCount"] == 2
+    # Two weakness records and one coverage record per document.
+    assert entry["recordCount"] == 4
     gap_details = [caveat["detail"] for caveat in entry["caveats"]]
     assert (
         "blint memory-safety: lib/libgap.so was not assessed: unknown-architecture "
@@ -623,7 +624,8 @@ def test_a_refused_review_leaves_the_memory_safety_documents_their_own_entry(tmp
     entry = scan.analyzer_entries["memory-safety"]
     assert entry["status"] == "completed"
     assert entry["findingCount"] == 2
-    assert entry["recordCount"] == 2
+    # Two weakness records and the document's one coverage record.
+    assert entry["recordCount"] == 3
 
 
 def test_a_document_with_no_coverage_record_is_not_a_clean_run():

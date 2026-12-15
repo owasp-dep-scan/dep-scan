@@ -4720,13 +4720,27 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
     of a clean run. A scan that reads an earlier run's reports runs no
     review, so the installed blint says nothing about those.
     """
+    from analysis_lib.evidence.adapters.blint_memory_safety import COVERAGE_MARKER
+
     records = []
     for _source, result in getattr(scan, "blint_memsafe_reads", None) or []:
         if result.status == "completed":
+            # The weakness records are the findings; the per-document
+            # coverage annotation rides beside them so a binary blint
+            # assessed (or could not assess) is stated in the store even
+            # when it produced no finding.
             records.extend(
                 record
                 for record in result.records
-                if record.kind == "weakness" and record.producer.name == "blint"
+                if record.producer.name == "blint"
+                and (
+                    record.kind == "weakness"
+                    or (
+                        record.kind == "annotation"
+                        and isinstance(record.attributes, dict)
+                        and record.attributes.get("inventory") == COVERAGE_MARKER
+                    )
+                )
             )
         else:
             not_assessed.append(f"blint memory-safety: {result.reason}")

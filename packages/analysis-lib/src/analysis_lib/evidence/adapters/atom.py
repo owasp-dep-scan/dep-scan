@@ -90,8 +90,11 @@ PRODUCER_NAME = "atom"
 FLOW_ATTRIBUTE_KEYS = ("reachableFromRoots", "minDepth", "rootIds", "rootLabels")
 
 #: The callsite facts a record keeps in attributes, on top of the location
-#: and the subject purl.
-CALLSITE_ATTRIBUTE_KEYS = ("kind", "via")
+#: and the subject purl. The callee identity (``symbol`` when the slice
+#: names one, else ``resolvedMethod`` or ``path``) is kept as written, so
+#: a reader can join the call to the function it calls; the placeholder
+#: ``<unknownFullName>`` atom writes for an unresolved callee is dropped.
+CALLSITE_ATTRIBUTE_KEYS = ("kind", "via", "symbol", "resolvedMethod", "path")
 
 
 class _Damaged(Exception):
@@ -439,9 +442,18 @@ def _usage_record(
         else None
     )
     path_nodes: List[EvidencePathNode] = []
+    invoked_calls: List[Dict[str, Any]] = []
     for usage in as_list(entry.get("usages")):
         if not isinstance(usage, dict):
             continue
+        for call in as_list(usage.get("invokedCalls")):
+            if not isinstance(call, dict):
+                continue
+            callee = _text(call.get("callName")) or _text(call.get("resolvedMethod"))
+            if callee and callee != "<unknownFullName>" and len(invoked_calls) < 100:
+                invoked_calls.append(
+                    {"name": callee, "line": _line_number(call.get("lineNumber"))}
+                )
         target = usage.get("targetObj")
         if not isinstance(target, dict):
             continue
@@ -452,6 +464,11 @@ def _usage_record(
                 method=_text(target.get("resolvedMethod")),
             )
         )
+    # The calls this function's usages invoke, kept as written: the only
+    # caller-to-callee edges the usages slice states, and the record's own
+    # location names the caller. The discriminator covers the whole entry,
+    # so keeping them changes no record id.
+    attributes: Dict[str, Any] = {"invokedCalls": invoked_calls} if invoked_calls else {}
     return build_record(
         source=source,
         producer=producer,
@@ -460,6 +477,7 @@ def _usage_record(
         purls=(),
         locations=(location,) if location is not None else (),
         path=tuple(path_nodes),
+        attributes=attributes or None,
         caveats=where.caveats(caveats),
     )
 
@@ -489,7 +507,9 @@ def _callsite_record(
     )
     purl = _text(entry.get("purl"))
     attributes = {
-        key: value for key in CALLSITE_ATTRIBUTE_KEYS if (value := _text(entry.get(key)))
+        key: value
+        for key in CALLSITE_ATTRIBUTE_KEYS
+        if (value := _text(entry.get(key))) and value != "<unknownFullName>"
     }
     return build_record(
         source=source,

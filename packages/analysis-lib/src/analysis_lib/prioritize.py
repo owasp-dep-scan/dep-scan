@@ -269,6 +269,17 @@ def process_vuln_occ(
         "p_rich_tree": p_rich_tree,
         "fixed_location": fixed_location,
     }
+    # The functions the advisory is about, when the database's metadata
+    # search named them (vdb carries them only in its extended flavor).
+    # Carried transiently for the grading joins that read it; an entry
+    # without metadata names none and gains no key.
+    symbols = vuln_occ_dict.get("affected_symbols")
+    if isinstance(symbols, str):
+        symbols = [part.strip() for part in symbols.splitlines() if part.strip()]
+    if isinstance(symbols, list) and symbols:
+        vuln["affected_symbols"] = [
+            str(symbol).strip() for symbol in symbols if str(symbol).strip()
+        ]
     if not purl.startswith("pkg:"):
         if options.project_type in OS_PKG_TYPES:
             if vendor and (vendor in LANG_PKG_TYPES.values() or LANG_PKG_TYPES.get(vendor)):

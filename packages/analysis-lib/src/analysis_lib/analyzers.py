@@ -535,7 +535,7 @@ _REACH_KINDS = ("reached-flow", "usage", "entry-point")
 
 #: The ways a spec's grading may select a finding's backing records, beyond
 #: the default of the finding's own producer, rule and place.
-AXES_MATCHES = ("crypto",)
+AXES_MATCHES = ("crypto", "memory-safety")
 
 
 def _slices_apply(target: TargetInfo) -> bool:
@@ -900,9 +900,16 @@ _MEMORY_SAFETY_SPEC = AnalyzerSpec(
     axes={
         # The finding's own weakness record states what atom judged; a
         # binary the blint facts attribute to the same component, whose
-        # symbol table is readable whole, states the code ships.
-        "presence": ("weakness", "presence")
+        # symbol table is readable whole, states the code ships. Reach is
+        # read from the flow, callsite and usage records that join the
+        # finding's function (the axes_match selection), and barrier from
+        # the hardening facts of the binary the converter linked to it:
+        # missing hardening fills nothing and never grades a finding up.
+        "presence": ("weakness", "presence"),
+        "reach": ("reached-flow", "callsite", "usage"),
+        "barrier": ("presence",),
     },
+    axes_match="memory-safety",
     # The unsafe-boundary inventory findings golem, rusi and kosi feed in
     # count the places native code is entered; they are facts, not defects.
     informational_rules=("MS-BOUNDARY-*",),
