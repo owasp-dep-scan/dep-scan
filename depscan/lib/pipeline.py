@@ -4762,6 +4762,31 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
     return [AdapterResult(status="completed", records=records)]
 
 
+def _memsafe_assessed(result) -> bool:
+    """Whether a result's records show that a memory-safety analysis ran
+    over something: any record a producer wrote, except a blint coverage
+    record whose coverage names no rule that ran (a binary no rule
+    assessed, which states what it left out and is no clean run)."""
+    from analysis_lib.evidence.adapters.blint_memory_safety import COVERAGE_MARKER
+
+    for record in result.records:
+        attributes = record.attributes if isinstance(record.attributes, dict) else {}
+        if (
+            record.producer.name == "blint"
+            and record.kind == "annotation"
+            and attributes.get("inventory") == COVERAGE_MARKER
+        ):
+            coverage = attributes.get("coverage")
+            if any(
+                isinstance(entry, dict) and entry.get("rulesRun")
+                for entry in (coverage if isinstance(coverage, list) else [])
+            ):
+                return True
+            continue
+        return True
+    return False
+
+
 def _blint_memsafe_unavailable(ctx, scan) -> Optional[str]:
     """Why the binaries of this type were not analysed for memory-safety
     defects, or None when the review could have written their documents."""
@@ -5533,7 +5558,7 @@ def stage_memory_safety(ctx, scan) -> bool:
         return True
     read_results = [result for result in results if result is not None]
     completed_runs = [run for run in atom_runs if run.get("status") == "completed"]
-    if not completed_runs and not any(result.records for result in read_results):
+    if not completed_runs and not any(_memsafe_assessed(result) for result in read_results):
         reason = "; ".join(not_assessed) or (
             "the memory-safety analysis produced no readable findings document"
         )
