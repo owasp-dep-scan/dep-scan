@@ -1,0 +1,14 @@
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  h_0926447d100ad2 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "227de7d5937107d50bd83be727358381cfe38667",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
