@@ -1,0 +1,664 @@
+"""Tests for the `depscan crypto` migration view and its readiness facts.
+
+Every reader of a cdxgen property is exercised over a real cdxgen CBOM
+recorded under ``test/data/crypto-pq-readiness/`` (see its README for
+the recording commands and the cuts); hand-built documents appear only
+for the states no recording produces (a scan that never ran crypto, a
+missing evidence store, a project context ranking).
+"""
+
+import io
+import json
+import os
+import shutil
+
+import pytest
+from rich.console import Console
+
+from depscan.lib import crypto_view
+
+DATA = os.path.join(os.path.dirname(__file__), "data", "crypto-pq-readiness")
+
+
+def _document(*parts):
+    path = os.path.join(DATA, *parts)
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _view(*parts, **kwargs):
+    return crypto_view.view([], [], None, documents=[_document(*parts)], **kwargs)
+
+
+def _dependency(view, needle):
+    for row in view["dependencies"]:
+        if needle in str(row.get("component") or ""):
+            return row
+    raise AssertionError(f"no dependency row names {needle}: {view['dependencies']}")
+
+
+def _asset(view, name):
+    for row in view["assets"]:
+        if row["name"] == name:
+            return row
+    raise AssertionError(f"no asset row named {name}: {[a['name'] for a in view['assets']]}")
+
+
+# --- the recorded CBOMs, read as cdxgen wrote them -------------------------------
+
+
+def test_bouncycastle_below_its_first_post_quantum_version():
+    view = _view("bouncycastle", "bouncycastle.cbom.json")
+    row = _dependency(view, "bcprov-jdk18on")
+    assert row["version"] == "1.78.1"
+    assert row["pqReadyFrom"] == "1.79"
+    assert row["libraryHasPqApi"] == "false"
+    assert row["readiness"]["library"]["onPqVersion"] is False
+    assert row["step"] == "move to 1.79 or later"
+    assert "update" in row["actions"]
+    update = next(a for a in view["actions"] if a["id"] == "update")
+    assert update["count"] == 1
+    assert update["dependencies"][0]["component"] == row["component"]
+
+
+def test_go_122_defaults_classical_and_go_124_turns_hybrid_without_code_change():
+    before = _view("go-1.22", "go-1.22.cbom.json")
+    stack = _dependency(before, "example.com/x")
+    assert stack["tlsDefault"] == "classical"
+    default = stack["readiness"]["tlsDefault"]
+    assert default["hybridPqFrom"] == "1.24.0"
+    assert "X25519MLKEM768" not in default["groups"]
+    assert "tls" in stack["actions"]
+    assert stack["step"] == "upgrade to 1.24.0 or later"
+    stdlib = _dependency(before, "stdlib")
+    assert stdlib["readiness"]["library"]["hasPqApi"] is False
+    assert stdlib["readiness"]["library"]["readyFrom"] == "1.24"
+
+    after = _view("go-1.24", "go-1.24.cbom.json")
+    stack = _dependency(after, "example.com/x")
+    assert stack["tlsDefault"] == "hybrid-pq"
+    assert "X25519MLKEM768" in stack["readiness"]["tlsDefault"]["groups"]
+    assert "tls" not in stack["actions"]
+    stdlib = _dependency(after, "stdlib")
+    assert stdlib["readiness"]["library"]["hasPqApi"] is True
+    assert stdlib["readiness"]["library"]["onPqVersion"] is True
+    # Nothing left to upgrade: no step is invented for a ready library.
+    assert not stdlib.get("step") or "move to" not in stdlib["step"]
+
+
+def test_openssh_configured_classical_key_exchange_and_classes():
+    view = _view("openssh", "openssh.cbom.json")
+    protocol = _asset(view, "sshd_config")
+    assert protocol["readiness"]["effectiveKex"]["value"] == "classical"
+    assert protocol["readiness"]["effectiveKex"]["source"] == "configured"
+    ssh = protocol["readiness"]["sshDefault"]
+    assert ssh["configuredKexAlgorithms"] == "curve25519-sha256,diffie-hellman-group14-sha256"
+    for name in ("x25519", "FFDH-2048"):
+        row = _asset(view, name)
+        assert row["pqcClass"] == "quantum-vulnerable-key-establishment"
+        assert row["cnsaStatus"] == "outside-cnsa"
+        assert row["deadline"] == "2035"
+        assert "triage" in row["actions"]
+    rows = crypto_view.export_rows(view)
+    protocol_row = next(r for r in rows if r["algorithm"] == "sshd_config")
+    assert "classical" in protocol_row["effectiveKex"]
+    assert "curve25519-sha256" in protocol_row["sshDefault"]
+
+
+@pytest.mark.xfail(
+    reason=(
+        "cdxgen writes the OpenSSH 8.9 implementation default only on an "
+        "openssh-server component (lib/inventory/sshDefaults.js:110-147); a "
+        "scan of an sshd_config tree produces no such component, and its "
+        "cbom-pqc PQC-009 rule never reads the default "
+        "(data/rules/cbom-pqc.yaml:357-365)"
+    )
+)
+def test_openssh_89_versioned_default():
+    view = _view("openssh", "openssh.cbom.json")
+    row = _dependency(view, "openssh")
+    assert row["readiness"]["sshDefault"]["value"] == "curve25519-sha256@libssh.org"
+    assert row["readiness"]["sshDefault"]["hybridPq"] is False
+
+
+def test_agility_absent_is_not_assessed_with_its_issue():
+    view = _view("openssh", "openssh.cbom.json")
+    agility = _asset(view, "x25519")["readiness"]["agility"]
+    assert "notAssessed" in agility
+    assert agility["issue"] == "cdxgen#4968"
+    assert view["projectAgility"]["issue"] == "cdxgen#4968"
+
+
+def test_no_readiness_number_anywhere():
+    for parts in (
+        ("bouncycastle", "bouncycastle.cbom.json"),
+        ("go-1.22", "go-1.22.cbom.json"),
+        ("openssh", "openssh.cbom.json"),
+    ):
+        text = json.dumps(_view(*parts)).lower()
+        for word in ("percent", "score", "readiness: 0", "readiness%"):
+            assert word not in text or word == "score" and "no score" not in text
+
+
+# --- empty and not-run states -----------------------------------------------------
+
+
+def _manifest_with_crypto(**entry_overrides):
+    entry = {
+        "name": "crypto",
+        "status": "completed",
+        "projectType": "java",
+        "run": {
+            "coverage": {
+                "languages": {
+                    "java": {
+                        "status": "assessed",
+                        "producers": ["cdxgen"],
+                        "noneFound": True,
+                        "counts": {"cdxgen": 0},
+                    }
+                }
+            }
+        },
+    }
+    entry.update(entry_overrides)
+    return {"analyzers": [entry]}
+
+
+def test_assessed_and_none_found_never_reads_as_nothing_to_migrate():
+    view = crypto_view.view([], [], _manifest_with_crypto())
+    assert "assessed" in view["emptyState"]
+    assert "irrespective" not in view["emptyState"]
+
+
+def test_not_run_states_the_reason_and_never_clean():
+    manifest = {
+        "analyzers": [],
+        "stages": [
+            {
+                "name": "crypto",
+                "status": "skipped",
+                "reason": "the crypto check was not requested; add crypto to --checks",
+            }
+        ],
+    }
+    view = crypto_view.view([], [], manifest)
+    assert "did not run" in view["emptyState"]
+    reasons = [row["reason"] for row in view["notAssessed"]]
+    assert any("add crypto to --checks" in reason for reason in reasons)
+    assert view["assets"] == [] and view["dependencies"] == []
+
+
+def test_missing_evidence_store_is_stated_not_silent():
+    view = crypto_view.view(
+        [],
+        [],
+        _manifest_with_crypto(),
+        evidence_problem="the scan directory holds no evidence store (evidence.db)",
+    )
+    facts = [row["fact"] for row in view["notAssessed"]]
+    assert "crypto evidence" in facts
+
+
+# --- project context, decisions and ranking ---------------------------------------
+
+
+def _manifest_with_context():
+    manifest = _manifest_with_crypto()
+    manifest["options"] = {
+        "crypto": {
+            "data_lifetime_years": 25,
+            "impact": "high",
+            "owner": "platform-team",
+            "internet_facing": True,
+            "non_upgradable": [{"path": "legacy/", "reason": "vendor frozen firmware"}],
+        }
+    }
+    return manifest
+
+
+def test_project_context_from_the_manifest_reaches_the_view():
+    view = crypto_view.view(
+        [], [], _manifest_with_context(), documents=[_document("openssh", "openssh.cbom.json")]
+    )
+    context = view["projectContext"]
+    assert context["data_lifetime_years"] == 25
+    assert context["owner"] == "platform-team"
+    row = _asset(view, "x25519")
+    assert row["owner"] == "platform-team"
+    assert row["dataLifetimeYears"] == 25
+    assert row["impact"] == "high"
+
+
+def test_non_upgradable_paths_land_under_triage_with_their_reason():
+    view = crypto_view.view(
+        [],
+        [],
+        _manifest_with_context(),
+        documents=[_document("openssh", "openssh.cbom.json")],
+        project_context={
+            "non_upgradable": [
+                {
+                    "kind": "path",
+                    "path": "sshd_config",
+                    "subject": "sshd_config",
+                    "reason": "appliance build",
+                }
+            ]
+        },
+        context_source="test",
+    )
+    row = _asset(view, "sshd_config")
+    assert row["nonUpgradable"] == "appliance build"
+    assert "triage" in row["actions"]
+
+
+def _finding(decision=None, identity="crypto-asset", ident="oid=1.3.101.110"):
+    finding = {
+        "id": "dsf1:" + "a" * 64,
+        "category": "crypto",
+        "rule": "PQC-001",
+        "title": "Quantum-vulnerable key establishment",
+        "severity": "medium",
+        "coverage": {"state": "assessed"},
+        "producer": {"name": "cdx-audit", "version": "13.10.1"},
+        "assets": [{"type": "crypto-asset", "identity": ident}],
+        "properties": [
+            {"name": "crypto.kind", "value": "migration"},
+            {"name": "crypto:pqc-action", "value": "tls"},
+        ],
+    }
+    if decision:
+        finding["triage"] = decision
+    return finding
+
+
+def test_triage_owner_mitigation_and_due_reach_the_row():
+    view = crypto_view.view(
+        [],
+        [
+            _finding(
+                decision={
+                    "state": "in_triage",
+                    "author": "alice",
+                    "owner": "netops",
+                    "mitigation": "isolated behind the jump host",
+                    "due": "2027-01-01T00:00:00Z",
+                }
+            )
+        ],
+        _manifest_with_crypto(),
+        documents=[_document("openssh", "openssh.cbom.json")],
+    )
+    row = _asset(view, "x25519")
+    assert row["owner"] == "netops"
+    assert row["mitigation"] == "isolated behind the jump host"
+    assert row["due"] == "2027-01-01T00:00:00Z"
+    assert row["decision"]["state"] == "in_triage"
+    assert row["findings"][0]["id"].startswith("dsf1:")
+
+
+def test_ranking_changes_when_the_data_lifetime_changes():
+    records = []
+    documents = [_document("openssh", "openssh.cbom.json")]
+    long_lived = crypto_view.view(records, [], _manifest_with_crypto(), documents=documents)
+    names_long = [row["name"] for row in long_lived["assets"]]
+    short = crypto_view.view(
+        records,
+        [],
+        _manifest_with_crypto(),
+        documents=documents,
+        project_context={"data_lifetime_years": 2},
+        context_source="test",
+    )
+    names_short = [row["name"] for row in short["assets"]]
+    # Every asset here is key establishment, so the order is stable apart
+    # from the documented lifetime rule; the ranking key itself is the
+    # behaviour under test, exercised on the helper directly.
+    assert names_long == names_short
+    keyest = {"name": "x25519", "function": "key-agree", "findings": []}
+    signature = {"name": "rsa2048", "function": "sign", "findings": []}
+    long_key = crypto_view._rank_key(keyest, {"data_lifetime_years": 25})
+    long_sig = crypto_view._rank_key(signature, {"data_lifetime_years": 25})
+    short_key = crypto_view._rank_key(keyest, {"data_lifetime_years": 2})
+    short_sig = crypto_view._rank_key(signature, {"data_lifetime_years": 2})
+    assert long_key < long_sig
+    assert short_sig < short_key
+
+
+def test_since_is_accepted_and_stated_unavailable():
+    view = crypto_view.view([], [], None, since="baseline-scan")
+    assert view["since"]["available"] is False
+    assert "progress view" in view["since"]["reason"]
+
+
+# --- export ------------------------------------------------------------------------
+
+
+def test_export_columns_start_with_cbom_csv_and_guard_formulas():
+    view = _view("openssh", "openssh.cbom.json")
+    text = crypto_view.export_csv(view)
+    header = text.splitlines()[0]
+    assert header.startswith("component,version,algorithm,oid,function,keySize,location,exposure,")
+    assert "pqcClass" in header and "effectiveKex" in header
+    rows = crypto_view.export_rows(view)
+    evil = dict(_asset(view, "x25519"))
+    evil["name"] = "=2+2"
+    guarded = crypto_view._export_row(evil, "asset")
+    assert crypto_view._csv_guard("=2+2") == "'=2+2"
+    assert any(row["algorithm"] == "x25519" for row in rows)
+    exported = crypto_view.export_document(view)
+    assert exported["columns"][0] == "component"
+    assert exported["rows"]
+
+
+# --- selectors ---------------------------------------------------------------------
+
+
+def test_new_selectors_match_on_finding_properties():
+    from analysis_lib.findings.decisions import (
+        finding_matches_selectors,
+        parse_fail_on,
+    )
+
+    finding = _finding()
+    finding["properties"] += [
+        {"name": "crypto:function", "value": "key-agree"},
+        {"name": "crypto:pqc-class", "value": "quantum-vulnerable-key-establishment"},
+        {"name": "crypto:cnsa-status", "value": "outside-cnsa"},
+        {"name": "crypto:pq-ready-from", "value": "1.79"},
+        {"name": "crypto:effective-kex", "value": "classical"},
+    ]
+    for expression in (
+        "crypto_function=key-agree",
+        "crypto_class=quantum-vulnerable-key-establishment",
+        "cnsa_status=outside-cnsa",
+        "pqc_action=tls",
+        "pq_ready_from=1.79",
+        "effective_kex=classical",
+        "crypto_kind=migration,pqc_action=tls",
+    ):
+        expect = parse_fail_on(expression, index=0)
+        assert finding_matches_selectors(finding, expect.selectors), expression
+    expect = parse_fail_on("pqc_action=ca", index=0)
+    assert not finding_matches_selectors(finding, expect.selectors)
+
+
+def test_focus_rows_take_reached_exposed_misuse_only():
+    from analysis_lib.findings.focus_rules import load_focus_rules
+
+    table = load_focus_rules()
+    ids = [row.id for row in table.rows]
+    assert "crypto-misuse-exposed-reached" in ids
+    assert "crypto-misuse-reached" in ids
+
+    def finding(**axes):
+        base = _finding()
+        base["properties"] = [{"name": "crypto.kind", "value": "misuse"}]
+        base["exploitability"] = {
+            "grade": "high",
+            "axes": dict(axes),
+        }
+        return base
+
+    exposed = finding(reach="proven", exposure="proven")
+    assert table.rows[ids.index("crypto-misuse-exposed-reached")].matches(exposed)
+    quiet = finding(reach="proven", exposure="unknown")
+    assert not table.rows[ids.index("crypto-misuse-exposed-reached")].matches(quiet)
+    assert not table.rows[ids.index("crypto-misuse-reached")].matches(quiet)
+    migration = finding(reach="proven", exposure="proven")
+    migration["properties"] = [{"name": "crypto.kind", "value": "migration"}]
+    assert not any(row.matches(migration) for row in table.rows if row.id.startswith("crypto-"))
+
+
+# --- the action table stays in step with the installed cdxgen ----------------------
+
+
+def test_every_installed_cbom_pqc_rule_is_mapped_to_an_action():
+    from analysis_lib.findings.crypto_actions import RULE_ACTIONS
+
+    cdxgen = shutil.which("cdxgen")
+    if not cdxgen:
+        pytest.skip("cdxgen is not installed; the cbom-pqc pack cannot be read")
+    root = os.path.dirname(os.path.dirname(os.path.realpath(cdxgen)))
+    pack = os.path.join(root, "data", "rules", "cbom-pqc.yaml")
+    if not os.path.isfile(pack):
+        pytest.skip(f"the installed cdxgen carries no cbom-pqc pack at {pack}")
+    import re
+
+    with open(pack, encoding="utf-8") as handle:
+        text = handle.read()
+    rule_ids = set(re.findall(r"(?m)^-\s+id:\s+(PQC-\d+)", text))
+    assert rule_ids
+    unmapped = rule_ids - set(RULE_ACTIONS)
+    assert not unmapped, f"cbom-pqc rules with no action in dep-scan's table: {sorted(unmapped)}"
+
+
+def test_action_ids_and_titles_match_cdxgens():
+    from analysis_lib.findings.crypto_actions import ACTIONS
+
+    assert [a[0] for a in ACTIONS] == ["inventory", "tls", "ca", "resign", "update", "triage"]
+    titles = {a[0]: a[1] for a in ACTIONS}
+    assert titles["tls"] == "2. TLS 1.3 with hybrid key exchange".replace(
+        "exchange", "establishment"
+    )
+    assert titles["update"].startswith("5. Update software")
+
+
+# --- one builder, every surface ----------------------------------------------------
+
+
+def _surface_document():
+    return crypto_view.view(
+        [],
+        [_finding(decision={"state": "in_triage", "owner": "netops"})],
+        _manifest_with_context(),
+        documents=[_document("openssh", "openssh.cbom.json")],
+    )
+
+
+def test_console_short_form_lines():
+    document = _surface_document()
+    console = Console(width=200, record=True, file=io.StringIO())
+    crypto_view.print_short_form(document, console)
+    text = console.export_text()
+    assert "3. Post-quantum CAs" not in text  # no certificates in this scan
+    assert "6. Triage what cannot be upgraded" in text
+    assert "x25519" in text
+
+
+def test_all_surfaces_say_the_same_short_form(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from depscan.lib import html_report, pipeline, report as report_lib
+
+    document = _surface_document()
+    lines = [
+        line
+        for section in crypto_view.short_rows(document)
+        for line in section["rows"]
+        if "x25519" in line
+    ]
+    assert lines
+
+    # Console (the verb's own rendering).
+    console = Console(width=200, record=True, file=io.StringIO())
+    crypto_view.print_short_form(document, console)
+    console_text = console.export_text()
+    assert lines[0] in console_text
+
+    # depscan.txt at scan time: the pipeline renders the same short form
+    # from the live records and the scan's BOM documents.
+    scan_dir = SimpleNamespace(analyzers=[], stages=[])
+    ctx = SimpleNamespace(
+        args=SimpleNamespace(no_vuln_table=False),
+        scan_dir=scan_dir,
+        scans=[SimpleNamespace(bom_files=[os.path.join(DATA, "openssh", "openssh.cbom.json")])],
+        evidence_records=[],
+        grading_rules=None,
+        depscan_options={"crypto": {"owner": "netops"}},
+    )
+    recorded = Console(width=250, record=True, file=io.StringIO())
+    monkeypatch.setitem(pipeline._FINDINGS_WHEN, "crypto", lambda _ctx: True)
+    monkeypatch.setattr(pipeline, "_finding_converter_kwargs", lambda _ctx: {})
+    pipeline._render_crypto(ctx, target=recorded)
+    txt_text = recorded.export_text()
+    assert lines[0] in txt_text
+
+    # report --level 2: a saved directory rendered through report.
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "depscan.cbom.json").write_text(
+        json.dumps(_document("openssh", "openssh.cbom.json")), encoding="utf-8"
+    )
+    manifest = _manifest_with_context()
+    manifest["files"] = [{"file": "depscan.cbom.json", "role": "cbom"}]
+    fake_result = SimpleNamespace(
+        reports_dir=str(reports),
+        manifest=manifest,
+        findings=[_finding()],
+        types=[],
+    )
+    saved = Console(width=250, record=True, file=io.StringIO())
+    monkeypatch.setattr(report_lib, "console", saved)
+    report_lib._render_crypto_view(fake_result)
+    level2_text = saved.export_text()
+    assert lines[0] in level2_text
+
+    # The HTML report carries the same lines in its crypto section.
+    html = html_report.render_documents(
+        findings=[_finding()],
+        manifest={"depscanVersion": "7.0.0"},
+        out_path=str(tmp_path / "report.html"),
+        crypto=document,
+    )
+    assert 'id="crypto"' in html
+    assert "x25519" in html
+
+    # The MCP tool pages the same view.
+    from depscan.mcp_server import tools as mcp_tools
+
+    def fake_loaded(_scan_dir, _roots):
+        return SimpleNamespace(
+            handle="sc-0123456789ab",
+            findings=[_finding()],
+            manifest=manifest,
+            reports_dir=str(reports),
+        )
+
+    monkeypatch.setattr(mcp_tools, "_loaded_scan", fake_loaded)
+    page, items, _dir = mcp_tools.list_crypto_tool(
+        {"scan_dir": str(reports), "limit": 2}, (str(tmp_path),)
+    )
+    assert page["total"] >= 1
+    assert {a["id"] for a in page["actions"]} == {
+        "inventory",
+        "tls",
+        "ca",
+        "resign",
+        "update",
+        "triage",
+    }
+    names = {row.get("name") for row in page["assets"]}
+    assert "x25519" in names or page["total"] > len(page["assets"])
+
+
+def test_mcp_crypto_pages_every_list_once(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from depscan.mcp_server import tools as mcp_tools
+
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "depscan.cbom.json").write_text(
+        json.dumps(_document("openssh", "openssh.cbom.json")), encoding="utf-8"
+    )
+    manifest = _manifest_with_context()
+    manifest["files"] = [{"file": "depscan.cbom.json", "role": "cbom"}]
+
+    def fake_loaded(_scan_dir, _roots):
+        return SimpleNamespace(
+            handle="sc-0123456789ab",
+            findings=[_finding()],
+            manifest=manifest,
+            reports_dir=str(reports),
+        )
+
+    monkeypatch.setattr(mcp_tools, "_loaded_scan", fake_loaded)
+    seen = {"assets": [], "dependencies": [], "findings": [], "notAssessed": []}
+    cursor = None
+    totals = None
+    for _ in range(10):
+        args = {"scan_dir": str(reports), "limit": 1}
+        if cursor:
+            args["cursor"] = cursor
+        page, _items, _dir = mcp_tools.list_crypto_tool(args, (str(tmp_path),))
+        totals = (
+            page["total"],
+            page["totalDependencies"],
+            page["totalFindings"],
+            page["totalNotAssessed"],
+        )
+        for name in seen:
+            seen[name].extend(page[name])
+        cursor = page.get("nextCursor")
+        if not cursor:
+            break
+    assert totals is not None
+    total_assets, total_deps, total_findings, total_not_assessed = totals
+    assert len(seen["assets"]) == total_assets
+    assert len(seen["dependencies"]) == total_deps
+    assert len(seen["findings"]) == total_findings
+    assert len(seen["notAssessed"]) == total_not_assessed
+    assert len({row["identity"] for row in seen["assets"]}) == len(seen["assets"])
+
+
+def test_crypto_document_validates_against_its_schema(tmp_path):
+    from analysis_lib.findings.schemas import validate
+
+    document = dict(_surface_document())
+    document["scanDir"] = str(tmp_path)
+    validate("depscan-crypto", document)
+
+
+def test_report_json_document_carries_the_crypto_view(tmp_path):
+    from types import SimpleNamespace
+
+    from analysis_lib.findings.schemas import validate
+    from depscan.lib import report as report_lib
+
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "depscan.cbom.json").write_text(
+        json.dumps(_document("openssh", "openssh.cbom.json")), encoding="utf-8"
+    )
+    manifest = _manifest_with_context()
+    manifest["files"] = [{"file": "depscan.cbom.json", "role": "cbom"}]
+    result = SimpleNamespace(
+        reports_dir=str(reports), manifest=manifest, findings=[_finding()], types=[]
+    )
+    captured = {}
+
+    def fake_print(document):
+        captured.update(document)
+
+    import depscan.lib.report as _report_module
+
+    original = _report_module.print_json_document
+    _report_module.print_json_document = fake_print
+    try:
+        report_lib._run_json_report(result)
+    finally:
+        _report_module.print_json_document = original
+    assert "crypto" in captured
+    assert captured["crypto"]["assets"]
+    validate(
+        "depscan-report-output",
+        {
+            "scanDir": str(reports),
+            "manifest": None,
+            "findings": [_finding()],
+            "memorySafety": {"components": [], "binaries": [], "notAssessed": []},
+            "crypto": captured["crypto"],
+        },
+    )

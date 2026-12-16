@@ -50,6 +50,8 @@ SCAN_TOOLS = frozenset(
         "list_components",
         "list_services",
         "list_ai_components",
+        "list_memory_safety",
+        "list_crypto",
         "list_projects",
         "get_evidence",
         "get_slices",
@@ -357,6 +359,22 @@ def _grounding_list_memory_safety(document, items):
     )
 
 
+def _grounding_list_crypto(document, items):
+    counts = {
+        "assets": _count(len(document["assets"]), document["total"]),
+        "dependencies": _count(len(document["dependencies"]), document["totalDependencies"]),
+        "findings": _count(len(document["findings"]), document["totalFindings"]),
+        "notAssessed": _count(len(document["notAssessed"]), document["totalNotAssessed"]),
+    }
+    ids = _ids(
+        [
+            *(finding.get("id") for finding in document["findings"]),
+            *(asset.get("identity") for asset in document["assets"]),
+        ]
+    )
+    return document["scan"], counts, ids, _cut(document, counts)
+
+
 def _grounding_list_ai_components(document, items):
     components = document["components"]
     counts = {"components": _count(len(components), document["total"])}
@@ -458,6 +476,7 @@ _GROUNDING: Dict[str, Callable[..., Tuple[Optional[str], Dict[str, Any], List[st
     "list_services": _grounding_list_services,
     "list_ai_components": _grounding_list_ai_components,
     "list_memory_safety": _grounding_list_memory_safety,
+    "list_crypto": _grounding_list_crypto,
     "list_projects": _grounding_list_projects,
     "get_evidence": _grounding_records,
     "get_slices": _grounding_records,
@@ -706,6 +725,16 @@ def _next_list_memory_safety(plan: _Plan) -> None:
     _next_page(plan, "list_memory_safety")
 
 
+def _next_list_crypto(plan: _Plan) -> None:
+    if plan.document["findings"]:
+        plan.add(
+            "why",
+            {"subject": plan.document["findings"][0]["id"]},
+            "Explain the first crypto finding in this list.",
+        )
+    _next_page(plan, "list_crypto")
+
+
 def _next_list_ai_components(plan: _Plan) -> None:
     if plan.document["components"]:
         plan.add("list_findings", {}, "List the findings of the scan, AI findings included.")
@@ -923,6 +952,7 @@ _NEXT: Dict[str, Callable[[_Plan], None]] = {
     "list_services": _next_list_services,
     "list_ai_components": _next_list_ai_components,
     "list_memory_safety": _next_list_memory_safety,
+    "list_crypto": _next_list_crypto,
     "list_projects": _next_list_projects,
     "get_evidence": _next_records,
     "get_slices": _next_records,

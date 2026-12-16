@@ -80,6 +80,8 @@ _SCHEMA_FILES = (
     "depscan-why.schema.json",
     "depscan-query.schema.json",
     "depscan-diff.schema.json",
+    # The document `depscan crypto` writes: the migration view of a scan.
+    "depscan-crypto.schema.json",
     # The output schemas, verb by verb in the verb registry's order, each
     # verb's subcommands in the order the verb registers them.
     "depscan-scan-output.schema.json",
@@ -127,6 +129,8 @@ _SCHEMA_FILES = (
     "depscan-mcp-list_ai_components-output.schema.json",
     "depscan-mcp-list_memory_safety-input.schema.json",
     "depscan-mcp-list_memory_safety-output.schema.json",
+    "depscan-mcp-list_crypto-input.schema.json",
+    "depscan-mcp-list_crypto-output.schema.json",
     "depscan-mcp-list_projects-input.schema.json",
     "depscan-mcp-list_projects-output.schema.json",
     "depscan-mcp-get_evidence-input.schema.json",

@@ -120,17 +120,18 @@ Lessons that walk a real project end to end are under [Tutorials](https://depsca
 The verbs and the full list of scan options (`depscan --help`):
 
 ```text
-usage: depscan [-h] {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help} ...
+usage: depscan [-h] {scan,report,why,query,diff,crypto,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help} ...
 
 Fully open-source security and license audit for application dependencies and container images based on known vulnerabilities and advisories.
 
 positional arguments:
-  {scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
+  {scan,report,why,query,diff,crypto,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}
     scan                Scan a project, BOM, purl or container image for vulnerabilities.
     report              Render the reports of a saved scan directory.
     why                 Explain one finding, component, asset, file, project or unit of a saved scan.
     query               Filter the findings of a saved scan, for scripts and agents.
     diff                Compare two saved scans: what is new, fixed and changed.
+    crypto              Show the post-quantum migration view of a saved scan.
     triage              Record, review and check triage decisions and the gate.
     vex                 Write the VEX document of a saved scan, decisions applied.
     vdb                 Download and inspect the vdb vulnerability database.

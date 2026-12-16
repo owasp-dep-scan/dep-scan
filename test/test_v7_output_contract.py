@@ -1443,7 +1443,9 @@ EXAMPLE_PROFILES = {
 
 #: The verbs whose document is published under the document's own name and
 #: not as ``<verb>-output``; the verbs table names them all the same.
-NAMED_VERB_DOCUMENTS = frozenset({"depscan-diff", "depscan-query", "depscan-why"})
+NAMED_VERB_DOCUMENTS = frozenset(
+    {"depscan-crypto", "depscan-diff", "depscan-query", "depscan-why"}
+)
 
 
 def test_agents_page_table_covers_the_published_schemas():

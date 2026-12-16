@@ -92,6 +92,8 @@ from depscan.lib import (
     binary_review,
     cdx_audit,
     crypto_review,
+    crypto_settings,
+    crypto_view,
     explainer,
     memory_safety_review,
     service_ai_review,
@@ -1675,6 +1677,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
         memory_safety = memory_safety_review.memory_safety_facts(
             str(ctx.reports_dir), findings, manifest
         )
+        crypto_doc = crypto_view.crypto_facts(str(ctx.reports_dir), findings, manifest)
         html_report.render_documents(
             findings=findings,
             focus=focus_doc,
@@ -1688,6 +1691,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             services=services,
             ai_inventory=ai_inventory,
             memory_safety=memory_safety,
+            crypto=crypto_doc,
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
@@ -8663,6 +8667,50 @@ def _render_crypto(ctx, *, target=None) -> None:
     )
     if rows:
         out.print(crypto_review.crypto_table(rows))
+    # The migration short form, from the same live records and findings
+    # and a stand-in manifest carrying what the scan directory has
+    # recorded so far, the same entries ``depscan report`` reads back, so
+    # ``depscan.txt`` and a later ``report --level 2`` state the same
+    # short form. The BOM documents the scans wrote carry the readiness
+    # facts of their components.
+    scan_dir_obj = getattr(ctx, "scan_dir", None)
+    entries = list(getattr(scan_dir_obj, "analyzers", None) or [])
+    if not entries:
+        for scan in getattr(ctx, "scans", None) or []:
+            entries.extend((getattr(scan, "analyzer_entries", None) or {}).values())
+    manifest: Dict[str, Any] = {
+        "analyzers": entries,
+        "stages": list(getattr(scan_dir_obj, "stages", None) or []),
+        "options": {"crypto": (getattr(ctx, "depscan_options", None) or {}).get("crypto")},
+    }
+    documents = []
+    seen_boms = set()
+    for scan in getattr(ctx, "scans", None) or []:
+        for bom_file in getattr(scan, "bom_files", None) or []:
+            if bom_file in seen_boms or not os.path.isfile(str(bom_file)):
+                continue
+            seen_boms.add(bom_file)
+            try:
+                with open(str(bom_file), encoding="utf-8") as handle:
+                    document = json.load(handle)
+            except (OSError, ValueError):
+                continue
+            if isinstance(document, dict):
+                documents.append(document)
+    try:
+        context = crypto_settings.context_for(getattr(ctx, "depscan_options", None) or {})
+    except crypto_settings.CryptoSettingsError:
+        context = None
+    document = crypto_view.view(
+        list(getattr(ctx, "evidence_records", None) or []),
+        rows,
+        manifest,
+        documents=documents,
+        project_context=context,
+        context_source="depscan.toml" if context else None,
+    )
+    if document.get("assets") or document.get("dependencies") or rows:
+        crypto_view.print_short_form(document, out)
 
 
 def _render_services_ai(ctx, *, target=None) -> None:

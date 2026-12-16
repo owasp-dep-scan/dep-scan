@@ -53,7 +53,7 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The twenty-one tools, in registration order.
+#: The twenty-two tools, in registration order.
 TOOL_NAMES = (
     "use_scan",
     "scan_summary",
@@ -68,6 +68,7 @@ TOOL_NAMES = (
     "list_services",
     "list_ai_components",
     "list_memory_safety",
+    "list_crypto",
     "list_projects",
     "get_evidence",
     "get_slices",
@@ -375,7 +376,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_twenty_one_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_twenty_two_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
