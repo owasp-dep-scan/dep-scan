@@ -57,7 +57,7 @@ whole story when the run behind it was incomplete.
 
 import json
 import re
-from typing import Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from analysis_lib.evidence import Evidence
 from analysis_lib.findings.crypto_actions import action_for_rule, primary_action
