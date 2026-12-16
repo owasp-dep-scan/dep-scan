@@ -260,6 +260,27 @@ def test_the_cbom_carries_a_provider_component_beside_the_assets():
     assert cbom["dependencies"] == [{"ref": "pkg:maven/org.example/lib@1", "provides": [algo]}]
 
 
+def test_the_cbom_keeps_a_dependency_that_carries_a_readiness_fact():
+    algo = "crypto/algorithm/SHA-1@1.3.14.3.2.26"
+    document = {
+        "components": [
+            _crypto_component(algo, oid="1.3.14.3.2.26"),
+            _provider(
+                "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1",
+                properties=[
+                    {"name": "cdx:crypto:pqc:libraryReadyFrom", "value": "1.79"},
+                    {"name": "cdx:crypto:pqc:libraryHasPqApi", "value": "false"},
+                ],
+            ),
+        ],
+        "dependencies": [],
+    }
+    cbom = build_cbom([document])
+    assert cbom is not None
+    refs = {c["bom-ref"] for c in cbom["components"]}
+    assert "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1" in refs
+
+
 def test_the_cbom_redacts_secrets_and_paths_in_properties_and_evidence(tmp_path):
     tree = str(tmp_path / "tree")
     pem = (

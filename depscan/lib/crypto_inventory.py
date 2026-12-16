@@ -144,6 +144,16 @@ _MARKER_LANGUAGES = {
 #: The property prefix cdxgen gives a crypto component dosai reported.
 _DOSAI_PROPERTY_PREFIX = "cdx:dosai:crypto:"
 
+#: The readiness facts a dependency component carries; a component holding
+#: one is kept in the CBOM beside the crypto assets so the post-quantum
+#: migration view of the CBOM lists the same Software and TLS items.
+_READINESS_PROPERTY_PREFIXES = (
+    "cdx:crypto:pqc:library",
+    "cdx:crypto:tls:default",
+    "cdx:crypto:tls:hybridPq",
+    "cdx:crypto:ssh:default",
+)
+
 
 def canonical_language(token: Any) -> str:
     """The one language key a project-type token or language name folds to:
@@ -860,6 +870,17 @@ CBOM_CONTEXT_PROPERTIES = (
 )
 
 
+def _carries_readiness(component: dict) -> bool:
+    """Whether a component states a post-quantum readiness fact (a
+    library's first post-quantum version, a TLS stack default or an SSH
+    implementation default)."""
+    for prop in component.get("properties") or []:
+        name = prop.get("name") if isinstance(prop, dict) else None
+        if isinstance(name, str) and name.startswith(_READINESS_PROPERTY_PREFIXES):
+            return True
+    return False
+
+
 def build_cbom(
     bom_documents: List[dict],
     source_root: Optional[str] = None,
@@ -901,7 +922,7 @@ def build_cbom(
             ref = component.get("bom-ref")
             if not isinstance(ref, str) or not ref:
                 continue
-            if component.get("type") == "cryptographic-asset":
+            if component.get("type") == "cryptographic-asset" or _carries_readiness(component):
                 components.setdefault(ref, _cbom_component(component, paths, source_root, tally))
     for document in bom_documents:
         if not isinstance(document, dict):
