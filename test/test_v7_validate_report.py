@@ -339,7 +339,7 @@ def test_a_loaded_scan_directory_prints_its_document_with_a_normalised_scan_dir(
     assert code == 0
     captured = capfd.readouterr()
     document = json.loads(captured.out)
-    assert set(document) == {"scanDir", "manifest", "findings", "memorySafety", "focus"}
+    assert set(document) == {"scanDir", "manifest", "findings", "memorySafety", "crypto", "focus"}
     assert set(document["memorySafety"]) == {"components", "binaries", "notAssessed"}
     assert document["scanDir"] == json_path("scan-directory")
     assert os.path.isabs(document["scanDir"])

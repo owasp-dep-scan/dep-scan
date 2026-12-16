@@ -428,7 +428,20 @@ def test_rules_run_and_not_run_appear_on_both_surfaces():
     assert off, "the registry holds rules the default run left out"
     assert [rule["id"] for rule in coverage["rulesNotRun"]] == off
     assert coverage["rulesNotRunKnown"] is True
-    assert all(rule["precisionNote"] for rule in coverage["rulesNotRun"])
+    # A precision note explains an off-by-default rule; a default-enabled
+    # rule this run did not reach (an architecture it does not run on)
+    # carries none, so the note is asserted where the registry marks the
+    # rule off by default, not on every rule that did not run.
+    from blint.lib.memsafe.registry import registered_rules as _registry
+
+    registry = _registry()
+    noted = [
+        rule
+        for rule in coverage["rulesNotRun"]
+        if not registry[rule["id"]].metadata.default_enabled
+    ]
+    assert noted, "the registry holds off-by-default rules the run left out"
+    assert all(rule["precisionNote"] for rule in noted)
     console = Console(width=300, record=True, file=io.StringIO())
     memory_safety_review.print_tables(document, console)
     text = console.export_text()
@@ -441,7 +454,7 @@ def test_rules_run_and_not_run_appear_on_both_surfaces():
     for surface in (text, html):
         assert "BLINT-MS-COPY-001" in surface
         assert off[0] in surface
-        assert coverage["rulesNotRun"][0]["precisionNote"][:40] in surface
+        assert noted[0]["precisionNote"][:40] in surface
 
 
 def test_an_unreadable_rule_registry_is_stated(monkeypatch):
