@@ -379,18 +379,10 @@ def _crypto_posture(result) -> dict:
 def _render_crypto_view(result) -> None:
     """Print the crypto migration short form of a saved directory: the
     same lines the scan's own ``depscan.txt`` printed, from the same
-    builder over the saved records. A directory whose manifest carries
-    no crypto entry and whose records hold no crypto asset prints
-    nothing here."""
-    entries = [
-        entry
-        for entry in (result.manifest or {}).get("analyzers") or []
-        if isinstance(entry, dict) and entry.get("name") == "crypto"
-    ]
-    document = _crypto_posture(result)
-    if not entries and not document.get("assets") and not document.get("findings"):
-        return
-    crypto_view.print_short_form(document, console)
+    builder over the saved records. A directory that never ran the crypto
+    analysis prints the not-assessed short form with the reason, so the
+    text report never reads as an empty clean section."""
+    crypto_view.print_short_form(_crypto_posture(result), console)
 
 
 def _render_services_ai(result) -> None:

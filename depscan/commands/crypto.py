@@ -24,6 +24,7 @@ import os
 import sys
 
 from analysis_lib.findings.crypto_actions import ACTION_IDS
+from rich.console import Console
 
 from depscan import api
 from depscan.commands.output import (
@@ -83,9 +84,10 @@ def register(subparsers) -> None:
         "--policy",
         choices=crypto_view.POLICIES,
         default=crypto_view.DEFAULT_POLICY,
-        help="The policy profile the view is built under and its JSON and export "
-        "carry (default: nist-ir-8547). The findings are those the scan's own "
-        "cbom-pqc run produced for its policy.",
+        help="The policy profile the view is built under (default: nist-ir-8547): "
+        "cnsa-2.0 ranks assets outside CNSA 2.0 ahead of CNSA 1.0 and 2.0 assets, "
+        "nist-ir-8547 ranks by the IR 8547 deadline. The findings are those the "
+        "scan's own cbom-pqc run produced.",
     )
     parser.add_argument(
         "--since",
@@ -142,73 +144,85 @@ def _write_out(path: str, content: str) -> None:
         handle.write(content)
 
 
+def _error(message: str, json_output: bool, code: int = EXIT_FAILURE) -> int:
+    if json_output:
+        print_error_document(code, "crypto", message)
+    else:
+        print(f"depscan crypto: {message}", file=sys.stderr)
+    return code
+
+
 def run(args: argparse.Namespace) -> int:
-    json_output = args.format == "json" and args.export != "csv"
+    json_output = args.format == "json" or args.export == "json"
     if args.limit is not None and args.limit < 1:
-        message = "--limit is at least 1; each table keeps its full count beside it"
-        if json_output:
-            print_error_document(EXIT_USAGE, "crypto", message)
-        else:
-            print(f"depscan crypto: {message}", file=sys.stderr)
-        return EXIT_USAGE
+        return _error(
+            "--limit is at least 1; each table keeps its full count beside it",
+            json_output,
+            EXIT_USAGE,
+        )
     if getattr(args, "export", None) == "csv" and args.format == "json":
-        message = "--export csv writes CSV on stdout and cannot be combined with --format json"
-        print_error_document(EXIT_USAGE, "crypto", message)
-        return EXIT_USAGE
+        return _error(
+            "--export csv writes CSV on stdout and cannot be combined with --format json",
+            True,
+            EXIT_USAGE,
+        )
     scan_dir = args.scan_dir or default_scan_dir()
     try:
         result = api.load_scan(scan_dir)
     except api.ScanError as exc:
-        message = str(exc)
-        if json_output:
-            print_error_document(EXIT_FAILURE, "crypto", message)
-        else:
-            print(f"depscan crypto: {message}", file=sys.stderr)
-        return EXIT_FAILURE
+        return _error(str(exc), json_output)
+    from depscan.lib.logger import LOG
+
+    for warning in crypto_view.apply_current_decisions(result):
+        LOG.warning("depscan crypto: %s", warning)
     try:
         document = crypto_view.view_for_result(result, policy=args.policy, since=args.since)
     except Exception as exc:  # noqa: BLE001 - one failure becomes the verb's failure
         message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-        if json_output:
-            print_error_document(EXIT_FAILURE, "crypto", message)
-        else:
-            print(f"depscan crypto: {message}", file=sys.stderr)
-        return EXIT_FAILURE
+        return _error(message, json_output)
     if args.action:
         document = _one_action(document, args.action)
-    if args.export == "csv":
-        content = crypto_view.export_csv(document)
-        if args.out:
-            _write_out(str(args.out), content)
-        else:
-            sys.stdout.write(content)
-        return EXIT_SUCCESS
-    if args.export == "json":
-        exported = crypto_view.export_document(document)
-        if args.out:
-            import json
+    try:
+        if args.export == "csv":
+            content = crypto_view.export_csv(document)
+            if args.out:
+                _write_out(str(args.out), content)
+            else:
+                sys.stdout.write(content)
+            return EXIT_SUCCESS
+        if args.export == "json":
+            exported = crypto_view.export_document(document)
+            if args.out:
+                import json
 
-            _write_out(str(args.out), json.dumps(exported, indent=2) + "\n")
-        else:
-            print_json_document(exported)
-        return EXIT_SUCCESS
-    if json_output:
-        document = dict(document)
-        document.setdefault("scanDir", json_path(result.reports_dir))
-        if args.out:
-            import json
+                _write_out(str(args.out), json.dumps(exported, indent=2) + "\n")
+            else:
+                print_json_document(exported)
+            return EXIT_SUCCESS
+        if json_output:
+            document = dict(document)
+            document.setdefault("scanDir", json_path(result.reports_dir))
+            if args.out:
+                import json
 
-            _write_out(str(args.out), json.dumps(document, indent=2) + "\n")
-        else:
-            print_json_document(document)
-        return EXIT_SUCCESS
+                _write_out(str(args.out), json.dumps(document, indent=2) + "\n")
+            else:
+                print_json_document(document)
+            return EXIT_SUCCESS
+    except OSError as exc:
+        return _error(f"the output file could not be written: {exc}", json_output)
     from depscan.lib.logger import console
 
-    if args.action:
-        item = next((a for a in document.get("actions") or [] if a.get("id") == args.action), None)
-        narrowed = dict(document)
-        narrowed["actions"] = [item] if item else []
-        crypto_view.print_tables(narrowed, console)
+    if args.out:
+        import io
+
+        buffer = io.StringIO()
+        target = Console(file=buffer, width=160, color_system=None)
+        crypto_view.print_tables(document, target, limit=args.limit)
+        try:
+            _write_out(str(args.out), buffer.getvalue())
+        except OSError as exc:
+            return _error(f"the output file could not be written: {exc}", False)
     else:
-        crypto_view.print_tables(document, console)
+        crypto_view.print_tables(document, console, limit=args.limit)
     return EXIT_SUCCESS

@@ -1022,6 +1022,7 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
     result = _loaded_scan(scan_dir, roots)
     from depscan.lib import crypto_view
 
+    crypto_view.apply_current_decisions(result)
     policy = str(args.get("policy") or crypto_view.DEFAULT_POLICY)
     if policy not in crypto_view.POLICIES:
         raise ToolError(f"the policy {policy!r} is not one of {', '.join(crypto_view.POLICIES)}")
@@ -1038,26 +1039,37 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
         {"id": action["id"], "title": action["title"], "count": action["count"]}
         for action in view["actions"]
     ]
+    complete: Dict[str, Any] = {
+        "actions": summaries,
+        "policy": policy,
+        "project": view.get("project") or "",
+        "projectContext": view.get("projectContext"),
+        "projectAgility": view.get("projectAgility"),
+        "coverage": view.get("coverage") or {},
+    }
+    if view.get("projectContextSource"):
+        complete["projectContextSource"] = view["projectContextSource"]
+    if view.get("emptyState"):
+        complete["emptyState"] = view["emptyState"]
+    totals = {
+        "total": len(lists["assets"]),
+        "totalDependencies": len(lists["dependencies"]),
+        "totalFindings": len(lists["findings"]),
+        "totalNotAssessed": len(lists["notAssessed"]),
+    }
     while True:
         pages = {name: rows[offset : offset + size] for name, rows in lists.items()}
-        probe = {**pages, "scan": result.handle, "actions": summaries}
+        probe = {**pages, **complete, **totals, "scan": result.handle}
         serialized = len(json.dumps(probe, separators=(",", ":")).encode("utf-8"))
         if size == 1 or serialized <= TOOL_BUDGET_BYTES - _MEMORY_SAFETY_MARGIN:
             break
         size = max(1, size // 2)
     document: Dict[str, Any] = {
         **pages,
-        "actions": summaries,
-        "policy": policy,
-        "projectContext": view.get("projectContext"),
+        **complete,
+        **totals,
         "scan": result.handle,
-        "total": len(lists["assets"]),
-        "totalDependencies": len(lists["dependencies"]),
-        "totalFindings": len(lists["findings"]),
-        "totalNotAssessed": len(lists["notAssessed"]),
     }
-    if view.get("emptyState"):
-        document["emptyState"] = view["emptyState"]
     if any(offset + size < len(rows) for rows in lists.values()):
         document["nextCursor"] = _encode_cursor(offset + size)
     items = [row for name in lists for row in pages[name]]

@@ -313,6 +313,8 @@ def _properties(
         wanted.extend(_AUDIT_PROPERTIES)
     for name, key in wanted:
         value = attributes.get(key)
+        if name == "crypto:function" and value in (None, ""):
+            value = attributes.get("primitive")
         if value in (None, ""):
             continue
         if key == "bomRef" and assets and all(stable_asset_identity(a) for a in assets):

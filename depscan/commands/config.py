@@ -226,6 +226,7 @@ def _run_show(args: argparse.Namespace) -> int:
         return EXIT_USAGE
     entries = _option_sources(args, internal, set_by)
     tools = getattr(internal, "tools", None) or {}
+    crypto_table = getattr(internal, "crypto", None) or {}
     origin = _rules_origin(internal)
     focus_origin = _focus_rules_origin(internal)
     if args.format == "json":
@@ -233,6 +234,7 @@ def _run_show(args: argparse.Namespace) -> int:
             {
                 "options": entries,
                 "tools": tools,
+                "crypto": crypto_table,
                 "exploitabilityRules": origin,
                 "focusRules": focus_origin,
             }
@@ -247,7 +249,6 @@ def _run_show(args: argparse.Namespace) -> int:
         print(f"{dest:<{name_width}}  {source:<{source_width}}  {value}")
     for tool, table in tools.items():
         print(f"[tools.{tool}] {json.dumps(table, default=str)}")
-    crypto_table = getattr(internal, "crypto", None)
     if crypto_table:
         print(f"[crypto] {json.dumps(crypto_table, default=str)}")
     print(f"Exploitability rules: {origin['path']} ({origin['source']})")

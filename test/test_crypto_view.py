@@ -109,20 +109,15 @@ def test_openssh_configured_classical_key_exchange_and_classes():
     assert "curve25519-sha256" in protocol_row["sshDefault"]
 
 
-@pytest.mark.xfail(
-    reason=(
-        "cdxgen writes the OpenSSH 8.9 implementation default only on an "
-        "openssh-server component (lib/inventory/sshDefaults.js:110-147); a "
-        "scan of an sshd_config tree produces no such component, and its "
-        "cbom-pqc PQC-009 rule never reads the default "
-        "(data/rules/cbom-pqc.yaml:357-365)"
-    )
-)
-def test_openssh_89_versioned_default():
-    view = _view("openssh", "openssh.cbom.json")
-    row = _dependency(view, "openssh")
+def test_openssh_89_default_classical_ssh_key_exchange():
+    view = _view("openssh-8.9", "openssh-8.9.cbom.json")
+    row = _dependency(view, "openssh-server")
     assert row["readiness"]["sshDefault"]["value"] == "curve25519-sha256@libssh.org"
     assert row["readiness"]["sshDefault"]["hybridPq"] is False
+    assert row["readiness"]["sshDefault"]["source"] == "openssh@<9.0"
+    assert "update" in row["actions"]
+    update = next(action for action in view["actions"] if action["id"] == "update")
+    assert [dep["name"] for dep in update["dependencies"]] == ["openssh-server"]
 
 
 def test_agility_absent_is_not_assessed_with_its_issue():
@@ -162,9 +157,7 @@ def test_documents_for_scan_reads_the_manifest_path_entries(tmp_path):
 def test_missing_readiness_cells_state_their_reason():
     view = _view("openssh", "openssh.cbom.json")
     row = _asset(view, "x25519")
-    assert row["readiness"]["effectiveKex"] == {
-        "notAssessed": "not found in this scan for this asset"
-    }
+    assert row["readiness"]["effectiveKex"] == {"notAssessed": "not found in this scan"}
     assert row["readiness"]["agility"]["issue"] == "cdxgen#4968"
     exported = {item["algorithm"]: item for item in crypto_view.export_rows(view)}
     assert "cdxgen#4968" in exported["x25519"]["agility"]
@@ -173,14 +166,250 @@ def test_missing_readiness_cells_state_their_reason():
 
 
 def test_no_readiness_number_anywhere():
+    import re as _re
+
     for parts in (
         ("bouncycastle", "bouncycastle.cbom.json"),
         ("go-1.22", "go-1.22.cbom.json"),
         ("openssh", "openssh.cbom.json"),
+        ("openssh-8.9", "openssh-8.9.cbom.json"),
     ):
         text = json.dumps(_view(*parts)).lower()
-        for marker in ("percent", "percentage", "readiness%", "readiness: 0", "readinessscore"):
+        for marker in (
+            "percent",
+            "percentage",
+            "readiness%",
+            "readiness: 0",
+            "readinessscore",
+            "readiness score",
+            "readiness_score",
+            "readiness 0",
+        ):
             assert marker not in text
+        assert not _re.search(r'"score"\s*:\s*\d', text)
+        assert not _re.search(r"\b\d+\s*%\s*(ready|readiness)", text)
+
+
+def test_malformed_manifest_context_is_stated_not_discarded():
+    manifest = {
+        "analyzers": [],
+        "options": {"crypto": {"impact": "banana"}},
+    }
+    view = crypto_view.view([], [], manifest)
+    assert view["projectContext"] is None
+    rows = [row for row in view["notAssessed"] if row["fact"] == "project context"]
+    assert rows and "impact" in rows[0]["reason"]
+    assert "unusable" in rows[0]["reason"]
+
+
+def test_dependency_row_is_not_invented_from_a_depends_on_edge():
+    document = {
+        "components": [
+            {
+                "type": "cryptographic-asset",
+                "bom-ref": "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+                "name": "SHA-256",
+                "cryptoProperties": {
+                    "assetType": "algorithm",
+                    "oid": "2.16.840.1.101.3.4.2.1",
+                },
+            },
+            {
+                "type": "library",
+                "bom-ref": "pkg:npm/consumer@1",
+                "name": "consumer",
+                "version": "1",
+                "purl": "pkg:npm/consumer@1",
+                "properties": [
+                    {"name": "cdx:crypto:pqc:libraryReadyFrom", "value": "9.9"},
+                    {"name": "cdx:crypto:pqc:libraryHasPqApi", "value": "false"},
+                ],
+            },
+        ],
+        "dependencies": [
+            {
+                "ref": "pkg:npm/consumer@1",
+                "dependsOn": ["crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1"],
+            }
+        ],
+    }
+    view = crypto_view.view([], [], None, documents=[document])
+    asset = _asset(view, "SHA-256")
+    assert asset.get("component") != "pkg:npm/consumer@1"
+    assert "pkg:npm/consumer@1" not in (asset.get("purls") or [])
+    assert asset["readiness"]["library"].get("readyFrom") != "9.9"
+
+
+def test_post_quantum_signed_certificate_sits_under_inventory_only():
+    certificate = {
+        "type": "cryptographic-asset",
+        "bom-ref": "crypto/certificate/pq-ca@sha256:" + "ab" * 32,
+        "name": "pq-ca",
+        "cryptoProperties": {
+            "assetType": "certificate",
+            "certificateProperties": {
+                "notValidAfter": "2036-01-01T00:00:00Z",
+                "signatureAlgorithmOid": "2.16.840.1.101.3.4.3.17",
+            },
+        },
+        "properties": [
+            {"name": "cdx:crypto:signatureAlgorithmOid", "value": "2.16.840.1.101.3.4.3.17"}
+        ],
+    }
+    algorithm = {
+        "type": "cryptographic-asset",
+        "bom-ref": "crypto/algorithm/ML-DSA-44@2.16.840.1.101.3.4.3.17",
+        "name": "ML-DSA-44",
+        "cryptoProperties": {
+            "assetType": "algorithm",
+            "oid": "2.16.840.1.101.3.4.3.17",
+            "algorithmProperties": {"algorithmFamily": "ML-DSA", "primitive": "signature"},
+        },
+    }
+    view = crypto_view.view([], [], None, documents=[{"components": [certificate, algorithm]}])
+    row = _asset(view, "pq-ca")
+    assert row["actions"] == ["inventory"]
+    assert row["pqcAction"] == "inventory"
+    assert next(a for a in view["actions"] if a["id"] == "ca")["count"] == 0
+    # Without the algorithm component the NIST signature arc still tells.
+    only_cert = crypto_view.view([], [], None, documents=[{"components": [certificate]}])
+    assert _asset(only_cert, "pq-ca")["actions"] == ["inventory"]
+
+
+def test_tls_depends_on_reachability_removes_triage_action():
+    algorithm = {
+        "type": "cryptographic-asset",
+        "bom-ref": "crypto/algorithm/x25519@1.3.101.110",
+        "name": "x25519",
+        "cryptoProperties": {
+            "assetType": "algorithm",
+            "oid": "1.3.101.110",
+            "algorithmProperties": {"primitive": "key-agree"},
+        },
+        "properties": [
+            {"name": "cdx:crypto:pqc:class", "value": "quantum-vulnerable-key-establishment"}
+        ],
+    }
+    tls = {
+        "type": "cryptographic-asset",
+        "bom-ref": "crypto/protocol/TLS@tls",
+        "name": "TLS",
+        "cryptoProperties": {
+            "assetType": "protocol",
+            "protocolProperties": {"type": "tls"},
+        },
+    }
+    document = {
+        "components": [algorithm, tls],
+        "dependencies": [
+            {
+                "ref": "crypto/protocol/TLS@tls",
+                "dependsOn": ["crypto/algorithm/x25519@1.3.101.110"],
+            }
+        ],
+    }
+    view = crypto_view.view([], [], None, documents=[document])
+    row = _asset(view, "x25519")
+    assert "triage" not in row["actions"]
+    assert next(a for a in view["actions"] if a["id"] == "triage")["count"] == 0
+    # Without the dependency edge it is key establishment outside TLS.
+    view_without = crypto_view.view([], [], None, documents=[{"components": [algorithm, tls]}])
+    assert "triage" in _asset(view_without, "x25519")["actions"]
+
+
+def test_policy_changes_ranking_by_cnsa_status():
+    document = {
+        "components": [
+            {
+                "type": "cryptographic-asset",
+                "bom-ref": "crypto/algorithm/outside@1.2.3.4",
+                "name": "outside-asset",
+                "cryptoProperties": {
+                    "assetType": "algorithm",
+                    "oid": "1.2.3.4",
+                    "algorithmProperties": {"primitive": "sign"},
+                },
+                "properties": [
+                    {"name": "cdx:crypto:cnsa:status", "value": "outside-cnsa"},
+                    {"name": "cdx:crypto:pqc:class", "value": "quantum-vulnerable-signature"},
+                ],
+            },
+            {
+                "type": "cryptographic-asset",
+                "bom-ref": "crypto/algorithm/inside@1.2.3.5",
+                "name": "inside-asset",
+                "cryptoProperties": {
+                    "assetType": "algorithm",
+                    "oid": "1.2.3.5",
+                    "algorithmProperties": {"primitive": "sign"},
+                },
+                "properties": [
+                    {"name": "cdx:crypto:cnsa:status", "value": "cnsa-2.0"},
+                    {"name": "cdx:crypto:pqc:class", "value": "quantum-vulnerable-signature"},
+                ],
+            },
+        ]
+    }
+    nist = crypto_view.view([], [], None, documents=[document], policy="nist-ir-8547")
+    cnsa = crypto_view.view([], [], None, documents=[document], policy="cnsa-2.0")
+    assert [a["name"] for a in nist["assets"]] == ["inside-asset", "outside-asset"]
+    assert [a["name"] for a in cnsa["assets"]] == ["outside-asset", "inside-asset"]
+
+
+def test_locations_keep_lines_symbols_and_normalise_windows_paths():
+    document = {
+        "components": [
+            {
+                "type": "cryptographic-asset",
+                "bom-ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+                "name": "SHA-1",
+                "cryptoProperties": {"assetType": "algorithm", "oid": "1.3.14.3.2.26"},
+                "properties": [{"name": "cdx:crypto:sourceLocation", "value": "C:\\src\\a.cs:12"}],
+                "evidence": {
+                    "occurrences": [
+                        {
+                            "location": "C:\\src\\a.cs",
+                            "line": 12,
+                            "symbol": "Hash",
+                        },
+                        {"location": "C:\\src\\b.cs", "line": 20},
+                    ]
+                },
+            }
+        ]
+    }
+    view = crypto_view.view([], [], None, documents=[document])
+    row = _asset(view, "SHA-1")
+    files = {(loc["file"], loc.get("line"), loc.get("symbol")) for loc in row["locations"]}
+    assert ("C:/src/a.cs", 12, "Hash") in files
+    assert ("C:/src/b.cs", 20, None) in files
+    exported = crypto_view.export_rows(view)
+    assert len(exported) == 2
+    assert exported[0]["location"].startswith("C:/src/a.cs:12")
+    assert "(Hash)" in exported[0]["location"]
+    assert crypto_view._csv_guard(" =1+1").startswith("'")
+    assert crypto_view._csv_guard(" =1+1") == "' =1+1"
+
+
+def test_one_record_with_two_files_makes_one_row_per_file():
+    from analysis_lib.evidence import EvidenceAsset, EvidenceLocation, EvidenceProducer
+    from analysis_lib.evidence.adapters import build_record
+
+    record = build_record(
+        source="bom.json",
+        producer=EvidenceProducer(name="cdxgen", version="1", report_schema_version="unknown"),
+        kind="occurrence",
+        discriminator="d",
+        assets=(EvidenceAsset(type="crypto-asset", identity="oid=1.3.14.3.2.26"),),
+        locations=(
+            EvidenceLocation(file="src/a.c", line=1),
+            EvidenceLocation(file="src/b.c", line=2),
+        ),
+        attributes={"algorithm": "SHA-1"},
+    )
+    view = crypto_view.view([record], [], None)
+    files = sorted((row["locations"][0]["file"], len(row["locations"])) for row in view["assets"])
+    assert files == [("src/a.c", 1), ("src/b.c", 1)]
 
 
 # --- empty and not-run states -----------------------------------------------------
@@ -408,31 +637,57 @@ def test_triage_owner_mitigation_and_due_reach_the_row():
 
 
 def test_ranking_changes_when_the_data_lifetime_changes():
-    records = []
-    documents = [_document("openssh", "openssh.cbom.json")]
-    long_lived = crypto_view.view(records, [], _manifest_with_crypto(), documents=documents)
-    names_long = [row["name"] for row in long_lived["assets"]]
-    short = crypto_view.view(
-        records,
+    document = {
+        "components": [
+            {
+                "type": "cryptographic-asset",
+                "bom-ref": "crypto/algorithm/x25519@1.3.101.110",
+                "name": "x25519",
+                "cryptoProperties": {
+                    "assetType": "algorithm",
+                    "oid": "1.3.101.110",
+                    "algorithmProperties": {"primitive": "key-agree"},
+                },
+                "properties": [
+                    {
+                        "name": "cdx:crypto:pqc:class",
+                        "value": "quantum-vulnerable-key-establishment",
+                    }
+                ],
+            },
+            {
+                "type": "cryptographic-asset",
+                "bom-ref": "crypto/algorithm/rsa2048@1.2.840.113549.1.1.11",
+                "name": "rsa2048",
+                "cryptoProperties": {
+                    "assetType": "algorithm",
+                    "oid": "1.2.840.113549.1.1.11",
+                    "algorithmProperties": {"primitive": "signature"},
+                },
+                "properties": [
+                    {"name": "cdx:crypto:pqc:class", "value": "quantum-vulnerable-signature"}
+                ],
+            },
+        ]
+    }
+    long_view = crypto_view.view(
         [],
-        _manifest_with_crypto(),
-        documents=documents,
+        [],
+        None,
+        documents=[document],
+        project_context={"data_lifetime_years": 25},
+        context_source="test",
+    )
+    short_view = crypto_view.view(
+        [],
+        [],
+        None,
+        documents=[document],
         project_context={"data_lifetime_years": 2},
         context_source="test",
     )
-    names_short = [row["name"] for row in short["assets"]]
-    # Every asset here is key establishment, so the order is stable apart
-    # from the documented lifetime rule; the ranking key itself is the
-    # behaviour under test, exercised on the helper directly.
-    assert names_long == names_short
-    keyest = {"name": "x25519", "function": "key-agree", "findings": []}
-    signature = {"name": "rsa2048", "function": "sign", "findings": []}
-    long_key = crypto_view._rank_key(keyest, {"data_lifetime_years": 25})
-    long_sig = crypto_view._rank_key(signature, {"data_lifetime_years": 25})
-    short_key = crypto_view._rank_key(keyest, {"data_lifetime_years": 2})
-    short_sig = crypto_view._rank_key(signature, {"data_lifetime_years": 2})
-    assert long_key < long_sig
-    assert short_sig < short_key
+    assert [row["name"] for row in long_view["assets"]] == ["x25519", "rsa2048"]
+    assert [row["name"] for row in short_view["assets"]] == ["rsa2048", "x25519"]
 
 
 def test_since_is_accepted_and_stated_unavailable():
@@ -548,14 +803,30 @@ def test_every_installed_cbom_pqc_rule_is_mapped_to_an_action():
 
 
 def test_action_ids_and_titles_match_cdxgens():
-    from analysis_lib.findings.crypto_actions import ACTIONS
+    import re
 
-    assert [a[0] for a in ACTIONS] == ["inventory", "tls", "ca", "resign", "update", "triage"]
-    titles = {a[0]: a[1] for a in ACTIONS}
-    assert titles["tls"] == "2. TLS 1.3 with hybrid key exchange".replace(
-        "exchange", "establishment"
+    from analysis_lib.findings.crypto_actions import ACTIONS, RULE_ACTIONS
+
+    cdxgen = shutil.which("cdxgen")
+    if not cdxgen:
+        pytest.skip("cdxgen is not installed; the migration view table cannot be read")
+    view_file = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.realpath(cdxgen))),
+        "lib",
+        "inventory",
+        "pqcView.js",
     )
-    assert titles["update"].startswith("5. Update software")
+    if not os.path.isfile(view_file):
+        pytest.skip(f"the installed cdxgen carries no migration view at {view_file}")
+    with open(view_file, encoding="utf-8") as handle:
+        text = handle.read()
+    blocks = re.findall(
+        r'\{\s*id:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*detail:\s*"([^"]+)",?\s*\}',
+        text,
+    )
+    assert [tuple(block) for block in blocks] == list(ACTIONS)
+    rules = dict(re.findall(r'"(PQC-\d+)":\s*"([^"]+)"', text))
+    assert rules == RULE_ACTIONS
 
 
 # --- one builder, every surface ----------------------------------------------------
@@ -585,7 +856,7 @@ def test_readiness_facts_show_under_tls_and_update_actions():
         _asset(_view("openssh", "openssh.cbom.json"), "x25519")["readiness"]
     )
     assert "agility: not assessed (cdxgen#4968:" in text
-    assert "effective kex: not assessed (not found in this scan for this asset)" in text
+    assert "effective kex: not assessed (not found in this scan)" in text
 
     go_console = Console(width=300, record=True, file=io.StringIO())
     crypto_view.print_tables(
@@ -598,7 +869,7 @@ def test_readiness_facts_show_under_tls_and_update_actions():
     go_stack = _dependency(go_view, "example.com/x")
     readiness = crypto_view.readiness_text(go_stack["readiness"])
     assert "TLS default: classical (hybrid from 1.24.0)" in readiness
-    assert "effective kex: not assessed (not found in this scan for this asset)" in readiness
+    assert "effective kex: not assessed (not found in this scan)" in readiness
 
     bc_view = _view("bouncycastle", "bouncycastle.cbom.json")
     bc_console = Console(width=300, record=True, file=io.StringIO())
@@ -745,6 +1016,8 @@ def test_mcp_list_crypto_reads_a_saved_scan_with_context(monkeypatch, saved_cryp
         {"scan_dir": str(saved_crypto_scan)}, (str(saved_crypto_scan.parent),)
     )
     assert page["projectContext"]["owner"] == "platform-team"
+    assert "coverage" in page and "projectAgility" in page
+    assert page["project"] == "django-app"
     assert page["actions"]
     assert page["assets"]
     assert items
@@ -982,3 +1255,408 @@ def test_report_json_document_carries_the_crypto_view(tmp_path):
             "crypto": captured["crypto"],
         },
     )
+
+
+def test_crypto_settings_refuse_wrong_types_and_shapes():
+    from depscan.lib.crypto_settings import CryptoSettingsError, validate
+
+    for bad in (
+        {"impact": "banana"},
+        {"data_lifetime_years": True},
+        {"data_lifetime_years": "25"},
+        {"internet_facing": "yes"},
+        {"owner": ""},
+        {"non_upgradable": "legacy/"},
+        {"non_upgradable": [{"path": 123, "reason": "frozen"}]},
+        {"non_upgradable": [{"path": "legacy/"}]},
+        {"non_upgradable": [{"reason": "frozen"}]},
+        {"non_upgradable": [{"path": "legacy/", "image": "img", "reason": "frozen"}]},
+        {"non_upgradable": [{"path": "legacy/", "reason": "frozen", "extra": 1}]},
+    ):
+        with pytest.raises(CryptoSettingsError):
+            validate(bad)
+
+
+def test_config_show_json_carries_and_validates_the_crypto_table(monkeypatch, capfd, tmp_path):
+    from analysis_lib.findings.schemas import validate
+
+    config = tmp_path / "depscan.toml"
+    config.write_text(
+        '[crypto]\nowner = "platform-team"\nimpact = "high"\n'
+        "data_lifetime_years = 25\n\n"
+        '[[crypto.non_upgradable]]\npath = "legacy/"\nreason = "vendor frozen"\n',
+        encoding="utf-8",
+    )
+    code = _crypto_cli(
+        monkeypatch,
+        ["config", "show", "--config", str(config), "--format", "json"],
+    )
+    assert code == 0
+    document = json.loads(capfd.readouterr().out)
+    validate("depscan-config-show-output", document)
+    assert document["crypto"]["owner"] == "platform-team"
+    assert document["crypto"]["non_upgradable"][0]["path"] == "legacy/"
+
+
+def test_crypto_verb_text_out_limit_and_since_are_honoured(
+    monkeypatch, capfd, tmp_path, saved_crypto_scan
+):
+    out_file = tmp_path / "view.txt"
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--limit", "1", "-o", str(out_file)],
+    )
+    assert code == 0
+    assert capfd.readouterr().out == ""
+    text = out_file.read_text(encoding="utf-8")
+    assert "Inventory" in text
+    assert "2 more of 3" in text
+
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--since", "base-scan"],
+    )
+    assert code == 0
+    plain = capfd.readouterr().out
+    assert "base-scan" in plain
+    assert "not available until the progress view" in plain
+
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--since", "base-scan", "--export", "json"],
+    )
+    assert code == 0
+    exported = json.loads(capfd.readouterr().out)
+    assert exported["since"]["available"] is False
+    assert "progress view" in exported["since"]["reason"]
+
+    code = _crypto_cli(
+        monkeypatch,
+        [
+            "crypto",
+            str(saved_crypto_scan),
+            "--export",
+            "csv",
+            "-o",
+            str(tmp_path / "missing-dir" / "inventory.csv"),
+        ],
+    )
+    assert code == 1
+    captured = capfd.readouterr()
+    assert "could not be written" in captured.err
+
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(tmp_path / "absent"), "--export", "json", "--format", "text"],
+    )
+    assert code == 1
+    error = json.loads(capfd.readouterr().out)
+    assert error["error"]["exitCode"] == 1
+
+
+def test_surfaces_agree_when_the_crypto_analysis_never_ran(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from analysis_lib.evidence import store
+    from depscan.lib import pipeline, report as report_lib
+
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    store.build(str(reports / "evidence.db"), [])
+    fake_result = SimpleNamespace(reports_dir=str(reports), manifest={}, findings=[], types=[])
+    saved = Console(width=250, record=True, file=io.StringIO())
+    monkeypatch.setattr(report_lib, "console", saved)
+    report_lib._render_crypto_view(fake_result)
+    report_text = saved.export_text()
+    assert "did not run" in report_text
+    assert "not assessed" in report_text
+
+    ctx = SimpleNamespace(
+        args=SimpleNamespace(no_vuln_table=False),
+        scan_dir=SimpleNamespace(analyzers=[], stages=[]),
+        scans=[],
+        evidence_records=[],
+        grading_rules=None,
+        depscan_options={},
+        findings_list=[],
+    )
+    recorded = Console(width=250, record=True, file=io.StringIO())
+    monkeypatch.setitem(pipeline._FINDINGS_WHEN, "crypto", lambda _ctx: False)
+    monkeypatch.setattr(pipeline, "_finding_converter_kwargs", lambda _ctx: {})
+    pipeline._render_crypto(ctx, target=recorded)
+    assert recorded.export_text() == report_text
+
+
+def test_pipeline_depscan_txt_keeps_the_triage_decision(monkeypatch):
+    from types import SimpleNamespace
+
+    from depscan.lib import pipeline
+
+    finding = _finding(
+        decision={
+            "state": "in_triage",
+            "author": "alice",
+            "owner": "netops",
+            "mitigation": "isolated behind the jump host",
+            "due": "2027-01-01T00:00:00Z",
+        }
+    )
+    ctx = SimpleNamespace(
+        args=SimpleNamespace(no_vuln_table=False),
+        scan_dir=SimpleNamespace(analyzers=[], stages=[]),
+        scans=[SimpleNamespace(bom_files=[_openssh_document_path()])],
+        evidence_records=[],
+        grading_rules=None,
+        depscan_options={},
+        findings_list=[finding],
+    )
+    recorded = Console(width=250, record=True, file=io.StringIO())
+    monkeypatch.setitem(pipeline._FINDINGS_WHEN, "crypto", lambda _ctx: True)
+    monkeypatch.setattr(pipeline, "_finding_converter_kwargs", lambda _ctx: {})
+    pipeline._render_crypto(ctx, target=recorded)
+    text = recorded.export_text()
+    assert "netops" in text
+    assert "isolated behind the jump host" in text
+    assert "2027-01-01T00:00:00Z" in text
+
+
+def test_coverage_merges_assessed_and_not_assessed_entries_for_one_language():
+    manifest = {
+        "analyzers": [
+            {
+                "name": "crypto",
+                "status": "completed",
+                "projectType": "java",
+                "run": {
+                    "coverage": {
+                        "languages": {
+                            "java": {
+                                "status": "assessed",
+                                "producers": ["cdxgen"],
+                                "noneFound": True,
+                                "counts": {"cdxgen": 0},
+                            }
+                        }
+                    }
+                },
+            },
+            {
+                "name": "crypto",
+                "status": "not-assessed",
+                "projectType": "kotlin",
+                "reason": "kosi report missing",
+                "run": {
+                    "coverage": {
+                        "languages": {
+                            "java": {"status": "not-assessed", "reason": "kosi report missing"}
+                        }
+                    }
+                },
+            },
+        ]
+    }
+    view = crypto_view.view([], [], manifest)
+    assert view["coverage"]["java"]["status"] == "assessed"
+    reasons = " ".join(row["reason"] for row in view["notAssessed"])
+    assert "kosi report missing" in reasons
+
+
+def test_completed_entry_with_no_language_coverage_has_a_reason():
+    manifest = {
+        "analyzers": [
+            {
+                "name": "crypto",
+                "status": "completed",
+                "projectType": "universal",
+                "run": {"coverage": {"languages": {}}},
+            }
+        ]
+    }
+    view = crypto_view.view([], [], manifest)
+    assert "did not assess any language" in view["emptyState"]
+    rows = [row for row in view["notAssessed"] if row["fact"] == "crypto coverage"]
+    assert rows and "no language coverage" in rows[0]["reason"]
+
+
+def test_text_view_shows_project_context_lifetime_and_mitigation():
+    document = crypto_view.view(
+        [],
+        [
+            _finding(
+                decision={
+                    "state": "in_triage",
+                    "author": "alice",
+                    "owner": "netops",
+                    "mitigation": "isolated behind the jump host",
+                    "due": "2027-01-01T00:00:00Z",
+                }
+            )
+        ],
+        _manifest_with_context(),
+        documents=[_document("openssh", "openssh.cbom.json")],
+    )
+    table_console = Console(width=320, record=True, file=io.StringIO())
+    crypto_view.print_tables(document, table_console)
+    table_text = " ".join(table_console.export_text().replace("│", " ").split())
+    assert "Project context:" in table_text
+    assert "data lifetime 25 years" in table_text
+    assert "netops" in table_text
+    assert "isolated behind the jump host" in table_text
+    short_console = Console(width=320, record=True, file=io.StringIO())
+    crypto_view.print_short_form(document, short_console)
+    short_text = " ".join(short_console.export_text().replace("│", " ").split())
+    assert "Project context:" in short_text
+    assert "owner netops" in short_text
+    assert "mitigation isolated behind the jump host" in short_text
+
+
+def test_paths_in_bom_documents_are_redacted_and_made_relative():
+    document = {
+        "components": [
+            {
+                "type": "cryptographic-asset",
+                "bom-ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+                "name": "SHA-1",
+                "cryptoProperties": {"assetType": "algorithm", "oid": "1.3.14.3.2.26"},
+                "properties": [
+                    {
+                        "name": "cdx:crypto:sourceLocation",
+                        "value": "/home/alice/project/src/a.java:10",
+                    }
+                ],
+            }
+        ]
+    }
+    unrooted = crypto_view.view([], [], None, documents=[document])
+    assert unrooted["assets"][0]["locations"][0]["file"] == "~/project/src/a.java"
+    rooted = crypto_view.view(
+        [], [], None, documents=[document], source_root="/home/alice/project"
+    )
+    assert rooted["assets"][0]["locations"][0]["file"] == "src/a.java"
+
+
+def test_metadata_tls_defaults_do_not_leak_between_documents():
+    view = crypto_view.view(
+        [],
+        [],
+        None,
+        documents=[
+            _document("go-1.22", "go-1.22.cbom.json"),
+            _document("openssh", "openssh.cbom.json"),
+        ],
+    )
+    ssh_protocol = _asset(view, "sshd_config")
+    assert ssh_protocol["readiness"]["tlsDefault"].get("notAssessed")
+    assert "tls" not in ssh_protocol["actions"]
+    x25519 = _asset(view, "x25519")
+    assert x25519["readiness"]["tlsDefault"].get("notAssessed")
+
+
+def test_library_readiness_without_has_pq_api_is_not_assessed_for_that_part():
+    document = {
+        "components": [
+            {
+                "type": "library",
+                "bom-ref": "pkg:maven/org.example/lib@1.0",
+                "name": "lib",
+                "version": "1.0",
+                "purl": "pkg:maven/org.example/lib@1.0",
+                "properties": [{"name": "cdx:crypto:pqc:libraryReadyFrom", "value": "1.79"}],
+            }
+        ]
+    }
+    view = crypto_view.view([], [], None, documents=[document])
+    summary = crypto_view._fact_summary(view["dependencies"][0]["readiness"], "library")
+    assert summary is not None
+    assert "whether this version has it is not assessed" in summary
+
+
+def test_crypto_verb_action_filters_dependency_rows(monkeypatch, capfd, tmp_path):
+    scan = tmp_path / "go-scan"
+    shutil.copytree(os.path.join(os.path.dirname(__file__), "data", "scan-directory"), scan)
+    (scan / "depscan.cbom.json").write_text(
+        json.dumps(_document("go-1.22", "go-1.22.cbom.json")), encoding="utf-8"
+    )
+    manifest = json.loads((scan / "depscan.manifest.json").read_text(encoding="utf-8"))
+    manifest.setdefault("options", {})["crypto"] = {"owner": "platform-team"}
+    (scan / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(scan), "--action", "update", "--format", "json"],
+    )
+    assert code == 0
+    update = json.loads(capfd.readouterr().out)
+    assert [row["name"] for row in update["dependencies"]] == ["stdlib"]
+    assert update["assets"] == []
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(scan), "--action", "tls", "--format", "json"],
+    )
+    assert code == 0
+    tls = json.loads(capfd.readouterr().out)
+    assert {row["name"] for row in tls["dependencies"]} == {"example.com/x"}
+
+
+def test_a_finding_action_does_not_move_its_asset_and_asset_handle_is_present():
+    algorithm = {
+        "type": "cryptographic-asset",
+        "bom-ref": "crypto/algorithm/x25519@1.3.101.110",
+        "name": "x25519",
+        "cryptoProperties": {
+            "assetType": "algorithm",
+            "oid": "1.3.101.110",
+            "algorithmProperties": {"primitive": "key-agree"},
+        },
+        "properties": [
+            {"name": "cdx:crypto:pqc:class", "value": "quantum-vulnerable-key-establishment"}
+        ],
+    }
+    finding = {
+        "id": "dsf1:" + "b" * 64,
+        "category": "crypto",
+        "rule": "PQC-001",
+        "severity": "medium",
+        "producer": {"name": "cdx-audit"},
+        "assets": [{"type": "crypto-asset", "identity": "oid=1.3.101.110"}],
+        "properties": [
+            {"name": "crypto.kind", "value": "migration"},
+            {"name": "crypto:pqc-action", "value": "tls"},
+        ],
+    }
+    view = crypto_view.view([], [finding], None, documents=[{"components": [algorithm]}])
+    row = _asset(view, "x25519")
+    assert row["actions"] == ["inventory", "triage"]
+    assert row["handle"] == "crypto-asset/oid=1.3.101.110"
+    assert view["findings"][0]["pqcAction"] == "tls"
+
+
+def test_current_decisions_update_a_saved_scans_crypto_findings(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    finding = _finding()
+    scan_dir = tmp_path / "reports"
+    scan_dir.mkdir()
+    decisions_file = tmp_path / "decisions.toml"
+    decisions_file.write_text(
+        "[[triage]]\n"
+        f'finding = "{finding["id"]}"\n'
+        'state = "in_triage"\n'
+        'author = "alice"\n'
+        'owner = "netops"\n'
+        'mitigation = "isolated behind the jump host"\n'
+        'due = "2027-01-01T00:00:00Z"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DEPSCAN_DECISIONS", str(decisions_file))
+    result = SimpleNamespace(
+        reports_dir=str(scan_dir),
+        manifest={"stages": [], "analyzers": []},
+        findings=[dict(finding)],
+        types=[],
+    )
+    warnings = crypto_view.apply_current_decisions(result)
+    assert warnings == []
+    triage = result.findings[0]["triage"]
+    assert triage["owner"] == "netops"
+    assert triage["mitigation"] == "isolated behind the jump host"
+    assert triage["due"] == "2027-01-01T00:00:00Z"

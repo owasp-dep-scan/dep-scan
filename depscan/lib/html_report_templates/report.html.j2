@@ -580,6 +580,9 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 <h2>Post-quantum migration</h2>
 <p class="muted">Cryptographic uses and dependency readiness under the advisory&rsquo;s six actions, with each item&rsquo;s next step. What no producer assessed is listed explicitly; there is no score.</p>
 {% if crypto %}
+{% if crypto.context %}
+<p class="muted">{{ crypto.context }}</p>
+{% endif %}
 {% for section in crypto.sections %}
 {% if section.total %}
 <h3>{{ section.title }} ({{ section.total }} item(s))</h3>
@@ -592,6 +595,9 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 {% if crypto.notAssessed.total %}
 <h3>Not assessed</h3>
 {{ ms_table(crypto.notAssessed) }}
+{% endif %}
+{% if crypto.since %}
+<p class="muted">{{ crypto.since }}</p>
 {% endif %}
 {% else %}
   <p class="muted">No crypto view was built for this report; the crypto analysis is not assessed here.</p>

@@ -117,9 +117,10 @@ def _non_upgradable(entries: Any) -> List[Dict[str, str]]:
         reason = entry.get("reason")
         if not isinstance(reason, str) or not reason.strip():
             raise CryptoSettingsError(f"{where} needs a reason")
-        subject = str(entry[subjects[0]]).strip()
-        if not subject:
-            raise CryptoSettingsError(f"{where} needs a non-empty {subjects[0]}")
+        raw_subject = entry[subjects[0]]
+        if not isinstance(raw_subject, str) or not raw_subject.strip():
+            raise CryptoSettingsError(f"{where} needs a non-empty string {subjects[0]}")
+        subject = raw_subject.strip()
         checked.append(
             {
                 "kind": subjects[0],

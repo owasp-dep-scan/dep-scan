@@ -26,7 +26,7 @@
     "policy": {
       "type": "string",
       "enum": ["nist-ir-8547", "cnsa-2.0"],
-      "description": "The policy profile the view ranks and deadlines by (default nist-ir-8547)."
+      "description": "The policy profile the view is built under (default nist-ir-8547): cnsa-2.0 ranks assets outside CNSA 2.0 ahead of CNSA 1.0 and CNSA 2.0 assets; nist-ir-8547 ranks by the IR 8547 deadline."
     }
   }
 }

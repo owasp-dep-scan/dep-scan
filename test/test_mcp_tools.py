@@ -53,7 +53,7 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The twenty-two tools, in registration order.
+#: The twenty-three tools, in registration order.
 TOOL_NAMES = (
     "use_scan",
     "scan_summary",
@@ -376,7 +376,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_twenty_two_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_twenty_three_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
@@ -3751,3 +3751,28 @@ def test_propose_triage_is_confined_to_the_allowed_roots(
     message = drive(open_session, scenario, (tmp_path,), allow_propose=True)
     assert "outside" in message or "roots" in message
     assert outside.read_text(encoding="utf-8") == LIVE_ENTRY
+
+
+def test_list_crypto_spills_a_large_project_context(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("crypto-large-context")
+    cbom = json.loads(
+        (DATA_DIR / "crypto-pq-readiness" / "openssh" / "openssh.cbom.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    (scan_dir / "depscan.cbom.json").write_text(json.dumps(cbom), encoding="utf-8")
+    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    manifest.setdefault("options", {})["crypto"] = {"owner": "a" * (TOOL_BUDGET_BYTES + 1024)}
+    (scan_dir / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_crypto-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert "file" in document
+    assert document["count"] >= 1

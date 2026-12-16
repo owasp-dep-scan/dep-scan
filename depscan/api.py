@@ -1578,6 +1578,7 @@ def crypto(
     inventing a diff."""
     from depscan.lib import crypto_view
 
+    crypto_view.apply_current_decisions(result)
     return crypto_view.view_for_result(result, policy=policy, since=since)
 
 

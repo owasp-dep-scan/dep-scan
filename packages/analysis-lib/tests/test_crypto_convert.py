@@ -323,6 +323,7 @@ def test_the_pqc_pack_becomes_migration_crypto_findings():
         if "PQC-006" in {f.rule, *(_prop(f, "crypto:audit-rules") or "").split(",")}
     ]
     assert pqc and _prop(pqc[0], "crypto.kind") == "migration"
+    assert _prop(pqc[0], "crypto:pqc-action") == "ca"
     # The cdx-audit converter and the crypto converter give one id.
     assert {f.id for f in findings} == {f.id for f in findings_from_crypto_records(records)}
 
@@ -501,7 +502,11 @@ def test_a_providers_library_readiness_reaches_the_asset_finding():
         "type": "cryptographic-asset",
         "bom-ref": "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
         "name": "SHA-256",
-        "cryptoProperties": {"assetType": "algorithm", "oid": "2.16.840.1.101.3.4.2.1"},
+        "cryptoProperties": {
+            "assetType": "algorithm",
+            "oid": "2.16.840.1.101.3.4.2.1",
+            "algorithmProperties": {"primitive": "hash"},
+        },
         "properties": [
             {"name": "cdx:golem:crypto:symbol", "value": "crypto/sha256.New"},
             {"name": "cdx:crypto:pqc:class", "value": "hash-sha256"},
@@ -535,6 +540,7 @@ def test_a_providers_library_readiness_reaches_the_asset_finding():
     props = {prop.name: prop.value for prop in findings[0].properties or []}
     assert props["crypto:pq-ready-from"] == "1.79"
     assert props["crypto:pqc-class"] == "hash-sha256"
+    assert props["crypto:function"] == "hash"
 
 
 def test_a_usage_scope_reaches_the_finding():

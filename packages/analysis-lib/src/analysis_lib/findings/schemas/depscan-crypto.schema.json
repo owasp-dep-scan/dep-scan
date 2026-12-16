@@ -10,7 +10,7 @@
     "policy": {
       "type": "string",
       "enum": ["nist-ir-8547", "cnsa-2.0"],
-      "description": "The policy profile the view is built under and its export carries. The rule findings are those the scan's own cbom-pqc run produced for its policy."
+      "description": "The policy profile the view is built under and its export carries: cnsa-2.0 ranks assets outside CNSA 2.0 ahead of CNSA 1.0 and CNSA 2.0 assets, nist-ir-8547 ranks by the IR 8547 deadline. The rule findings are those the scan's own cbom-pqc run produced."
     },
     "project": {
       "type": "string",
@@ -121,6 +121,7 @@
       "properties": {
         "type": {"type": "string", "description": "The finding-schema asset type (crypto-asset)."},
         "identity": {"type": "string", "description": "The stable asset identity (kind, OID and parameter set), never a bom-ref."},
+        "handle": {"type": "string", "description": "The asset handle depscan why takes for this asset: <type>/<identity>."},
         "kind": {"type": "string", "description": "The CBOM asset kind: algorithm, certificate, protocol or a key material kind."},
         "name": {"type": "string", "description": "The algorithm, protocol or certificate name as the producer states it."},
         "algorithm": {"type": "string", "description": "The algorithm name."},
@@ -190,6 +191,7 @@
         "reach": {"type": "string"},
         "exposure": {"type": "string"},
         "recommendation": {"type": "string", "description": "The mitigation the producing rule states."},
+        "pqcAction": {"type": "string", "description": "The migration action the finding's crypto:pqc-action property names, when the converter recorded one."},
         "decision": {"type": "object", "additionalProperties": true, "description": "The triage decision on this finding (state, owner, mitigation, due), when one applies."}
       },
       "description": "One crypto finding in the view."

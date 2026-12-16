@@ -55,12 +55,31 @@
           "enum": ["nist-ir-8547", "cnsa-2.0"],
           "description": "The policy profile the view was built under."
         },
+        "project": {
+          "type": "string",
+          "description": "The scanned project's name, from the root component of its BOM documents; empty when no document names one."
+        },
         "projectContext": {
           "oneOf": [
             {"$ref": "depscan-crypto.schema.json#/$defs/projectContext"},
             {"type": "null"}
           ],
           "description": "The [crypto] table the scan recorded, or null when it recorded none. Complete on every page, like the action summaries."
+        },
+        "projectContextSource": {
+          "type": "string",
+          "description": "Where the project context was read from: the manifest options or the scan CBOM."
+        },
+        "projectAgility": {
+          "type": "object",
+          "description": "The project-level agility summary cdxgen writes on the BOM metadata component, or the notAssessed reason naming cdxgen#4968. Complete on every page."
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "depscan-crypto.schema.json#/$defs/coverageLanguage"
+          },
+          "description": "Per language, whether the crypto analysis assessed it, by which producers and whether none was found. Complete on every page."
         },
         "emptyState": {
           "type": "string",

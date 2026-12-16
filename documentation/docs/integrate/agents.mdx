@@ -37,7 +37,7 @@ Each row names the document a verb writes in json format and the published schem
 | `version` | `{"version", "tools"}`, the dep-scan version and every tool's version | `depscan-version-output` |
 | `help` | `{"help": "..."}`, the top-level help or one verb's help as one string | `depscan-help-output` |
 
-The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data and evidence through its twenty tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own, and every document carries `grounding` and `next` (see [handles, `resolve` and `use_scan`](#handles-resolve-and-use_scan)):
+The `mcp` verb is not in this table: it has no `--format` option and writes no json document, because its stdout is the protocol channel of the Model Context Protocol server. Agents that speak MCP can drive the same data and evidence through its twenty-three tools; see [the MCP server](mcp). Each tool returns one document over that protocol, with a published output schema of its own, and every document carries `grounding` and `next` (see [handles, `resolve` and `use_scan`](#handles-resolve-and-use_scan)):
 
 | Tool | Document | Schema |
 | --- | --- | --- |

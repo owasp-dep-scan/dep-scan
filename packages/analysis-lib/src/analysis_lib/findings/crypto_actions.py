@@ -120,7 +120,7 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
     kind = _text(facts, "kind").lower() or _text(facts, "assetType").lower()
     klass = _text(facts, "cdx:crypto:pqc:class")
     protocol = _text(facts, "protocol").lower()
-    if kind == "certificate":
+    if kind == "certificate" and not _text(facts, "postQuantumCertificate"):
         actions.append("ca")
         validity = _text(facts, "notValidAfter")
         if not validity or validity >= "2031-01-01":

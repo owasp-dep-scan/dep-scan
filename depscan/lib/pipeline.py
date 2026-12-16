@@ -1837,6 +1837,15 @@ def stage_decisions(ctx) -> bool:
         )
         scan_directory.write_findings(ctx.reports_dir, findings=findings)
     ctx.findings_list = findings
+    if getattr(ctx, "crypto_ran", False) and getattr(ctx, "crypto_bom_files", None):
+        from depscan.lib import crypto_inventory
+
+        crypto_inventory.write_cbom(
+            ctx,
+            None,
+            sorted(ctx.crypto_bom_files),
+            findings=findings,
+        )
     scan_directory.atomic_write_json(
         os.path.join(str(ctx.reports_dir), scan_directory.EXPECTATIONS_FILE), document
     )
@@ -8653,18 +8662,23 @@ def _render_crypto(ctx, *, target=None) -> None:
     the file. The table is left out with the other tables under
     ``--no-vuln-table``, and a scan with no crypto findings prints nothing
     here."""
-    if ctx.args.no_vuln_table or not _FINDINGS_WHEN["crypto"](ctx):
+    if ctx.args.no_vuln_table:
         return
     out = target if target is not None else console
-    rows = crypto_review.crypto_rows(
-        scan_directory.build_findings(
-            [],
-            converters=("crypto",),
-            evidence_records=ctx.evidence_records,
-            grading_rules=getattr(ctx, "grading_rules", None),
-            converter_kwargs=_finding_converter_kwargs(ctx),
+    if getattr(ctx, "findings_list", None):
+        rows = crypto_review.crypto_rows(ctx.findings_list)
+    elif _FINDINGS_WHEN["crypto"](ctx):
+        rows = crypto_review.crypto_rows(
+            scan_directory.build_findings(
+                [],
+                converters=("crypto",),
+                evidence_records=ctx.evidence_records,
+                grading_rules=getattr(ctx, "grading_rules", None),
+                converter_kwargs=_finding_converter_kwargs(ctx),
+            )
         )
-    )
+    else:
+        rows = []
     if rows:
         out.print(crypto_review.crypto_table(rows))
     # The migration short form, from the same live records and findings
@@ -8708,6 +8722,7 @@ def _render_crypto(ctx, *, target=None) -> None:
         documents=documents,
         project_context=context,
         context_source="depscan.toml" if context else None,
+        source_root=getattr(ctx, "source_root", None),
     )
     crypto_view.print_short_form(document, out)
 

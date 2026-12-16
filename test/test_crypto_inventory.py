@@ -97,6 +97,48 @@ def test_the_cbom_carries_the_project_context_on_its_metadata_component():
     assert stored == [{"kind": "path", "reason": "vendor frozen firmware", "subject": "legacy/"}]
 
 
+def test_the_cbom_carries_the_project_context_without_a_root_component():
+    document = {
+        "components": [
+            _crypto_component("crypto/algorithm/MD5@1.2.840.113549.2.5", oid="1.2.840.113549.2.5")
+        ]
+    }
+    cbom = build_cbom(
+        [document], project_context={"owner": "platform-team", "data_lifetime_years": 25}
+    )
+    assert cbom is not None
+    props = {prop["name"]: prop["value"] for prop in cbom["metadata"]["properties"]}
+    assert props["depscan:crypto:owner"] == "platform-team"
+    assert props["depscan:crypto:dataLifetimeYears"] == "25"
+    from depscan.lib import crypto_view
+
+    context = crypto_view.context_from_documents([cbom])
+    assert context is not None and context["owner"] == "platform-team"
+
+
+def test_the_cbom_carries_a_crypto_findings_triage_decision():
+    algo = "crypto/algorithm/MD5@1.2.840.113549.2.5"
+    document = {"components": [_crypto_component(algo, oid="1.2.840.113549.2.5")]}
+    findings = [
+        {
+            "category": "crypto",
+            "assets": [{"type": "crypto-asset", "identity": "oid=1.2.840.113549.2.5"}],
+            "triage": {
+                "state": "in_triage",
+                "owner": "netops",
+                "mitigation": "isolated behind the jump host",
+                "due": "2027-01-01T00:00:00Z",
+            },
+        }
+    ]
+    cbom = build_cbom([document], findings=findings)
+    assert cbom is not None
+    props = {prop["name"]: prop["value"] for prop in cbom["components"][0]["properties"]}
+    assert props["depscan:triage:owner"] == "netops"
+    assert props["depscan:triage:mitigation"] == "isolated behind the jump host"
+    assert props["depscan:triage:due"] == "2027-01-01T00:00:00Z"
+
+
 def test_the_cbom_writes_no_key_material():
     secret = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCX8s4v"
     document = {

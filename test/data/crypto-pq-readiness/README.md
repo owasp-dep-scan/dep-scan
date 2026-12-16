@@ -21,3 +21,11 @@ removed, and every property on the kept components is verbatim.
   configured list and an effective classical key exchange, and the two
   algorithm components with their IR 8547 class and CNSA status.
   Recorded with `cdxgen -t universal --include-crypto`.
+- `openssh-8.9/`: a `requirements.txt` declaring `openssh-server` 8.9, the
+  component cdxgen writes the OpenSSH 8.9 implementation default on
+  (`cdx:crypto:ssh:defaultKeyExchange` curve25519-sha256@libssh.org,
+  `cdx:crypto:ssh:defaultHybridPq` false). A tree with only an
+  `sshd_config` produces the configured protocol component but no
+  implementation component, so the versioned default is read from this
+  recording. Recorded with
+  `cdxgen -t python --include-crypto --offline -o openssh-8.9.cbom.json .`.

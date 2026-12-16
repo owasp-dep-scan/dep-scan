@@ -31,9 +31,11 @@ import csv
 import io
 import json
 import os
+import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from analysis_lib.findings.crypto_actions import ACTIONS, actions_for_asset, action_for_rule
+from analysis_lib.findings.assets import asset_handle
+from analysis_lib.findings.crypto_actions import ACTIONS, actions_for_asset
 from rich import box
 from rich.markup import escape
 from rich.table import Table
@@ -168,14 +170,10 @@ def _providers_by_ref(document: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         provider = by_ref.get(provider_ref) if isinstance(provider_ref, str) else None
         if provider is None:
             continue
-        targets = []
-        for key in ("provides", "dependsOn"):
-            for ref in dep.get(key) or []:
-                ref = ref.get("ref") if isinstance(ref, dict) else ref
-                if isinstance(ref, str):
-                    targets.append(ref)
-        for ref in targets:
-            providers.setdefault(ref, provider)
+        for ref in dep.get("provides") or []:
+            ref = ref.get("ref") if isinstance(ref, dict) else ref
+            if isinstance(ref, str):
+                providers.setdefault(ref, provider)
     return providers
 
 
@@ -198,7 +196,7 @@ def _readiness(
             return None
         return value.lower() == "true"
 
-    missing = {"notAssessed": "not found in this scan for this asset"}
+    missing = {"notAssessed": "not found in this scan"}
     readiness: Dict[str, Any] = {}
     # Agility: cdxgen writes it only for occurrences with a name source.
     source = text("cdx:crypto:agility:algorithmSource")
@@ -293,7 +291,12 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
         return str(fact.get("value") or "not assessed")
     if name == "library":
         ready = fact.get("readyFrom") or "?"
-        state = "has a post-quantum API" if fact.get("hasPqApi") else "has no post-quantum API yet"
+        if fact.get("hasPqApi") is True:
+            state = "has a post-quantum API"
+        elif fact.get("hasPqApi") is False:
+            state = "has no post-quantum API yet"
+        else:
+            state = "whether this version has it is not assessed"
         return f"post-quantum API from {ready} ({state})"
     if name == "tlsDefault":
         text = str(fact.get("value") or "not assessed")
@@ -388,6 +391,8 @@ def _finding_summary(finding: Dict[str, Any]) -> Dict[str, Any]:
         summary["exposure"] = exposure
     if props.get("crypto:recommendation"):
         summary["recommendation"] = props["crypto:recommendation"]
+    if props.get("crypto:pqc-action"):
+        summary["pqcAction"] = props["crypto:pqc-action"]
     triage = finding.get("triage")
     if isinstance(triage, dict) and triage.get("state"):
         summary["decision"] = {
@@ -398,11 +403,15 @@ def _finding_summary(finding: Dict[str, Any]) -> Dict[str, Any]:
     return summary
 
 
-def _rank_key(row: Dict[str, Any], context: Optional[Dict[str, Any]]) -> Tuple[Any, ...]:
+def _rank_key(
+    row: Dict[str, Any], context: Optional[Dict[str, Any]], policy: str = DEFAULT_POLICY
+) -> Tuple[Any, ...]:
     """The ranking inside one action: function first (key establishment
     ahead of signatures while the data must stay secret for years, the
     reverse when it need not), then exposure, then misuse over migration,
-    then the policy deadline, then the name. No score is computed."""
+    then the policy's class order (under cnsa-2.0 an asset outside CNSA
+    2.0 moves ahead of one inside it), then the deadline, then the name.
+    No score is computed."""
     function = str(row.get("function") or "").lower()
     rank = _FUNCTION_ORDER.get(function, 4)
     lifetime = (context or {}).get("data_lifetime_years")
@@ -418,8 +427,22 @@ def _rank_key(row: Dict[str, Any], context: Optional[Dict[str, Any]]) -> Tuple[A
     if (context or {}).get("internet_facing") is True and exposure_rank > 0:
         exposure_rank = 1
     kind_rank = 0 if any(f.get("kind") == "misuse" for f in row.get("findings") or []) else 1
+    policy_rank = 0
+    if policy == "cnsa-2.0":
+        policy_rank = {
+            "outside-cnsa": 0,
+            "cnsa-1.0": 1,
+            "cnsa-2.0": 2,
+        }.get(str(row.get("cnsaStatus") or ""), 3)
     deadline = str(row.get("deadline") or "9999")
-    return (rank, exposure_rank, kind_rank, deadline, str(row.get("name") or ""))
+    return (
+        rank,
+        exposure_rank,
+        kind_rank,
+        policy_rank,
+        deadline,
+        str(row.get("name") or ""),
+    )
 
 
 def _document_row(uses, use_row, identity, file, name, fingerprint=None):
@@ -476,11 +499,19 @@ def _asset_rows(
     documents: List[Dict[str, Any]],
     context: Optional[Dict[str, Any]],
     policy: str,
+    source_root: Optional[str] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, bool]]:
     """One row per crypto asset use: the records of one asset identity at
     one file, merged across producers (their facts union, their reach
     answers listed apart), with the findings about it attached. A use no
     record reached, from a BOM document alone, still gets its row."""
+    from analysis_lib.evidence.adapters import SourcePaths
+
+    paths = SourcePaths([source_root] if source_root else [])
+
+    def clean_path(value: Any) -> str:
+        return _normal_path(paths.redact(str(value or "")))
+
     # Facts anywhere in the scan (for the not-assessed reasons).
     anywhere = {"agility": False, "library": False, "tls": False, "effective": False}
     document_components: List[Dict[str, Any]] = []
@@ -504,7 +535,18 @@ def _asset_rows(
 
     uses: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
 
+    def add_location(row: Dict[str, Any], entry: Dict[str, Any]) -> None:
+        for existing in row["locations"]:
+            if existing.get("file") == entry.get("file") and existing.get("line") == entry.get(
+                "line"
+            ):
+                if entry.get("symbol") and not existing.get("symbol"):
+                    existing["symbol"] = entry["symbol"]
+                return
+        row["locations"].append(entry)
+
     def use_row(identity: Tuple[str, str], file: str) -> Dict[str, Any]:
+        file = clean_path(file) if file else ""
         key = (identity[0], identity[1], file)
         row = uses.get(key)
         if row is None:
@@ -542,7 +584,7 @@ def _asset_rows(
             for loc in getattr(record, "locations", None) or ()
             if _text(getattr(loc, "file", None))
         ]
-        files = [str(loc.file) for loc in locations] or [""]
+        files = [clean_path(loc.file) for loc in locations] or [""]
         for asset in getattr(getattr(record, "subject", None), "assets", None) or ():
             identity = _asset_identity(asset)
             for file in files:
@@ -553,12 +595,16 @@ def _asset_rows(
                     if isinstance(purl, str) and purl and purl not in row["purls"]:
                         row["purls"].append(purl)
                 for loc in locations:
-                    entry = {"file": str(loc.file)}
+                    if clean_path(loc.file) != file:
+                        continue
+                    entry: Dict[str, Any] = {"file": clean_path(loc.file)}
                     line = getattr(loc, "line", None)
                     if isinstance(line, int):
                         entry["line"] = line
-                    if entry not in row["locations"]:
-                        row["locations"].append(entry)
+                    method = _text(getattr(loc, "method", None))
+                    if method:
+                        entry["symbol"] = method
+                    add_location(row, entry)
                 _merge_facts(row["_facts"], attributes)
                 reach = _text(attributes.get("crypto:reach"))
                 if reach and producer:
@@ -604,13 +650,24 @@ def _asset_rows(
         if identity is None:
             continue
         location_text = _first(props, "cdx:crypto:sourceLocation") or ""
-        spellings = [location_text] + [
-            str(occ.get("location") or "")
+        occurrences = [
+            occ
             for occ in (component.get("evidence") or {}).get("occurrences") or []
             if isinstance(occ, dict)
         ]
-        spellings = [spelling for spelling in spellings if spelling]
-        file = _parse_spelling(spellings[0])[0] if spellings else ""
+        spellings: List[Tuple[str, Optional[int], Optional[str]]] = []
+        if location_text:
+            spellings.append((location_text, None, None))
+        for occurrence in occurrences:
+            occ_line = occurrence.get("line")
+            line = occ_line if isinstance(occ_line, int) else None
+            symbol = _text(occurrence.get("symbol"))
+            spellings.append((str(occurrence.get("location") or ""), line, symbol))
+        file = (
+            clean_path(_parse_spelling(spellings[0][0])[0])
+            if spellings and spellings[0][0]
+            else ""
+        )
         fingerprint = None
         for holder in (
             crypto.get("relatedCryptoMaterialProperties"),
@@ -623,13 +680,19 @@ def _asset_rows(
         row = _document_row(
             uses, use_row, identity, file, _text(component.get("name")), fingerprint
         )
-        for spelling in spellings:
-            parsed_file, line = _parse_spelling(spelling)
+        for spelling, occ_line, symbol in spellings:
+            if not spelling and occ_line is None and not symbol:
+                continue
+            parsed_file, line = _parse_spelling(spelling) if spelling else ("", None)
+            parsed_file = clean_path(parsed_file) if parsed_file else ""
+            if occ_line is not None:
+                line = occ_line
             entry: Dict[str, Any] = {"file": parsed_file}
             if line is not None:
                 entry["line"] = line
-            if entry not in row["locations"]:
-                row["locations"].append(entry)
+            if symbol:
+                entry["symbol"] = symbol
+            add_location(row, entry)
         if ref:
             row["_facts"].setdefault("_refs", [])
             if ref not in row["_facts"]["_refs"]:
@@ -651,6 +714,12 @@ def _asset_rows(
                 ),
                 "protocolType": _text(protocol_props.get("type"))
                 if isinstance(protocol_props, dict)
+                else None,
+                "cdx:crypto:signatureAlgorithmOid": _text(cert_props.get("signatureAlgorithmOid"))
+                if isinstance(cert_props, dict)
+                else None,
+                "cdx:crypto:signatureAlgorithmRef": _text(cert_props.get("signatureAlgorithmRef"))
+                if isinstance(cert_props, dict)
                 else None,
                 "algorithm": _text(component.get("name")),
                 "primitive": _text((crypto.get("algorithmProperties") or {}).get("primitive"))
@@ -695,7 +764,7 @@ def _asset_rows(
             row, facts, refs, provider, attached, anywhere, context, policy, documents
         )
         rows.append(row)
-    rows.sort(key=lambda item: _rank_key(item, context))
+    rows.sort(key=lambda item: _rank_key(item, context, policy))
     return rows, anywhere
 
 
@@ -790,12 +859,23 @@ def _finish_asset_row(
             readiness_facts.setdefault(name, values[0] if len(values) == 1 else values)
         if _text(provider.get("version")):
             readiness_facts.setdefault("_providerVersion", provider["version"])
-    # The metadata component's TLS defaults describe the stack this asset
-    # runs on when nothing closer states them (a Go main module).
-    for document in documents:
-        metadata = document.get("metadata") if isinstance(document, dict) else None
-        root = metadata.get("component") if isinstance(metadata, dict) else None
-        if isinstance(root, dict):
+    # The metadata component's TLS defaults describe the stack of the
+    # document this asset belongs to when nothing closer states them (a Go
+    # main module). Another document's metadata must not leak onto it.
+    wanted_refs = {ref for ref in refs if ref}
+    if wanted_refs:
+        for document in documents:
+            metadata = document.get("metadata") if isinstance(document, dict) else None
+            root = metadata.get("component") if isinstance(metadata, dict) else None
+            if not isinstance(root, dict):
+                continue
+            refs_in_document = {
+                str(component.get("bom-ref"))
+                for component in _flatten_components(document)
+                if _text(component.get("bom-ref"))
+            }
+            if not (wanted_refs & refs_in_document):
+                continue
             for name, values in _component_properties(root).items():
                 if name.startswith("cdx:crypto:tls:default") or name.startswith(
                     "cdx:crypto:tls:hybridPq"
@@ -946,13 +1026,11 @@ def _finish_asset_row(
         action_facts.setdefault("kind", row["kind"])
     if protocol:
         action_facts.setdefault("protocol", protocol)
+    if row.get("kind") == "certificate" and _post_quantum_certificate(facts, documents):
+        action_facts["postQuantumCertificate"] = "true"
     if refs and _tls_reachable(refs, documents):
         action_facts["tlsReachable"] = "true"
     actions = actions_for_asset(action_facts)
-    for finding in findings:
-        action = _finding_action(finding)
-        if action and action not in actions:
-            actions.append(action)
     if row.get("nonUpgradable") and "triage" not in actions:
         actions.append("triage")
     row["actions"] = [action for action, _t, _d in ACTIONS if action in actions]
@@ -964,6 +1042,9 @@ def _finish_asset_row(
     )
     if step:
         row["step"] = step
+    row["handle"] = asset_handle(
+        str(row.get("type") or "crypto-asset"), str(row.get("identity") or "")
+    )
     if row.get("purls"):
         row["component"] = row["purls"][0]
     if context:
@@ -985,10 +1066,19 @@ def _identity_name(identity: str) -> str:
     return _identity_field(identity, "name") or _identity_field(identity, "oid") or identity
 
 
+def _normal_path(path: Any) -> str:
+    """A path spelling with forward slashes and no leading ``./``, so a
+    record and a BOM document from either platform compare equal."""
+    text = str(path or "").replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
 def _parse_spelling(spelling: str) -> Tuple[str, Optional[int]]:
     """A cdxgen location spelling (``file``, ``file:line`` or
     ``file:line:column``) as its file and line."""
-    parts = spelling.split(":")
+    parts = _normal_path(spelling).split(":")
     numbers: List[int] = []
     while len(parts) > 1 and parts[-1].isdigit() and len(numbers) < 2:
         numbers.append(int(parts.pop()))
@@ -996,30 +1086,133 @@ def _parse_spelling(spelling: str) -> Tuple[str, Optional[int]]:
     return ":".join(parts), (numbers[0] if numbers else None)
 
 
+def _collect_crypto_refs(value: Any, key: Optional[str], into: List[str]) -> List[str]:
+    """The bom-refs a component's cryptoProperties names, the way cdxgen's
+    migration view reads them: every ``*Ref`` field, a related asset's
+    ``ref``, and the entries of ``algorithms`` and ``cryptoRefArray``."""
+    if isinstance(value, str):
+        if key and (key.endswith("Ref") or key == "ref"):
+            into.append(value)
+        return into
+    if isinstance(value, list):
+        for entry in value:
+            if isinstance(entry, str):
+                if key in ("algorithms", "cryptoRefArray"):
+                    into.append(entry)
+            else:
+                _collect_crypto_refs(entry, key, into)
+        return into
+    if isinstance(value, dict):
+        for child_key, child in value.items():
+            _collect_crypto_refs(child, child_key, into)
+    return into
+
+
+def _crypto_refs(component: Dict[str, Any]) -> List[str]:
+    return _collect_crypto_refs(component.get("cryptoProperties"), None, [])
+
+
 def _tls_reachable(refs: List[str], documents: List[Dict[str, Any]]) -> bool:
-    """Whether any of ``refs`` is a constituent of a TLS protocol asset in
-    the same documents, through relatedCryptographicAssets or a
-    dependency row: cdxgen's reachability, read from the documents."""
+    """Whether any of ``refs`` is reached from a TLS protocol asset in the
+    same document, walking dependency ``dependsOn`` edges and the
+    component's crypto references as cdxgen's migration view does. A
+    ``provides`` edge is not followed: a library that implements an
+    algorithm does not show that the algorithm is in use."""
     wanted = {ref.split("#")[-1] for ref in refs}
+    if not wanted:
+        return False
+    for document in documents:
+        components = {
+            str(component.get("bom-ref")): component
+            for component in _flatten_components(document)
+            if _text(component.get("bom-ref"))
+        }
+        edges: Dict[str, List[str]] = {}
+        for dependency in document.get("dependencies") or []:
+            if not isinstance(dependency, dict):
+                continue
+            ref = _text(dependency.get("ref"))
+            if not ref:
+                continue
+            targets = []
+            for entry in dependency.get("dependsOn") or []:
+                target = entry.get("ref") if isinstance(entry, dict) else entry
+                if isinstance(target, str) and target:
+                    targets.append(target)
+            edges.setdefault(ref, []).extend(targets)
+        pending = [
+            ref
+            for ref, component in components.items()
+            if str(
+                ((component.get("cryptoProperties") or {}).get("protocolProperties") or {}).get(
+                    "type"
+                )
+                or ""
+            ).lower()
+            == "tls"
+        ]
+        reached = set()
+        while pending:
+            ref = pending.pop()
+            if ref in reached:
+                continue
+            reached.add(ref)
+            pending.extend(edges.get(ref, []))
+            component = components.get(ref)
+            if isinstance(component, dict):
+                pending.extend(_crypto_refs(component))
+        if any(ref.split("#")[-1] in wanted for ref in reached):
+            return True
+    return False
+
+
+def _post_quantum_certificate(facts: Dict[str, Any], documents: List[Dict[str, Any]]) -> bool:
+    """Whether a certificate is signed with a post-quantum algorithm, read
+    from its signature algorithm component in the documents when one
+    exists: a quantum-vulnerable class says classical, a post-quantum
+    family without such a class says post-quantum."""
+    signature_oid = _text(facts.get("cdx:crypto:signatureAlgorithmOid"))
+    signature_ref = _text(facts.get("cdx:crypto:signatureAlgorithmRef"))
+    if not signature_oid and not signature_ref:
+        return False
     for document in documents:
         for component in _flatten_components(document):
             crypto = component.get("cryptoProperties")
             if not isinstance(crypto, dict):
                 continue
-            protocol = crypto.get("protocolProperties")
-            if not isinstance(protocol, dict) or str(protocol.get("type") or "").lower() != "tls":
+            oid = _text(crypto.get("oid"))
+            ref = _text(component.get("bom-ref"))
+            if not (
+                (signature_ref and ref == signature_ref)
+                or (signature_oid and oid == signature_oid)
+            ):
                 continue
-            for related in protocol.get("relatedCryptographicAssets") or []:
-                ref = related.get("ref") if isinstance(related, dict) else None
-                if isinstance(ref, str) and ref.split("#")[-1] in wanted:
-                    return True
+            props = _component_properties(component)
+            klass = _first(props, "cdx:crypto:pqc:class") or ""
+            if klass:
+                return "quantum-vulnerable" not in klass and klass not in (
+                    "below-minimum-strength",
+                    "dsa-generation-not-approved",
+                )
+            algorithm = crypto.get("algorithmProperties")
+            family = (
+                str((algorithm or {}).get("algorithmFamily") or "")
+                if isinstance(algorithm, dict)
+                else ""
+            )
+            name = str(component.get("name") or "")
+            return any(
+                token in (family + " " + name).upper()
+                for token in ("ML-DSA", "SLH-DSA", "ML-KEM", "FALCON")
+            )
+    # No algorithm component in the documents: the NIST CSOR signature
+    # arc assigns 2.16.840.1.101.3.4.3.17 and above to ML-DSA and SLH-DSA.
+    if signature_oid and signature_oid.startswith("2.16.840.1.101.3.4.3."):
+        try:
+            return int(signature_oid.rsplit(".", 1)[1]) >= 17
+        except ValueError:
+            return False
     return False
-
-
-def _finding_action(finding: Dict[str, Any]) -> Optional[str]:
-    if finding.get("kind") != "migration":
-        return None
-    return action_for_rule(str(finding.get("rule") or "")) or None
 
 
 def _dependency_rows(
@@ -1106,8 +1299,49 @@ def _coverage_rows(
         run = entry.get("run") if isinstance(entry.get("run"), dict) else {}
         coverage = run.get("coverage") if isinstance(run.get("coverage"), dict) else {}
         for language, block in (coverage.get("languages") or {}).items():
-            if isinstance(block, dict) and language not in languages:
-                languages[language] = block
+            if not isinstance(block, dict):
+                continue
+            existing = languages.get(language)
+            if existing is None:
+                languages[language] = dict(block)
+                continue
+            if existing.get("status") == "assessed" and block.get("status") == "assessed":
+                producers = sorted(
+                    set(existing.get("producers") or []) | set(block.get("producers") or [])
+                )
+                counts = {
+                    **(existing.get("counts") or {}),
+                }
+                for producer, count in (block.get("counts") or {}).items():
+                    counts[producer] = counts.get(producer, 0) + int(count or 0)
+                languages[language] = {
+                    "status": "assessed",
+                    "producers": producers,
+                    "noneFound": bool(existing.get("noneFound")) and bool(block.get("noneFound")),
+                    "counts": counts,
+                }
+            elif existing.get("status") == "assessed" or block.get("status") == "assessed":
+                assessed = existing if existing.get("status") == "assessed" else block
+                unassessed = block if assessed is existing else existing
+                languages[language] = assessed
+                if unassessed.get("reason"):
+                    reasons.append(
+                        {
+                            "fact": f"crypto coverage ({language})",
+                            "subject": str(entry.get("projectType") or language),
+                            "producer": "dep-scan",
+                            "reason": str(unassessed["reason"]),
+                        }
+                    )
+            elif block.get("reason") and block.get("reason") != existing.get("reason"):
+                reasons.append(
+                    {
+                        "fact": f"crypto coverage ({language})",
+                        "subject": str(entry.get("projectType") or language),
+                        "producer": "dep-scan",
+                        "reason": str(block["reason"]),
+                    }
+                )
         if entry.get("status") != "completed" and entry.get("reason"):
             reasons.append(
                 {
@@ -1127,6 +1361,15 @@ def _coverage_rows(
                         "reason": str(caveat["detail"]),
                     }
                 )
+    if saw_entry and not languages and not reasons:
+        reasons.append(
+            {
+                "fact": "crypto coverage",
+                "subject": "scan",
+                "producer": "dep-scan",
+                "reason": "the crypto analyzer entry recorded no language coverage",
+            }
+        )
     return ({"languages": languages, "sawEntry": saw_entry} if saw_entry else {}), reasons
 
 
@@ -1199,24 +1442,41 @@ def _not_assessed(
 
 def context_from_manifest(
     manifest: Optional[Dict[str, Any]],
-) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+) -> Tuple[Optional[Dict[str, Any]], Optional[str], Optional[str]]:
     """The ``[crypto]`` table a scan recorded in its manifest options,
-    validated; a table the scan recorded wrongly (a hand-edited manifest)
-    comes back as a reason, never applied."""
+    validated, its source, and why a table the scan recorded wrongly (a
+    hand-edited manifest) was not applied."""
     options = (manifest or {}).get("options") or {}
     raw = options.get("crypto") if isinstance(options, dict) else None
     if raw is None:
-        return None, None
+        return None, None, None
     try:
         normalized = crypto_settings.validate(raw)
     except crypto_settings.CryptoSettingsError as exc:
-        return None, f"the [crypto] table the scan recorded is unusable: {exc}"
-    return (normalized or None), "manifest options" if normalized else None
+        return None, None, f"the [crypto] table the scan recorded is unusable: {exc}"
+    if normalized:
+        return normalized, "manifest options", None
+    return None, None, None
+
+
+def _metadata_context_properties(metadata: Dict[str, Any]) -> Dict[str, List[str]]:
+    """The context properties a CBOM's metadata carries, on its component
+    when it has one and on the metadata object itself otherwise."""
+    props: Dict[str, List[str]] = {}
+    for prop in metadata.get("properties") or []:
+        if isinstance(prop, dict) and isinstance(prop.get("name"), str):
+            props.setdefault(prop["name"], []).append(str(prop.get("value") or ""))
+    root = metadata.get("component")
+    if isinstance(root, dict):
+        for name, values in _component_properties(root).items():
+            props.setdefault(name, values)
+    return props
 
 
 def context_from_documents(documents: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The project context a CBOM carries on its metadata component as
-    ``depscan:crypto:*`` properties, when the scan's CBOM recorded it."""
+    """The project context a CBOM carries on its metadata (its component or
+    the metadata object) as ``depscan:crypto:*`` properties, when the
+    scan's CBOM recorded it."""
     wanted = {
         "depscan:crypto:dataLifetimeYears": "data_lifetime_years",
         "depscan:crypto:impact": "impact",
@@ -1225,10 +1485,9 @@ def context_from_documents(documents: List[Dict[str, Any]]) -> Optional[Dict[str
     }
     for document in documents:
         metadata = document.get("metadata") if isinstance(document, dict) else None
-        root = metadata.get("component") if isinstance(metadata, dict) else None
-        if not isinstance(root, dict):
+        if not isinstance(metadata, dict):
             continue
-        props = _component_properties(root)
+        props = _metadata_context_properties(metadata)
         context: Dict[str, Any] = {}
         for name, key in wanted.items():
             value = _first(props, name)
@@ -1309,6 +1568,7 @@ def view(
     policy: str = DEFAULT_POLICY,
     since: Optional[str] = None,
     evidence_problem: Optional[str] = None,
+    source_root: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view document of one scan: asset uses and dependency
     readiness rows laid out under the six actions, the findings about
@@ -1322,14 +1582,21 @@ def view(
     ]
     held_documents = [doc for doc in documents or [] if isinstance(doc, dict)]
     if project_context is None and not context_problem:
-        project_context, source = context_from_manifest(manifest)
-        if project_context is None:
-            project_context = context_from_documents(held_documents)
-            if project_context is not None:
-                source = "scan CBOM"
-        context_source = context_source or source
+        manifest_context, source, problem = context_from_manifest(manifest)
+        if problem:
+            context_problem = problem
+        elif manifest_context is not None:
+            project_context = manifest_context
+            context_source = context_source or source
+        else:
+            document_context = context_from_documents(held_documents)
+            if document_context is not None:
+                project_context = document_context
+                context_source = context_source or "scan CBOM"
     context = project_context
-    assets, anywhere = _asset_rows(held_records, held_findings, held_documents, context, policy)
+    assets, anywhere = _asset_rows(
+        held_records, held_findings, held_documents, context, policy, source_root=source_root
+    )
     dependencies = _dependency_rows(held_documents, anywhere)
     coverage, entry_reasons = _coverage_rows(manifest)
     not_assessed = _not_assessed(
@@ -1401,16 +1668,11 @@ def view(
                 "The crypto analysis did not run in this scan, so the crypto "
                 "inventory is not assessed. See the not-assessed rows."
             )
-        elif coverage.get("languages"):
+        else:
             document["emptyState"] = (
                 "The crypto analysis did not assess any language in this scan, "
                 "so the crypto inventory is not assessed. See the not-assessed "
                 "rows for the reason."
-            )
-        else:
-            document["emptyState"] = (
-                "The crypto analysis did not complete in this scan, so the crypto "
-                "inventory is not assessed. See the not-assessed rows for the reason."
             )
     if since is not None:
         document["since"] = {
@@ -1457,6 +1719,60 @@ def documents_for_scan(scan_dir: Any, manifest: Optional[Dict[str, Any]]) -> Lis
     return documents
 
 
+def apply_current_decisions(result: Any) -> List[str]:
+    """Apply the decisions that stand for a saved scan to its findings in
+    place before the view is built, as ``depscan report`` does, and return
+    any warnings. A scan whose recorded decisions cannot be used keeps the
+    findings the scan saved, and a scan with no decisions changes nothing."""
+    from depscan.lib import decisions as decisions_lib
+    from depscan.lib import placement as placement_lib
+    from depscan.lib.scan_directory import EXPECTATIONS_FILE, gate_entries
+
+    from analysis_lib.findings import decisions as decision_lib
+
+    scan_dir = getattr(result, "reports_dir", None)
+    if not scan_dir:
+        return []
+    saved = None
+    expectations_file = os.path.join(str(scan_dir), EXPECTATIONS_FILE)
+    if os.path.isfile(expectations_file):
+        try:
+            with open(expectations_file, encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            if isinstance(loaded, dict):
+                saved = loaded
+        except (OSError, ValueError):
+            saved = None
+    try:
+        options = decisions_lib.parse_options(verb="crypto")
+        run = decisions_lib.load_for_saved_scan(
+            options, getattr(result, "manifest", None), str(scan_dir), saved
+        )
+        if run.saved is not None:
+            return list(run.warnings)
+        if run.active:
+            decisions_lib.apply_run_decisions(
+                run,
+                getattr(result, "findings", []) or [],
+                stages=gate_entries(getattr(result, "manifest", None) or {}),
+                vulns=(
+                    vuln
+                    for tscan in getattr(result, "types", []) or []
+                    for vuln in getattr(tscan, "vulnerabilities", []) or []
+                ),
+                source="crypto",
+                scan_dir=str(scan_dir),
+                placement=lambda: placement_lib.from_store(str(scan_dir)),
+            )
+        return list(run.warnings)
+    except (
+        decisions_lib.DecisionsUsageError,
+        decisions_lib.GateUnavailableError,
+        decision_lib.BaselineError,
+    ):
+        return []
+
+
 def crypto_facts(
     scan_dir: Any,
     findings: Optional[Iterable[Any]],
@@ -1466,12 +1782,17 @@ def crypto_facts(
     since: Optional[str] = None,
     project_context: Optional[Dict[str, Any]] = None,
     context_source: Optional[str] = None,
+    source_root: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view of a saved scan directory, from its evidence
     store, its BOM documents, its findings and its manifest: the HTML
     report, the JSON export and the MCP tool read the same facts."""
     records, problem = load_records(scan_dir)
     documents = documents_for_scan(scan_dir, manifest) if scan_dir else []
+    if source_root is None and scan_dir:
+        from depscan.lib import decisions
+
+        source_root = decisions.manifest_source_root(manifest, str(scan_dir))
     return view(
         records,
         findings,
@@ -1482,6 +1803,7 @@ def crypto_facts(
         policy=policy,
         since=since,
         evidence_problem=problem,
+        source_root=source_root,
     )
 
 
@@ -1494,6 +1816,7 @@ def view_for_result(
     context_source: Optional[str] = None,
     records: Optional[List[Any]] = None,
     documents: Optional[List[Dict[str, Any]]] = None,
+    source_root: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view of a loaded scan result (the verb, the report).
     ``records`` and ``documents`` may be passed by a scan-time caller
@@ -1505,6 +1828,12 @@ def view_for_result(
         records, evidence_problem = load_records(scan_dir)
     if documents is None:
         documents = documents_for_scan(scan_dir, getattr(result, "manifest", None))
+    if source_root is None and scan_dir:
+        from depscan.lib import decisions
+
+        source_root = decisions.manifest_source_root(
+            getattr(result, "manifest", None), str(scan_dir)
+        )
     return view(
         records,
         getattr(result, "findings", []) or [],
@@ -1515,10 +1844,11 @@ def view_for_result(
         policy=policy,
         since=since,
         evidence_problem=evidence_problem,
+        source_root=source_root,
     )
 
 
-def _item_line(row: Dict[str, Any]) -> str:
+def _item_line(row: Dict[str, Any], *, with_decision: bool = False) -> str:
     locations = row.get("locations") or []
     where = ""
     if locations:
@@ -1540,6 +1870,13 @@ def _item_line(row: Dict[str, Any]) -> str:
         detail.append(f"reach {row['reach']}")
     if row.get("grade"):
         detail.append(f"grade {row['grade']}")
+    if with_decision:
+        if row.get("owner"):
+            detail.append(f"owner {row['owner']}")
+        if row.get("due"):
+            detail.append(f"due {row['due']}")
+        if row.get("mitigation"):
+            detail.append(f"mitigation {row['mitigation']}")
     if row.get("nonUpgradable"):
         detail.append(f"non-upgradable: {row['nonUpgradable']}")
     if detail:
@@ -1549,6 +1886,39 @@ def _item_line(row: Dict[str, Any]) -> str:
     return "".join(parts)
 
 
+def context_line(document: Dict[str, Any]) -> Optional[str]:
+    """The project context as one line of text: owner, data lifetime,
+    impact, internet-facing and the non-upgradable entries. None when the
+    scan recorded no context."""
+    context = document.get("projectContext")
+    if not isinstance(context, dict) or not context:
+        return None
+    parts = []
+    if context.get("owner"):
+        parts.append(f"owner {context['owner']}")
+    if context.get("data_lifetime_years") is not None:
+        parts.append(f"data lifetime {context['data_lifetime_years']} years")
+    if context.get("impact"):
+        parts.append(f"impact {context['impact']}")
+    if context.get("internet_facing") is not None:
+        parts.append("internet-facing " + ("yes" if context["internet_facing"] else "no"))
+    for entry in context.get("non_upgradable") or []:
+        if isinstance(entry, dict) and entry.get("subject"):
+            parts.append(
+                f"non-upgradable {entry['subject']}: {entry.get('reason') or 'no reason stated'}"
+            )
+    return "Project context: " + "; ".join(parts) if parts else None
+
+
+def since_line(document: Dict[str, Any]) -> Optional[str]:
+    """The statement a ``--since`` request carries until the progress view
+    exists."""
+    since = document.get("since")
+    if not isinstance(since, dict):
+        return None
+    return f"Since {since.get('baseline')}: {since.get('reason') or 'not available'}"
+
+
 def short_rows(document: Dict[str, Any], cap: int = SHORT_ITEMS_CAP) -> List[Dict[str, Any]]:
     """The short form every surface prints: one section per action with
     its count and its first items as lines, the not-assessed count, and
@@ -1556,8 +1926,8 @@ def short_rows(document: Dict[str, Any], cap: int = SHORT_ITEMS_CAP) -> List[Dic
     the items per action; the full counts ride beside every section."""
     sections = []
     for action in document.get("actions") or []:
-        rows = [_item_line(row) for row in action.get("items") or []]
-        rows += [_item_line(row) for row in action.get("dependencies") or []]
+        rows = [_item_line(row, with_decision=True) for row in action.get("items") or []]
+        rows += [_item_line(row, with_decision=True) for row in action.get("dependencies") or []]
         total = int(action.get("count") or len(rows))
         sections.append(
             {
@@ -1594,6 +1964,9 @@ def print_short_form(document: Dict[str, Any], console: Any, cap: int = SHORT_IT
     """Print the short form on the console (and, through the recording
     console, into ``depscan.txt``): the same lines the level 2 report
     and the HTML section state."""
+    context = context_line(document)
+    if context:
+        console.print(escape(context))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -1607,6 +1980,9 @@ def print_short_form(document: Dict[str, Any], console: Any, cap: int = SHORT_IT
             console.print(
                 f"  (and {section['truncated']} more; depscan crypto --format json holds them all)"
             )
+    since = since_line(document)
+    if since:
+        console.print(escape(since))
     not_assessed = document.get("notAssessed") or []
     if not_assessed:
         console.print(f"Not assessed: {len(not_assessed)} item(s)")
@@ -1618,10 +1994,15 @@ def print_short_form(document: Dict[str, Any], console: Any, cap: int = SHORT_IT
             console.print(f"  (and {len(not_assessed) - 10} more; the JSON export holds them all)")
 
 
-def print_tables(document: Dict[str, Any], console: Any) -> None:
-    """The full console rendering of the view for ``depscan crypto``
-    without a cap: one table per action that holds items, then the
-    not-assessed rows. The caption of each table is its item count."""
+def print_tables(document: Dict[str, Any], console: Any, limit: Optional[int] = None) -> None:
+    """The console rendering of the view for ``depscan crypto``: one table
+    per action that holds items, then the not-assessed rows. ``limit``
+    caps the rows each action table shows, with the omitted count stated
+    beside it; None shows every row. The caption of each table is its
+    full item count."""
+    context = context_line(document)
+    if context:
+        console.print(escape(context))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -1629,6 +2010,7 @@ def print_tables(document: Dict[str, Any], console: Any) -> None:
         items = list(action.get("items") or []) + list(action.get("dependencies") or [])
         if not items:
             continue
+        shown = items[:limit] if limit else items
         table = Table(
             title=str(action.get("title") or action.get("id") or ""),
             box=box.DOUBLE_EDGE,
@@ -1638,7 +2020,16 @@ def print_tables(document: Dict[str, Any], console: Any) -> None:
             caption=f"count: {len(items)}",
         )
         show_readiness = action.get("id") in ("tls", "update")
-        headers = ["Item", "Function", "Class / CNSA", "Reach", "Grade", "Owner", "Due"]
+        headers = [
+            "Item",
+            "Function",
+            "Class / CNSA",
+            "Reach",
+            "Grade",
+            "Owner",
+            "Due",
+            "Mitigation",
+        ]
         if show_readiness:
             headers.append("Readiness")
         headers.append("Next step")
@@ -1646,9 +2037,11 @@ def print_tables(document: Dict[str, Any], console: Any) -> None:
             table.add_column(
                 header=header,
                 vertical="top",
-                overflow="fold" if header in ("Item", "Readiness", "Next step") else "ellipsis",
+                overflow="fold"
+                if header in ("Item", "Mitigation", "Readiness", "Next step")
+                else "ellipsis",
             )
-        for row in items:
+        for row in shown:
             klass = ", ".join(
                 part
                 for part in (
@@ -1665,12 +2058,23 @@ def print_tables(document: Dict[str, Any], console: Any) -> None:
                 escape(str(row.get("grade") or "-")),
                 escape(str(row.get("owner") or "")),
                 escape(str(row.get("due") or "")),
+                escape(str(row.get("mitigation") or "")),
             ]
             if show_readiness:
                 cells.append(escape(readiness_text(row.get("readiness"))))
             cells.append(escape(str(row.get("step") or "no step stated by the toolchain")))
             table.add_row(*cells)
         console.print(table)
+        if len(items) > len(shown):
+            console.print(
+                escape(
+                    f"({len(items) - len(shown)} more of {len(items)}; "
+                    "depscan crypto --format json holds them all)"
+                )
+            )
+    since = since_line(document)
+    if since:
+        console.print(escape(since))
     not_assessed = document.get("notAssessed") or []
     if not_assessed:
         table = Table(
@@ -1720,6 +2124,8 @@ def html_view(document: Dict[str, Any]) -> Dict[str, Any]:
     not_assessed = document.get("notAssessed") or []
     return {
         "sections": sections,
+        "context": context_line(document),
+        "since": since_line(document),
         "emptyState": _empty_line(document),
         "notAssessed": {
             "title": "Crypto not assessed",
@@ -1768,17 +2174,25 @@ EXPORT_COLUMNS = [
     "effectiveKex",
     "forwardSecrecy",
     "sshDefault",
+    "policy",
+    "since",
 ]
 
 
 def _csv_guard(value: Any) -> str:
     text = "" if value is None else str(value)
-    if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+    if text[:1] in ("\t", "\r") or re.match(r"^\s*[=+\-@\t\r]", text):
         return "'" + text
     return text
 
 
-def _export_row(row: Dict[str, Any], row_type: str, project: str = "") -> Dict[str, Any]:
+def _export_row(
+    row: Dict[str, Any],
+    row_type: str,
+    project: str = "",
+    policy: str = "",
+    since: str = "",
+) -> Dict[str, Any]:
     readiness = row.get("readiness") or {}
     locations = row.get("locations") or []
     location = ""
@@ -1787,6 +2201,8 @@ def _export_row(row: Dict[str, Any], row_type: str, project: str = "") -> Dict[s
         location = str(first.get("file") or "")
         if isinstance(first.get("line"), int):
             location += f":{first['line']}"
+        if first.get("symbol"):
+            location += f" ({first['symbol']})"
     component = row.get("component") or (row.get("purls") or [""])[0]
     version = row.get("version") or ""
     if not version and row.get("purls"):
@@ -1827,16 +2243,42 @@ def _export_row(row: Dict[str, Any], row_type: str, project: str = "") -> Dict[s
         "effectiveKex": _fact_summary(readiness, "effectiveKex"),
         "forwardSecrecy": _fact_summary(readiness, "forwardSecrecy"),
         "sshDefault": _fact_summary(readiness, "sshDefault"),
+        "policy": policy,
+        "since": since,
     }
 
 
 def export_rows(document: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """The inventory export rows: one per algorithm use, then one per
-    readiness dependency row (a library below its first post-quantum
-    version may carry no asset use of its own)."""
+    """The inventory export rows: one per algorithm use at one location,
+    then one per readiness dependency row (a library below its first
+    post-quantum version may carry no asset use of its own)."""
     project = str(document.get("project") or "")
-    rows = [_export_row(row, "asset", project) for row in document.get("assets") or []]
-    rows += [_export_row(row, "dependency", project) for row in document.get("dependencies") or []]
+    policy = str(document.get("policy") or "")
+    since = since_line(document) or ""
+    rows: List[Dict[str, Any]] = []
+    for row_type, source in (
+        ("asset", document.get("assets") or []),
+        ("dependency", document.get("dependencies") or []),
+    ):
+        for row in source:
+            locations = [
+                location
+                for location in row.get("locations") or []
+                if isinstance(location, dict) and location.get("file")
+            ]
+            if not locations:
+                rows.append(_export_row(row, row_type, project, policy, since))
+                continue
+            for location in locations:
+                rows.append(
+                    _export_row(
+                        {**row, "locations": [location]},
+                        row_type,
+                        project,
+                        policy,
+                        since,
+                    )
+                )
     return rows
 
 
@@ -1858,4 +2300,5 @@ def export_document(document: Dict[str, Any]) -> Dict[str, Any]:
         "rows": export_rows(document),
         "policy": document.get("policy"),
         "projectContext": document.get("projectContext"),
+        "since": document.get("since"),
     }
