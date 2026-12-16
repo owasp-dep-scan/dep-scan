@@ -45,6 +45,12 @@ CLI_ONLY_KEYS = {
 #: :mod:`xbom_lib.tool_settings` validates it before a scan starts.
 TOOLS_TABLE = "tools"
 
+#: The ``[crypto]`` table is a setting of its own too: the project context
+#: the post-quantum migration view ranks by. It lands unflattened on the
+#: ``crypto`` dest; :mod:`depscan.lib.crypto_settings` validates it before
+#: a scan starts.
+CRYPTO_TABLE = "crypto"
+
 
 #: Keys an older depscan.toml may still carry that this version ignores,
 #: with what to do instead. A key here is warned about and not applied, so
@@ -197,5 +203,7 @@ class ArgumentParser(argparse.ArgumentParser):
                 setattr(sys_args, dest, value)
         if TOOLS_TABLE in toml_data:
             setattr(sys_args, TOOLS_TABLE, toml_data[TOOLS_TABLE])
+        if CRYPTO_TABLE in toml_data:
+            setattr(sys_args, CRYPTO_TABLE, toml_data[CRYPTO_TABLE])
 
         return sys_args

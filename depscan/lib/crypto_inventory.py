@@ -848,7 +848,23 @@ def _crypto_tree(ctx) -> Tuple[Optional[str], Optional[str]]:
 # ---------------------------------------------------------------------------
 
 
-def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> Optional[dict]:
+#: The project context facts the CBOM metadata component carries, as
+#: ``depscan:crypto:*`` properties, when the project recorded them in its
+#: ``[crypto]`` table: the same pattern the VDR uses for its
+#: ``depscan:triage:*`` properties.
+CBOM_CONTEXT_PROPERTIES = (
+    ("data_lifetime_years", "depscan:crypto:dataLifetimeYears"),
+    ("impact", "depscan:crypto:impact"),
+    ("owner", "depscan:crypto:owner"),
+    ("internet_facing", "depscan:crypto:internetFacing"),
+)
+
+
+def build_cbom(
+    bom_documents: List[dict],
+    source_root: Optional[str] = None,
+    project_context: Optional[Dict[str, Any]] = None,
+) -> Optional[dict]:
     """The scan's CBOM from its BOM documents, as CycloneDX 1.7: the
     cryptographic-asset components, the components that provide them, and
     the ``provides`` and ``dependsOn`` links that name a crypto ref, with
@@ -858,7 +874,9 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
     ``metadata.component``, and a link to it needs no copy among the
     components. Every ref a dependency names exists in the document, and
     every copied component passes the crypto adapter's CBOM redaction, so
-    no key material and no host path is written.
+    no key material and no host path is written. The project context of
+    the ``[crypto]`` table, when the caller has it, rides on the metadata
+    component as ``depscan:crypto:*`` properties.
     """
     paths = SourcePaths([source_root] if source_root else [])
     tally = SkipTally()
@@ -930,7 +948,21 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
         "version": 1,
     }
     if root is not None:
-        cbom["metadata"] = {"component": _cbom_component(root, paths, source_root, tally)}
+        metadata_component = _cbom_component(root, paths, source_root, tally)
+        if project_context:
+            properties = list(metadata_component.get("properties") or [])
+            for key, name in CBOM_CONTEXT_PROPERTIES:
+                value = project_context.get(key)
+                if value is not None:
+                    properties.append(
+                        {
+                            "name": name,
+                            "value": value.lower() if isinstance(value, bool) else str(value),
+                        }
+                    )
+            if properties:
+                metadata_component["properties"] = properties
+        cbom["metadata"] = {"component": metadata_component}
     cbom["components"] = list(components.values())
     cbom["dependencies"] = dependencies
     return cbom
@@ -957,7 +989,9 @@ def _provider_component(
     return None
 
 
-def write_cbom(ctx, scan, bom_files: List[str]) -> Optional[str]:
+def write_cbom(
+    ctx, scan, bom_files: List[str], project_context: Optional[Dict[str, Any]] = None
+) -> Optional[str]:
     """Write ``depscan.cbom.json`` for the scan, from the BOM documents of
     every project type this scan ran, and return its scan-relative path.
 
@@ -977,7 +1011,18 @@ def write_cbom(ctx, scan, bom_files: List[str]) -> Optional[str]:
         if isinstance(document, dict):
             documents.append(document)
     path = os.path.join(str(ctx.reports_dir), CBOM_FILE)
-    cbom = build_cbom(documents, source_root=getattr(ctx, "source_root", None))
+    if project_context is None:
+        from depscan.lib import crypto_settings
+
+        try:
+            project_context = crypto_settings.context_for(
+                getattr(ctx, "depscan_options", None) or {}
+            )
+        except crypto_settings.CryptoSettingsError:
+            project_context = None
+    cbom = build_cbom(
+        documents, source_root=getattr(ctx, "source_root", None), project_context=project_context
+    )
     if cbom is None:
         try:
             os.remove(path)

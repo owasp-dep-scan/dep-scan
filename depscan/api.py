@@ -199,6 +199,9 @@ def triage_set(
     detail: Optional[str] = None,
     created: Optional[str] = None,
     expires: Optional[str] = None,
+    owner: Optional[str] = None,
+    mitigation: Optional[str] = None,
+    due: Optional[str] = None,
     create: bool = True,
 ) -> Dict[str, Any]:
     """Record one triage decision, or one proposal, in the decisions file.
@@ -256,6 +259,9 @@ def triage_set(
         "created": created
         or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "expires": expires,
+        "owner": str(owner).strip() if owner and str(owner).strip() else None,
+        "mitigation": str(mitigation).strip() if mitigation and str(mitigation).strip() else None,
+        "due": due,
     }
     loaded = _load_for_edit(file, create=create)
     try:
@@ -622,6 +628,12 @@ def _run_stages(
         tool_settings.validate(getattr(options, "tools", None))
     except tool_settings.ToolSettingsError as exc:
         raise ScanError(f"the tools configuration is unusable: {exc}") from exc
+    from depscan.lib import crypto_settings
+
+    try:
+        crypto_settings.validate(getattr(options, "crypto", None))
+    except crypto_settings.CryptoSettingsError as exc:
+        raise ScanError(f"the crypto configuration is unusable: {exc}") from exc
     ctx = pipeline.build_context(options)
     ctx.write_scan_dir = write_scan_dir
     if database_from is not None:

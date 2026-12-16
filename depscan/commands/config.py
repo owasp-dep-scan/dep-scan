@@ -215,6 +215,15 @@ def _run_show(args: argparse.Namespace) -> int:
         else:
             print(tools_message, file=sys.stderr)
         return EXIT_USAGE
+    from depscan.commands.scan import crypto_error
+
+    crypto_message = crypto_error(internal, "config show")
+    if crypto_message:
+        if args.format == "json":
+            print_error_document(EXIT_USAGE, "config", crypto_message, None)
+        else:
+            print(crypto_message, file=sys.stderr)
+        return EXIT_USAGE
     entries = _option_sources(args, internal, set_by)
     tools = getattr(internal, "tools", None) or {}
     origin = _rules_origin(internal)
@@ -238,6 +247,9 @@ def _run_show(args: argparse.Namespace) -> int:
         print(f"{dest:<{name_width}}  {source:<{source_width}}  {value}")
     for tool, table in tools.items():
         print(f"[tools.{tool}] {json.dumps(table, default=str)}")
+    crypto_table = getattr(internal, "crypto", None)
+    if crypto_table:
+        print(f"[crypto] {json.dumps(crypto_table, default=str)}")
     print(f"Exploitability rules: {origin['path']} ({origin['source']})")
     print(f"Focus rules: {focus_origin['path']} ({focus_origin['source']})")
     return 0

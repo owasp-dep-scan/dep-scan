@@ -276,6 +276,16 @@ class TriageEntry:
     proposed_by: Optional[str] = None
     created: Optional[str] = None
     expires: Optional[str] = None
+    #: Who owns working the finding (the accountable person or team,
+    #: distinct from the author who recorded the decision).
+    owner: Optional[str] = None
+    #: The mitigation in place or planned while the finding stands, in
+    #: plain words: isolation, a compensating control, a refresh plan.
+    mitigation: Optional[str] = None
+    #: When the work this decision accepts or schedules is due. Unlike
+    #: ``expires``, which ends the decision, ``due`` is a deadline on a
+    #: decision that stays live until it is worked.
+    due: Optional[str] = None
     #: Where the entry came from: the decisions file, or the name of the VEX
     #: document it was loaded from.
     source: str = "decisions file"
@@ -325,6 +335,9 @@ class TriageEntry:
                 "proposed_by",
                 "created",
                 "expires",
+                "owner",
+                "mitigation",
+                "due",
             )
         )
 
@@ -354,6 +367,9 @@ class TriageEntry:
             proposed_by=(str(document["proposed_by"]) if document.get("proposed_by") else None),
             created=str(document["created"]) if document.get("created") else None,
             expires=str(document["expires"]) if document.get("expires") else None,
+            owner=str(document["owner"]) if document.get("owner") else None,
+            mitigation=str(document["mitigation"]) if document.get("mitigation") else None,
+            due=str(document["due"]) if document.get("due") else None,
             source=source,
         )
 
@@ -735,7 +751,7 @@ def _semantic_problems(document: Dict[str, Any]) -> List[Problem]:
                     problems.append(
                         (("triage", index, "justification"), message + ", ".join(JUSTIFICATIONS))
                     )
-                for key in ("created", "expires"):
+                for key in ("created", "expires", "due"):
                     if isinstance(entry.get(key), str) and parse_rfc3339(entry[key]) is None:
                         message = f"{entry[key]!r} is not an RFC 3339 date-time; {_DATE_HINT}"
                         problems.append((("triage", index, key), message))
@@ -822,6 +838,9 @@ def _entry_from_document(index: int, entry: Dict[str, Any]) -> TriageEntry:
         proposed_by=entry.get("proposed_by"),
         created=entry.get("created"),
         expires=entry.get("expires"),
+        owner=entry.get("owner"),
+        mitigation=entry.get("mitigation"),
+        due=entry.get("due"),
     )
 
 
@@ -2178,6 +2197,9 @@ def _component_decision(entry: TriageEntry) -> Dict[str, Any]:
         ("approver", entry.approver),
         ("proposedBy", entry.proposed_by),
         ("expires", entry.expires),
+        ("owner", entry.owner),
+        ("mitigation", entry.mitigation),
+        ("due", entry.due),
     ):
         if value:
             decision[key] = str(value)
@@ -2339,6 +2361,9 @@ def annotate_vdr_analysis(
                 ("approver", "approver"),
                 ("proposed-by", "proposed_by"),
                 ("expires", "expires"),
+                ("owner", "owner"),
+                ("mitigation", "mitigation"),
+                ("due", "due"),
             ):
                 values = {getattr(entry, attribute) for entry in decided.values()}
                 value = next(iter(values))

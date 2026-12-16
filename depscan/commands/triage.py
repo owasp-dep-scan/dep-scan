@@ -159,6 +159,22 @@ def _register_set(parser: argparse.ArgumentParser) -> None:
         help="When the decision expires, as an RFC 3339 date-time. An expired "
         "decision does not suppress and the scan warns about it.",
     )
+    parser.add_argument(
+        "--owner",
+        help="Who owns working this finding, the accountable person or team, "
+        "distinct from --author who records the decision. The crypto view "
+        "shows it beside the finding.",
+    )
+    parser.add_argument(
+        "--mitigation",
+        help="The mitigation in place or planned while the finding stands, "
+        "in plain words: isolation, a compensating control, a refresh plan.",
+    )
+    parser.add_argument(
+        "--due",
+        help="When the work this decision accepts or schedules is due, as an "
+        "RFC 3339 date-time. Unlike --expires it does not end the decision.",
+    )
 
 
 def _register_list(parser: argparse.ArgumentParser) -> None:
@@ -233,7 +249,13 @@ def _print_listing(document, json_output: bool) -> None:
             line += f" proposed by {entry['proposedBy']}"
         if entry.get("expires"):
             line += f" expires {entry['expires']}"
+        if entry.get("owner"):
+            line += f" owner {entry['owner']}"
+        if entry.get("due"):
+            line += f" due {entry['due']}"
         console.print(line)
+        if entry.get("mitigation"):
+            console.print(f"    mitigation: {escape(str(entry['mitigation']))}")
         if document.get("scanDir") and "matches" in entry:
             if entry["status"] == "shadowed":
                 console.print(
@@ -301,6 +323,9 @@ def run(args: argparse.Namespace) -> int:
                 proposed_by=args.proposed_by,
                 created=args.created,
                 expires=args.expires,
+                owner=getattr(args, "owner", None),
+                mitigation=getattr(args, "mitigation", None),
+                due=getattr(args, "due", None),
             )
             document["subcommand"] = "set"
             _print_result(document, json_output)

@@ -569,7 +569,7 @@ def build_parser():
         action="version",
         version="%(prog)s " + get_version(),
     )
-    # The [tools.<name>] tables of depscan.toml have no command line form;
-    # tomlparse fills this in from the config file.
-    parser.set_defaults(tools=None)
+    # The [tools.<name>] and [crypto] tables of depscan.toml have no command
+    # line form; tomlparse fills these in from the config file.
+    parser.set_defaults(tools=None, crypto=None)
     return parser

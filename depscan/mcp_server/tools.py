@@ -1692,6 +1692,9 @@ def propose_triage_tool(args, roots, allow_scans=False, allow_propose=False):
             justification=args.get("justification"),
             detail=args.get("detail"),
             expires=args.get("expires"),
+            owner=args.get("owner"),
+            mitigation=args.get("mitigation"),
+            due=args.get("due"),
             create=may_create,
         )
     except api.TriageApiError as exc:
