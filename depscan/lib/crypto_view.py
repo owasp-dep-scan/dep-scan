@@ -438,13 +438,13 @@ def _rank_key(row: Dict[str, Any], context: Optional[Dict[str, Any]]) -> Tuple[A
     return (rank, exposure_rank, kind_rank, deadline, str(row.get("name") or ""))
 
 
-def _document_row(uses, use_row, identity, file, name):
+def _document_row(uses, use_row, identity, file, name, fingerprint=None):
     """The row a BOM document component belongs to: the record row of the
     same use when one exists, so a use two producers name is one row, not
     two. A record row matches by identity at the same file; lacking that,
-    by the same name at the same file when neither identity names an OID
-    the other contradicts (a key whose record identity is its fingerprint
-    and whose document identity is its name)."""
+    by fingerprint (a key whose record identity is its fingerprint and
+    whose document identity is its name), then by the same name at the
+    same file when neither identity names an OID the other contradicts."""
     candidates = [
         row
         for (_type, ident, row_file), row in uses.items()
@@ -452,6 +452,25 @@ def _document_row(uses, use_row, identity, file, name):
     ]
     if candidates:
         return candidates[0]
+    if fingerprint:
+        by_fingerprint = [
+            row for row in uses.values() if fingerprint.lower() in row["identity"].lower()
+        ]
+        if len(by_fingerprint) == 1:
+            return by_fingerprint[0]
+    if name:
+        # A protocol asset's identity carries no name (kind=protocol), and
+        # its record location may be the absolute path the adapter could
+        # not relativize while the document spells the same path: join on
+        # identity and name when exactly one row fits.
+        same = [
+            row
+            for row in uses.values()
+            if row["identity"] == identity[1]
+            and (_text(row["_facts"].get("algorithm")) or _identity_name(row["identity"])) == name
+        ]
+        if len(same) == 1:
+            return same[0]
     if name:
         for (_type, _ident, row_file), row in uses.items():
             if row_file != file:
@@ -578,10 +597,19 @@ def _asset_rows(
         for component in document_components
         if _text(component.get("bom-ref"))
     }
+    seen_refs: set = set()
     for component in document_components:
         if component.get("type") != "cryptographic-asset":
             continue
         ref = _text(component.get("bom-ref"))
+        if ref and "redacted" not in ref:
+            # The lifecycle BOMs of one scan repeat the same components;
+            # a bom-ref already read from an earlier document adds nothing.
+            # A redacted ref is no identity at all: every key component
+            # dep-scan redacted shares it, so it never dedupes.
+            if ref in seen_refs:
+                continue
+            seen_refs.add(ref)
         props = _component_properties(component)
         crypto = (
             component.get("cryptoProperties")
@@ -599,7 +627,18 @@ def _asset_rows(
         ]
         spellings = [spelling for spelling in spellings if spelling]
         file = _parse_spelling(spellings[0])[0] if spellings else ""
-        row = _document_row(uses, use_row, identity, file, _text(component.get("name")))
+        fingerprint = None
+        for holder in (
+            crypto.get("relatedCryptoMaterialProperties"),
+            crypto.get("certificateProperties"),
+        ):
+            if isinstance(holder, dict) and isinstance(holder.get("fingerprint"), dict):
+                fingerprint = _text(holder["fingerprint"].get("content"))
+                if fingerprint:
+                    break
+        row = _document_row(
+            uses, use_row, identity, file, _text(component.get("name")), fingerprint
+        )
         for spelling in spellings:
             parsed_file, line = _parse_spelling(spelling)
             entry: Dict[str, Any] = {"file": parsed_file}
@@ -613,9 +652,22 @@ def _asset_rows(
                 row["_facts"]["_refs"].append(ref)
         for name, values in props.items():
             _merge_facts(row["_facts"], {name: values[0] if len(values) == 1 else values})
+        protocol_props = crypto.get("protocolProperties")
+        cert_props = crypto.get("certificateProperties")
+        validity = cert_props.get("validity") if isinstance(cert_props, dict) else None
         _merge_facts(
             row["_facts"],
             {
+                "notValidAfter": (
+                    _text(validity.get("notValidAfter"))
+                    if isinstance(validity, dict)
+                    else _text(cert_props.get("notValidAfter"))
+                    if isinstance(cert_props, dict)
+                    else None
+                ),
+                "protocolType": _text(protocol_props.get("type"))
+                if isinstance(protocol_props, dict)
+                else None,
                 "algorithm": _text(component.get("name")),
                 "primitive": _text((crypto.get("algorithmProperties") or {}).get("primitive"))
                 if isinstance(crypto.get("algorithmProperties"), dict)
@@ -803,8 +855,26 @@ def _finish_asset_row(
             row[target] = value
     protocol = None
     if row.get("kind") == "protocol":
-        protocol = (name or "").lower()
-        row["protocol"] = protocol
+        # The protocol type cdxgen states (tls, ssh, ipsec), from the
+        # component's protocolProperties when a document carried it, else
+        # from the configuration source that produced the asset; the
+        # asset's name (sshd_config, openssl.cnf) is not its type.
+        protocol = _text(facts.get("protocolType")) or _text(facts.get("protocol"))
+        if not protocol:
+            config_source = _text(facts.get("cdx:crypto:tls:configSource")) or ""
+            if config_source == "openssh":
+                protocol = "ssh"
+            elif config_source == "ipsec":
+                protocol = "ipsec"
+            elif (name or "").lower() in ("tls", "ssh", "ipsec"):
+                protocol = (name or "").lower()
+            elif facts.get("cdx:crypto:tls:effectiveKeyExchange") or facts.get(
+                "cdx:crypto:tls:configuredGroups"
+            ):
+                protocol = "tls"
+        if protocol:
+            protocol = protocol.lower()
+            row["protocol"] = protocol
     deadline = _deadline(facts, policy)
     if deadline:
         row["deadline"] = deadline
