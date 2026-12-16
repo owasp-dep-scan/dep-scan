@@ -1,0 +1,16 @@
+documentation/lessons/08-agent-workflow/expect.txt
+  h_0926447d100ad2 1
+test/test_v7_version_help_config.py
+  h_0926447d100ad2 123,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "340eedd2b8e42dbd1dad85461a387d0e4eb3f22c",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
