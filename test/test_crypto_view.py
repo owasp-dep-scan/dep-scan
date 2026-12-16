@@ -203,8 +203,8 @@ def test_missing_evidence_store_is_stated_not_silent():
 # --- project context, decisions and ranking ---------------------------------------
 
 
-def _manifest_with_context():
-    manifest = _manifest_with_crypto()
+def _manifest_with_context() -> dict:
+    manifest: dict = _manifest_with_crypto()
     manifest["options"] = {
         "crypto": {
             "data_lifetime_years": 25,
@@ -253,7 +253,7 @@ def test_non_upgradable_paths_land_under_triage_with_their_reason():
     assert "triage" in row["actions"]
 
 
-def _finding(decision=None, identity="crypto-asset", ident="oid=1.3.101.110"):
+def _finding(decision=None, identity="crypto-asset", ident="oid=1.3.101.110") -> dict:
     finding = {
         "id": "dsf1:" + "a" * 64,
         "category": "crypto",
@@ -397,7 +397,7 @@ def test_focus_rows_take_reached_exposed_misuse_only():
         base["properties"] = [{"name": "crypto.kind", "value": "misuse"}]
         base["exploitability"] = {
             "grade": "high",
-            "axes": dict(axes),
+            "axes": {name: str(value) for name, value in axes.items()},
         }
         return base
 
@@ -639,7 +639,7 @@ def test_report_json_document_carries_the_crypto_view(tmp_path):
     )
     captured = {}
 
-    def fake_print(document):
+    def fake_print(document, stream=None):
         captured.update(document)
 
     import depscan.lib.report as _report_module

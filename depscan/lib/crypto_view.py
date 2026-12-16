@@ -727,7 +727,8 @@ def _document_identity(
             from analysis_lib.findings.assets import asset_from_bom_ref
 
             asset = asset_from_bom_ref(ref)
-            return (asset.type, asset.identity)
+            if asset is not None:
+                return (asset.type, asset.identity)
         except Exception:  # noqa: BLE001 - a ref that names no asset falls through
             pass
     asset_type = _text(crypto.get("assetType")) or ""
@@ -942,9 +943,9 @@ def _finish_asset_row(
         + [loc.get("file") for loc in row.get("locations") or []]
         + [row.get("name")]
         + [
-            _text(facts.get("cdx:crypto:sourceLocation") or "").rsplit(":", 1)[0]
-            if ":" in str(facts.get("cdx:crypto:sourceLocation") or "")
-            else _text(facts.get("cdx:crypto:sourceLocation"))
+            _parse_spelling(str(facts.get("cdx:crypto:sourceLocation") or ""))[0]
+            if facts.get("cdx:crypto:sourceLocation")
+            else None
         ]
     )
     for subject in subjects:
@@ -1353,8 +1354,8 @@ def view(
     crypto_findings = [_finding_summary(finding) for finding in held_findings]
     actions = []
     for action_id, title, detail in ACTIONS:
-        items = [row for row in assets if action_id in row.get("actions") or []]
-        deps = [row for row in dependencies if action_id in row.get("actions") or []]
+        items = [row for row in assets if action_id in (row.get("actions") or [])]
+        deps = [row for row in dependencies if action_id in (row.get("actions") or [])]
         action: Dict[str, Any] = {
             "id": action_id,
             "title": title,

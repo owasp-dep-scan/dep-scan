@@ -957,7 +957,7 @@ def build_cbom(
                     properties.append(
                         {
                             "name": name,
-                            "value": value.lower() if isinstance(value, bool) else str(value),
+                            "value": str(value).lower() if isinstance(value, bool) else str(value),
                         }
                     )
             if properties:
