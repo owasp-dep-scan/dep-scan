@@ -127,6 +127,22 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
             actions.append("resign")
     if klass in _SIGNATURE_CLASSES:
         actions.append("resign")
+    if kind in (
+        "public-key",
+        "private-key",
+        "key",
+        "related-crypto-material",
+        "material",
+    ) and klass in (
+        "quantum-vulnerable-public-key",
+        "quantum-vulnerable-signature",
+        "quantum-vulnerable-key-establishment",
+        "below-minimum-strength",
+    ):
+        # A classical key is re-issued with what it protects, the way
+        # cdxgen groups key material under resign.
+        if "resign" not in actions:
+            actions.append("resign")
     tls_effective = _text(facts, "cdx:crypto:tls:effectiveKeyExchange")
     tls_configured = _text(facts, "cdx:crypto:tls:configuredHybridPq")
     tls_default = _text(facts, "cdx:crypto:tls:defaultKeyExchange")

@@ -438,6 +438,35 @@ def _rank_key(row: Dict[str, Any], context: Optional[Dict[str, Any]]) -> Tuple[A
     return (rank, exposure_rank, kind_rank, deadline, str(row.get("name") or ""))
 
 
+def _document_row(uses, use_row, identity, file, name):
+    """The row a BOM document component belongs to: the record row of the
+    same use when one exists, so a use two producers name is one row, not
+    two. A record row matches by identity at the same file; lacking that,
+    by the same name at the same file when neither identity names an OID
+    the other contradicts (a key whose record identity is its fingerprint
+    and whose document identity is its name)."""
+    candidates = [
+        row
+        for (_type, ident, row_file), row in uses.items()
+        if row_file == file and ident == identity[1]
+    ]
+    if candidates:
+        return candidates[0]
+    if name:
+        for (_type, _ident, row_file), row in uses.items():
+            if row_file != file:
+                continue
+            known_name = _text(row["_facts"].get("algorithm")) or _identity_name(row["identity"])
+            if known_name != name:
+                continue
+            known_oid = _identity_field(row["identity"], "oid")
+            doc_oid = _identity_field(identity[1], "oid")
+            if known_oid and doc_oid and known_oid != doc_oid:
+                continue
+            return row
+    return use_row(identity, file)
+
+
 def _asset_rows(
     records: List[Any],
     findings: List[Dict[str, Any]],
@@ -544,6 +573,11 @@ def _asset_rows(
 
     # Assets only a BOM document names (no record reached them): one row
     # per component, at its stated location when it has one.
+    by_ref = {
+        str(component.get("bom-ref")): component
+        for component in document_components
+        if _text(component.get("bom-ref"))
+    }
     for component in document_components:
         if component.get("type") != "cryptographic-asset":
             continue
@@ -558,19 +592,19 @@ def _asset_rows(
         if identity is None:
             continue
         location_text = _first(props, "cdx:crypto:sourceLocation") or ""
-        file = location_text.rsplit(":", 1)[0] if ":" in location_text else location_text
-        row = use_row(identity, file or "")
-        for spelling in [location_text] + [
+        spellings = [location_text] + [
             str(occ.get("location") or "")
             for occ in (component.get("evidence") or {}).get("occurrences") or []
             if isinstance(occ, dict)
-        ]:
-            if not spelling:
-                continue
-            entry: Dict[str, Any] = {"file": spelling}
-            head, _, tail = spelling.rpartition(":")
-            if head and tail.isdigit():
-                entry = {"file": head, "line": int(tail)}
+        ]
+        spellings = [spelling for spelling in spellings if spelling]
+        file = _parse_spelling(spellings[0])[0] if spellings else ""
+        row = _document_row(uses, use_row, identity, file, _text(component.get("name")))
+        for spelling in spellings:
+            parsed_file, line = _parse_spelling(spelling)
+            entry: Dict[str, Any] = {"file": parsed_file}
+            if line is not None:
+                entry["line"] = line
             if entry not in row["locations"]:
                 row["locations"].append(entry)
         if ref:
@@ -595,6 +629,18 @@ def _asset_rows(
                 else None,
             },
         )
+        # A key's class is its algorithm's: cdxgen derives it through the
+        # algorithmRef when it classifies a CBOM for its own view, and the
+        # key component itself carries no class property.
+        material = crypto.get("relatedCryptoMaterialProperties")
+        algorithm_ref = _text(material.get("algorithmRef")) if isinstance(material, dict) else None
+        if algorithm_ref and "cdx:crypto:pqc:class" not in row["_facts"]:
+            algorithm_component = by_ref.get(algorithm_ref)
+            if isinstance(algorithm_component, dict):
+                klass = _first(_component_properties(algorithm_component), "cdx:crypto:pqc:class")
+                if klass:
+                    row["_facts"]["cdx:crypto:pqc:class"] = klass
+                    row["_facts"]["_algorithmRefClass"] = klass
         provider = providers.get(ref or "")
         if provider is not None:
             _merge_facts(row["_facts"], {"_provider": provider})
@@ -697,6 +743,7 @@ def _finish_asset_row(
     policy: str,
     documents: List[Dict[str, Any]],
 ) -> None:
+    facts.pop("_algorithmRefClass", None)
     props_cdx = {key: value for key, value in facts.items() if isinstance(key, str)}
     # Provider facts (library readiness, TLS/SSH defaults) ride beside the
     # asset's own: prefix them so the readiness reader finds both.
@@ -885,6 +932,17 @@ def _identity_field(identity: str, field: str) -> Optional[str]:
 
 def _identity_name(identity: str) -> str:
     return _identity_field(identity, "name") or _identity_field(identity, "oid") or identity
+
+
+def _parse_spelling(spelling: str) -> Tuple[str, Optional[int]]:
+    """A cdxgen location spelling (``file``, ``file:line`` or
+    ``file:line:column``) as its file and line."""
+    parts = spelling.split(":")
+    numbers: List[int] = []
+    while len(parts) > 1 and parts[-1].isdigit() and len(numbers) < 2:
+        numbers.append(int(parts.pop()))
+    numbers.reverse()
+    return ":".join(parts), (numbers[0] if numbers else None)
 
 
 def _tls_reachable(refs: List[str], documents: List[Dict[str, Any]]) -> bool:
