@@ -1,0 +1,18 @@
+packages/analysis-lib/tests/test_findings_schema.py
+  h_0926447d100ad2 72,114-115
+test/test_memory_safety_posture.py
+  h_0926447d100ad2 431-444,457
+test/test_v7_validate_report.py
+  h_0926447d100ad2 342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "600c953690f4fd631b5faa6a17361aeff7db9697",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
