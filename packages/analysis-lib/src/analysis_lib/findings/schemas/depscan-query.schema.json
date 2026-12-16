@@ -126,6 +126,36 @@
           "enum": ["misuse", "migration"],
           "description": "Matches crypto findings by kind: misuse for a weakness exploitable today, migration for an algorithm that is correct today but must move for the post-quantum transition. Findings of other categories never match."
         },
+        "crypto_function": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches crypto findings by the function the algorithm serves in the use the finding is about, as the producer states it (key-agree, sign, encrypt, hash, and the rest). A finding whose producer stated no function matches nothing here."
+        },
+        "crypto_class": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches crypto findings by the NIST IR 8547 class cdxgen assigns the algorithm, for example quantum-vulnerable-key-establishment, quantum-vulnerable-signature or hash-sha1. The class is policy stated by cdxgen; a finding about an asset cdxgen did not classify matches nothing."
+        },
+        "cnsa_status": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches crypto findings by the CNSA status cdxgen assigns the algorithm: cnsa-2.0, cnsa-1.0 or outside-cnsa. An asset with no CNSA row matches nothing, whatever its IR 8547 class."
+        },
+        "pqc_action": {
+          "type": "string",
+          "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "description": "Matches migration findings by the post-quantum migration action they sit under, the six ids of the advisory's actions in cdxgen's migration view: a TLS finding under tls, a classical CA under ca, a long-lived signing key under resign, a library below its first post-quantum version under update, and what cannot be upgraded under triage. Misuse findings carry no action and never match."
+        },
+        "pq_ready_from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches findings whose providing library first offers a post-quantum API at the named version, as cdxgen states it (for example 1.79 for Bouncy Castle, 1.24 for Go). A finding whose scan recorded no library readiness matches nothing."
+        },
+        "effective_kex": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matches findings by the effective key exchange cdxgen resolved for the asset, observed over configured over default: classical, hybrid-pq or pre-standard-hybrid for TLS, and the SSH exchange name for SSH. A finding about an asset with no resolved key exchange matches nothing."
+        },
         "fixable": {
           "type": "boolean",
           "description": "Matches by whether the finding records at least one fixed version."

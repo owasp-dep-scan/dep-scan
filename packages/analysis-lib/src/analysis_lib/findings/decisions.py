@@ -1335,6 +1335,31 @@ def _fact_crypto_kind(finding, key, value, context) -> bool:
     return finding_properties_map(finding).get("crypto.kind", "") == str(value)
 
 
+def _fact_crypto_function(finding, key, value, context) -> bool:
+    stated = finding_properties_map(finding).get("crypto:function", "")
+    if stated:
+        return stated == str(value)
+    return any(
+        isinstance(location, dict) and location.get("function") == str(value)
+        for location in finding.get("locations") or []
+        if isinstance(location, dict)
+    )
+
+
+def _fact_crypto_property(name):
+    def evaluate(finding, key, value, context) -> bool:
+        return finding_properties_map(finding).get(name, "") == str(value)
+
+    return evaluate
+
+
+_fact_crypto_class = _fact_crypto_property("crypto:pqc-class")
+_fact_cnsa_status = _fact_crypto_property("crypto:cnsa-status")
+_fact_pqc_action = _fact_crypto_property("crypto:pqc-action")
+_fact_pq_ready_from = _fact_crypto_property("crypto:pq-ready-from")
+_fact_effective_kex = _fact_crypto_property("crypto:effective-kex")
+
+
 def _fact_fixable(finding, key, value, context) -> bool:
     return finding_is_fixable(finding) is bool(value)
 
@@ -1375,6 +1400,12 @@ _FACT_EVALUATORS = {
     "usage_data": _fact_usage_data,
     "audit_mode": _fact_audit_mode,
     "crypto_kind": _fact_crypto_kind,
+    "crypto_function": _fact_crypto_function,
+    "crypto_class": _fact_crypto_class,
+    "cnsa_status": _fact_cnsa_status,
+    "pqc_action": _fact_pqc_action,
+    "pq_ready_from": _fact_pq_ready_from,
+    "effective_kex": _fact_effective_kex,
     "fixable": _fact_fixable,
     "rule": _fact_rule,
     "purl": _fact_purl,

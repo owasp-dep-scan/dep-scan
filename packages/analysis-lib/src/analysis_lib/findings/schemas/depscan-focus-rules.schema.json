@@ -121,6 +121,24 @@
             "crypto_kind": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/crypto_kind"
             },
+            "crypto_function": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/crypto_function"
+            },
+            "crypto_class": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/crypto_class"
+            },
+            "cnsa_status": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/cnsa_status"
+            },
+            "pqc_action": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/pqc_action"
+            },
+            "pq_ready_from": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/pq_ready_from"
+            },
+            "effective_kex": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/effective_kex"
+            },
             "fixable": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/fixable"
             },
