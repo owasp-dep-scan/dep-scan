@@ -1,0 +1,20 @@
+documentation/docs/integrate/mcp.mdx
+  h_0926447d100ad2 3,161,175,183
+documentation/docs/reference/cli.mdx
+  h_0926447d100ad2 21
+documentation/docs/targets/crypto.mdx
+  h_0926447d100ad2 82-136
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  h_0926447d100ad2 173-174,199,229,239,243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "837922ade9c96667831b4529506031e0059b32e4",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
