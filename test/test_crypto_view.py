@@ -70,6 +70,10 @@ def test_go_122_defaults_classical_and_go_124_turns_hybrid_without_code_change()
     assert "X25519MLKEM768" not in default["groups"]
     assert "tls" in stack["actions"]
     assert stack["step"] == "upgrade to 1.24.0 or later"
+    tls_asset = _asset(before, "TLS")
+    assert tls_asset["readiness"]["tlsDefault"]["value"] == "classical"
+    assert tls_asset["readiness"]["tlsDefault"]["hybridPqFrom"] == "1.24.0"
+    assert tls_asset["step"] == "upgrade to 1.24.0 or later"
     stdlib = _dependency(before, "stdlib")
     assert stdlib["readiness"]["library"]["hasPqApi"] is False
     assert stdlib["readiness"]["library"]["readyFrom"] == "1.24"
@@ -129,6 +133,45 @@ def test_agility_absent_is_not_assessed_with_its_issue():
     assert view["projectAgility"]["issue"] == "cdxgen#4968"
 
 
+def test_documents_for_scan_reads_the_manifest_path_entries(tmp_path):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "bom.cdx.json").write_text(
+        json.dumps(_document("go-1.22", "go-1.22.cbom.json")), encoding="utf-8"
+    )
+    manifest = {
+        "files": [
+            {
+                "path": "bom.cdx.json",
+                "role": "bom",
+                "producer": "cdxgen",
+                "sha256": "0" * 64,
+            }
+        ]
+    }
+    documents = crypto_view.documents_for_scan(str(reports), manifest)
+    assert len(documents) == 1
+    view = crypto_view.crypto_facts(str(reports), [], manifest)
+    dependencies = {row["name"]: row for row in view["dependencies"]}
+    assert "stdlib" in dependencies
+    assert dependencies["stdlib"]["readiness"]["library"]["readyFrom"] == "1.24"
+    assert "example.com/x" in dependencies
+    assert dependencies["example.com/x"]["readiness"]["tlsDefault"]["value"] == "classical"
+
+
+def test_missing_readiness_cells_state_their_reason():
+    view = _view("openssh", "openssh.cbom.json")
+    row = _asset(view, "x25519")
+    assert row["readiness"]["effectiveKex"] == {
+        "notAssessed": "not found in this scan for this asset"
+    }
+    assert row["readiness"]["agility"]["issue"] == "cdxgen#4968"
+    exported = {item["algorithm"]: item for item in crypto_view.export_rows(view)}
+    assert "cdxgen#4968" in exported["x25519"]["agility"]
+    assert "not found in this scan" in exported["x25519"]["effectiveKex"]
+    assert "not found in this scan" in exported["x25519"]["tlsDefault"]
+
+
 def test_no_readiness_number_anywhere():
     for parts in (
         ("bouncycastle", "bouncycastle.cbom.json"),
@@ -136,8 +179,8 @@ def test_no_readiness_number_anywhere():
         ("openssh", "openssh.cbom.json"),
     ):
         text = json.dumps(_view(*parts)).lower()
-        for word in ("percent", "score", "readiness: 0", "readiness%"):
-            assert word not in text or word == "score" and "no score" not in text
+        for marker in ("percent", "percentage", "readiness%", "readiness: 0", "readinessscore"):
+            assert marker not in text
 
 
 # --- empty and not-run states -----------------------------------------------------
@@ -349,7 +392,11 @@ def test_export_columns_start_with_cbom_csv_and_guard_formulas():
     assert any(row["algorithm"] == "x25519" for row in rows)
     exported = crypto_view.export_document(view)
     assert exported["columns"][0] == "component"
+    assert "project" in exported["columns"]
     assert exported["rows"]
+    bc_exported = crypto_view.export_document(_view("bouncycastle", "bouncycastle.cbom.json"))
+    assert bc_exported["rows"][0]["project"] == "bcprobe"
+    assert any(row["rowType"] == "dependency" for row in bc_exported["rows"])
 
 
 # --- selectors ---------------------------------------------------------------------
@@ -467,100 +514,175 @@ def test_console_short_form_lines():
     assert "x25519" in text
 
 
+def test_readiness_facts_show_under_tls_and_update_actions():
+    text = crypto_view.readiness_text(
+        _asset(_view("openssh", "openssh.cbom.json"), "x25519")["readiness"]
+    )
+    assert "agility: not assessed (cdxgen#4968:" in text
+    assert "effective kex: not assessed (not found in this scan for this asset)" in text
+
+    go_console = Console(width=300, record=True, file=io.StringIO())
+    crypto_view.print_tables(
+        crypto_view.view([], [], None, documents=[_document("go-1.22", "go-1.22.cbom.json")]),
+        go_console,
+    )
+    go_view = crypto_view.view([], [], None, documents=[_document("go-1.22", "go-1.22.cbom.json")])
+    go_text = go_console.export_text()
+    assert "Readiness" in go_text
+    go_stack = _dependency(go_view, "example.com/x")
+    readiness = crypto_view.readiness_text(go_stack["readiness"])
+    assert "TLS default: classical (hybrid from 1.24.0)" in readiness
+    assert "effective kex: not assessed (not found in this scan for this asset)" in readiness
+
+    bc_view = _view("bouncycastle", "bouncycastle.cbom.json")
+    bc_console = Console(width=300, record=True, file=io.StringIO())
+    crypto_view.print_tables(bc_view, bc_console)
+    bc_text = bc_console.export_text()
+    assert "Readiness" in bc_text
+    bc_readiness = crypto_view.readiness_text(bc_view["dependencies"][0]["readiness"])
+    assert "library: post-quantum API from 1.79 (has no post-quantum API yet)" in bc_readiness
+    assert "agility: not assessed (cdxgen#4968:" in bc_readiness
+
+
 def test_all_surfaces_say_the_same_short_form(tmp_path, monkeypatch):
+    """The console, depscan.txt, report --level 2, the HTML section and the
+    MCP tool render one view: the text outputs are equal and the HTML and
+    MCP carry the same rows and values."""
+    from html import unescape
     from types import SimpleNamespace
 
+    from analysis_lib.evidence import store
     from depscan.lib import html_report, pipeline, report as report_lib
 
-    document = _surface_document()
-    lines = [
-        line
-        for section in crypto_view.short_rows(document)
-        for line in section["rows"]
-        if "x25519" in line
-    ]
-    assert lines
+    documents = [_document("openssh", "openssh.cbom.json")]
+    manifest = _manifest_with_context()
+    manifest["files"] = [{"file": "depscan.cbom.json", "role": "cbom"}]
+    document = crypto_view.view([], [], manifest, documents=documents)
+    lines = [line for section in crypto_view.short_rows(document) for line in section["rows"]]
+    assert any("x25519" in line for line in lines)
 
     # Console (the verb's own rendering).
-    console = Console(width=200, record=True, file=io.StringIO())
+    console = Console(width=250, record=True, file=io.StringIO())
     crypto_view.print_short_form(document, console)
     console_text = console.export_text()
-    assert lines[0] in console_text
+    for line in lines:
+        assert line in console_text
 
     # depscan.txt at scan time: the pipeline renders the same short form
     # from the live records and the scan's BOM documents.
-    scan_dir = SimpleNamespace(analyzers=[], stages=[])
+    scan_dir = SimpleNamespace(analyzers=manifest["analyzers"], stages=[])
     ctx = SimpleNamespace(
         args=SimpleNamespace(no_vuln_table=False),
         scan_dir=scan_dir,
         scans=[SimpleNamespace(bom_files=[os.path.join(DATA, "openssh", "openssh.cbom.json")])],
         evidence_records=[],
         grading_rules=None,
-        depscan_options={"crypto": {"owner": "netops"}},
+        depscan_options=manifest["options"],
     )
     recorded = Console(width=250, record=True, file=io.StringIO())
     monkeypatch.setitem(pipeline._FINDINGS_WHEN, "crypto", lambda _ctx: True)
     monkeypatch.setattr(pipeline, "_finding_converter_kwargs", lambda _ctx: {})
     pipeline._render_crypto(ctx, target=recorded)
-    txt_text = recorded.export_text()
-    assert lines[0] in txt_text
+    assert recorded.export_text() == console_text
 
     # report --level 2: a saved directory rendered through report.
     reports = tmp_path / "reports"
     reports.mkdir()
-    (reports / "depscan.cbom.json").write_text(
-        json.dumps(_document("openssh", "openssh.cbom.json")), encoding="utf-8"
-    )
-    manifest = _manifest_with_context()
-    manifest["files"] = [{"file": "depscan.cbom.json", "role": "cbom"}]
+    (reports / "depscan.cbom.json").write_text(json.dumps(documents[0]), encoding="utf-8")
+    store.build(str(reports / "evidence.db"), [])
     fake_result = SimpleNamespace(
         reports_dir=str(reports),
         manifest=manifest,
-        findings=[_finding()],
+        findings=[],
         types=[],
     )
     saved = Console(width=250, record=True, file=io.StringIO())
     monkeypatch.setattr(report_lib, "console", saved)
     report_lib._render_crypto_view(fake_result)
-    level2_text = saved.export_text()
-    assert lines[0] in level2_text
+    assert saved.export_text() == console_text
 
     # The HTML report carries the same lines in its crypto section.
     html = html_report.render_documents(
-        findings=[_finding()],
+        findings=[],
         manifest={"depscanVersion": "7.0.0"},
         out_path=str(tmp_path / "report.html"),
         crypto=document,
     )
     assert 'id="crypto"' in html
-    assert "x25519" in html
+    decoded = unescape(html)
+    for section in crypto_view.short_rows(document):
+        if not section["count"]:
+            continue
+        assert section["title"] in decoded
+        for line in section["rows"]:
+            assert line in decoded
+    for row in document["notAssessed"]:
+        assert str(row["reason"]) in decoded
 
-    # The MCP tool pages the same view.
+    # The MCP tool pages the same view: every row and the action counts match.
     from depscan.mcp_server import tools as mcp_tools
 
     def fake_loaded(_scan_dir, _roots):
         return SimpleNamespace(
             handle="sc-0123456789ab",
-            findings=[_finding()],
+            findings=[],
             manifest=manifest,
             reports_dir=str(reports),
         )
 
     monkeypatch.setattr(mcp_tools, "_loaded_scan", fake_loaded)
     page, items, _dir = mcp_tools.list_crypto_tool(
-        {"scan_dir": str(reports), "limit": 2}, (str(tmp_path),)
+        {"scan_dir": str(reports), "limit": 50}, (str(tmp_path),)
     )
-    assert page["total"] >= 1
-    assert {a["id"] for a in page["actions"]} == {
-        "inventory",
-        "tls",
-        "ca",
-        "resign",
-        "update",
-        "triage",
+    assert page["assets"] == document["assets"]
+    assert page["dependencies"] == document["dependencies"]
+    assert page["findings"] == document["findings"]
+    assert page["notAssessed"] == document["notAssessed"]
+    assert page["actions"] == [
+        {"id": action["id"], "title": action["title"], "count": action["count"]}
+        for action in document["actions"]
+    ]
+    assert items
+
+
+def test_a_manifest_recording_the_crypto_context_validates():
+    from analysis_lib.findings.schemas import validate
+
+    path = os.path.join(
+        os.path.dirname(__file__), "data", "scan-directory", "depscan.manifest.json"
+    )
+    with open(path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    manifest["options"] = {
+        "crypto": {
+            "data_lifetime_years": 25,
+            "impact": "high",
+            "owner": "platform-team",
+            "internet_facing": True,
+            "non_upgradable": [
+                {
+                    "kind": "path",
+                    "path": "legacy/",
+                    "subject": "legacy/",
+                    "reason": "vendor frozen firmware",
+                }
+            ],
+        }
     }
-    names = {row.get("name") for row in page["assets"]}
-    assert "x25519" in names or page["total"] > len(page["assets"])
+    validate("depscan-manifest", manifest)
+
+
+def test_mcp_list_crypto_reads_a_saved_scan_with_context(monkeypatch, saved_crypto_scan):
+    from depscan.mcp_server import tools as mcp_tools
+
+    page, items, _dir = mcp_tools.list_crypto_tool(
+        {"scan_dir": str(saved_crypto_scan)}, (str(saved_crypto_scan.parent),)
+    )
+    assert page["projectContext"]["owner"] == "platform-team"
+    assert page["actions"]
+    assert page["assets"]
+    assert items
+    assert "grounding" not in page  # attached over the protocol, not by the tool itself
 
 
 def test_mcp_crypto_pages_every_list_once(tmp_path, monkeypatch):
@@ -611,6 +733,138 @@ def test_mcp_crypto_pages_every_list_once(tmp_path, monkeypatch):
     assert len(seen["findings"]) == total_findings
     assert len(seen["notAssessed"]) == total_not_assessed
     assert len({row["identity"] for row in seen["assets"]}) == len(seen["assets"])
+
+
+def _crypto_cli(monkeypatch, argv):
+    import sys
+
+    from depscan import cli
+
+    monkeypatch.setattr(sys, "argv", ["depscan", *argv])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    return excinfo.value.code
+
+
+@pytest.fixture
+def saved_crypto_scan(tmp_path):
+    """A loadable saved scan directory carrying the recorded OpenSSH CBOM
+    and a project context in its manifest options."""
+    target = tmp_path / "scan"
+    shutil.copytree(os.path.join(os.path.dirname(__file__), "data", "scan-directory"), target)
+    shutil.copy(_openssh_document_path(), target / "depscan.cbom.json")
+    manifest = json.loads((target / "depscan.manifest.json").read_text(encoding="utf-8"))
+    manifest.setdefault("options", {})["crypto"] = {
+        "owner": "platform-team",
+        "data_lifetime_years": 25,
+    }
+    (target / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return target
+
+
+def _openssh_document_path():
+    return os.path.join(DATA, "openssh", "openssh.cbom.json")
+
+
+def test_an_unknown_crypto_key_is_refused_before_a_scan(monkeypatch, capfd, tmp_path):
+    config = tmp_path / "depscan.toml"
+    config.write_text('[crypto]\nownr = "platform-team"\n', encoding="utf-8")
+    for argv in (
+        ["config", "show", "--config", str(config), "--format", "json"],
+        ["scan", str(tmp_path), "--config", str(config), "--format", "json"],
+    ):
+        code = _crypto_cli(monkeypatch, argv)
+        assert code == 2
+        error = json.loads(capfd.readouterr().out)
+        message = error["error"]["message"]
+        assert "crypto configuration" in message
+        assert "unknown key 'ownr'" in message
+        assert "data_lifetime_years" in message
+
+
+def test_crypto_verb_json_validates_and_action_filters(monkeypatch, capfd, saved_crypto_scan):
+    from analysis_lib.findings.schemas import validate
+
+    code = _crypto_cli(monkeypatch, ["crypto", str(saved_crypto_scan), "--format", "json"])
+    assert code == 0
+    document = json.loads(capfd.readouterr().out)
+    validate("depscan-crypto", document)
+    assert document["projectContext"]["owner"] == "platform-team"
+    counts = {action["id"]: action["count"] for action in document["actions"]}
+    assert counts["ca"] == 0 and counts["inventory"] == 3 and counts["triage"] == 2
+    assert len(document["assets"]) == 3
+
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--action", "triage", "--format", "json"],
+    )
+    assert code == 0
+    narrowed = json.loads(capfd.readouterr().out)
+    validate("depscan-crypto", narrowed)
+    assert [action["id"] for action in narrowed["actions"]] == ["triage"]
+    assert narrowed["assets"]
+    assert all("triage" in row["actions"] for row in narrowed["assets"])
+    assert all("triage" in row["actions"] for row in narrowed["dependencies"])
+
+
+def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, saved_crypto_scan):
+    from analysis_lib.findings.schemas import validate
+
+    code = _crypto_cli(monkeypatch, ["crypto", str(saved_crypto_scan), "--export", "csv"])
+    assert code == 0
+    csv_text = capfd.readouterr().out
+    header = csv_text.splitlines()[0]
+    assert header.startswith("component,version,algorithm,oid,function,keySize,location,exposure,")
+    assert "pqcClass" in header and "effectiveKex" in header
+    assert len(csv_text.splitlines()) >= 3
+
+    out_file = tmp_path / "inventory.csv"
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--export", "csv", "-o", str(out_file)],
+    )
+    assert code == 0
+    assert capfd.readouterr().out == ""
+    assert out_file.read_text(encoding="utf-8") == csv_text
+
+    code = _crypto_cli(monkeypatch, ["crypto", str(saved_crypto_scan), "--export", "json"])
+    assert code == 0
+    exported = json.loads(capfd.readouterr().out)
+    assert exported["columns"][0] == "component"
+    assert exported["rows"]
+
+    code = _crypto_cli(
+        monkeypatch,
+        [
+            "crypto",
+            str(saved_crypto_scan),
+            "--policy",
+            "cnsa-2.0",
+            "--since",
+            "baseline-scan",
+            "--format",
+            "json",
+        ],
+    )
+    assert code == 0
+    document = json.loads(capfd.readouterr().out)
+    validate("depscan-crypto", document)
+    assert document["policy"] == "cnsa-2.0"
+    assert document["since"]["available"] is False
+    assert "progress view" in document["since"]["reason"]
+
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--export", "csv", "--format", "json"],
+    )
+    assert code == 2
+    error = json.loads(capfd.readouterr().out)
+    assert error["error"]["exitCode"] == 2
+    code = _crypto_cli(
+        monkeypatch, ["crypto", str(saved_crypto_scan), "--limit", "0", "--format", "json"]
+    )
+    assert code == 2
+    assert json.loads(capfd.readouterr().out)["error"]["exitCode"] == 2
 
 
 def test_crypto_document_validates_against_its_schema(tmp_path):

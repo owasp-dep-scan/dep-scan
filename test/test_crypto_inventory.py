@@ -61,6 +61,32 @@ def test_the_cbom_keeps_the_crypto_assets_and_their_providers():
     assert all(dep["ref"] in refs for dep in cbom.get("dependencies") or [])
 
 
+def test_the_cbom_carries_the_project_context_on_its_metadata_component():
+    document = {
+        "metadata": {"component": {"type": "application", "name": "app", "bom-ref": "app"}},
+        "components": [
+            _crypto_component("crypto/algorithm/MD5@1.2.840.113549.2.5", oid="1.2.840.113549.2.5")
+        ],
+    }
+    cbom = build_cbom(
+        [document],
+        project_context={
+            "data_lifetime_years": 25,
+            "impact": "high",
+            "owner": "platform-team",
+            "internet_facing": True,
+        },
+    )
+    assert cbom is not None
+    properties = {
+        prop["name"]: prop["value"] for prop in cbom["metadata"]["component"]["properties"]
+    }
+    assert properties["depscan:crypto:dataLifetimeYears"] == "25"
+    assert properties["depscan:crypto:impact"] == "high"
+    assert properties["depscan:crypto:owner"] == "platform-team"
+    assert properties["depscan:crypto:internetFacing"] == "true"
+
+
 def test_the_cbom_writes_no_key_material():
     secret = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCX8s4v"
     document = {

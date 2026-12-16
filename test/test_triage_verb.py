@@ -106,6 +106,28 @@ def test_set_appends_and_keeps_comments_and_order(tmp_path, monkeypatch):
     assert str(entries[1]["advisory"]) == "CVE-2024-1111"
 
 
+def test_set_records_owner_mitigation_and_due(tmp_path, monkeypatch):
+    file = _write(tmp_path / "decisions.toml", COMMENTED_FILE)
+    argv = _set_argv(
+        file,
+        "--owner",
+        "netops",
+        "--mitigation",
+        "isolated behind the jump host",
+        "--due",
+        "2027-01-01T00:00:00Z",
+    )
+    assert run_main(monkeypatch, argv) == 0
+    entry = _tables(file)[1]
+    assert str(entry["owner"]) == "netops"
+    assert str(entry["mitigation"]) == "isolated behind the jump host"
+    assert str(entry["due"]) == "2027-01-01T00:00:00Z"
+    listed = api.triage_entries(file=file)
+    matching = [item for item in listed["entries"] if item.get("owner") == "netops"]
+    assert matching and matching[0]["mitigation"] == "isolated behind the jump host"
+    assert matching[0]["due"] == "2027-01-01T00:00:00Z"
+
+
 def test_set_updates_the_same_selector_in_place(tmp_path, monkeypatch):
     file = _write(tmp_path / "decisions.toml", COMMENTED_FILE)
     assert run_main(monkeypatch, _set_argv(file)) == 0

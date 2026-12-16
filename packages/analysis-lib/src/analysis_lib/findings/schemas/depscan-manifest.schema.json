@@ -93,6 +93,59 @@
     },
     "options": {
       "type": "object",
+      "properties": {
+        "crypto": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "data_lifetime_years": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "impact": {
+              "type": "string",
+              "enum": ["low", "moderate", "high"]
+            },
+            "owner": {
+              "type": "string"
+            },
+            "internet_facing": {
+              "type": "boolean"
+            },
+            "non_upgradable": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "purl": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "description": "The [crypto] project context table of depscan.toml, as normalized when the scan started: data lifetime, impact, owner, internet-facing override and the non-upgradable entries with their reasons."
+        }
+      },
       "additionalProperties": {
         "type": [
           "string",

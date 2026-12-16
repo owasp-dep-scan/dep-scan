@@ -183,9 +183,6 @@ def _readiness(
     facts: Dict[str, Any],
     *,
     agility_anywhere: bool,
-    library_anywhere: bool,
-    tls_anywhere: bool,
-    effective_anywhere: bool,
 ) -> Dict[str, Any]:
     """The readiness facts of one asset or dependency from the properties
     cdxgen wrote about it (``facts`` maps the ``cdx:crypto:*`` names to
@@ -201,6 +198,7 @@ def _readiness(
             return None
         return value.lower() == "true"
 
+    missing = {"notAssessed": "not found in this scan for this asset"}
     readiness: Dict[str, Any] = {}
     # Agility: cdxgen writes it only for occurrences with a name source.
     source = text("cdx:crypto:agility:algorithmSource")
@@ -212,7 +210,7 @@ def _readiness(
             "configurationKeys": text("cdx:crypto:agility:configurationKeys"),
         }
     elif agility_anywhere:
-        readiness["agility"] = {"notAssessed": "not found in this scan for this asset"}
+        readiness["agility"] = dict(missing)
     else:
         readiness["agility"] = {
             "notAssessed": (
@@ -229,12 +227,8 @@ def _readiness(
             "hasPqApi": boolean("cdx:crypto:pqc:libraryHasPqApi"),
             "source": text("cdx:crypto:pqc:librarySource"),
         }
-    elif library_anywhere:
-        readiness["library"] = {"notAssessed": "not found in this scan for this component"}
     else:
-        readiness["library"] = {
-            "notAssessed": "cdxgen states no first post-quantum version for this component"
-        }
+        readiness["library"] = dict(missing)
     # TLS stack default at the installed version.
     default_kex = text("cdx:crypto:tls:defaultKeyExchange")
     if default_kex:
@@ -248,12 +242,8 @@ def _readiness(
             "hybridPqSource": text("cdx:crypto:tls:hybridPqSource"),
             "inherited": text("cdx:crypto:tls:defaultInherited"),
         }
-    elif tls_anywhere:
-        readiness["tlsDefault"] = {"notAssessed": "not found in this scan for this component"}
     else:
-        readiness["tlsDefault"] = {
-            "notAssessed": "cdxgen states no TLS default for this component or stack"
-        }
+        readiness["tlsDefault"] = dict(missing)
     # Effective key exchange and forward secrecy.
     effective = text("cdx:crypto:tls:effectiveKeyExchange") or text(
         "cdx:crypto:ssh:effectiveKeyExchange"
@@ -266,19 +256,13 @@ def _readiness(
             "conflict": boolean("cdx:crypto:tls:effectiveConflict")
             or boolean("cdx:crypto:ssh:effectiveConflict"),
         }
-    elif effective_anywhere:
-        readiness["effectiveKex"] = {"notAssessed": "not found in this scan for this asset"}
     else:
-        readiness["effectiveKex"] = {
-            "notAssessed": "cdxgen resolved no effective key exchange for this asset"
-        }
+        readiness["effectiveKex"] = dict(missing)
     secrecy = boolean("cdx:crypto:tls:forwardSecrecy")
     if secrecy is not None:
         readiness["forwardSecrecy"] = {"value": secrecy}
     else:
-        readiness["forwardSecrecy"] = {
-            "notAssessed": "cdxgen states no forward secrecy for this asset"
-        }
+        readiness["forwardSecrecy"] = dict(missing)
     # SSH implementation default.
     ssh_default = text("cdx:crypto:ssh:defaultKeyExchange")
     ssh_kex = text("cdx:crypto:ssh:kexAlgorithms")
@@ -291,9 +275,7 @@ def _readiness(
             "mode": text("cdx:crypto:ssh:kexAlgorithmsMode"),
         }
     else:
-        readiness["sshDefault"] = {
-            "notAssessed": "cdxgen states no SSH default or configured key exchange here"
-        }
+        readiness["sshDefault"] = dict(missing)
     return readiness
 
 
@@ -304,7 +286,9 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
     if not isinstance(fact, dict):
         return "not assessed"
     if fact.get("notAssessed"):
-        return f"not assessed ({fact['notAssessed']})"
+        issue = fact.get("issue")
+        reason = str(fact["notAssessed"])
+        return f"not assessed ({issue}: {reason})" if issue else f"not assessed ({reason})"
     if name == "agility":
         return str(fact.get("value") or "not assessed")
     if name == "library":
@@ -813,7 +797,9 @@ def _finish_asset_row(
         root = metadata.get("component") if isinstance(metadata, dict) else None
         if isinstance(root, dict):
             for name, values in _component_properties(root).items():
-                if name.startswith("cdx:crypto:tls:default"):
+                if name.startswith("cdx:crypto:tls:default") or name.startswith(
+                    "cdx:crypto:tls:hybridPq"
+                ):
                     readiness_facts.setdefault(name, values[0] if len(values) == 1 else values)
     name = (
         _text(facts.get("algorithm"))
@@ -879,13 +865,7 @@ def _finish_asset_row(
     deadline = _deadline(facts, policy)
     if deadline:
         row["deadline"] = deadline
-    row["readiness"] = _readiness(
-        readiness_facts,
-        agility_anywhere=anywhere["agility"],
-        library_anywhere=anywhere["library"],
-        tls_anywhere=anywhere["tls"],
-        effective_anywhere=anywhere["effective"],
-    )
+    row["readiness"] = _readiness(readiness_facts, agility_anywhere=anywhere["agility"])
     if isinstance(provider, dict) and readiness_facts.get("cdx:crypto:pqc:libraryReadyFrom"):
         row["readiness"]["library"]["component"] = _text(provider.get("purl")) or _text(
             provider.get("name")
@@ -1074,13 +1054,7 @@ def _dependency_rows(
                 name_: (values[0] if len(values) == 1 else values)
                 for name_, values in props.items()
             }
-            readiness = _readiness(
-                facts,
-                agility_anywhere=anywhere["agility"],
-                library_anywhere=anywhere["library"],
-                tls_anywhere=anywhere["tls"],
-                effective_anywhere=anywhere["effective"],
-            )
+            readiness = _readiness(facts, agility_anywhere=anywhere["agility"])
             if readiness.get("library", {}).get("readyFrom"):
                 readiness["library"]["version"] = version
                 readiness["library"]["onPqVersion"] = readiness["library"].get("hasPqApi")
@@ -1101,7 +1075,7 @@ def _dependency_rows(
             ):
                 if _first(props, source):
                     row[target] = _first(props, source)
-            actions = ["inventory"]
+            actions = []
             if row.get("tlsDefault") == "classical":
                 actions.append("tls")
             if row.get("libraryHasPqApi") == "false":
@@ -1352,6 +1326,13 @@ def view(
         if isinstance(block, dict) and block.get("status") == "assessed"
     }
     crypto_findings = [_finding_summary(finding) for finding in held_findings]
+    project = ""
+    for document in held_documents:
+        metadata = document.get("metadata") if isinstance(document, dict) else None
+        root = metadata.get("component") if isinstance(metadata, dict) else None
+        if isinstance(root, dict) and _text(root.get("name")):
+            project = str(root["name"]).strip()
+            break
     actions = []
     for action_id, title, detail in ACTIONS:
         items = [row for row in assets if action_id in (row.get("actions") or [])]
@@ -1367,6 +1348,7 @@ def view(
         actions.append(action)
     document: Dict[str, Any] = {
         "policy": policy,
+        "project": project,
         "actions": actions,
         "assets": assets,
         "dependencies": dependencies,
@@ -1422,8 +1404,11 @@ def documents_for_scan(scan_dir: Any, manifest: Optional[Dict[str, Any]]) -> Lis
     if scan_dir and os.path.isfile(os.path.join(str(scan_dir), CBOM_FILE)):
         candidates.append(CBOM_FILE)
     for entry in (manifest or {}).get("files") or []:
-        if isinstance(entry, dict) and entry.get("role") in ("bom", "cbom") and entry.get("file"):
-            candidates.append(str(entry["file"]))
+        if not isinstance(entry, dict) or entry.get("role") not in ("bom", "cbom"):
+            continue
+        relative = entry.get("path") or entry.get("file")
+        if relative:
+            candidates.append(str(relative))
     for relative in candidates:
         if relative in seen:
             continue
@@ -1512,6 +1497,8 @@ def _item_line(row: Dict[str, Any]) -> str:
         if isinstance(first.get("line"), int):
             where += f":{first['line']}"
     parts = [str(row.get("name") or row.get("component") or "")]
+    if row.get("version"):
+        parts.append(f" {row['version']}")
     if where:
         parts.append(where)
     detail = []
@@ -1523,6 +1510,8 @@ def _item_line(row: Dict[str, Any]) -> str:
         detail.append(f"reach {row['reach']}")
     if row.get("grade"):
         detail.append(f"grade {row['grade']}")
+    if row.get("nonUpgradable"):
+        detail.append(f"non-upgradable: {row['nonUpgradable']}")
     if detail:
         parts.append(" (" + ", ".join(detail) + ")")
     if row.get("step"):
@@ -1551,6 +1540,20 @@ def short_rows(document: Dict[str, Any], cap: int = SHORT_ITEMS_CAP) -> List[Dic
             }
         )
     return sections
+
+
+def readiness_text(readiness: Optional[Dict[str, Any]]) -> str:
+    """All readiness facts of one row as one cell: each fact stated or not
+    assessed with its reason, never a score."""
+    labels = (
+        ("agility", "agility"),
+        ("library", "library"),
+        ("tlsDefault", "TLS default"),
+        ("effectiveKex", "effective kex"),
+        ("forwardSecrecy", "forward secrecy"),
+        ("sshDefault", "SSH default"),
+    )
+    return "; ".join(f"{label}: {_fact_summary(readiness or {}, key)}" for key, label in labels)
 
 
 def _empty_line(document: Dict[str, Any]) -> Optional[str]:
@@ -1604,20 +1607,16 @@ def print_tables(document: Dict[str, Any], console: Any) -> None:
             min_width=120,
             caption=f"count: {len(items)}",
         )
-        for header in (
-            "Item",
-            "Function",
-            "Class / CNSA",
-            "Reach",
-            "Grade",
-            "Owner",
-            "Due",
-            "Next step",
-        ):
+        show_readiness = action.get("id") in ("tls", "update")
+        headers = ["Item", "Function", "Class / CNSA", "Reach", "Grade", "Owner", "Due"]
+        if show_readiness:
+            headers.append("Readiness")
+        headers.append("Next step")
+        for header in headers:
             table.add_column(
                 header=header,
                 vertical="top",
-                overflow="fold" if header in ("Item", "Next step") else "ellipsis",
+                overflow="fold" if header in ("Item", "Readiness", "Next step") else "ellipsis",
             )
         for row in items:
             klass = ", ".join(
@@ -1628,7 +1627,7 @@ def print_tables(document: Dict[str, Any], console: Any) -> None:
                 )
                 if part
             )
-            table.add_row(
+            cells = [
                 escape(_item_line(row)),
                 escape(str(row.get("function") or "")),
                 escape(klass),
@@ -1636,8 +1635,11 @@ def print_tables(document: Dict[str, Any], console: Any) -> None:
                 escape(str(row.get("grade") or "-")),
                 escape(str(row.get("owner") or "")),
                 escape(str(row.get("due") or "")),
-                escape(str(row.get("step") or "no step stated by the toolchain")),
-            )
+            ]
+            if show_readiness:
+                cells.append(escape(readiness_text(row.get("readiness"))))
+            cells.append(escape(str(row.get("step") or "no step stated by the toolchain")))
+            table.add_row(*cells)
         console.print(table)
     not_assessed = document.get("notAssessed") or []
     if not_assessed:
@@ -1716,6 +1718,7 @@ EXPORT_COLUMNS = [
     "location",
     "exposure",
     "rowType",
+    "project",
     "pqcClass",
     "cnsaStatus",
     "reach",
@@ -1745,7 +1748,7 @@ def _csv_guard(value: Any) -> str:
     return text
 
 
-def _export_row(row: Dict[str, Any], row_type: str) -> Dict[str, Any]:
+def _export_row(row: Dict[str, Any], row_type: str, project: str = "") -> Dict[str, Any]:
     readiness = row.get("readiness") or {}
     locations = row.get("locations") or []
     location = ""
@@ -1771,6 +1774,7 @@ def _export_row(row: Dict[str, Any], row_type: str) -> Dict[str, Any]:
         "location": location,
         "exposure": row.get("exposure") or "",
         "rowType": row_type,
+        "project": project,
         "pqcClass": row.get("pqcClass") or "",
         "cnsaStatus": row.get("cnsaStatus") or "",
         "reach": row.get("reach") or "not assessed",
@@ -1800,8 +1804,9 @@ def export_rows(document: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The inventory export rows: one per algorithm use, then one per
     readiness dependency row (a library below its first post-quantum
     version may carry no asset use of its own)."""
-    rows = [_export_row(row, "asset") for row in document.get("assets") or []]
-    rows += [_export_row(row, "dependency") for row in document.get("dependencies") or []]
+    project = str(document.get("project") or "")
+    rows = [_export_row(row, "asset", project) for row in document.get("assets") or []]
+    rows += [_export_row(row, "dependency", project) for row in document.get("dependencies") or []]
     return rows
 
 

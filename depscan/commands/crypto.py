@@ -83,7 +83,9 @@ def register(subparsers) -> None:
         "--policy",
         choices=crypto_view.POLICIES,
         default=crypto_view.DEFAULT_POLICY,
-        help="The policy profile the ranking and deadlines follow (default: nist-ir-8547).",
+        help="The policy profile the view is built under and its JSON and export "
+        "carry (default: nist-ir-8547). The findings are those the scan's own "
+        "cbom-pqc run produced for its policy.",
     )
     parser.add_argument(
         "--since",
@@ -116,17 +118,22 @@ def register(subparsers) -> None:
 
 
 def _one_action(document: dict, action_id: str) -> dict:
-    """The view restricted to one action: its items, and the assets and
-    dependencies under it, with every other action's count kept."""
+    """The view restricted to one action: that action's entry with its
+    items and dependencies, and the assets and dependency readiness rows
+    under it. ``--policy`` and ``--since`` still apply, and the findings
+    and not-assessed rows ride unchanged."""
     narrowed = dict(document)
-    for action in narrowed.get("actions") or []:
-        if action.get("id") != action_id:
-            action["items"] = []
-            action["dependencies"] = []
-    if document.get("assets") is not None:
-        narrowed["assets"] = [
-            row for row in document["assets"] if action_id in (row.get("actions") or [])
-        ]
+    narrowed["actions"] = [
+        action for action in document.get("actions") or [] if action.get("id") == action_id
+    ]
+    narrowed["assets"] = [
+        row for row in document.get("assets") or [] if action_id in (row.get("actions") or [])
+    ]
+    narrowed["dependencies"] = [
+        row
+        for row in document.get("dependencies") or []
+        if action_id in (row.get("actions") or [])
+    ]
     return narrowed
 
 

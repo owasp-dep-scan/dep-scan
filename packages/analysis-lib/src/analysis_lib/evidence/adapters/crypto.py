@@ -88,6 +88,18 @@ _TOOL_LOCATION_PROPERTIES = {
 #: The property that carries a dosai crypto record's own id.
 _DOSAI_ID_PROPERTY = "cdx:dosai:crypto:id"
 
+#: The readiness facts a providing component states that a crypto asset's
+#: records carry beside their own: the first post-quantum library version,
+#: the TLS stack defaults and the SSH implementation defaults. A finding
+#: about the asset then selects on them (``pq_ready_from`` and the view's
+#: readiness cells), without every producer having to repeat them.
+_PROVIDER_FACT_PREFIXES = (
+    "cdx:crypto:pqc:library",
+    "cdx:crypto:tls:default",
+    "cdx:crypto:tls:hybridPq",
+    "cdx:crypto:ssh:default",
+)
+
 #: The properties that show a crypto component was read from a symbol or a
 #: position and not from text matching: an engine's own attribution
 #: (``cdx:<engine>:crypto:*``) or the source position cdxgen's source
@@ -1734,6 +1746,16 @@ def _bom_component_records(
                 ),
             )
         )
+    # A component the dependencies link as the provider of this asset
+    # (``provides``) contributes its readiness facts, unless the asset
+    # states the same fact itself.
+    provider_ref = ctx.index.provides.get(as_str(component.get("bom-ref")))
+    provider = ctx.components_by_ref.get(provider_ref) if provider_ref else None
+    provider_facts: Dict[str, List[str]] = {}
+    if isinstance(provider, dict):
+        for name, values in _properties(provider).items():
+            if name.startswith(_PROVIDER_FACT_PREFIXES) and name not in properties:
+                provider_facts[name] = values
     records = []
     for occurrence in occurrences or [{}]:
         rel = _relative_file(ctx.paths, occurrence.get("location"), source_root)
@@ -1744,6 +1766,7 @@ def _bom_component_records(
             {
                 key: value
                 for key, value in {
+                    **_bom_attributes(provider_facts),
                     **_bom_attributes(properties),
                     "algorithm": as_str(component.get("name")),
                     "primitive": as_str(

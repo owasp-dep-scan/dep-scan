@@ -8709,8 +8709,7 @@ def _render_crypto(ctx, *, target=None) -> None:
         project_context=context,
         context_source="depscan.toml" if context else None,
     )
-    if document.get("assets") or document.get("dependencies") or rows:
-        crypto_view.print_short_form(document, out)
+    crypto_view.print_short_form(document, out)
 
 
 def _render_services_ai(ctx, *, target=None) -> None:

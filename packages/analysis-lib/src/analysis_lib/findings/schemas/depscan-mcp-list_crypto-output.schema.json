@@ -115,7 +115,7 @@
         "file": {
           "type": "string",
           "minLength": 1,
-          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments. The file holds the whole paged document of that call, every list in full, while count counts only the rows of the page that would not fit."
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments. The file holds the paged document for that call (the page rows and the complete action summaries and project context), while count is the number of rows the page carries."
         },
         "count": {
           "type": "integer",

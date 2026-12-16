@@ -2171,6 +2171,40 @@ def _seed_memory_safety_evidence(scan_dir):
     return findings
 
 
+def test_list_crypto_returns_the_view_through_the_protocol(open_session, make_scan_dir):
+    scan_dir = make_scan_dir("crypto-view")
+    cbom = json.loads(
+        (DATA_DIR / "crypto-pq-readiness" / "openssh" / "openssh.cbom.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    (scan_dir / "depscan.cbom.json").write_text(json.dumps(cbom), encoding="utf-8")
+    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
+    manifest.setdefault("options", {})["crypto"] = {"owner": "platform-team"}
+    (scan_dir / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_crypto-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == 3
+    assert document["projectContext"] == {"owner": "platform-team"}
+    counts = {action["id"]: action["count"] for action in document["actions"]}
+    assert counts["inventory"] == 3 and counts["triage"] == 2
+    assert {row["name"] for row in document["assets"]} == {
+        "sshd_config",
+        "x25519",
+        "FFDH-2048",
+    }
+    assert document["grounding"]["counts"]["assets"]["total"] == 3
+    assert len(document["next"]) >= 2
+
+
 def test_list_memory_safety_returns_the_posture(open_session, make_scan_dir):
     scan_dir = make_scan_dir("plain")
     _seed_memory_safety_evidence(scan_dir)

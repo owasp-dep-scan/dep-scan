@@ -5,12 +5,16 @@
   "description": "The document `depscan crypto --format json` writes: a saved scan laid out under the six post-quantum migration actions (inventory, tls, ca, resign, update, triage, in cdxgen's ids and titles), with one row per cryptographic asset use, one readiness row per component that carries a post-quantum readiness fact, the crypto findings about them, the project context they were ranked with, and the explicit not-assessed list. Facts only, never a score and never a readiness percentage: a fact no producer wrote for an asset is not assessed with its reason.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["policy", "actions", "assets", "dependencies", "findings", "notAssessed", "coverage", "projectAgility", "projectContext"],
+  "required": ["policy", "project", "actions", "assets", "dependencies", "findings", "notAssessed", "coverage", "projectAgility", "projectContext"],
   "properties": {
     "policy": {
       "type": "string",
       "enum": ["nist-ir-8547", "cnsa-2.0"],
-      "description": "The policy profile the view ranks and deadlines by."
+      "description": "The policy profile the view is built under and its export carries. The rule findings are those the scan's own cbom-pqc run produced for its policy."
+    },
+    "project": {
+      "type": "string",
+      "description": "The scanned project's name, from the root component of its BOM documents; empty when no document names one."
     },
     "scanDir": {
       "type": "string",

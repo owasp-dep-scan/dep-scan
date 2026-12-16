@@ -923,6 +923,45 @@ def test_the_first_entry_of_one_kind_wins():
     assert [report.entry.index for report in application.shadowed] == [2]
 
 
+def test_owner_mitigation_and_due_reach_the_finding_and_vdr():
+    from analysis_lib.findings.decisions import annotate_vdr_analysis
+
+    vuln, finding = _vdr_pair()
+    entries = _document(
+        [
+            {
+                "finding": finding["id"],
+                "state": "in_triage",
+                "author": "alice",
+                "owner": "netops",
+                "mitigation": "isolated behind the jump host",
+                "due": "2027-01-01T00:00:00Z",
+            }
+        ]
+    ).triage
+    assert entries[0].owner == "netops"
+    application = apply_triage([finding], entries, now=NOW)
+    assert finding["triage"]["owner"] == "netops"
+    assert finding["triage"]["mitigation"] == "isolated behind the jump host"
+    assert finding["triage"]["due"] == "2027-01-01T00:00:00Z"
+    assert annotate_vdr_analysis([vuln], application) == 1
+    props = {prop["name"]: prop["value"] for prop in vuln["properties"]}
+    assert props["depscan:triage:owner"] == "netops"
+    assert props["depscan:triage:mitigation"] == "isolated behind the jump host"
+    assert props["depscan:triage:due"] == "2027-01-01T00:00:00Z"
+
+
+def test_a_due_date_that_is_not_rfc3339_is_refused_with_its_line():
+    with pytest.raises(DecisionsError) as excinfo:
+        parse_decisions_document(
+            '[[triage]]\nfinding = "dsf1:'
+            + "a" * 64
+            + '"\nstate = "in_triage"\nauthor = "alice"\ndue = "next spring"\n'
+        )
+    message = str(excinfo.value)
+    assert "line 5" in message and "due" in message
+
+
 def test_a_finding_keyed_decision_reaches_the_vdr():
     from analysis_lib.findings.decisions import annotate_vdr_analysis
 
