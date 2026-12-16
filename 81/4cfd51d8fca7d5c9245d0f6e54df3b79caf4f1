@@ -1,0 +1,50 @@
+depscan/api.py
+  h_0926447d100ad2 202-204,262-264,631-636
+depscan/cli_options.py
+  h_0926447d100ad2 572-574
+depscan/commands/config.py
+  h_0926447d100ad2 218-226,250-252
+depscan/commands/scan.py
+  h_0926447d100ad2 1243-1254,1379-1397
+depscan/commands/triage.py
+  h_0926447d100ad2 162-177,252-255,257-258,326-328
+depscan/lib/crypto_inventory.py
+  h_0926447d100ad2 851-867,877-879,951-965,992-994,1014-1025
+depscan/lib/crypto_settings.py
+  h_0926447d100ad2 1-165
+depscan/lib/decisions.py
+  h_0926447d100ad2 719-721,764,766-769,771-776,779-783,787-789
+depscan/lib/decisions_edit.py
+  h_0926447d100ad2 330-341
+depscan/lib/tomlparse.py
+  h_0926447d100ad2 48-53,206-207
+depscan/mcp_server/tools.py
+  h_0926447d100ad2 1695-1697
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  h_0926447d100ad2 279-288,338-340,370-372,754,841-843,2200-2202,2364-2366
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  h_0926447d100ad2 175-177
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  h_0926447d100ad2 104-116
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  h_0926447d100ad2 510-522
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-get_decisions-output.schema.json
+  h_0926447d100ad2 114-126
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-propose_triage-input.schema.json
+  h_0926447d100ad2 70-82
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-propose_triage-output.schema.json
+  h_0926447d100ad2 50-62
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-triage-output.schema.json
+  h_0926447d100ad2 189-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "814cfd51d8fca7d5c9245d0f6e54df3b79caf4f1",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
