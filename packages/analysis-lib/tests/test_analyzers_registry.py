@@ -317,8 +317,9 @@ def test_one_grader_per_category():
 def test_the_shipped_axis_declarations():
     """The axes each shipped analyzer can fill, from which record kinds.
     The reachability analyzers fill reach from the kinds that count as
-    reached evidence, dosai also exposure and barrier, and the analyzer
-    categories (blint, cdx-audit, crypto, memory-safety) presence."""
+    reached evidence, dosai also exposure and barrier, the analyzer
+    categories (blint, cdx-audit, crypto) presence, and memory-safety
+    presence, reach and barrier."""
     from analysis_lib.reachability import REACHED_COUNTED_KINDS
 
     registry = default()
@@ -340,5 +341,11 @@ def test_the_shipped_axis_declarations():
     assert grader("supply-chain").name == "cdx-audit"
     assert grader("crypto").name == "crypto"
     assert grader("memory-safety").name == "memory-safety"
-    assert grader("memory-safety").axes == {"presence": ("weakness", "presence")}
+    # Memory-safety also fills reach from the records that join the
+    # finding's function and barrier from the linked binary's facts.
+    assert grader("memory-safety").axes == {
+        "presence": ("weakness", "presence"),
+        "reach": ("reached-flow", "callsite", "usage"),
+        "barrier": ("presence",),
+    }
     assert registry.grader_for("isolation") is None

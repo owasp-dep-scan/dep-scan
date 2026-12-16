@@ -954,6 +954,56 @@ def list_ai_components_tool(args, roots, allow_scans=False, allow_propose=False)
     return document, page, scan_dir
 
 
+#: The room the page of the memory-safety listing leaves under the response
+#: budget for the grounding, the follow-ups and the envelope fields.
+_MEMORY_SAFETY_MARGIN = 6 * 1024
+
+
+def list_memory_safety_tool(args, roots, allow_scans=False, allow_propose=False):
+    """One page of the scan's memory-safety posture: the component facts,
+    the per-binary blint rows and the not-assessed list, each paged by the
+    same cursor.
+
+    A page holds up to ``limit`` rows of each list, fewer when that many
+    would leave too little room under the response budget, so a scan with
+    many binaries still answers inline in smaller pages. Every list has
+    its own total (``total`` for the components, ``totalBinaries`` and
+    ``totalNotAssessed``), and a row appears on exactly one page, so the
+    pages concatenate to the whole posture. A single row too large for the
+    budget spills to a file like any other oversized answer."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    result = _loaded_scan(scan_dir, roots)
+    from depscan.lib import memory_safety_review
+
+    posture = memory_safety_review.memory_safety_facts(scan_dir, result.findings, result.manifest)
+    lists = {
+        "components": posture["components"],
+        "binaries": posture["binaries"],
+        "notAssessed": posture["notAssessed"],
+    }
+    offset = _page_offset(args)
+    size = _page_limit(args)
+    while True:
+        pages = {name: rows[offset : offset + size] for name, rows in lists.items()}
+        probe = {**pages, "scan": result.handle}
+        serialized = len(json.dumps(probe, separators=(",", ":")).encode("utf-8"))
+        if size == 1 or serialized <= TOOL_BUDGET_BYTES - _MEMORY_SAFETY_MARGIN:
+            break
+        size = max(1, size // 2)
+    document: Dict[str, Any] = {
+        **pages,
+        "scan": result.handle,
+        "total": len(lists["components"]),
+        "totalBinaries": len(lists["binaries"]),
+        "totalNotAssessed": len(lists["notAssessed"]),
+    }
+    if any(offset + size < len(rows) for rows in lists.values()):
+        document["nextCursor"] = _encode_cursor(offset + size)
+    items = [row for name in lists for row in pages[name]]
+    return document, items, scan_dir
+
+
 def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     """The projects of a scan, one page at a time, with the repository
     units of a workspace scan.
@@ -1770,6 +1820,17 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "agent configurations with the risk properties each record "
         "states. Pass nextCursor from the previous page to read on.",
         list_ai_components_tool,
+    ),
+    _spec(
+        "list_memory_safety",
+        "List the memory-safety posture of a dep-scan scan from its "
+        "evidence records, one page at a time: defect, review and "
+        "unsafe-boundary facts per component with their producers, the "
+        "per-binary blint coverage and hardening rows, and the explicit "
+        "not-assessed list, each paged by the same cursor with its own "
+        "total. Facts only, never a score. Pass nextCursor from the "
+        "previous page to read on.",
+        list_memory_safety_tool,
     ),
     _spec(
         "list_projects",

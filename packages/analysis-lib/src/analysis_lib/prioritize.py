@@ -14,7 +14,7 @@ analysis_lib.merge) and does not render output.
 import json
 import re
 from datetime import datetime
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from analysis_lib import Counts
 from analysis_lib.advisory import (
@@ -269,6 +269,9 @@ def process_vuln_occ(
         "p_rich_tree": p_rich_tree,
         "fixed_location": fixed_location,
     }
+    symbols = _affected_symbols(vuln_occ_dict.get("affected_symbols"))
+    if symbols:
+        vuln["affected_symbols"] = symbols
     if not purl.startswith("pkg:"):
         if options.project_type in OS_PKG_TYPES:
             if vendor and (vendor in LANG_PKG_TYPES.values() or LANG_PKG_TYPES.get(vendor)):
@@ -510,6 +513,22 @@ def is_purl_in_postbuild(purl, postbuild_purls):
     return postbuild_purls.get(purl) or postbuild_purls.get(purl_no_version)
 
 
+def _affected_symbols(value) -> List[str]:
+    """The functions and modules the database's metadata search named for
+    one advisory, as a list, or an empty list when it named none.
+
+    The database stores the names one per line and a search hit carries
+    them as a list; both forms are read, kept as written (the grading join
+    separates functions from modules). They are carried transiently, for
+    the joins that read them, and removed from the written entry; an entry
+    without metadata names none and gains no key."""
+    if isinstance(value, str):
+        value = value.splitlines()
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [text for text in (str(symbol).strip() for symbol in value) if text]
+
+
 def analyze_cve_vuln(
     vuln,
     reached_purls,
@@ -599,6 +618,9 @@ def analyze_cve_vuln(
         "p_rich_tree": p_rich_tree,
         "properties": [],
     }
+    symbols = _affected_symbols(vuln.get("affected_symbols"))
+    if symbols:
+        vdict["affected_symbols"] = symbols
     cve_record = vuln.get("source_data")
     if not isinstance(cve_record, dict) or not cve_record:
         return counts, vdict, add_to_pkg_group_rows, likely_false_positive

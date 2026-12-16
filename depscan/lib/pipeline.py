@@ -93,6 +93,7 @@ from depscan.lib import (
     cdx_audit,
     crypto_review,
     explainer,
+    memory_safety_review,
     service_ai_review,
     supply_chain_review,
     utils,
@@ -1671,6 +1672,9 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
         return
     try:
         services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
+        memory_safety = memory_safety_review.memory_safety_facts(
+            str(ctx.reports_dir), findings, manifest
+        )
         html_report.render_documents(
             findings=findings,
             focus=focus_doc,
@@ -1683,6 +1687,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             ),
             services=services,
             ai_inventory=ai_inventory,
+            memory_safety=memory_safety,
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
@@ -4720,13 +4725,27 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
     of a clean run. A scan that reads an earlier run's reports runs no
     review, so the installed blint says nothing about those.
     """
+    from analysis_lib.evidence.adapters.blint_memory_safety import COVERAGE_MARKER
+
     records = []
     for _source, result in getattr(scan, "blint_memsafe_reads", None) or []:
         if result.status == "completed":
+            # The weakness records are the findings; the per-document
+            # coverage annotation rides beside them so a binary blint
+            # assessed (or could not assess) is stated in the store even
+            # when it produced no finding.
             records.extend(
                 record
                 for record in result.records
-                if record.kind == "weakness" and record.producer.name == "blint"
+                if record.producer.name == "blint"
+                and (
+                    record.kind == "weakness"
+                    or (
+                        record.kind == "annotation"
+                        and isinstance(record.attributes, dict)
+                        and record.attributes.get("inventory") == COVERAGE_MARKER
+                    )
+                )
             )
         else:
             not_assessed.append(f"blint memory-safety: {result.reason}")
@@ -4741,6 +4760,31 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
     if not records:
         return []
     return [AdapterResult(status="completed", records=records)]
+
+
+def _memsafe_assessed(result) -> bool:
+    """Whether a result's records show that a memory-safety analysis ran
+    over something: any record a producer wrote, except a blint coverage
+    record whose coverage names no rule that ran (a binary no rule
+    assessed, which states what it left out and is no clean run)."""
+    from analysis_lib.evidence.adapters.blint_memory_safety import COVERAGE_MARKER
+
+    for record in result.records:
+        attributes = record.attributes if isinstance(record.attributes, dict) else {}
+        if (
+            record.producer.name == "blint"
+            and record.kind == "annotation"
+            and attributes.get("inventory") == COVERAGE_MARKER
+        ):
+            coverage = attributes.get("coverage")
+            if any(
+                isinstance(entry, dict) and entry.get("rulesRun")
+                for entry in (coverage if isinstance(coverage, list) else [])
+            ):
+                return True
+            continue
+        return True
+    return False
 
 
 def _blint_memsafe_unavailable(ctx, scan) -> Optional[str]:
@@ -4981,11 +5025,25 @@ class _AtomRunReport:
     outcome: str = "completed"
     #: The facts of the run for the manifest entry's ``run`` object.
     run: Dict[str, Any] = field(default_factory=dict)
+    #: atom's usages and callsites records over the atom file this run
+    #: built, when the scan held no usage slices of its own.
+    usages: Optional["AdapterResult"] = None
 
 
 def _scan_relative(ctx, path: Optional[str]) -> Optional[str]:
     """``path`` relative to the scan directory, or None outside it."""
     return _relative_path(path, ctx.reports_dir) if path else None
+
+
+def _scan_relative_arg(ctx, arg: str) -> str:
+    """One command-line argument for the manifest: a path under the scan
+    directory is written relative to it, and any other absolute path (the
+    scanned tree) is written as its base name, so the record carries no
+    machine path."""
+    if not os.path.isabs(arg):
+        return arg
+    relative = _scan_relative(ctx, arg)
+    return relative or os.path.basename(arg.rstrip(os.sep)) or arg
 
 
 def _remove_stale(*paths: str) -> None:
@@ -5342,7 +5400,169 @@ def _memory_safety_root_run(
                 ),
             }
         )
+    atom_file = os.path.join(producer_dir, f"{stem}.atom")
+    if (
+        report.result is not None
+        and report.run.get("atom") == "built"
+        and os.path.isfile(atom_file)
+        and not _has_usage_evidence(ctx, scan, root)
+    ):
+        _memory_safety_usages(
+            ctx,
+            scan,
+            report,
+            root=root,
+            atom_file=atom_file,
+            producer_dir=producer_dir,
+            stem=stem,
+            language=language,
+            timeout_ms=timeout_ms,
+            atom_version=atom_version,
+        )
     return report, sources
+
+
+def _has_usage_evidence(ctx, scan, root: "_MemorySafetyRoot") -> bool:
+    """Whether the scan already holds atom usage slices for this root.
+
+    The inventory stage's cdxgen run writes them under
+    ``slices/<type>/<token>/``, and the reachability step reads them into
+    the type's atom result; either one means the call evidence exists and
+    atom is not asked for it a second time.
+    """
+    atom = scan.adapter_results.get("atom")
+    if atom is not None and atom.status == "completed" and atom.records:
+        return True
+    parts = [str(ctx.reports_dir), scan_directory.SLICES_DIR]
+    if root.unit:
+        parts.append(root.unit)
+    parts += [str(scan.project_type), root.token]
+    directory = os.path.join(*parts)
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return False
+    return any(
+        "usages.slices" in name and os.path.getsize(os.path.join(directory, name)) > 0
+        for name in names
+    )
+
+
+def _memory_safety_usages(
+    ctx,
+    scan,
+    report: _AtomRunReport,
+    *,
+    root: "_MemorySafetyRoot",
+    atom_file: str,
+    producer_dir: str,
+    stem: str,
+    language: str,
+    timeout_ms: int,
+    atom_version: str,
+) -> None:
+    """atom's usages and callsites slices over the atom file the
+    memory-safety run built, read by the atom adapter.
+
+    A tree with no package manifest never reaches the inventory stage, so
+    cdxgen wrote no slices and the reach join has no calls to read. atom
+    loads its own atom file (``--reuse-atom``), so the graph is not parsed
+    again; the usages slices go to ``<stem>-usages.slices.json`` and the
+    callsites slices to ``<stem>-callsites.slices.json`` beside it. The run
+    is recorded under the atom run's ``usages`` key with its arguments and
+    outcome, and a failure is a not-assessed reason, never a lost
+    memory-safety result. atom states a call only when an argument carries
+    data from a parameter or a local, so a call written with a literal or
+    an index expression as its argument has no edge in these slices.
+    """
+    from analysis_lib.evidence.adapters import atom as atom_adapter
+
+    usages_file = os.path.join(producer_dir, f"{stem}-usages.slices.json")
+    callsites_file = os.path.join(producer_dir, f"{stem}-callsites.slices.json")
+    cache_dir = os.path.join(producer_dir, f"{stem}-usages-cache")
+    _remove_stale(usages_file, callsites_file)
+    args = [
+        "usages",
+        "-l",
+        language,
+        "--reuse-atom",
+        "--no-build-tools",
+        "-o",
+        os.path.abspath(atom_file),
+        "-s",
+        os.path.abspath(usages_file),
+        "--also-callsites",
+        os.path.abspath(callsites_file),
+        "--cache-dir",
+        os.path.abspath(cache_dir),
+        os.path.abspath(root.root),
+    ]
+    run: Dict[str, Any] = {
+        "command": "atom " + " ".join(_scan_relative_arg(ctx, arg) for arg in args),
+        "usages": _scan_relative(ctx, usages_file),
+        "callsites": _scan_relative(ctx, callsites_file),
+    }
+    report.run["usages"] = run
+    budget_ms = max(timeout_ms // 4, memory_safety_lib.MIN_PACKAGE_BUDGET_MS)
+    try:
+        result = memory_safety_lib.run_atom(args, work_dir=producer_dir, timeout_ms=budget_ms)
+    finally:
+        shutil.rmtree(cache_dir, ignore_errors=True)
+    run["exitCode"] = result.returncode
+    reason = None
+    if result.timed_out:
+        run["status"] = "timed-out"
+        reason = (
+            f"the usages run of {root.label} did not finish within its budget; "
+            "the reach of its memory-safety findings is not assessed"
+        )
+    elif result.returncode != 0:
+        run["status"] = "failed"
+        reason = (
+            f"the usages run of {root.label} exited {result.returncode}; "
+            "the reach of its memory-safety findings is not assessed"
+        )
+    elif not os.path.isfile(usages_file):
+        run["status"] = "unreadable"
+        reason = (
+            f"the usages run of {root.label} wrote no slices; "
+            "the reach of its memory-safety findings is not assessed"
+        )
+    if reason:
+        _remove_stale(usages_file, callsites_file)
+        run["reason"] = reason
+        report.caveats.append({"kind": "coverage-gap", "detail": reason})
+        report.run["usages"] = run
+        return
+    paths = [path for path in (usages_file, callsites_file) if os.path.isfile(path)]
+    adapted = atom_adapter.extract(
+        [],
+        producer_version=atom_version or "unknown",
+        usages_files=[usages_file],
+        callsites_files=[callsites_file] if os.path.isfile(callsites_file) else None,
+        scan_dir=str(ctx.reports_dir),
+        source_root=root.root,
+    )
+    if adapted.status != "completed":
+        run["status"] = "unreadable"
+        run["reason"] = adapted.reason or "the usages slices could not be read"
+        report.caveats.append(
+            {
+                "kind": "coverage-gap",
+                "detail": (
+                    f"the usages slices of {root.label} could not be read ({run['reason']}); "
+                    "the reach of its memory-safety findings is not assessed"
+                ),
+            }
+        )
+        return
+    run["status"] = "completed"
+    report.usages = adapted
+    # The slices count as read for this scan: the reachability step's own
+    # read of the slices under the scan directory skips these paths.
+    ctx.atom_results[tuple(os.path.realpath(path) for path in paths)] = adapted
+    for path in paths:
+        report.targets.append(_scan_relative(ctx, path) or os.path.basename(path))
 
 
 def stage_memory_safety(ctx, scan) -> bool:
@@ -5399,6 +5619,7 @@ def stage_memory_safety(ctx, scan) -> bool:
     targets: List[str] = []
     not_assessed: List[str] = []
     atom_runs: List[Dict[str, Any]] = []
+    usage_results: List[AdapterResult] = []
     run_info: Dict[str, Any] = {}
     applies = registry.applies_to(spec, target)
     if boundary is not None:
@@ -5464,6 +5685,8 @@ def stage_memory_safety(ctx, scan) -> bool:
             targets.extend(report.targets)
             if report.result is not None:
                 results.append(report.result)
+            if report.usages is not None:
+                usage_results.append(report.usages)
             if report.reason:
                 not_assessed.append(f"{root.label}: {report.reason}")
                 root_failures.append(f"{root.label}: {report.reason}")
@@ -5514,7 +5737,7 @@ def stage_memory_safety(ctx, scan) -> bool:
         return True
     read_results = [result for result in results if result is not None]
     completed_runs = [run for run in atom_runs if run.get("status") == "completed"]
-    if not completed_runs and not any(result.records for result in read_results):
+    if not completed_runs and not any(_memsafe_assessed(result) for result in read_results):
         reason = "; ".join(not_assessed) or (
             "the memory-safety analysis produced no readable findings document"
         )
@@ -5531,6 +5754,14 @@ def stage_memory_safety(ctx, scan) -> bool:
     records = [record for result in read_results for record in result.records]
     combined = AdapterResult(status="completed", records=records)
     scan.adapter_results["memory-safety"] = combined
+    if usage_results and scan.adapter_results.get("atom") is None:
+        # The call evidence the reach join reads: atom's usages over the
+        # atom file this stage built, for a tree the inventory never read.
+        scan.adapter_results["atom"] = AdapterResult(
+            status="completed",
+            records=[record for result in usage_results for record in result.records],
+            caveats=[caveat for result in usage_results for caveat in result.caveats or []],
+        )
     ctx.memory_safety_ran = True
     _write_evidence_store(
         ctx,
@@ -8468,6 +8699,49 @@ def _render_services_ai(ctx, *, target=None) -> None:
         out.print(service_ai_review.ai_inventory_table(inventory))
 
 
+def _render_memory_safety_posture(ctx, *, target=None) -> None:
+    """Print the memory-safety posture tables on the console.
+
+    The facts come from this scan's evidence records and the findings its
+    converters build under the same gates. The manifest is not written
+    yet, so the stand-in carries what the scan directory has recorded so
+    far (the analyzer entries and stages, the doctor's tools and the
+    scanned tree), the same entries ``depscan report`` reads back, so the
+    level-2 text of a scan and of a later report state the same facts. A
+    scan that did not ask for memory safety and produced no memory-safety
+    facts prints nothing here.
+    """
+    if ctx.args.no_vuln_table or not _FINDINGS_WHEN["memory-safety"](ctx):
+        return
+    records = list(getattr(ctx, "evidence_records", None) or [])
+    out = target if target is not None else console
+    findings = scan_directory.build_findings(
+        [],
+        converters=("memory-safety",),
+        evidence_records=records,
+        grading_rules=getattr(ctx, "grading_rules", None),
+        converter_kwargs=_finding_converter_kwargs(ctx),
+    )
+    scan_dir = getattr(ctx, "scan_dir", None)
+    entries = list(getattr(scan_dir, "analyzers", None) or [])
+    if not entries:
+        for scan in getattr(ctx, "scans", None) or []:
+            entries.extend((getattr(scan, "analyzer_entries", None) or {}).values())
+    manifest: Dict[str, Any] = {
+        "analyzers": entries,
+        "stages": list(getattr(scan_dir, "stages", None) or []),
+    }
+    if ctx.doctor_report is not None:
+        manifest["tools"] = ctx.doctor_report.to_dict().get("tools") or []
+    source_root = getattr(ctx, "source_root", None)
+    if source_root:
+        manifest["sourceRoot"] = source_root
+    document = memory_safety_review.posture(
+        records, findings, manifest, source_root=source_root if source_root else None
+    )
+    memory_safety_review.print_tables(document, out)
+
+
 def prints_focus_summary() -> bool:
     """Whether the end of a scan prints the verdict and focus set: not under
     ``--quiet``, and not with JSON output, whose stdout is one document and
@@ -8485,6 +8759,7 @@ def stage_render_reports(ctx):
     _render_supply_chain(ctx, target=rec)
     _render_crypto(ctx, target=rec)
     _render_services_ai(ctx, target=rec)
+    _render_memory_safety_posture(ctx, target=rec)
     # The decisions and gate block prints last into the recorded level-2 report.
     decisions_mod.print_block(ctx.expectations, len(ctx.findings_list), target=rec)
     # The level-2 text above joins the sections the console recorded since

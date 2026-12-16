@@ -1,0 +1,160 @@
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+    "sha256": "265a0692776820302ae4210d91d682ec389f533b60bcd253bc0f4813b9277b67",
+    "format": "elf",
+    "architecture": "i386",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [],
+  "findings": [],
+  "findings_below_min_confidence": 0,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+        "sha256": "265a0692776820302ae4210d91d682ec389f533b60bcd253bc0f4813b9277b67",
+        "format": "elf",
+        "architecture": "i386",
+        "slice": null
+      },
+      "complete": false,
+      "functions_known": 16,
+      "functions_analysed": 0,
+      "not_assessed_counts": {
+        "unknown-architecture": 16,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1990",
+          "name": "consume_trap",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x19b0",
+          "name": "bad_realloc_sole_reference",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1a00",
+          "name": "good_realloc_second_reference",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1a60",
+          "name": "good_free_replaced_by_heap",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1ad0",
+          "name": "good_null_guard_on_copy",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1b30",
+          "name": "bad_null_guard_on_other_value",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1b80",
+          "name": "good_struct_member_copy",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1bd0",
+          "name": "bad_struct_member_copy",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1c20",
+          "name": "bad_single_source_bound",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1c70",
+          "name": "good_inline_buffer_free",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1cf0",
+          "name": "good_loop_site_frees",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1d90",
+          "name": "refill_trap",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1dc0",
+          "name": "good_free_refilled_through_address",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1e20",
+          "name": "good_family_per_branch",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1eb0",
+          "name": "bad_family_after_join",
+          "detail": "no selected rule claims i386"
+        },
+        {
+          "scope": "function",
+          "reason": "unknown-architecture",
+          "address": "0x1f00",
+          "name": "good_chk_unknown_object_size",
+          "detail": "no selected rule claims i386"
+        }
+      ],
+      "rules_run": [],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 0
+      }
+    }
+  ]
+}

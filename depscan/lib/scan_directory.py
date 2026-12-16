@@ -1189,6 +1189,27 @@ def matching_completed_types(manifest: Dict[str, Any]) -> List[str]:
     return types
 
 
+def analysis_without_packages(manifest: Dict[str, Any]) -> bool:
+    """Whether the scan had no packages to match but analysed its tree.
+
+    A C or C++ tree with no package manifest (or one with only files no
+    inventory reads) skips inventory and matching for every type, while the
+    memory-safety stage still reads its sources. Such a scan loads with no
+    type results, so its findings and posture can be reported; it never
+    loads as a clean vulnerability result, because no type is listed as
+    assessed. A failed inventory, or a scan whose only completed stages are
+    setup and rendering, does not qualify.
+    """
+    stages = [stage for stage in manifest.get("stages") or [] if isinstance(stage, dict)]
+    inventory = [stage for stage in stages if stage.get("name") == "inventory"]
+    if not inventory or any(stage.get("status") != "skipped" for stage in inventory):
+        return False
+    return any(
+        stage.get("name") == "memory-safety" and stage.get("status") == "completed"
+        for stage in stages
+    )
+
+
 #: The schema objects the documentation documents as field tables, in page
 #: order. The top-level manifest fields come first.
 _DOCUMENTED_DEFS = ("input", "database", "stage", "analyzer", "stageOutput", "file")

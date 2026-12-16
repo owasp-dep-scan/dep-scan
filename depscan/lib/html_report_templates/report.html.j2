@@ -539,6 +539,43 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 {% endif %}
 </section>
 
+<section id="memory-safety">
+<h2>Memory-safety posture</h2>
+<p class="muted">Facts per component and per binary, each with its producer. What no producer assessed is listed explicitly; there is no score.</p>
+{% macro ms_table(section, code=()) %}
+<table class="plain">
+  <thead><tr>{% for column in section.columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in section.rows %}
+    <tr>{% for cell in row %}<td>{% if loop.index0 in code %}<code>{{ cell }}</code>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if section.truncated %}<p class="muted">{{ section.shown }} of {{ section.total }} rows shown, and {{ section.truncated }} more. The JSON export (<code>depscan report --format json</code>) holds them all.</p>{% endif %}
+{% endmacro %}
+{% if memory_safety %}
+{% if memory_safety.components.total %}
+{{ ms_table(memory_safety.components, (0, 4)) }}
+{% else %}
+  <p class="muted">{{ memory_safety.emptyState }}</p>
+{% endif %}
+{% if memory_safety.binaries.total %}
+<h3>Binaries (blint coverage and hardening)</h3>
+{{ ms_table(memory_safety.binaries, (0,)) }}
+{% endif %}
+{% if memory_safety.rules.total %}
+<h3>Rules not run or off by default (blint)</h3>
+{{ ms_table(memory_safety.rules, (0, 1)) }}
+{% endif %}
+{% if memory_safety.notAssessed.total %}
+<h3>Not assessed</h3>
+{{ ms_table(memory_safety.notAssessed) }}
+{% endif %}
+{% else %}
+  <p class="muted">No memory-safety posture was built for this report; the memory-safety analysis is not assessed here.</p>
+{% endif %}
+</section>
+
 <section id="policy">
 <h2>Policy result</h2>
 {% if gate.present %}

@@ -108,6 +108,8 @@ def test_schema_names():
         "depscan-mcp-list_services-output",
         "depscan-mcp-list_ai_components-input",
         "depscan-mcp-list_ai_components-output",
+        "depscan-mcp-list_memory_safety-input",
+        "depscan-mcp-list_memory_safety-output",
         "depscan-mcp-list_projects-input",
         "depscan-mcp-list_projects-output",
         "depscan-mcp-get_evidence-input",

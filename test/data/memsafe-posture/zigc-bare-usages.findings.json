@@ -1,0 +1,62 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:741b470633d79f2217c8f04ce0729ca368f2c200740c8081a3e08709460aab04",
+      "category": "memory-safety",
+      "rule": "MS-BOUND-006",
+      "title": "s: a write or copy overruns a fixed buffer's declared capacity - a constant length past the extent, an unbounded string copy into it, or a loop bounded by an unvalidated count",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "atom",
+        "version": "4.0.7"
+      },
+      "confidence": "medium",
+      "cwes": [
+        121
+      ],
+      "locations": [
+        {
+          "file": "src/main.c",
+          "line": 2,
+          "function": "handler"
+        }
+      ],
+      "evidence": [
+        "atom/memorySafety/v1=cf6e32eef8142262488b892939f4a67af317d39605b5b302b78d0b5eeb12eeaf"
+      ],
+      "properties": [
+        {
+          "name": "atom:kind",
+          "value": "fixed-extent-overrun"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "unknown",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "atom"
+          ],
+          "reach": [
+            "atom"
+          ],
+          "barrier": [
+            "atom"
+          ]
+        }
+      }
+    }
+  ]
+}

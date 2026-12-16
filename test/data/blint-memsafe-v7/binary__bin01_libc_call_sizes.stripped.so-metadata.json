@@ -1,0 +1,77 @@
+{
+  "file_path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+  "hashes": {
+    "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2"
+  },
+  "exe_type": "x86_64-dyn",
+  "machine_type": "X86_64",
+  "security_properties": {
+    "nx": true,
+    "w_xor_x": true,
+    "pie": false,
+    "relro": "full",
+    "canary": false,
+    "stripped": true,
+    "is_signed": false,
+    "cet_ibt": false,
+    "cet_shadow_stack": false,
+    "packed": false
+  },
+  "memory_safety": {
+    "sanitizers": [],
+    "cfi": false,
+    "fortify": {
+      "status": "not determined",
+      "reason": "no_fortifiable_imports",
+      "symbols": []
+    },
+    "cet": {
+      "ibt": false,
+      "shstk": false
+    },
+    "kcfi": {
+      "status": "measured",
+      "check_count": 0
+    },
+    "stack_clash_protection": {
+      "status": "not determined",
+      "reason": "no_function_with_page_crossing_frame",
+      "probed_function_count": 0,
+      "unprobed_function_count": 0,
+      "probed_functions": [],
+      "unprobed_functions": []
+    }
+  },
+  "functions": [
+    {
+      "name": "consume"
+    },
+    {
+      "name": "bad_memcpy_large_const"
+    },
+    {
+      "name": "bad_memcpy_small_const"
+    },
+    {
+      "name": "good_memcpy_exact"
+    },
+    {
+      "name": "bad_strcpy_param"
+    }
+  ],
+  "symtab_symbols": [],
+  "dynamic_symbols": [
+    {
+      "name": "memcpy"
+    },
+    {
+      "name": "strcpy"
+    },
+    {
+      "name": "strcat"
+    },
+    {
+      "name": "sprintf"
+    }
+  ]
+}

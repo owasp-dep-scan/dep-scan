@@ -54,6 +54,7 @@ from analysis_lib.findings.model import (
     Location,
     Producer,
 )
+from analysis_lib.findings.symbol_names import symbol_matches
 from analysis_lib.purls import comparable_purl
 
 #: The capability a memory-safety finding's coverage names, as the doctor
@@ -172,12 +173,58 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
     if kind:
         kind_name = "atom:kind" if producer_name == "atom" else f"{producer_name}:kind"
         properties.append(FindingProperty(name=kind_name, value=str(kind)))
+    coverage_reasons = None
+    if producer_name == "blint":
+        # The trace roles blint proved the defect with, the function's
+        # stable identity and the slice the finding sits in ride as
+        # properties: the location names the binary and the offset, and
+        # none of dsf1's inputs change for carrying them.
+        roles = attributes.get("traceRoles")
+        if isinstance(roles, list) and roles:
+            properties.append(
+                FindingProperty(name="blint:trace", value=" > ".join(str(r) for r in roles))
+            )
+        identity = attributes.get("functionIdentity")
+        if identity:
+            properties.append(FindingProperty(name="blint:functionIdentity", value=str(identity)))
+        slice_index = attributes.get("slice")
+        if isinstance(slice_index, int) and not isinstance(slice_index, bool):
+            properties.append(FindingProperty(name="blint:slice", value=str(slice_index)))
+        # When blint's debug information named the source position, the
+        # finding carries it as a property beside the binary place, so a
+        # path join can use the file and line. When it named none (a
+        # stripped binary), the finding says its reach join can use the
+        # function name only, instead of leaving the absence silent.
+        source_file = attributes.get("sourceFile")
+        if source_file:
+            source_text = str(source_file)
+            if isinstance(attributes.get("sourceLine"), int):
+                source_text += f":{attributes['sourceLine']}"
+                if isinstance(attributes.get("sourceColumn"), int):
+                    source_text += f":{attributes['sourceColumn']}"
+            properties.append(FindingProperty(name="blint:source", value=source_text))
+        else:
+            coverage_reasons = [
+                CoverageReason(
+                    capability=MEMORY_SAFETY_CAPABILITY,
+                    reason="coverage-gap",
+                    detail=(
+                        "blint named no source position for this finding; a reach "
+                        "join for it can use the function name only"
+                    ),
+                )
+            ]
     if producer_name == "atom" and attributes.get("instances"):
         properties.append(
             FindingProperty(
                 name="atom:instances",
                 value=", ".join(str(v) for v in attributes.get("instances", [])),
             )
+        )
+    coverage = _coverage(record)
+    if coverage_reasons:
+        coverage = Coverage(
+            state=coverage.state, reasons=list(coverage.reasons or []) + coverage_reasons
         )
     finding = Finding(
         id=finding_fingerprint(
@@ -194,7 +241,7 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
         severity=attributes.get("severity")
         if attributes.get("severity") in _SEVERITIES
         else "unknown",
-        coverage=_coverage(record),
+        coverage=coverage,
         producer=Producer(name=producer_name, version=record.producer.version),
         confidence=attributes.get("confidence")
         if attributes.get("confidence") in _CONFIDENCES
@@ -211,30 +258,17 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
 
 
 def _symbol_hit(names: Iterable[Any], function: str) -> bool:
-    """Whether the function's symbol is among the binary's symbol names:
-    the exact name, or either spelling before the first parenthesis of a
-    demangled signature, each also with the one leading underscore the
-    Mach-O format puts on every C symbol (``_zcalloc`` for a function
-    ``zcalloc``). A mangled name that carries none of these spellings is
-    no hit: the join never guesses through an encoding it cannot read.
+    """Whether the function's symbol is among the binary's symbol names,
+    by the join every memory-safety join shares
+    (:func:`analysis_lib.findings.symbol_names.symbol_matches`): the exact
+    name, the Mach-O spelling with one more leading underscore
+    (``_zcalloc`` for ``zcalloc``), a compiler's clone of it
+    (``zcalloc.part.0``), or a mangled name that decodes to it. The
+    function's own leading underscore is never dropped: the symbol
+    ``helper`` is a different function from ``_helper``. A mangled name in
+    a scheme the join cannot read is no hit.
     """
-    want = str(function).strip()
-    base = want.split("(", 1)[0].strip()
-    for name in names or []:
-        name = str(name or "").strip()
-        if not name:
-            continue
-        head = name.split("(", 1)[0].strip()
-        for spelling in (want, base):
-            if not spelling:
-                continue
-            # Mach-O adds one underscore in front of the C name; a name that
-            # already starts with one (``_helper``) is ``__helper`` there,
-            # and the symbol ``helper`` is a different function.
-            bare = "_" + spelling
-            if name == spelling or head == spelling or name == bare or head == bare:
-                return True
-    return False
+    return any(symbol_matches(name, function) for name in names or [])
 
 
 def _facts_by_purl(records: Iterable[Evidence]) -> Dict[str, List[Evidence]]:

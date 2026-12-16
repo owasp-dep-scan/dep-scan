@@ -751,6 +751,17 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
     }
 
 
+def memory_safety_view(memory_safety: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The memory-safety section's tables as rows of text, the same rows
+    and caps the console prints, or an empty dictionary when the report
+    was given no posture document."""
+    if not memory_safety:
+        return {}
+    from depscan.lib import memory_safety_review
+
+    return memory_safety_review.view(memory_safety)
+
+
 def build_context(
     *,
     findings: Any,
@@ -762,6 +773,7 @@ def build_context(
     generated_utc: Optional[str] = None,
     services: Optional[List[Dict[str, Any]]] = None,
     ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    memory_safety: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """The template context for one report, from the four documents.
 
@@ -833,6 +845,7 @@ def build_context(
         "gate": _gate_view(expectations, focus),
         "services": services or [],
         "ai_inventory": ai_inventory or {},
+        "memory_safety": memory_safety_view(memory_safety),
         "baseline": markdown_report.baseline_section_data(diff, focus),
         "orders": {
             "severity": list(SEVERITY_ORDER),
@@ -881,6 +894,7 @@ def render_documents(
     generated_utc: Optional[str] = None,
     services: Optional[List[Dict[str, Any]]] = None,
     ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    memory_safety: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Render the page from the four documents and write ``out_path``.
 
@@ -898,6 +912,7 @@ def render_documents(
         generated_utc=generated_utc,
         services=services,
         ai_inventory=ai_inventory,
+        memory_safety=memory_safety,
     )
     environment = Environment(
         loader=FileSystemLoader(_TEMPLATE_DIR),

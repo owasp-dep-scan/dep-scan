@@ -125,6 +125,8 @@ _SCHEMA_FILES = (
     "depscan-mcp-list_services-output.schema.json",
     "depscan-mcp-list_ai_components-input.schema.json",
     "depscan-mcp-list_ai_components-output.schema.json",
+    "depscan-mcp-list_memory_safety-input.schema.json",
+    "depscan-mcp-list_memory_safety-output.schema.json",
     "depscan-mcp-list_projects-input.schema.json",
     "depscan-mcp-list_projects-output.schema.json",
     "depscan-mcp-get_evidence-input.schema.json",

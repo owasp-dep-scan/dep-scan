@@ -24,6 +24,9 @@ def remove_extra_metadata(vdrs):
         "purl_prefix",
         "p_rich_tree",
         "fixed_location",
+        # Carried from the database's metadata search for the grading
+        # joins only; the written entry never names it.
+        "affected_symbols",
     }
     for vdr in vdrs:
         new_vdr = {}
@@ -145,7 +148,7 @@ def combine_vdrs(v1, v2):
     # (include_pkg_group_rows) still attributes the merged entry correctly
     # when only one of two versions was reachable/prioritized. See #504.
     preferred = v2 if _is_prioritized(v2) and not _is_prioritized(v1) else v1
-    return {
+    combined = {
         "advisories": combine_references(v1.get("advisories", []), v2.get("advisories", [])),
         "affects": combine_affects(v1.get("affects", []), v2.get("affects", [])),
         "analysis": v1.get("analysis", "") or v2.get("analysis", ""),
@@ -179,3 +182,15 @@ def combine_vdrs(v1, v2):
         "purl_prefix": v1.get("purl_prefix") or v2.get("purl_prefix"),
         "fixed_location": v1.get("fixed_location") or v2.get("fixed_location"),
     }
+    # The functions the advisory names, when either entry carries them
+    # from the database's metadata search; unioned in first-seen order
+    # like cwes, and absent when neither names any.
+    symbols = list(
+        dict.fromkeys(
+            [str(s).strip() for s in (v1.get("affected_symbols") or []) if str(s).strip()]
+            + [str(s).strip() for s in (v2.get("affected_symbols") or []) if str(s).strip()]
+        )
+    )
+    if symbols:
+        combined["affected_symbols"] = symbols
+    return combined

@@ -54,6 +54,7 @@ not have.
 
 import json
 import os
+import re
 from collections import Counter
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Tuple, Union
 
@@ -90,8 +91,20 @@ PRODUCER_NAME = "atom"
 FLOW_ATTRIBUTE_KEYS = ("reachableFromRoots", "minDepth", "rootIds", "rootLabels")
 
 #: The callsite facts a record keeps in attributes, on top of the location
-#: and the subject purl.
-CALLSITE_ATTRIBUTE_KEYS = ("kind", "via")
+#: and the subject purl. The callee identity (``resolvedMethod`` or
+#: ``path``) is kept as written, so a reader can join the call to the
+#: function it calls; the placeholder ``<unknownFullName>`` atom writes for
+#: an unresolved callee is dropped. A ``resolvedMethod`` that is a file
+#: path (atom writes the header and line of a macro's definition there,
+#: for a macro callsite) goes through the same path mapping as every other
+#: file: below the source root it is kept relative to it, anywhere else
+#: (an SDK or compiler header) it is left out and counted with the files
+#: the record names outside the root.
+CALLSITE_ATTRIBUTE_KEYS = ("kind", "via", "resolvedMethod", "path")
+
+#: A value that starts like an absolute path: a POSIX root, a Windows
+#: drive or a UNC share.
+_ABSOLUTE_PATH_RE = re.compile(r"^(?:/|[A-Za-z]:[\\/]|\\\\)")
 
 
 class _Damaged(Exception):
@@ -101,6 +114,31 @@ class _Damaged(Exception):
 
 def _damaged_reason(path: str, role: str, problem: str) -> str:
     return f"the atom {role} {os.path.basename(path)} {problem}"
+
+
+def _split_position(value: str) -> Tuple[str, str]:
+    """An absolute path followed by ``:line:column...`` as the path and the
+    rest (colon included); a Windows drive letter's colon is part of the
+    path."""
+    start = 2 if value[1:2] == ":" else 0
+    colon = value.find(":", start)
+    return (value, "") if colon < 0 else (value[:colon], value[colon:])
+
+
+def _resolved(value: Any, where: "_Where") -> Optional[str]:
+    """A ``resolvedMethod`` value as a record may keep it: as written, or
+    for a value that is an absolute file path (the header and line atom
+    writes for a macro's definition) through the file mapping: relative to
+    the source root when the file lies below it, and left out (counted with
+    the files outside the root) when it does not."""
+    text = _text(value)
+    if not text or text == "<unknownFullName>":
+        return None
+    if not _ABSOLUTE_PATH_RE.match(text):
+        return text
+    head, rest = _split_position(text)
+    relative = where.file(head)
+    return relative + rest if relative is not None else None
 
 
 def _text(value: Any) -> Optional[str]:
@@ -439,9 +477,18 @@ def _usage_record(
         else None
     )
     path_nodes: List[EvidencePathNode] = []
+    invoked_calls: List[Dict[str, Any]] = []
     for usage in as_list(entry.get("usages")):
         if not isinstance(usage, dict):
             continue
+        for call in as_list(usage.get("invokedCalls")):
+            if not isinstance(call, dict):
+                continue
+            callee = _text(call.get("callName")) or _text(call.get("resolvedMethod"))
+            if callee and callee != "<unknownFullName>":
+                invoked_calls.append(
+                    {"name": callee, "line": _line_number(call.get("lineNumber"))}
+                )
         target = usage.get("targetObj")
         if not isinstance(target, dict):
             continue
@@ -449,9 +496,14 @@ def _usage_record(
             EvidencePathNode(
                 symbol=_text(target.get("name")),
                 line=_line_number(target.get("lineNumber")),
-                method=_text(target.get("resolvedMethod")),
+                method=_resolved(target.get("resolvedMethod"), where),
             )
         )
+    # The calls this function's usages invoke, kept as written: the only
+    # caller-to-callee edges the usages slice states, and the record's own
+    # location names the caller. The discriminator covers the whole entry,
+    # so keeping them changes no record id.
+    attributes: Dict[str, Any] = {"invokedCalls": invoked_calls} if invoked_calls else {}
     return build_record(
         source=source,
         producer=producer,
@@ -460,6 +512,7 @@ def _usage_record(
         purls=(),
         locations=(location,) if location is not None else (),
         path=tuple(path_nodes),
+        attributes=attributes or None,
         caveats=where.caveats(caveats),
     )
 
@@ -488,9 +541,11 @@ def _callsite_record(
         else None
     )
     purl = _text(entry.get("purl"))
-    attributes = {
-        key: value for key in CALLSITE_ATTRIBUTE_KEYS if (value := _text(entry.get(key)))
-    }
+    attributes: Dict[str, Any] = {}
+    for key in CALLSITE_ATTRIBUTE_KEYS:
+        value = _resolved(entry.get(key), where)
+        if value:
+            attributes[key] = value
     return build_record(
         source=source,
         producer=producer,

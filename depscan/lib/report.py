@@ -44,6 +44,7 @@ from depscan.lib import (
     crypto_review,
     decisions as decisions_lib,
     focus_render,
+    memory_safety_review,
     service_ai_review,
     supply_chain_review,
 )
@@ -380,6 +381,29 @@ def _render_services_ai(result) -> None:
         console.print(service_ai_review.ai_inventory_table(inventory))
 
 
+def _memory_safety_posture(result) -> dict:
+    """The posture document of a saved directory, from its evidence store,
+    its findings file and its manifest."""
+    return memory_safety_review.memory_safety_facts(
+        result.reports_dir, result.findings, result.manifest
+    )
+
+
+def _render_memory_safety_posture(result) -> None:
+    """Print the memory-safety posture tables of a saved directory. A
+    directory whose manifest carries no memory-safety entry and whose
+    evidence holds no memory-safety fact prints nothing here."""
+    document = _memory_safety_posture(result)
+    entries = [
+        entry
+        for entry in (result.manifest or {}).get("analyzers") or []
+        if isinstance(entry, dict) and entry.get("name") == "memory-safety"
+    ]
+    if not entries and memory_safety_review.posture_is_empty(document):
+        return
+    memory_safety_review.print_tables(document, console)
+
+
 def _run_json_report(
     result,
     expectations: Optional[dict] = None,
@@ -393,12 +417,15 @@ def _run_json_report(
     scan-directory-relative paths their schemas define, with ``scanDir`` as
     their root. ``expectations`` is the re-evaluated gate result, carried
     when the run applied decisions. ``focus`` is the ``depscan-focus``
-    document.
+    document. ``memorySafety`` is the memory-safety posture document:
+    per-component facts, per-binary coverage and hardening, and the
+    explicit not-assessed list, never a score.
     """
     document = {
         "scanDir": json_path(result.reports_dir),
         "manifest": result.manifest,
         "findings": result.findings,
+        "memorySafety": _memory_safety_posture(result),
     }
     if expectations is not None:
         document["expectations"] = expectations
@@ -749,6 +776,7 @@ def run_report_args(args: argparse.Namespace) -> int:
                 ),
                 services=services,
                 ai_inventory=ai_inventory,
+                memory_safety=_memory_safety_posture(result),
             )
         except (OSError, TemplateError) as exc:
             print(
@@ -802,6 +830,7 @@ def run_report_args(args: argparse.Namespace) -> int:
         _render_supply_chain(result)
         _render_crypto(result)
         _render_services_ai(result)
+        _render_memory_safety_posture(result)
     if args.explain:
         try:
             text = api.explain(result, mode=args.explanation_mode)

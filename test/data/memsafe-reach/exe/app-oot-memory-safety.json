@@ -1,0 +1,378 @@
+{
+  "format_version": "1",
+  "blint_version": "4.0.2",
+  "binary": {
+    "path": "/scan/root/app",
+    "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+    "format": "macho",
+    "architecture": "aarch64",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [
+    {
+      "id": "BLINT-MS-API-001",
+      "cwe": [
+        242
+      ],
+      "family": "API",
+      "title": "A call to gets, which has no safe form (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-API-002",
+      "cwe": [
+        676
+      ],
+      "family": "API",
+      "title": "A call to a Microsoft SDL banned function (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-COPY-001",
+      "cwe": [
+        121,
+        122,
+        787
+      ],
+      "family": "COPY",
+      "title": "A copy whose length exceeds the destination's proven extent",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-COPY-002",
+      "cwe": [
+        121,
+        787
+      ],
+      "family": "COPY",
+      "title": "A size argument larger than the destination's proven extent",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-002",
+      "cwe": [
+        415
+      ],
+      "family": "HEAP",
+      "title": "A second free of a pointer freed on every path to it",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-004",
+      "cwe": [
+        761
+      ],
+      "family": "HEAP",
+      "title": "A free of an allocation's address plus a non-zero offset",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-005",
+      "cwe": [
+        762
+      ],
+      "family": "HEAP",
+      "title": "A deallocation from a different family than the allocation",
+      "default_enabled": true,
+      "precision_note": ""
+    }
+  ],
+  "findings": [
+    {
+      "rule_id": "BLINT-MS-COPY-001",
+      "cwe": 787,
+      "title": "A fortified copy writes past the object size the compiler passed",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "f84fa387a3d62a24e7c17fa96b08a931",
+      "fingerprint": "287eda917a459a4693c0068032f77021",
+      "binary": {
+        "path": "/scan/root/app",
+        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "format": "macho",
+        "architecture": "aarch64",
+        "slice": null
+      },
+      "function": {
+        "name": "_main",
+        "start": "0x1000004a8",
+        "shape": "953cb9c1ff4d80d5",
+        "identity": "sym:_main"
+      },
+      "address": "0x1000004f0",
+      "source": {
+        "file": "/ci/build/app.c",
+        "line": 14,
+        "column": 5
+      },
+      "trace": [
+        {
+          "address": "0x1000004d4",
+          "function_start": "0x1000004a8",
+          "function_name": null,
+          "function_shape": null,
+          "role": "buffer-origin",
+          "instruction": "add x0, sp, #16"
+        },
+        {
+          "address": "0x1000004d4",
+          "function_start": "0x1000004a8",
+          "function_name": null,
+          "function_shape": null,
+          "role": "extent",
+          "instruction": "add x0, sp, #16"
+        },
+        {
+          "address": "0x1000004e8",
+          "function_start": "0x1000004a8",
+          "function_name": null,
+          "function_shape": null,
+          "role": "length",
+          "instruction": "mov x2, #27"
+        },
+        {
+          "address": "0x1000004f0",
+          "function_start": "0x1000004a8",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "bl #308"
+        }
+      ]
+    },
+    {
+      "rule_id": "BLINT-MS-COPY-001",
+      "cwe": 787,
+      "title": "A fortified copy writes past the object size the compiler passed",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "72907445269f2ec557ba75688acabf9b",
+      "fingerprint": "5acc3f4658a9749cb635a33ab7d64a64",
+      "binary": {
+        "path": "/scan/root/app",
+        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "format": "macho",
+        "architecture": "aarch64",
+        "slice": null
+      },
+      "function": {
+        "name": "_ov_live",
+        "start": "0x10000051c",
+        "shape": "19ee718a46470a49",
+        "identity": "sym:_ov_live"
+      },
+      "address": "0x100000560",
+      "source": {
+        "file": "/ci/build/vuln.c",
+        "line": 5,
+        "column": 5
+      },
+      "trace": [
+        {
+          "address": "0x100000544",
+          "function_start": "0x10000051c",
+          "function_name": null,
+          "function_shape": null,
+          "role": "buffer-origin",
+          "instruction": "add x0, sp, #8"
+        },
+        {
+          "address": "0x100000544",
+          "function_start": "0x10000051c",
+          "function_name": null,
+          "function_shape": null,
+          "role": "extent",
+          "instruction": "add x0, sp, #8"
+        },
+        {
+          "address": "0x100000558",
+          "function_start": "0x10000051c",
+          "function_name": null,
+          "function_shape": null,
+          "role": "length",
+          "instruction": "mov x2, #27"
+        },
+        {
+          "address": "0x100000560",
+          "function_start": "0x10000051c",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "bl #196"
+        }
+      ]
+    },
+    {
+      "rule_id": "BLINT-MS-COPY-001",
+      "cwe": 787,
+      "title": "A fortified copy writes past the object size the compiler passed",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "ce8c2f14afef674927b74462347f794a",
+      "fingerprint": "cd241c6da0639d41a106b1c4b7564c56",
+      "binary": {
+        "path": "/scan/root/app",
+        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "format": "macho",
+        "architecture": "aarch64",
+        "slice": null
+      },
+      "function": {
+        "name": "_ov_dead",
+        "start": "0x100000574",
+        "shape": "19ee718a46470a49",
+        "identity": "sym:_ov_dead"
+      },
+      "address": "0x1000005b8",
+      "source": {
+        "file": "/ci/build/vuln.c",
+        "line": 11,
+        "column": 5
+      },
+      "trace": [
+        {
+          "address": "0x10000059c",
+          "function_start": "0x100000574",
+          "function_name": null,
+          "function_shape": null,
+          "role": "buffer-origin",
+          "instruction": "add x0, sp, #8"
+        },
+        {
+          "address": "0x10000059c",
+          "function_start": "0x100000574",
+          "function_name": null,
+          "function_shape": null,
+          "role": "extent",
+          "instruction": "add x0, sp, #8"
+        },
+        {
+          "address": "0x1000005b0",
+          "function_start": "0x100000574",
+          "function_name": null,
+          "function_shape": null,
+          "role": "length",
+          "instruction": "mov x2, #27"
+        },
+        {
+          "address": "0x1000005b8",
+          "function_start": "0x100000574",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "bl #108"
+        }
+      ]
+    },
+    {
+      "rule_id": "BLINT-MS-COPY-001",
+      "cwe": 787,
+      "title": "A fortified copy writes past the object size the compiler passed",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "aa74360fec230cde31f9f4d671ee3490",
+      "fingerprint": "7c38ac54d77cd980a260f4f2a252f50f",
+      "binary": {
+        "path": "/scan/root/app",
+        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "format": "macho",
+        "architecture": "aarch64",
+        "slice": null
+      },
+      "function": {
+        "name": "_ov_declared",
+        "start": "0x1000005cc",
+        "shape": "19ee718a46470a49",
+        "identity": "sym:_ov_declared"
+      },
+      "address": "0x100000610",
+      "source": {
+        "file": "/ci/build/vuln.c",
+        "line": 17,
+        "column": 5
+      },
+      "trace": [
+        {
+          "address": "0x1000005f4",
+          "function_start": "0x1000005cc",
+          "function_name": null,
+          "function_shape": null,
+          "role": "buffer-origin",
+          "instruction": "add x0, sp, #8"
+        },
+        {
+          "address": "0x1000005f4",
+          "function_start": "0x1000005cc",
+          "function_name": null,
+          "function_shape": null,
+          "role": "extent",
+          "instruction": "add x0, sp, #8"
+        },
+        {
+          "address": "0x100000608",
+          "function_start": "0x1000005cc",
+          "function_name": null,
+          "function_shape": null,
+          "role": "length",
+          "instruction": "mov x2, #27"
+        },
+        {
+          "address": "0x100000610",
+          "function_start": "0x1000005cc",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "bl #20"
+        }
+      ]
+    }
+  ],
+  "findings_below_min_confidence": 0,
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/app",
+        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "format": "macho",
+        "architecture": "aarch64",
+        "slice": null
+      },
+      "complete": true,
+      "functions_known": 8,
+      "functions_analysed": 8,
+      "not_assessed_counts": {
+        "unknown-architecture": 0,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0
+      },
+      "not_assessed": [],
+      "rules_run": [
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+        "BLINT-MS-COPY-001",
+        "BLINT-MS-COPY-002",
+        "BLINT-MS-HEAP-002",
+        "BLINT-MS-HEAP-004",
+        "BLINT-MS-HEAP-005"
+      ],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 115
+      }
+    }
+  ]
+}

@@ -72,7 +72,11 @@ def _tree_of(args):
 
 
 def _json_calls(calls):
-    return [call for call in calls if call[0][call[0].index("--format") + 1] == "json"]
+    return [
+        call
+        for call in calls
+        if call[0][0] == "memory-safety" and call[0][call[0].index("--format") + 1] == "json"
+    ]
 
 
 def _stub_atom(
@@ -96,6 +100,15 @@ def _stub_atom(
             code, timed_out = outcome(args)
             if code != 0 or timed_out:
                 return memory_safety_lib.AtomRun(returncode=code, output="", timed_out=timed_out)
+        if args[0] == "usages":
+            # The usages run over the atom file the first run built. The
+            # stub states no calls: the real slices are the fixtures of
+            # test_memory_safety_bare_tree.py.
+            with open(args[args.index("-s") + 1], "w", encoding="utf-8") as fp:
+                json.dump({"objectSlices": [], "userDefinedTypes": []}, fp)
+            with open(args[args.index("--also-callsites") + 1], "w", encoding="utf-8") as fp:
+                json.dump({"callsites": []}, fp)
+            return memory_safety_lib.AtomRun(returncode=0, output="", timed_out=False)
         language = args[args.index("-l") + 1]
         output_format = args[args.index("--format") + 1]
         out_file = args[args.index("--slice-outfile") + 1]
@@ -248,7 +261,9 @@ def test_the_stage_runs_atom_and_records_the_entry(tmp_path, monkeypatch):
     assert args[args.index("--bom-file") + 1].startswith(reports)
     assert work_dir.startswith(reports)
     assert timeout == memory_safety_lib.atom_timeout_ms()
-    sarif_runs = [call for call in calls if call not in json_runs]
+    sarif_runs = [
+        call for call in calls if call[0][0] == "memory-safety" and call not in json_runs
+    ]
     assert len(sarif_runs) == 1
     assert "--reuse-atom" in sarif_runs[0][0]
     assert sarif_runs[0][0][sarif_runs[0][0].index("-o") + 1] == args[args.index("-o") + 1]
