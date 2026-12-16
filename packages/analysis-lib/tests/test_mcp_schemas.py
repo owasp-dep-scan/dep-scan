@@ -33,6 +33,7 @@ MCP_TOOL_NAMES = (
     "list_services",
     "list_ai_components",
     "list_memory_safety",
+    "list_crypto",
     "list_projects",
     "get_evidence",
     "get_slices",
