@@ -682,8 +682,10 @@ def test_a_binary_scan_in_which_no_rule_ran_is_not_assessed(tmp_path, monkeypatc
         )
     )
     (review / "binary-facts.json").write_text(json.dumps({"binaries": []}))
+    # The path is substituted JSON-escaped, so a Windows path's backslashes
+    # stay a valid document.
     document = json.dumps(_load(_BLINT_OLD, "libgap.so-memory-safety.json")).replace(
-        "/scan/root", str(src)
+        "/scan/root", json.dumps(str(src))[1:-1]
     )
     (review / "libgap.so-memory-safety.json").write_text(document)
     args = build_parser().parse_args([])
