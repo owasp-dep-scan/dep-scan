@@ -75,6 +75,14 @@ def test_the_cbom_carries_the_project_context_on_its_metadata_component():
             "impact": "high",
             "owner": "platform-team",
             "internet_facing": True,
+            "non_upgradable": [
+                {
+                    "kind": "path",
+                    "path": "legacy/",
+                    "subject": "legacy/",
+                    "reason": "vendor frozen firmware",
+                }
+            ],
         },
     )
     assert cbom is not None
@@ -85,6 +93,8 @@ def test_the_cbom_carries_the_project_context_on_its_metadata_component():
     assert properties["depscan:crypto:impact"] == "high"
     assert properties["depscan:crypto:owner"] == "platform-team"
     assert properties["depscan:crypto:internetFacing"] == "true"
+    stored = json.loads(properties["depscan:crypto:nonUpgradable"])
+    assert stored == [{"kind": "path", "reason": "vendor frozen firmware", "subject": "legacy/"}]
 
 
 def test_the_cbom_writes_no_key_material():

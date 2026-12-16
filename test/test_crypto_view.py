@@ -273,6 +273,43 @@ def test_project_context_from_the_manifest_reaches_the_view():
     assert row["impact"] == "high"
 
 
+def test_project_context_from_cbom_metadata_is_read_back():
+    document = {
+        "metadata": {
+            "component": {
+                "type": "application",
+                "name": "app",
+                "properties": [
+                    {"name": "depscan:crypto:owner", "value": "platform-team"},
+                    {"name": "depscan:crypto:dataLifetimeYears", "value": "25"},
+                    {
+                        "name": "depscan:crypto:nonUpgradable",
+                        "value": json.dumps(
+                            [
+                                {
+                                    "kind": "path",
+                                    "subject": "legacy/",
+                                    "reason": "vendor frozen firmware",
+                                }
+                            ]
+                        ),
+                    },
+                ],
+            }
+        },
+        "components": [],
+    }
+    context = crypto_view.context_from_documents([document])
+    assert context is not None
+    assert context["owner"] == "platform-team"
+    assert context["data_lifetime_years"] == 25
+    assert context["non_upgradable"][0]["subject"] == "legacy/"
+    view = crypto_view.view(
+        [], [], None, documents=[document, _document("openssh", "openssh.cbom.json")]
+    )
+    assert view["projectContext"]["non_upgradable"][0]["reason"] == "vendor frozen firmware"
+
+
 def test_non_upgradable_paths_land_under_triage_with_their_reason():
     view = crypto_view.view(
         [],

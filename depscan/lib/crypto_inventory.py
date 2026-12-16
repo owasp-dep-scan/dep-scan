@@ -981,6 +981,25 @@ def build_cbom(
                             "value": str(value).lower() if isinstance(value, bool) else str(value),
                         }
                     )
+            non_upgradable = project_context.get("non_upgradable")
+            if non_upgradable:
+                properties.append(
+                    {
+                        "name": "depscan:crypto:nonUpgradable",
+                        "value": json.dumps(
+                            [
+                                {
+                                    "kind": entry.get("kind"),
+                                    "subject": entry.get("subject"),
+                                    "reason": entry.get("reason"),
+                                }
+                                for entry in non_upgradable
+                                if isinstance(entry, dict)
+                            ],
+                            sort_keys=True,
+                        ),
+                    }
+                )
             if properties:
                 metadata_component["properties"] = properties
         cbom["metadata"] = {"component": metadata_component}

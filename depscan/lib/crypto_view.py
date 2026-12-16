@@ -1243,6 +1243,30 @@ def context_from_documents(documents: List[Dict[str, Any]]) -> Optional[Dict[str
                 context[key] = value.lower() == "true"
             else:
                 context[key] = value
+        non_upgradable = _first(props, "depscan:crypto:nonUpgradable")
+        if non_upgradable:
+            try:
+                entries = json.loads(non_upgradable)
+            except ValueError:
+                entries = None
+            normalized = []
+            for entry in entries if isinstance(entries, list) else []:
+                if not isinstance(entry, dict):
+                    continue
+                kind = str(entry.get("kind") or "")
+                subject = _text(entry.get("subject"))
+                reason = _text(entry.get("reason"))
+                if kind in crypto_settings.NON_UPGRADABLE_SUBJECTS and subject and reason:
+                    normalized.append(
+                        {
+                            "kind": kind,
+                            kind: subject,
+                            "subject": subject,
+                            "reason": reason,
+                        }
+                    )
+            if normalized:
+                context["non_upgradable"] = normalized
         if context:
             return context
     return None
