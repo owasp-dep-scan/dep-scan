@@ -1401,10 +1401,16 @@ def view(
                 "The crypto analysis did not run in this scan, so the crypto "
                 "inventory is not assessed. See the not-assessed rows."
             )
+        elif coverage.get("languages"):
+            document["emptyState"] = (
+                "The crypto analysis did not assess any language in this scan, "
+                "so the crypto inventory is not assessed. See the not-assessed "
+                "rows for the reason."
+            )
         else:
             document["emptyState"] = (
-                "No cryptographic assets were found in this scan's records. "
-                "See the not-assessed rows for what was not assessed."
+                "The crypto analysis did not complete in this scan, so the crypto "
+                "inventory is not assessed. See the not-assessed rows for the reason."
             )
     if since is not None:
         document["since"] = {

@@ -232,6 +232,35 @@ def test_not_run_states_the_reason_and_never_clean():
     assert view["assets"] == [] and view["dependencies"] == []
 
 
+def test_an_entry_that_assessed_no_language_reads_as_not_assessed():
+    manifest = {
+        "analyzers": [
+            {
+                "name": "crypto",
+                "status": "not-assessed",
+                "projectType": "java",
+                "reason": "cdxgen: the supplied BOM carries no cryptographic-asset components",
+                "run": {
+                    "coverage": {
+                        "languages": {
+                            "java": {
+                                "status": "not-assessed",
+                                "reason": "cdxgen: the supplied BOM carries no "
+                                "cryptographic-asset components",
+                            }
+                        }
+                    }
+                },
+            }
+        ]
+    }
+    view = crypto_view.view([], [], manifest)
+    assert "not assessed" in view["emptyState"]
+    assert "no cryptographic assets were found" not in view["emptyState"].lower()
+    reasons = " ".join(row["reason"] for row in view["notAssessed"])
+    assert "supplied BOM carries no cryptographic-asset components" in reasons
+
+
 def test_missing_evidence_store_is_stated_not_silent():
     view = crypto_view.view(
         [],
