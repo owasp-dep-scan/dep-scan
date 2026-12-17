@@ -1775,6 +1775,6 @@ def test_agility_absent_in_the_cbom_is_not_assessed_with_the_issue_on_every_surf
     assert crypto_view.agility_line(view) == f"Agility: {agility['summary']}"
     row = _asset(view, "x25519")["readiness"]["agility"]
     assert row["issue"] == "cdxgen#4968"
-    assert crypto_view._fact_summary({"agility": row}, "agility").startswith(
-        "not assessed (cdxgen#4968:"
-    )
+    summary = crypto_view._fact_summary({"agility": row}, "agility")
+    assert summary is not None
+    assert summary.startswith("not assessed (cdxgen#4968:")
