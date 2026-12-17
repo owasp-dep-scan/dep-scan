@@ -63,7 +63,7 @@ def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
     misuse = 0
     migration_findings = 0
     stepped_findings: set = set()
-    groups: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    groups: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
     for row in view_document.get("assets") or []:
         misuse += sum(
             1 for finding in row.get("findings") or [] if finding.get("kind") == "misuse"

@@ -617,8 +617,6 @@ def _run_cbom_report(result, out: Optional[str], gate_exit_code: int) -> int:
             atomic_write_json(str(out), document)
             LOG.info("The CBOM is written to %s", out)
         else:
-            import json
-
             print_json_document(document)
     except OSError as exc:
         print(f"depscan report: cannot write the CBOM to {out}: {exc}", file=sys.stderr)

@@ -155,7 +155,7 @@ def _is_pq_configured(value: Any) -> bool:
     return any(part in text.lower() for part in _PQ_GROUP_PARTS)
 
 
-def _movements(before: Dict[str, Any], after: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _movements(before: Dict[str, Any], after: Dict[str, Any]) -> List[str]:
     """The named movements between two sightings of one use."""
     changes: List[Dict[str, Any]] = []
     for fact in _MOVEMENT_FACTS:

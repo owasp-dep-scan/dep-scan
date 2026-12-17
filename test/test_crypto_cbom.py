@@ -165,12 +165,14 @@ def test_the_report_cbom_passes_schema_and_deep_validation(result, tmp_path):
     The benchmark scorecards cdx-validate also prints grade how complete
     the inventory is, which no fixture CBOM is; the assertion is the
     document's own validity."""
+    validator = _CDX_VALIDATE
+    assert validator is not None
     cbom, _warnings = crypto_cbom.report_cbom(result)
     path = tmp_path / "depscan.cbom.json"
     path.write_text(json.dumps(cbom, indent=2), encoding="utf-8")
     report_path = tmp_path / "validate.json"
     completed = subprocess.run(
-        [_CDX_VALIDATE, "-i", str(path), "-r", "json", "-o", str(report_path), "--strict"],
+        [validator, "-i", str(path), "-r", "json", "-o", str(report_path), "--strict"],
         capture_output=True,
         text=True,
         timeout=180,

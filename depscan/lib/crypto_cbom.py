@@ -200,8 +200,10 @@ def _component_fact_properties(
     if disagree and places:
         per_place: Dict[str, Dict[str, str]] = {}
         for row in rows:
-            stated = {
-                field: row.get(field) for field, _name in USE_FACT_PROPERTIES if row.get(field)
+            stated: Dict[str, str] = {
+                field: str(row.get(field))
+                for field, _name in USE_FACT_PROPERTIES
+                if row.get(field)
             }
             if not stated:
                 continue
