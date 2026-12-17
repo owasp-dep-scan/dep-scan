@@ -17,3 +17,4 @@ agent-plugin/mcp.json text eol=lf
 # The corpus fixtures are digested byte for byte by the corpus scorer, so a
 # CRLF rewrite on Windows checkouts would break every digest.
 contrib/corpus/fixtures/** -text
+test/data/crypto-rows-scan/** -text
