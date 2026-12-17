@@ -878,6 +878,20 @@ class _RowIndex:
                 return found
         return []
 
+    def _protocol_at_line(self, sighting: _Sighting) -> List[Dict[str, Any]]:
+        """The protocol rows at the sighting's file and line. Two producers
+        name one protocol use at one line, one with the protocol's name
+        (``name=tls``) and one without, so the place is the identity."""
+        if sighting.line is None or _identity_kind(sighting.identity[1]) != "protocol":
+            return []
+        return [
+            row
+            for row in self._by_file.get(sighting.file, ())
+            if row["kind"] == "protocol"
+            and row["_line"] == sighting.line
+            and self._compatible(row, sighting.project)
+        ]
+
     def place(self, sighting: _Sighting) -> List[Dict[str, Any]]:
         """The rows the sighting adds its facts to, created when none fits."""
         project = sighting.project
@@ -902,6 +916,8 @@ class _RowIndex:
         if exact:
             return exact
         unlined = [row for row in same if row["_line"] is None]
+        if not unlined and (at_line := self._protocol_at_line(sighting)):
+            return at_line
         if unlined:
             row = unlined[0]
             row["_line"] = sighting.line

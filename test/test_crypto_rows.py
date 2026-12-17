@@ -849,6 +849,19 @@ def test_record_paths_relative_to_a_project_directory_join_the_root_relative_bom
     assert set(gitid["producers"]) == {"golem", "cdxgen"}
     # The finding, located by the module-relative path, belongs to that use.
     assert [finding["rule"] for finding in gitid["findings"]] == ["GOLEM-CRYPTO-WEAK-SHA1"]
+    # golem names the TLS use at server.go:9 by protocol name and cdxgen does not:
+    # one place, one row, with both producers.
+    server = [
+        row
+        for row in view["assets"]
+        if row["name"] == "TLS" and row["locations"][0]["file"].endswith("server.go")
+    ]
+    assert sorted(
+        (row["locations"][0]["line"], tuple(sorted(row["producers"]))) for row in server
+    ) == [
+        (8, ("cdxgen", "golem")),
+        (9, ("cdxgen", "golem")),
+    ]
     # A file no BOM component names keeps the spelling its producer gave it.
     assert ("TLS", "internal/tlsconfig/tls.go", 11) in places
 
