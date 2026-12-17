@@ -183,7 +183,8 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `targets` | The files the run covered, as relative paths with / separators: the reports the analyzer's adapter read as its evidence records name them, the audit reports cdx-audit wrote, or the BOM documents the vulnerability and license analyzers read, relative to the scan directory or to the BOM directory a BOM directory scan read. Absent for an analyzer that names no files. |
 | `recordCount` | How many evidence records the analyzer's adapter built. Absent for an analyzer that builds none. |
 | `findingCount` | How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. The crypto and cdx-audit entries count the findings of the final list in `depscan.findings.json`: crypto counts the findings of the `crypto` category whichever producer made them, and cdx-audit those it produced, so an audit rule merged into a golem finding is counted once, under crypto. Absent for an analyzer with no findings converter. |
-| `run` | How the analyzer's runs were configured and how each ended: the atom runs, the memory-API configuration and the dependency package counts of the memory-safety analyzer, and what the saasbom and aibom analyzers read. Facts about the runs, never a limitation (the caveats state those). Absent for every other analyzer. |
+| `cbom` | For the crypto analyzer, the file name of the cryptography BOM the analysis wrote into the scan directory. |
+| `run` | How the analyzer's runs were configured and how each ended: the atom runs, the memory-API configuration and the dependency package counts of the memory-safety analyzer, and what the saasbom and aibom analyzers read. Facts about the runs, never a limitation (the caveats state those). The crypto analyzer records each producer's run and the per-language coverage. Absent for every other analyzer. |
 
 ### stageOutput fields
 
@@ -198,7 +199,7 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | Field | What it holds |
 | --- | --- |
 | `path` | The path relative to the scan directory, always with forward slashes. |
-| `role` | What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to. |
+| `role` | What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to; cbom is the cryptography BOM the crypto analysis wrote. |
 | `producer` | The tool that wrote the file: cdxgen, blint, dep-scan, a reachability plugin, or user for a file the user placed here. |
 | `projectType` | The project type the file belongs to, when the name carries one. |
 | `sha256` | The SHA-256 digest of the file's bytes. |
