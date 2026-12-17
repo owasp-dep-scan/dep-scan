@@ -64,6 +64,7 @@ from analysis_lib.evidence.adapters import (
     neutral_discriminator,
 )
 from analysis_lib.findings.assets import asset_from_bom_ref, make_asset
+from analysis_lib.findings.crypto_actions import provider_fact_applies
 
 _ENGINE_BY_ALIAS = {
     "golem": "golem",
@@ -1753,8 +1754,13 @@ def _bom_component_records(
     provider = ctx.components_by_ref.get(provider_ref) if provider_ref else None
     provider_facts: Dict[str, List[str]] = {}
     if isinstance(provider, dict):
+        protocol_type = as_str(as_dict(crypto.get("protocolProperties")).get("type"))
         for name, values in _properties(provider).items():
-            if name.startswith(_PROVIDER_FACT_PREFIXES) and name not in properties:
+            if (
+                name.startswith(_PROVIDER_FACT_PREFIXES)
+                and name not in properties
+                and provider_fact_applies(name, as_str(crypto.get("assetType")), protocol_type)
+            ):
                 provider_facts[name] = values
     records = []
     for occurrence in occurrences or [{}]:

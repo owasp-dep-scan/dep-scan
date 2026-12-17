@@ -82,6 +82,38 @@ _OTHER_RULE_ACTIONS = {
 #: they are signatures, keys or material.
 _SIGNATURE_CLASSES = ("quantum-vulnerable-signature",)
 
+#: The classes of a classically asymmetric algorithm, as cdxgen's
+#: ``CLASSICAL_ASYMMETRIC_CLASSES`` lists them.
+_CLASSICAL_ASYMMETRIC_CLASSES = (
+    "quantum-vulnerable-public-key",
+    "quantum-vulnerable-signature",
+    "quantum-vulnerable-key-establishment",
+    "below-minimum-strength",
+)
+
+#: The key material types cdxgen's ``KEY_PAIR_TYPES`` places under
+#: ``resign``: the two halves of a key pair.
+KEY_PAIR_TYPES = ("public-key", "private-key")
+
+
+def provider_fact_applies(name: str, asset_type: str, protocol_type: str) -> bool:
+    """Whether a providing component's readiness property describes an
+    asset it provides. A library's first post-quantum version describes
+    its algorithms and keys, a TLS stack's defaults describe a TLS
+    protocol asset and an SSH implementation's defaults an SSH one. A
+    property of any other family, and a default offered to an asset of
+    another protocol (an ``sshd_config`` is not a Go module's TLS
+    configuration), is not carried over."""
+    asset = (asset_type or "").lower()
+    protocol = (protocol_type or "").lower()
+    if name.startswith("cdx:crypto:pqc:library"):
+        return asset not in ("protocol", "certificate")
+    if name.startswith("cdx:crypto:tls:"):
+        return asset == "protocol" and protocol == "tls"
+    if name.startswith("cdx:crypto:ssh:"):
+        return asset == "protocol" and protocol == "ssh"
+    return False
+
 
 def action_for_rule(rule: str) -> Optional[str]:
     """The action a migration rule's findings sit under, or None when the
@@ -127,20 +159,13 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
             actions.append("resign")
     if klass in _SIGNATURE_CLASSES:
         actions.append("resign")
-    if kind in (
-        "public-key",
-        "private-key",
-        "key",
-        "related-crypto-material",
-        "material",
-    ) and klass in (
-        "quantum-vulnerable-public-key",
-        "quantum-vulnerable-signature",
-        "quantum-vulnerable-key-establishment",
-        "below-minimum-strength",
+    material_type = _text(facts, "materialType").lower()
+    if (material_type in KEY_PAIR_TYPES or (not material_type and kind in KEY_PAIR_TYPES)) and (
+        klass in _CLASSICAL_ASYMMETRIC_CLASSES
     ):
-        # A classical key is re-issued with what it protects, the way
-        # cdxgen groups key material under resign.
+        # A classical key pair is re-issued with what it protects, the way
+        # cdxgen groups key material under resign. A secret key, a password
+        # or a token is not a key pair and is never re-signed.
         if "resign" not in actions:
             actions.append("resign")
     tls_effective = _text(facts, "cdx:crypto:tls:effectiveKeyExchange")
@@ -148,7 +173,11 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
     tls_default = _text(facts, "cdx:crypto:tls:defaultKeyExchange")
     if protocol == "tls" and (tls_effective == "classical" or tls_configured == "false"):
         actions.append("tls")
-    elif tls_default == "classical" and kind in ("", "library", "protocol"):
+    elif tls_default == "classical" and kind in ("", "library"):
+        # A component that is no crypto asset states a classical TLS
+        # default (a runtime or library). A protocol asset never takes a
+        # stack's default as its own: only a TLS protocol asset's own
+        # configuration or effective exchange places it.
         actions.append("tls")
     if (
         klass == "quantum-vulnerable-key-establishment"
