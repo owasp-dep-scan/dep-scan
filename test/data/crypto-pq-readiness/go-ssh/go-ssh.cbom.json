@@ -1,0 +1,444 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:golang/stdlib@v1.22.0",
+      "cpe": "cpe:2.3:a:golang:go:1.22.0:*:*:*:*:*:*:*",
+      "group": "",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ],
+            "url": "https://opensource.org/licenses/BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "stdlib",
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:libraryHasPqApi",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryReadyFrom",
+          "value": "1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:librarySource",
+          "value": "go@1.24"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        }
+      ],
+      "type": "library",
+      "version": "v1.22.0"
+    },
+    {
+      "bom-ref": "crypto/protocol/ssh-config/sshd_config",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "relatedCryptographicAssets": [
+            {
+              "ref": "crypto/algorithm/x25519@1.3.101.110",
+              "type": "algorithm"
+            },
+            {
+              "ref": "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
+              "type": "algorithm"
+            }
+          ],
+          "type": "ssh"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "sshd_config"
+          }
+        ]
+      },
+      "name": "sshd_config",
+      "properties": [
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:ssh:effectiveKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:ssh:effectiveSource",
+          "value": "configured"
+        },
+        {
+          "name": "cdx:crypto:ssh:kexAlgorithms",
+          "value": "curve25519-sha256,diffie-hellman-group14-sha256"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/x25519@1.3.101.110",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "ECDH",
+          "classicalSecurityLevel": 128,
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm",
+        "oid": "1.3.101.110"
+      },
+      "name": "x25519",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "classicalSecurityLevel": 112,
+          "parameterSetIdentifier": "2048",
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.3.1"
+      },
+      "name": "FFDH-2048",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/protocol/TLS@tls",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls"
+        }
+      },
+      "description": "Cryptographic protocol detected by golem source analysis",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "main.go",
+            "offset": 18,
+            "symbol": "crypto/tls.Config"
+          }
+        ]
+      },
+      "name": "TLS",
+      "properties": [
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "main.go:3:18"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/tls.Config"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [],
+      "ref": "pkg:golang/stdlib@v1.22.0"
+    },
+    {
+      "dependsOn": [
+        "pkg:golang/stdlib@v1.22.0"
+      ],
+      "provides": [
+        "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
+        "crypto/algorithm/x25519@1.3.101.110",
+        "crypto/protocol/ssh-config/sshd_config"
+      ],
+      "ref": "pkg:golang/example.com/x"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:golang/example.com/x",
+      "name": "example.com/x",
+      "properties": [
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,secp384r1,secp521r1"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "go@<1.23.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "1.24.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "go@>=1.24.0,<1.26.0"
+        },
+        {
+          "name": "cdx:go:goDirective",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:stdlibVersionSource",
+          "value": "go-directive"
+        },
+        {
+          "name": "cdx:golem:callGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:callGraphNodeCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:cgoMode",
+          "value": "disabled"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainPatched",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainVersion",
+          "value": "go1.27.5"
+        },
+        {
+          "name": "cdx:golem:cryptoAlgorithm",
+          "value": "TLS"
+        },
+        {
+          "name": "cdx:golem:cryptoLibraryCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationType",
+          "value": "use"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocolCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocols",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:dataFlowCallGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:dataFlowMode",
+          "value": "none"
+        },
+        {
+          "name": "cdx:golem:dataFlowPacks",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:declarationCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:fileCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:goDirectiveVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:goVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:importCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:includeAllFlows",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:mainModule",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:moduleCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:modulePath",
+          "value": "example.com/x"
+        },
+        {
+          "name": "cdx:golem:noRecurse",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:packageCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategories",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:securitySignalCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverities",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:golem:toolVersion",
+          "value": "4.5.0"
+        }
+      ],
+      "purl": "pkg:golang/example.com/x",
+      "type": "application"
+    }
+  },
+  "specVersion": "1.7",
+  "version": 2
+}

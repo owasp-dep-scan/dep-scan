@@ -1,0 +1,312 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/openssh-server@1:8.9p1-3ubuntu0.10?arch=amd64&distro=ubuntu-22.04&distro_name=jammy&epoch=1",
+      "evidence": {
+        "identity": [
+          {
+            "confidence": 1,
+            "field": "purl",
+            "methods": [
+              {
+                "confidence": 1,
+                "technique": "other",
+                "value": "../pkg:deb/ubuntu/openssh-server@8.9p1-3ubuntu0.10?arch=amd64&distro=ubuntu-22.04&distro_name=jammy&epoch=1"
+              }
+            ],
+            "tools": [
+              "pkg:generic/github.com/cdxgen/cdxgen-plugins-bin/trivy-cdxgen@0.74.0-cdx",
+              "pkg:generic/github.com/cdxgen/cdxgen-plugins-bin/trustinspector-cdxgen@4.6.0"
+            ]
+          }
+        ]
+      },
+      "group": "ubuntu",
+      "name": "openssh-server",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:PkgID",
+          "value": "openssh-server@1:8.9p1-3ubuntu0.10"
+        },
+        {
+          "name": "aquasecurity:trivy:PkgType",
+          "value": "ubuntu"
+        },
+        {
+          "name": "cdx:crypto:ssh:defaultHybridPq",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:ssh:defaultKeyExchange",
+          "value": "curve25519-sha256@libssh.org"
+        },
+        {
+          "name": "cdx:crypto:ssh:defaultSource",
+          "value": "openssh@<9.0"
+        }
+      ],
+      "purl": "pkg:deb/ubuntu/openssh-server@1:8.9p1-3ubuntu0.10?arch=amd64&distro=ubuntu-22.04&distro_name=jammy&epoch=1",
+      "supplier": {
+        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+      },
+      "type": "library",
+      "version": "1:8.9p1-3ubuntu0.10"
+    },
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/openssh@1:8.9p1-3ubuntu0.10?arch=source&distro=ubuntu-22.04&distro_name=jammy&epoch=1",
+      "evidence": {
+        "identity": [
+          {
+            "confidence": 0,
+            "field": "purl",
+            "methods": [
+              {
+                "confidence": 0,
+                "technique": "filename",
+                "value": "../openssh-server"
+              }
+            ],
+            "tools": [
+              "pkg:generic/github.com/cdxgen/cdxgen-plugins-bin/trivy-cdxgen@0.74.0-cdx",
+              "pkg:generic/github.com/cdxgen/cdxgen-plugins-bin/trustinspector-cdxgen@4.6.0"
+            ]
+          }
+        ]
+      },
+      "group": "ubuntu",
+      "name": "openssh",
+      "properties": [
+        {
+          "name": "cdx:crypto:ssh:defaultHybridPq",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:ssh:defaultKeyExchange",
+          "value": "curve25519-sha256@libssh.org"
+        },
+        {
+          "name": "cdx:crypto:ssh:defaultSource",
+          "value": "openssh@<9.0"
+        }
+      ],
+      "purl": "pkg:deb/ubuntu/openssh@1:8.9p1-3ubuntu0.10?arch=source&distro=ubuntu-22.04&distro_name=jammy&epoch=1",
+      "supplier": {
+        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+      },
+      "tags": [
+        "source"
+      ],
+      "type": "library",
+      "version": "1:8.9p1-3ubuntu0.10"
+    },
+    {
+      "bom-ref": "crypto/protocol/ssh-config/%2Fetc%2Fssh%2Fsshd_config",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "relatedCryptographicAssets": [
+            {
+              "ref": "crypto/algorithm/x25519@1.3.101.110",
+              "type": "algorithm"
+            },
+            {
+              "ref": "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
+              "type": "algorithm"
+            }
+          ],
+          "type": "ssh"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/etc/ssh/sshd_config"
+          }
+        ]
+      },
+      "name": "sshd_config",
+      "properties": [
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "/etc/ssh/sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:ssh:effectiveKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:ssh:effectiveSource",
+          "value": "configured"
+        },
+        {
+          "name": "cdx:crypto:ssh:kexAlgorithms",
+          "value": "curve25519-sha256,diffie-hellman-group14-sha256"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/x25519@1.3.101.110",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "ECDH",
+          "classicalSecurityLevel": 128,
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm",
+        "oid": "1.3.101.110"
+      },
+      "name": "x25519",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "/etc/ssh/sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "classicalSecurityLevel": 112,
+          "parameterSetIdentifier": "2048",
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.3.1"
+      },
+      "name": "FFDH-2048",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "/etc/ssh/sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [
+        "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
+        "crypto/algorithm/x25519@1.3.101.110",
+        "crypto/protocol/ssh-config/%2Fetc%2Fssh%2Fsshd_config",
+        "pkg:deb/ubuntu/openssh-server@1:8.9p1-3ubuntu0.10?arch=amd64&distro=ubuntu-22.04&distro_name=jammy&epoch=1",
+        "pkg:deb/ubuntu/openssh@1:8.9p1-3ubuntu0.10?arch=source&distro=ubuntu-22.04&distro_name=jammy&epoch=1"
+      ],
+      "provides": [
+        "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
+        "crypto/algorithm/x25519@1.3.101.110",
+        "crypto/protocol/ssh-config/%2Fetc%2Fssh%2Fsshd_config"
+      ],
+      "ref": "pkg:container/openssh-image@latest"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:deb/ubuntu/openssh-server@1:8.9p1-3ubuntu0.10?arch=amd64&distro=ubuntu-22.04&distro_name=jammy&epoch=1"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:container/openssh-image@latest",
+      "group": "",
+      "name": "openssh-image",
+      "purl": "pkg:container/openssh-image@latest",
+      "type": "container",
+      "version": "latest"
+    }
+  },
+  "specVersion": "1.7",
+  "version": 1
+}

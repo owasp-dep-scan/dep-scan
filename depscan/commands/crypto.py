@@ -84,10 +84,13 @@ def register(subparsers) -> None:
         "--policy",
         choices=crypto_view.POLICIES,
         default=crypto_view.DEFAULT_POLICY,
-        help="The policy profile the view is built under (default: nist-ir-8547): "
-        "cnsa-2.0 ranks assets outside CNSA 2.0 ahead of CNSA 1.0 and 2.0 assets, "
-        "nist-ir-8547 ranks by the IR 8547 deadline. The findings are those the "
-        "scan's own cbom-pqc run produced.",
+        help="The policy profile the view is built under (default: nist-ir-8547). It "
+        "selects which assets the migration actions list: nist-ir-8547 by IR 8547 class "
+        "(an asset whose class is post-quantum or hybrid is not listed), cnsa-2.0 by "
+        "CNSA status (an asset already CNSA 2.0 is not listed). Assets the policy does "
+        "not select stay in the inventory, and the view states how many. cnsa-2.0 also "
+        "ranks assets outside CNSA 2.0 first and nist-ir-8547 ranks by the IR 8547 "
+        "deadline.",
     )
     parser.add_argument(
         "--since",

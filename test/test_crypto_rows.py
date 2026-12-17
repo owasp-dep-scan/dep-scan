@@ -358,6 +358,13 @@ def _view_names(view):
     }
 
 
+_GO_MODULE_TLS_DEFAULT = pytest.mark.xfail(
+    strict=True,
+    reason="cdxgen lib/inventory/pqcView.js:233 and 291-295 read the classical TLS default "
+    "only from components, never from metadata.component where a Go main module's default is "
+    "written, so its tls action is empty here and dep-scan lists the module under tls",
+)
+
 _CBOMS = [
     pytest.param(os.path.join(DATA, "depscan.cbom.json"), id="polyglot"),
     pytest.param(os.path.join(READINESS, "bouncycastle", "bouncycastle.cbom.json"), id="bc"),
@@ -366,21 +373,22 @@ _CBOMS = [
     pytest.param(
         os.path.join(READINESS, "go-1.22", "go-1.22.cbom.json"),
         id="go-1.22",
-        marks=pytest.mark.xfail(
-            strict=True,
-            reason="the Go TLS default on the metadata component places the stack under "
-            "tls here and nowhere in cdxgen's view (action placement, not row identity)",
-        ),
+        marks=_GO_MODULE_TLS_DEFAULT,
     ),
     pytest.param(
-        os.path.join(READINESS, "openssh-8.9", "openssh-8.9.cbom.json"),
-        id="openssh-8.9",
-        marks=pytest.mark.xfail(
-            strict=True,
-            reason="the OpenSSH 8.9 dependency row sits under update here and under no "
-            "action in cdxgen's view (action placement, not row identity)",
-        ),
+        os.path.join(READINESS, "openssh-image", "openssh-image.cbom.json"), id="openssh-8.9"
     ),
+    pytest.param(
+        os.path.join(READINESS, "bouncycastle-jdk15on", "bouncycastle-jdk15on.cbom.json"),
+        id="bc-jdk15on",
+    ),
+    pytest.param(
+        os.path.join(READINESS, "go-ssh", "go-ssh.cbom.json"),
+        id="go-ssh",
+        marks=_GO_MODULE_TLS_DEFAULT,
+    ),
+    pytest.param(os.path.join(READINESS, "keys-js", "keys-js.cbom.json"), id="keys-js"),
+    pytest.param(os.path.join(READINESS, "keys-files", "keys-files.cbom.json"), id="keys-files"),
 ]
 
 

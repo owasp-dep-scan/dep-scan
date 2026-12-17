@@ -33,6 +33,7 @@ from datetime import date, datetime, time, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib import crypto_versions
 from analysis_lib.findings.fingerprint import normalise_purl, normalise_rule
 from analysis_lib.findings.placement import (
     Placement,
@@ -1349,7 +1350,25 @@ def _fact_crypto_property(name):
 _fact_crypto_class = _fact_crypto_property("crypto:pqc-class")
 _fact_cnsa_status = _fact_crypto_property("crypto:cnsa-status")
 _fact_pqc_action = _fact_crypto_property("crypto:pqc-action")
-_fact_pq_ready_from = _fact_crypto_property("crypto:pq-ready-from")
+
+
+def _fact_pq_ready_from(finding, key, value, context) -> bool:
+    """The library's first post-quantum version, compared with the version
+    rules of the finding's package ecosystem (``1.79`` is ``1.79.0``)."""
+    stated = finding_properties_map(finding).get("crypto:pq-ready-from", "")
+    if not stated:
+        return False
+    purl_types = {
+        crypto_versions.purl_type_of(component)
+        for component in finding.get("components") or []
+        if isinstance(component, str)
+    } - {""}
+    return any(
+        crypto_versions.same_version(stated, str(value), purl_type)
+        for purl_type in (purl_types or {""})
+    )
+
+
 _fact_effective_kex = _fact_crypto_property("crypto:effective-kex")
 
 

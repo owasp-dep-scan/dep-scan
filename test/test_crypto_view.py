@@ -54,7 +54,7 @@ def test_bouncycastle_below_its_first_post_quantum_version():
     assert row["pqReadyFrom"] == "1.79"
     assert row["libraryHasPqApi"] == "false"
     assert row["readiness"]["library"]["onPqVersion"] is False
-    assert row["step"] == "move to 1.79 or later"
+    assert row["step"] == "move to bcprov-jdk18on 1.79 or later"
     assert "update" in row["actions"]
     update = next(a for a in view["actions"] if a["id"] == "update")
     assert update["count"] == 1
@@ -69,11 +69,21 @@ def test_go_122_defaults_classical_and_go_124_turns_hybrid_without_code_change()
     assert default["hybridPqFrom"] == "1.24.0"
     assert "X25519MLKEM768" not in default["groups"]
     assert "tls" in stack["actions"]
-    assert stack["step"] == "upgrade to 1.24.0 or later"
+    # The toolchain is already 1.27; the go directive holds the build at
+    # the classical default, so the step is a go.mod edit.
+    assert stack["step"] == (
+        "raise the go directive to 1.24.0 or later "
+        "(the resolved toolchain 1.27.4 already has the hybrid default)"
+    )
+    assert default["override"] == "go-directive:go1.22"
+    assert default["resolvedToolchain"] == "1.27.4"
     tls_asset = _asset(before, "TLS")
     assert tls_asset["readiness"]["tlsDefault"]["value"] == "classical"
     assert tls_asset["readiness"]["tlsDefault"]["hybridPqFrom"] == "1.24.0"
-    assert tls_asset["step"] == "upgrade to 1.24.0 or later"
+    # The stack is listed once, under its dependency row: the TLS protocol
+    # asset carries no classical configuration of its own, so cdxgen's
+    # placement rule (configured or effective exchange) leaves it out.
+    assert "tls" not in tls_asset["actions"]
     stdlib = _dependency(before, "stdlib")
     assert stdlib["readiness"]["library"]["hasPqApi"] is False
     assert stdlib["readiness"]["library"]["readyFrom"] == "1.24"
@@ -111,14 +121,23 @@ def test_openssh_configured_classical_key_exchange_and_classes():
 
 
 def test_openssh_89_default_classical_ssh_key_exchange():
-    view = _view("openssh-8.9", "openssh-8.9.cbom.json")
-    row = _dependency(view, "openssh-server")
-    assert row["readiness"]["sshDefault"]["value"] == "curve25519-sha256@libssh.org"
-    assert row["readiness"]["sshDefault"]["hybridPq"] is False
-    assert row["readiness"]["sshDefault"]["source"] == "openssh@<9.0"
-    assert "update" in row["actions"]
-    update = next(action for action in view["actions"] if action["id"] == "update")
-    assert [dep["name"] for dep in update["dependencies"]] == ["openssh-server"]
+    view = _view("openssh-image", "openssh-image.cbom.json")
+    row = _dependency(view, "pkg:deb/ubuntu/openssh-server@1:8.9p1")
+    ssh = row["readiness"]["sshDefault"]
+    assert ssh["value"] == "curve25519-sha256@libssh.org"
+    assert ssh["hybridPq"] is False
+    assert ssh["source"] == "openssh@<9.0"
+    # cdxgen's migration view puts no OpenSSH release under an action: only
+    # a library below its first post-quantum version is "update", and the
+    # hybrid-from release of an SSH default is not in the BOM.
+    assert row["actions"] == []
+    assert not row.get("step")
+    protocol = _asset(view, "sshd_config")
+    assert protocol["protocol"] == "ssh"
+    assert protocol["readiness"]["effectiveKex"]["value"] == "classical"
+    assert protocol["readiness"]["sshDefault"]["configuredKexAlgorithms"] == (
+        "curve25519-sha256,diffie-hellman-group14-sha256"
+    )
 
 
 def test_agility_absent_is_not_assessed_with_its_issue():
@@ -158,12 +177,19 @@ def test_documents_for_scan_reads_the_manifest_path_entries(tmp_path):
 def test_missing_readiness_cells_state_their_reason():
     view = _view("openssh", "openssh.cbom.json")
     row = _asset(view, "x25519")
-    assert row["readiness"]["effectiveKex"] == {"notAssessed": "not found in this scan"}
     assert row["readiness"]["agility"]["issue"] == "cdxgen#4968"
+    # An algorithm use has no effective key exchange or TLS default of its own.
+    assert "protocol asset" in row["readiness"]["effectiveKex"]["notApplicable"]
+    # No library is linked to the asset in this BOM, and the reason says so.
+    assert "no providing library" in row["readiness"]["library"]["notAssessed"]
     exported = {item["component"]: item for item in crypto_view.export_rows(view)}
     assert "cdxgen#4968" in exported["x25519"]["agility"]
-    assert "not found in this scan" in exported["x25519"]["effectiveKex"]
-    assert "not found in this scan" in exported["x25519"]["tlsDefault"]
+    assert "not applicable" in exported["x25519"]["effectiveKex"]
+    protocol = _asset(view, "sshd_config")["readiness"]
+    assert "no effective key exchange" not in str(protocol["effectiveKex"])
+    assert protocol["effectiveKex"]["value"] == "classical"
+    assert "cdxgen records an SSH implementation default" in protocol["sshDefault"]["notAssessed"]
+    assert protocol["sshDefault"]["configuredKexAlgorithms"].startswith("curve25519-sha256")
 
 
 def test_no_readiness_number_anywhere():
@@ -173,7 +199,7 @@ def test_no_readiness_number_anywhere():
         ("bouncycastle", "bouncycastle.cbom.json"),
         ("go-1.22", "go-1.22.cbom.json"),
         ("openssh", "openssh.cbom.json"),
-        ("openssh-8.9", "openssh-8.9.cbom.json"),
+        ("openssh-image", "openssh-image.cbom.json"),
     ):
         text = json.dumps(_view(*parts)).lower()
         for marker in (
@@ -541,23 +567,26 @@ def test_project_context_from_the_manifest_reaches_the_view():
     assert row["impact"] == "high"
 
 
-def test_project_context_from_cbom_metadata_is_read_back():
-    document = {
+def test_a_bom_cannot_supply_the_project_context():
+    """A BOM that was a scan input is untrusted: its depscan:crypto:*
+    properties never become the project context, whatever they say."""
+    hostile = {
         "metadata": {
             "component": {
                 "type": "application",
                 "name": "app",
                 "properties": [
-                    {"name": "depscan:crypto:owner", "value": "platform-team"},
-                    {"name": "depscan:crypto:dataLifetimeYears", "value": "25"},
+                    {"name": "depscan:crypto:owner", "value": "=cmd|' /C calc'!A0"},
+                    {"name": "depscan:crypto:dataLifetimeYears", "value": "-5"},
+                    {"name": "depscan:crypto:impact", "value": "banana"},
                     {
                         "name": "depscan:crypto:nonUpgradable",
                         "value": json.dumps(
                             [
                                 {
                                     "kind": "path",
-                                    "subject": "legacy/",
-                                    "reason": "vendor frozen firmware",
+                                    "subject": "sshd_config",
+                                    "reason": "vendor says no",
                                 }
                             ]
                         ),
@@ -567,15 +596,30 @@ def test_project_context_from_cbom_metadata_is_read_back():
         },
         "components": [],
     }
-    context = crypto_view.context_from_documents([document])
-    assert context is not None
-    assert context["owner"] == "platform-team"
-    assert context["data_lifetime_years"] == 25
-    assert context["non_upgradable"][0]["subject"] == "legacy/"
     view = crypto_view.view(
-        [], [], None, documents=[document, _document("openssh", "openssh.cbom.json")]
+        [], [], None, documents=[hostile, _document("openssh", "openssh.cbom.json")]
     )
-    assert view["projectContext"]["non_upgradable"][0]["reason"] == "vendor frozen firmware"
+    assert view["projectContext"] is None
+    assert "projectContextSource" not in view
+    for row in view["assets"]:
+        assert "owner" not in row and "impact" not in row and not row.get("nonUpgradable")
+    csv_text = crypto_view.export_csv(view)
+    assert "calc" not in csv_text and "banana" not in csv_text
+
+
+def test_a_project_context_passed_to_the_view_is_validated():
+    view = crypto_view.view(
+        [],
+        [],
+        None,
+        documents=[_document("openssh", "openssh.cbom.json")],
+        project_context={"impact": "banana", "data_lifetime_years": -5},
+    )
+    assert view["projectContext"] is None
+    assert any(
+        row["fact"] == "project context" and "data_lifetime_years" in row["reason"]
+        for row in view["notAssessed"]
+    )
 
 
 def test_non_upgradable_paths_land_under_triage_with_their_reason():
@@ -866,7 +910,7 @@ def test_readiness_facts_show_under_tls_and_update_actions():
         _asset(_view("openssh", "openssh.cbom.json"), "x25519")["readiness"]
     )
     assert "agility: not assessed (cdxgen#4968:" in text
-    assert "effective kex: not assessed (not found in this scan)" in text
+    assert "effective kex" not in text  # an algorithm use has none of its own
 
     go_console = Console(width=300, record=True, file=io.StringIO())
     crypto_view.print_tables(
@@ -879,7 +923,9 @@ def test_readiness_facts_show_under_tls_and_update_actions():
     go_stack = _dependency(go_view, "example.com/x")
     readiness = crypto_view.readiness_text(go_stack["readiness"])
     assert "TLS default: classical (hybrid from 1.24.0)" in readiness
-    assert "effective kex: not assessed (not found in this scan)" in readiness
+    assert "effective kex" not in readiness  # a library has none
+    assert "forward secrecy" not in readiness
+    assert "agility" not in readiness
 
     bc_view = _view("bouncycastle", "bouncycastle.cbom.json")
     bc_console = Console(width=300, record=True, file=io.StringIO())
@@ -888,7 +934,7 @@ def test_readiness_facts_show_under_tls_and_update_actions():
     assert "Readiness" in bc_text
     bc_readiness = crypto_view.readiness_text(bc_view["dependencies"][0]["readiness"])
     assert "library: post-quantum API from 1.79 (has no post-quantum API yet)" in bc_readiness
-    assert "agility: not assessed (cdxgen#4968:" in bc_readiness
+    assert "agility" not in bc_readiness and "TLS default" not in bc_readiness
 
 
 def test_all_surfaces_say_the_same_short_form(tmp_path, monkeypatch):
@@ -1539,10 +1585,10 @@ def test_metadata_tls_defaults_do_not_leak_between_documents():
         ],
     )
     ssh_protocol = _asset(view, "sshd_config")
-    assert ssh_protocol["readiness"]["tlsDefault"].get("notAssessed")
+    assert ssh_protocol["readiness"]["tlsDefault"].get("notApplicable")
     assert "tls" not in ssh_protocol["actions"]
     x25519 = _asset(view, "x25519")
-    assert x25519["readiness"]["tlsDefault"].get("notAssessed")
+    assert x25519["readiness"]["tlsDefault"].get("notApplicable")
 
 
 def test_library_readiness_without_has_pq_api_is_not_assessed_for_that_part():
@@ -1550,10 +1596,10 @@ def test_library_readiness_without_has_pq_api_is_not_assessed_for_that_part():
         "components": [
             {
                 "type": "library",
-                "bom-ref": "pkg:maven/org.example/lib@1.0",
+                "bom-ref": "pkg:vendor/lib@snapshot",
                 "name": "lib",
-                "version": "1.0",
-                "purl": "pkg:maven/org.example/lib@1.0",
+                "version": "snapshot",
+                "purl": "pkg:vendor/lib@snapshot",
                 "properties": [{"name": "cdx:crypto:pqc:libraryReadyFrom", "value": "1.79"}],
             }
         ]
@@ -1653,3 +1699,21 @@ def test_current_decisions_update_a_saved_scans_crypto_findings(tmp_path, monkey
     assert triage["owner"] == "netops"
     assert triage["mitigation"] == "isolated behind the jump host"
     assert triage["due"] == "2027-01-01T00:00:00Z"
+
+
+def test_a_validated_context_validates_again_unchanged():
+    from depscan.lib import crypto_settings
+
+    table = {
+        "owner": "team",
+        "non_upgradable": [
+            {"path": "legacy/", "reason": "frozen"},
+            {"purl": "pkg:npm/a@1", "reason": "pinned"},
+        ],
+    }
+    once = crypto_settings.validate(table)
+    assert crypto_settings.validate(once) == once
+    with pytest.raises(crypto_settings.CryptoSettingsError):
+        crypto_settings.validate(
+            {"non_upgradable": [{"kind": "path", "subject": "a", "path": "b", "reason": "r"}]}
+        )

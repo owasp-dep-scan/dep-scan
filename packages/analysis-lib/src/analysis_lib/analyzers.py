@@ -1479,33 +1479,38 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
             "under, the six ids of the advisory's actions in cdxgen's migration view: "
             "a TLS finding under tls, a classical CA under ca, a long-lived signing key "
             "under resign, a library below its first post-quantum version under update, "
-            "and what cannot be upgraded under triage. Misuse findings carry no action "
-            "and never match."
+            "and what cannot be upgraded under triage. The action is the one the asset "
+            "sits under by cdxgen's placement rules, the same the crypto view shows "
+            "before it adds the project's non_upgradable entries; a finding about an "
+            "asset the rules place nowhere carries its rule's action. Misuse findings "
+            "carry no action and never match."
         ),
     ),
     SelectorKey(
         name="pq_ready_from",
         type="string",
-        min_length=1,
+        pattern=r"^[0-9][0-9A-Za-z.+~_:-]*$",
         reads="the crypto:pq-ready-from property of the finding",
         match=SelectorMatch(kind="fact", fact="pq_ready_from"),
         description=(
             "Matches findings whose providing library first offers a post-quantum API "
             "at the named version, as cdxgen states it (for example 1.79 for Bouncy "
-            "Castle, 1.24 for Go). A finding whose scan recorded no library readiness "
-            "matches nothing."
+            "Castle, 1.24 for Go). The versions are compared with the rules of the "
+            "library's ecosystem, so 1.79 matches 1.79.0. The value is a version "
+            "number; anything else is refused. A finding whose scan recorded no "
+            "library readiness matches nothing."
         ),
     ),
     SelectorKey(
         name="effective_kex",
         type="string",
-        min_length=1,
+        values=("classical", "hybrid-pq", "pre-standard-hybrid"),
         reads="the crypto:effective-kex property of the finding",
         match=SelectorMatch(kind="fact", fact="effective_kex"),
         description=(
-            "Matches findings by the effective key exchange cdxgen resolved for the "
-            "asset, observed over configured over default: classical, hybrid-pq or "
-            "pre-standard-hybrid for TLS, and the SSH exchange name for SSH. A finding "
+            "Matches findings by the class of the effective key exchange cdxgen "
+            "resolved for the asset, observed over configured over default: classical, "
+            "hybrid-pq or pre-standard-hybrid, for TLS and for SSH alike. A finding "
             "about an asset with no resolved key exchange matches nothing."
         ),
     ),

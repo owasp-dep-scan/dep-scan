@@ -361,9 +361,12 @@ def _properties(
             value = ",".join(str(item) for item in value)
         properties.append(FindingProperty(name=name, value=str(value)))
     if kind == "migration":
-        action = action_for_rule(str(attributes.get("ruleId") or attributes.get("id") or ""))
+        # The asset's own placement first, by the same rules the view
+        # applies, so a gate on the action counts what the view shows; the
+        # rule's action stands for a finding whose asset states no class.
+        action = _asset_action(attributes, assets)
         if action is None:
-            action = _asset_action(attributes, assets)
+            action = action_for_rule(str(attributes.get("ruleId") or attributes.get("id") or ""))
         if action:
             properties.append(FindingProperty(name="crypto:pqc-action", value=action))
     return properties
@@ -374,6 +377,8 @@ def _asset_action(attributes: Dict[str, Any], assets: List[Asset]) -> Optional[s
     read from the facts the asset's records carry."""
     for asset in assets:
         facts = dict(attributes)
+        if attributes.get("protocolType"):
+            facts.setdefault("protocol", attributes["protocolType"])
         identity = str(asset.identity or "")
         for part in identity.split(";"):
             if part.startswith("kind="):

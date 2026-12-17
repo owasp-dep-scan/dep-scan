@@ -10,7 +10,9 @@ the way :mod:`xbom_lib.tool_settings` validates ``[tools]``: an unknown
 key is refused with the valid keys named, before a scan starts.
 """
 
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+from analysis_lib.purls import comparable_purl
 
 #: The keys the ``[crypto]`` table carries.
 CRYPTO_KEYS = (
@@ -91,6 +93,23 @@ def validate(value: Any) -> Dict[str, Any]:
     return normalized
 
 
+def _raw_entry(entry: Mapping[str, Any]) -> Mapping[str, Any]:
+    """An entry as the table spells it. A normalized entry (the shape
+    :func:`validate` returns, with ``kind`` and ``subject`` beside the
+    subject under its own key) reads back as the table entry it came
+    from, so a validated context validates again unchanged."""
+    kind = entry.get("kind")
+    if (
+        "subject" in entry
+        and kind in NON_UPGRADABLE_SUBJECTS
+        and entry.get(kind) in (None, entry["subject"])
+    ):
+        return {key: value for key, value in entry.items() if key not in ("kind", "subject")} | {
+            kind: entry["subject"]
+        }
+    return entry
+
+
 def _non_upgradable(entries: Any) -> List[Dict[str, str]]:
     """One non-upgradable entry checked: exactly one subject and a reason."""
     if not isinstance(entries, (list, tuple)):
@@ -103,6 +122,7 @@ def _non_upgradable(entries: Any) -> List[Dict[str, str]]:
         where = f"[[crypto.non_upgradable]] entry {position + 1}"
         if not isinstance(entry, Mapping):
             raise CryptoSettingsError(f"{where} must be a table; got {type(entry).__name__}")
+        entry = _raw_entry(entry)
         unknown = [key for key in entry if key not in NON_UPGRADABLE_KEYS]
         if unknown:
             raise CryptoSettingsError(
@@ -148,10 +168,34 @@ def context_for(options: Any) -> Optional[Dict[str, Any]]:
     return normalized or None
 
 
+def _split_version(purl: str) -> Tuple[str, Optional[str]]:
+    """A purl as its name part and its version, the version being what
+    follows an ``@`` after the last ``/`` (an npm scope's ``@`` is not
+    one)."""
+    at = purl.rfind("@")
+    if at > purl.rfind("/") and at > 0:
+        return purl[:at], purl[at + 1 :]
+    return purl, None
+
+
+def purl_listed(wanted: str, listed: str) -> bool:
+    """Whether a purl found in a scan is the one a ``non_upgradable``
+    entry lists. Both are compared without percent-encoding, qualifiers
+    and subpath (cdxgen writes ``?type=jar``), and an entry with no
+    version stands for every version of the package."""
+    left, right = comparable_purl(wanted), comparable_purl(listed)
+    if left == right:
+        return True
+    listed_name, listed_version = _split_version(right)
+    wanted_name, _wanted_version = _split_version(left)
+    return listed_version is None and listed_name == wanted_name
+
+
 def non_upgradable_reason(context: Optional[Dict[str, Any]], subject: str) -> Optional[str]:
     """Why ``subject`` (a purl, an image name or a path) cannot be upgraded
     under the ``[crypto]`` table, or None when it is not listed. A path
-    entry also covers the paths under it and the file at its end."""
+    entry also covers the paths under it and the file at its end; a purl
+    entry is compared as a package (see :func:`purl_listed`)."""
     if not subject or not context:
         return None
     wanted = subject.replace("\\", "/")
@@ -160,6 +204,9 @@ def non_upgradable_reason(context: Optional[Dict[str, Any]], subject: str) -> Op
         if entry.get("kind") == "path":
             base = listed.replace("\\", "/").rstrip("/")
             if wanted == base or wanted.startswith(base + "/"):
+                return str(entry.get("reason") or "")
+        elif entry.get("kind") == "purl":
+            if wanted.lower().startswith("pkg:") and purl_listed(wanted, listed):
                 return str(entry.get("reason") or "")
         elif wanted == listed:
             return str(entry.get("reason") or "")

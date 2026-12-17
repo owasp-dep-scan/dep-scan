@@ -28,14 +28,23 @@ kind of use yet, otherwise ``not found in this scan``.
 """
 
 import csv
+import datetime
 import io
 import json
 import os
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from analysis_lib import crypto_versions
 from analysis_lib.findings.assets import asset_handle
-from analysis_lib.findings.crypto_actions import ACTIONS, actions_for_asset
+from analysis_lib.findings.crypto_actions import (
+    ACTION_IDS,
+    ACTIONS,
+    actions_for_asset,
+    provider_fact_applies,
+    tls_reachable_refs,
+)
+from analysis_lib.purls import comparable_purl
 from rich import box
 from rich.markup import escape
 from rich.table import Table
@@ -160,9 +169,14 @@ def _providers_by_ref(document: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     ``provides`` or ``dependsOn`` dependency row of the same document."""
     providers: Dict[str, Dict[str, Any]] = {}
     by_ref = {}
+    metadata = document.get("metadata") if isinstance(document, dict) else None
+    root = metadata.get("component") if isinstance(metadata, dict) else None
     for component in _flatten_components(document):
         ref = component.get("bom-ref")
-        if isinstance(ref, str) and ref:
+        # cdxgen lets the project root "provide" every crypto asset nothing
+        # else provides, which says nothing about who implements it: the
+        # root is never the library an asset is attributed to.
+        if isinstance(ref, str) and ref and component is not root:
             by_ref[ref] = component
     for dep in document.get("dependencies") or []:
         if not isinstance(dep, dict):
@@ -202,14 +216,35 @@ def _owners_by_ref(document: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return owners
 
 
+_SUBJECT_LABEL = {
+    "algorithm": "an algorithm use",
+    "tls": "a TLS protocol asset",
+    "ssh": "an SSH protocol asset",
+    "protocol": "a protocol asset",
+    "certificate": "a certificate",
+    "library": "a library",
+    "service": "a traced service",
+}
+
+
+def _not_applicable(reason: str) -> Dict[str, Any]:
+    return {"notApplicable": reason}
+
+
 def _readiness(
     facts: Dict[str, Any],
     *,
     agility_anywhere: bool,
+    subject: str = "algorithm",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The readiness facts of one asset or dependency from the properties
     cdxgen wrote about it (``facts`` maps the ``cdx:crypto:*`` names to
-    their values). A missing fact is not assessed with its reason."""
+    their values). ``subject`` is what the row is (``algorithm``, ``tls``,
+    ``ssh``, ``protocol``, ``certificate`` or ``library``): a fact that
+    cannot describe it is marked not applicable, and one that can but was
+    not written is not assessed with the reason that fits (the producer
+    writes it for this kind of use, or does not write it at all)."""
 
     def text(name: str) -> Optional[str]:
         value = facts.get(name)
@@ -221,8 +256,8 @@ def _readiness(
             return None
         return value.lower() == "true"
 
-    missing = {"notAssessed": "not found in this scan"}
-    readiness: Dict[str, Any] = {}
+    label = _SUBJECT_LABEL.get(subject, f"a {subject}")
+    readiness: Dict[str, Dict[str, Any]] = {}
     # Agility: cdxgen writes it only for occurrences with a name source.
     source = text("cdx:crypto:agility:algorithmSource")
     if source:
@@ -232,8 +267,16 @@ def _readiness(
             "providerPluggable": boolean("cdx:crypto:agility:providerPluggable"),
             "configurationKeys": text("cdx:crypto:agility:configurationKeys"),
         }
+    elif subject != "algorithm":
+        readiness["agility"] = _not_applicable(
+            f"agility describes how an algorithm use names its algorithm, not {label}"
+        )
     elif agility_anywhere:
-        readiness["agility"] = dict(missing)
+        readiness["agility"] = {
+            "notAssessed": (
+                "cdxgen wrote agility facts for other uses in this scan, not for this one"
+            )
+        }
     else:
         readiness["agility"] = {
             "notAssessed": (
@@ -250,8 +293,24 @@ def _readiness(
             "hasPqApi": boolean("cdx:crypto:pqc:libraryHasPqApi"),
             "source": text("cdx:crypto:pqc:librarySource"),
         }
+    elif subject in ("tls", "ssh", "protocol", "certificate", "service"):
+        readiness["library"] = _not_applicable(
+            f"a first post-quantum library version describes an algorithm or key, not {label}"
+        )
+    elif subject == "library":
+        readiness["library"] = {
+            "notAssessed": "cdxgen wrote no first post-quantum version for this library"
+        }
+    elif provider:
+        readiness["library"] = {
+            "notAssessed": f"cdxgen wrote no first post-quantum version for {provider}"
+        }
     else:
-        readiness["library"] = dict(missing)
+        readiness["library"] = {
+            "notAssessed": (
+                "no providing library is linked to this asset in the BOM's dependencies"
+            )
+        }
     # TLS stack default at the installed version.
     default_kex = text("cdx:crypto:tls:defaultKeyExchange")
     if default_kex:
@@ -265,8 +324,21 @@ def _readiness(
             "hybridPqSource": text("cdx:crypto:tls:hybridPqSource"),
             "inherited": text("cdx:crypto:tls:defaultInherited"),
         }
+        toolchain = text("cdx:go:resolvedToolchain")
+        if toolchain:
+            readiness["tlsDefault"]["resolvedToolchain"] = toolchain
+    elif subject == "tls":
+        readiness["tlsDefault"] = {
+            "notAssessed": "cdxgen wrote no TLS default for this stack and version"
+        }
+    elif subject == "library":
+        readiness["tlsDefault"] = _not_applicable(
+            "cdxgen wrote no TLS default for this library, which it does not treat as a TLS stack"
+        )
     else:
-        readiness["tlsDefault"] = dict(missing)
+        readiness["tlsDefault"] = _not_applicable(
+            f"a TLS stack default belongs to a TLS protocol asset or a runtime, not {label}"
+        )
     # Effective key exchange and forward secrecy.
     effective = text("cdx:crypto:tls:effectiveKeyExchange") or text(
         "cdx:crypto:ssh:effectiveKeyExchange"
@@ -276,29 +348,63 @@ def _readiness(
             "value": effective,
             "source": text("cdx:crypto:tls:effectiveSource")
             or text("cdx:crypto:ssh:effectiveSource"),
-            "conflict": boolean("cdx:crypto:tls:effectiveConflict")
-            or boolean("cdx:crypto:ssh:effectiveConflict"),
+            "conflict": bool(
+                boolean("cdx:crypto:tls:effectiveConflict")
+                or boolean("cdx:crypto:ssh:effectiveConflict")
+            ),
+        }
+    elif subject in ("tls", "ssh", "service"):
+        readiness["effectiveKex"] = {
+            "notAssessed": "cdxgen resolved no effective key exchange for this protocol asset"
         }
     else:
-        readiness["effectiveKex"] = dict(missing)
+        readiness["effectiveKex"] = _not_applicable(
+            f"the effective key exchange belongs to a protocol asset, not {label}"
+        )
     secrecy = boolean("cdx:crypto:tls:forwardSecrecy")
     if secrecy is not None:
         readiness["forwardSecrecy"] = {"value": secrecy}
+    elif subject == "tls":
+        readiness["forwardSecrecy"] = {
+            "notAssessed": "cdxgen classified no configured cipher suites for this stack"
+        }
     else:
-        readiness["forwardSecrecy"] = dict(missing)
-    # SSH implementation default.
+        readiness["forwardSecrecy"] = _not_applicable(
+            f"forward secrecy belongs to a TLS configuration, not {label}"
+        )
+    # SSH implementation default, and the list the configuration states.
     ssh_default = text("cdx:crypto:ssh:defaultKeyExchange")
     ssh_kex = text("cdx:crypto:ssh:kexAlgorithms")
-    if ssh_default or ssh_kex:
-        readiness["sshDefault"] = {
+    if ssh_default:
+        ssh_fact: Dict[str, Any] = {
             "value": ssh_default,
             "hybridPq": boolean("cdx:crypto:ssh:defaultHybridPq"),
             "source": text("cdx:crypto:ssh:defaultSource"),
-            "configuredKexAlgorithms": ssh_kex,
-            "mode": text("cdx:crypto:ssh:kexAlgorithmsMode"),
         }
+        if ssh_kex:
+            ssh_fact["configuredKexAlgorithms"] = ssh_kex
+            ssh_fact["mode"] = text("cdx:crypto:ssh:kexAlgorithmsMode")
+        readiness["sshDefault"] = ssh_fact
+    elif subject == "library":
+        readiness["sshDefault"] = _not_applicable(
+            "cdxgen wrote no SSH default for this library, which it does not treat as an "
+            "SSH implementation"
+        )
+    elif subject == "ssh":
+        unassessed: Dict[str, Any] = {
+            "notAssessed": (
+                "cdxgen records an SSH implementation default only for an installed "
+                "OpenSSH or SSH library package, and none is linked to this asset"
+            )
+        }
+        if ssh_kex:
+            unassessed["configuredKexAlgorithms"] = ssh_kex
+            unassessed["mode"] = text("cdx:crypto:ssh:kexAlgorithmsMode")
+        readiness["sshDefault"] = unassessed
     else:
-        readiness["sshDefault"] = dict(missing)
+        readiness["sshDefault"] = _not_applicable(
+            f"an SSH default belongs to an SSH implementation or protocol asset, not {label}"
+        )
     return readiness
 
 
@@ -308,17 +414,25 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
     fact = readiness.get(name)
     if not isinstance(fact, dict):
         return "not assessed"
+    if fact.get("notApplicable"):
+        return f"not applicable ({fact['notApplicable']})"
     if fact.get("notAssessed"):
         issue = fact.get("issue")
         reason = str(fact["notAssessed"])
-        return f"not assessed ({issue}: {reason})" if issue else f"not assessed ({reason})"
+        text = f"not assessed ({issue}: {reason})" if issue else f"not assessed ({reason})"
+        if name == "sshDefault" and fact.get("configuredKexAlgorithms"):
+            text += f"; configured: {fact['configuredKexAlgorithms']}"
+        return text
     if name == "agility":
         return str(fact.get("value") or "not assessed")
     if name == "library":
         ready = fact.get("readyFrom") or "?"
-        if fact.get("hasPqApi") is True:
+        on_version = fact.get("onPqVersion")
+        if on_version is None:
+            on_version = fact.get("hasPqApi")
+        if on_version is True:
             state = "has a post-quantum API"
-        elif fact.get("hasPqApi") is False:
+        elif on_version is False:
             state = "has no post-quantum API yet"
         else:
             state = "whether this version has it is not assessed"
@@ -327,6 +441,8 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
         text = str(fact.get("value") or "not assessed")
         if fact.get("hybridPqFrom"):
             text += f" (hybrid from {fact['hybridPqFrom']})"
+        if fact.get("override"):
+            text += f" (override {fact['override']})"
         if fact.get("groups"):
             text += f" [{','.join(fact['groups'])}]"
         return text
@@ -334,22 +450,31 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
         text = str(fact.get("value") or "not assessed")
         if fact.get("source"):
             text += f" ({fact['source']})"
+        if fact.get("conflict"):
+            text += " (the configuration and the stack default disagree)"
         return text
     if name == "forwardSecrecy":
         return "yes" if fact.get("value") else "no"
     if name == "sshDefault":
-        return str(fact.get("value") or fact.get("configuredKexAlgorithms") or "not assessed")
+        text = str(fact.get("value") or "not assessed")
+        if fact.get("configuredKexAlgorithms"):
+            text += f"; configured: {fact['configuredKexAlgorithms']}"
+        return text
     return "not assessed"
 
 
-def _step_for(facts: Dict[str, Any], finding_props: List[Dict[str, str]]) -> Optional[str]:
+def _step_for(
+    facts: Dict[str, Any], finding_props: List[Dict[str, str]], name: Optional[str] = None
+) -> Optional[str]:
     """The next step the toolchain states for an asset, composed the way
     cdxgen's migration view composes it: the replacement algorithm, else
     the version that turns the hybrid default on, else the first
-    post-quantum library version, else a rule's mitigation."""
+    post-quantum library version under the package's own name, else a
+    rule's mitigation. ``name`` is the library the first version belongs
+    to."""
 
-    def text(name: str) -> Optional[str]:
-        value = facts.get(name)
+    def text(key: str) -> Optional[str]:
+        value = facts.get(key)
         return _text(value) if value is not None else None
 
     replacement = text("cdx:crypto:pqc:replacement")
@@ -363,10 +488,32 @@ def _step_for(facts: Dict[str, Any], finding_props: List[Dict[str, str]]) -> Opt
         return step
     hybrid_from = text("cdx:crypto:tls:hybridPqFrom")
     if hybrid_from and hybrid_from != "never":
+        override = text("cdx:crypto:tls:defaultOverride") or ""
+        toolchain = text("cdx:go:resolvedToolchain")
+        if (
+            override.startswith("go-directive")
+            and toolchain
+            and crypto_versions.reaches(toolchain, hybrid_from, "pkg:golang/go")
+        ):
+            # The toolchain already has the hybrid default; the go
+            # directive in go.mod holds the build at the classical one.
+            return (
+                f"raise the go directive to {hybrid_from} or later "
+                f"(the resolved toolchain {toolchain} already has the hybrid default)"
+            )
         return f"upgrade to {hybrid_from} or later"
     ready_from = text("cdx:crypto:pqc:libraryReadyFrom")
     if ready_from and text("cdx:crypto:pqc:libraryHasPqApi") == "false":
-        return f"move to {ready_from} or later"
+        step = (
+            f"move to {name} {ready_from} or later" if name else f"move to {ready_from} or later"
+        )
+        toolchain = text("cdx:go:resolvedToolchain")
+        if text("cdx:go:stdlibVersionSource") == "go-directive" and toolchain:
+            step += (
+                f" (the go directive sets the standard library version; "
+                f"the resolved toolchain is {toolchain})"
+            )
+        return step
     for props in finding_props:
         if props.get("crypto:recommendation"):
             return props["crypto:recommendation"]
@@ -428,28 +575,72 @@ def _finding_summary(finding: Dict[str, Any]) -> Dict[str, Any]:
     return summary
 
 
+#: When no deadline is stated for a row, the span in years the data
+#: lifetime is held against: NIST IR 8547 disallows quantum-vulnerable
+#: algorithms after 2035, ten years after the 2025 guidance.
+_DEFAULT_HORIZON_YEARS = 10
+
+
+def _today() -> datetime.date:
+    return datetime.date.today()
+
+
+def _deadline_year(row: Dict[str, Any]) -> Optional[int]:
+    match = re.match(r"\s*(\d{4})", str(row.get("deadline") or ""))
+    return int(match.group(1)) if match else None
+
+
+def _is_overdue(due: Any) -> bool:
+    """Whether an RFC 3339 ``due`` timestamp is already past."""
+    text = str(due or "").strip()
+    if not text:
+        return False
+    try:
+        moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    return moment < datetime.datetime.now(datetime.timezone.utc)
+
+
 def _rank_key(
     row: Dict[str, Any], context: Optional[Dict[str, Any]], policy: str = DEFAULT_POLICY
 ) -> Tuple[Any, ...]:
     """The ranking inside one action: function first (key establishment
-    ahead of signatures while the data must stay secret for years, the
-    reverse when it need not), then exposure, then misuse over migration,
-    then the policy's class order (under cnsa-2.0 an asset outside CNSA
-    2.0 moves ahead of one inside it), then the deadline, then the name.
-    No score is computed."""
+    ahead of signatures while the data must stay secret past the
+    algorithm's deadline, the reverse when it need not), then exposure,
+    then misuse over migration, then the policy's class order (under
+    cnsa-2.0 an asset outside CNSA 2.0 moves ahead of one inside it),
+    then the deadline, then the name. No score is computed.
+
+    The project context moves rows like this. A data lifetime that
+    reaches the year the algorithm is disallowed (its own deadline, or
+    ten years out when none is stated) makes harvested traffic still
+    sensitive then, so key establishment goes ahead of signatures. An
+    internet-facing system, or one of high impact, treats an unproven
+    exposure as likely; a system recorded as not internet-facing does not
+    promote an exposure that is only likely."""
     function = str(row.get("function") or "").lower()
     rank = _FUNCTION_ORDER.get(function, 4)
     lifetime = (context or {}).get("data_lifetime_years")
-    if isinstance(lifetime, int) and not isinstance(lifetime, bool) and lifetime < 10:
-        # Data that need not stay secret long cannot be harvested for a
-        # later decryption; the long-lived signatures move first instead.
-        if rank == 0:
-            rank = 1
-        elif rank == 1:
-            rank = 0
+    if isinstance(lifetime, int) and not isinstance(lifetime, bool):
+        deadline = _deadline_year(row)
+        horizon = deadline - _today().year if deadline else _DEFAULT_HORIZON_YEARS
+        if lifetime < horizon:
+            # Data that need not stay secret that long cannot be
+            # harvested for a later decryption; the long-lived
+            # signatures move first instead.
+            if rank == 0:
+                rank = 1
+            elif rank == 1:
+                rank = 0
     exposure = str(row.get("exposure") or "")
     exposure_rank = {"proven": 0, "likely": 1}.get(exposure, 2)
-    if (context or {}).get("internet_facing") is True and exposure_rank > 0:
+    facing = (context or {}).get("internet_facing")
+    if facing is False and exposure_rank == 1:
+        exposure_rank = 2
+    if (facing is True or (context or {}).get("impact") == "high") and exposure_rank > 1:
         exposure_rank = 1
     kind_rank = 0 if any(f.get("kind") == "misuse" for f in row.get("findings") or []) else 1
     policy_rank = 0
@@ -459,13 +650,13 @@ def _rank_key(
             "cnsa-1.0": 1,
             "cnsa-2.0": 2,
         }.get(str(row.get("cnsaStatus") or ""), 3)
-    deadline = str(row.get("deadline") or "9999")
+    deadline_text = str(row.get("deadline") or "9999")
     return (
         rank,
         exposure_rank,
         kind_rank,
         policy_rank,
-        deadline,
+        deadline_text,
         str(row.get("name") or ""),
     )
 
@@ -890,6 +1081,7 @@ def _document_facts(
             "algorithm": _text(component.get("name")),
             "primitive": _text(algorithm_props.get("primitive")),
             "assetType": _text(crypto.get("assetType")),
+            "materialType": _text(material_props.get("type")),
             "oid": _text(crypto.get("oid")),
             "parameterSetIdentifier": _text(algorithm_props.get("parameterSetIdentifier")),
             "algorithmFamily": _text(algorithm_props.get("algorithmFamily")),
@@ -914,17 +1106,28 @@ def _document_facts(
     if functions:
         facts.setdefault("cryptoFunctionList", ";".join(functions))
     # A key's class is its algorithm's: cdxgen derives it through the
-    # algorithmRef when it classifies a CBOM for its own view, and the
-    # key component itself carries no class property.
-    material = _dict(crypto.get("relatedCryptoMaterialProperties"))
-    algorithm_ref = _text(material.get("algorithmRef"))
-    if algorithm_ref and "cdx:crypto:pqc:class" not in facts:
-        algorithm_component = by_ref.get(algorithm_ref)
-        if isinstance(algorithm_component, dict):
-            klass = _first(_component_properties(algorithm_component), "cdx:crypto:pqc:class")
-            if klass:
-                facts["cdx:crypto:pqc:class"] = klass
-                facts["_algorithmRefClass"] = klass
+    # algorithmRef, or the algorithm entry of the key's related assets,
+    # when it classifies a CBOM for its own view, and the key component
+    # itself carries no class property.
+    algorithm_refs: List[str] = []
+    if _text(material_props.get("algorithmRef")):
+        algorithm_refs.append(str(material_props["algorithmRef"]).strip())
+    for related in _list(material_props.get("relatedCryptographicAssets")):
+        if (
+            isinstance(related, dict)
+            and related.get("type") == "algorithm"
+            and _text(related.get("ref"))
+        ):
+            algorithm_refs.append(str(related["ref"]).strip())
+    if algorithm_refs and "cdx:crypto:pqc:class" not in facts:
+        for algorithm_ref in algorithm_refs:
+            algorithm_component = by_ref.get(algorithm_ref)
+            if isinstance(algorithm_component, dict):
+                klass = _first(_component_properties(algorithm_component), "cdx:crypto:pqc:class")
+                if klass:
+                    facts["cdx:crypto:pqc:class"] = klass
+                    facts["_algorithmRefClass"] = klass
+                    break
     return facts
 
 
@@ -1249,19 +1452,49 @@ def _finish_asset_row(
 ) -> None:
     facts.pop("_algorithmRefClass", None)
     props_cdx = {key: value for key, value in facts.items() if isinstance(key, str)}
+    early_name = _text(facts.get("algorithm")) or _identity_name(row["identity"])
+    protocol = None
+    if row.get("kind") == "protocol":
+        # The protocol type cdxgen states (tls, ssh, ipsec), from the
+        # component's protocolProperties when a document carried it, else
+        # from the configuration source that produced the asset; the
+        # asset's name (sshd_config, openssl.cnf) is not its type.
+        protocol = _text(facts.get("protocolType")) or _text(facts.get("protocol"))
+        if not protocol:
+            config_source = _text(facts.get("cdx:crypto:tls:configSource")) or ""
+            if config_source == "openssh":
+                protocol = "ssh"
+            elif config_source == "ipsec":
+                protocol = "ipsec"
+            elif (early_name or "").lower() in ("tls", "ssh", "ipsec"):
+                protocol = (early_name or "").lower()
+            elif facts.get("cdx:crypto:ssh:effectiveKeyExchange") or facts.get(
+                "cdx:crypto:ssh:kexAlgorithms"
+            ):
+                protocol = "ssh"
+            elif facts.get("cdx:crypto:tls:effectiveKeyExchange") or facts.get(
+                "cdx:crypto:tls:configuredGroups"
+            ):
+                protocol = "tls"
+        if protocol:
+            protocol = protocol.lower()
+            row["protocol"] = protocol
     # Provider facts (library readiness, TLS/SSH defaults) ride beside the
     # asset's own: prefix them so the readiness reader finds both.
     readiness_facts: Dict[str, Any] = dict(props_cdx)
+    asset_type = _text(facts.get("assetType")) or str(row.get("kind") or "")
+    protocol_type = protocol or ""
     if isinstance(provider, dict):
         for name, values in _component_properties(provider).items():
-            readiness_facts.setdefault(name, values[0] if len(values) == 1 else values)
+            if provider_fact_applies(name, asset_type, protocol_type):
+                readiness_facts.setdefault(name, values[0] if len(values) == 1 else values)
         if _text(provider.get("version")):
             readiness_facts.setdefault("_providerVersion", provider["version"])
     # The metadata component's TLS defaults describe the stack of the
     # document this asset belongs to when nothing closer states them (a Go
     # main module). Another document's metadata must not leak onto it.
     wanted_refs = {ref for ref in refs if ref}
-    if wanted_refs:
+    if wanted_refs and asset_type == "protocol" and protocol_type == "tls":
         for document in documents:
             metadata = document.get("metadata") if isinstance(document, dict) else None
             root = metadata.get("component") if isinstance(metadata, dict) else None
@@ -1318,39 +1551,33 @@ def _finish_asset_row(
         value = _text(facts.get(source))
         if value:
             row[target] = value
-    protocol = None
-    if row.get("kind") == "protocol":
-        # The protocol type cdxgen states (tls, ssh, ipsec), from the
-        # component's protocolProperties when a document carried it, else
-        # from the configuration source that produced the asset; the
-        # asset's name (sshd_config, openssl.cnf) is not its type.
-        protocol = _text(facts.get("protocolType")) or _text(facts.get("protocol"))
-        if not protocol:
-            config_source = _text(facts.get("cdx:crypto:tls:configSource")) or ""
-            if config_source == "openssh":
-                protocol = "ssh"
-            elif config_source == "ipsec":
-                protocol = "ipsec"
-            elif (name or "").lower() in ("tls", "ssh", "ipsec"):
-                protocol = (name or "").lower()
-            elif facts.get("cdx:crypto:tls:effectiveKeyExchange") or facts.get(
-                "cdx:crypto:tls:configuredGroups"
-            ):
-                protocol = "tls"
-        if protocol:
-            protocol = protocol.lower()
-            row["protocol"] = protocol
     deadline = _deadline(facts, policy)
     if deadline:
         row["deadline"] = deadline
-    row["readiness"] = _readiness(readiness_facts, agility_anywhere=anywhere["agility"])
+    if asset_type == "protocol":
+        subject = protocol if protocol in ("tls", "ssh") else "protocol"
+    elif asset_type == "certificate":
+        subject = "certificate"
+    else:
+        subject = "algorithm"
+    provider_name = (
+        (_text(provider.get("purl")) or _text(provider.get("name")))
+        if isinstance(provider, dict)
+        else None
+    )
+    row["readiness"] = _readiness(
+        readiness_facts,
+        agility_anywhere=anywhere["agility"],
+        subject=subject,
+        provider=provider_name,
+    )
     if isinstance(provider, dict) and readiness_facts.get("cdx:crypto:pqc:libraryReadyFrom"):
-        row["readiness"]["library"]["component"] = _text(provider.get("purl")) or _text(
-            provider.get("name")
+        _library_position(
+            row["readiness"]["library"],
+            _text(provider.get("purl")),
+            _text(provider.get("version")),
+            _text(provider.get("name")),
         )
-        row["readiness"]["library"]["version"] = _text(provider.get("version"))
-        has = row["readiness"]["library"].get("hasPqApi")
-        row["readiness"]["library"]["onPqVersion"] = has
     # Reach: the strongest answer any producer gave for this use, with the
     # answers themselves kept apart per producer.
     answers = row.pop("_reachAnswers", [])
@@ -1424,7 +1651,7 @@ def _finish_asset_row(
         action_facts.setdefault("protocol", protocol)
     if row.get("kind") == "certificate" and _post_quantum_certificate(facts, documents):
         action_facts["postQuantumCertificate"] = "true"
-    if refs and _tls_reachable(refs, documents):
+    if refs and _reached_from_tls(refs, documents):
         action_facts["tlsReachable"] = "true"
     actions = actions_for_asset(action_facts)
     if row.get("nonUpgradable") and "triage" not in actions:
@@ -1432,9 +1659,13 @@ def _finish_asset_row(
     row["actions"] = [action for action, _t, _d in ACTIONS if action in actions]
     row["pqcAction"] = next((a for a in row["actions"] if a != "inventory"), "inventory")
     merged_facts = {**facts, **{k: v for k, v in readiness_facts.items() if k not in facts}}
+    library_state = (row["readiness"].get("library") or {}).get("onPqVersion")
+    if library_state is not None:
+        merged_facts["cdx:crypto:pqc:libraryHasPqApi"] = "true" if library_state else "false"
     step = _step_for(
         merged_facts,
         [{"crypto:recommendation": finding.get("recommendation") or ""} for finding in findings],
+        name=_text(provider.get("name")) if isinstance(provider, dict) else None,
     )
     if step:
         row["step"] = step
@@ -1455,6 +1686,25 @@ def _finish_asset_row(
             row["dataLifetimeYears"] = context["data_lifetime_years"]
         if context.get("impact"):
             row["impact"] = context["impact"]
+
+
+def _library_position(
+    library: Dict[str, Any], purl: Optional[str], version: Optional[str], name: Optional[str]
+) -> None:
+    """Add where a library stands to its first-post-quantum-version fact:
+    the component, its version, and whether that version reaches the
+    first release, decided with the version rules of the package's own
+    ecosystem. When no rule can order the two versions, cdxgen's own
+    answer stands and says so."""
+    library["component"] = purl or name
+    library["version"] = version
+    reached = crypto_versions.reaches(version, library.get("readyFrom"), purl)
+    if reached is None:
+        library["onPqVersion"] = library.get("hasPqApi")
+        library["onPqVersionSource"] = "cdxgen"
+    else:
+        library["onPqVersion"] = reached
+        library["onPqVersionSource"] = "ecosystem version order"
 
 
 def _identity_field(identity: str, field: str) -> Optional[str]:
@@ -1489,81 +1739,14 @@ def _parse_spelling(spelling: str) -> Tuple[str, Optional[int]]:
     return ":".join(parts), (numbers[0] if numbers else None)
 
 
-def _collect_crypto_refs(value: Any, key: Optional[str], into: List[str]) -> List[str]:
-    """The bom-refs a component's cryptoProperties names, the way cdxgen's
-    migration view reads them: every ``*Ref`` field, a related asset's
-    ``ref``, and the entries of ``algorithms`` and ``cryptoRefArray``."""
-    if isinstance(value, str):
-        if key and (key.endswith("Ref") or key == "ref"):
-            into.append(value)
-        return into
-    if isinstance(value, list):
-        for entry in value:
-            if isinstance(entry, str):
-                if key in ("algorithms", "cryptoRefArray"):
-                    into.append(entry)
-            else:
-                _collect_crypto_refs(entry, key, into)
-        return into
-    if isinstance(value, dict):
-        for child_key, child in value.items():
-            _collect_crypto_refs(child, child_key, into)
-    return into
-
-
-def _crypto_refs(component: Dict[str, Any]) -> List[str]:
-    return _collect_crypto_refs(component.get("cryptoProperties"), None, [])
-
-
-def _tls_reachable(refs: List[str], documents: List[Dict[str, Any]]) -> bool:
-    """Whether any of ``refs`` is reached from a TLS protocol asset in the
-    same document, walking dependency ``dependsOn`` edges and the
-    component's crypto references as cdxgen's migration view does. A
-    ``provides`` edge is not followed: a library that implements an
-    algorithm does not show that the algorithm is in use."""
+def _reached_from_tls(refs: List[str], documents: List[Dict[str, Any]]) -> bool:
+    """Whether any of ``refs`` is reached from a TLS protocol asset of one
+    document, by the walk cdxgen's migration view does."""
     wanted = {ref.split("#")[-1] for ref in refs}
-    if not wanted:
-        return False
     for document in documents:
-        components = {
-            str(component.get("bom-ref")): component
-            for component in _flatten_components(document)
-            if _text(component.get("bom-ref"))
-        }
-        edges: Dict[str, List[str]] = {}
-        for dependency in document.get("dependencies") or []:
-            if not isinstance(dependency, dict):
-                continue
-            ref = _text(dependency.get("ref"))
-            if not ref:
-                continue
-            targets = []
-            for entry in dependency.get("dependsOn") or []:
-                target = entry.get("ref") if isinstance(entry, dict) else entry
-                if isinstance(target, str) and target:
-                    targets.append(target)
-            edges.setdefault(ref, []).extend(targets)
-        pending = [
-            ref
-            for ref, component in components.items()
-            if str(
-                _dict(_dict(component.get("cryptoProperties")).get("protocolProperties")).get(
-                    "type"
-                )
-                or ""
-            ).lower()
-            == "tls"
-        ]
-        reached = set()
-        while pending:
-            ref = pending.pop()
-            if ref in reached:
-                continue
-            reached.add(ref)
-            pending.extend(edges.get(ref, []))
-            component = components.get(ref)
-            if isinstance(component, dict):
-                pending.extend(_crypto_refs(component))
+        reached = tls_reachable_refs(
+            _flatten_components(document), _list(document.get("dependencies"))
+        )
         if any(ref.split("#")[-1] in wanted for ref in reached):
             return True
     return False
@@ -1618,19 +1801,70 @@ def _post_quantum_certificate(facts: Dict[str, Any], documents: List[Dict[str, A
     return False
 
 
+#: The root-component properties a Go standard library row needs to say
+#: where its version came from and which toolchain the build resolved.
+_GO_ROOT_FACTS = ("cdx:go:resolvedToolchain", "cdx:go:stdlibVersionSource")
+
+
+def _flatten_services(document: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The services of a document as component-shaped dictionaries, so the
+    properties cdxgen writes on a traced client connection (its observed
+    key exchange) read like those of a component."""
+    out: List[Dict[str, Any]] = []
+
+    def walk(items: Any) -> None:
+        for item in items or []:
+            if isinstance(item, dict):
+                out.append({**item, "type": "service"})
+                walk(item.get("services"))
+
+    walk(document.get("services") if isinstance(document, dict) else [])
+    return out
+
+
+def _owner_for_subject(
+    context: Optional[Dict[str, Any]], purl: Optional[str], name: str, image: Optional[str]
+) -> Optional[str]:
+    """Why a dependency cannot be upgraded under the ``[crypto]`` table:
+    a purl entry (compared without qualifiers, and without the version
+    when the entry names none), an image entry, or a path entry that
+    names the component."""
+    for subject in (purl, name, image):
+        reason = crypto_settings.non_upgradable_reason(context, str(subject or ""))
+        if reason:
+            return reason
+    return None
+
+
 def _dependency_rows(
-    documents: List[Dict[str, Any]], anywhere: Dict[str, bool]
+    documents: List[Dict[str, Any]],
+    anywhere: Dict[str, bool],
+    context: Optional[Dict[str, Any]] = None,
+    policy: str = DEFAULT_POLICY,
+    findings: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """One row per component that carries a readiness fact: a library's
     first post-quantum version, a TLS stack's default, an SSH
     implementation's default, on the component itself (the metadata
     component included, which is where a Go main module's TLS defaults
-    live)."""
+    live), and a traced service's observed key exchange. The rows carry
+    the project context and the decision on a finding about the same
+    component, and are ranked like the asset rows. A row sits under the
+    actions cdxgen's migration view puts the component under: ``tls``
+    for a classical TLS default and ``update`` for a library below its
+    first post-quantum version."""
     rows: List[Dict[str, Any]] = []
     seen = set()
+    held = findings or []
     for document in documents:
         project = _document_project(document)
-        for component in _flatten_components(document):
+        metadata = document.get("metadata") if isinstance(document, dict) else None
+        root = metadata.get("component") if isinstance(metadata, dict) else None
+        root_props = _component_properties(root)
+        image = None
+        if isinstance(root, dict) and str(root.get("type") or "") == "container":
+            image = _text(root.get("name"))
+        for component in _flatten_components(document) + _flatten_services(document):
             props = _component_properties(component)
             keys = (
                 "cdx:crypto:pqc:libraryReadyFrom",
@@ -1638,12 +1872,20 @@ def _dependency_rows(
                 "cdx:crypto:ssh:defaultKeyExchange",
                 "cdx:crypto:ssh:defaultHybridPq",
             )
-            if not any(props.get(key) for key in keys):
+            is_service = component.get("type") == "service"
+            if is_service:
+                if not props.get("cdx:crypto:tls:effectiveKeyExchange"):
+                    continue
+            elif not any(props.get(key) for key in keys):
                 continue
             purl = _text(component.get("purl"))
+            if not purl:
+                # cdxgen names the Go standard library by its bom-ref alone.
+                ref = _text(component.get("bom-ref")) or ""
+                purl = ref if ref.lower().startswith("pkg:") else None
             name = _text(component.get("name")) or purl or "component"
             version = _text(component.get("version"))
-            key = (project, purl or name, version or "")
+            key = (project, purl or name, version or "", is_service)
             if key in seen:
                 continue
             seen.add(key)
@@ -1651,10 +1893,24 @@ def _dependency_rows(
                 name_: (values[0] if len(values) == 1 else values)
                 for name_, values in props.items()
             }
-            readiness = _readiness(facts, agility_anywhere=anywhere["agility"])
+            if purl and purl.lower().startswith("pkg:golang/stdlib"):
+                for fact in _GO_ROOT_FACTS:
+                    if root_props.get(fact):
+                        facts.setdefault(fact, root_props[fact][0])
+            if component is root:
+                for fact in _GO_ROOT_FACTS:
+                    if root_props.get(fact):
+                        facts.setdefault(fact, root_props[fact][0])
+            readiness = _readiness(
+                facts,
+                agility_anywhere=anywhere["agility"],
+                subject="library" if not is_service else "service",
+            )
             if readiness.get("library", {}).get("readyFrom"):
-                readiness["library"]["version"] = version
-                readiness["library"]["onPqVersion"] = readiness["library"].get("hasPqApi")
+                _library_position(readiness["library"], purl, version, name)
+                state = readiness["library"].get("onPqVersion")
+                if state is not None:
+                    facts["cdx:crypto:pqc:libraryHasPqApi"] = "true" if state else "false"
             row: Dict[str, Any] = {
                 "name": name,
                 "component": purl or name,
@@ -1662,31 +1918,80 @@ def _dependency_rows(
                 "actions": [],
                 "project": project,
             }
+            if is_service:
+                row["kind"] = "service"
             if version:
                 row["version"] = version
             for source, target in (
                 ("cdx:crypto:pqc:libraryReadyFrom", "pqReadyFrom"),
-                ("cdx:crypto:pqc:libraryHasPqApi", "libraryHasPqApi"),
                 ("cdx:crypto:tls:defaultKeyExchange", "tlsDefault"),
                 ("cdx:crypto:ssh:defaultKeyExchange", "sshDefault"),
                 ("cdx:crypto:ssh:defaultHybridPq", "sshDefaultHybridPq"),
             ):
                 if _first(props, source):
                     row[target] = _first(props, source)
+            if facts.get("cdx:crypto:pqc:libraryHasPqApi") is not None:
+                row["libraryHasPqApi"] = str(facts["cdx:crypto:pqc:libraryHasPqApi"])
             actions = []
             if row.get("tlsDefault") == "classical":
                 actions.append("tls")
             if row.get("libraryHasPqApi") == "false":
                 actions.append("update")
-            if row.get("sshDefaultHybridPq") == "false":
-                actions.append("update")
-            row["actions"] = actions
-            step = _step_for(facts, [])
+            reason = _owner_for_subject(context, purl, name, image)
+            if reason:
+                row["nonUpgradable"] = reason
+                actions.append("triage")
+            row["actions"] = [action for action in ACTION_IDS if action in actions]
+            step = _step_for(facts, [], name=name)
             if step:
                 row["step"] = step
+            _attach_context(row, held, context, purl)
             rows.append(row)
-    rows.sort(key=lambda row: str(row.get("component") or row.get("name") or ""))
+    rows.sort(key=lambda row: _rank_key(row, context, policy) + (str(row.get("component") or ""),))
     return rows
+
+
+def _attach_context(
+    row: Dict[str, Any],
+    findings: List[Dict[str, Any]],
+    context: Optional[Dict[str, Any]],
+    purl: Optional[str],
+) -> None:
+    """The project context and the decision on a crypto finding about the
+    same package (compared as purls without qualifiers) on a dependency
+    row, the way an asset row carries them."""
+    attached = []
+    if purl:
+        wanted = comparable_purl(purl)
+        for finding in findings:
+            if any(
+                isinstance(component, str) and comparable_purl(component) == wanted
+                for component in finding.get("components") or []
+            ):
+                attached.append(_finding_summary(finding))
+    if attached:
+        row["findings"] = attached
+        grades = [item["grade"] for item in attached if item.get("grade")]
+        if grades:
+            row["grade"] = min(grades, key=lambda grade: _GRADE_ORDER.get(grade, 6))
+        for item in attached:
+            if item.get("exposure"):
+                row["exposure"] = item["exposure"]
+                break
+        decision = next((dict(i["decision"]) for i in attached if i.get("decision")), None)
+        if decision:
+            row["decision"] = decision
+            for field, target in (("mitigation", "mitigation"), ("due", "due")):
+                if decision.get(field):
+                    row[target] = decision[field]
+    owner = ((row.get("decision") or {}).get("owner")) or (context or {}).get("owner")
+    if owner:
+        row["owner"] = owner
+    if context:
+        if context.get("data_lifetime_years") is not None:
+            row["dataLifetimeYears"] = context["data_lifetime_years"]
+        if context.get("impact"):
+            row["impact"] = context["impact"]
 
 
 def _coverage_rows(
@@ -1860,80 +2165,8 @@ def context_from_manifest(
     except crypto_settings.CryptoSettingsError as exc:
         return None, None, f"the [crypto] table the scan recorded is unusable: {exc}"
     if normalized:
-        return normalized, "manifest options", None
+        return normalized, "the [crypto] table recorded in the scan manifest at scan time", None
     return None, None, None
-
-
-def _metadata_context_properties(metadata: Dict[str, Any]) -> Dict[str, List[str]]:
-    """The context properties a CBOM's metadata carries, on its component
-    when it has one and on the metadata object itself otherwise."""
-    props: Dict[str, List[str]] = {}
-    for prop in metadata.get("properties") or []:
-        if isinstance(prop, dict) and isinstance(prop.get("name"), str):
-            props.setdefault(prop["name"], []).append(str(prop.get("value") or ""))
-    root = metadata.get("component")
-    if isinstance(root, dict):
-        for name, values in _component_properties(root).items():
-            props.setdefault(name, values)
-    return props
-
-
-def context_from_documents(documents: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The project context a CBOM carries on its metadata (its component or
-    the metadata object) as ``depscan:crypto:*`` properties, when the
-    scan's CBOM recorded it."""
-    wanted = {
-        "depscan:crypto:dataLifetimeYears": "data_lifetime_years",
-        "depscan:crypto:impact": "impact",
-        "depscan:crypto:owner": "owner",
-        "depscan:crypto:internetFacing": "internet_facing",
-    }
-    for document in documents:
-        metadata = document.get("metadata") if isinstance(document, dict) else None
-        if not isinstance(metadata, dict):
-            continue
-        props = _metadata_context_properties(metadata)
-        context: Dict[str, Any] = {}
-        for name, key in wanted.items():
-            value = _first(props, name)
-            if value is None:
-                continue
-            if key == "data_lifetime_years":
-                try:
-                    context[key] = int(value)
-                except ValueError:
-                    continue
-            elif key == "internet_facing":
-                context[key] = value.lower() == "true"
-            else:
-                context[key] = value
-        non_upgradable = _first(props, "depscan:crypto:nonUpgradable")
-        if non_upgradable:
-            try:
-                entries = json.loads(non_upgradable)
-            except ValueError:
-                entries = None
-            normalized = []
-            for entry in entries if isinstance(entries, list) else []:
-                if not isinstance(entry, dict):
-                    continue
-                kind = str(entry.get("kind") or "")
-                subject = _text(entry.get("subject"))
-                reason = _text(entry.get("reason"))
-                if kind in crypto_settings.NON_UPGRADABLE_SUBJECTS and subject and reason:
-                    normalized.append(
-                        {
-                            "kind": kind,
-                            kind: subject,
-                            "subject": subject,
-                            "reason": reason,
-                        }
-                    )
-            if normalized:
-                context["non_upgradable"] = normalized
-        if context:
-            return context
-    return None
 
 
 def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -1970,6 +2203,44 @@ def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+#: The IR 8547 classes that name algorithm use to migrate away from.
+_IR_8547_MIGRATION_CLASSES = (
+    "quantum-vulnerable-public-key",
+    "quantum-vulnerable-signature",
+    "quantum-vulnerable-key-establishment",
+    "below-minimum-strength",
+    "dsa-generation-not-approved",
+)
+
+
+def _policy_selects(row: Dict[str, Any], policy: str) -> bool:
+    """Whether the chosen policy flags an asset for migration, by the fact
+    the policy is about: its IR 8547 class under ``nist-ir-8547`` (an asset
+    whose class is a post-quantum or hybrid one is done), its CNSA status
+    under ``cnsa-2.0`` (an asset already inside CNSA 2.0 is done). An asset
+    the policy's fact says nothing about stays selected: the view never
+    clears what it cannot show is compliant."""
+    if policy == "cnsa-2.0":
+        return str(row.get("cnsaStatus") or "") != "cnsa-2.0"
+    klass = str(row.get("pqcClass") or "")
+    return not klass or klass in _IR_8547_MIGRATION_CLASSES
+
+
+def _apply_policy(assets: List[Dict[str, Any]], policy: str) -> int:
+    """Keep under the migration actions only the assets the policy selects;
+    the others stay in the inventory. Returns how many were set aside, so
+    the document can state it."""
+    set_aside = 0
+    for row in assets:
+        if row.get("actions") == ["inventory"] or _policy_selects(row, policy):
+            continue
+        row["actions"] = ["inventory"]
+        row["pqcAction"] = "inventory"
+        row["policySelected"] = False
+        set_aside += 1
+    return set_aside
+
+
 def view(
     records: Optional[Iterable[Any]],
     findings: Optional[Iterable[Any]],
@@ -1983,6 +2254,7 @@ def view(
     since: Optional[str] = None,
     evidence_problem: Optional[str] = None,
     source_root: Optional[str] = None,
+    decisions_problem: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view document of one scan: asset uses and dependency
     readiness rows laid out under the six actions, the findings about
@@ -2002,16 +2274,22 @@ def view(
         elif manifest_context is not None:
             project_context = manifest_context
             context_source = context_source or source
-        else:
-            document_context = context_from_documents(held_documents)
-            if document_context is not None:
-                project_context = document_context
-                context_source = context_source or "scan CBOM"
+    elif project_context is not None:
+        # A context a caller passes is held to the same rules as the
+        # table in the manifest: nothing unchecked reaches the view.
+        try:
+            project_context = crypto_settings.validate(project_context) or None
+        except crypto_settings.CryptoSettingsError as exc:
+            project_context = None
+            context_problem = (
+                context_problem or f"the project context passed in is unusable: {exc}"
+            )
     context = project_context
     assets, anywhere = _asset_rows(
         held_records, held_findings, held_documents, context, policy, source_root=source_root
     )
-    dependencies = _dependency_rows(held_documents, anywhere)
+    set_aside = _apply_policy(assets, policy)
+    dependencies = _dependency_rows(held_documents, anywhere, context, policy, held_findings)
     coverage, entry_reasons = _coverage_rows(manifest)
     not_assessed = _not_assessed(
         manifest, coverage, evidence_problem, entry_reasons, bool(held_documents)
@@ -2025,12 +2303,24 @@ def view(
                 "reason": context_problem,
             }
         )
+    if decisions_problem:
+        not_assessed.append(
+            {
+                "fact": "decisions",
+                "subject": "scan",
+                "producer": "dep-scan",
+                "reason": decisions_problem,
+            }
+        )
     assessed_languages = {
         language
         for language, block in (coverage.get("languages") or {}).items()
         if isinstance(block, dict) and block.get("status") == "assessed"
     }
     crypto_findings = [_finding_summary(finding) for finding in held_findings]
+    for held_row in assets + dependencies:
+        if _is_overdue(held_row.get("due")):
+            held_row["overdue"] = True
     names = []
     for document in held_documents:
         name = _document_project(document)
@@ -2060,6 +2350,7 @@ def view(
         "notAssessed": not_assessed,
         "coverage": coverage.get("languages") or {},
         "projectAgility": project_agility(held_documents),
+        "policySelection": {"policy": policy, "keptInInventoryOnly": set_aside},
     }
     if context:
         document["projectContext"] = context
@@ -2182,8 +2473,15 @@ def apply_current_decisions(result: Any) -> List[str]:
         decisions_lib.DecisionsUsageError,
         decisions_lib.GateUnavailableError,
         decision_lib.BaselineError,
-    ):
-        return []
+    ) as exc:
+        # A refused decisions file must not read as "no decisions": the
+        # view lists it as not assessed, and the caller prints it.
+        problem = f"the decisions that stand for this scan could not be applied: {exc}"
+        try:
+            result.decisions_problem = problem
+        except AttributeError:
+            pass
+        return [problem]
 
 
 def crypto_facts(
@@ -2196,6 +2494,7 @@ def crypto_facts(
     project_context: Optional[Dict[str, Any]] = None,
     context_source: Optional[str] = None,
     source_root: Optional[str] = None,
+    decisions_problem: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view of a saved scan directory, from its evidence
     store, its BOM documents, its findings and its manifest: the HTML
@@ -2217,6 +2516,7 @@ def crypto_facts(
         since=since,
         evidence_problem=problem,
         source_root=source_root,
+        decisions_problem=decisions_problem,
     )
 
 
@@ -2258,6 +2558,7 @@ def view_for_result(
         since=since,
         evidence_problem=evidence_problem,
         source_root=source_root,
+        decisions_problem=getattr(result, "decisions_problem", None),
     )
 
 
@@ -2287,7 +2588,7 @@ def _item_line(row: Dict[str, Any], *, with_decision: bool = False) -> str:
         if row.get("owner"):
             detail.append(f"owner {row['owner']}")
         if row.get("due"):
-            detail.append(f"due {row['due']}")
+            detail.append(f"due {row['due']}" + (" (overdue)" if row.get("overdue") else ""))
         if row.get("mitigation"):
             detail.append(f"mitigation {row['mitigation']}")
     if row.get("nonUpgradable"):
@@ -2323,6 +2624,18 @@ def context_line(document: Dict[str, Any]) -> Optional[str]:
     return "Project context: " + "; ".join(parts) if parts else None
 
 
+def policy_line(document: Dict[str, Any]) -> Optional[str]:
+    """The statement of what the chosen policy set aside, when it set any
+    asset aside, so a shorter list never reads as a cleaner scan."""
+    selection = document.get("policySelection")
+    if not isinstance(selection, dict) or not selection.get("keptInInventoryOnly"):
+        return None
+    return (
+        f"Policy {selection.get('policy')}: {selection['keptInInventoryOnly']} asset(s) "
+        "the policy does not select are listed in the inventory only."
+    )
+
+
 def since_line(document: Dict[str, Any]) -> Optional[str]:
     """The statement a ``--since`` request carries until the progress view
     exists."""
@@ -2356,8 +2669,10 @@ def short_rows(document: Dict[str, Any], cap: int = SHORT_ITEMS_CAP) -> List[Dic
 
 
 def readiness_text(readiness: Optional[Dict[str, Any]]) -> str:
-    """All readiness facts of one row as one cell: each fact stated or not
-    assessed with its reason, never a score."""
+    """The readiness facts that can describe one row as one cell: each
+    stated or not assessed with its reason, never a score. A fact that
+    cannot describe the kind of row (a TLS default on a certificate) is
+    left out; the JSON keeps it with its reason."""
     labels = (
         ("agility", "agility"),
         ("library", "library"),
@@ -2366,7 +2681,11 @@ def readiness_text(readiness: Optional[Dict[str, Any]]) -> str:
         ("forwardSecrecy", "forward secrecy"),
         ("sshDefault", "SSH default"),
     )
-    return "; ".join(f"{label}: {_fact_summary(readiness or {}, key)}" for key, label in labels)
+    return "; ".join(
+        f"{label}: {_fact_summary(readiness or {}, key)}"
+        for key, label in labels
+        if not ((readiness or {}).get(key) or {}).get("notApplicable")
+    )
 
 
 def _empty_line(document: Dict[str, Any]) -> Optional[str]:
@@ -2380,6 +2699,9 @@ def print_short_form(document: Dict[str, Any], console: Any, cap: int = SHORT_IT
     context = context_line(document)
     if context:
         console.print(escape(context))
+    policy = policy_line(document)
+    if policy:
+        console.print(escape(policy))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -2416,6 +2738,9 @@ def print_tables(document: Dict[str, Any], console: Any, limit: Optional[int] = 
     context = context_line(document)
     if context:
         console.print(escape(context))
+    policy = policy_line(document)
+    if policy:
+        console.print(escape(policy))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -2538,6 +2863,7 @@ def html_view(document: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "sections": sections,
         "context": context_line(document),
+        "policy": policy_line(document),
         "since": since_line(document),
         "emptyState": _empty_line(document),
         "notAssessed": {
@@ -2581,6 +2907,7 @@ EXPORT_COLUMNS = [
     "mitigation",
     "decision",
     "due",
+    "overdue",
     "nextStep",
     "deadline",
     "agility",
@@ -2677,6 +3004,7 @@ def _export_row(
         "mitigation": row.get("mitigation") or "",
         "decision": decision.get("state") or "",
         "due": row.get("due") or "",
+        "overdue": "yes" if row.get("overdue") else "",
         "nextStep": row.get("step") or "",
         "deadline": row.get("deadline") or "",
         "agility": _fact_summary(readiness, "agility"),
