@@ -1,0 +1,21 @@
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_8b36b60610d3e7::t_c48b1dd64485ed 201
+depscan/api.py
+  s_8b36b60610d3e7::t_c48b1dd64485ed 1575-1577,1581
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a0111dc8a38590666b152c1b81749174e7a12def",
+  "prompts": {},
+  "sessions": {
+    "s_8b36b60610d3e7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_35d3d061-7aaf-40cc-8ef6-e987c71c60ed",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
