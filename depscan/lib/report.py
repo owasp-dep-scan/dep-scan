@@ -79,12 +79,15 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json", "markdown", "sarif", "html"),
+        choices=("text", "json", "markdown", "sarif", "html", "cbom"),
         default="text",
         help="text renders the report, markdown writes a pull-request summary, "
         "sarif writes a SARIF 2.1.0 log of the findings for code scanning, "
-        "html writes the self-contained HTML report, json prints the scan "
-        "directory's documents as one JSON object (default: text)",
+        "html writes the self-contained HTML report, cbom writes the scan's "
+        "cryptographic bill of materials with dep-scan's reach, exposure and "
+        "grade properties and its findings as annotations (CycloneDX 1.7), "
+        "json prints the scan directory's documents as one JSON object "
+        "(default: text)",
     )
     parser.add_argument(
         "--report-url",
@@ -181,11 +184,12 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
         "there; the gate result is then only the exit code. With "
         "--format html, the file the page is written to; the default is "
         "depscan.html inside the scan directory, the place the scan itself "
-        "writes it. With any other format, the file the re-evaluated gate "
-        "result is written to, as depscan.expectations.json would be. "
-        "Without it the evaluation writes no gate result, the SARIF prints "
-        "on stdout and --format html writes depscan.html into the scan "
-        "directory.",
+        "writes it. With --format cbom, the file the CBOM is written to; "
+        "without it the CBOM prints on stdout. With any other format, the "
+        "file the re-evaluated gate result is written to, as "
+        "depscan.expectations.json would be. Without it the evaluation "
+        "writes no gate result, the SARIF prints on stdout and --format "
+        "html writes depscan.html into the scan directory.",
     )
 
 
@@ -583,6 +587,44 @@ def _run_sarif_report(
 _SARIF_SUFFIXES = (".sarif.json", ".sarif")
 
 
+def _run_cbom_report(result, out: Optional[str], gate_exit_code: int) -> int:
+    """Write the scan's CBOM with dep-scan's additions, as CycloneDX 1.7.
+
+    The document is the scan's CBOM built again from its BOM documents,
+    so the triage decisions applied now are the stamped ones, with the
+    reach, exposure and grade of every asset use as ``depscan:crypto:*``
+    properties and the crypto findings as annotations. ``--out`` names
+    the file it is written to; without one it prints on stdout. The gate
+    result is only the exit code, as with SARIF and the HTML page. A scan
+    that holds no CBOM is an error, never an empty document.
+    """
+    from depscan.lib import crypto_cbom
+
+    try:
+        document, warnings = crypto_cbom.report_cbom(result)
+    except crypto_cbom.CryptoBomUnavailable as exc:
+        print(f"depscan report: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    except Exception as exc:  # noqa: BLE001 - one failure becomes the rendering's failure
+        return _unexpected_failure(False, exc)
+    for warning in warnings:
+        LOG.warning("depscan report: %s", warning)
+    try:
+        if out:
+            from depscan.lib.scan_directory import atomic_write_json
+
+            atomic_write_json(str(out), document)
+            LOG.info("The CBOM is written to %s", out)
+        else:
+            import json
+
+            print_json_document(document)
+    except OSError as exc:
+        print(f"depscan report: cannot write the CBOM to {out}: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    return gate_exit_code
+
+
 def _sarif_destination(out: str) -> Tuple[str, str, str]:
     """The directory, the stem and the suffix the SARIF files of ``-o`` are
     written as: a name with a SARIF suffix, or an existing file, is the
@@ -642,7 +684,7 @@ def _usage_problem(args: argparse.Namespace) -> Optional[str]:
     ``--report-url`` that is not an http or https URL with a host is refused
     rather than dropped.
     """
-    if args.format in ("json", "sarif", "html"):
+    if args.format in ("json", "sarif", "html", "cbom"):
         given = [
             flag
             for flag, value in (
@@ -657,6 +699,7 @@ def _usage_problem(args: argparse.Namespace) -> Optional[str]:
                 "json": "the whole scan and focus document",
                 "sarif": "the whole scan's SARIF log",
                 "html": "the whole scan's HTML report",
+                "cbom": "the whole scan's CBOM",
             }[args.format]
             return (
                 f"{' and '.join(given)} {verb} the text and markdown renderings and "
@@ -733,6 +776,8 @@ def run_report_args(args: argparse.Namespace) -> int:
         return _unexpected_failure(json_output, exc)
     if args.format == "sarif":
         return _run_sarif_report(result, expectations, gate_exit_code, getattr(args, "out", None))
+    if args.format == "cbom":
+        return _run_cbom_report(result, getattr(args, "out", None), gate_exit_code)
     effective_level = focus_render.resolve_level(
         getattr(args, "level", None), getattr(args, "audience", None), default=2
     )

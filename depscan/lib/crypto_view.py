@@ -2465,6 +2465,9 @@ def view(
         if name and name not in names:
             names.append(name)
     project = ", ".join(names)
+    from depscan.lib import compliance
+
+    benchmarks = compliance.cbom_benchmarks(bool(held_documents))
     actions = []
     for action_id, title, detail in ACTIONS:
         items = [row for row in assets if action_id in (row.get("actions") or [])]
@@ -2489,6 +2492,7 @@ def view(
         "coverage": coverage.get("languages") or {},
         "projectAgility": project_agility(held_documents),
         "policySelection": {"policy": policy, "keptInInventoryOnly": set_aside},
+        "benchmarks": benchmarks,
     }
     if context:
         document["projectContext"] = context
@@ -2525,20 +2529,29 @@ def view(
     return document
 
 
-def documents_for_scan(scan_dir: Any, manifest: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def documents_for_scan(
+    scan_dir: Any,
+    manifest: Optional[Dict[str, Any]],
+    *,
+    roles: Tuple[str, ...] = ("bom", "cbom"),
+) -> List[Dict[str, Any]]:
     """The BOM and CBOM documents a saved scan directory holds, read from
     the files its manifest lists (the CBOM first), each refused when it
-    leads out of the scan directory. A document that cannot be read is
-    skipped; the view's caller states the gap from the records instead."""
+    leads out of the scan directory. ``roles`` narrows the file roles read:
+    a caller that rebuilds the CBOM from its inputs reads ``("bom",)`` so
+    the scan's own CBOM file, whose components already carry dep-scan's
+    stamps, is not read as an input of itself. A document that cannot be
+    read is skipped; the view's caller states the gap from the records
+    instead."""
     from depscan.lib.scan_directory import CBOM_FILE, output_path
 
     documents: List[Dict[str, Any]] = []
     seen = set()
     candidates: List[str] = []
-    if scan_dir and os.path.isfile(os.path.join(str(scan_dir), CBOM_FILE)):
+    if "cbom" in roles and scan_dir and os.path.isfile(os.path.join(str(scan_dir), CBOM_FILE)):
         candidates.append(CBOM_FILE)
     for entry in (manifest or {}).get("files") or []:
-        if not isinstance(entry, dict) or entry.get("role") not in ("bom", "cbom"):
+        if not isinstance(entry, dict) or entry.get("role") not in roles:
             continue
         relative = entry.get("path") or entry.get("file")
         if relative:

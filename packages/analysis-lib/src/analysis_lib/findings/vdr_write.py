@@ -22,7 +22,8 @@ the property carries ids only, and no pressure property is written.
 
 import copy
 import json
-from typing import Any, Dict, Iterable, List, Optional
+import os
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib.findings.exploitability import AXES, GRADES
 from analysis_lib.vex.status import (
@@ -303,3 +304,275 @@ def _render_analysis(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None
     analysis["detail"] = detail
     entry["analysis"] = analysis
     _set_property(entry, GENERATED_PROPERTY, "true")
+
+
+# --- the crypto entries --------------------------------------------------------------
+
+
+#: The finding properties the crypto entries carry, as ``depscan:crypto:*``
+#: properties on the entry: the axes and grade the analysis graded, beside
+#: the kind and the IR 8547 class and CNSA status the producer stated.
+_CRYPTO_ENTRY_AXES = (
+    ("reach", "depscan:crypto:reach"),
+    ("exposure", "depscan:crypto:exposure"),
+    ("grade", "depscan:crypto:grade"),
+)
+
+
+def _axis_value(finding: Dict[str, Any], axis: str) -> Optional[str]:
+    block = finding.get("exploitability")
+    if not isinstance(block, dict):
+        return None
+    axes = block.get("axes")
+    value = axes.get(axis) if isinstance(axes, dict) else block.get(axis)
+    if isinstance(value, dict):
+        value = value.get("value") or value.get("state")
+    text = str(value or "").strip()
+    return text or None
+
+
+def _finding_property(finding: Dict[str, Any], name: str) -> Optional[str]:
+    for prop in finding.get("properties") or []:
+        if isinstance(prop, dict) and prop.get("name") == name:
+            value = str(prop.get("value") or "").strip()
+            return value or None
+    return None
+
+
+def _crypto_identity_from_properties(component: Dict[str, Any]) -> Optional[str]:
+    """The identity of a cryptographic-asset component whose bom-ref names
+    no asset: its OID and parameter set from cryptoProperties, the form
+    the finding assets carry."""
+    crypto = component.get("cryptoProperties")
+    if not isinstance(crypto, dict):
+        return None
+    oid = crypto.get("oid")
+    if not isinstance(oid, str) or not oid:
+        return None
+    identity = f"oid={oid}"
+    algorithm = crypto.get("algorithmProperties")
+    if isinstance(algorithm, dict) and algorithm.get("parameterSetIdentifier"):
+        identity += f";params={algorithm['parameterSetIdentifier']}"
+    return identity
+
+
+def crypto_component_index(components: Iterable[Any]) -> List[Dict[str, Any]]:
+    """One entry per cryptographic-asset component of a document: its
+    stable identity (the form a finding asset names), its bom-ref and the
+    (file, line) places its occurrences record. A component whose bom-ref
+    the CBOM redaction replaced keeps its identity when its
+    cryptoProperties state an OID and its places when its evidence
+    survived, so the findings about a certificate or a key can still
+    reach the component that carries them."""
+    index: List[Dict[str, Any]] = []
+    for component in components or []:
+        if not isinstance(component, dict) or component.get("type") != "cryptographic-asset":
+            continue
+        ref = component.get("bom-ref")
+        if not isinstance(ref, str) or not ref:
+            continue
+        identity = None
+        if ref:
+            from analysis_lib.findings.assets import asset_from_bom_ref
+
+            try:
+                asset = asset_from_bom_ref(ref)
+                identity = str(asset.identity) if asset is not None else None
+            except Exception:  # noqa: BLE001 - a ref that names no asset falls through
+                identity = None
+        if not identity:
+            identity = _crypto_identity_from_properties(component)
+        places: List[Tuple[str, Optional[int]]] = []
+        evidence = component.get("evidence")
+        occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
+        for occurrence in occurrences if isinstance(occurrences, list) else []:
+            if not isinstance(occurrence, dict) or not isinstance(occurrence.get("location"), str):
+                continue
+            line = occurrence.get("line")
+            places.append(
+                (
+                    occurrence["location"].replace("\\", "/"),
+                    line if isinstance(line, int) else None,
+                )
+            )
+        index.append({"identity": identity, "ref": ref, "places": places})
+    return index
+
+
+def subjects_for_finding(finding: Dict[str, Any], index: List[Dict[str, Any]]) -> List[str]:
+    """The bom-refs of the components a crypto finding is about: every
+    component of the same asset identity first, then, when no identity
+    matches (a certificate or key component whose redacted bom-ref names
+    no identity), the components whose occurrence places share a file
+    with the finding's locations. A finding about no component of the
+    document gets an empty list, and the caller counts it."""
+    subjects: List[str] = []
+    for asset in finding.get("assets") or []:
+        if not isinstance(asset, dict) or not asset.get("identity"):
+            continue
+        identity = str(asset["identity"])
+        for entry in index:
+            if entry["identity"] == identity and entry["ref"] not in subjects:
+                subjects.append(entry["ref"])
+    if subjects:
+        return subjects
+    files = set()
+    for location in finding.get("locations") or []:
+        if (
+            isinstance(location, dict)
+            and isinstance(location.get("file"), str)
+            and location["file"]
+        ):
+            files.add(location["file"].replace("\\", "/"))
+    if not files:
+        return subjects
+    for entry in index:
+        if entry["ref"] in subjects:
+            continue
+        if any(place[0] in files for place in entry["places"]):
+            subjects.append(entry["ref"])
+    return subjects
+
+
+def crypto_entries(
+    findings: List[Dict[str, Any]],
+    component_index: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """The VDR entries of the scan's crypto findings, one per producer
+    rule, each with the ``depscan:crypto:*`` properties of its
+    worst-graded finding (the reach, exposure and grade axes, the kind,
+    the IR 8547 class and the CNSA status), the triage decision the
+    findings share as ``depscan:triage:*`` properties, and ``affects``
+    naming the cryptographic-asset components the findings are about
+    (:func:`subjects_for_finding` over ``component_index``).
+
+    A finding no component of the document can carry is left out, so one
+    unmatched finding never costs the scan its VDR; the caller counts
+    what was left out. The entries are CycloneDX ``vulnerabilities``
+    items: a crypto finding is a statement about a component of this
+    document, which is what the format records.
+    """
+    by_rule: Dict[str, List[Dict[str, Any]]] = {}
+    order: List[str] = []
+    for finding in findings:
+        if not isinstance(finding, dict) or finding.get("category") != "crypto":
+            continue
+        rule = str(finding.get("rule") or "")
+        if not rule:
+            continue
+        if rule not in by_rule:
+            order.append(rule)
+        by_rule.setdefault(rule, []).append(finding)
+    entries: List[Dict[str, Any]] = []
+    for rule in order:
+        group = by_rule[rule]
+        subjects: List[str] = []
+        for finding in group:
+            for ref in subjects_for_finding(finding, component_index):
+                if ref not in subjects:
+                    subjects.append(ref)
+        if not subjects:
+            continue
+        worst = _worst_finding(group)
+        entry: Dict[str, Any] = {"id": rule, "affects": [{"ref": ref} for ref in subjects]}
+        producer = worst.get("producer")
+        if isinstance(producer, dict) and producer.get("name"):
+            entry["source"] = {"name": str(producer["name"])}
+        title = str(worst.get("title") or "").strip()
+        if title:
+            entry["description"] = title
+        recommendation = _finding_property(worst, "crypto:recommendation")
+        if recommendation:
+            entry["recommendation"] = recommendation
+        severity = str(worst.get("severity") or "").strip().lower()
+        if severity in ("critical", "high", "medium", "low", "info", "none", "unknown"):
+            entry["ratings"] = [{"severity": severity}]
+        kind = _finding_property(worst, "crypto.kind") or "misuse"
+        entry["properties"] = [{"name": "depscan:crypto:kind", "value": kind}]
+        for axis, name in _CRYPTO_ENTRY_AXES:
+            value: Optional[str]
+            if axis == "grade":
+                block = worst.get("exploitability")
+                value = (
+                    str(block.get("grade") or "").strip() or None
+                    if isinstance(block, dict)
+                    else None
+                )
+            else:
+                value = _axis_value(worst, axis)
+            if value:
+                _set_property(entry, name, value)
+        for source, name in (
+            ("crypto:pqc-class", "depscan:crypto:class"),
+            ("crypto:cnsa-status", "depscan:crypto:cnsaStatus"),
+            ("crypto:primitive", "depscan:crypto:function"),
+            ("crypto:algorithm", "depscan:crypto:algorithm"),
+        ):
+            value = _finding_property(worst, source)
+            if value:
+                _set_property(entry, name, value)
+        decisions = [
+            finding.get("triage")
+            for finding in group
+            if isinstance(finding.get("triage"), dict) and finding["triage"].get("state")
+        ]
+        if decisions and all(decision == decisions[0] for decision in decisions):
+            for key in ("state", "owner", "mitigation", "due"):
+                value = decisions[0].get(key)
+                if value:
+                    _set_property(entry, f"depscan:triage:{key}", str(value))
+        entries.append(entry)
+    return entries
+
+
+def sync_vdr_crypto(
+    findings: Iterable[Any],
+    vdr_files: Iterable[Optional[str]],
+) -> int:
+    """Append the crypto findings' entries to the VDR files a scan wrote,
+    the way :func:`depscan.lib.focus.sync_vdr_prioritized` copies the
+    prioritized marks: the VDR files are written per project type before
+    the findings document exists, and the crypto findings of every type
+    are only all known once it is. Each file gains the entries its own
+    components can name, so the affects refs always resolve. Returns how
+    many entries were appended.
+    """
+    findings_list = [finding for finding in findings if isinstance(finding, dict)]
+    has_crypto = any(finding.get("category") == "crypto" for finding in findings_list)
+    if not has_crypto:
+        return 0
+    appended = 0
+    for path in vdr_files:
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                document = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        vulnerabilities = document.get("vulnerabilities")
+        if not isinstance(vulnerabilities, list):
+            vulnerabilities = []
+        known = {
+            str(entry.get("id"))
+            for entry in vulnerabilities
+            if isinstance(entry, dict) and entry.get("id")
+        }
+        component_index = crypto_component_index(document.get("components") or [])
+        entries = [
+            entry
+            for entry in crypto_entries(findings_list, component_index)
+            if entry["id"] not in known
+        ]
+        if not entries:
+            continue
+        vulnerabilities.extend(entries)
+        document["vulnerabilities"] = vulnerabilities
+        appended += len(entries)
+        tmp = f"{path}.crypto.tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(document, separators=(",", ":")))
+        os.replace(tmp, path)
+    return appended

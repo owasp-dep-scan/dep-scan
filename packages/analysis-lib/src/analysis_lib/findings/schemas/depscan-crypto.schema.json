@@ -64,6 +64,11 @@
       },
       "description": "What the chosen policy selected: the migration actions list the assets the policy flags, the policy's own fact deciding (the IR 8547 class or the CNSA status)."
     },
+    "benchmarks": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/benchmark"},
+      "description": "The compliance benchmarks that run over this scan's documents, each stated as assessed or not assessed with its reason. The CBOM minimum-elements benchmark of Executive Order 14412 is listed as not assessed until CISA publishes the minimum elements and cdxgen ships the benchmark; the compliance report reads the same listing."
+    },
     "projectContext": {
       "oneOf": [
         {"$ref": "#/$defs/projectContext"},
@@ -92,6 +97,19 @@
     }
   },
   "$defs": {
+    "benchmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "document", "status", "reason"],
+      "properties": {
+        "id": {"type": "string", "description": "The benchmark's identifier (cbom-minimum-elements)."},
+        "title": {"type": "string", "description": "The benchmark's name as the authority spells it."},
+        "document": {"type": "string", "description": "The scan document the benchmark reads (cbom)."},
+        "status": {"type": "string", "enum": ["assessed", "not-assessed"], "description": "assessed once the benchmark exists and ran; not assessed with the reason until then."},
+        "reason": {"type": "string", "description": "Why the benchmark is not assessed, or the result's location when it is."}
+      },
+      "description": "One compliance benchmark over a scan document, stated as assessed or not assessed, never silently clean."
+    },
     "action": {
       "type": "object",
       "additionalProperties": false,
