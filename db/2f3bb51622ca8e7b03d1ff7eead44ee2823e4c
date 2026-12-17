@@ -1,0 +1,37 @@
+depscan/commands/crypto.py
+  s_7318da1b9edd46::t_752dafc0a1e9de 87-93
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_28729fc885ce27 31,200,270,330,552-580,585-597,601-611,614-617,627,633,1577,1866-1903,1917,1951,1966-1974,1981-1983,2014,2137-2145,2158,2180,2222,2252,2288-2299,2363-2365,2402-2404,2527,2568,2637
+depscan/lib/html_report_templates/report.html.j2
+  s_7318da1b9edd46::t_5f901bd3ea47b4 586-588
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_dda9e2f23b5d23 1029-1035
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  s_7318da1b9edd46::t_288c5ed21e0544 13,57-66,159,186-197
+test/data/crypto-pq-readiness/README.md
+  s_7318da1b9edd46::t_0d95b099f2057a 51-56
+test/data/crypto-pq-readiness/go-observed/go-observed.cbom.json
+  s_7318da1b9edd46::t_f364190ade8629 1-348
+test/data/crypto-pq-readiness/go-observed/record.mjs
+  s_7318da1b9edd46::t_76eaf1dd9069b1 1-21
+test/test_crypto_context.py
+  s_7318da1b9edd46::t_cdd24da0494fe9 1-267
+test/test_crypto_placement.py
+  s_7318da1b9edd46::t_983c08a08cb365 217-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db2f3bb51622ca8e7b03d1ff7eead44ee2823e4c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
