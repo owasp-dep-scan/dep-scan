@@ -63,7 +63,7 @@
     },
     "projectContextSource": {
       "type": "string",
-      "description": "Where the project context was read from: the manifest options, the scan CBOM, or a caller-supplied table."
+      "description": "Where the project context was read from: the table the scan recorded in its manifest, or a caller-supplied table."
     },
     "emptyState": {
       "type": "string",

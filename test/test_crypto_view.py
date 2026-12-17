@@ -531,23 +531,26 @@ def test_project_context_from_the_manifest_reaches_the_view():
     assert row["impact"] == "high"
 
 
-def test_project_context_from_cbom_metadata_is_read_back():
-    document = {
+def test_a_bom_cannot_supply_the_project_context():
+    """A BOM that was a scan input is untrusted: its depscan:crypto:*
+    properties never become the project context, whatever they say."""
+    hostile = {
         "metadata": {
             "component": {
                 "type": "application",
                 "name": "app",
                 "properties": [
-                    {"name": "depscan:crypto:owner", "value": "platform-team"},
-                    {"name": "depscan:crypto:dataLifetimeYears", "value": "25"},
+                    {"name": "depscan:crypto:owner", "value": "=cmd|' /C calc'!A0"},
+                    {"name": "depscan:crypto:dataLifetimeYears", "value": "-5"},
+                    {"name": "depscan:crypto:impact", "value": "banana"},
                     {
                         "name": "depscan:crypto:nonUpgradable",
                         "value": json.dumps(
                             [
                                 {
                                     "kind": "path",
-                                    "subject": "legacy/",
-                                    "reason": "vendor frozen firmware",
+                                    "subject": "sshd_config",
+                                    "reason": "vendor says no",
                                 }
                             ]
                         ),
@@ -557,15 +560,30 @@ def test_project_context_from_cbom_metadata_is_read_back():
         },
         "components": [],
     }
-    context = crypto_view.context_from_documents([document])
-    assert context is not None
-    assert context["owner"] == "platform-team"
-    assert context["data_lifetime_years"] == 25
-    assert context["non_upgradable"][0]["subject"] == "legacy/"
     view = crypto_view.view(
-        [], [], None, documents=[document, _document("openssh", "openssh.cbom.json")]
+        [], [], None, documents=[hostile, _document("openssh", "openssh.cbom.json")]
     )
-    assert view["projectContext"]["non_upgradable"][0]["reason"] == "vendor frozen firmware"
+    assert view["projectContext"] is None
+    assert "projectContextSource" not in view
+    for row in view["assets"]:
+        assert "owner" not in row and "impact" not in row and not row.get("nonUpgradable")
+    csv_text = crypto_view.export_csv(view)
+    assert "calc" not in csv_text and "banana" not in csv_text
+
+
+def test_a_project_context_passed_to_the_view_is_validated():
+    view = crypto_view.view(
+        [],
+        [],
+        None,
+        documents=[_document("openssh", "openssh.cbom.json")],
+        project_context={"impact": "banana", "data_lifetime_years": -5},
+    )
+    assert view["projectContext"] is None
+    assert any(
+        row["fact"] == "project context" and "data_lifetime_years" in row["reason"]
+        for row in view["notAssessed"]
+    )
 
 
 def test_non_upgradable_paths_land_under_triage_with_their_reason():

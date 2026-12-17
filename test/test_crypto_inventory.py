@@ -112,8 +112,10 @@ def test_the_cbom_carries_the_project_context_without_a_root_component():
     assert props["depscan:crypto:dataLifetimeYears"] == "25"
     from depscan.lib import crypto_view
 
-    context = crypto_view.context_from_documents([cbom])
-    assert context is not None and context["owner"] == "platform-team"
+    # The CBOM states the context for a reader of the file; the view
+    # never takes its own context back from a document.
+    assert not hasattr(crypto_view, "context_from_documents")
+    assert crypto_view.view([], [], None, documents=[cbom])["projectContext"] is None
 
 
 def test_the_cbom_carries_a_crypto_findings_triage_decision():

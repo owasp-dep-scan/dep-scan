@@ -68,7 +68,7 @@
         },
         "projectContextSource": {
           "type": "string",
-          "description": "Where the project context was read from: the manifest options or the scan CBOM."
+          "description": "Where the project context was read from: the table the scan recorded in its manifest."
         },
         "projectAgility": {
           "type": "object",

@@ -1455,80 +1455,8 @@ def context_from_manifest(
     except crypto_settings.CryptoSettingsError as exc:
         return None, None, f"the [crypto] table the scan recorded is unusable: {exc}"
     if normalized:
-        return normalized, "manifest options", None
+        return normalized, "the [crypto] table recorded in the scan manifest at scan time", None
     return None, None, None
-
-
-def _metadata_context_properties(metadata: Dict[str, Any]) -> Dict[str, List[str]]:
-    """The context properties a CBOM's metadata carries, on its component
-    when it has one and on the metadata object itself otherwise."""
-    props: Dict[str, List[str]] = {}
-    for prop in metadata.get("properties") or []:
-        if isinstance(prop, dict) and isinstance(prop.get("name"), str):
-            props.setdefault(prop["name"], []).append(str(prop.get("value") or ""))
-    root = metadata.get("component")
-    if isinstance(root, dict):
-        for name, values in _component_properties(root).items():
-            props.setdefault(name, values)
-    return props
-
-
-def context_from_documents(documents: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The project context a CBOM carries on its metadata (its component or
-    the metadata object) as ``depscan:crypto:*`` properties, when the
-    scan's CBOM recorded it."""
-    wanted = {
-        "depscan:crypto:dataLifetimeYears": "data_lifetime_years",
-        "depscan:crypto:impact": "impact",
-        "depscan:crypto:owner": "owner",
-        "depscan:crypto:internetFacing": "internet_facing",
-    }
-    for document in documents:
-        metadata = document.get("metadata") if isinstance(document, dict) else None
-        if not isinstance(metadata, dict):
-            continue
-        props = _metadata_context_properties(metadata)
-        context: Dict[str, Any] = {}
-        for name, key in wanted.items():
-            value = _first(props, name)
-            if value is None:
-                continue
-            if key == "data_lifetime_years":
-                try:
-                    context[key] = int(value)
-                except ValueError:
-                    continue
-            elif key == "internet_facing":
-                context[key] = value.lower() == "true"
-            else:
-                context[key] = value
-        non_upgradable = _first(props, "depscan:crypto:nonUpgradable")
-        if non_upgradable:
-            try:
-                entries = json.loads(non_upgradable)
-            except ValueError:
-                entries = None
-            normalized = []
-            for entry in entries if isinstance(entries, list) else []:
-                if not isinstance(entry, dict):
-                    continue
-                kind = str(entry.get("kind") or "")
-                subject = _text(entry.get("subject"))
-                reason = _text(entry.get("reason"))
-                if kind in crypto_settings.NON_UPGRADABLE_SUBJECTS and subject and reason:
-                    normalized.append(
-                        {
-                            "kind": kind,
-                            kind: subject,
-                            "subject": subject,
-                            "reason": reason,
-                        }
-                    )
-            if normalized:
-                context["non_upgradable"] = normalized
-        if context:
-            return context
-    return None
 
 
 def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -1588,11 +1516,16 @@ def view(
         elif manifest_context is not None:
             project_context = manifest_context
             context_source = context_source or source
-        else:
-            document_context = context_from_documents(held_documents)
-            if document_context is not None:
-                project_context = document_context
-                context_source = context_source or "scan CBOM"
+    elif project_context is not None:
+        # A context a caller passes is held to the same rules as the
+        # table in the manifest: nothing unchecked reaches the view.
+        try:
+            project_context = crypto_settings.validate(project_context) or None
+        except crypto_settings.CryptoSettingsError as exc:
+            project_context = None
+            context_problem = (
+                context_problem or f"the project context passed in is unusable: {exc}"
+            )
     context = project_context
     assets, anywhere = _asset_rows(
         held_records, held_findings, held_documents, context, policy, source_root=source_root
