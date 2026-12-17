@@ -517,11 +517,12 @@ def _reevaluate(args: argparse.Namespace, result) -> Tuple[Optional[dict], int]:
             scan_dir=result.reports_dir,
             placement=lambda: placement_lib.from_store(result.reports_dir),
         )
-    # With --format sarif, --out names the SARIF destination, and with
-    # --format html the page's destination; neither writes the gate result.
+    # With --format sarif, --out names the SARIF destination, with
+    # --format html the page's destination and with --format cbom the
+    # CBOM's; none of them writes the gate result.
     out = (
         getattr(args, "out", None)
-        if getattr(args, "format", None) not in ("sarif", "html")
+        if getattr(args, "format", None) not in ("sarif", "html", "cbom")
         else None
     )
     if out and document is not None:
