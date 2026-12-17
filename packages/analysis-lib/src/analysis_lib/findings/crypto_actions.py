@@ -17,7 +17,7 @@ advisory's order; the ``pqc_action`` selector matches the first of them
 that is not ``inventory``, the primary action a finding carries.
 """
 
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
 #: The six actions in the advisory's order: (id, title, detail), as
 #: cdxgen's ``PQC_MIGRATION_ACTIONS`` spells them.
@@ -160,8 +160,10 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
     if klass in _SIGNATURE_CLASSES:
         actions.append("resign")
     material_type = _text(facts, "materialType").lower()
+    # A key carries no class of its own: its algorithm's class decides.
+    key_class = klass or _text(facts, "keyAlgorithmClass")
     if (material_type in KEY_PAIR_TYPES or (not material_type and kind in KEY_PAIR_TYPES)) and (
-        klass in _CLASSICAL_ASYMMETRIC_CLASSES
+        key_class in _CLASSICAL_ASYMMETRIC_CLASSES
     ):
         # A classical key pair is re-issued with what it protects, the way
         # cdxgen groups key material under resign. A secret key, a password
@@ -203,3 +205,64 @@ def primary_action(facts: Mapping[str, Any]) -> str:
 def action_titles() -> Dict[str, str]:
     """The action id to its title, as cdxgen spells them."""
     return {action_id: title for action_id, title, _detail in ACTIONS}
+
+
+def _crypto_refs(value: Any, key: Optional[str], into: List[str]) -> List[str]:
+    """The bom-refs a component's cryptoProperties names, the way cdxgen's
+    migration view reads them: every ``*Ref`` field, a related asset's
+    ``ref``, and the entries of ``algorithms`` and ``cryptoRefArray``."""
+    if isinstance(value, str):
+        if key and (key.endswith("Ref") or key == "ref"):
+            into.append(value)
+        return into
+    if isinstance(value, list):
+        for entry in value:
+            if isinstance(entry, str):
+                if key in ("algorithms", "cryptoRefArray"):
+                    into.append(entry)
+            else:
+                _crypto_refs(entry, key, into)
+        return into
+    if isinstance(value, dict):
+        for child_key, child in value.items():
+            _crypto_refs(child, child_key, into)
+    return into
+
+
+def tls_reachable_refs(components: Iterable[Any], dependencies: Iterable[Any]) -> Set[str]:
+    """The bom-refs a TLS protocol asset reaches in one document: the
+    protocol's cipher-suite algorithms and related assets, its
+    ``dependsOn`` entries, and what those reach in turn. A ``provides``
+    entry is not followed: a library that implements an algorithm does
+    not show that the algorithm is in use. This is cdxgen's
+    ``tlsReachableRefs`` in ``lib/inventory/pqcView.js``; the key
+    establishment of a reached asset is not "outside a TLS stack"."""
+    by_ref: Dict[str, Dict[str, Any]] = {}
+    for component in components or []:
+        if isinstance(component, dict) and isinstance(component.get("bom-ref"), str):
+            by_ref[component["bom-ref"]] = component
+    edges: Dict[str, List[str]] = {}
+    for dependency in dependencies or []:
+        if not isinstance(dependency, dict) or not isinstance(dependency.get("ref"), str):
+            continue
+        for entry in dependency.get("dependsOn") or []:
+            target = entry.get("ref") if isinstance(entry, dict) else entry
+            if isinstance(target, str) and target:
+                edges.setdefault(dependency["ref"], []).append(target)
+    pending = []
+    for ref, component in by_ref.items():
+        crypto = component.get("cryptoProperties")
+        protocol = crypto.get("protocolProperties") if isinstance(crypto, dict) else None
+        if isinstance(protocol, dict) and str(protocol.get("type") or "").lower() == "tls":
+            pending.append(ref)
+    reached: Set[str] = set()
+    while pending:
+        ref = pending.pop()
+        if ref in reached:
+            continue
+        reached.add(ref)
+        pending.extend(edges.get(ref, []))
+        component = by_ref.get(ref)
+        if component is not None:
+            pending.extend(_crypto_refs(component.get("cryptoProperties"), None, []))
+    return reached
