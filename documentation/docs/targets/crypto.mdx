@@ -114,7 +114,7 @@ The JSON document is built once from the view, so the plan and `depscan crypto` 
 
 A migration takes years, so dep-scan shows movement between scans.
 
-`depscan diff <old-scan-dir> <new-scan-dir>` carries a `crypto` section in its document (and a Crypto inventory table in its text and Markdown): the uses added and removed by function, the uses whose facts moved, the keys and certificates re-issued at the places they sit, and the movements counted. Uses are matched on the asset identity and the place, never on a bom-ref. A side that carries no crypto inventory (a findings file, or a scan whose crypto analysis did not run) is stated in the section's `notAssessed` rows, never read as an empty inventory or a clean zero.
+`depscan diff <old-scan-dir> <new-scan-dir>` carries a `crypto` section in its document (and a Crypto inventory table in its text and Markdown): the uses added and removed by function, the uses whose facts moved, the keys and certificates re-issued at the places they sit, and the movements counted (the same names the `--since` comparison states, over uses and readiness rows alike: a runtime whose TLS default turned hybrid is stated like a configured group). Uses are matched on the asset identity and the place, never on a bom-ref. A side that carries no crypto inventory (a findings file, or a scan whose crypto analysis did not run) is stated in the section's `notAssessed` rows, never read as an empty inventory or a clean zero.
 
 `depscan crypto <scan-dir> --since <baseline-scan-dir>` lays the same comparison under the six actions, as described above.
 
