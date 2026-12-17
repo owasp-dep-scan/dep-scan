@@ -91,6 +91,23 @@ def validate(value: Any) -> Dict[str, Any]:
     return normalized
 
 
+def _raw_entry(entry: Mapping[str, Any]) -> Mapping[str, Any]:
+    """An entry as the table spells it. A normalized entry (the shape
+    :func:`validate` returns, with ``kind`` and ``subject`` beside the
+    subject under its own key) reads back as the table entry it came
+    from, so a validated context validates again unchanged."""
+    kind = entry.get("kind")
+    if (
+        "subject" in entry
+        and kind in NON_UPGRADABLE_SUBJECTS
+        and entry.get(kind) in (None, entry["subject"])
+    ):
+        return {key: value for key, value in entry.items() if key not in ("kind", "subject")} | {
+            kind: entry["subject"]
+        }
+    return entry
+
+
 def _non_upgradable(entries: Any) -> List[Dict[str, str]]:
     """One non-upgradable entry checked: exactly one subject and a reason."""
     if not isinstance(entries, (list, tuple)):
@@ -103,6 +120,7 @@ def _non_upgradable(entries: Any) -> List[Dict[str, str]]:
         where = f"[[crypto.non_upgradable]] entry {position + 1}"
         if not isinstance(entry, Mapping):
             raise CryptoSettingsError(f"{where} must be a table; got {type(entry).__name__}")
+        entry = _raw_entry(entry)
         unknown = [key for key in entry if key not in NON_UPGRADABLE_KEYS]
         if unknown:
             raise CryptoSettingsError(

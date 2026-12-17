@@ -1678,3 +1678,21 @@ def test_current_decisions_update_a_saved_scans_crypto_findings(tmp_path, monkey
     assert triage["owner"] == "netops"
     assert triage["mitigation"] == "isolated behind the jump host"
     assert triage["due"] == "2027-01-01T00:00:00Z"
+
+
+def test_a_validated_context_validates_again_unchanged():
+    from depscan.lib import crypto_settings
+
+    table = {
+        "owner": "team",
+        "non_upgradable": [
+            {"path": "legacy/", "reason": "frozen"},
+            {"purl": "pkg:npm/a@1", "reason": "pinned"},
+        ],
+    }
+    once = crypto_settings.validate(table)
+    assert crypto_settings.validate(once) == once
+    with pytest.raises(crypto_settings.CryptoSettingsError):
+        crypto_settings.validate(
+            {"non_upgradable": [{"kind": "path", "subject": "a", "path": "b", "reason": "r"}]}
+        )
