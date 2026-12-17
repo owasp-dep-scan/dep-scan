@@ -295,7 +295,7 @@ def test_the_action_a_finding_carries_is_the_action_the_view_shows(parts):
 
 # --- a container image on OpenSSL 3.0 ----------------------------------------------
 
-_IMAGE_STEP = "move the base image openssl-image to one that ships openssl 3.5.0 or later"
+_IMAGE_STEP = "move the base image openssl-fixture:3.0 to one that ships openssl 3.5.0 or later"
 
 
 def test_an_image_on_openssl_3_0_lists_its_stacks_as_classical_with_the_base_image_step():
@@ -324,7 +324,7 @@ def test_the_ssh_upgrade_step_is_cdxgens_step_with_its_cited_source():
     groups = _cdxgen_groups("openssh-image", "openssh-image.cbom.json")
     cdxgen_step = dict(groups["update"])["openssh-server"]
     assert cdxgen_step == (
-        "move the base image openssh-image to one that ships openssh-server 9.0 or later "
+        "move the base image sshd-fixture:8.9 to one that ships openssh-server 9.0 or later "
         "(https://www.openssh.com/txt/release-9.0)"
     )
     view = _view("openssh-image", "openssh-image.cbom.json")
@@ -363,3 +363,16 @@ def test_the_base_image_step_belongs_to_an_image_not_to_a_project():
 def test_cdxgens_step_for_the_image_names_the_library_and_the_base_image():
     groups = _cdxgen_groups("openssl-image", "openssl-image.cbom.json")
     assert {step for _name, step in groups["tls"]} == {_IMAGE_STEP}
+
+
+def test_the_base_image_is_named_after_the_subject_without_a_recorded_reference():
+    """Negative control: a container BOM without ``oci:image:RepoTag``
+    names the base image after its subject, as cdxgen's view does."""
+    document = _document("openssl-image", "openssl-image.cbom.json")
+    document["metadata"]["properties"] = [
+        prop for prop in document["metadata"]["properties"] if prop["name"] != "oci:image:RepoTag"
+    ]
+    view = crypto_view.view([], [], None, documents=[document])
+    steps = {row["step"] for row in view["dependencies"] if row.get("step")}
+    subject = document["metadata"]["component"]["name"]
+    assert steps == {f"move the base image {subject} to one that ships openssl 3.5.0 or later"}

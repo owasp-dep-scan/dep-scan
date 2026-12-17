@@ -303,7 +303,45 @@
       "purl": "pkg:container/openssh-image@latest",
       "type": "container",
       "version": "latest"
-    }
+    },
+    "properties": [
+      {
+        "name": "cdx:bom:componentNamespaces",
+        "value": "ubuntu"
+      },
+      {
+        "name": "cdx:bom:componentTypes",
+        "value": "deb"
+      },
+      {
+        "name": "cdx:container:unpackagedExecutableCount",
+        "value": "0"
+      },
+      {
+        "name": "cdx:container:unpackagedSharedLibraryCount",
+        "value": "0"
+      },
+      {
+        "name": "cdx:image:runsAsRoot",
+        "value": "true"
+      },
+      {
+        "name": "oci:image:RepoTag",
+        "value": "sshd-fixture:8.9"
+      },
+      {
+        "name": "oci:image:componentTypes",
+        "value": "deb\\njammy\\nubuntu\\nubuntu-22.04"
+      },
+      {
+        "name": "oci:image:manifest:Config",
+        "value": "b3d28ebdd2e6fde0f8d8935beecea39bdb0ebfebdce454ebe40c68b49e98b900.json"
+      },
+      {
+        "name": "oci:image:manifest:Layers",
+        "value": "layer0/layer.tar"
+      }
+    ]
   },
   "specVersion": "1.7",
   "version": 1

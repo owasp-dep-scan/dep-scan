@@ -8,9 +8,8 @@ Each `*.cbom.json` is the recorded `cdxgen --include-crypto` output cut
 to `metadata.component`, `components` and `dependencies`: the serial
 number, timestamps, annotations and citations the recording wrote were
 removed, and every property on the kept components is verbatim. The image
-recordings lose `metadata.properties` in the cut, so cdxgen's image name
-(`oci:image:RepoTag`) is not in them and both views name the image after
-its subject.
+recordings also keep `metadata.properties`, so the image reference the scan
+recorded (`oci:image:RepoTag`) names the base image in both views.
 
 - `bouncycastle/`: `bcprov-jdk18on` 1.78.1 from a `pom.xml`, below the
   first release with a post-quantum API (`cdx:crypto:pqc:libraryReadyFrom`

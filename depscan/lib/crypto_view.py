@@ -2031,7 +2031,11 @@ def _dependency_rows(
         root_props = _component_properties(root)
         image = None
         if isinstance(root, dict) and str(root.get("type") or "") == "container":
-            image = _text(root.get("name"))
+            # The reference the scan recorded for the image, as cdxgen's own
+            # view names it, or else the container subject's name.
+            image = _first(_component_properties(metadata), "oci:image:RepoTag") or _text(
+                root.get("name")
+            )
         for component in _flatten_components(document) + _flatten_services(document):
             props = _component_properties(component)
             keys = (

@@ -249,7 +249,45 @@
       "purl": "pkg:container/openssl-image@latest",
       "type": "container",
       "version": "latest"
-    }
+    },
+    "properties": [
+      {
+        "name": "cdx:bom:componentNamespaces",
+        "value": "ubuntu"
+      },
+      {
+        "name": "cdx:bom:componentTypes",
+        "value": "deb"
+      },
+      {
+        "name": "cdx:container:unpackagedExecutableCount",
+        "value": "0"
+      },
+      {
+        "name": "cdx:container:unpackagedSharedLibraryCount",
+        "value": "0"
+      },
+      {
+        "name": "cdx:image:runsAsRoot",
+        "value": "true"
+      },
+      {
+        "name": "oci:image:RepoTag",
+        "value": "openssl-fixture:3.0"
+      },
+      {
+        "name": "oci:image:componentTypes",
+        "value": "deb\\njammy\\nubuntu\\nubuntu-22.04"
+      },
+      {
+        "name": "oci:image:manifest:Config",
+        "value": "f838f0324b65a5f8ec8b889a156dd60d7392df6a6d64700a60641d8da6cd0421.json"
+      },
+      {
+        "name": "oci:image:manifest:Layers",
+        "value": "layer0/layer.tar"
+      }
+    ]
   },
   "specVersion": "1.7",
   "version": 1

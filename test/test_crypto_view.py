@@ -135,7 +135,7 @@ def test_openssh_89_default_classical_ssh_key_exchange():
     assert "cryptoPolicyMayOverride" not in ssh
     assert row["actions"] == ["update"]
     assert row["step"] == (
-        "move the base image openssh-image to one that ships openssh-server 9.0 or later "
+        "move the base image sshd-fixture:8.9 to one that ships openssh-server 9.0 or later "
         "(https://www.openssh.com/txt/release-9.0)"
     )
     assert crypto_view._fact_summary(row["readiness"], "sshDefault") == (
