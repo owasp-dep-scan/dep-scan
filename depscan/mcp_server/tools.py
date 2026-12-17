@@ -1026,7 +1026,13 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
     policy = str(args.get("policy") or crypto_view.DEFAULT_POLICY)
     if policy not in crypto_view.POLICIES:
         raise ToolError(f"the policy {policy!r} is not one of {', '.join(crypto_view.POLICIES)}")
-    view = crypto_view.crypto_facts(scan_dir, result.findings, result.manifest, policy=policy)
+    view = crypto_view.crypto_facts(
+        scan_dir,
+        result.findings,
+        result.manifest,
+        policy=policy,
+        decisions_problem=getattr(result, "decisions_problem", None),
+    )
     lists = {
         "assets": view["assets"],
         "dependencies": view["dependencies"],

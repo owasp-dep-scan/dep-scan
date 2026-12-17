@@ -28,6 +28,7 @@ kind of use yet, otherwise ``not found in this scan``.
 """
 
 import csv
+import datetime
 import io
 import json
 import os
@@ -196,6 +197,7 @@ _SUBJECT_LABEL = {
     "protocol": "a protocol asset",
     "certificate": "a certificate",
     "library": "a library",
+    "service": "a traced service",
 }
 
 
@@ -265,7 +267,7 @@ def _readiness(
             "hasPqApi": boolean("cdx:crypto:pqc:libraryHasPqApi"),
             "source": text("cdx:crypto:pqc:librarySource"),
         }
-    elif subject in ("tls", "ssh", "protocol", "certificate"):
+    elif subject in ("tls", "ssh", "protocol", "certificate", "service"):
         readiness["library"] = _not_applicable(
             f"a first post-quantum library version describes an algorithm or key, not {label}"
         )
@@ -325,7 +327,7 @@ def _readiness(
                 or boolean("cdx:crypto:ssh:effectiveConflict")
             ),
         }
-    elif subject in ("tls", "ssh"):
+    elif subject in ("tls", "ssh", "service"):
         readiness["effectiveKex"] = {
             "notAssessed": "cdxgen resolved no effective key exchange for this protocol asset"
         }
@@ -547,28 +549,72 @@ def _finding_summary(finding: Dict[str, Any]) -> Dict[str, Any]:
     return summary
 
 
+#: When no deadline is stated for a row, the span in years the data
+#: lifetime is held against: NIST IR 8547 disallows quantum-vulnerable
+#: algorithms after 2035, ten years after the 2025 guidance.
+_DEFAULT_HORIZON_YEARS = 10
+
+
+def _today() -> datetime.date:
+    return datetime.date.today()
+
+
+def _deadline_year(row: Dict[str, Any]) -> Optional[int]:
+    match = re.match(r"\s*(\d{4})", str(row.get("deadline") or ""))
+    return int(match.group(1)) if match else None
+
+
+def _is_overdue(due: Any) -> bool:
+    """Whether an RFC 3339 ``due`` timestamp is already past."""
+    text = str(due or "").strip()
+    if not text:
+        return False
+    try:
+        moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    return moment < datetime.datetime.now(datetime.timezone.utc)
+
+
 def _rank_key(
     row: Dict[str, Any], context: Optional[Dict[str, Any]], policy: str = DEFAULT_POLICY
 ) -> Tuple[Any, ...]:
     """The ranking inside one action: function first (key establishment
-    ahead of signatures while the data must stay secret for years, the
-    reverse when it need not), then exposure, then misuse over migration,
-    then the policy's class order (under cnsa-2.0 an asset outside CNSA
-    2.0 moves ahead of one inside it), then the deadline, then the name.
-    No score is computed."""
+    ahead of signatures while the data must stay secret past the
+    algorithm's deadline, the reverse when it need not), then exposure,
+    then misuse over migration, then the policy's class order (under
+    cnsa-2.0 an asset outside CNSA 2.0 moves ahead of one inside it),
+    then the deadline, then the name. No score is computed.
+
+    The project context moves rows like this. A data lifetime that
+    reaches the year the algorithm is disallowed (its own deadline, or
+    ten years out when none is stated) makes harvested traffic still
+    sensitive then, so key establishment goes ahead of signatures. An
+    internet-facing system, or one of high impact, treats an unproven
+    exposure as likely; a system recorded as not internet-facing does not
+    promote an exposure that is only likely."""
     function = str(row.get("function") or "").lower()
     rank = _FUNCTION_ORDER.get(function, 4)
     lifetime = (context or {}).get("data_lifetime_years")
-    if isinstance(lifetime, int) and not isinstance(lifetime, bool) and lifetime < 10:
-        # Data that need not stay secret long cannot be harvested for a
-        # later decryption; the long-lived signatures move first instead.
-        if rank == 0:
-            rank = 1
-        elif rank == 1:
-            rank = 0
+    if isinstance(lifetime, int) and not isinstance(lifetime, bool):
+        deadline = _deadline_year(row)
+        horizon = deadline - _today().year if deadline else _DEFAULT_HORIZON_YEARS
+        if lifetime < horizon:
+            # Data that need not stay secret that long cannot be
+            # harvested for a later decryption; the long-lived
+            # signatures move first instead.
+            if rank == 0:
+                rank = 1
+            elif rank == 1:
+                rank = 0
     exposure = str(row.get("exposure") or "")
     exposure_rank = {"proven": 0, "likely": 1}.get(exposure, 2)
-    if (context or {}).get("internet_facing") is True and exposure_rank > 0:
+    facing = (context or {}).get("internet_facing")
+    if facing is False and exposure_rank == 1:
+        exposure_rank = 2
+    if (facing is True or (context or {}).get("impact") == "high") and exposure_rank > 1:
         exposure_rank = 1
     kind_rank = 0 if any(f.get("kind") == "misuse" for f in row.get("findings") or []) else 1
     policy_rank = 0
@@ -578,13 +624,13 @@ def _rank_key(
             "cnsa-1.0": 1,
             "cnsa-2.0": 2,
         }.get(str(row.get("cnsaStatus") or ""), 3)
-    deadline = str(row.get("deadline") or "9999")
+    deadline_text = str(row.get("deadline") or "9999")
     return (
         rank,
         exposure_rank,
         kind_rank,
         policy_rank,
-        deadline,
+        deadline_text,
         str(row.get("name") or ""),
     )
 
@@ -1528,7 +1574,7 @@ def _dependency_rows(
             readiness = _readiness(
                 facts,
                 agility_anywhere=anywhere["agility"],
-                subject="library" if not is_service else "tls",
+                subject="library" if not is_service else "service",
             )
             if readiness.get("library", {}).get("readyFrom"):
                 _library_position(readiness["library"], purl, version, name)
@@ -1817,6 +1863,44 @@ def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+#: The IR 8547 classes that name algorithm use to migrate away from.
+_IR_8547_MIGRATION_CLASSES = (
+    "quantum-vulnerable-public-key",
+    "quantum-vulnerable-signature",
+    "quantum-vulnerable-key-establishment",
+    "below-minimum-strength",
+    "dsa-generation-not-approved",
+)
+
+
+def _policy_selects(row: Dict[str, Any], policy: str) -> bool:
+    """Whether the chosen policy flags an asset for migration, by the fact
+    the policy is about: its IR 8547 class under ``nist-ir-8547`` (an asset
+    whose class is a post-quantum or hybrid one is done), its CNSA status
+    under ``cnsa-2.0`` (an asset already inside CNSA 2.0 is done). An asset
+    the policy's fact says nothing about stays selected: the view never
+    clears what it cannot show is compliant."""
+    if policy == "cnsa-2.0":
+        return str(row.get("cnsaStatus") or "") != "cnsa-2.0"
+    klass = str(row.get("pqcClass") or "")
+    return not klass or klass in _IR_8547_MIGRATION_CLASSES
+
+
+def _apply_policy(assets: List[Dict[str, Any]], policy: str) -> int:
+    """Keep under the migration actions only the assets the policy selects;
+    the others stay in the inventory. Returns how many were set aside, so
+    the document can state it."""
+    set_aside = 0
+    for row in assets:
+        if row.get("actions") == ["inventory"] or _policy_selects(row, policy):
+            continue
+        row["actions"] = ["inventory"]
+        row["pqcAction"] = "inventory"
+        row["policySelected"] = False
+        set_aside += 1
+    return set_aside
+
+
 def view(
     records: Optional[Iterable[Any]],
     findings: Optional[Iterable[Any]],
@@ -1830,6 +1914,7 @@ def view(
     since: Optional[str] = None,
     evidence_problem: Optional[str] = None,
     source_root: Optional[str] = None,
+    decisions_problem: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view document of one scan: asset uses and dependency
     readiness rows laid out under the six actions, the findings about
@@ -1863,6 +1948,7 @@ def view(
     assets, anywhere = _asset_rows(
         held_records, held_findings, held_documents, context, policy, source_root=source_root
     )
+    set_aside = _apply_policy(assets, policy)
     dependencies = _dependency_rows(held_documents, anywhere, context, policy, held_findings)
     coverage, entry_reasons = _coverage_rows(manifest)
     not_assessed = _not_assessed(
@@ -1877,12 +1963,24 @@ def view(
                 "reason": context_problem,
             }
         )
+    if decisions_problem:
+        not_assessed.append(
+            {
+                "fact": "decisions",
+                "subject": "scan",
+                "producer": "dep-scan",
+                "reason": decisions_problem,
+            }
+        )
     assessed_languages = {
         language
         for language, block in (coverage.get("languages") or {}).items()
         if isinstance(block, dict) and block.get("status") == "assessed"
     }
     crypto_findings = [_finding_summary(finding) for finding in held_findings]
+    for held_row in assets + dependencies:
+        if _is_overdue(held_row.get("due")):
+            held_row["overdue"] = True
     project = ""
     for document in held_documents:
         metadata = document.get("metadata") if isinstance(document, dict) else None
@@ -1913,6 +2011,7 @@ def view(
         "notAssessed": not_assessed,
         "coverage": coverage.get("languages") or {},
         "projectAgility": project_agility(held_documents),
+        "policySelection": {"policy": policy, "keptInInventoryOnly": set_aside},
     }
     if context:
         document["projectContext"] = context
@@ -2035,8 +2134,15 @@ def apply_current_decisions(result: Any) -> List[str]:
         decisions_lib.DecisionsUsageError,
         decisions_lib.GateUnavailableError,
         decision_lib.BaselineError,
-    ):
-        return []
+    ) as exc:
+        # A refused decisions file must not read as "no decisions": the
+        # view lists it as not assessed, and the caller prints it.
+        problem = f"the decisions that stand for this scan could not be applied: {exc}"
+        try:
+            result.decisions_problem = problem
+        except AttributeError:
+            pass
+        return [problem]
 
 
 def crypto_facts(
@@ -2049,6 +2155,7 @@ def crypto_facts(
     project_context: Optional[Dict[str, Any]] = None,
     context_source: Optional[str] = None,
     source_root: Optional[str] = None,
+    decisions_problem: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view of a saved scan directory, from its evidence
     store, its BOM documents, its findings and its manifest: the HTML
@@ -2070,6 +2177,7 @@ def crypto_facts(
         since=since,
         evidence_problem=problem,
         source_root=source_root,
+        decisions_problem=decisions_problem,
     )
 
 
@@ -2111,6 +2219,7 @@ def view_for_result(
         since=since,
         evidence_problem=evidence_problem,
         source_root=source_root,
+        decisions_problem=getattr(result, "decisions_problem", None),
     )
 
 
@@ -2140,7 +2249,7 @@ def _item_line(row: Dict[str, Any], *, with_decision: bool = False) -> str:
         if row.get("owner"):
             detail.append(f"owner {row['owner']}")
         if row.get("due"):
-            detail.append(f"due {row['due']}")
+            detail.append(f"due {row['due']}" + (" (overdue)" if row.get("overdue") else ""))
         if row.get("mitigation"):
             detail.append(f"mitigation {row['mitigation']}")
     if row.get("nonUpgradable"):
@@ -2174,6 +2283,18 @@ def context_line(document: Dict[str, Any]) -> Optional[str]:
                 f"non-upgradable {entry['subject']}: {entry.get('reason') or 'no reason stated'}"
             )
     return "Project context: " + "; ".join(parts) if parts else None
+
+
+def policy_line(document: Dict[str, Any]) -> Optional[str]:
+    """The statement of what the chosen policy set aside, when it set any
+    asset aside, so a shorter list never reads as a cleaner scan."""
+    selection = document.get("policySelection")
+    if not isinstance(selection, dict) or not selection.get("keptInInventoryOnly"):
+        return None
+    return (
+        f"Policy {selection.get('policy')}: {selection['keptInInventoryOnly']} asset(s) "
+        "the policy does not select are listed in the inventory only."
+    )
 
 
 def since_line(document: Dict[str, Any]) -> Optional[str]:
@@ -2239,6 +2360,9 @@ def print_short_form(document: Dict[str, Any], console: Any, cap: int = SHORT_IT
     context = context_line(document)
     if context:
         console.print(escape(context))
+    policy = policy_line(document)
+    if policy:
+        console.print(escape(policy))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -2275,6 +2399,9 @@ def print_tables(document: Dict[str, Any], console: Any, limit: Optional[int] = 
     context = context_line(document)
     if context:
         console.print(escape(context))
+    policy = policy_line(document)
+    if policy:
+        console.print(escape(policy))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -2397,6 +2524,7 @@ def html_view(document: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "sections": sections,
         "context": context_line(document),
+        "policy": policy_line(document),
         "since": since_line(document),
         "emptyState": _empty_line(document),
         "notAssessed": {
@@ -2437,6 +2565,7 @@ EXPORT_COLUMNS = [
     "mitigation",
     "decision",
     "due",
+    "overdue",
     "nextStep",
     "deadline",
     "agility",
@@ -2505,6 +2634,7 @@ def _export_row(
         "mitigation": row.get("mitigation") or "",
         "decision": decision.get("state") or "",
         "due": row.get("due") or "",
+        "overdue": "yes" if row.get("overdue") else "",
         "nextStep": row.get("step") or "",
         "deadline": row.get("deadline") or "",
         "agility": _fact_summary(readiness, "agility"),

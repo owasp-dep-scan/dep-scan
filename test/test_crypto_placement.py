@@ -214,3 +214,39 @@ def test_cdxgen_lists_the_go_module_with_a_classical_tls_default_under_tls():
 def test_dep_scan_lists_the_go_module_under_tls_because_the_bom_states_the_default():
     view = _view("go-1.22", "go-1.22.cbom.json")
     assert _our_items(view, "tls") == ["example.com/x"]
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ("openssh", "openssh.cbom.json"),
+        ("go-ssh", "go-ssh.cbom.json"),
+        ("keys-js", "keys-js.cbom.json"),
+        ("keys-files", "keys-files.cbom.json"),
+    ],
+    ids=lambda v: v[0],
+)
+def test_the_action_a_finding_carries_is_the_action_the_view_shows(parts):
+    """``pqc_action`` in a gate reads the finding's property, so it must
+    name the action the view puts the same asset under."""
+    from analysis_lib.evidence.adapters import crypto as adapter
+    from analysis_lib.findings import crypto_convert
+
+    document = _document(*parts)
+    result = adapter.extract_bom(document, source="test")
+    records = [record for record in result.records if record.subject.assets]
+    assert records
+    view = crypto_view.view(records, [], None, documents=[document])
+    compared = 0
+    for record in records:
+        asset = record.subject.assets[0]
+        rows = [
+            row
+            for row in view["assets"]
+            if (row["type"], row["identity"]) == (asset.type, asset.identity)
+        ]
+        action = crypto_convert._asset_action(record.attributes, list(record.subject.assets))
+        for row in rows:
+            assert (action or "inventory") == row["pqcAction"], (asset.identity, row["actions"])
+            compared += 1
+    assert compared >= len(records)

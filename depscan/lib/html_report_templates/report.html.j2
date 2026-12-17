@@ -583,6 +583,9 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 {% if crypto.context %}
 <p class="muted">{{ crypto.context }}</p>
 {% endif %}
+{% if crypto.policy %}
+<p class="muted">{{ crypto.policy }}</p>
+{% endif %}
 {% for section in crypto.sections %}
 {% if section.total %}
 <h3>{{ section.title }} ({{ section.total }} item(s))</h3>

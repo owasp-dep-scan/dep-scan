@@ -48,3 +48,9 @@ removed, and every property on the kept components is verbatim.
   private key and an RSA public key as PEM files (`openssl genrsa`,
   `openssl ecparam -genkey`). The key files themselves are not kept; the
   CBOM carries no key bytes.
+- `go-observed/`: the `go-1.22` CBOM after cdxgen's own
+  `applyEffectiveKeyExchange` was run over it (`record.mjs`) with one service
+  and one TLS component that report an observed key exchange, one of them in
+  conflict with the configured one. A traced run needs a live process, so the
+  observed values here come from cdxgen's resolver over stated inputs, not
+  from a captured connection.
