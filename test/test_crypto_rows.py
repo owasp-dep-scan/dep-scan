@@ -645,3 +645,28 @@ def test_the_json_surfaces_validate_on_a_real_scan(recorded_scan, monkeypatch, c
     )
     report_lib._run_json_report(result)
     validate("depscan-report-output", json.loads(json.dumps(captured)))
+
+
+def test_every_cut_list_says_how_many_rows_it_left_out(recorded_scan):
+    import io
+
+    from depscan import api
+    from rich.console import Console
+
+    document = crypto_view.view_for_result(api.load_scan(str(recorded_scan)))
+    total = len(document["assets"])
+    assert total > 3
+
+    console = Console(width=300, record=True, file=io.StringIO())
+    crypto_view.print_short_form(document, console, cap=2)
+    text = console.export_text()
+    assert f"1. Inventory: {total} item(s)" in text
+    assert f"(and {total - 2} more;" in text
+
+    table = Console(width=300, record=True, file=io.StringIO())
+    crypto_view.print_tables(document, table, limit=2)
+    assert f"{total - 2} more of {total}" in table.export_text()
+
+    section = crypto_view.html_view(document)["sections"][0]
+    assert section["total"] == total
+    assert section["shown"] + section["truncated"] == total
