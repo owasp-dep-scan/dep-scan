@@ -27,6 +27,24 @@
         }
       ],
       "group": "org.bouncycastle",
+      "hashes": [
+        {
+          "alg": "MD5",
+          "content": "1809d0449a6374279c01fdd3be26cd92"
+        },
+        {
+          "alg": "SHA-1",
+          "content": "4636a0d01f74acaf28082fb62b317f1080118371"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "8f3c20e3e2d565d26f33e8d4857a37d0d7f8ac39b62a7026496fcab1bdac30d4"
+        },
+        {
+          "alg": "SHA-512",
+          "content": "7dccfc636ee4df1487615818cfa99c69941081df95e8ef1eaf4bca165594dff9547e3774fd70de3418abace77d2c45889f70bcd2e6823f8539f359e68eaf36d1"
+        }
+      ],
       "licenses": [
         {
           "license": {
@@ -69,6 +87,14 @@
         {
           "name": "cdx:crypto:pqc:librarySource",
           "value": "bcprov@1.79"
+        },
+        {
+          "name": "cdx:crypto:pqc:librarySuccessorPurl",
+          "value": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.79?type=jar"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryVersionSource",
+          "value": "component-version"
         },
         {
           "name": "cdx:license:category",

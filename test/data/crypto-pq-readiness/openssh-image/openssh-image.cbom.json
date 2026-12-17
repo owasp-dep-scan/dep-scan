@@ -45,11 +45,23 @@
         },
         {
           "name": "cdx:crypto:ssh:defaultKeyExchange",
-          "value": "curve25519-sha256@libssh.org"
+          "value": "curve25519-sha256"
         },
         {
           "name": "cdx:crypto:ssh:defaultSource",
-          "value": "openssh@<9.0"
+          "value": "openssh@>=8.9,<9.0"
+        },
+        {
+          "name": "cdx:crypto:ssh:hybridPqFrom",
+          "value": "9.0"
+        },
+        {
+          "name": "cdx:crypto:ssh:hybridPqSource",
+          "value": "openssh@>=9.0,<9.9"
+        },
+        {
+          "name": "cdx:crypto:ssh:hybridPqSourceUrl",
+          "value": "https://www.openssh.com/txt/release-9.0"
         }
       ],
       "purl": "pkg:deb/ubuntu/openssh-server@1:8.9p1-3ubuntu0.10?arch=amd64&distro=ubuntu-22.04&distro_name=jammy&epoch=1",
@@ -88,20 +100,6 @@
       },
       "group": "ubuntu",
       "name": "openssh",
-      "properties": [
-        {
-          "name": "cdx:crypto:ssh:defaultHybridPq",
-          "value": "false"
-        },
-        {
-          "name": "cdx:crypto:ssh:defaultKeyExchange",
-          "value": "curve25519-sha256@libssh.org"
-        },
-        {
-          "name": "cdx:crypto:ssh:defaultSource",
-          "value": "openssh@<9.0"
-        }
-      ],
       "purl": "pkg:deb/ubuntu/openssh@1:8.9p1-3ubuntu0.10?arch=source&distro=ubuntu-22.04&distro_name=jammy&epoch=1",
       "supplier": {
         "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"

@@ -1,0 +1,2 @@
+Port 22
+HostKeyAlgorithms ssh-ed25519,rsa-sha2-512

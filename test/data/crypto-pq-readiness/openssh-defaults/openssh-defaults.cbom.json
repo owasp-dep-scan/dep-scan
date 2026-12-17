@@ -1,0 +1,160 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "crypto/protocol/ssh-config/sshd_config",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "relatedCryptographicAssets": [
+            {
+              "ref": "crypto/algorithm/Ed25519@1.3.101.112",
+              "type": "algorithm"
+            },
+            {
+              "ref": "crypto/algorithm/RSA@1.2.840.113549.1.1.1",
+              "type": "algorithm"
+            }
+          ],
+          "type": "ssh"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "sshd_config"
+          }
+        ]
+      },
+      "name": "sshd_config",
+      "properties": [
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:ssh:defaultUnknown",
+          "value": "the configuration states no KexAlgorithms and no component in this BOM names the OpenSSH implementation whose built-in default decides"
+        },
+        {
+          "name": "cdx:crypto:ssh:hostKeyAlgorithms",
+          "value": "ssh-ed25519,rsa-sha2-512"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/Ed25519@1.3.101.112",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "EdDSA",
+          "classicalSecurityLevel": 128,
+          "primitive": "signature"
+        },
+        "assetType": "algorithm",
+        "oid": "1.3.101.112"
+      },
+      "name": "Ed25519",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-signature"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (quantum-vulnerable digital signature algorithms): ECDSA and RSA at >= 112 bits, EdDSA at >= 128 bits of classical security strength [FIPS186]; the SM2 rows are not in Table 2 but section 4.1.1 governs them all the same: a public-key signature over a pre-quantum public key is deprecated after 2030 and disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/RSA@1.2.840.113549.1.1.1",
+      "cryptoProperties": {
+        "algorithmProperties": {},
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.1.1"
+      },
+      "name": "RSA",
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-public-key"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768 (key establishment) or ML-DSA-65 (signatures)"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (ECDSA, RSA [FIPS186]) and Table 4 (elliptic-curve DH and MQV [SP80056A], RSA [SP80056B]): the key algorithm alone does not say which use applies, and both tables give the same transition"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "sshd_config:2"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssh"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    }
+  ],
+  "dependencies": [],
+  "metadata": {},
+  "specVersion": "1.7",
+  "version": 1
+}

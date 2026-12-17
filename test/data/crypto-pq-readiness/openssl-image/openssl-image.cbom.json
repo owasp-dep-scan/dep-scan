@@ -2,14 +2,15 @@
   "bomFormat": "CycloneDX",
   "components": [
     {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
       "bom-ref": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
-      "type": "library",
-      "supplier": {
-        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
-      },
+      "group": "ubuntu",
       "name": "libssl3",
-      "version": "3.0.2-0ubuntu1.18",
-      "purl": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "properties": [
         {
           "name": "aquasecurity:trivy:PkgID",
@@ -40,26 +41,26 @@
           "value": "openssl@>=3.5.0,<4.0.0"
         }
       ],
-      "group": "ubuntu",
-      "authors": [
-        {
-          "name": "Ubuntu Developers",
-          "email": "ubuntu-devel-discuss@lists.ubuntu.com"
-        }
-      ],
-      "tags": [
-        "security"
-      ]
-    },
-    {
-      "bom-ref": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
-      "type": "library",
+      "purl": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "supplier": {
         "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
       },
+      "tags": [
+        "security"
+      ],
+      "type": "library",
+      "version": "3.0.2-0ubuntu1.18"
+    },
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "group": "ubuntu",
       "name": "nginx",
-      "version": "1.18.0-6ubuntu14.6",
-      "purl": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "properties": [
         {
           "name": "aquasecurity:trivy:PkgID",
@@ -94,23 +95,23 @@
           "value": "openssl@>=3.5.0,<4.0.0"
         }
       ],
-      "group": "ubuntu",
-      "authors": [
-        {
-          "name": "Ubuntu Developers",
-          "email": "ubuntu-devel-discuss@lists.ubuntu.com"
-        }
-      ]
-    },
-    {
-      "bom-ref": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
-      "type": "library",
+      "purl": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "supplier": {
         "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
       },
+      "type": "library",
+      "version": "1.18.0-6ubuntu14.6"
+    },
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "group": "ubuntu",
       "name": "openssl",
-      "version": "3.0.2-0ubuntu1.18",
-      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "properties": [
         {
           "name": "aquasecurity:trivy:PkgID",
@@ -141,27 +142,27 @@
           "value": "openssl@>=3.5.0,<4.0.0"
         }
       ],
-      "group": "ubuntu",
-      "authors": [
-        {
-          "name": "Ubuntu Developers",
-          "email": "ubuntu-devel-discuss@lists.ubuntu.com"
-        }
-      ],
-      "tags": [
-        "crypto",
-        "security"
-      ]
-    },
-    {
-      "bom-ref": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
-      "type": "library",
+      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "supplier": {
         "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
       },
+      "tags": [
+        "crypto",
+        "security"
+      ],
+      "type": "library",
+      "version": "3.0.2-0ubuntu1.18"
+    },
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "group": "ubuntu",
       "name": "python3.10",
-      "version": "3.10.12-1~22.04.9",
-      "purl": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "properties": [
         {
           "name": "aquasecurity:trivy:PkgID",
@@ -196,59 +197,58 @@
           "value": "openssl@>=3.5.0,<4.0.0"
         }
       ],
-      "group": "ubuntu",
-      "authors": [
-        {
-          "name": "Ubuntu Developers",
-          "email": "ubuntu-devel-discuss@lists.ubuntu.com"
-        }
-      ],
+      "purl": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "supplier": {
+        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+      },
       "tags": [
         "runtime"
-      ]
+      ],
+      "type": "library",
+      "version": "3.10.12-1~22.04.9"
     }
   ],
   "dependencies": [
     {
-      "ref": "pkg:container/openssl-image@latest",
       "dependsOn": [
         "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
         "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
         "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
         "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
-      ]
+      ],
+      "ref": "pkg:container/openssl-image@latest"
     },
     {
-      "ref": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
-      "dependsOn": []
+      "dependsOn": [],
+      "ref": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
     },
     {
-      "ref": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "dependsOn": [
         "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
-      ]
+      ],
+      "ref": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
     },
     {
-      "ref": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "dependsOn": [
         "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
-      ]
+      ],
+      "ref": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
     },
     {
-      "ref": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
       "dependsOn": [
         "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
-      ]
+      ],
+      "ref": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
     }
   ],
   "metadata": {
     "component": {
+      "bom-ref": "pkg:container/openssl-image@latest",
       "group": "",
       "name": "openssl-image",
-      "version": "latest",
-      "type": "container",
       "purl": "pkg:container/openssl-image@latest",
-      "bom-ref": "pkg:container/openssl-image@latest"
+      "type": "container",
+      "version": "latest"
     }
   },
   "specVersion": "1.7",

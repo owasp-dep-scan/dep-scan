@@ -50,6 +50,10 @@
           "value": "go@1.24"
         },
         {
+          "name": "cdx:crypto:pqc:libraryVersionSource",
+          "value": "go-directive"
+        },
+        {
           "name": "cdx:license:category",
           "value": "Permissive"
         }
@@ -270,9 +274,7 @@
         "pkg:golang/stdlib@v1.22.0"
       ],
       "provides": [
-        "crypto/algorithm/FFDH-2048@1.2.840.113549.1.3.1-2048",
-        "crypto/algorithm/x25519@1.3.101.110",
-        "crypto/protocol/ssh-config/sshd_config"
+        "crypto/protocol/TLS@tls"
       ],
       "ref": "pkg:golang/example.com/x"
     }

@@ -358,22 +358,21 @@ def _view_names(view):
     }
 
 
-_GO_MODULE_TLS_DEFAULT = pytest.mark.xfail(
-    strict=True,
-    reason="cdxgen lib/inventory/pqcView.js:233 and 291-295 read the classical TLS default "
-    "only from components, never from metadata.component where a Go main module's default is "
-    "written, so its tls action is empty here and dep-scan lists the module under tls",
-)
-
 _CBOMS = [
     pytest.param(os.path.join(DATA, "depscan.cbom.json"), id="polyglot"),
     pytest.param(os.path.join(READINESS, "bouncycastle", "bouncycastle.cbom.json"), id="bc"),
     pytest.param(os.path.join(READINESS, "go-1.24", "go-1.24.cbom.json"), id="go-1.24"),
+    pytest.param(
+        os.path.join(READINESS, "go-toolchain", "go-toolchain.cbom.json"), id="go-toolchain"
+    ),
+    pytest.param(
+        os.path.join(READINESS, "openssh-defaults", "openssh-defaults.cbom.json"),
+        id="openssh-defaults",
+    ),
     pytest.param(os.path.join(READINESS, "openssh", "openssh.cbom.json"), id="openssh"),
     pytest.param(
         os.path.join(READINESS, "go-1.22", "go-1.22.cbom.json"),
         id="go-1.22",
-        marks=_GO_MODULE_TLS_DEFAULT,
     ),
     pytest.param(
         os.path.join(READINESS, "openssh-image", "openssh-image.cbom.json"), id="openssh-8.9"
@@ -388,7 +387,6 @@ _CBOMS = [
     pytest.param(
         os.path.join(READINESS, "go-ssh", "go-ssh.cbom.json"),
         id="go-ssh",
-        marks=_GO_MODULE_TLS_DEFAULT,
     ),
     pytest.param(os.path.join(READINESS, "keys-js", "keys-js.cbom.json"), id="keys-js"),
     pytest.param(os.path.join(READINESS, "keys-files", "keys-files.cbom.json"), id="keys-files"),

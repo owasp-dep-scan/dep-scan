@@ -265,6 +265,43 @@ def _agility_summary(
     return text
 
 
+def _version_source(facts: Dict[str, Any]) -> Optional[str]:
+    """Where the version a library's readiness was decided on came from:
+    the library's own fact, else the one cdxgen writes on a Go module for
+    its standard library."""
+    for key in ("cdx:crypto:pqc:libraryVersionSource", "cdx:go:stdlibVersionSource"):
+        value = _text(facts.get(key)) if facts.get(key) is not None else None
+        if value:
+            return value
+    return None
+
+
+#: What each version source says about a library whose readiness follows a
+#: declared version. ``component-version`` is the library's own version and
+#: needs no note.
+_VERSION_SOURCE_NOTES = {
+    "go-directive": "the go directive in go.mod sets the standard library version",
+    "toolchain-directive": "the toolchain directive in go.mod sets the standard library version",
+    "go-env": (
+        "no go or toolchain directive declares a version, so the scanner's own Go "
+        "stands for the standard library"
+    ),
+}
+
+
+def _purl_package_name(purl: str) -> Optional[str]:
+    """The package name of a purl: the last path segment without version,
+    qualifiers or subpath."""
+    match = re.match(r"^pkg:[^/]+/(.+)$", purl.strip())
+    if not match:
+        return None
+    path = match.group(1).split("?")[0].split("#")[0]
+    at = path.rfind("@")
+    if at > 0:
+        path = path[:at]
+    return path.rstrip("/").split("/")[-1] or None
+
+
 def _readiness(
     facts: Dict[str, Any],
     *,
@@ -340,6 +377,10 @@ def _readiness(
             "hasPqApi": boolean("cdx:crypto:pqc:libraryHasPqApi"),
             "source": text("cdx:crypto:pqc:librarySource"),
         }
+        if _version_source(facts):
+            readiness["library"]["versionSource"] = _version_source(facts)
+        if text("cdx:crypto:pqc:librarySuccessorPurl"):
+            readiness["library"]["successor"] = text("cdx:crypto:pqc:librarySuccessorPurl")
     elif subject in ("tls", "ssh", "protocol", "certificate", "service"):
         readiness["library"] = _not_applicable(
             f"a first post-quantum library version describes an algorithm or key, not {label}"
@@ -428,6 +469,15 @@ def _readiness(
             "hybridPq": boolean("cdx:crypto:ssh:defaultHybridPq"),
             "source": text("cdx:crypto:ssh:defaultSource"),
         }
+        for field, key in (
+            ("hybridPqFrom", "cdx:crypto:ssh:hybridPqFrom"),
+            ("hybridPqSource", "cdx:crypto:ssh:hybridPqSource"),
+            ("hybridPqSourceUrl", "cdx:crypto:ssh:hybridPqSourceUrl"),
+        ):
+            if text(key):
+                ssh_fact[field] = text(key)
+        if boolean("cdx:crypto:ssh:cryptoPolicyMayOverride"):
+            ssh_fact["cryptoPolicyMayOverride"] = True
         if ssh_kex:
             ssh_fact["configuredKexAlgorithms"] = ssh_kex
             ssh_fact["mode"] = text("cdx:crypto:ssh:kexAlgorithmsMode")
@@ -438,8 +488,11 @@ def _readiness(
             "SSH implementation"
         )
     elif subject == "ssh":
+        # cdxgen's reason for an unknown default is the value of the fact;
+        # it is shown as the reason, never as a key exchange.
         unassessed: Dict[str, Any] = {
-            "notAssessed": (
+            "notAssessed": text("cdx:crypto:ssh:defaultUnknown")
+            or (
                 "cdxgen records an SSH implementation default only for an installed "
                 "OpenSSH or SSH library package, and none is linked to this asset"
             )
@@ -504,6 +557,10 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
         return "yes" if fact.get("value") else "no"
     if name == "sshDefault":
         text = str(fact.get("value") or "not assessed")
+        if fact.get("hybridPqFrom"):
+            text += f" (hybrid from {fact['hybridPqFrom']})"
+        if fact.get("cryptoPolicyMayOverride"):
+            text += "; the system crypto policy may override this default"
         if fact.get("configuredKexAlgorithms"):
             text += f"; configured: {fact['configuredKexAlgorithms']}"
         return text
@@ -564,17 +621,30 @@ def _step_for(
                     f"{library} {hybrid_from} or later"
                 )
         return f"upgrade to {hybrid_from} or later"
+    ssh_hybrid_from = text("cdx:crypto:ssh:hybridPqFrom")
+    if ssh_hybrid_from and ssh_hybrid_from != "never" and name:
+        package = "golang.org/x/crypto/ssh" if name == "golang.org/x/crypto" else name
+        source = text("cdx:crypto:ssh:hybridPqSourceUrl")
+        cited = f" ({source})" if source else ""
+        if base_image:
+            return (
+                f"move the base image {base_image} to one that ships "
+                f"{package} {ssh_hybrid_from} or later{cited}"
+            )
+        return f"move to {package} {ssh_hybrid_from} or later{cited}"
     ready_from = text("cdx:crypto:pqc:libraryReadyFrom")
     if ready_from and text("cdx:crypto:pqc:libraryHasPqApi") == "false":
+        # A discontinued library moves to its successor package.
+        successor = _purl_package_name(text("cdx:crypto:pqc:librarySuccessorPurl") or "")
+        package = successor or name
         step = (
-            f"move to {name} {ready_from} or later" if name else f"move to {ready_from} or later"
+            f"move to {package} {ready_from} or later"
+            if package
+            else f"move to {ready_from} or later"
         )
-        toolchain = text("cdx:go:resolvedToolchain")
-        if text("cdx:go:stdlibVersionSource") == "go-directive" and toolchain:
-            step += (
-                f" (the go directive sets the standard library version; "
-                f"the resolved toolchain is {toolchain})"
-            )
+        note = _VERSION_SOURCE_NOTES.get(_version_source(facts) or "")
+        if note:
+            step += f" ({note})"
         return step
     for props in finding_props:
         if props.get("crypto:recommendation"):
@@ -1898,9 +1968,10 @@ def _post_quantum_certificate(facts: Dict[str, Any], documents: List[Dict[str, A
     return False
 
 
-#: The root-component properties a Go standard library row needs to say
-#: where its version came from and which toolchain the build resolved.
-_GO_ROOT_FACTS = ("cdx:go:resolvedToolchain", "cdx:go:stdlibVersionSource")
+#: The root-component property that says where a Go standard library
+#: row's version came from, for a BOM whose stdlib component carries no
+#: ``cdx:crypto:pqc:libraryVersionSource`` of its own.
+_GO_ROOT_FACT = "cdx:go:stdlibVersionSource"
 
 
 def _flatten_services(document: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -1990,14 +2061,12 @@ def _dependency_rows(
                 name_: (values[0] if len(values) == 1 else values)
                 for name_, values in props.items()
             }
-            if purl and purl.lower().startswith("pkg:golang/stdlib"):
-                for fact in _GO_ROOT_FACTS:
-                    if root_props.get(fact):
-                        facts.setdefault(fact, root_props[fact][0])
-            if component is root:
-                for fact in _GO_ROOT_FACTS:
-                    if root_props.get(fact):
-                        facts.setdefault(fact, root_props[fact][0])
+            if (
+                purl
+                and purl.lower().startswith("pkg:golang/stdlib")
+                and root_props.get(_GO_ROOT_FACT)
+            ):
+                facts.setdefault(_GO_ROOT_FACT, root_props[_GO_ROOT_FACT][0])
             readiness = _readiness(
                 facts,
                 agility_anywhere=anywhere["agility"],
@@ -2034,12 +2103,18 @@ def _dependency_rows(
                 actions.append("tls")
             if row.get("libraryHasPqApi") == "false":
                 actions.append("update")
+            if row.get("sshDefault") and facts.get("cdx:crypto:ssh:hybridPqFrom"):
+                # An SSH implementation whose built-in key exchange is
+                # classical moves to the release whose default is the hybrid.
+                actions.append("update")
             reason = _owner_for_subject(context, purl, name, image)
             if reason:
                 row["nonUpgradable"] = reason
                 actions.append("triage")
             row["actions"] = [action for action in ACTION_IDS if action in actions]
-            os_package = (purl or "").lower().startswith(("pkg:deb/", "pkg:rpm/", "pkg:apk/"))
+            os_package = (
+                (purl or "").lower().startswith(("pkg:deb/", "pkg:rpm/", "pkg:apk/", "pkg:alpm/"))
+            )
             step = _step_for(facts, [], name=name, base_image=image if os_package else None)
             if step:
                 row["step"] = step
