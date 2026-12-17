@@ -1938,20 +1938,29 @@ def context_from_documents(documents: List[Dict[str, Any]]) -> Optional[Dict[str
 
 def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
     """The project-level agility summary cdxgen writes on the metadata
-    component, as stated, or the not-assessed reason when it wrote none."""
-    summary: Dict[str, Any] = {}
+    component, as stated, or the not-assessed reason when it wrote none.
+
+    A summary belongs to the project whose root component carries it: the
+    BOM documents of one project (its lifecycle BOMs) give one summary, and
+    when the scan holds several projects each keeps its own under
+    ``byProject`` instead of the later overwriting the earlier."""
+    summaries: Dict[str, Dict[str, Any]] = {}
     for document in documents:
-        metadata = document.get("metadata") if isinstance(document, dict) else None
-        root = metadata.get("component") if isinstance(metadata, dict) else None
+        root = _dict(_dict(document).get("metadata")).get("component")
         if not isinstance(root, dict):
             continue
+        summary: Dict[str, Any] = {}
         for name, values in _component_properties(root).items():
             if name.startswith("cdx:crypto:agility:"):
                 summary[name[len("cdx:crypto:agility:") :]] = (
                     values[0] if len(values) == 1 else values
                 )
-    if summary:
-        return summary
+        if summary:
+            summaries.setdefault(_text(root.get("name")) or "", summary)
+    if len(summaries) == 1:
+        return next(iter(summaries.values()))
+    if summaries:
+        return {"byProject": summaries}
     return {
         "notAssessed": (
             "cdxgen wrote no project agility summary in this scan; its agility "
@@ -2022,13 +2031,12 @@ def view(
         if isinstance(block, dict) and block.get("status") == "assessed"
     }
     crypto_findings = [_finding_summary(finding) for finding in held_findings]
-    project = ""
+    names = []
     for document in held_documents:
-        metadata = document.get("metadata") if isinstance(document, dict) else None
-        root = metadata.get("component") if isinstance(metadata, dict) else None
-        if isinstance(root, dict) and _text(root.get("name")):
-            project = str(root["name"]).strip()
-            break
+        name = _document_project(document)
+        if name and name not in names:
+            names.append(name)
+    project = ", ".join(names)
     actions = []
     for action_id, title, detail in ACTIONS:
         items = [row for row in assets if action_id in (row.get("actions") or [])]

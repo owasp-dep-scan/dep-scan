@@ -14,7 +14,7 @@
     },
     "project": {
       "type": "string",
-      "description": "The scanned project's name, from the root component of its BOM documents; empty when no document names one."
+      "description": "The scanned project's name, from the root component of its BOM documents (the names joined with a comma when the scan holds several projects; each asset row carries its own project); empty when no document names one."
     },
     "scanDir": {
       "type": "string",
@@ -52,7 +52,7 @@
     },
     "projectAgility": {
       "type": "object",
-      "description": "The project-level agility summary cdxgen writes on the BOM metadata component (uses total, call sites, unassessed uses, per-kind counts), or a notAssessed reason naming cdxgen#4968 when it wrote none."
+      "description": "The project-level agility summary cdxgen writes on the BOM metadata component (uses total, call sites, unassessed uses, per-kind counts), or a notAssessed reason naming cdxgen#4968 when it wrote none. A scan of several projects keeps each project's summary under byProject, keyed by the root component's name."
     },
     "projectContext": {
       "oneOf": [

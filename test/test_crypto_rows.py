@@ -481,3 +481,24 @@ def test_a_dependency_export_row_keeps_one_spelling_of_not_assessed(recorded_sca
     assert "exposureAxis" in crypto_view.EXPORT_COLUMNS
     cert = [row for row in rows if row["location"] == "certs/server.crt"]
     assert cert and all(row["exposure"] == "" for row in cert)
+
+
+def test_each_project_keeps_its_own_agility_summary_and_its_own_name():
+    with open(os.path.join(DATA, "depscan.cbom.json"), encoding="utf-8") as handle:
+        recorded = json.load(handle)
+    single = crypto_view.view([], [], None, documents=[recorded])
+    assert single["project"] == "crypto-polyglot-js"
+    assert single["projectAgility"]["usesTotal"] == "6"
+    two = _project_copy(recorded, "svc-b", "svc-b")
+    for prop in two["metadata"]["component"]["properties"]:
+        if prop["name"] == "cdx:crypto:agility:usesTotal":
+            prop["value"] = "11"
+    view = crypto_view.view([], [], None, documents=[recorded, two])
+    assert view["project"] == "crypto-polyglot-js, svc-b"
+    by_project = view["projectAgility"]["byProject"]
+    assert by_project["crypto-polyglot-js"]["usesTotal"] == "6"
+    assert by_project["svc-b"]["usesTotal"] == "11"
+    assert {row["project"] for row in view["assets"]} == {"crypto-polyglot-js", "svc-b"}
+    from analysis_lib.findings.schemas import validate
+
+    validate("depscan-crypto", json.loads(json.dumps(view)))
