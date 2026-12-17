@@ -855,8 +855,10 @@ class _RowIndex:
                 for row in self._by_identity.get(sighting.identity[1], ())
                 if row["_records"]
                 and self._compatible(row, sighting.project)
-                and (_text(row["_facts"].get("algorithm")) or _identity_name(row["identity"]))
-                == sighting.name
+                and (
+                    _text(row["_facts"].get("algorithm")) or _identity_name(row["identity"])
+                ).lower()
+                == sighting.name.lower()
             ]
             if len(same) == 1:
                 return same
@@ -865,7 +867,7 @@ class _RowIndex:
                 known_name = _text(row["_facts"].get("algorithm")) or _identity_name(
                     row["identity"]
                 )
-                if known_name != sighting.name:
+                if known_name.lower() != sighting.name.lower():
                     continue
                 known_oid = _identity_field(row["identity"], "oid")
                 doc_oid = _identity_field(sighting.identity[1], "oid")
@@ -1278,6 +1280,30 @@ def _inventory_columns(
         row["keySize"] = facts["materialSize"]
 
 
+def _project_path_aliases(sightings: List[_Sighting]) -> Dict[str, str]:
+    """The root-relative spelling of each project-relative record path.
+
+    A producer that ran inside one project directory of a larger tree
+    writes its paths relative to that directory (``main.go``), while the
+    BOM spells the same file from the scanned root (``go/main.go``). A
+    record file that no BOM component names is read as the tail, at a
+    directory boundary, of exactly one file a BOM names; when no BOM file
+    or more than one fits, the record keeps its own spelling."""
+    document_files = {
+        sighting.file for sighting in sightings if sighting.source == 1 and sighting.file
+    }
+    aliases: Dict[str, str] = {}
+    for sighting in sightings:
+        file = sighting.file
+        if sighting.source != 0 or not file or file in document_files or file in aliases:
+            continue
+        tail = "/" + file.lstrip("/")
+        fits = [name for name in document_files if name.endswith(tail)]
+        if len(fits) == 1:
+            aliases[file] = fits[0]
+    return aliases
+
+
 def _asset_rows(
     records: List[Any],
     findings: List[Dict[str, Any]],
@@ -1332,12 +1358,16 @@ def _asset_rows(
 
     sightings = _record_sightings(records, clean_path, anywhere)
     sightings += _document_sightings(documents, infos, clean_path, len(sightings))
+    aliases = _project_path_aliases(sightings)
+    for sighting in sightings:
+        if sighting.source == 0:
+            sighting.file = aliases.get(sighting.file, sighting.file)
     index = _RowIndex()
     for sighting in sorted(sightings, key=_Sighting.order):
         for row in index.place(sighting):
             _apply_sighting(row, sighting)
 
-    wanted_findings = _finding_index(findings, clean_path)
+    wanted_findings = _finding_index(findings, clean_path, aliases)
     # A finding that names a known asset at a place no producer's record
     # reached is a use of that asset too: it gets its row, so the misuse
     # shows at the place it is.
@@ -1424,7 +1454,9 @@ def _document_identity(
 
 
 def _finding_index(
-    findings: List[Dict[str, Any]], clean_path: Any
+    findings: List[Dict[str, Any]],
+    clean_path: Any,
+    aliases: Optional[Dict[str, str]] = None,
 ) -> Dict[Tuple[str, str], List[Tuple[List[Tuple[str, Optional[int]]], Dict[str, Any]]]]:
     """The findings by the asset identities they name, each with the
     places it is located at, so a use takes the findings about it."""
@@ -1444,7 +1476,8 @@ def _finding_index(
             ident = (str(asset.get("type") or ""), str(asset.get("identity") or ""))
             if ident not in seen:
                 seen.add(ident)
-                index.setdefault(ident, []).append((locations, finding))
+                placed = [((aliases or {}).get(file, file), line) for file, line in locations]
+                index.setdefault(ident, []).append((placed, finding))
     return index
 
 

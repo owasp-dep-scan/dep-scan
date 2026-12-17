@@ -1,0 +1,715 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 2,
+  "metadata": {
+    "component": {
+      "group": "",
+      "name": "example.com/cryptopg",
+      "version": "",
+      "purl": "pkg:golang/example.com/cryptopg",
+      "bom-ref": "pkg:golang/example.com/cryptopg",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "0"
+        },
+        {
+          "name": "cdx:crypto:agility:unassessedUses",
+          "value": "3"
+        },
+        {
+          "name": "cdx:crypto:agility:usesTotal",
+          "value": "3"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,secp384r1,secp521r1"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultOverride",
+          "value": "go-directive:go1.22"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "go@tlsmlkem-off"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "1.24.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "go@>=1.24.0,<1.26.0"
+        },
+        {
+          "name": "cdx:go:goDirective",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:indirect",
+          "value": "false"
+        },
+        {
+          "name": "cdx:go:moduleGoVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:resolvedToolchain",
+          "value": "1.27.5"
+        },
+        {
+          "name": "cdx:go:stdlibVersionSource",
+          "value": "go-directive"
+        },
+        {
+          "name": "cdx:golem:callGraphEdgeCount",
+          "value": "8"
+        },
+        {
+          "name": "cdx:golem:callGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:callGraphNodeCount",
+          "value": "13"
+        },
+        {
+          "name": "cdx:golem:cgoMode",
+          "value": "disabled"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainPatched",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainVersion",
+          "value": "go1.27.5"
+        },
+        {
+          "name": "cdx:golem:cryptoAlgorithm",
+          "value": "CSPRNG"
+        },
+        {
+          "name": "cdx:golem:cryptoAlgorithms",
+          "value": "CSPRNG,aes,sha-1"
+        },
+        {
+          "name": "cdx:golem:cryptoAssetCount",
+          "value": "5"
+        },
+        {
+          "name": "cdx:golem:cryptoDataFlow",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:cryptoDataFlowCategories",
+          "value": "parameter->crypto"
+        },
+        {
+          "name": "cdx:golem:cryptoDataFlowCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoDataFlowRuleId",
+          "value": "GOLEM-DATAFLOW-CRYPTO-MATERIAL"
+        },
+        {
+          "name": "cdx:golem:cryptoDataFlowTaintKinds",
+          "value": "crypto-key,secret,user-input"
+        },
+        {
+          "name": "cdx:golem:cryptoFindingCount",
+          "value": "4"
+        },
+        {
+          "name": "cdx:golem:cryptoLibraryCount",
+          "value": "8"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationCount",
+          "value": "11"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationType",
+          "value": "random"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocolCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocols",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:dataFlowCallGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:dataFlowCategories",
+          "value": "parameter->crypto"
+        },
+        {
+          "name": "cdx:golem:dataFlowConfidence",
+          "value": "high"
+        },
+        {
+          "name": "cdx:golem:dataFlowEdgeCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:dataFlowElapsedMillis",
+          "value": "281"
+        },
+        {
+          "name": "cdx:golem:dataFlowFunctionCount",
+          "value": "635"
+        },
+        {
+          "name": "cdx:golem:dataFlowMaxPathLength",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:dataFlowMode",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:dataFlowNodeCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:dataFlowPacks",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:dataFlowRuleId",
+          "value": "GOLEM-DATAFLOW-CRYPTO-MATERIAL"
+        },
+        {
+          "name": "cdx:golem:dataFlowSeverity",
+          "value": "high"
+        },
+        {
+          "name": "cdx:golem:dataFlowSinkCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:dataFlowSliceCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:dataFlowSliceOccurrenceCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:dataFlowSourceCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:dataFlowTaintKinds",
+          "value": "crypto-key,secret,user-input"
+        },
+        {
+          "name": "cdx:golem:dataFlowUniqueFlowCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:declarationCount",
+          "value": "8"
+        },
+        {
+          "name": "cdx:golem:fileCount",
+          "value": "6"
+        },
+        {
+          "name": "cdx:golem:goDirectiveVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:goVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:importAliasKind",
+          "value": "default"
+        },
+        {
+          "name": "cdx:golem:importCount",
+          "value": "15"
+        },
+        {
+          "name": "cdx:golem:importDirect",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:importOccurrenceCount",
+          "value": "3"
+        },
+        {
+          "name": "cdx:golem:includeAllFlows",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:mainModule",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:moduleCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:modulePath",
+          "value": "example.com/cryptopg"
+        },
+        {
+          "name": "cdx:golem:noRecurse",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:occurrenceEvidenceKinds",
+          "value": "dataFlowSlice,import,symbolCall"
+        },
+        {
+          "name": "cdx:golem:packageCount",
+          "value": "5"
+        },
+        {
+          "name": "cdx:golem:runtimeUsageCount",
+          "value": "10"
+        },
+        {
+          "name": "cdx:golem:runtimeUsageCount",
+          "value": "9"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategories",
+          "value": "http-client,http-server,tls,tls-insecure,weak-crypto"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "http-client"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "http-server"
+        },
+        {
+          "name": "cdx:golem:securitySignalCount",
+          "value": "10"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverities",
+          "value": "critical,high,info,medium"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "info"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:golem:symbolCallOccurrenceCount",
+          "value": "5"
+        },
+        {
+          "name": "cdx:golem:symbolKind",
+          "value": "function"
+        },
+        {
+          "name": "cdx:golem:testOnly",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:toolVersion",
+          "value": "4.5.0"
+        },
+        {
+          "name": "cdx:golem:usageCount",
+          "value": "5"
+        },
+        {
+          "name": "cdx:golem:usageKind",
+          "value": "call"
+        },
+        {
+          "name": "cdx:golem:usageKind",
+          "value": "selector"
+        },
+        {
+          "name": "cdx:golem:usageScope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:golem:usageScopes",
+          "value": "runtime"
+        }
+      ],
+      "type": "application",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/internal/gcm/seal.go",
+            "line": 16
+          },
+          {
+            "location": "go/internal/gcm/seal.go",
+            "line": 17
+          },
+          {
+            "location": "go/main.go",
+            "line": 14
+          },
+          {
+            "location": "go/main.go",
+            "line": 15
+          },
+          {
+            "location": "go/main.go",
+            "line": 16
+          },
+          {
+            "location": "go/main.go",
+            "line": 22
+          },
+          {
+            "location": "go/main.go",
+            "line": 34
+          },
+          {
+            "location": "go/main.go",
+            "line": 45
+          },
+          {
+            "location": "go/main.go",
+            "line": 51
+          },
+          {
+            "location": "go/main.go",
+            "line": 52
+          }
+        ],
+        "callstack": {
+          "frames": [
+            {
+              "package": "example.com/cryptopg",
+              "module": "static",
+              "function": "example.com/cryptopg.exportHandler",
+              "line": 34,
+              "column": 25,
+              "fullFilename": "go/main.go"
+            },
+            {
+              "package": "example.com/cryptopg/internal/gcm",
+              "module": "function",
+              "function": "example.com/cryptopg/internal/gcm.Seal",
+              "line": 16,
+              "column": 6,
+              "fullFilename": "go/internal/gcm/seal.go"
+            }
+          ]
+        }
+      },
+      "tags": [
+        "crypto",
+        "crypto-generate"
+      ]
+    }
+  },
+  "components": [
+    {
+      "group": "",
+      "name": "stdlib",
+      "version": "v1.22.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "url": "https://opensource.org/licenses/BSD-3-Clause",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "cpe": "cpe:2.3:a:golang:go:1.22.0:*:*:*:*:*:*:*",
+      "type": "library",
+      "bom-ref": "pkg:golang/stdlib@v1.22.0",
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:libraryHasPqApi",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryReadyFrom",
+          "value": "1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:librarySource",
+          "value": "go@1.24"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "AES",
+      "bom-ref": "crypto/algorithm/AES@2.16.840.1.101.3.4.1",
+      "description": "NIST Algorithm",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.1",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "algorithmFamily": "AES"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "go/internal/gcm/seal.go:17:16"
+        },
+        {
+          "name": "cdx:golem:crypto:strength",
+          "value": "strong"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/aes.NewCipher"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/internal/gcm/seal.go",
+            "line": 17,
+            "offset": 16,
+            "symbol": "crypto/aes.NewCipher"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "SHA-1",
+      "bom-ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+      "description": "SHA-1 secure hash standard (OIW)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "1.3.14.3.2.26",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "algorithmFamily": "SHA-1",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "hash-sha1"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 8 (hash functions and XOFs), footnote 4"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Currently deprecated for all remaining technical applications; disallowed for use in FIPS-validated cryptographic modules after 2030"
+        },
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "go/internal/gitid/gitid.go:15:9"
+        },
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "go/internal/legacy/legacy.go:11:9"
+        },
+        {
+          "name": "cdx:golem:crypto:strength",
+          "value": "weak"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/sha1.Sum"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/internal/gitid/gitid.go",
+            "line": 15,
+            "offset": 9,
+            "symbol": "crypto/sha1.Sum"
+          },
+          {
+            "location": "go/internal/legacy/legacy.go",
+            "line": 11,
+            "offset": 9,
+            "symbol": "crypto/sha1.Sum"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "TLS",
+      "bom-ref": "crypto/protocol/TLS@tls",
+      "description": "Cryptographic protocol detected by golem source analysis",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "go/internal/tlsconfig/server.go:8:22"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/tls.Config"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/internal/tlsconfig/server.go",
+            "line": 8,
+            "offset": 22,
+            "symbol": "crypto/tls.Config"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "TLS",
+      "bom-ref": "crypto/protocol/tls-site/go%2Finternal%2Ftlsconfig%2Fserver.go%3A9%3A10",
+      "description": "Cryptographic protocol detected by golem source analysis",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.0"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "go/internal/tlsconfig/server.go:9:10"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "golem"
+        },
+        {
+          "name": "cdx:crypto:tls:minVersion",
+          "value": "1.0"
+        },
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "go/internal/tlsconfig/server.go:9:10"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/tls.Config"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:golem:tls:minVersionSource",
+          "value": "constant"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/internal/tlsconfig/server.go",
+            "line": 9,
+            "offset": 10,
+            "symbol": "crypto/tls.Config"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:golang/stdlib@v1.22.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:golang/example.com/cryptopg",
+      "dependsOn": [
+        "pkg:golang/stdlib@v1.22.0"
+      ],
+      "provides": [
+        "crypto/algorithm/AES@2.16.840.1.101.3.4.1"
+      ]
+    }
+  ]
+}

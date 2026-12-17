@@ -499,7 +499,7 @@ def dosai_crypto_pass(
         source=relative,
         producer_version=result.version or "",
         source_root=tree,
-        scan_root=None,
+        scan_root=tree,
     )
     run_block["version"] = result.version or "unknown"
     return adapter_result, run_block, caveats
@@ -607,7 +607,7 @@ def crypto_result(
             bom_components=_bom_components(documents),
             dependencies=_dependencies(documents),
             source_root=project_root or tree,
-            scan_root=tree if project_root else None,
+            scan_root=tree,
         )
         read_engines.add(producer)
         join_reports.append((producer, report_path, report, project_root))
@@ -636,7 +636,7 @@ def crypto_result(
             bom_components=_bom_components(documents),
             dependencies=_dependencies(documents),
             source_root=tree,
-            scan_root=None,
+            scan_root=tree,
         )
         _add_engine(run, producer_records, records, tool.name, result)
         # The report this stage wrote is a report the join reads: leaving it
@@ -659,7 +659,7 @@ def crypto_result(
                 bom_components=_bom_components(documents),
                 dependencies=_dependencies(documents),
                 source_root=tree,
-                scan_root=None,
+                scan_root=tree,
             )
             statuses.append(result)
             dosai_records.extend(result.records)

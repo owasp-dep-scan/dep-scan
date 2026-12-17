@@ -286,3 +286,48 @@ def test_the_counts_stay_per_producer(tmp_path, engines):
     assert run["golem"]["recordCount"] == by_producer["golem"]
     assert run["rusi"]["recordCount"] == by_producer["rusi"]
     assert "recordCount" not in run, "no summed count sits beside the producers' own"
+
+
+def _golem_subdir_report(tree):
+    """The recorded golem report of a Go module that lives in the ``go``
+    directory of the scanned tree; ``@TREE@`` in the recording stands for
+    the directory the scan ran on."""
+    text = (DATA / "golem-subdir.json").read_text(encoding="utf-8")
+    return json.loads(text.replace("@TREE@", Path(tree).as_posix()))
+
+
+def _golem_files(combined):
+    return {
+        loc.file
+        for record in combined.records
+        if record.producer.name == "golem"
+        for loc in record.locations or ()
+    }
+
+
+def test_the_paths_of_a_go_module_below_the_root_stay_relative_to_the_scanned_tree(
+    tmp_path, engines
+):
+    tree = _tree(tmp_path, "go/go.mod", "go/main.go")
+    engines.answers["golem"] = (_golem_subdir_report(tree), "")
+    combined, run, _caveats, _detected = inventory.crypto_result(_ctx(tmp_path, tree), _scan(), [])
+    assert engines.calls == ["golem"]
+    assert run["golem"]["status"] == "completed"
+    files = _golem_files(combined)
+    # The module is the ``go`` directory, so every path the BOM spells from the
+    # root starts with it; a path relative to the module would join no BOM row.
+    assert {"go/main.go", "go/internal/gitid/gitid.go", "go/internal/tlsconfig/tls.go"} <= files
+    assert not [name for name in files if not name.startswith("go/")]
+
+
+def test_the_persisted_golem_report_of_a_subdirectory_module_reads_the_same_way(tmp_path):
+    tree = _tree(tmp_path, "go/go.mod", "go/main.go")
+    ctx = _ctx(tmp_path, tree)
+    persisted = Path(ctx.reports_dir) / "slices" / "universal" / "root" / "semantics.slices.json"
+    persisted.parent.mkdir(parents=True)
+    persisted.write_text(json.dumps(_golem_subdir_report(tree)), encoding="utf-8")
+    combined, run, _caveats, _detected = inventory.crypto_result(ctx, _scan(), [])
+    assert run["golem"]["status"] == "completed"
+    files = _golem_files(combined)
+    assert "go/main.go" in files
+    assert not [name for name in files if not name.startswith("go/")]

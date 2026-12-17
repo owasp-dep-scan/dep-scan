@@ -804,3 +804,65 @@ def test_the_vdr_holds_no_crypto_finding_and_would_keep_a_decision_on_one():
     assert {row["due"] for row in crypto_view.export_rows(view) if row["owner"]} == {
         "2027-03-01T00:00:00Z"
     }
+
+
+SUBDIR = os.path.join(os.path.dirname(__file__), "data", "crypto-subdir-scan")
+
+
+def test_record_paths_relative_to_a_project_directory_join_the_root_relative_bom_paths(tmp_path):
+    from depscan import api
+    from depscan.lib.memory_safety_review import load_records
+
+    scan = tmp_path / "scan"
+    shutil.copytree(SUBDIR, scan)
+    # Positive control: the recorded producers really did write module-relative paths.
+    records, _problem = load_records(str(scan))
+    record_files = {
+        loc.file
+        for record in records
+        if record.producer.name == "golem"
+        for loc in record.locations or ()
+    }
+    assert {"main.go", "internal/gitid/gitid.go", "internal/gcm/seal.go"} <= record_files
+
+    view = crypto_view.view_for_result(api.load_scan(str(scan)))
+    places = [
+        (row["name"], loc["file"], loc.get("line"))
+        for row in view["assets"]
+        for loc in row["locations"]
+    ]
+    # The BOM names these files from the root, and every record of them joins that spelling.
+    assert ("SHA-1", "go/internal/gitid/gitid.go", 15) in places
+    assert ("AES", "go/internal/gcm/seal.go", 17) in places
+    assert ("csprng", "go/internal/gcm/seal.go", 26) in places
+    assert not [
+        place
+        for place in places
+        if place[1] in ("internal/gitid/gitid.go", "internal/gcm/seal.go")
+    ]
+    sha1 = [row for row in view["assets"] if row["name"] == "SHA-1"]
+    assert sorted(row["locations"][0]["file"] for row in sha1) == [
+        "go/internal/gitid/gitid.go",
+        "go/internal/legacy/legacy.go",
+    ]
+    gitid = next(row for row in sha1 if row["locations"][0]["file"].endswith("gitid.go"))
+    assert set(gitid["producers"]) == {"golem", "cdxgen"}
+    # The finding, located by the module-relative path, belongs to that use.
+    assert [finding["rule"] for finding in gitid["findings"]] == ["GOLEM-CRYPTO-WEAK-SHA1"]
+    # A file no BOM component names keeps the spelling its producer gave it.
+    assert ("TLS", "internal/tlsconfig/tls.go", 11) in places
+
+
+def test_a_go_tls_stack_is_listed_once_under_the_tls_action(tmp_path):
+    from depscan import api
+
+    scan = tmp_path / "scan"
+    shutil.copytree(SUBDIR, scan)
+    view = crypto_view.view_for_result(api.load_scan(str(scan)))
+    tls = next(action for action in view["actions"] if action["id"] == "tls")
+    # The module's own classical default is the one entry; the TLS assets of its
+    # source files sit in the inventory and are not listed again beneath it.
+    assert [row["name"] for row in tls["dependencies"]] == ["example.com/cryptopg"]
+    assert tls["items"] == [] and tls["count"] == 1
+    assert tls["dependencies"][0]["readiness"]["tlsDefault"]["value"] == "classical"
+    assert any(row["name"] == "TLS" for row in view["assets"])
