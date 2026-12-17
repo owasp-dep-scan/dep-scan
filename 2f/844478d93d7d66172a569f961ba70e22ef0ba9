@@ -1,0 +1,31 @@
+test/test_crypto_placement.py
+  s_7318da1b9edd46::t_6850857e97dd5f 298,327
+  s_7318da1b9edd46::t_b225073fa21034 366-378
+test/data/crypto-pq-readiness/openssh-image/openssh-image.cbom.json
+  s_7318da1b9edd46::t_54bda9ae2776a0 306-344
+test/data/crypto-pq-readiness/openssl-image/openssl-image.cbom.json
+  s_7318da1b9edd46::t_54bda9ae2776a0 252-290
+test/test_crypto_view.py
+  s_7318da1b9edd46::t_b225073fa21034 138
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_6850857e97dd5f 2036-2038
+  s_7318da1b9edd46::t_243f873ece4381 2034-2035
+test/data/crypto-pq-readiness/README.md
+  s_7318da1b9edd46::t_6850857e97dd5f 11-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2f844478d93d7d66172a569f961ba70e22ef0ba9",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
