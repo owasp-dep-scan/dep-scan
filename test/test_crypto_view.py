@@ -1802,7 +1802,8 @@ def test_an_ssh_default_with_a_crypto_policy_says_the_policy_may_override_it():
     row = _dependency(view, "pkg:deb/ubuntu/openssh-server@1:8.9p1")
     ssh = row["readiness"]["sshDefault"]
     assert ssh["cryptoPolicyMayOverride"] is True
-    assert "may override" in crypto_view._fact_summary(row["readiness"], "sshDefault")
+    summary = crypto_view._fact_summary(row["readiness"], "sshDefault")
+    assert summary and "may override" in summary
     # The recorded package, without the fact, says nothing of the kind.
     plain = _dependency(_view("openssh-image", "openssh-image.cbom.json"), "openssh-server")
     assert "cryptoPolicyMayOverride" not in plain["readiness"]["sshDefault"]
