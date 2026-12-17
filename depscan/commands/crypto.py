@@ -27,6 +27,7 @@ command line is wrong.
 import argparse
 import os
 import sys
+from typing import List
 
 from analysis_lib.findings.crypto_actions import ACTION_IDS
 from rich.console import Console
@@ -43,6 +44,11 @@ from depscan.commands.output import (
 from depscan.lib import crypto_view
 
 DEFAULT_SCAN_DIR_NAME = "reports"
+
+
+class SinceError(Exception):
+    """The baseline a ``--since`` comparison names cannot be read; the
+    message says why."""
 
 
 def default_scan_dir() -> str:
@@ -67,10 +73,13 @@ def register(subparsers) -> None:
     )
     parser.add_argument(
         "scan_dir",
-        nargs="?",
+        nargs="*",
         default=None,
-        help="The scan directory a depscan scan wrote (default: DEPSCAN_REPORTS_DIR, else "
-        "./reports).",
+        help="The scan directory a depscan scan wrote, or several: one view per "
+        "project, rolled up per action, owner, oldest open item and next "
+        "deadline, with counts kept per project and never summed across them. "
+        "A directory that holds scan directories instead of a scan is read as "
+        "their workspace. The default is DEPSCAN_REPORTS_DIR, else ./reports.",
     )
     parser.add_argument(
         "--format",
@@ -111,8 +120,10 @@ def register(subparsers) -> None:
         "--since",
         default=None,
         metavar="BASELINE",
-        help="Compare against a baseline scan. Accepted now; the comparison is "
-        "stated as not available until the progress view.",
+        help="Compare against a baseline scan directory: each of the six actions "
+        "shows what was added and what was removed since it, matched on the "
+        "asset identity and the place, never on a bom-ref. A baseline that "
+        "cannot be read is an error, never a clean no-change.",
     )
     parser.add_argument(
         "--export",
@@ -219,6 +230,125 @@ def _run_plan(document: dict, args: argparse.Namespace, json_output: bool) -> in
     return EXIT_SUCCESS
 
 
+def _scan_dirs(args: argparse.Namespace) -> List[str]:
+    """The scan directories the verb reads: the ones named, the default
+    when none is, and the scans inside a workspace directory when the one
+    named holds scan directories instead of a scan of its own."""
+    named = args.scan_dir or [default_scan_dir()]
+    if len(named) > 1 or not os.path.isdir(named[0]):
+        return [str(path) for path in named]
+    base = named[0]
+    if os.path.isfile(os.path.join(base, "depscan.manifest.json")):
+        return [base]
+    found = []
+    for entry in sorted(os.listdir(base)):
+        if os.path.isfile(os.path.join(base, entry, "depscan.manifest.json")):
+            found.append(os.path.join(base, entry))
+    return found or [base]
+
+
+def _apply_since(
+    document: dict, baseline_dir: str, args: argparse.Namespace, json_output: bool
+) -> dict:
+    """Fill the view document's ``since`` object with the change since a
+    baseline: per action, what was added and removed, matched on the
+    asset identity and the place. The baseline's decisions apply first,
+    the way the view's own do."""
+    from depscan.lib import crypto_diff
+
+    try:
+        baseline = api.load_scan(baseline_dir)
+    except api.ScanError as exc:
+        raise SinceError(f"the baseline cannot be read: {exc}") from exc
+    from depscan.lib.logger import LOG
+
+    for warning in crypto_view.apply_current_decisions(baseline):
+        LOG.warning("depscan crypto: %s", warning)
+    baseline_view = crypto_view.view_for_result(baseline, policy=args.policy)
+    section = crypto_diff.section_for(baseline_view, document, [])
+    actions = {action_id: {"added": 0, "removed": 0} for action_id in ACTION_IDS}
+    for use in section["added"]["uses"]:
+        for action in use.get("actions") or ["inventory"]:
+            if action in actions:
+                actions[action]["added"] += 1
+    for use in section["removed"]["uses"]:
+        for action in use.get("actions") or ["inventory"]:
+            if action in actions:
+                actions[action]["removed"] += 1
+    return {
+        "baseline": str(baseline_dir),
+        "available": True,
+        "actions": actions,
+        "movements": section["movements"],
+        "added": section["added"],
+        "removed": section["removed"],
+        "changed": section["changed"],
+        "reIssued": section["reIssued"],
+        "notAssessed": section["notAssessed"],
+        "baselineProject": baseline_view.get("project"),
+    }
+
+
+def _run_rollup(dirs: List[str], args: argparse.Namespace, json_output: bool) -> int:
+    """The roll-up over several scan directories: one view per project
+    from its own scan, then one document that lays them beside each
+    other, counts per project and never summed across them."""
+    from analysis_lib.findings import schemas
+
+    from depscan.lib import crypto_rollup
+
+    entries = []
+    for scan_dir in dirs:
+        try:
+            result = api.load_scan(scan_dir)
+        except api.ScanError as exc:
+            return _error(f"{scan_dir} cannot be read as a scan directory: {exc}", json_output)
+        from depscan.lib.logger import LOG
+
+        for warning in crypto_view.apply_current_decisions(result):
+            LOG.warning("depscan crypto: %s", warning)
+        try:
+            view_document = crypto_view.view_for_result(result, policy=args.policy)
+        except Exception as exc:  # noqa: BLE001 - one failure becomes the verb's failure
+            message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+            return _error(f"{scan_dir}: {message}", json_output)
+        entries.append({"scanDir": json_path(result.reports_dir), "view": view_document})
+    document = crypto_rollup.rollup(entries)
+    document["policy"] = args.policy
+    try:
+        schemas.validate("depscan-crypto-rollup", document)
+    except ValueError as exc:
+        return _error(
+            f"the roll-up this scan set produced fails its own schema: {exc}", json_output
+        )
+    try:
+        if json_output:
+            if args.out:
+                import json
+
+                _write_out(str(args.out), json.dumps(document, indent=2) + "\n")
+            else:
+                print_json_document(document)
+            return EXIT_SUCCESS
+    except OSError as exc:
+        return _error(f"the output file could not be written: {exc}", json_output)
+    from depscan.lib.logger import console
+
+    if args.out:
+        import io
+
+        buffer = io.StringIO()
+        target = Console(file=buffer, width=160, color_system=None)
+        crypto_rollup.print_rollup(document, target)
+        try:
+            _write_out(str(args.out), buffer.getvalue())
+        except OSError as exc:
+            return _error(f"the output file could not be written: {exc}", False)
+    else:
+        crypto_rollup.print_rollup(document, console)
+    return EXIT_SUCCESS
+
+
 def run(args: argparse.Namespace) -> int:
     json_output = args.format == "json" or args.export == "json"
     if args.limit is not None and args.limit < 1:
@@ -245,7 +375,17 @@ def run(args: argparse.Namespace) -> int:
             False,
             EXIT_USAGE,
         )
-    scan_dir = args.scan_dir or default_scan_dir()
+    dirs = _scan_dirs(args)
+    if len(dirs) > 1 and (getattr(args, "since", None) or getattr(args, "export", None)):
+        return _error(
+            "the roll-up over several scan directories states the counts per project; "
+            "--since and --export read one scan directory",
+            json_output,
+            EXIT_USAGE,
+        )
+    if len(dirs) > 1:
+        return _run_rollup(dirs, args, json_output)
+    scan_dir = dirs[0]
     try:
         result = api.load_scan(scan_dir)
     except api.ScanError as exc:
@@ -255,7 +395,12 @@ def run(args: argparse.Namespace) -> int:
     for warning in crypto_view.apply_current_decisions(result):
         LOG.warning("depscan crypto: %s", warning)
     try:
-        document = crypto_view.view_for_result(result, policy=args.policy, since=args.since)
+        document = crypto_view.view_for_result(result, policy=args.policy)
+        if args.since:
+            try:
+                document["since"] = _apply_since(document, str(args.since), args, json_output)
+            except SinceError as exc:
+                return _error(str(exc), json_output)
     except Exception as exc:  # noqa: BLE001 - one failure becomes the verb's failure
         message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
         return _error(message, json_output)

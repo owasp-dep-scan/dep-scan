@@ -1670,6 +1670,285 @@
     "next": {
       "$ref": "depscan-mcp-response.schema.json#/$defs/next",
       "description": "Added by the MCP server's diff_scans tool; the command line does not write it."
+    },
+    "crypto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assessed",
+        "notAssessed",
+        "matched",
+        "added",
+        "removed",
+        "changed",
+        "reIssued",
+        "movements",
+        "byFunction"
+      ],
+      "properties": {
+        "assessed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "old",
+            "new"
+          ],
+          "properties": {
+            "old": {
+              "type": "boolean"
+            },
+            "new": {
+              "type": "boolean"
+            }
+          },
+          "description": "Whether each side carried a crypto inventory to compare."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "side",
+              "reason"
+            ],
+            "properties": {
+              "side": {
+                "type": "string",
+                "description": "old, new, or both."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why that side's crypto inventory could not be compared: a findings file, a crypto analysis that did not run, an unreadable view."
+              }
+            }
+          },
+          "description": "A side with no crypto inventory is stated here, never read as an empty inventory."
+        },
+        "matched": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Uses present on both sides, matched by asset identity and place; null when either side had no inventory."
+        },
+        "added": {
+          "$ref": "#/$defs/cryptoListing"
+        },
+        "removed": {
+          "$ref": "#/$defs/cryptoListing"
+        },
+        "changed": {
+          "$ref": "#/$defs/cryptoListing"
+        },
+        "reIssued": {
+          "$ref": "#/$defs/cryptoListing"
+        },
+        "movements": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "The named movements and their counts: a hybrid group added or removed, a classical key exchange removed or added, an IR 8547 class changed, a key or certificate re-issued, a quantum-vulnerable use added or removed."
+        },
+        "byFunction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "added",
+            "removed"
+          ],
+          "properties": {
+            "added": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "Added uses counted by cryptographic function."
+            },
+            "removed": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "Removed uses counted by cryptographic function."
+            }
+          },
+          "description": "The added and removed uses by function, the shape the advisory's inventory asks for."
+        }
+      },
+      "description": "The crypto inventory's movement between the two scans, matched on asset identity and place, never on a bom-ref. A side with no inventory is stated, never read as clean."
+    }
+  },
+  "$defs": {
+    "cryptoListing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "returned",
+        "uses"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "identity"
+            ],
+            "properties": {
+              "identity": {
+                "type": "string",
+                "description": "The stable asset identity (OID and parameter set, a certificate's fingerprint, a protocol's kind), never a bom-ref."
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The CBOM asset kind: algorithm, certificate, protocol or a key material kind."
+              },
+              "function": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The cryptographic function the use serves."
+              },
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "line": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "pqcClass": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The NIST IR 8547 class."
+              },
+              "cnsaStatus": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "deadline": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "One crypto use in a diff list, with the place it sits at."
+          }
+        }
+      },
+      "description": "A list of uses, capped; the count beside it is always the full one."
+    },
+    "cryptoUse": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "identity"
+      ],
+      "properties": {
+        "identity": {
+          "type": "string",
+          "description": "The stable asset identity (OID and parameter set, a certificate's fingerprint, a protocol's kind), never a bom-ref."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The CBOM asset kind: algorithm, certificate, protocol or a key material kind."
+        },
+        "function": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The cryptographic function the use serves."
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pqcClass": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The NIST IR 8547 class."
+        },
+        "cnsaStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deadline": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "description": "One crypto use in a diff list, with the place it sits at."
     }
   }
 }

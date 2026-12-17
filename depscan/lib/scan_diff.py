@@ -327,6 +327,10 @@ class ScanDiff:
     warnings: List[Dict[str, Any]] = field(default_factory=list)
     units: Optional[Dict[str, Any]] = None
     not_assessed: List[Dict[str, str]] = field(default_factory=list)
+    #: The crypto section: the uses that moved between the two scans,
+    #: matched on asset identity and place. None when neither side is a
+    #: scan directory, where even the statement of why is not computable.
+    crypto: Optional[Dict[str, Any]] = None
 
     def summary(self) -> Dict[str, int]:
         return {
@@ -371,12 +375,98 @@ class ScanDiff:
             "unchanged": _listing(self.unchanged, "unchanged", limit if include_unchanged else 0),
             "notScanned": _listing(self.not_scanned, "notScanned", limit),
             "notAssessed": self.not_assessed,
+            "crypto": _crypto_limited(self.crypto, limit)
+            or {
+                "assessed": {"old": False, "new": False},
+                "notAssessed": [
+                    {
+                        "side": "both",
+                        "reason": (
+                            "neither input is a scan directory, so there is no crypto "
+                            "inventory to compare"
+                        ),
+                    }
+                ],
+                "matched": None,
+                "added": {"count": 0, "returned": 0, "uses": []},
+                "removed": {"count": 0, "returned": 0, "uses": []},
+                "changed": {"count": 0, "returned": 0, "uses": []},
+                "reIssued": {"count": 0, "returned": 0, "uses": []},
+                "movements": {},
+                "byFunction": {"added": {}, "removed": {}},
+            },
         }
         if narrate:
             from depscan.lib import scan_diff_render
 
             document["narrative"] = scan_diff_render.narrative(document)
         return document
+
+
+def _crypto_side_view(side: Side) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, str]]]:
+    """The crypto view of one diff side, and the not-assessed row to state
+    when there is none: a findings file carries no inventory, a scan whose
+    crypto analysis never ran holds none, and a store that cannot be read
+    is named rather than read as clean."""
+    from depscan.lib import crypto_view
+
+    if not side.reports_dir:
+        return None, {
+            "side": side.label,
+            "reason": (
+                f"the {side.label} input is a findings file, which carries no crypto "
+                "inventory; pass two scan directories to diff the crypto uses"
+            ),
+        }
+    try:
+        document = crypto_view.crypto_facts(side.reports_dir, side.findings, side.manifest)
+    except Exception as exc:  # noqa: BLE001 - one unreadable view becomes a stated gap
+        return None, {
+            "side": side.label,
+            "reason": (
+                f"the {side.label} scan's crypto view could not be read: "
+                f"{type(exc).__name__}: {exc}"
+            ),
+        }
+    if not document.get("assets") and not document.get("dependencies"):
+        statement = document.get("emptyState") or (
+            "its crypto analysis found no cryptographic assets the records carry"
+        )
+        return None, {
+            "side": side.label,
+            "reason": f"the {side.label} scan holds no crypto inventory ({statement})",
+        }
+    return document, None
+
+
+def _crypto_section(old: Side, new: Side) -> Dict[str, Any]:
+    """The full crypto section of a diff, from the two sides' views. The
+    section states a side with no inventory instead of comparing nothing."""
+    from depscan.lib import crypto_diff
+
+    old_view, old_reason = _crypto_side_view(old)
+    new_view, new_reason = _crypto_side_view(new)
+    reasons = [row for row in (old_reason, new_reason) if row]
+    return crypto_diff.section_for(old_view, new_view, reasons)
+
+
+def _crypto_limited(
+    section: Optional[Dict[str, Any]], limit: Optional[int]
+) -> Optional[Dict[str, Any]]:
+    """The crypto section as the document lists it, capped to the
+    document's limit the finding lists are."""
+    if section is None:
+        return None
+
+    def cap(listing: Dict[str, Any], limit: Optional[int]) -> Dict[str, Any]:
+        uses = listing.get("uses") or []
+        shown = uses if limit is None else uses[:limit]
+        return {"count": len(uses), "returned": len(shown), "uses": shown}
+
+    limited = dict(section)
+    for name in ("added", "removed", "changed", "reIssued"):
+        limited[name] = cap(section.get(name) or {}, limit)
+    return limited
 
 
 # --- the rows -----------------------------------------------------------------------
@@ -1092,6 +1182,7 @@ class _Comparison:
             warnings=self.warnings,
             not_assessed=self.notes,
         )
+        diff.crypto = _crypto_section(self.old, self.new)
         old_index: Dict[str, List[Dict[str, Any]]] = {}
         new_index: Dict[str, List[Dict[str, Any]]] = {}
         for finding in self.old.findings:

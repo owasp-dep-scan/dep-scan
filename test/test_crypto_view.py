@@ -1211,6 +1211,7 @@ def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, s
     assert exported["columns"][0] == "component"
     assert exported["rows"]
 
+    baseline = os.path.join(os.path.dirname(__file__), "data", "crypto-progress", "baseline")
     code = _crypto_cli(
         monkeypatch,
         [
@@ -1219,7 +1220,7 @@ def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, s
             "--policy",
             "cnsa-2.0",
             "--since",
-            "baseline-scan",
+            baseline,
             "--format",
             "json",
         ],
@@ -1228,8 +1229,17 @@ def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, s
     document = json.loads(capfd.readouterr().out)
     validate("depscan-crypto", document)
     assert document["policy"] == "cnsa-2.0"
-    assert document["since"]["available"] is False
-    assert "progress view" in document["since"]["reason"]
+    assert document["since"]["available"] is True
+    assert document["since"]["actions"]["inventory"]["added"] >= 0
+    # A baseline that cannot be read is an error, never a clean no-change.
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--since", "baseline-scan", "--format", "json"],
+    )
+    assert code == 1
+    error = json.loads(capfd.readouterr().out)
+    assert error["error"]["exitCode"] == 1
+    assert "baseline cannot be read" in error["error"]["message"]
 
     code = _crypto_cli(
         monkeypatch,
@@ -1355,19 +1365,19 @@ def test_crypto_verb_text_out_limit_and_since_are_honoured(
         monkeypatch,
         ["crypto", str(saved_crypto_scan), "--since", "base-scan"],
     )
-    assert code == 0
-    plain = capfd.readouterr().out
-    assert "base-scan" in plain
-    assert "not available until the progress view" in plain
+    assert code == 1
+    captured = capfd.readouterr()
+    assert "baseline cannot be read" in captured.err
 
+    baseline = os.path.join(os.path.dirname(__file__), "data", "crypto-progress", "baseline")
     code = _crypto_cli(
         monkeypatch,
-        ["crypto", str(saved_crypto_scan), "--since", "base-scan", "--export", "json"],
+        ["crypto", str(saved_crypto_scan), "--since", baseline, "--export", "json"],
     )
     assert code == 0
     exported = json.loads(capfd.readouterr().out)
-    assert exported["since"]["available"] is False
-    assert "progress view" in exported["since"]["reason"]
+    assert exported["since"]["available"] is True
+    assert exported["since"]["actions"]["triage"]["added"] >= 0
 
     code = _crypto_cli(
         monkeypatch,

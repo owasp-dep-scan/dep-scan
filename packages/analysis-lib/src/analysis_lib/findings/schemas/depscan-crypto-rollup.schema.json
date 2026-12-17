@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:crypto-rollup:1",
+  "title": "dep-scan crypto roll-up",
+  "description": "The document `depscan crypto` writes for several scan directories, or for one directory that holds scan directories: every project's migration view laid beside the others, with the counts per action, the oldest open item and the next deadline per project, and the owners table per project and owner. Counts are per project and per asset identity and are never summed across projects or slices.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["projects", "owners", "note", "policy"],
+  "properties": {
+    "policy": {
+      "type": "string",
+      "enum": ["nist-ir-8547", "cnsa-2.0"],
+      "description": "The policy profile every view was built under."
+    },
+    "projects": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/project"},
+      "description": "One entry per scan, in the order it was named. A scan whose crypto analysis did not run carries its not-assessed rows and its empty state."
+    },
+    "owners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["owner", "project", "items"],
+        "properties": {
+          "owner": {"type": "string"},
+          "project": {"type": ["string", "null"], "description": "The project the owner's items live in; the owners table is per project and owner, never a portfolio total."},
+          "items": {"type": "integer", "minimum": 0, "description": "How many rows of that project carry this owner."}
+        }
+      },
+      "description": "Per project and owner, the items they hold."
+    },
+    "note": {
+      "type": "string",
+      "description": "The statement that counts are per project and never summed across projects or slices."
+    }
+  },
+  "$defs": {
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scanDir", "actions", "owners", "notAssessed"],
+      "properties": {
+        "scanDir": {"type": "string", "description": "The scan directory the view was read from, as the caller named it."},
+        "project": {"type": ["string", "null"], "description": "The project's name from its root component, when one is named."},
+        "actions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "properties": {
+            "inventory": {"type": "integer", "minimum": 0},
+            "tls": {"type": "integer", "minimum": 0},
+            "ca": {"type": "integer", "minimum": 0},
+            "resign": {"type": "integer", "minimum": 0},
+            "update": {"type": "integer", "minimum": 0},
+            "triage": {"type": "integer", "minimum": 0}
+          },
+          "description": "The rows under each of the six actions, per asset identity, in this project."
+        },
+        "oldestOpen": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["due"],
+              "properties": {
+                "name": {"type": ["string", "null"]},
+                "identity": {"type": ["string", "null"]},
+                "due": {"type": "string", "description": "The earliest due date a decision on this project's rows carries."},
+                "overdue": {"type": "boolean", "description": "True when that due date is already past."},
+                "owner": {"type": ["string", "null"]},
+                "mitigation": {"type": ["string", "null"]}
+              }
+            },
+            {"type": "null"}
+          ],
+          "description": "The oldest open item of the project, overdue first; null when no row carries a due date."
+        },
+        "nextDeadline": {
+          "type": ["string", "null"],
+          "description": "The earliest deadline the project's rows state, from cdxgen's IR 8547 or CNSA dates; null when none states one."
+        },
+        "owners": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0},
+          "description": "Per owner, how many of this project's rows they hold."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {"type": "object", "additionalProperties": true},
+          "description": "What this project's scan did not assess, stated with its reason."
+        },
+        "emptyState": {
+          "type": ["string", "null"],
+          "description": "The view's statement for a project with no crypto assets: assessed and none found, or not assessed."
+        }
+      },
+      "description": "One project's roll-up row."
+    }
+  }
+}

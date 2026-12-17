@@ -90,11 +90,67 @@ depscan crypto ./reports --policy cnsa-2.0 --format json
 depscan crypto ./reports --export csv -o inventory.csv
 ```
 
-`--action` shows one action; `--policy nist-ir-8547|cnsa-2.0` selects the policy profile the view is built under and ranks by. Under `nist-ir-8547` an asset is a migration row when its IR 8547 class is a quantum-vulnerable or below-strength one, and ranks by the IR 8547 deadline; under `cnsa-2.0` it is a migration row when its CNSA status is not `cnsa-2.0`, and assets outside CNSA 2.0 rank ahead of CNSA 1.0 ones. An asset the policy does not select stays in the inventory only, and the view says how many were set aside (`policySelection` in the JSON export, a policy line in the text, HTML and MCP forms). An asset the policy's fact says nothing about stays selected. The policy and the `--since` availability statement are carried into the JSON and CSV export; the rule findings are those the scan's own `cbom-pqc` run produced. `--since <baseline>` is accepted and states that the comparison is not available until the progress view. `--export csv|json` writes the inventory, one row per algorithm use followed by one readiness row per dependency that carries a readiness fact (`rowType` tells them apart; `component` and `version` name the component that owns the use, and `algorithm` is the algorithm family or the protocol version), with cdxgen's `cbomCsv` columns first (`component,version,algorithm,oid,function,keySize,location,exposure`) and dep-scan's after them (`rowType`, `project`, `purl`, `primitive`, class, CNSA status, reach, exposure axis, grade, data lifetime, impact, owner, mitigation, decision, due, next step, deadline and the readiness facts). The level 2 report, `depscan.txt`, the HTML report and the `list_crypto` MCP tool state the same short form from the same builder.
+`--action` shows one action; `--policy nist-ir-8547|cnsa-2.0` selects the policy profile the view is built under and ranks by. Under `nist-ir-8547` an asset is a migration row when its IR 8547 class is a quantum-vulnerable or below-strength one, and ranks by the IR 8547 deadline; under `cnsa-2.0` it is a migration row when its CNSA status is not `cnsa-2.0`, and assets outside CNSA 2.0 rank ahead of CNSA 1.0 ones. An asset the policy does not select stays in the inventory only, and the view says how many were set aside (`policySelection` in the JSON export, a policy line in the text, HTML and MCP forms). An asset the policy's fact says nothing about stays selected. The policy is carried into the JSON and CSV export; the rule findings are those the scan's own `cbom-pqc` run produced. `--since <baseline-scan-dir>` compares against a baseline scan directory and shows, for each of the six actions, how many uses it gained and lost, matched on the asset identity (the OID and parameter set, a certificate's fingerprint, a protocol's kind) and the place a use sits at, never on a bom-ref, which changes between cdxgen runs. It also names the movements: a hybrid group added or removed, a classical key exchange removed or added, a key or certificate re-issued, a quantum-vulnerable use added or removed. A baseline that cannot be read is an error, never a clean no-change. `--export csv|json` writes the inventory, one row per algorithm use followed by one readiness row per dependency that carries a readiness fact (`rowType` tells them apart; `component` and `version` name the component that owns the use, and `algorithm` is the algorithm family or the protocol version), with cdxgen's `cbomCsv` columns first (`component,version,algorithm,oid,function,keySize,location,exposure`) and dep-scan's after them (`rowType`, `project`, `purl`, `primitive`, class, CNSA status, reach, exposure axis, grade, data lifetime, impact, owner, mitigation, decision, due, next step, deadline and the readiness facts). The level 2 report, `depscan.txt`, the HTML report and the `list_crypto` MCP tool state the same short form from the same builder.
 
 Paths are spelled from the scanned root everywhere: when a project sits in a subdirectory (`go/` in a monorepo), the crypto stage reads golem's, rusi's and kosi's paths from the root, so `go/main.go` is one place whichever producer saw it. A saved scan from before that change holds records with module-relative paths; the view reads such a record file as the tail of the one file a BOM component names (`main.go` as `go/main.go`) and leaves it as written when no file or more than one fits. A Go module's own classical TLS default is one item under the TLS action, and the TLS assets of its source files stay in the inventory and are not listed again under it.
 
 A scan whose crypto analysis did not run renders as not assessed with the manifest's reason, and a scan that assessed a language and found no cryptographic assets in it says so in those words; neither reads as "nothing to migrate".
+
+## The migration plan
+
+`depscan crypto <scan-dir> --plan` turns the view into a migration plan: ordered steps a team can apply, not a list of findings. A step is one of six kinds, ranked the way the guidance ranks them: upgrade a runtime or base image, upgrade a library, change a setting, change code, re-issue a key or certificate, and isolate and monitor. Inside a kind, steps rank by how many migration findings they close.
+
+```bash
+depscan crypto ./reports --plan
+depscan crypto ./reports --plan --format markdown -o migration-plan.md
+depscan crypto ./reports --plan --format json
+```
+
+Every step names the cdxgen fact and the property it rests on (`fact` and `source` in the JSON document, which validates against the published `depscan-crypto-plan` schema) and states the edit or command as text. dep-scan never edits files; a person or an agent with consent applies the plan and re-scans. Where cdxgen gives no step, the plan says so in its `notAssessed` rows instead of guessing, naming the upstream issue when the absence is one (the OpenSSH hybrid-default version and the superseded Bouncy Castle artifact are cdxgen#5083 today). Steps on one asset that depend on each other are flagged in `conflicts`, never silently ordered: a change-setting step that adds a hybrid group on a stack whose providing library has no post-quantum API yet depends on that library's upgrade step, and the plan names both. Misuse findings take no step; their recommendation rides on the finding, and the plan states how many there are.
+
+The JSON document is built once from the view, so the plan and `depscan crypto` can never disagree about the facts; the console table and the Markdown file are renderings of it.
+
+## Progress across scans
+
+A migration takes years, so dep-scan shows movement between scans.
+
+`depscan diff <old-scan-dir> <new-scan-dir>` carries a `crypto` section in its document (and a Crypto inventory table in its text and Markdown): the uses added and removed by function, the uses whose facts moved, the keys and certificates re-issued at the places they sit, and the movements counted. Uses are matched on the asset identity and the place, never on a bom-ref. A side that carries no crypto inventory (a findings file, or a scan whose crypto analysis did not run) is stated in the section's `notAssessed` rows, never read as an empty inventory or a clean zero.
+
+`depscan crypto <scan-dir> --since <baseline-scan-dir>` lays the same comparison under the six actions, as described above.
+
+`depscan crypto <scan-dir-1> <scan-dir-2> ...` rolls several scans up: one row per project with its counts per action, the oldest open item (the earliest due date a decision carries, overdue first) and the next deadline from cdxgen's IR 8547 or CNSA dates, then one owners row per project and owner. A directory that holds scan directories instead of a scan of its own is read as their workspace. Counts are per project and per asset identity and are never summed across projects or slices: a use two projects share is two rows, because it is two decisions. The roll-up document validates against the published `depscan-crypto-rollup` schema.
+
+### A gate for the crypto inventory
+
+The gate fails a pull request on a new quantum-vulnerable key establishment or a removed hybrid group, and keeps the baseline for the next run:
+
+```bash
+depscan scan ./my-service --profile research --checks crypto -o "$REPORTS/new"
+depscan diff "$REPORTS/baseline" "$REPORTS/new" --format json > "$REPORTS/diff.json"
+python3 scripts/crypto-gate.py "$REPORTS/diff.json" || failed=true
+rm -rf "$REPORTS/baseline" && mv "$REPORTS/new" "$REPORTS/baseline"
+```
+
+The gate script is three lines of policy over the diff document; copy it into the repository that runs the recipe, so the policy and the recipe cannot drift:
+
+```python
+import json, sys
+doc = json.load(open(sys.argv[1]))
+crypto = doc.get("crypto") or {}
+added_kex = [
+    use for use in crypto.get("added", {}).get("uses", [])
+    if (use.get("pqcClass") or "") == "quantum-vulnerable-key-establishment"
+]
+removed_hybrid = (crypto.get("movements") or {}).get("hybrid-group-removed", 0)
+if added_kex or removed_hybrid:
+    for use in added_kex:
+        print("new quantum-vulnerable key establishment:", use.get("name"), "at", use.get("file"))
+    if removed_hybrid:
+        print("hybrid group removed:", removed_hybrid)
+    sys.exit(1)
+```
+
+The same gate runs in the repository's own test suite over recorded scan directories, so a change that breaks the section or the movements fails the gate there first. A decision past its due date is a gate of its own: `--fail-on overdue=true,category=crypto` (see below).
 
 ## Project context and owners
 
@@ -123,7 +179,7 @@ depscan triage set <finding-id> --state in_triage --author alice \
   --owner netops --mitigation "isolated behind the jump host" --due 2027-01-01T00:00:00Z
 ```
 
-`owner`, `mitigation` and `due` ride on the finding's `triage` object and, for advisory findings, into the VDR as `depscan:triage:*` properties beside `expires`. A crypto finding is never a VDR entry, because the VDR lists advisories, so the owner, mitigation and due date of a crypto decision reach four places and not the VDR: the `triage` object of the finding in `depscan.findings.json`, the `depscan:triage:*` properties on the component in the scan CBOM (plain properties when the decision covers every use of the asset, per-location ones when it covers one), the owner, mitigation, decision and due columns of `depscan crypto --export`, and the rows of the view in the console, `depscan.txt`, the level 2 report, the HTML report and the MCP tool. Were a crypto finding ever written into the VDR, the VDR writer would carry the same three values as properties of its entry. `due` is a deadline on a decision that stays live; unlike `expires` it does not end the decision. The view marks a row whose `due` has passed as overdue (an `overdue` column in the export), and a gate can fail on it: `depscan scan --fail-on overdue=true,category=crypto` fails when any crypto finding carries a decision whose `due` is in the past. `overdue=false` selects the findings without such a decision. A decision that suppresses its finding (`not_affected`, `false_positive`, `resolved`) takes the finding out of the gate, so a late due date on it never fails the run, and a decision without a `due` is never overdue.
+`owner`, `mitigation` and `due` ride on the finding's `triage` object and, for advisory findings, into the VDR as `depscan:triage:*` properties beside `expires`. Crypto findings join the VDR as well: after the findings document exists, each VDR file gains one entry per producer rule that names the cryptographic-asset components the findings are about, carrying the same `depscan:crypto:*` properties the CBOM stamps (the kind, the reach, exposure and grade axes, the IR 8547 class and the CNSA status) and, when the findings share a triage decision, the decision's owner, mitigation and due as `depscan:triage:*` properties. A finding no component of the document carries is left out and counted in the log, and a second application of the sync adds nothing. Besides the VDR, the owner, mitigation and due date of a crypto decision reach: the `triage` object of the finding in `depscan.findings.json`, the `depscan:triage:*` properties on the component in the scan CBOM (plain properties when the decision covers every use of the asset, per-location ones when it covers one), the owner, mitigation, decision and due columns of `depscan crypto --export`, and the rows of the view in the console, `depscan.txt`, the level 2 report, the HTML report and the MCP tool. `due` is a deadline on a decision that stays live; unlike `expires` it does not end the decision. The view marks a row whose `due` has passed as overdue (an `overdue` column in the export), and a gate can fail on it: `depscan scan --fail-on overdue=true,category=crypto` fails when any crypto finding carries a decision whose `due` is in the past. `overdue=false` selects the findings without such a decision. A decision that suppresses its finding (`not_affected`, `false_positive`, `resolved`) takes the finding out of the gate, so a late due date on it never fails the run, and a decision without a `due` is never overdue.
 
 ## Readiness facts
 
@@ -139,6 +195,18 @@ Under the TLS and Software actions, the view shows per asset use and per depende
 A dependency is placed the way cdxgen's migration view places it: a classical default under the TLS action, a library whose installed version has no post-quantum API under the Software action with the package's own name, and a `non_upgradable` entry under triage. Versions are compared with the ordering of the package's ecosystem (Maven, PyPI, Go, Debian and npm each have their own), and a version the ordering cannot read is shown as not assessed, not guessed. Only public and private keys are placed under re-signing; a key's class comes from its algorithm or its related algorithm entry. In a container image, an operating-system package (deb, rpm or apk) that carries a classical TLS default, or inherits one from the system OpenSSL, gets the step "move the base image <image> to one that ships openssl 3.5.0 or later": cdxgen states the library and the version that turns the hybrid default on, and the package itself cannot be bumped past what the base image ships. Outside an image the step stays "upgrade to 3.5.0 or later".
 
 Select on them in a gate or a query: `pq_ready_from=1.79` for findings whose library first offers a post-quantum API at 1.79 (compared per ecosystem, so `1.79` matches `1.79.0` for Maven and does not match `1.790`), `effective_kex=classical|hybrid-pq|pre-standard-hybrid` for findings whose asset resolves to that kind of exchange. A value outside that set is refused with the list of accepted ones. `pqc_action` reads the asset's own placement, so a finding and the view agree on the action, except that the finding does not know the project's `non_upgradable` entries. The full selector set for crypto findings is `crypto_kind`, `crypto_function`, `crypto_class` (the IR 8547 class), `cnsa_status`, `asset_type`, `pqc_action` (the migration action a migration finding sits under), `pq_ready_from`, `effective_kex` and `overdue`, so a release gate can say "no new quantum-vulnerable key establishment" over a diff. The bundled focus rules include reached and exposed crypto misuse after the vulnerability rows; migration findings stay out of the focus set unless your own rules select them.
+
+## The CBOM report and the VDR
+
+`depscan report <scan-dir> --format cbom` writes the scan's cryptographic bill of materials as CycloneDX 1.7, to `--out` or on stdout: the CBOM the scan wrote, built again from its BOM documents so the triage decisions as they stand now are the stamped ones, with dep-scan's additions on top. cdxgen's components, bom-refs and properties are kept unchanged; dep-scan only adds.
+
+```bash
+depscan report ./reports --format cbom -o cbom-with-facts.json
+```
+
+The additions are the reach, exposure and grade of each asset use as `depscan:crypto:*` properties on the component that carries it (when the uses of one component disagree, the strongest value stands as the component's and a `depscan:crypto:location:<file>[:<line>]` property holds the values apart), the crypto findings as CycloneDX annotations on the assets they are about (the rule, the kind, the title and the recommendation; never a key or a secret), and the owner and non-upgradable reason of the `[crypto]` context beside them. A scan that holds no CBOM is an error, never an empty document. The output passes `cdx-validate`'s schema and deep checks; a bom-ref the redaction replaced (a certificate ref carries its fingerprint) comes out as `<redacted material>`, uniquely numbered per component, since CycloneDX requires bom-refs to be unique. CycloneDX 2.0 `risks` stays out: the schema is not ratified.
+
+The compliance benchmarks a CBOM can be assessed against are listed in the crypto view document (`benchmarks` in the JSON): the CBOM minimum-elements benchmark of Executive Order 14412 is listed as not assessed until CISA publishes the minimum elements and cdxgen ships the benchmark for them, with the reason. The module that states the listing is the one a compliance report reads.
 
 ## Redaction
 

@@ -1,0 +1,189 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:5535d64550d0d2de984847016e36512bb56f71ad0e339ed1f5dc1223b79ed7f2",
+      "category": "crypto",
+      "rule": "PQC-001",
+      "title": "Quantum-vulnerable key establishment beside a TLS endpoint or listener",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.10.1"
+      },
+      "assets": [
+        {
+          "ref": "crypto/algorithm/ECDH@1.3.132.1.12",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.132.1.12"
+        }
+      ],
+      "evidence": [
+        "{\"class\": \"quantum-vulnerable-key-establishment\", \"replacement\": \"ML-KEM-768\", \"replacementApi\": null, \"replacementMinRuntime\": null}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-001"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "key-agree"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "ECDH"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "ECDH establishes keys with a quantum-vulnerable algorithm in a project that uses TLS"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "tls"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:3d3c1244bfffad7b5a9ceb9fec4f72e9165ecfc3a4328c8675e76a6ebe6c99f5",
+      "category": "crypto",
+      "rule": "PQC-006",
+      "title": "Long-lived signing authority is quantum-vulnerable and valid past 2030",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.10.1"
+      },
+      "assets": [
+        {
+          "ref": "crypto/certificate/progress-fixture.invalid@sha256:b4d2924ee287881f4d71634696895f0f54801521519656442a9200c1fa935177",
+          "type": "crypto-asset",
+          "identity": "fingerprint=sha256:b4d2924ee287881f4d71634696895f0f54801521519656442a9200c1fa935177;kind=certificate"
+        }
+      ],
+      "locations": [
+        {
+          "file": "certs/server.crt"
+        }
+      ],
+      "evidence": [
+        "{\"certRole\": \"root\", \"keyAlgorithmOid\": \"1.2.840.113549.1.1.1\", \"notValidAfter\": \"2031-01-25T11:14:18Z\", \"signatureAlgorithmOid\": \"1.2.840.113549.1.1.11\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-006"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "progress-fixture.invalid"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "progress-fixture.invalid (root) is valid past 2030 with classical algorithms only"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "ca"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -284,6 +284,80 @@ def _counts_line(summary: Dict[str, int]) -> str:
     return line
 
 
+_MOVEMENT_LABELS = {
+    "hybrid-group-added": "hybrid group added",
+    "hybrid-group-removed": "hybrid group removed",
+    "classical-kex-removed": "classical key exchange removed",
+    "classical-kex-added": "classical key exchange added",
+    "class-changed": "IR 8547 class changed",
+    "quantum-vulnerable-added": "new quantum-vulnerable use",
+    "quantum-vulnerable-removed": "quantum-vulnerable use removed",
+    "re-issued": "key or certificate re-issued",
+}
+
+
+def _crypto_table(crypto: Dict[str, Any]) -> Optional[Table]:
+    """One table of what moved in the crypto inventory: the movements and
+    their counts, then the uses behind them."""
+    movements = crypto.get("movements") or {}
+    rows = []
+    for name, count in sorted(movements.items()):
+        if not count:
+            continue
+        rows.append([_MOVEMENT_LABELS.get(name, name), str(count)])
+    for name, counts in sorted((crypto.get("byFunction") or {}).items()):
+        for function, count in sorted(counts.items()):
+            rows.append([f"use {name} ({function})", str(count)])
+    if not rows:
+        return None
+    return Table(["what moved", "count"], rows)
+
+
+def _crypto_sections(crypto: Dict[str, Any]) -> List[Section]:
+    """The crypto section of a diff: what moved, one table, then the uses
+    of each movement, then what could not be compared."""
+    out: List[Section] = []
+    table = _crypto_table(crypto)
+    assessed = crypto.get("assessed") or {}
+    if table is None and not crypto.get("notAssessed"):
+        return out
+    header = []
+    if table is not None:
+        out.append(Section("Crypto inventory", [table]))
+    for name in ("added", "removed", "changed", "reIssued"):
+        listing = crypto.get(name) or {}
+        if not listing.get("count"):
+            continue
+        rows = []
+        for use in listing.get("uses") or []:
+            where = str(use.get("file") or "")
+            if use.get("line") is not None:
+                where += f":{use['line']}"
+            line = f"{use.get('name') or use.get('identity')} at {where or 'no place stated'}"
+            klass = use.get("pqcClass")
+            if klass:
+                line += f" ({klass})"
+            movements = use.get("movements") or []
+            if movements:
+                line += " [" + ", ".join(_MOVEMENT_LABELS.get(m, m) for m in movements) + "]"
+            for change in use.get("changes") or []:
+                line += f"; {change['fact']}: {change.get('before')!r} -> {change.get('after')!r}"
+            if use.get("movement") == "re-issued":
+                before = (use.get("before") or {}).get("identity")
+                after = (use.get("after") or {}).get("identity")
+                line = f"at {where}: {before} -> {after}"
+            rows.append(line)
+        out.append(Section(f"Crypto: {name} ({listing['count']})", rows))
+    for row in crypto.get("notAssessed") or []:
+        out.append(
+            Section(
+                "Crypto: not assessed",
+                [f"{row.get('side')}: {row.get('reason')}"],
+            )
+        )
+    return out
+
+
 def _unit_table(units: Dict[str, Any]) -> Optional[Table]:
     rows = []
     for item in units["byUnit"]:
@@ -354,6 +428,8 @@ def sections(document: Dict[str, Any]) -> List[Section]:
     gaps = document["notAssessed"]
     if gaps:
         out.append(Section("Not assessed", [f"{g['fact']}: {g['reason']}" for g in gaps]))
+    crypto = document.get("crypto") or {}
+    out += _crypto_sections(crypto)
     out.append(Section("Gating", [GATING_NOTE]))
     return out
 

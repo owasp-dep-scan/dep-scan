@@ -18,3 +18,6 @@ agent-plugin/mcp.json text eol=lf
 # CRLF rewrite on Windows checkouts would break every digest.
 contrib/corpus/fixtures/** -text
 test/data/crypto-rows-scan/** -text
+# The progress fixtures keep recorded scan files (an evidence store, JSON
+# documents) whose bytes the diff tests compare.
+test/data/crypto-progress/** -text

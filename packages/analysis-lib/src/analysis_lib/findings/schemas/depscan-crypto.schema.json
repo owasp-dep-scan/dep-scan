@@ -5,11 +5,25 @@
   "description": "The document `depscan crypto --format json` writes: a saved scan laid out under the six post-quantum migration actions (inventory, tls, ca, resign, update, triage, in cdxgen's ids and titles), with one row per cryptographic asset use, one readiness row per component that carries a post-quantum readiness fact, the crypto findings about them, the project context they were ranked with, and the explicit not-assessed list. Facts only, never a score and never a readiness percentage: a fact no producer wrote for an asset is not assessed with its reason.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["policy", "project", "actions", "assets", "dependencies", "findings", "notAssessed", "coverage", "projectAgility", "projectContext"],
+  "required": [
+    "policy",
+    "project",
+    "actions",
+    "assets",
+    "dependencies",
+    "findings",
+    "notAssessed",
+    "coverage",
+    "projectAgility",
+    "projectContext"
+  ],
   "properties": {
     "policy": {
       "type": "string",
-      "enum": ["nist-ir-8547", "cnsa-2.0"],
+      "enum": [
+        "nist-ir-8547",
+        "cnsa-2.0"
+      ],
       "description": "The policy profile the view is built under and its export carries. It selects which assets the migration actions list (nist-ir-8547 by IR 8547 class, cnsa-2.0 by CNSA status) and ranks them: cnsa-2.0 ranks assets outside CNSA 2.0 ahead of CNSA 1.0 and CNSA 2.0 assets, nist-ir-8547 ranks by the IR 8547 deadline. The rule findings are those the scan's own cbom-pqc run produced."
     },
     "project": {
@@ -22,32 +36,44 @@
     },
     "actions": {
       "type": "array",
-      "items": {"$ref": "#/$defs/action"},
+      "items": {
+        "$ref": "#/$defs/action"
+      },
       "description": "The six migration actions in the advisory's order, each with its asset uses and dependency rows."
     },
     "assets": {
       "type": "array",
-      "items": {"$ref": "#/$defs/asset"},
+      "items": {
+        "$ref": "#/$defs/asset"
+      },
       "description": "One row per cryptographic asset use (an asset identity at one file), merged across producers, ranked by function, exposure, kind and deadline."
     },
     "dependencies": {
       "type": "array",
-      "items": {"$ref": "#/$defs/dependency"},
+      "items": {
+        "$ref": "#/$defs/dependency"
+      },
       "description": "One row per component carrying a readiness fact: the first version with a post-quantum API, the TLS default at its installed version, or the SSH implementation default."
     },
     "findings": {
       "type": "array",
-      "items": {"$ref": "#/$defs/finding"},
+      "items": {
+        "$ref": "#/$defs/finding"
+      },
       "description": "The scan's crypto findings (misuse and migration), summarized with their rule, kind, grade and any triage decision."
     },
     "notAssessed": {
       "type": "array",
-      "items": {"$ref": "#/$defs/notAssessed"},
+      "items": {
+        "$ref": "#/$defs/notAssessed"
+      },
       "description": "What the scan did not assess, stated explicitly: a crypto analysis that did not run, a language no producer read, an evidence store that could not be read, each with its reason."
     },
     "coverage": {
       "type": "object",
-      "additionalProperties": {"$ref": "#/$defs/coverageLanguage"},
+      "additionalProperties": {
+        "$ref": "#/$defs/coverageLanguage"
+      },
       "description": "Per language, whether the crypto analysis assessed it, by which producers, and whether none was found there."
     },
     "projectAgility": {
@@ -57,22 +83,41 @@
     "policySelection": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["policy", "keptInInventoryOnly"],
+      "required": [
+        "policy",
+        "keptInInventoryOnly"
+      ],
       "properties": {
-        "policy": {"type": "string", "enum": ["nist-ir-8547", "cnsa-2.0"]},
-        "keptInInventoryOnly": {"type": "integer", "minimum": 0, "description": "How many assets the policy did not select for migration (an IR 8547 class that is post-quantum or hybrid under nist-ir-8547, a CNSA 2.0 status under cnsa-2.0); they stay in the inventory and under no other action."}
+        "policy": {
+          "type": "string",
+          "enum": [
+            "nist-ir-8547",
+            "cnsa-2.0"
+          ]
+        },
+        "keptInInventoryOnly": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many assets the policy did not select for migration (an IR 8547 class that is post-quantum or hybrid under nist-ir-8547, a CNSA 2.0 status under cnsa-2.0); they stay in the inventory and under no other action."
+        }
       },
       "description": "What the chosen policy selected: the migration actions list the assets the policy flags, the policy's own fact deciding (the IR 8547 class or the CNSA status)."
     },
     "benchmarks": {
       "type": "array",
-      "items": {"$ref": "#/$defs/benchmark"},
+      "items": {
+        "$ref": "#/$defs/benchmark"
+      },
       "description": "The compliance benchmarks that run over this scan's documents, each stated as assessed or not assessed with its reason. The CBOM minimum-elements benchmark of Executive Order 14412 is listed as not assessed until CISA publishes the minimum elements and cdxgen ships the benchmark; the compliance report reads the same listing."
     },
     "projectContext": {
       "oneOf": [
-        {"$ref": "#/$defs/projectContext"},
-        {"type": "null"}
+        {
+          "$ref": "#/$defs/projectContext"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "The [crypto] table of depscan.toml the scan recorded (data lifetime, impact, owner, internet-facing, non-upgradable entries), or null when no scan recorded one."
     },
@@ -87,40 +132,189 @@
     "since": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["baseline", "available", "reason"],
+      "required": [
+        "baseline",
+        "available"
+      ],
       "properties": {
-        "baseline": {"type": "string", "description": "The baseline the caller asked to compare against."},
-        "available": {"type": "boolean", "description": "False until the progress view lands."},
-        "reason": {"type": "string", "description": "Why the comparison is not available yet."}
+        "baseline": {
+          "type": "string",
+          "description": "The baseline scan directory the comparison was made against."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "True when the baseline was read and the comparison made; false only while the progress view did not exist."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the comparison is not available, when it is not."
+        },
+        "baselineProject": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The baseline's project name, when one is named."
+        },
+        "actions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inventory",
+            "tls",
+            "ca",
+            "resign",
+            "update",
+            "triage"
+          ],
+          "properties": {
+            "inventory": {
+              "$ref": "#/$defs/sinceMovement"
+            },
+            "tls": {
+              "$ref": "#/$defs/sinceMovement"
+            },
+            "ca": {
+              "$ref": "#/$defs/sinceMovement"
+            },
+            "resign": {
+              "$ref": "#/$defs/sinceMovement"
+            },
+            "update": {
+              "$ref": "#/$defs/sinceMovement"
+            },
+            "triage": {
+              "$ref": "#/$defs/sinceMovement"
+            }
+          },
+          "description": "Per action, how many uses were added and removed since the baseline."
+        },
+        "movements": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "The named movements and their counts (a hybrid group added or removed, a classical key exchange removed, a certificate re-issued, a quantum-vulnerable use added)."
+        },
+        "added": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "description": "The uses added since the baseline, matched on identity and place."
+        },
+        "removed": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "description": "The uses removed since the baseline."
+        },
+        "changed": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "description": "The uses whose facts moved."
+        },
+        "reIssued": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "description": "The keys and certificates re-issued at the places they sit."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "description": "What the comparison could not read, with the reason."
+        }
       },
-      "description": "A --since comparison, accepted and stated as not available until the progress view."
+      "description": "The change since a baseline scan directory: each of the six actions with what was added and removed, matched on the asset identity and the place, never on a bom-ref."
     }
   },
   "$defs": {
     "benchmark": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "document", "status", "reason"],
+      "required": [
+        "id",
+        "title",
+        "document",
+        "status",
+        "reason"
+      ],
       "properties": {
-        "id": {"type": "string", "description": "The benchmark's identifier (cbom-minimum-elements)."},
-        "title": {"type": "string", "description": "The benchmark's name as the authority spells it."},
-        "document": {"type": "string", "description": "The scan document the benchmark reads (cbom)."},
-        "status": {"type": "string", "enum": ["assessed", "not-assessed"], "description": "assessed once the benchmark exists and ran; not assessed with the reason until then."},
-        "reason": {"type": "string", "description": "Why the benchmark is not assessed, or the result's location when it is."}
+        "id": {
+          "type": "string",
+          "description": "The benchmark's identifier (cbom-minimum-elements)."
+        },
+        "title": {
+          "type": "string",
+          "description": "The benchmark's name as the authority spells it."
+        },
+        "document": {
+          "type": "string",
+          "description": "The scan document the benchmark reads (cbom)."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "assessed",
+            "not-assessed"
+          ],
+          "description": "assessed once the benchmark exists and ran; not assessed with the reason until then."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the benchmark is not assessed, or the result's location when it is."
+        }
       },
       "description": "One compliance benchmark over a scan document, stated as assessed or not assessed, never silently clean."
     },
     "action": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "detail", "count", "items", "dependencies"],
+      "required": [
+        "id",
+        "title",
+        "detail",
+        "count",
+        "items",
+        "dependencies"
+      ],
       "properties": {
-        "id": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"], "description": "The action id, as cdxgen's migration view spells it."},
-        "title": {"type": "string", "description": "The action title, as cdxgen spells it."},
-        "detail": {"type": "string", "description": "One line on what the action covers, as cdxgen spells it."},
-        "count": {"type": "integer", "minimum": 0, "description": "The asset uses and dependency rows under this action."},
-        "items": {"type": "array", "items": {"$ref": "#/$defs/asset"}, "description": "The asset uses under this action."},
-        "dependencies": {"type": "array", "items": {"$ref": "#/$defs/dependency"}, "description": "The dependency readiness rows under this action."}
+        "id": {
+          "type": "string",
+          "enum": [
+            "inventory",
+            "tls",
+            "ca",
+            "resign",
+            "update",
+            "triage"
+          ],
+          "description": "The action id, as cdxgen's migration view spells it."
+        },
+        "title": {
+          "type": "string",
+          "description": "The action title, as cdxgen spells it."
+        },
+        "detail": {
+          "type": "string",
+          "description": "One line on what the action covers, as cdxgen spells it."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The asset uses and dependency rows under this action."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          },
+          "description": "The asset uses under this action."
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dependency"
+          },
+          "description": "The dependency readiness rows under this action."
+        }
       },
       "description": "One migration action with its items."
     },
@@ -131,121 +325,438 @@
     "readiness": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["agility", "library", "tlsDefault", "effectiveKex", "forwardSecrecy", "sshDefault"],
+      "required": [
+        "agility",
+        "library",
+        "tlsDefault",
+        "effectiveKex",
+        "forwardSecrecy",
+        "sshDefault"
+      ],
       "properties": {
-        "agility": {"$ref": "#/$defs/readinessFact", "description": "Whether the algorithm is hard-coded or chosen through configuration or negotiation (cdxgen's agility facts), with its call sites."},
-        "library": {"$ref": "#/$defs/readinessFact", "description": "The first library version offering a post-quantum API and whether the installed version has one."},
-        "tlsDefault": {"$ref": "#/$defs/readinessFact", "description": "The TLS stack's default key exchange at the installed version, its groups and the version whose default turns hybrid."},
-        "effectiveKex": {"$ref": "#/$defs/readinessFact", "description": "The one effective key exchange, resolved observed over configured over default, with its source."},
-        "forwardSecrecy": {"$ref": "#/$defs/readinessFact", "description": "Whether the configured cipher suites give forward secrecy, when cdxgen classifies them."},
-        "sshDefault": {"$ref": "#/$defs/readinessFact", "description": "The SSH implementation's default key exchange at its version, or the configured KexAlgorithms list."}
+        "agility": {
+          "$ref": "#/$defs/readinessFact",
+          "description": "Whether the algorithm is hard-coded or chosen through configuration or negotiation (cdxgen's agility facts), with its call sites."
+        },
+        "library": {
+          "$ref": "#/$defs/readinessFact",
+          "description": "The first library version offering a post-quantum API and whether the installed version has one."
+        },
+        "tlsDefault": {
+          "$ref": "#/$defs/readinessFact",
+          "description": "The TLS stack's default key exchange at the installed version, its groups and the version whose default turns hybrid."
+        },
+        "effectiveKex": {
+          "$ref": "#/$defs/readinessFact",
+          "description": "The one effective key exchange, resolved observed over configured over default, with its source."
+        },
+        "forwardSecrecy": {
+          "$ref": "#/$defs/readinessFact",
+          "description": "Whether the configured cipher suites give forward secrecy, when cdxgen classifies them."
+        },
+        "sshDefault": {
+          "$ref": "#/$defs/readinessFact",
+          "description": "The SSH implementation's default key exchange at its version, or the configured KexAlgorithms list."
+        }
       },
       "description": "The post-quantum readiness facts of one asset use or dependency, each stated or not assessed. Never a number."
     },
     "asset": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["type", "identity", "name", "actions", "pqcAction", "locations", "producers", "findings", "readiness"],
+      "required": [
+        "type",
+        "identity",
+        "name",
+        "actions",
+        "pqcAction",
+        "locations",
+        "producers",
+        "findings",
+        "readiness"
+      ],
       "properties": {
-        "type": {"type": "string", "description": "The finding-schema asset type (crypto-asset)."},
-        "identity": {"type": "string", "description": "The stable asset identity (kind, OID and parameter set), never a bom-ref."},
-        "handle": {"type": "string", "description": "The asset handle depscan why takes for this asset: <type>/<identity>."},
-        "kind": {"type": "string", "description": "The CBOM asset kind: algorithm, certificate, protocol or a key material kind."},
-        "name": {"type": "string", "description": "The algorithm, protocol or certificate name as the producer states it."},
-        "algorithm": {"type": "string", "description": "The algorithm name."},
-        "oid": {"type": "string", "description": "The algorithm OID, when the producer states one."},
-        "keySize": {"type": "string", "description": "The key size or parameter set identifier."},
-        "function": {"type": "string", "description": "The cryptographic function (key-agree, sign, encrypt, hash) as the producer states it."},
-        "protocol": {"type": "string", "description": "The protocol type for protocol assets (tls, ssh)."},
-        "pqcClass": {"type": "string", "description": "The NIST IR 8547 class cdxgen assigns."},
-        "cnsaStatus": {"type": "string", "description": "The CNSA status cdxgen assigns (cnsa-2.0, cnsa-1.0, outside-cnsa)."},
-        "replacement": {"type": "string", "description": "The replacement cdxgen names for the class."},
-        "deadline": {"type": "string", "description": "The policy date the class runs out (disallowed-after year or its transition words)."},
-        "locations": {"type": "array", "items": {"type": "object", "additionalProperties": true}, "description": "Where the use sits: files with lines."},
-        "producers": {"type": "array", "items": {"type": "string"}, "description": "The producers that reported this use."},
-        "purls": {"type": "array", "items": {"type": "string"}, "description": "The components providing this use."},
-        "component": {"type": "string", "description": "The first providing component's purl."},
-        "reach": {"type": "string", "description": "The strongest reach answer any producer gave for this use."},
-        "reachAnswers": {"type": "array", "items": {"type": "object", "additionalProperties": true}, "description": "Each producer's reach answer apart, with its engine and granularity; never summed."},
-        "exposure": {"type": "string", "description": "The exposure axis from an attached finding, when graded."},
-        "grade": {"type": "string", "description": "The highest exploitability grade among the findings about this use."},
-        "owner": {"type": "string", "description": "The owner from a triage decision on an attached finding, else the project context owner."},
-        "mitigation": {"type": "string", "description": "The mitigation a triage decision records for this use."},
-        "due": {"type": "string", "description": "The due date a triage decision records for this use."},
-        "decision": {"type": "object", "additionalProperties": true, "description": "The triage decision on an attached finding, as recorded."},
-        "nonUpgradable": {"type": "string", "description": "Why this use cannot be upgraded, from the [crypto] table's non_upgradable entries, when it is listed."},
-        "overdue": {"type": "boolean", "description": "True when the due date of the decision on this use is already past."},
-        "dataLifetimeYears": {"type": "integer", "minimum": 0, "description": "The protected data's lifetime from the project context."},
-        "impact": {"type": "string", "description": "The system impact level from the project context."},
-        "step": {"type": "string", "description": "The next step the toolchain states, composed from cdxgen's replacement, hybrid-version and library facts, or a rule's mitigation."},
-        "actions": {"type": "array", "items": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"]}, "description": "Every action this use sits under, in advisory order."},
-        "pqcAction": {"type": "string", "description": "The first non-inventory action, the one the pqc_action selector reads on findings."},
-        "configuredGroups": {"type": "string", "description": "The configured TLS groups, when a configuration stated them."},
-        "configuredHybridPq": {"type": "string", "description": "Whether the configured groups include a post-quantum group, as cdxgen states it."},
-        "readiness": {"$ref": "#/$defs/readiness"},
-        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "The findings about this use."}
+        "type": {
+          "type": "string",
+          "description": "The finding-schema asset type (crypto-asset)."
+        },
+        "identity": {
+          "type": "string",
+          "description": "The stable asset identity (kind, OID and parameter set), never a bom-ref."
+        },
+        "handle": {
+          "type": "string",
+          "description": "The asset handle depscan why takes for this asset: <type>/<identity>."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The CBOM asset kind: algorithm, certificate, protocol or a key material kind."
+        },
+        "name": {
+          "type": "string",
+          "description": "The algorithm, protocol or certificate name as the producer states it."
+        },
+        "algorithm": {
+          "type": "string",
+          "description": "The algorithm name."
+        },
+        "oid": {
+          "type": "string",
+          "description": "The algorithm OID, when the producer states one."
+        },
+        "keySize": {
+          "type": "string",
+          "description": "The key size or parameter set identifier."
+        },
+        "function": {
+          "type": "string",
+          "description": "The cryptographic function (key-agree, sign, encrypt, hash) as the producer states it."
+        },
+        "protocol": {
+          "type": "string",
+          "description": "The protocol type for protocol assets (tls, ssh)."
+        },
+        "pqcClass": {
+          "type": "string",
+          "description": "The NIST IR 8547 class cdxgen assigns."
+        },
+        "cnsaStatus": {
+          "type": "string",
+          "description": "The CNSA status cdxgen assigns (cnsa-2.0, cnsa-1.0, outside-cnsa)."
+        },
+        "replacement": {
+          "type": "string",
+          "description": "The replacement cdxgen names for the class."
+        },
+        "deadline": {
+          "type": "string",
+          "description": "The policy date the class runs out (disallowed-after year or its transition words)."
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "description": "Where the use sits: files with lines."
+        },
+        "producers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The producers that reported this use."
+        },
+        "purls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The components providing this use."
+        },
+        "component": {
+          "type": "string",
+          "description": "The first providing component's purl."
+        },
+        "reach": {
+          "type": "string",
+          "description": "The strongest reach answer any producer gave for this use."
+        },
+        "reachAnswers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "description": "Each producer's reach answer apart, with its engine and granularity; never summed."
+        },
+        "exposure": {
+          "type": "string",
+          "description": "The exposure axis from an attached finding, when graded."
+        },
+        "grade": {
+          "type": "string",
+          "description": "The highest exploitability grade among the findings about this use."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The owner from a triage decision on an attached finding, else the project context owner."
+        },
+        "mitigation": {
+          "type": "string",
+          "description": "The mitigation a triage decision records for this use."
+        },
+        "due": {
+          "type": "string",
+          "description": "The due date a triage decision records for this use."
+        },
+        "decision": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The triage decision on an attached finding, as recorded."
+        },
+        "nonUpgradable": {
+          "type": "string",
+          "description": "Why this use cannot be upgraded, from the [crypto] table's non_upgradable entries, when it is listed."
+        },
+        "overdue": {
+          "type": "boolean",
+          "description": "True when the due date of the decision on this use is already past."
+        },
+        "dataLifetimeYears": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The protected data's lifetime from the project context."
+        },
+        "impact": {
+          "type": "string",
+          "description": "The system impact level from the project context."
+        },
+        "step": {
+          "type": "string",
+          "description": "The next step the toolchain states, composed from cdxgen's replacement, hybrid-version and library facts, or a rule's mitigation."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "inventory",
+              "tls",
+              "ca",
+              "resign",
+              "update",
+              "triage"
+            ]
+          },
+          "description": "Every action this use sits under, in advisory order."
+        },
+        "pqcAction": {
+          "type": "string",
+          "description": "The first non-inventory action, the one the pqc_action selector reads on findings."
+        },
+        "configuredGroups": {
+          "type": "string",
+          "description": "The configured TLS groups, when a configuration stated them."
+        },
+        "configuredHybridPq": {
+          "type": "string",
+          "description": "Whether the configured groups include a post-quantum group, as cdxgen states it."
+        },
+        "readiness": {
+          "$ref": "#/$defs/readiness"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          },
+          "description": "The findings about this use."
+        }
       },
       "description": "One cryptographic asset use with its classes, reach, readiness facts and findings."
     },
     "dependency": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["name", "component", "readiness", "actions"],
+      "required": [
+        "name",
+        "component",
+        "readiness",
+        "actions"
+      ],
       "properties": {
-        "name": {"type": "string", "description": "The component name."},
-        "component": {"type": "string", "description": "The component purl, or its name when it carries none."},
-        "version": {"type": "string", "description": "The installed version."},
-        "pqReadyFrom": {"type": "string", "description": "The first version with a post-quantum API."},
-        "libraryHasPqApi": {"type": "string", "description": "Whether the installed version has a post-quantum API, as cdxgen states it."},
-        "tlsDefault": {"type": "string", "description": "The TLS default key exchange class at this version."},
-        "sshDefault": {"type": "string", "description": "The SSH default key exchange at this version."},
-        "step": {"type": "string", "description": "The upgrade the toolchain states for this component."},
-        "actions": {"type": "array", "items": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"]}, "description": "The actions this dependency row sits under."},
-        "kind": {"type": "string", "description": "service for a traced service whose observed key exchange was read; absent for a component."},
-        "owner": {"type": "string", "description": "The owner from a decision on a finding about the same package, else the project context owner."},
-        "mitigation": {"type": "string", "description": "The mitigation a decision records."},
-        "due": {"type": "string", "description": "The due date a decision records."},
-        "overdue": {"type": "boolean", "description": "True when the due date is already past."},
-        "impact": {"type": "string", "description": "The system impact level from the project context."},
-        "dataLifetimeYears": {"type": "integer", "description": "The data lifetime from the project context."},
-        "nonUpgradable": {"type": "string", "description": "Why this component cannot be upgraded, from the [crypto] table's non_upgradable entries."},
-        "decision": {"type": "object", "additionalProperties": true, "description": "The triage decision on a finding about the same package."},
-        "grade": {"type": "string", "description": "The highest exploitability grade among the findings about the package."},
-        "exposure": {"type": "string", "description": "The exposure axis from an attached finding."},
-        "findings": {"type": "array", "items": {"type": "object", "additionalProperties": true}, "description": "The crypto findings about the same package, matched as purls without qualifiers."},
-        "readiness": {"$ref": "#/$defs/readiness"}
+        "name": {
+          "type": "string",
+          "description": "The component name."
+        },
+        "component": {
+          "type": "string",
+          "description": "The component purl, or its name when it carries none."
+        },
+        "version": {
+          "type": "string",
+          "description": "The installed version."
+        },
+        "pqReadyFrom": {
+          "type": "string",
+          "description": "The first version with a post-quantum API."
+        },
+        "libraryHasPqApi": {
+          "type": "string",
+          "description": "Whether the installed version has a post-quantum API, as cdxgen states it."
+        },
+        "tlsDefault": {
+          "type": "string",
+          "description": "The TLS default key exchange class at this version."
+        },
+        "sshDefault": {
+          "type": "string",
+          "description": "The SSH default key exchange at this version."
+        },
+        "step": {
+          "type": "string",
+          "description": "The upgrade the toolchain states for this component."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "inventory",
+              "tls",
+              "ca",
+              "resign",
+              "update",
+              "triage"
+            ]
+          },
+          "description": "The actions this dependency row sits under."
+        },
+        "kind": {
+          "type": "string",
+          "description": "service for a traced service whose observed key exchange was read; absent for a component."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The owner from a decision on a finding about the same package, else the project context owner."
+        },
+        "mitigation": {
+          "type": "string",
+          "description": "The mitigation a decision records."
+        },
+        "due": {
+          "type": "string",
+          "description": "The due date a decision records."
+        },
+        "overdue": {
+          "type": "boolean",
+          "description": "True when the due date is already past."
+        },
+        "impact": {
+          "type": "string",
+          "description": "The system impact level from the project context."
+        },
+        "dataLifetimeYears": {
+          "type": "integer",
+          "description": "The data lifetime from the project context."
+        },
+        "nonUpgradable": {
+          "type": "string",
+          "description": "Why this component cannot be upgraded, from the [crypto] table's non_upgradable entries."
+        },
+        "decision": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The triage decision on a finding about the same package."
+        },
+        "grade": {
+          "type": "string",
+          "description": "The highest exploitability grade among the findings about the package."
+        },
+        "exposure": {
+          "type": "string",
+          "description": "The exposure axis from an attached finding."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "description": "The crypto findings about the same package, matched as purls without qualifiers."
+        },
+        "readiness": {
+          "$ref": "#/$defs/readiness"
+        }
       },
       "description": "One dependency's post-quantum readiness facts."
     },
     "finding": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["id", "rule", "kind"],
+      "required": [
+        "id",
+        "rule",
+        "kind"
+      ],
       "properties": {
-        "id": {"type": "string", "description": "The finding fingerprint (dsf1:...)."},
-        "rule": {"type": "string", "description": "The producer's rule id."},
-        "kind": {"type": "string", "description": "misuse or migration, as the finding records it."},
-        "severity": {"type": "string"},
-        "grade": {"type": "string", "description": "The exploitability grade, when graded."},
-        "producer": {"type": "string"},
-        "title": {"type": "string"},
-        "reach": {"type": "string"},
-        "exposure": {"type": "string"},
-        "recommendation": {"type": "string", "description": "The mitigation the producing rule states."},
-        "pqcAction": {"type": "string", "description": "The migration action the finding's crypto:pqc-action property names, when the converter recorded one."},
-        "decision": {"type": "object", "additionalProperties": true, "description": "The triage decision on this finding (state, owner, mitigation, due), when one applies."}
+        "id": {
+          "type": "string",
+          "description": "The finding fingerprint (dsf1:...)."
+        },
+        "rule": {
+          "type": "string",
+          "description": "The producer's rule id."
+        },
+        "kind": {
+          "type": "string",
+          "description": "misuse or migration, as the finding records it."
+        },
+        "severity": {
+          "type": "string"
+        },
+        "grade": {
+          "type": "string",
+          "description": "The exploitability grade, when graded."
+        },
+        "producer": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "reach": {
+          "type": "string"
+        },
+        "exposure": {
+          "type": "string"
+        },
+        "recommendation": {
+          "type": "string",
+          "description": "The mitigation the producing rule states."
+        },
+        "pqcAction": {
+          "type": "string",
+          "description": "The migration action the finding's crypto:pqc-action property names, when the converter recorded one."
+        },
+        "decision": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The triage decision on this finding (state, owner, mitigation, due), when one applies."
+        }
       },
       "description": "One crypto finding in the view."
     },
     "coverageLanguage": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["status"],
+      "required": [
+        "status"
+      ],
       "properties": {
-        "status": {"type": "string", "enum": ["assessed", "not-assessed"], "description": "assessed when a producer that reads the language produced crypto output for it in this scan."},
-        "producers": {"type": "array", "items": {"type": "string"}},
-        "noneFound": {"type": "boolean", "description": "True when the assessed producers recorded nothing for the language: assessed, none found, only for those languages."},
-        "reason": {"type": "string", "description": "Why the language was not assessed."}
+        "status": {
+          "type": "string",
+          "enum": [
+            "assessed",
+            "not-assessed"
+          ],
+          "description": "assessed when a producer that reads the language produced crypto output for it in this scan."
+        },
+        "producers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "noneFound": {
+          "type": "boolean",
+          "description": "True when the assessed producers recorded nothing for the language: assessed, none found, only for those languages."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the language was not assessed."
+        }
       },
       "description": "One language's crypto coverage in the scan's manifest."
     },
@@ -253,26 +764,83 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "data_lifetime_years": {"type": "integer", "minimum": 0},
-        "impact": {"type": "string", "enum": ["low", "moderate", "high"]},
-        "owner": {"type": "string"},
-        "internet_facing": {"type": "boolean"},
-        "non_upgradable": {"type": "array", "items": {"type": "object", "additionalProperties": true}}
+        "data_lifetime_years": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "impact": {
+          "type": "string",
+          "enum": [
+            "low",
+            "moderate",
+            "high"
+          ]
+        },
+        "owner": {
+          "type": "string"
+        },
+        "internet_facing": {
+          "type": "boolean"
+        },
+        "non_upgradable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
       },
       "description": "The [crypto] table of depscan.toml, normalized."
     },
     "notAssessed": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["fact", "reason"],
+      "required": [
+        "fact",
+        "reason"
+      ],
       "properties": {
-        "fact": {"type": "string", "description": "The fact no producer assessed."},
-        "subject": {"type": "string", "description": "What the missing fact is about."},
-        "producer": {"type": "string", "description": "The producer that would state the fact, or dep-scan when the scan's own entry states the gap."},
-        "issue": {"type": "string", "description": "The upstream issue that would carry the fact."},
-        "reason": {"type": "string", "description": "Why the fact is not assessed, as stated."}
+        "fact": {
+          "type": "string",
+          "description": "The fact no producer assessed."
+        },
+        "subject": {
+          "type": "string",
+          "description": "What the missing fact is about."
+        },
+        "producer": {
+          "type": "string",
+          "description": "The producer that would state the fact, or dep-scan when the scan's own entry states the gap."
+        },
+        "issue": {
+          "type": "string",
+          "description": "The upstream issue that would carry the fact."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the fact is not assessed, as stated."
+        }
       },
       "description": "One fact no producer assessed, stated explicitly instead of reading as clean."
+    },
+    "sinceMovement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "added",
+        "removed"
+      ],
+      "properties": {
+        "added": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "removed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "How many uses the action gained and lost since the baseline."
     }
   }
 }
