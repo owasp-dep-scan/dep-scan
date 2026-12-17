@@ -1,0 +1,21 @@
+test/test_crypto_rows.py
+  s_7318da1b9edd46::t_e28f21d9db0480 749-806
+documentation/docs/targets/crypto.mdx
+  s_7318da1b9edd46::t_951f33917509d5 124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4de52303d23a17e3209d4d7502c12a760c8ada89",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
