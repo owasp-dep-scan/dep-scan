@@ -1567,19 +1567,18 @@ def crypto(
     result: ScanResult,
     *,
     policy: str = "nist-ir-8547",
-    since: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build the post-quantum migration view document for ``result``: the
     scan's crypto asset uses and dependency readiness rows laid out under
     the six actions, with the project context, coverage and not-assessed
     list. The document validates against the published ``depscan-crypto``
-    schema. ``since`` names a baseline the comparison is stated against;
-    until the progress view lands the document says so instead of
-    inventing a diff."""
+    schema. The comparison against a baseline lives in the
+    ``depscan crypto --since`` verb, which matches uses on the asset
+    identity and the place; this function builds one scan's document."""
     from depscan.lib import crypto_view
 
     crypto_view.apply_current_decisions(result)
-    return crypto_view.view_for_result(result, policy=policy, since=since)
+    return crypto_view.view_for_result(result, policy=policy)
 
 
 def focus(
