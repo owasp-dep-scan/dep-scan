@@ -379,12 +379,21 @@ def test_locations_keep_lines_symbols_and_normalise_windows_paths():
         ]
     }
     view = crypto_view.view([], [], None, documents=[document])
-    row = _asset(view, "SHA-1")
-    files = {(loc["file"], loc.get("line"), loc.get("symbol")) for loc in row["locations"]}
-    assert ("C:/src/a.cs", 12, "Hash") in files
-    assert ("C:/src/b.cs", 20, None) in files
+    rows = [row for row in view["assets"] if row["name"] == "SHA-1"]
+    # One use per occurrence: each row carries its own location.
+    assert all(len(row["locations"]) == 1 for row in rows)
+    files = {
+        (
+            row["locations"][0]["file"],
+            row["locations"][0].get("line"),
+            row["locations"][0].get("symbol"),
+        )
+        for row in rows
+    }
+    assert files == {("C:/src/a.cs", 12, "Hash"), ("C:/src/b.cs", 20, None)}
     exported = crypto_view.export_rows(view)
     assert len(exported) == 2
+    exported.sort(key=lambda row: row["location"])
     assert exported[0]["location"].startswith("C:/src/a.cs:12")
     assert "(Hash)" in exported[0]["location"]
     assert crypto_view._csv_guard(" =1+1").startswith("'")

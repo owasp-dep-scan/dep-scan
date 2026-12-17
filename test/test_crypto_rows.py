@@ -66,3 +66,202 @@ def test_list_crypto_answers_on_a_real_crypto_scan(recorded_scan):
         {"scan_dir": str(recorded_scan)}, [str(recorded_scan.parent)]
     )
     assert findings
+
+
+# --- one row per use ----------------------------------------------------------
+
+
+def _rows(view, name=None):
+    return [row for row in view["assets"] if name is None or row["name"] == name]
+
+
+def _place(row):
+    location = row["locations"][0] if row["locations"] else {}
+    return (location.get("file", ""), location.get("line"))
+
+
+def test_a_row_is_one_use_at_one_place(recorded_scan):
+    _result, view = _loaded(recorded_scan)
+    keys = [(row["project"], row["identity"], *_place(row)) for row in view["assets"]]
+    assert len(keys) == len(set(keys)), "one row per (project, asset, file, line)"
+    assert all(len(row["locations"]) <= 1 for row in view["assets"])
+    # The SHA-1 call of Hashing.cs:16 is read by dosai and by cdxgen (which
+    # imported dosai's record): one row, not one per producer or per file.
+    sha1 = [row for row in _rows(view, "SHA-1") if _place(row) == ("Hashing.cs", 16)]
+    assert len(sha1) == 1
+    assert {"dosai", "cdxgen"} <= set(sha1[0]["producers"])
+    # The inventory count, the export and the short form count the same uses.
+    inventory = next(action for action in view["actions"] if action["id"] == "inventory")
+    assert inventory["count"] == len(view["assets"])
+    exported = [row for row in crypto_view.export_rows(view) if row["rowType"] == "asset"]
+    assert len(exported) == len(view["assets"])
+
+
+def test_every_use_of_one_algorithm_says_what_the_algorithm_is(recorded_scan):
+    _result, view = _loaded(recorded_scan)
+    sha1_uses = [row for row in view["assets"] if row["identity"] == "oid=1.3.14.3.2.26"]
+    assert len(sha1_uses) >= 5
+    # golem names its SHA-1 use by OID and states no class; cdxgen's component
+    # of the same identity does. Every use carries the shared name and class.
+    assert {row["name"] for row in sha1_uses} == {"SHA-1"}
+    assert {row.get("pqcClass") for row in sha1_uses} == {"hash-sha1"}
+    assert {row.get("cnsaStatus") for row in sha1_uses} == {"outside-cnsa"}
+    golem = [row for row in sha1_uses if "golem" in row["producers"]]
+    assert golem and all(row["name"] == "SHA-1" for row in golem)
+
+
+def test_reach_is_answered_per_location(recorded_scan):
+    _result, view = _loaded(recorded_scan)
+    gcm = {_place(row): row.get("reach") for row in _rows(view, "AES-GCM")}
+    assert gcm[("Gcm.cs", 16)] == "likely"
+    assert gcm[("Gcm.cs", 19)] == "unlikely"
+    exported = {
+        row["location"]: row["reach"]
+        for row in crypto_view.export_rows(view)
+        if row["algorithm"] == "AES-GCM" and row["location"].startswith("Gcm.cs")
+    }
+    assert exported == {
+        "Gcm.cs:16": "likely",
+        "Gcm.cs:19": "unlikely",
+        "Gcm.cs:20": "likely",
+    }
+
+
+def test_a_finding_belongs_to_the_use_it_is_located_at(recorded_scan):
+    from depscan import api
+
+    result = api.load_scan(str(recorded_scan))
+    findings = result.findings
+    by_file = {}
+    for finding in findings:
+        if finding.get("category") == "crypto" and finding["rule"] == "GOLEM-CRYPTO-WEAK-SHA1":
+            by_file[finding["locations"][0]["file"]] = finding
+    assert set(by_file) == {"internal/gitid/gitid.go", "internal/legacy/legacy.go"}
+    by_file["internal/gitid/gitid.go"]["triage"] = {
+        "state": "in_triage",
+        "owner": "go-team",
+        "mitigation": "isolate the legacy object id",
+        "due": "2027-03-01T00:00:00Z",
+    }
+    view = crypto_view.view_for_result(result)
+    sha1 = {_place(row): row for row in _rows(view, "SHA-1")}
+    gitid = sha1[("internal/gitid/gitid.go", 15)]
+    assert gitid["owner"] == "go-team" and gitid["due"] == "2027-03-01T00:00:00Z"
+    assert gitid["decision"]["state"] == "in_triage"
+    assert [finding["rule"] for finding in gitid["findings"]] == ["GOLEM-CRYPTO-WEAK-SHA1"]
+    for place in (("Hashing.cs", 16), ("ts/src/token.ts", 7), ("internal/legacy/legacy.go", 11)):
+        other = sha1[place]
+        assert "owner" not in other and "due" not in other and "decision" not in other, place
+        assert all(f["id"] != gitid["findings"][0]["id"] for f in other["findings"])
+    exported = {
+        row["location"].split(" ")[0]: row
+        for row in crypto_view.export_rows(view)
+        if row["algorithm"] == "SHA-1"
+    }
+    assert exported["internal/gitid/gitid.go:15"]["owner"] == "go-team"
+    assert exported["Hashing.cs:16"]["owner"] == ""
+    assert exported["Hashing.cs:16"]["decision"] == ""
+
+
+def test_a_finding_at_a_place_no_record_reached_still_gets_its_use(recorded_scan):
+    _result, view = _loaded(recorded_scan)
+    tls = {_place(row): row for row in _rows(view, "tls")}
+    skip_verify = tls[("internal/tlsconfig/tls.go", 11)]
+    assert [f["rule"] for f in skip_verify["findings"]] == [
+        "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
+    ]
+    assert not tls[("internal/tlsconfig/server.go", 8)]["findings"]
+
+
+def test_exposure_is_the_strongest_answer_of_the_findings_of_the_use():
+    findings = [
+        {
+            "category": "crypto",
+            "id": f"f{index}",
+            "rule": "R",
+            "assets": [{"type": "crypto-asset", "identity": "oid=1.3.14.3.2.26"}],
+            "locations": [{"file": "a.c", "line": 3}],
+            "exploitability": {"axes": {"exposure": {"value": value}}},
+        }
+        for index, value in enumerate(("not_assessed", "proven", "unlikely"))
+    ]
+    from analysis_lib.evidence import EvidenceAsset, EvidenceLocation, EvidenceProducer
+    from analysis_lib.evidence.adapters import build_record
+
+    record = build_record(
+        source="r.json",
+        producer=EvidenceProducer(name="golem", version="1", report_schema_version="unknown"),
+        kind="occurrence",
+        discriminator="d",
+        assets=(EvidenceAsset(type="crypto-asset", identity="oid=1.3.14.3.2.26"),),
+        locations=(EvidenceLocation(file="a.c", line=3),),
+        attributes={"algorithm": "SHA-1"},
+    )
+    view = crypto_view.view([record], findings, None)
+    assert view["assets"][0]["exposure"] == "proven"
+
+
+# --- a monorepo and hostile documents -------------------------------------------
+
+
+def _project_copy(document, name, prefix):
+    """The recorded CBOM as another project's: its root renamed and every
+    location moved below ``prefix``, with the same bom-refs."""
+    copy = json.loads(json.dumps(document))
+    copy["metadata"]["component"]["name"] = name
+    for component in copy["components"]:
+        for occurrence in (component.get("evidence") or {}).get("occurrences") or []:
+            occurrence["location"] = f"{prefix}/{occurrence['location']}"
+        for prop in component.get("properties") or []:
+            if prop["name"] == "cdx:crypto:sourceLocation":
+                prop["value"] = f"{prefix}/{prop['value']}"
+    return copy
+
+
+def test_two_projects_with_the_same_bom_refs_keep_their_own_uses():
+    with open(os.path.join(DATA, "depscan.cbom.json"), encoding="utf-8") as handle:
+        recorded = json.load(handle)
+    one = crypto_view.view([], [], None, documents=[recorded])
+    docs = [_project_copy(recorded, "svc-a", "svc-a"), _project_copy(recorded, "svc-b", "svc-b")]
+    view = crypto_view.view([], [], None, documents=docs)
+    assert len(view["assets"]) == 2 * len(one["assets"])
+    sha1 = [row for row in view["assets"] if row["name"] == "SHA-1"]
+    assert {row["project"] for row in sha1} == {"svc-a", "svc-b"}
+    assert {_place(row)[0].split("/")[0] for row in sha1} == {"svc-a", "svc-b"}
+    # The lifecycle BOMs of one project repeat its components: no new uses.
+    again = crypto_view.view([], [], None, documents=[recorded, recorded])
+    assert len(again["assets"]) == len(one["assets"])
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda component: component.update(cryptoProperties="oops"),
+        lambda component: component.update(evidence=[1]),
+        lambda component: component.update(evidence={"occurrences": "x"}),
+        lambda component: component.update(properties=5),
+        lambda component: component.update(components=7),
+        lambda component: component["cryptoProperties"].update(protocolProperties="tls"),
+    ],
+)
+def test_a_damaged_component_does_not_crash_the_view(damage):
+    with open(os.path.join(DATA, "depscan.cbom.json"), encoding="utf-8") as handle:
+        document = json.load(handle)
+    crypto = [c for c in document["components"] if c["type"] == "cryptographic-asset"]
+    damage(crypto[0])
+    view = crypto_view.view([], [], None, documents=[document])
+    assert view["assets"]
+
+
+# --- the document validates ------------------------------------------------------
+
+
+def test_the_view_of_a_real_scan_validates_against_its_schema(recorded_scan):
+    from analysis_lib.findings.schemas import validate
+
+    _result, view = _loaded(recorded_scan)
+    validate("depscan-crypto", json.loads(json.dumps(view)))
+    assert all(isinstance(row.get("kind", ""), str) for row in view["assets"])
+    assert {row["kind"] for row in view["assets"] if row["identity"].startswith("oid=")} == {
+        "algorithm"
+    }

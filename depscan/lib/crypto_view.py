@@ -126,7 +126,8 @@ def _component_properties(component: Any) -> Dict[str, List[str]]:
     out: Dict[str, List[str]] = {}
     if not isinstance(component, dict):
         return out
-    for prop in component.get("properties") or []:
+    properties = component.get("properties")
+    for prop in properties if isinstance(properties, list) else []:
         if isinstance(prop, dict) and isinstance(prop.get("name"), str):
             value = prop.get("value")
             out.setdefault(prop["name"], []).append("" if value is None else str(value))
@@ -142,7 +143,7 @@ def _flatten_components(document: Dict[str, Any]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
 
     def walk(items: Any) -> None:
-        for item in items or []:
+        for item in items if isinstance(items, list) else []:
             if isinstance(item, dict):
                 out.append(item)
                 walk(item.get("components"))
@@ -445,125 +446,229 @@ def _rank_key(
     )
 
 
-def _document_row(uses, use_row, identity, file, name, fingerprint=None):
-    """The row a BOM document component belongs to: the record row of the
-    same use when one exists, so a use two producers name is one row, not
-    two. A record row matches by identity at the same file; lacking that,
-    by fingerprint (a key whose record identity is its fingerprint and
-    whose document identity is its name), then by the same name at the
-    same file when neither identity names an OID the other contradicts."""
-    candidates = [
-        row
-        for (_type, ident, row_file), row in uses.items()
-        if row_file == file and ident == identity[1]
-    ]
-    if candidates:
-        return candidates[0]
-    if fingerprint:
-        by_fingerprint = [
-            row for row in uses.values() if fingerprint.lower() in row["identity"].lower()
-        ]
-        if len(by_fingerprint) == 1:
-            return by_fingerprint[0]
-    if name:
-        # A protocol asset's identity carries no name (kind=protocol), and
-        # its record location may be the absolute path the adapter could
-        # not relativize while the document spells the same path: join on
-        # identity and name when exactly one row fits.
-        same = [
-            row
-            for row in uses.values()
-            if row["identity"] == identity[1]
-            and (_text(row["_facts"].get("algorithm")) or _identity_name(row["identity"])) == name
-        ]
-        if len(same) == 1:
-            return same[0]
-    if name:
-        for (_type, _ident, row_file), row in uses.items():
-            if row_file != file:
-                continue
-            known_name = _text(row["_facts"].get("algorithm")) or _identity_name(row["identity"])
-            if known_name != name:
-                continue
-            known_oid = _identity_field(row["identity"], "oid")
-            doc_oid = _identity_field(identity[1], "oid")
-            if known_oid and doc_oid and known_oid != doc_oid:
-                continue
-            return row
-    return use_row(identity, file)
+def _dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
-def _asset_rows(
-    records: List[Any],
-    findings: List[Dict[str, Any]],
-    documents: List[Dict[str, Any]],
-    context: Optional[Dict[str, Any]],
-    policy: str,
-    source_root: Optional[str] = None,
-) -> Tuple[List[Dict[str, Any]], Dict[str, bool]]:
-    """One row per crypto asset use: the records of one asset identity at
-    one file, merged across producers (their facts union, their reach
-    answers listed apart), with the findings about it attached. A use no
-    record reached, from a BOM document alone, still gets its row."""
-    from analysis_lib.evidence.adapters import SourcePaths
+def _list(value: Any) -> List[Any]:
+    return value if isinstance(value, list) else []
 
-    paths = SourcePaths([source_root] if source_root else [])
 
-    def clean_path(value: Any) -> str:
-        return _normal_path(paths.redact(str(value or "")))
+def _document_project(document: Any) -> str:
+    """The project a BOM document describes: the name of its root
+    component, empty when it names none."""
+    root = _dict(_dict(document).get("metadata")).get("component")
+    return _text(_dict(root).get("name")) or ""
 
-    # Facts anywhere in the scan (for the not-assessed reasons).
-    anywhere = {"agility": False, "library": False, "tls": False, "effective": False}
-    document_components: List[Dict[str, Any]] = []
-    providers: Dict[str, Dict[str, Any]] = {}
-    for document in documents:
-        document_components.extend(_flatten_components(document))
-        for ref, provider in _providers_by_ref(document).items():
-            providers.setdefault(ref, provider)
-    for component in document_components:
-        props = _component_properties(component)
-        if _first(props, "cdx:crypto:agility:algorithmSource"):
-            anywhere["agility"] = True
-        if _first(props, "cdx:crypto:pqc:libraryReadyFrom"):
-            anywhere["library"] = True
-        if _first(props, "cdx:crypto:tls:defaultKeyExchange"):
-            anywhere["tls"] = True
-        if _first(props, "cdx:crypto:tls:effectiveKeyExchange") or _first(
-            props, "cdx:crypto:ssh:effectiveKeyExchange"
-        ):
-            anywhere["effective"] = True
 
-    uses: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+class _Sighting:
+    """One place a producer or a BOM document saw one asset: the unit a
+    use row is built from. A row is one asset at one file and line in one
+    project, so a component with several occurrences makes several
+    sightings and a record with several locations does too."""
 
-    def add_location(row: Dict[str, Any], entry: Dict[str, Any]) -> None:
-        for existing in row["locations"]:
-            if existing.get("file") == entry.get("file") and existing.get("line") == entry.get(
-                "line"
-            ):
-                if entry.get("symbol") and not existing.get("symbol"):
-                    existing["symbol"] = entry["symbol"]
-                return
-        row["locations"].append(entry)
+    __slots__ = (
+        "source",
+        "seq",
+        "identity",
+        "file",
+        "line",
+        "symbol",
+        "project",
+        "doc",
+        "name",
+        "fingerprint",
+        "facts",
+        "producer",
+        "purls",
+        "answer",
+        "ref",
+        "provider",
+    )
 
-    def use_row(identity: Tuple[str, str], file: str) -> Dict[str, Any]:
-        file = clean_path(file) if file else ""
-        key = (identity[0], identity[1], file)
-        row = uses.get(key)
-        if row is None:
-            row = {
-                "type": identity[0],
-                "identity": identity[1],
-                "kind": _identity_kind(identity[1]),
-                "locations": [],
-                "producers": [],
-                "purls": [],
-                "_facts": {},
-                "_reachAnswers": [],
-                "findings": [],
-            }
-            uses[key] = row
+    def __init__(self, source: int, seq: int, identity: Tuple[str, str], file: str, line: Any):
+        self.source = source
+        self.seq = seq
+        self.identity = identity
+        self.file = file
+        self.line = line if isinstance(line, int) and not isinstance(line, bool) else None
+        self.symbol: Optional[str] = None
+        self.project = ""
+        self.doc: Optional[int] = None
+        self.name: Optional[str] = None
+        self.fingerprint: Optional[str] = None
+        self.facts: Dict[str, Any] = {}
+        self.producer = ""
+        self.purls: List[str] = []
+        self.answer: Optional[Dict[str, Any]] = None
+        self.ref: Optional[str] = None
+        self.provider: Optional[Dict[str, Any]] = None
+
+    def order(self) -> Tuple[int, int, int, int]:
+        return (0 if self.file else 1, 0 if self.line is not None else 1, self.source, self.seq)
+
+
+class _RowIndex:
+    """The use rows of one view, found by asset identity and by file.
+
+    A sighting joins the rows of its identity at its file. A sighting
+    that names a line joins the row at that line, or adopts the one row
+    of the file that has no line yet; a sighting that names no line adds
+    its facts to every row of the file; a sighting with no file adds its
+    facts to every row of the identity. Rows of two projects never join:
+    a row belongs to the first project that claims it."""
+
+    def __init__(self) -> None:
+        self.rows: List[Dict[str, Any]] = []
+        self._by_identity: Dict[str, List[Dict[str, Any]]] = {}
+        self._by_file: Dict[str, List[Dict[str, Any]]] = {}
+
+    @staticmethod
+    def _compatible(row: Dict[str, Any], project: str) -> bool:
+        return not row["project"] or not project or row["project"] == project
+
+    def _new(self, sighting: _Sighting) -> Dict[str, Any]:
+        row: Dict[str, Any] = {
+            "type": sighting.identity[0],
+            "identity": sighting.identity[1],
+            "kind": _identity_kind(sighting.identity[1]),
+            "project": sighting.project,
+            "locations": [],
+            "producers": [],
+            "purls": [],
+            "_facts": {},
+            "_reachAnswers": [],
+            "_refs": [],
+            "_docs": set(),
+            "_file": sighting.file,
+            "_line": sighting.line,
+            "findings": [],
+        }
+        if sighting.file or sighting.line is not None:
+            entry: Dict[str, Any] = {"file": sighting.file}
+            if sighting.line is not None:
+                entry["line"] = sighting.line
+            row["locations"].append(entry)
+        self.rows.append(row)
+        self._by_identity.setdefault(row["identity"], []).append(row)
+        self._by_file.setdefault(row["_file"], []).append(row)
         return row
 
+    def _fallback(self, sighting: _Sighting) -> List[Dict[str, Any]]:
+        """The row a document component belongs to when its identity is
+        spelled differently from the record's: by fingerprint (a key whose
+        record identity is its fingerprint and whose document identity is
+        its name), by the same identity and name in one row, then by the
+        same name at the same file when neither identity names an OID the
+        other contradicts."""
+        pool = [
+            row
+            for row in self._by_file.get(sighting.file, ())
+            if self._compatible(row, sighting.project)
+        ]
+        if sighting.fingerprint:
+            wanted = sighting.fingerprint.lower()
+            by_fingerprint = [row for row in self.rows if wanted in row["identity"].lower()]
+            by_fingerprint = [
+                row for row in by_fingerprint if self._compatible(row, sighting.project)
+            ]
+            if len(by_fingerprint) == 1:
+                return by_fingerprint
+        if sighting.name:
+            # A protocol asset's identity carries no name (kind=protocol),
+            # and its record location may be a path the adapter could not
+            # relativize while the document spells the same path: join on
+            # identity and name when exactly one row fits.
+            same = [
+                row
+                for row in self._by_identity.get(sighting.identity[1], ())
+                if self._compatible(row, sighting.project)
+                and (_text(row["_facts"].get("algorithm")) or _identity_name(row["identity"]))
+                == sighting.name
+            ]
+            if len(same) == 1:
+                return same
+            found = []
+            for row in pool:
+                known_name = _text(row["_facts"].get("algorithm")) or _identity_name(
+                    row["identity"]
+                )
+                if known_name != sighting.name:
+                    continue
+                known_oid = _identity_field(row["identity"], "oid")
+                doc_oid = _identity_field(sighting.identity[1], "oid")
+                if known_oid and doc_oid and known_oid != doc_oid:
+                    continue
+                found.append(row)
+            if found:
+                return found
+        return []
+
+    def place(self, sighting: _Sighting) -> List[Dict[str, Any]]:
+        """The rows the sighting adds its facts to, created when none fits."""
+        project = sighting.project
+        identity = sighting.identity[1]
+        if not sighting.file:
+            same = [
+                row
+                for row in self._by_identity.get(identity, ())
+                if self._compatible(row, project)
+            ]
+            return same or [self._new(sighting)]
+        same = [
+            row
+            for row in self._by_identity.get(identity, ())
+            if row["_file"] == sighting.file and self._compatible(row, project)
+        ]
+        if not same:
+            same = self._fallback(sighting)
+        if sighting.line is None:
+            return same or [self._new(sighting)]
+        exact = [row for row in same if row["_line"] == sighting.line]
+        if exact:
+            return exact
+        unlined = [row for row in same if row["_line"] is None]
+        if unlined:
+            row = unlined[0]
+            row["_line"] = sighting.line
+            if row["locations"]:
+                row["locations"][0]["line"] = sighting.line
+            else:
+                row["locations"].append({"file": sighting.file, "line": sighting.line})
+            return [row]
+        return [self._new(sighting)]
+
+
+def _add_unique(values: List[Any], value: Any) -> None:
+    if value and value not in values:
+        values.append(value)
+
+
+def _apply_sighting(row: Dict[str, Any], sighting: _Sighting) -> None:
+    if sighting.project and not row["project"]:
+        row["project"] = sighting.project
+    if sighting.symbol:
+        for location in row["locations"]:
+            if not location.get("symbol"):
+                location["symbol"] = sighting.symbol
+    _add_unique(row["producers"], sighting.producer)
+    for purl in sighting.purls:
+        _add_unique(row["purls"], purl)
+    _merge_facts(row["_facts"], sighting.facts)
+    if sighting.answer and sighting.answer not in row["_reachAnswers"]:
+        row["_reachAnswers"].append(sighting.answer)
+    _add_unique(row["_refs"], sighting.ref)
+    if sighting.doc is not None:
+        row["_docs"].add(sighting.doc)
+    if sighting.provider is not None:
+        row["_facts"].setdefault("_provider", sighting.provider)
+        _add_unique(row["purls"], _text(sighting.provider.get("purl")))
+
+
+def _record_sightings(
+    records: List[Any], clean_path: Any, anywhere: Dict[str, bool]
+) -> List[_Sighting]:
+    sightings: List[_Sighting] = []
     for record in records:
         if getattr(record, "kind", None) not in ("occurrence", "presence"):
             continue
@@ -584,184 +689,322 @@ def _asset_rows(
             for loc in getattr(record, "locations", None) or ()
             if _text(getattr(loc, "file", None))
         ]
-        files = [clean_path(loc.file) for loc in locations] or [""]
+        reach = _text(attributes.get("crypto:reach"))
+        answer = None
+        if reach and producer:
+            answer = {
+                "producer": producer,
+                "reach": reach,
+                "engine": _text(attributes.get("crypto:reachEngine")),
+                "granularity": _text(attributes.get("crypto:reachGranularity")),
+            }
+        purls = [
+            purl
+            for purl in getattr(record.subject, "purls", None) or ()
+            if isinstance(purl, str) and purl
+        ]
         for asset in getattr(getattr(record, "subject", None), "assets", None) or ():
             identity = _asset_identity(asset)
-            for file in files:
-                row = use_row(identity, file)
-                if producer and producer not in row["producers"]:
-                    row["producers"].append(producer)
-                for purl in getattr(record.subject, "purls", None) or ():
-                    if isinstance(purl, str) and purl and purl not in row["purls"]:
-                        row["purls"].append(purl)
-                for loc in locations:
-                    if clean_path(loc.file) != file:
-                        continue
-                    entry: Dict[str, Any] = {"file": clean_path(loc.file)}
-                    line = getattr(loc, "line", None)
-                    if isinstance(line, int):
-                        entry["line"] = line
-                    method = _text(getattr(loc, "method", None))
-                    if method:
-                        entry["symbol"] = method
-                    add_location(row, entry)
-                _merge_facts(row["_facts"], attributes)
-                reach = _text(attributes.get("crypto:reach"))
-                if reach and producer:
-                    answer = {
-                        "producer": producer,
-                        "reach": reach,
-                        "engine": _text(attributes.get("crypto:reachEngine")),
-                        "granularity": _text(attributes.get("crypto:reachGranularity")),
-                    }
-                    if answer not in row["_reachAnswers"]:
-                        row["_reachAnswers"].append(answer)
-                ref = _text(getattr(asset, "ref", None))
-                if ref and ref not in row["_facts"].get("_refs", []):
-                    row["_facts"].setdefault("_refs", []).append(ref)
-
-    # Assets only a BOM document names (no record reached them): one row
-    # per component, at its stated location when it has one.
-    by_ref = {
-        str(component.get("bom-ref")): component
-        for component in document_components
-        if _text(component.get("bom-ref"))
-    }
-    seen_refs: set = set()
-    for component in document_components:
-        if component.get("type") != "cryptographic-asset":
-            continue
-        ref = _text(component.get("bom-ref"))
-        if ref and "redacted" not in ref:
-            # The lifecycle BOMs of one scan repeat the same components;
-            # a bom-ref already read from an earlier document adds nothing.
-            # A redacted ref is no identity at all: every key component
-            # dep-scan redacted shares it, so it never dedupes.
-            if ref in seen_refs:
-                continue
-            seen_refs.add(ref)
-        props = _component_properties(component)
-        crypto = (
-            component.get("cryptoProperties")
-            if isinstance(component.get("cryptoProperties"), dict)
-            else {}
-        )
-        identity = _document_identity(component, crypto)
-        if identity is None:
-            continue
-        location_text = _first(props, "cdx:crypto:sourceLocation") or ""
-        occurrences = [
-            occ
-            for occ in (component.get("evidence") or {}).get("occurrences") or []
-            if isinstance(occ, dict)
-        ]
-        spellings: List[Tuple[str, Optional[int], Optional[str]]] = []
-        if location_text:
-            spellings.append((location_text, None, None))
-        for occurrence in occurrences:
-            occ_line = occurrence.get("line")
-            line = occ_line if isinstance(occ_line, int) else None
-            symbol = _text(occurrence.get("symbol"))
-            spellings.append((str(occurrence.get("location") or ""), line, symbol))
-        file = (
-            clean_path(_parse_spelling(spellings[0][0])[0])
-            if spellings and spellings[0][0]
-            else ""
-        )
-        fingerprint = None
-        for holder in (
-            crypto.get("relatedCryptoMaterialProperties"),
-            crypto.get("certificateProperties"),
-        ):
-            if isinstance(holder, dict) and isinstance(holder.get("fingerprint"), dict):
-                fingerprint = _text(holder["fingerprint"].get("content"))
-                if fingerprint:
-                    break
-        row = _document_row(
-            uses, use_row, identity, file, _text(component.get("name")), fingerprint
-        )
-        for spelling, occ_line, symbol in spellings:
-            if not spelling and occ_line is None and not symbol:
-                continue
-            parsed_file, line = _parse_spelling(spelling) if spelling else ("", None)
-            parsed_file = clean_path(parsed_file) if parsed_file else ""
-            if occ_line is not None:
-                line = occ_line
-            entry: Dict[str, Any] = {"file": parsed_file}
-            if line is not None:
-                entry["line"] = line
-            if symbol:
-                entry["symbol"] = symbol
-            add_location(row, entry)
-        if ref:
-            row["_facts"].setdefault("_refs", [])
-            if ref not in row["_facts"]["_refs"]:
-                row["_facts"]["_refs"].append(ref)
-        for name, values in props.items():
-            _merge_facts(row["_facts"], {name: values[0] if len(values) == 1 else values})
-        protocol_props = crypto.get("protocolProperties")
-        cert_props = crypto.get("certificateProperties")
-        validity = cert_props.get("validity") if isinstance(cert_props, dict) else None
-        _merge_facts(
-            row["_facts"],
-            {
-                "notValidAfter": (
-                    _text(validity.get("notValidAfter"))
-                    if isinstance(validity, dict)
-                    else _text(cert_props.get("notValidAfter"))
-                    if isinstance(cert_props, dict)
-                    else None
-                ),
-                "protocolType": _text(protocol_props.get("type"))
-                if isinstance(protocol_props, dict)
-                else None,
-                "cdx:crypto:signatureAlgorithmOid": _text(cert_props.get("signatureAlgorithmOid"))
-                if isinstance(cert_props, dict)
-                else None,
-                "cdx:crypto:signatureAlgorithmRef": _text(cert_props.get("signatureAlgorithmRef"))
-                if isinstance(cert_props, dict)
-                else None,
-                "algorithm": _text(component.get("name")),
-                "primitive": _text((crypto.get("algorithmProperties") or {}).get("primitive"))
-                if isinstance(crypto.get("algorithmProperties"), dict)
-                else None,
-                "assetType": _text(crypto.get("assetType")),
-                "oid": _text(crypto.get("oid")),
-                "parameterSetIdentifier": _text(
-                    (crypto.get("algorithmProperties") or {}).get("parameterSetIdentifier")
+            ref = _text(getattr(asset, "ref", None))
+            places = [
+                (
+                    clean_path(loc.file),
+                    getattr(loc, "line", None),
+                    _text(getattr(loc, "method", None)),
                 )
-                if isinstance(crypto.get("algorithmProperties"), dict)
-                else None,
-            },
-        )
-        # A key's class is its algorithm's: cdxgen derives it through the
-        # algorithmRef when it classifies a CBOM for its own view, and the
-        # key component itself carries no class property.
-        material = crypto.get("relatedCryptoMaterialProperties")
-        algorithm_ref = _text(material.get("algorithmRef")) if isinstance(material, dict) else None
-        if algorithm_ref and "cdx:crypto:pqc:class" not in row["_facts"]:
-            algorithm_component = by_ref.get(algorithm_ref)
-            if isinstance(algorithm_component, dict):
-                klass = _first(_component_properties(algorithm_component), "cdx:crypto:pqc:class")
-                if klass:
-                    row["_facts"]["cdx:crypto:pqc:class"] = klass
-                    row["_facts"]["_algorithmRefClass"] = klass
-        provider = providers.get(ref or "")
-        if provider is not None:
-            _merge_facts(row["_facts"], {"_provider": provider})
-            purl = _text(provider.get("purl"))
-            if purl and purl not in row["purls"]:
-                row["purls"].append(purl)
+                for loc in locations
+            ] or [("", None, None)]
+            for file, line, symbol in dict.fromkeys(places):
+                sighting = _Sighting(0, len(sightings), identity, file, line)
+                sighting.symbol = symbol
+                sighting.producer = producer
+                sighting.purls = purls
+                sighting.facts = attributes
+                sighting.answer = answer
+                sighting.ref = ref
+                sightings.append(sighting)
+    return sightings
 
+
+def _document_sightings(
+    documents: List[Dict[str, Any]],
+    infos: List[Dict[str, Any]],
+    clean_path: Any,
+    start: int,
+) -> List[_Sighting]:
+    """One sighting per occurrence of every crypto component of every
+    document. The lifecycle BOMs of one scan repeat the same components,
+    which join the same rows; a second project's component with the same
+    bom-ref has its own project and so its own rows."""
+    sightings: List[_Sighting] = []
+    for info in infos:
+        by_ref = info["by_ref"]
+        for component in info["components"]:
+            if component.get("type") != "cryptographic-asset":
+                continue
+            ref = _text(component.get("bom-ref"))
+            props = _component_properties(component)
+            crypto = _dict(component.get("cryptoProperties"))
+            identity = _document_identity(component, crypto)
+            if identity is None:
+                continue
+            location_text = _first(props, "cdx:crypto:sourceLocation") or ""
+            occurrences = [
+                occ
+                for occ in _list(_dict(component.get("evidence")).get("occurrences"))
+                if isinstance(occ, dict)
+            ]
+            spellings: List[Tuple[str, Optional[int], Optional[str]]] = []
+            if location_text:
+                spellings.append((location_text, None, None))
+            for occurrence in occurrences:
+                occ_line = occurrence.get("line")
+                line = occ_line if isinstance(occ_line, int) else None
+                spellings.append(
+                    (str(occurrence.get("location") or ""), line, _text(occurrence.get("symbol")))
+                )
+            places: Dict[Tuple[str, Optional[int]], Optional[str]] = {}
+            for spelling, occ_line, symbol in spellings:
+                if not spelling and occ_line is None and not symbol:
+                    continue
+                parsed_file, line = _parse_spelling(spelling) if spelling else ("", None)
+                parsed_file = clean_path(parsed_file) if parsed_file else ""
+                if occ_line is not None:
+                    line = occ_line
+                key = (parsed_file, line)
+                if key not in places or (symbol and not places[key]):
+                    places[key] = symbol
+            if not places:
+                places[("", None)] = None
+            facts = _document_facts(component, crypto, props, by_ref)
+            fingerprint = None
+            for holder in (
+                crypto.get("relatedCryptoMaterialProperties"),
+                crypto.get("certificateProperties"),
+            ):
+                if isinstance(holder, dict) and isinstance(holder.get("fingerprint"), dict):
+                    fingerprint = _text(holder["fingerprint"].get("content"))
+                    if fingerprint:
+                        break
+            provider = info["providers"].get(ref or "")
+            for (file, line), symbol in places.items():
+                sighting = _Sighting(1, start + len(sightings), identity, file, line)
+                sighting.symbol = symbol
+                sighting.project = info["project"]
+                sighting.doc = info["index"]
+                sighting.name = _text(component.get("name"))
+                sighting.fingerprint = fingerprint
+                sighting.facts = facts
+                sighting.ref = ref
+                sighting.provider = provider
+                sightings.append(sighting)
+    return sightings
+
+
+def _document_facts(
+    component: Dict[str, Any],
+    crypto: Dict[str, Any],
+    props: Dict[str, List[str]],
+    by_ref: Dict[str, Dict[str, Any]],
+) -> Dict[str, Any]:
+    """What a BOM crypto component says about its asset: its properties,
+    its cryptoProperties and the class of the algorithm its key names."""
+    facts: Dict[str, Any] = {}
+    for name, values in props.items():
+        _merge_facts(facts, {name: values[0] if len(values) == 1 else values})
+    protocol_props = _dict(crypto.get("protocolProperties"))
+    cert_props = _dict(crypto.get("certificateProperties"))
+    algorithm_props = _dict(crypto.get("algorithmProperties"))
+    validity = cert_props.get("validity")
+    _merge_facts(
+        facts,
+        {
+            "notValidAfter": (
+                _text(validity.get("notValidAfter"))
+                if isinstance(validity, dict)
+                else _text(cert_props.get("notValidAfter"))
+            ),
+            "protocolType": _text(protocol_props.get("type")),
+            "cdx:crypto:signatureAlgorithmOid": _text(cert_props.get("signatureAlgorithmOid")),
+            "cdx:crypto:signatureAlgorithmRef": _text(cert_props.get("signatureAlgorithmRef")),
+            "algorithm": _text(component.get("name")),
+            "primitive": _text(algorithm_props.get("primitive")),
+            "assetType": _text(crypto.get("assetType")),
+            "oid": _text(crypto.get("oid")),
+            "parameterSetIdentifier": _text(algorithm_props.get("parameterSetIdentifier")),
+        },
+    )
+    # A key's class is its algorithm's: cdxgen derives it through the
+    # algorithmRef when it classifies a CBOM for its own view, and the
+    # key component itself carries no class property.
+    material = _dict(crypto.get("relatedCryptoMaterialProperties"))
+    algorithm_ref = _text(material.get("algorithmRef"))
+    if algorithm_ref and "cdx:crypto:pqc:class" not in facts:
+        algorithm_component = by_ref.get(algorithm_ref)
+        if isinstance(algorithm_component, dict):
+            klass = _first(_component_properties(algorithm_component), "cdx:crypto:pqc:class")
+            if klass:
+                facts["cdx:crypto:pqc:class"] = klass
+                facts["_algorithmRefClass"] = klass
+    return facts
+
+
+#: The facts that describe an asset identity itself, whichever use of it
+#: a producer saw: its name, primitive, OID, IR 8547 class, CNSA status,
+#: replacement and deadline.
+_IDENTITY_FACTS = (
+    "algorithm",
+    "primitive",
+    "oid",
+    "parameterSetIdentifier",
+    "assetType",
+    "cdx:crypto:pqc:class",
+    "cdx:crypto:pqc:replacement",
+    "cdx:crypto:pqc:replacementApi",
+    "cdx:crypto:pqc:replacementMinRuntime",
+    "cdx:crypto:pqc:disallowedAfter",
+    "cdx:crypto:pqc:transition",
+    "cdx:crypto:pqc:hybridConstituent",
+    "cdx:crypto:cnsa:status",
+)
+
+
+def _named(row: Dict[str, Any], value: Any) -> bool:
+    """Whether ``value`` is a name for the row's asset and not just its
+    OID spelled again."""
+    text = _text(value)
+    return (
+        bool(text) and text != _identity_field(row["identity"], "oid") and text != row["identity"]
+    )
+
+
+def _share_identity_facts(rows: List[Dict[str, Any]]) -> None:
+    """Give every use of one asset identity the identity-level facts any
+    use of it carries, so the same algorithm has one name, class and CNSA
+    status whichever producer saw it and whatever place it was seen at.
+    Uses of other identities, and use-level facts (function, reach,
+    protocol configuration), are never copied."""
+    groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for row in rows:
+        groups.setdefault((row["type"], row["identity"]), []).append(row)
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        shared: Dict[str, Any] = {}
+        for row in group:
+            for key in _IDENTITY_FACTS:
+                value = row["_facts"].get(key)
+                if value in (None, ""):
+                    continue
+                if key == "algorithm" and not _named(row, value):
+                    continue
+                shared.setdefault(key, value)
+        for row in group:
+            for key, value in shared.items():
+                current = row["_facts"].get(key)
+                if current in (None, "") or (key == "algorithm" and not _named(row, current)):
+                    row["_facts"][key] = value
+
+
+def _location_key(file: Any, line: Any) -> Tuple[str, int]:
+    return (str(file or ""), line if isinstance(line, int) else 0)
+
+
+def _asset_rows(
+    records: List[Any],
+    findings: List[Dict[str, Any]],
+    documents: List[Dict[str, Any]],
+    context: Optional[Dict[str, Any]],
+    policy: str,
+    source_root: Optional[str] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, bool]]:
+    """One row per crypto asset use: an asset identity at one file and
+    line in one project, merged across producers (their facts union, their
+    reach answers listed apart), with the findings located at that use
+    attached. A use no record reached, from a BOM document alone, still
+    gets its row."""
+    from analysis_lib.evidence.adapters import SourcePaths
+
+    paths = SourcePaths([source_root] if source_root else [])
+
+    def clean_path(value: Any) -> str:
+        return _normal_path(paths.redact(str(value or "")))
+
+    # Facts anywhere in the scan (for the not-assessed reasons).
+    anywhere = {"agility": False, "library": False, "tls": False, "effective": False}
+    infos: List[Dict[str, Any]] = []
+    for index, document in enumerate(documents):
+        components = _flatten_components(document)
+        infos.append(
+            {
+                "index": index,
+                "components": components,
+                "by_ref": {
+                    str(component.get("bom-ref")): component
+                    for component in components
+                    if _text(component.get("bom-ref"))
+                },
+                "providers": _providers_by_ref(document),
+                "project": _document_project(document),
+            }
+        )
+        for component in components:
+            props = _component_properties(component)
+            if _first(props, "cdx:crypto:agility:algorithmSource"):
+                anywhere["agility"] = True
+            if _first(props, "cdx:crypto:pqc:libraryReadyFrom"):
+                anywhere["library"] = True
+            if _first(props, "cdx:crypto:tls:defaultKeyExchange"):
+                anywhere["tls"] = True
+            if _first(props, "cdx:crypto:tls:effectiveKeyExchange") or _first(
+                props, "cdx:crypto:ssh:effectiveKeyExchange"
+            ):
+                anywhere["effective"] = True
+
+    sightings = _record_sightings(records, clean_path, anywhere)
+    sightings += _document_sightings(documents, infos, clean_path, len(sightings))
+    index = _RowIndex()
+    for sighting in sorted(sightings, key=_Sighting.order):
+        for row in index.place(sighting):
+            _apply_sighting(row, sighting)
+
+    wanted_findings = _finding_index(findings, clean_path)
+    # A finding that names a known asset at a place no producer's record
+    # reached is a use of that asset too: it gets its row, so the misuse
+    # shows at the place it is.
+    for ident, entries in wanted_findings.items():
+        known = [row for row in index.rows if (row["type"], row["identity"]) == ident]
+        if not known:
+            continue
+        for locations, finding in entries:
+            if not locations or any(
+                _located_at(row["locations"][0] if row["locations"] else None, locations)
+                for row in known
+            ):
+                continue
+            for file, line in dict.fromkeys(locations):
+                sighting = _Sighting(2, len(sightings), ident, file, line)
+                sighting.producer = str(_dict(finding.get("producer")).get("name") or "")
+                for row in index.place(sighting):
+                    _apply_sighting(row, sighting)
+            known = [row for row in index.rows if (row["type"], row["identity"]) == ident]
+    projects = {info["project"] for info in infos if info["project"]}
+    only_project = next(iter(projects)) if len(projects) == 1 else ""
+    _share_identity_facts(index.rows)
     rows: List[Dict[str, Any]] = []
-    for row in uses.values():
+    for row in index.rows:
         facts = row.pop("_facts")
-        refs = facts.pop("_refs", [])
+        refs = row.pop("_refs")
         provider = facts.pop("_provider", None)
-        attached = _findings_for_asset(row, findings)
+        row_documents = [documents[i] for i in sorted(row.pop("_docs"))] or documents
+        row.pop("_file", None)
+        row.pop("_line", None)
+        if not row["project"]:
+            row["project"] = only_project
+        attached = _findings_for_use(row, wanted_findings)
         row["findings"] = attached
         _finish_asset_row(
-            row, facts, refs, provider, attached, anywhere, context, policy, documents
+            row, facts, refs, provider, attached, anywhere, context, policy, row_documents
         )
         rows.append(row)
     rows.sort(key=lambda item: _rank_key(item, context, policy))
@@ -807,27 +1050,60 @@ def _document_identity(
     return ("crypto-asset", f"kind={kind};name={name}")
 
 
-def _findings_for_asset(
-    row: Dict[str, Any], findings: List[Dict[str, Any]]
-) -> List[Dict[str, Any]]:
-    ident = (row["type"], row["identity"])
-    out = []
-    files = {loc.get("file") for loc in row["locations"]}
+def _finding_index(
+    findings: List[Dict[str, Any]], clean_path: Any
+) -> Dict[Tuple[str, str], List[Tuple[List[Tuple[str, Optional[int]]], Dict[str, Any]]]]:
+    """The findings by the asset identities they name, each with the
+    places it is located at, so a use takes the findings about it."""
+    index: Dict[Tuple[str, str], List[Tuple[List[Tuple[str, Optional[int]]], Dict[str, Any]]]] = {}
     for finding in findings:
-        assets = [
-            (str(asset.get("type") or ""), str(asset.get("identity") or ""))
-            for asset in finding.get("assets") or []
-            if isinstance(asset, dict)
-        ]
-        if ident not in assets:
-            continue
-        locations = [
-            str(loc.get("file")) for loc in finding.get("locations") or [] if isinstance(loc, dict)
-        ]
-        if files and locations and not files.intersection(locations) and len(assets) > 1:
+        locations: List[Tuple[str, Optional[int]]] = []
+        for loc in _list(finding.get("locations")):
+            if isinstance(loc, dict) and _text(loc.get("file")):
+                line = loc.get("line")
+                locations.append(
+                    (clean_path(loc["file"]), line if isinstance(line, int) else None)
+                )
+        seen = set()
+        for asset in _list(finding.get("assets")):
+            if not isinstance(asset, dict):
+                continue
+            ident = (str(asset.get("type") or ""), str(asset.get("identity") or ""))
+            if ident not in seen:
+                seen.add(ident)
+                index.setdefault(ident, []).append((locations, finding))
+    return index
+
+
+def _findings_for_use(
+    row: Dict[str, Any],
+    index: Dict[Tuple[str, str], List[Tuple[List[Tuple[str, Optional[int]]], Dict[str, Any]]]],
+) -> List[Dict[str, Any]]:
+    """The findings about one use: those that name its asset identity and
+    are located at its file and line (a missing line on either side
+    matches), or are located nowhere. A finding about the same algorithm
+    in another file is about another use."""
+    place = row["locations"][0] if row["locations"] else None
+    out = []
+    for locations, finding in index.get((row["type"], row["identity"]), ()):
+        if locations and not _located_at(place, locations):
             continue
         out.append(_finding_summary(finding))
     return out
+
+
+def _located_at(
+    place: Optional[Dict[str, Any]], locations: List[Tuple[str, Optional[int]]]
+) -> bool:
+    """Whether a use at ``place`` is one of the ``locations``: the same
+    file, and the same line when both name one."""
+    if place is None:
+        return False
+    return any(
+        file == place.get("file")
+        and (line is None or place.get("line") is None or line == place.get("line"))
+        for file, line in locations
+    )
 
 
 def _deadline(facts: Dict[str, Any], policy: str) -> Optional[str]:
@@ -969,11 +1245,9 @@ def _finish_asset_row(
             if finding.get("reach"):
                 row["reach"] = finding["reach"]
                 break
-    exposure = None
-    for finding in findings:
-        if finding.get("exposure"):
-            exposure = finding["exposure"]
-            break
+    # Exposure: the strongest answer of the findings about this use.
+    exposures = [finding["exposure"] for finding in findings if finding.get("exposure")]
+    exposure = min(exposures, key=lambda value: _REACH_ORDER.get(value, 4)) if exposures else None
     if exposure:
         row["exposure"] = exposure
     elif _text(facts.get("crypto:exposure")):
@@ -1042,6 +1316,13 @@ def _finish_asset_row(
     )
     if step:
         row["step"] = step
+    if not row.get("kind"):
+        # A use known only by its OID is an algorithm; any other identity
+        # that names no kind states none rather than a guess.
+        if _identity_field(row["identity"], "oid") and "fingerprint=" not in row["identity"]:
+            row["kind"] = "algorithm"
+        else:
+            row.pop("kind", None)
     row["handle"] = asset_handle(
         str(row.get("type") or "crypto-asset"), str(row.get("identity") or "")
     )
@@ -1144,7 +1425,7 @@ def _tls_reachable(refs: List[str], documents: List[Dict[str, Any]]) -> bool:
             ref
             for ref, component in components.items()
             if str(
-                ((component.get("cryptoProperties") or {}).get("protocolProperties") or {}).get(
+                _dict(_dict(component.get("cryptoProperties")).get("protocolProperties")).get(
                     "type"
                 )
                 or ""
