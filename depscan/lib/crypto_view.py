@@ -2389,7 +2389,6 @@ def view(
     context_source: Optional[str] = None,
     context_problem: Optional[str] = None,
     policy: str = DEFAULT_POLICY,
-    since: Optional[str] = None,
     evidence_problem: Optional[str] = None,
     source_root: Optional[str] = None,
     decisions_problem: Optional[str] = None,
@@ -2520,12 +2519,6 @@ def view(
                 "so the crypto inventory is not assessed. See the not-assessed "
                 "rows for the reason."
             )
-    if since is not None:
-        document["since"] = {
-            "baseline": str(since),
-            "available": False,
-            "reason": "not available until the progress view",
-        }
     return document
 
 
@@ -2641,7 +2634,6 @@ def crypto_facts(
     manifest: Optional[Dict[str, Any]] = None,
     *,
     policy: str = DEFAULT_POLICY,
-    since: Optional[str] = None,
     project_context: Optional[Dict[str, Any]] = None,
     context_source: Optional[str] = None,
     source_root: Optional[str] = None,
@@ -2664,7 +2656,6 @@ def crypto_facts(
         project_context=project_context,
         context_source=context_source,
         policy=policy,
-        since=since,
         evidence_problem=problem,
         source_root=source_root,
         decisions_problem=decisions_problem,
@@ -2675,7 +2666,6 @@ def view_for_result(
     result: Any,
     *,
     policy: str = DEFAULT_POLICY,
-    since: Optional[str] = None,
     project_context: Optional[Dict[str, Any]] = None,
     context_source: Optional[str] = None,
     records: Optional[List[Any]] = None,
@@ -2706,7 +2696,6 @@ def view_for_result(
         project_context=project_context,
         context_source=context_source,
         policy=policy,
-        since=since,
         evidence_problem=evidence_problem,
         source_root=source_root,
         decisions_problem=getattr(result, "decisions_problem", None),

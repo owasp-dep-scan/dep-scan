@@ -241,8 +241,9 @@ def test_sync_vdr_crypto_appends_the_crypto_findings_once(recorded_scan, tmp_pat
         vdr = json.load(handle)
     vdr.pop("vulnerabilities", None)
     vdr_path.write_text(json.dumps(vdr), encoding="utf-8")
-    added = sync_vdr_crypto(findings, [str(vdr_path)])
+    added, unmatched = sync_vdr_crypto(findings, [str(vdr_path)])
     assert added > 0
+    assert unmatched >= 0
     document = json.loads(vdr_path.read_text(encoding="utf-8"))
     entries = {entry["id"]: entry for entry in document["vulnerabilities"]}
     assert "GOLEM-CRYPTO-WEAK-SHA1" in entries
@@ -258,8 +259,11 @@ def test_sync_vdr_crypto_appends_the_crypto_findings_once(recorded_scan, tmp_pat
     assert migration, "the migration findings have VDR entries too"
     mprops = {prop["name"]: prop["value"] for prop in migration[0]["properties"]}
     assert mprops["depscan:crypto:kind"] == "migration"
-    # A second sync adds nothing: the entries are already there.
-    assert sync_vdr_crypto(findings, [str(vdr_path)]) == 0
+    # A second sync adds nothing: the entries are already there. The
+    # findings no component carries stay unmatched, the same count as the
+    # first pass reported.
+    second, second_unmatched = sync_vdr_crypto(findings, [str(vdr_path)])
+    assert second == 0 and second_unmatched == unmatched
     # The index finds a certificate component through its redacted ref's
     # occurrence places, so the finding about it reaches the document.
     cert_findings = [

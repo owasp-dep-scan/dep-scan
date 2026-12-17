@@ -1530,9 +1530,17 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
         # gains the entries its own crypto components can name.
         from analysis_lib.findings.vdr_write import sync_vdr_crypto
 
-        crypto_appended = sync_vdr_crypto(findings, [scan.vdr_file for scan in ctx.scans])
+        crypto_appended, crypto_unmatched = sync_vdr_crypto(
+            findings, [scan.vdr_file for scan in ctx.scans]
+        )
         if crypto_appended:
             LOG.info("Added %d crypto finding entries to the VDR files.", crypto_appended)
+        if crypto_unmatched:
+            LOG.warning(
+                "Left %d crypto finding(s) out of the VDR files: no crypto component "
+                "the files carry names them; they stay in the findings document.",
+                crypto_unmatched,
+            )
     # The SARIF files render from the final findings, decisions included;
     # the manifest lists them among the reports.
     if (

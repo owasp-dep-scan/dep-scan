@@ -744,12 +744,6 @@ def test_ranking_changes_when_the_data_lifetime_changes():
     assert [row["name"] for row in short_view["assets"]] == ["rsa2048", "x25519"]
 
 
-def test_since_is_accepted_and_stated_unavailable():
-    view = crypto_view.view([], [], None, since="baseline-scan")
-    assert view["since"]["available"] is False
-    assert "progress view" in view["since"]["reason"]
-
-
 # --- export ------------------------------------------------------------------------
 
 

@@ -528,20 +528,22 @@ def crypto_entries(
 def sync_vdr_crypto(
     findings: Iterable[Any],
     vdr_files: Iterable[Optional[str]],
-) -> int:
+) -> Tuple[int, int]:
     """Append the crypto findings' entries to the VDR files a scan wrote,
     the way :func:`depscan.lib.focus.sync_vdr_prioritized` copies the
     prioritized marks: the VDR files are written per project type before
     the findings document exists, and the crypto findings of every type
     are only all known once it is. Each file gains the entries its own
     components can name, so the affects refs always resolve. Returns how
-    many entries were appended.
+    many entries were appended and how many findings no file's components
+    could carry, so the caller counts what the VDR does not hold.
     """
     findings_list = [finding for finding in findings if isinstance(finding, dict)]
-    has_crypto = any(finding.get("category") == "crypto" for finding in findings_list)
-    if not has_crypto:
-        return 0
+    crypto_findings = [finding for finding in findings_list if finding.get("category") == "crypto"]
+    if not crypto_findings:
+        return 0, 0
     appended = 0
+    carried_ids: set = set()
     for path in vdr_files:
         if not path or not os.path.isfile(path):
             continue
@@ -563,9 +565,11 @@ def sync_vdr_crypto(
         component_index = crypto_component_index(document.get("components") or [])
         entries = [
             entry
-            for entry in crypto_entries(findings_list, component_index)
+            for entry in crypto_entries(crypto_findings, component_index)
             if entry["id"] not in known
         ]
+        crypto_rules = {str(finding.get("rule") or "") for finding in crypto_findings}
+        carried_ids.update((known & crypto_rules) | {entry["id"] for entry in entries})
         if not entries:
             continue
         vulnerabilities.extend(entries)
@@ -575,4 +579,7 @@ def sync_vdr_crypto(
         with open(tmp, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(document, separators=(",", ":")))
         os.replace(tmp, path)
-    return appended
+    unmatched = sum(
+        1 for finding in crypto_findings if str(finding.get("rule") or "") not in carried_ids
+    )
+    return appended, unmatched
