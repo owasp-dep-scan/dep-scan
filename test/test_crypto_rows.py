@@ -502,3 +502,146 @@ def test_each_project_keeps_its_own_agility_summary_and_its_own_name():
     from analysis_lib.findings.schemas import validate
 
     validate("depscan-crypto", json.loads(json.dumps(view)))
+
+
+# --- every surface says the same --------------------------------------------------
+
+
+def test_console_text_report_html_and_mcp_state_the_same_view(
+    recorded_scan, monkeypatch, tmp_path
+):
+    import io
+    from html import unescape
+    from types import SimpleNamespace
+
+    from analysis_lib.findings.schemas import validate
+    from depscan import api
+    from depscan.lib import html_report, pipeline
+    from depscan.lib import report as report_lib
+    from depscan.lib.memory_safety_review import load_records
+    from depscan.mcp_server import tools as mcp_tools
+    from rich.console import Console
+
+    result = api.load_scan(str(recorded_scan))
+    document = crypto_view.view_for_result(result)
+    sections = crypto_view.short_rows(document, cap=1000)
+    lines = [line for section in sections for line in section["rows"]]
+    inventory = next(section for section in sections if section["id"] == "inventory")
+    assert inventory["count"] == len(document["assets"]) == len(inventory["rows"])
+    assert any("SHA-1 at Hashing.cs:16" in line for line in lines)
+
+    # The console short form.
+    console = Console(width=300, record=True, file=io.StringIO())
+    crypto_view.print_short_form(document, console, cap=1000)
+    console_text = console.export_text()
+    for line in lines:
+        assert line in console_text
+
+    # depscan.txt at scan time: the pipeline renders the short form from
+    # the live records, the live findings and the BOM documents of the scan.
+    records, _problem = load_records(str(recorded_scan))
+    ctx = SimpleNamespace(
+        args=SimpleNamespace(no_vuln_table=False),
+        scan_dir=SimpleNamespace(analyzers=result.manifest["analyzers"], stages=[]),
+        scans=[
+            SimpleNamespace(
+                bom_files=[
+                    str(recorded_scan / "sbom-universal.cdx.json"),
+                    str(recorded_scan / "depscan.cbom.json"),
+                ]
+            )
+        ],
+        evidence_records=records,
+        grading_rules=None,
+        depscan_options=result.manifest["options"],
+    )
+    monkeypatch.setitem(pipeline._FINDINGS_WHEN, "crypto", lambda _ctx: True)
+    monkeypatch.setattr(pipeline, "_finding_converter_kwargs", lambda _ctx: {})
+    recorded = Console(width=300, record=True, file=io.StringIO())
+    pipeline._render_crypto(ctx, target=recorded)
+    live = recorded.export_text()
+    for section in sections:
+        if section["count"]:
+            assert f"{section['title']}: {section['count']} item(s)" in live
+
+    # report --level 2 over the saved directory.
+    saved = Console(width=300, record=True, file=io.StringIO())
+    monkeypatch.setattr(report_lib, "console", saved)
+    report_lib._render_crypto_view(result)
+    report_text = saved.export_text()
+    for section in sections:
+        if section["count"]:
+            assert f"{section['title']}: {section['count']} item(s)" in report_text
+
+    # The HTML section.
+    html = html_report.render_documents(
+        findings=[],
+        manifest={"depscanVersion": "7.0.0"},
+        out_path=str(tmp_path / "report.html"),
+        crypto=document,
+    )
+    decoded = unescape(html)
+    for section in crypto_view.short_rows(document, cap=50):
+        if section["count"]:
+            assert f"{section['title']} ({section['count']} item(s))" in decoded
+            for line in section["rows"]:
+                assert line in decoded
+
+    # MCP: pages that concatenate to the same rows, with the same counts,
+    # and every page validates.
+    seen = {"assets": [], "dependencies": [], "findings": [], "notAssessed": []}
+    cursor = None
+    pages = 0
+    while True:
+        args = {"scan_dir": str(recorded_scan), "limit": 7}
+        if cursor:
+            args["cursor"] = cursor
+        page, items, _dir = mcp_tools.list_crypto_tool(args, [str(recorded_scan.parent)])
+        assert items
+        for name in seen:
+            seen[name].extend(page[name])
+        pages += 1
+        cursor = page.get("nextCursor")
+        if not cursor:
+            break
+    assert pages > 1
+    assert seen["assets"] == document["assets"]
+    assert seen["dependencies"] == document["dependencies"]
+    assert seen["notAssessed"] == document["notAssessed"]
+    assert page["total"] == len(document["assets"])
+    assert {a["id"]: a["count"] for a in page["actions"]} == {
+        a["id"]: a["count"] for a in document["actions"]
+    }
+    validate("depscan-crypto", json.loads(json.dumps(document)))
+
+
+def test_the_json_surfaces_validate_on_a_real_scan(recorded_scan, monkeypatch, capfd):
+    import sys
+
+    from analysis_lib.findings.schemas import validate
+    from depscan import api, cli
+    from depscan.lib import report as report_lib
+
+    monkeypatch.setattr(sys, "argv", ["depscan", "crypto", str(recorded_scan), "--format", "json"])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    assert excinfo.value.code == 0
+    validate("depscan-crypto", json.loads(capfd.readouterr().out))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["depscan", "crypto", str(recorded_scan), "--action", "ca", "--format", "json"],
+    )
+    with pytest.raises(SystemExit):
+        cli.main()
+    narrowed = json.loads(capfd.readouterr().out)
+    validate("depscan-crypto", narrowed)
+    assert [action["id"] for action in narrowed["actions"]] == ["ca"]
+
+    result = api.load_scan(str(recorded_scan))
+    captured = {}
+    monkeypatch.setattr(
+        report_lib, "print_json_document", lambda document, stream=None: captured.update(document)
+    )
+    report_lib._run_json_report(result)
+    validate("depscan-report-output", json.loads(json.dumps(captured)))

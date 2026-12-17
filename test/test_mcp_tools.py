@@ -2171,37 +2171,52 @@ def _seed_memory_safety_evidence(scan_dir):
     return findings
 
 
-def test_list_crypto_returns_the_view_through_the_protocol(open_session, make_scan_dir):
-    scan_dir = make_scan_dir("crypto-view")
-    cbom = json.loads(
-        (DATA_DIR / "crypto-pq-readiness" / "openssh" / "openssh.cbom.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    (scan_dir / "depscan.cbom.json").write_text(json.dumps(cbom), encoding="utf-8")
-    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
-    manifest.setdefault("options", {})["crypto"] = {"owner": "platform-team"}
-    (scan_dir / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+def _recorded_crypto_scan(tmp_path, name, crypto=None):
+    """A copy of the recorded crypto scan of the polyglot fixture, with a
+    ``[crypto]`` table in its manifest options when ``crypto`` is given."""
+    import shutil
+
+    scan_dir = tmp_path / name / "reports"
+    shutil.copytree(DATA_DIR / "crypto-rows-scan", scan_dir)
+    if crypto is not None:
+        path = scan_dir / "depscan.manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest.setdefault("options", {})["crypto"] = crypto
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+    return scan_dir
+
+
+def test_list_crypto_returns_the_view_through_the_protocol(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(tmp_path, "crypto-view", {"owner": "platform-team"})
 
     async def scenario(session):
-        return await call_document(
+        first = await call_document(
             session,
             "list_crypto",
-            {"scan_dir": str(scan_dir)},
+            {"scan_dir": str(scan_dir), "limit": 200},
             "depscan-mcp-list_crypto-output",
         )
+        rows = list(first["assets"])
+        cursor = first.get("nextCursor")
+        while cursor:
+            page = await call_document(
+                session,
+                "list_crypto",
+                {"scan_dir": str(scan_dir), "limit": 200, "cursor": cursor},
+                "depscan-mcp-list_crypto-output",
+            )
+            rows.extend(page["assets"])
+            cursor = page.get("nextCursor")
+        return first, rows
 
-    document = drive(open_session, scenario, (scan_dir.parent,))
-    assert document["total"] == 3
+    document, rows = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == len(rows) == 29
     assert document["projectContext"] == {"owner": "platform-team"}
     counts = {action["id"]: action["count"] for action in document["actions"]}
-    assert counts["inventory"] == 3 and counts["triage"] == 2
-    assert {row["name"] for row in document["assets"]} == {
-        "sshd_config",
-        "x25519",
-        "FFDH-2048",
-    }
-    assert document["grounding"]["counts"]["assets"]["total"] == 3
+    assert counts["inventory"] == 29 and counts["resign"] == 3
+    assert {"SHA-1", "AES-GCM", "tls", "RSA-2048"} <= {row["name"] for row in rows}
+    assert {row["owner"] for row in rows} == {"platform-team"}
+    assert document["grounding"]["counts"]["assets"]["total"] == 29
     assert len(document["next"]) >= 2
 
 
@@ -3753,17 +3768,10 @@ def test_propose_triage_is_confined_to_the_allowed_roots(
     assert outside.read_text(encoding="utf-8") == LIVE_ENTRY
 
 
-def test_list_crypto_spills_a_large_project_context(open_session, make_scan_dir):
-    scan_dir = make_scan_dir("crypto-large-context")
-    cbom = json.loads(
-        (DATA_DIR / "crypto-pq-readiness" / "openssh" / "openssh.cbom.json").read_text(
-            encoding="utf-8"
-        )
+def test_list_crypto_spills_a_large_project_context(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(
+        tmp_path, "crypto-large-context", {"owner": "a" * (TOOL_BUDGET_BYTES + 1024)}
     )
-    (scan_dir / "depscan.cbom.json").write_text(json.dumps(cbom), encoding="utf-8")
-    manifest = json.loads((scan_dir / "depscan.manifest.json").read_text(encoding="utf-8"))
-    manifest.setdefault("options", {})["crypto"] = {"owner": "a" * (TOOL_BUDGET_BYTES + 1024)}
-    (scan_dir / "depscan.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     async def scenario(session):
         return await call_document(
