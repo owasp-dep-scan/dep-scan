@@ -1,0 +1,25 @@
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_8b36b60610d3e7::t_02a5482264e6d3 571-572,582-584
+  s_8b36b60610d3e7::t_04a26cbecd710b 531,538-539,542-544,546,568,585
+test/test_crypto_cbom.py
+  s_8b36b60610d3e7::t_04a26cbecd710b 244,246,262-263
+  s_8b36b60610d3e7::t_8a93df48f86e1e 264-266
+depscan/lib/pipeline.py
+  s_8b36b60610d3e7::t_04a26cbecd710b 1533-1535,1538-1543
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a6a506e59d72cbe25760b7d9d00baed6bf5df945",
+  "prompts": {},
+  "sessions": {
+    "s_8b36b60610d3e7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_35d3d061-7aaf-40cc-8ef6-e987c71c60ed",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
