@@ -39,8 +39,8 @@ import json
 import os
 import posixpath
 import re
-from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.evidence import (
     EvidenceAsset,
@@ -64,6 +64,7 @@ from analysis_lib.evidence.adapters import (
     neutral_discriminator,
 )
 from analysis_lib.findings.assets import asset_from_bom_ref, make_asset
+from analysis_lib.findings.crypto_actions import provider_fact_applies, tls_reachable_refs
 
 _ENGINE_BY_ALIAS = {
     "golem": "golem",
@@ -87,6 +88,18 @@ _TOOL_LOCATION_PROPERTIES = {
 
 #: The property that carries a dosai crypto record's own id.
 _DOSAI_ID_PROPERTY = "cdx:dosai:crypto:id"
+
+#: The readiness facts a providing component states that a crypto asset's
+#: records carry beside their own: the first post-quantum library version,
+#: the TLS stack defaults and the SSH implementation defaults. A finding
+#: about the asset then selects on them (``pq_ready_from`` and the view's
+#: readiness cells), without every producer having to repeat them.
+_PROVIDER_FACT_PREFIXES = (
+    "cdx:crypto:pqc:library",
+    "cdx:crypto:tls:default",
+    "cdx:crypto:tls:hybridPq",
+    "cdx:crypto:ssh:default",
+)
 
 #: The properties that show a crypto component was read from a symbol or a
 #: position and not from text matching: an engine's own attribution
@@ -650,6 +663,8 @@ class _Context:
     index: _BomCryptoIndex
     components_by_ref: Dict[str, dict]
     tally: SkipTally
+    #: The bom-refs a TLS protocol asset reaches in this document.
+    tls_reachable: Set[str] = field(default_factory=set)
 
 
 def _context(
@@ -1693,6 +1708,10 @@ def extract_bom(
     ctx = _context(
         "cdxgen", version or "unknown", source, paths, bom.get("components"), None, dependencies
     )
+    ctx.tls_reachable = tls_reachable_refs(
+        bom.get("components"),
+        list(dependencies if dependencies is not None else bom.get("dependencies") or []),
+    )
     records = []
     for component in bom.get("components"):
         component = as_dict(component)
@@ -1703,6 +1722,26 @@ def extract_bom(
         except (TypeError, ValueError, AttributeError, KeyError, IndexError):
             ctx.tally.add("BOM crypto components that could not be read")
     return _finished(records, paths, ctx.tally)
+
+
+def _key_algorithm_class(crypto: dict, components_by_ref: Dict[str, dict]) -> str:
+    """The IR 8547 class of the algorithm a key material names (its
+    ``algorithmRef`` or the algorithm entries of its related assets), as
+    cdxgen wrote it on that algorithm component; a key carries no class of
+    its own. Empty when the BOM holds no such algorithm."""
+    material = as_dict(crypto.get("relatedCryptoMaterialProperties"))
+    refs = [as_str(material.get("algorithmRef"))]
+    for related in as_list(material.get("relatedCryptographicAssets")):
+        related = as_dict(related)
+        if as_str(related.get("type")) == "algorithm":
+            refs.append(as_str(related.get("ref")))
+    for ref in refs:
+        algorithm = components_by_ref.get(ref) if ref else None
+        if algorithm is not None:
+            values = _properties(algorithm).get("cdx:crypto:pqc:class") or []
+            if values and as_str(values[0]):
+                return as_str(values[0])
+    return ""
 
 
 def _bom_component_records(
@@ -1734,6 +1773,21 @@ def _bom_component_records(
                 ),
             )
         )
+    # A component the dependencies link as the provider of this asset
+    # (``provides``) contributes its readiness facts, unless the asset
+    # states the same fact itself.
+    provider_ref = ctx.index.provides.get(as_str(component.get("bom-ref")))
+    provider = ctx.components_by_ref.get(provider_ref) if provider_ref else None
+    provider_facts: Dict[str, List[str]] = {}
+    if isinstance(provider, dict):
+        protocol_type = as_str(as_dict(crypto.get("protocolProperties")).get("type"))
+        for name, values in _properties(provider).items():
+            if (
+                name.startswith(_PROVIDER_FACT_PREFIXES)
+                and name not in properties
+                and provider_fact_applies(name, as_str(crypto.get("assetType")), protocol_type)
+            ):
+                provider_facts[name] = values
     records = []
     for occurrence in occurrences or [{}]:
         rel = _relative_file(ctx.paths, occurrence.get("location"), source_root)
@@ -1744,10 +1798,20 @@ def _bom_component_records(
             {
                 key: value
                 for key, value in {
+                    **_bom_attributes(provider_facts),
                     **_bom_attributes(properties),
                     "algorithm": as_str(component.get("name")),
                     "primitive": as_str(
                         as_dict(crypto.get("algorithmProperties")).get("primitive")
+                    ),
+                    "assetType": as_str(crypto.get("assetType")),
+                    "protocolType": as_str(as_dict(crypto.get("protocolProperties")).get("type")),
+                    "materialType": as_str(
+                        as_dict(crypto.get("relatedCryptoMaterialProperties")).get("type")
+                    ),
+                    "keyAlgorithmClass": _key_algorithm_class(crypto, ctx.components_by_ref),
+                    "tlsReachable": (
+                        "true" if as_str(component.get("bom-ref")) in ctx.tls_reachable else ""
                     ),
                     "location": spelling,
                 }.items()

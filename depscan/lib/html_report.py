@@ -762,6 +762,17 @@ def memory_safety_view(memory_safety: Optional[Dict[str, Any]]) -> Dict[str, Any
     return memory_safety_review.view(memory_safety)
 
 
+def crypto_view(crypto: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The crypto section's tables as rows of text, the same short-form
+    rows the console and ``depscan.txt`` print, or an empty dictionary
+    when the report was given no crypto document."""
+    if not crypto:
+        return {}
+    from depscan.lib import crypto_view as crypto_view_lib
+
+    return crypto_view_lib.html_view(crypto)
+
+
 def build_context(
     *,
     findings: Any,
@@ -774,6 +785,7 @@ def build_context(
     services: Optional[List[Dict[str, Any]]] = None,
     ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     memory_safety: Optional[Dict[str, Any]] = None,
+    crypto: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """The template context for one report, from the four documents.
 
@@ -846,6 +858,7 @@ def build_context(
         "services": services or [],
         "ai_inventory": ai_inventory or {},
         "memory_safety": memory_safety_view(memory_safety),
+        "crypto": crypto_view(crypto),
         "baseline": markdown_report.baseline_section_data(diff, focus),
         "orders": {
             "severity": list(SEVERITY_ORDER),
@@ -895,6 +908,7 @@ def render_documents(
     services: Optional[List[Dict[str, Any]]] = None,
     ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     memory_safety: Optional[Dict[str, Any]] = None,
+    crypto: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Render the page from the four documents and write ``out_path``.
 
@@ -913,6 +927,7 @@ def render_documents(
         services=services,
         ai_inventory=ai_inventory,
         memory_safety=memory_safety,
+        crypto=crypto,
     )
     environment = Environment(
         loader=FileSystemLoader(_TEMPLATE_DIR),

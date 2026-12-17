@@ -85,6 +85,36 @@ def test_a_repeated_property_name_keeps_every_value():
     ]
 
 
+def test_a_crypto_asset_carries_its_providers_readiness_facts():
+    provider = {
+        "type": "library",
+        "name": "bcprov-jdk18on",
+        "version": "1.78.1",
+        "bom-ref": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1",
+        "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1",
+        "properties": [
+            {"name": "cdx:crypto:pqc:libraryReadyFrom", "value": "1.79"},
+            {"name": "cdx:crypto:pqc:libraryHasPqApi", "value": "false"},
+        ],
+    }
+    asset = _component(
+        "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+        "SHA-256",
+        oid="2.16.840.1.101.3.4.2.1",
+    )
+    bom = {
+        "bomFormat": "CycloneDX",
+        "components": [provider, asset],
+        "dependencies": [{"ref": provider["bom-ref"], "provides": [asset["bom-ref"]]}],
+    }
+    record = crypto_adapter.extract_bom(
+        bom, source="bom.json", dependencies=bom["dependencies"]
+    ).records[0]
+    assert record.attributes["cdx:crypto:pqc:libraryReadyFrom"] == "1.79"
+    assert record.attributes["cdx:crypto:pqc:libraryHasPqApi"] == "false"
+    assert record.subject.purls == ["pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1"]
+
+
 def test_pqc_and_cnsa_annotations_do_not_attribute_a_text_match():
     """A hand-built shape after atom's Java SHA-1 component: it carries the
     cdx:crypto:pqc:* and cnsa:status annotations and no symbol or position,

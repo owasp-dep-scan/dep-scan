@@ -33,6 +33,40 @@
           "env": {"type": "object", "additionalProperties": {"type": "string"}}
         }
       }
+    },
+    "cryptoSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "description": "Where the [crypto] table of the next scan comes from: the depscan.toml file that carries it (with its path), or not set when no table is given.",
+      "properties": {
+        "source": {"enum": ["depscan.toml", "checks or profile", "not set"]},
+        "path": {"type": "string", "minLength": 1}
+      }
+    },
+    "crypto": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The [crypto] project context table of depscan.toml as the scan reads it; empty when it is not set.",
+      "properties": {
+        "data_lifetime_years": {"type": "integer", "minimum": 0},
+        "impact": {"type": "string", "enum": ["low", "moderate", "high"]},
+        "owner": {"type": "string"},
+        "internet_facing": {"type": "boolean"},
+        "non_upgradable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "purl": {"type": "string"},
+              "image": {"type": "string"},
+              "path": {"type": "string"},
+              "reason": {"type": "string"}
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {

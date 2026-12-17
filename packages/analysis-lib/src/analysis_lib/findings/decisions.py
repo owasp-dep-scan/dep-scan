@@ -33,6 +33,7 @@ from datetime import date, datetime, time, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib import crypto_versions
 from analysis_lib.findings.fingerprint import normalise_purl, normalise_rule
 from analysis_lib.findings.placement import (
     Placement,
@@ -276,6 +277,16 @@ class TriageEntry:
     proposed_by: Optional[str] = None
     created: Optional[str] = None
     expires: Optional[str] = None
+    #: Who owns working the finding (the accountable person or team,
+    #: distinct from the author who recorded the decision).
+    owner: Optional[str] = None
+    #: The mitigation in place or planned while the finding stands, in
+    #: plain words: isolation, a compensating control, a refresh plan.
+    mitigation: Optional[str] = None
+    #: When the work this decision accepts or schedules is due. Unlike
+    #: ``expires``, which ends the decision, ``due`` is a deadline on a
+    #: decision that stays live until it is worked.
+    due: Optional[str] = None
     #: Where the entry came from: the decisions file, or the name of the VEX
     #: document it was loaded from.
     source: str = "decisions file"
@@ -325,6 +336,9 @@ class TriageEntry:
                 "proposed_by",
                 "created",
                 "expires",
+                "owner",
+                "mitigation",
+                "due",
             )
         )
 
@@ -354,6 +368,9 @@ class TriageEntry:
             proposed_by=(str(document["proposed_by"]) if document.get("proposed_by") else None),
             created=str(document["created"]) if document.get("created") else None,
             expires=str(document["expires"]) if document.get("expires") else None,
+            owner=str(document["owner"]) if document.get("owner") else None,
+            mitigation=str(document["mitigation"]) if document.get("mitigation") else None,
+            due=str(document["due"]) if document.get("due") else None,
             source=source,
         )
 
@@ -735,7 +752,7 @@ def _semantic_problems(document: Dict[str, Any]) -> List[Problem]:
                     problems.append(
                         (("triage", index, "justification"), message + ", ".join(JUSTIFICATIONS))
                     )
-                for key in ("created", "expires"):
+                for key in ("created", "expires", "due"):
                     if isinstance(entry.get(key), str) and parse_rfc3339(entry[key]) is None:
                         message = f"{entry[key]!r} is not an RFC 3339 date-time; {_DATE_HINT}"
                         problems.append((("triage", index, key), message))
@@ -822,6 +839,9 @@ def _entry_from_document(index: int, entry: Dict[str, Any]) -> TriageEntry:
         proposed_by=entry.get("proposed_by"),
         created=entry.get("created"),
         expires=entry.get("expires"),
+        owner=entry.get("owner"),
+        mitigation=entry.get("mitigation"),
+        due=entry.get("due"),
     )
 
 
@@ -1316,6 +1336,68 @@ def _fact_crypto_kind(finding, key, value, context) -> bool:
     return finding_properties_map(finding).get("crypto.kind", "") == str(value)
 
 
+def _fact_crypto_function(finding, key, value, context) -> bool:
+    return finding_properties_map(finding).get("crypto:primitive", "") == str(value)
+
+
+def _fact_crypto_property(name):
+    def evaluate(finding, key, value, context) -> bool:
+        return finding_properties_map(finding).get(name, "") == str(value)
+
+    return evaluate
+
+
+_fact_crypto_class = _fact_crypto_property("crypto:pqc-class")
+_fact_cnsa_status = _fact_crypto_property("crypto:cnsa-status")
+_fact_pqc_action = _fact_crypto_property("crypto:pqc-action")
+
+
+def _fact_pq_ready_from(finding, key, value, context) -> bool:
+    """The library's first post-quantum version, compared with the version
+    rules of the finding's package ecosystem (``1.79`` is ``1.79.0``)."""
+    stated = finding_properties_map(finding).get("crypto:pq-ready-from", "")
+    if not stated:
+        return False
+    purl_types = {
+        crypto_versions.purl_type_of(component)
+        for component in finding.get("components") or []
+        if isinstance(component, str)
+    } - {""}
+    return any(
+        crypto_versions.same_version(stated, str(value), purl_type)
+        for purl_type in (purl_types or {""})
+    )
+
+
+_fact_effective_kex = _fact_crypto_property("crypto:effective-kex")
+
+
+def due_has_passed(due: Any) -> bool:
+    """Whether an RFC 3339 ``due`` timestamp is already past. A missing or
+    unreadable value is not past; a timestamp without a zone is read as
+    UTC."""
+    text = str(due or "").strip()
+    if not text:
+        return False
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment < datetime.now(timezone.utc)
+
+
+def decision_is_overdue(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's triage decision states a ``due`` that is past."""
+    triage = finding.get("triage")
+    return due_has_passed(triage.get("due") if isinstance(triage, dict) else None)
+
+
+def _fact_overdue(finding, key, value, context) -> bool:
+    return decision_is_overdue(finding) is bool(value)
+
+
 def _fact_fixable(finding, key, value, context) -> bool:
     return finding_is_fixable(finding) is bool(value)
 
@@ -1356,6 +1438,13 @@ _FACT_EVALUATORS = {
     "usage_data": _fact_usage_data,
     "audit_mode": _fact_audit_mode,
     "crypto_kind": _fact_crypto_kind,
+    "crypto_function": _fact_crypto_function,
+    "crypto_class": _fact_crypto_class,
+    "cnsa_status": _fact_cnsa_status,
+    "pqc_action": _fact_pqc_action,
+    "pq_ready_from": _fact_pq_ready_from,
+    "effective_kex": _fact_effective_kex,
+    "overdue": _fact_overdue,
     "fixable": _fact_fixable,
     "rule": _fact_rule,
     "purl": _fact_purl,
@@ -2178,6 +2267,9 @@ def _component_decision(entry: TriageEntry) -> Dict[str, Any]:
         ("approver", entry.approver),
         ("proposedBy", entry.proposed_by),
         ("expires", entry.expires),
+        ("owner", entry.owner),
+        ("mitigation", entry.mitigation),
+        ("due", entry.due),
     ):
         if value:
             decision[key] = str(value)
@@ -2339,6 +2431,9 @@ def annotate_vdr_analysis(
                 ("approver", "approver"),
                 ("proposed-by", "proposed_by"),
                 ("expires", "expires"),
+                ("owner", "owner"),
+                ("mitigation", "mitigation"),
+                ("due", "due"),
             ):
                 values = {getattr(entry, attribute) for entry in decided.values()}
                 value = next(iter(values))

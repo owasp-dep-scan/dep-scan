@@ -1,0 +1,598 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "AES",
+          "cryptoFunctions": [
+            "encrypt"
+          ],
+          "mode": "gcm",
+          "nistQuantumSecurityLevel": 1,
+          "primitive": "ae"
+        },
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.1.6"
+      },
+      "description": "NIST Algorithm",
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "nameSource=literal; primitive=ae; cryptoFunction=encrypt",
+            "line": 5,
+            "location": "app.js",
+            "symbol": "node:crypto.createCipheriv"
+          }
+        ]
+      },
+      "name": "AES-128-GCM",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:algorithmSource",
+          "value": "literal"
+        },
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "1"
+        },
+        {
+          "name": "cdx:crypto:agility:providerPluggable",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:primitive",
+          "value": "ae"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:5:15"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.createCipheriv"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "classicalSecurityLevel": 112,
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "nistQuantumSecurityLevel": 0,
+          "parameterSetIdentifier": "2048"
+        },
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.1.1"
+      },
+      "description": "Rivest, Shamir and Adleman (RSA) encryption (and signing)",
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "nameSource=literal; cryptoFunction=keygen",
+            "line": 6,
+            "location": "app.js",
+            "symbol": "node:crypto.generateKeyPairSync"
+          }
+        ]
+      },
+      "name": "RSA-2048",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:algorithmSource",
+          "value": "literal"
+        },
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "1"
+        },
+        {
+          "name": "cdx:crypto:agility:providerPluggable",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-public-key"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768 (key establishment) or ML-DSA-65 (signatures)"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (ECDSA, RSA [FIPS186]) and Table 4 (elliptic-curve DH and MQV [SP80056A], RSA [SP80056B]): the key algorithm alone does not say which use applies, and both tables give the same transition"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:6:34"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.generateKeyPairSync"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "SHA-2",
+          "nistQuantumSecurityLevel": 2,
+          "primitive": "hash"
+        },
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.2.1"
+      },
+      "description": "NIST Algorithm",
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "nameSource=literal; primitive=hash",
+            "line": 7,
+            "location": "app.js",
+            "symbol": "node:crypto.sign"
+          },
+          {
+            "additionalContext": "primitive=hash",
+            "line": 7,
+            "location": "app.js",
+            "symbol": "node:crypto.sign:hash"
+          }
+        ]
+      },
+      "name": "SHA-256",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:algorithmSource",
+          "value": "literal"
+        },
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "1"
+        },
+        {
+          "name": "cdx:crypto:agility:providerPluggable",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:7:12"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.sign"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.sign:hash"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/SHA256-RSA@1.2.840.113549.1.1.11",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "RSASSA-PKCS1",
+          "cryptoFunctions": [
+            "sign"
+          ],
+          "nistQuantumSecurityLevel": 0,
+          "padding": "pkcs1v15",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.1.11"
+      },
+      "description": "Secure Hash Algorithm 256 (SHA256) with Rivest, Shamir and Adleman (RSA) encryption",
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "primitive=signature; cryptoFunction=sign",
+            "line": 7,
+            "location": "app.js",
+            "symbol": "node:crypto.sign"
+          }
+        ]
+      },
+      "name": "SHA256-RSA",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:padding",
+          "value": "pkcs1v15"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-signature"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacementApi",
+          "value": "generateKeyPairSync('ml-dsa-65')"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacementMinRuntime",
+          "value": "node@24.6.0"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (quantum-vulnerable digital signature algorithms): ECDSA and RSA at >= 112 bits, EdDSA at >= 128 bits of classical security strength [FIPS186]; the SM2 rows are not in Table 2 but section 4.1.1 governs them all the same: a public-key signature over a pre-quantum public key is deprecated after 2030 and disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:primitive",
+          "value": "signature"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:7:12"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.sign"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/related-crypto-material/private-key/js:app.js:6:34",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "relatedCryptographicAssets": [
+            {
+              "ref": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+              "type": "algorithm"
+            },
+            {
+              "ref": "crypto/algorithm/SHA256-RSA@1.2.840.113549.1.1.11",
+              "type": "algorithm"
+            },
+            {
+              "ref": "crypto/related-crypto-material/public-key/js:app.js:6:34",
+              "type": "publicKey"
+            }
+          ],
+          "size": 2048,
+          "type": "private-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app.js"
+          }
+        ]
+      },
+      "name": "private-key@app.js:6:34",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:keyOrigin",
+          "value": "generated"
+        },
+        {
+          "name": "cdx:crypto:keyScope",
+          "value": "module"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:6:34"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.generateKeyPairSync"
+        },
+        {
+          "name": "cdx:evidence:occurrences:declaration",
+          "value": "app.js"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/related-crypto-material/public-key/js:app.js:6:34",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "relatedCryptographicAssets": [
+            {
+              "ref": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+              "type": "algorithm"
+            },
+            {
+              "ref": "crypto/related-crypto-material/private-key/js:app.js:6:34",
+              "type": "privateKey"
+            }
+          ],
+          "size": 2048,
+          "type": "public-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app.js"
+          }
+        ]
+      },
+      "name": "public-key@app.js:6:34",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:keyOrigin",
+          "value": "generated"
+        },
+        {
+          "name": "cdx:crypto:keyScope",
+          "value": "module"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:6:34"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.generateKeyPairSync"
+        },
+        {
+          "name": "cdx:evidence:occurrences:declaration",
+          "value": "app.js"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/related-crypto-material/secret-key/js:app.js:3:12",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "secret-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app.js"
+          }
+        ]
+      },
+      "name": "secret-key@app.js:3:12",
+      "properties": [
+        {
+          "name": "cdx:crypto:keyOrigin",
+          "value": "unknown"
+        },
+        {
+          "name": "cdx:crypto:keyScope",
+          "value": "module"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:3:12"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.createSecretKey"
+        },
+        {
+          "name": "cdx:evidence:occurrences:declaration",
+          "value": "app.js"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/related-crypto-material/secret-key/js:app.js:9:13",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "secret-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app.js"
+          }
+        ]
+      },
+      "name": "secret-key@app.js:9:13",
+      "properties": [
+        {
+          "name": "cdx:crypto:keyOrigin",
+          "value": "literal"
+        },
+        {
+          "name": "cdx:crypto:keyOriginLocation",
+          "value": "app.js:9:48"
+        },
+        {
+          "name": "cdx:crypto:keyScope",
+          "value": "module"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "app.js:9:13"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "js-ast:node:crypto.createSecretKey"
+        },
+        {
+          "name": "cdx:evidence:occurrences:declaration",
+          "value": "app.js"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "app.js"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [],
+      "provides": [
+        "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6",
+        "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+        "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+        "crypto/algorithm/SHA256-RSA@1.2.840.113549.1.1.11",
+        "crypto/related-crypto-material/private-key/js:app.js:6:34",
+        "crypto/related-crypto-material/public-key/js:app.js:6:34",
+        "crypto/related-crypto-material/secret-key/js:app.js:3:12",
+        "crypto/related-crypto-material/secret-key/js:app.js:9:13"
+      ],
+      "ref": "pkg:npm/secretprobe@1.0.0"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:npm/secretprobe@1.0.0",
+      "group": "",
+      "name": "secretprobe",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "3"
+        },
+        {
+          "name": "cdx:crypto:agility:literalCount",
+          "value": "3"
+        },
+        {
+          "name": "cdx:crypto:agility:unassessedUses",
+          "value": "2"
+        },
+        {
+          "name": "cdx:crypto:agility:usesTotal",
+          "value": "5"
+        },
+        {
+          "name": "cdx:crypto:skippedAlgorithmCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:crypto:skippedAlgorithms",
+          "value": "des-cbc"
+        }
+      ],
+      "purl": "pkg:npm/secretprobe@1.0.0",
+      "type": "application",
+      "version": "1.0.0"
+    }
+  },
+  "specVersion": "1.7",
+  "version": 2
+}

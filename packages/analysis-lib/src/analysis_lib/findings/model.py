@@ -172,6 +172,9 @@ class Triage(_SchemaObject):
     proposed_by: Optional[str] = None
     created: Optional[str] = None
     expires: Optional[str] = None
+    owner: Optional[str] = None
+    mitigation: Optional[str] = None
+    due: Optional[str] = None
 
 
 @dataclass

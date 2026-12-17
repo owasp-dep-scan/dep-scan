@@ -95,6 +95,31 @@ def test_no_hyphenated_attribute_is_set(tmp_path):
     assert args.bom_dir == "/fromtoml"
 
 
+def test_a_crypto_table_lands_unflattened_and_validates(tmp_path):
+    """The [crypto] project context table is kept whole on the crypto dest
+    the way [tools] is, and its validator reads every key it carries."""
+    from depscan.cli_options import build_parser
+    from depscan.lib.crypto_settings import validate
+
+    toml_text = (
+        "[crypto]\n"
+        "data_lifetime_years = 25\n"
+        'impact = "high"\n'
+        'owner = "platform-team"\n'
+        "internet_facing = true\n"
+        "\n"
+        "[[crypto.non_upgradable]]\n"
+        'path = "legacy/"\n'
+        'reason = "vendor frozen firmware"\n'
+    )
+    args = _parse_with_config(build_parser(), toml_text, [], tmp_path)
+    assert args.crypto["impact"] == "high"
+    normalized = validate(args.crypto)
+    assert normalized["data_lifetime_years"] == 25
+    assert normalized["non_upgradable"][0]["subject"] == "legacy/"
+    assert normalized["non_upgradable"][0]["reason"] == "vendor frozen firmware"
+
+
 def test_a_spec_version_key_is_warned_about_and_ignored(tmp_path, caplog):
     """dep-scan writes CycloneDX 1.7 only; an older depscan.toml's
     spec-version key sets nothing, and the scan says so."""

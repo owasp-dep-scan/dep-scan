@@ -71,7 +71,7 @@ def test_bare_depscan_is_a_usage_error(monkeypatch, capsys):
     captured = capsys.readouterr()
     assert "usage: depscan" in captured.err
     assert (
-        "{scan,report,why,query,diff,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}"
+        "{scan,report,why,query,diff,crypto,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help}"
         in captured.err
     )
 

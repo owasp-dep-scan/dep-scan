@@ -1,0 +1,124 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1?type=jar",
+      "description": "The Bouncy Castle Crypto package is a Java implementation of cryptographic algorithms. This jar contains JCE provider and lightweight API for the Bouncy Castle Cryptography APIs for JDK 1.8 and up.",
+      "evidence": {
+        "identity": [
+          {
+            "concludedValue": "pom.xml",
+            "confidence": 0.5,
+            "field": "purl",
+            "methods": [
+              {
+                "confidence": 0.5,
+                "technique": "manifest-analysis",
+                "value": "pom.xml"
+              }
+            ]
+          }
+        ]
+      },
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/bcgit/bc-java"
+        }
+      ],
+      "group": "org.bouncycastle",
+      "licenses": [
+        {
+          "license": {
+            "name": "Bouncy Castle Licence",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Unstated License"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "false"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "false"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "false"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "name": "bcprov-jdk18on",
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:libraryHasPqApi",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryReadyFrom",
+          "value": "1.79"
+        },
+        {
+          "name": "cdx:crypto:pqc:librarySource",
+          "value": "bcprov@1.79"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Unstated License"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "pom.xml"
+        }
+      ],
+      "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1?type=jar",
+      "scope": "required",
+      "tags": [
+        "api",
+        "crypto",
+        "framework",
+        "jce"
+      ],
+      "type": "framework",
+      "version": "1.78.1"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [
+        "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1?type=jar"
+      ],
+      "ref": "pkg:maven/example/bcprobe@1.0?type=jar"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1?type=jar"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:maven/example/bcprobe@1.0?type=jar",
+      "group": "example",
+      "name": "bcprobe",
+      "properties": [
+        {
+          "name": "internal:SrcFile",
+          "value": "pom.xml"
+        }
+      ],
+      "purl": "pkg:maven/example/bcprobe@1.0?type=jar",
+      "type": "application",
+      "version": "1.0"
+    }
+  },
+  "specVersion": "1.7",
+  "version": 2
+}

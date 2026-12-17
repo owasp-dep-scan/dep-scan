@@ -79,6 +79,67 @@ A language with a not-assessed reading is never a clean one. A gate with `[[requ
 
 Producers that read structured records (golem, rusi, kosi, dosai) report a confidence of their own, and dep-scan keeps it. Java and Python algorithms come from matching algorithm names in text, because atom does not yet report structured crypto records for them. Records built from those matches carry low confidence and a `low-confidence` caveat that says so. Treat them as leads to confirm in the source, and raise the confidence floor of a gate (`confidence` selector) only knowing that these two languages sit below it.
 
+## The migration view
+
+`depscan crypto [scan-dir]` lays a saved scan out under the six actions of the NSA advisory of 2 December 2026, in cdxgen's ids and titles: `inventory`, `tls`, `ca`, `resign`, `update` and `triage`. One row per algorithm use shows its function, places, reach and exposure, its IR 8547 class and CNSA status, the deadline they carry, and the next step the toolchain states (the replacement algorithm and API, the version whose TLS default turns hybrid, the first post-quantum library version, or a rule's mitigation). Items rank by function (key establishment first while the protected data must stay secret for years), exposure, misuse over migration, and deadline. There is no readiness score anywhere.
+
+```bash
+depscan crypto ./reports
+depscan crypto ./reports --action tls
+depscan crypto ./reports --policy cnsa-2.0 --format json
+depscan crypto ./reports --export csv -o inventory.csv
+```
+
+`--action` shows one action; `--policy nist-ir-8547|cnsa-2.0` selects the policy profile the view is built under and ranks by. Under `nist-ir-8547` an asset is a migration row when its IR 8547 class is a quantum-vulnerable or below-strength one, and ranks by the IR 8547 deadline; under `cnsa-2.0` it is a migration row when its CNSA status is not `cnsa-2.0`, and assets outside CNSA 2.0 rank ahead of CNSA 1.0 ones. An asset the policy does not select stays in the inventory only, and the view says how many were set aside (`policySelection` in the JSON export, a policy line in the text, HTML and MCP forms). An asset the policy's fact says nothing about stays selected. The policy and the `--since` availability statement are carried into the JSON and CSV export; the rule findings are those the scan's own `cbom-pqc` run produced. `--since <baseline>` is accepted and states that the comparison is not available until the progress view. `--export csv|json` writes the inventory, one row per algorithm use followed by one readiness row per dependency that carries a readiness fact (`rowType` tells them apart; `component` and `version` name the component that owns the use, and `algorithm` is the algorithm family or the protocol version), with cdxgen's `cbomCsv` columns first (`component,version,algorithm,oid,function,keySize,location,exposure`) and dep-scan's after them (`rowType`, `project`, `purl`, `primitive`, class, CNSA status, reach, exposure axis, grade, data lifetime, impact, owner, mitigation, decision, due, next step, deadline and the readiness facts). The level 2 report, `depscan.txt`, the HTML report and the `list_crypto` MCP tool state the same short form from the same builder.
+
+Paths are spelled from the scanned root everywhere: when a project sits in a subdirectory (`go/` in a monorepo), the crypto stage reads golem's, rusi's and kosi's paths from the root, so `go/main.go` is one place whichever producer saw it. A saved scan from before that change holds records with module-relative paths; the view reads such a record file as the tail of the one file a BOM component names (`main.go` as `go/main.go`) and leaves it as written when no file or more than one fits. A Go module's own classical TLS default is one item under the TLS action, and the TLS assets of its source files stay in the inventory and are not listed again under it.
+
+A scan whose crypto analysis did not run renders as not assessed with the manifest's reason, and a scan that assessed a language and found no cryptographic assets in it says so in those words; neither reads as "nothing to migrate".
+
+## Project context and owners
+
+Facts that decide priority cannot be read from code. A `[crypto]` table in `depscan.toml` records them per project:
+
+```toml
+[crypto]
+data_lifetime_years = 25
+impact = "high"
+owner = "platform-team"
+internet_facing = true
+
+[[crypto.non_upgradable]]
+path = "legacy/"
+reason = "vendor frozen firmware"
+```
+
+`impact` is `low`, `moderate` or `high`. Each `non_upgradable` entry names exactly one subject (`purl`, `image` or `path`) and the reason it cannot be upgraded; those items sit under the `triage` action with their reason. An unknown key in the table is refused before a scan starts, naming the keys the table carries. The values reach the migration view and its ranking and the inventory export. The view reads the table only from the validated scan manifest recorded when the scan ran, and a table a BOM carries is never read as project context, so a document someone else wrote cannot change the ranking or move an item out of the triage list. A value the manifest does not hold is not assessed. The scan CBOM also carries the values as `depscan:crypto:*` properties for other tools to read; dep-scan does not read them back. A migration row ranks by the project's data lifetime against the row's deadline year, and an item whose deadline year has passed is marked overdue. An `impact` of `high` or an `internet_facing = true` puts an item at the top exposure rank, and `internet_facing = false` lowers a likely exposure. Dependency rows carry the same context, owner and decision as asset rows.
+
+`depscan config show` prints the table the next scan will read and says where it comes from: a `Crypto table: depscan.toml (<path>)` line in the text form and a `cryptoSource` object (`source`, and `path` for a file) in the JSON form, or `not set` when no table is given.
+
+A triage decision on a crypto finding can also carry who owns working it, what mitigates it while it stands, and when the work is due:
+
+```bash
+depscan triage set <finding-id> --state in_triage --author alice \
+  --owner netops --mitigation "isolated behind the jump host" --due 2027-01-01T00:00:00Z
+```
+
+`owner`, `mitigation` and `due` ride on the finding's `triage` object and, for advisory findings, into the VDR as `depscan:triage:*` properties beside `expires`. A crypto finding is never a VDR entry, because the VDR lists advisories, so the owner, mitigation and due date of a crypto decision reach four places and not the VDR: the `triage` object of the finding in `depscan.findings.json`, the `depscan:triage:*` properties on the component in the scan CBOM (plain properties when the decision covers every use of the asset, per-location ones when it covers one), the owner, mitigation, decision and due columns of `depscan crypto --export`, and the rows of the view in the console, `depscan.txt`, the level 2 report, the HTML report and the MCP tool. Were a crypto finding ever written into the VDR, the VDR writer would carry the same three values as properties of its entry. `due` is a deadline on a decision that stays live; unlike `expires` it does not end the decision. The view marks a row whose `due` has passed as overdue (an `overdue` column in the export), and a gate can fail on it: `depscan scan --fail-on overdue=true,category=crypto` fails when any crypto finding carries a decision whose `due` is in the past. `overdue=false` selects the findings without such a decision. A decision that suppresses its finding (`not_affected`, `false_positive`, `resolved`) takes the finding out of the gate, so a late due date on it never fails the run, and a decision without a `due` is never overdue.
+
+## Readiness facts
+
+Under the TLS and Software actions, the view shows per asset use and per dependency the facts that say how hard each item is to move, each read from the properties cdxgen writes and each either stated or not assessed with its reason:
+
+- whether the algorithm is hard-coded or chosen through configuration (cdxgen's `cdx:crypto:agility:algorithmSource` per use, with its call sites and whether the runtime's provider can be swapped), stated in plain words such as "hard-coded (the algorithm name is a literal in the code)" or "configurable (the algorithm name is read from configuration)", in the readiness facts, in the `agility` export column and in the JSON `readiness.agility.summary`. The project's own summary on the BOM metadata component is shown as one `Agility:` line in the console, `depscan.txt`, the level 2 report and the HTML report, and as `projectAgility.summary` in the JSON views and the JSON export ("3 of 5 use(s) state how the algorithm is chosen: 3 hard-coded; 2 not assessed"). cdxgen reports it only for uses whose producer records a name source, so every other use, and a scan with no summary at all, reads "not assessed (cdxgen#4968: ...)" instead of a guess;
+- the first version of the crypto library in use that offers ML-KEM or ML-DSA, and whether the installed version is on it (`cdx:crypto:pqc:libraryReadyFrom`);
+- the hybrid default of the runtime or TLS stack at the installed version (`cdx:crypto:tls:defaultKeyExchange`, with its groups and the version whose default turns hybrid);
+- the effective key exchange, resolved observed over configured over default (`cdx:crypto:tls:effectiveKeyExchange`, and the `ssh:` spelling for SSH);
+- forward secrecy, when cdxgen classifies the configured cipher suites;
+- for SSH, the implementation's default key exchange at its version and any configured `KexAlgorithms` list. The default describes the implementation, not the connection, so it sits under no action by itself; a TLS provider default is applied only to TLS protocol assets, never to SSH or other protocols.
+
+A dependency is placed the way cdxgen's migration view places it: a classical default under the TLS action, a library whose installed version has no post-quantum API under the Software action with the package's own name, and a `non_upgradable` entry under triage. Versions are compared with the ordering of the package's ecosystem (Maven, PyPI, Go, Debian and npm each have their own), and a version the ordering cannot read is shown as not assessed, not guessed. Only public and private keys are placed under re-signing; a key's class comes from its algorithm or its related algorithm entry. In a container image, an operating-system package (deb, rpm or apk) that carries a classical TLS default, or inherits one from the system OpenSSL, gets the step "move the base image <image> to one that ships openssl 3.5.0 or later": cdxgen states the library and the version that turns the hybrid default on, and the package itself cannot be bumped past what the base image ships. Outside an image the step stays "upgrade to 3.5.0 or later".
+
+Select on them in a gate or a query: `pq_ready_from=1.79` for findings whose library first offers a post-quantum API at 1.79 (compared per ecosystem, so `1.79` matches `1.79.0` for Maven and does not match `1.790`), `effective_kex=classical|hybrid-pq|pre-standard-hybrid` for findings whose asset resolves to that kind of exchange. A value outside that set is refused with the list of accepted ones. `pqc_action` reads the asset's own placement, so a finding and the view agree on the action, except that the finding does not know the project's `non_upgradable` entries. The full selector set for crypto findings is `crypto_kind`, `crypto_function`, `crypto_class` (the IR 8547 class), `cnsa_status`, `asset_type`, `pqc_action` (the migration action a migration finding sits under), `pq_ready_from`, `effective_kex` and `overdue`, so a release gate can say "no new quantum-vulnerable key establishment" over a diff. The bundled focus rules include reached and exposed crypto misuse after the vulnerability rows; migration findings stay out of the focus set unless your own rules select them.
+
 ## Redaction
 
 The producers report where key material and secrets are used, never their values, and dep-scan keeps it that way. A key file is named by its location and kind, and a password in a connection string or a key in a `.env` file is not read into any record. As a second guard, every attribute a record keeps passes a filter that replaces a PEM block or a long base64 string with `<redacted material>`, drops the value of a field named `value`, `secret`, `password`, `keyMaterial` or `privateKey`, and counts each drop in a caveat. Paths are relative to the scanned tree, and a home directory in a path is written as `~`. The test suite scans a tree holding a private key, a password in a connection string and an API key in a `.env` file, then searches every file of the scan directory for the three values.

@@ -1,0 +1,264 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "crypto/related-crypto-material/private-key/ec.key",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "algorithmRef": "crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256",
+          "format": "SEC1",
+          "size": 256,
+          "type": "private-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "ec.key"
+          }
+        ]
+      },
+      "name": "ec.key",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:keyAlgorithmOid",
+          "value": "1.2.840.10045.2.1"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "generic"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "ec.key"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/related-crypto-material/private-key/server.key",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "algorithmRef": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+          "format": "PKCS8",
+          "size": 2048,
+          "type": "private-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "server.key"
+          }
+        ]
+      },
+      "name": "server.key",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:keyAlgorithmOid",
+          "value": "1.2.840.113549.1.1.1"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "generic"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "server.key"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/EC-P256@1.2.840.10045.2.1-P256",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "ECDSA",
+          "classicalSecurityLevel": 128,
+          "ellipticCurve": "nist/P-256",
+          "nistQuantumSecurityLevel": 0
+        },
+        "assetType": "algorithm",
+        "oid": "1.2.840.10045.2.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "ec.key"
+          }
+        ]
+      },
+      "name": "ECDSA-P256",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-signature"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (quantum-vulnerable digital signature algorithms): ECDSA and RSA at >= 112 bits, EdDSA at >= 128 bits of classical security strength [FIPS186]; the SM2 rows are not in Table 2 but section 4.1.1 governs them all the same: a public-key signature over a pre-quantum public key is deprecated after 2030 and disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0,
+          "parameterSetIdentifier": "2048"
+        },
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.1.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "server.key"
+          },
+          {
+            "location": "server.pub"
+          }
+        ]
+      },
+      "name": "RSA-2048",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-public-key"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768 (key establishment) or ML-DSA-65 (signatures)"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (ECDSA, RSA [FIPS186]) and Table 4 (elliptic-curve DH and MQV [SP80056A], RSA [SP80056B]): the key algorithm alone does not say which use applies, and both tables give the same transition"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/public-key/RSA-2048@spki-sha256:da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "algorithmRef": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+          "fingerprint": {
+            "alg": "SHA-256",
+            "content": "da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937"
+          },
+          "format": "SPKI",
+          "size": 2048,
+          "type": "public-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "server.pub"
+          }
+        ]
+      },
+      "name": "RSA-2048",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:keyFileFormats",
+          "value": "SPKI"
+        },
+        {
+          "name": "cdx:crypto:publicKeyAlgorithmOid",
+          "value": "1.2.840.113549.1.1.1"
+        },
+        {
+          "name": "cdx:crypto:rsaPublicExponent",
+          "value": "65537"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "public-key-file"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256",
+          "value": "da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256Base64",
+          "value": "2jKx4HesufzZekSx/5Mqj6TPcfW7kz8FvzBlKHTduTc="
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset",
+      "version": "da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937"
+    }
+  ],
+  "dependencies": [],
+  "metadata": {},
+  "specVersion": "1.7",
+  "version": 1
+}

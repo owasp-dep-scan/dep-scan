@@ -144,6 +144,16 @@ _MARKER_LANGUAGES = {
 #: The property prefix cdxgen gives a crypto component dosai reported.
 _DOSAI_PROPERTY_PREFIX = "cdx:dosai:crypto:"
 
+#: The readiness facts a dependency component carries; a component holding
+#: one is kept in the CBOM beside the crypto assets so the post-quantum
+#: migration view of the CBOM lists the same Software and TLS items.
+_READINESS_PROPERTY_PREFIXES = (
+    "cdx:crypto:pqc:library",
+    "cdx:crypto:tls:default",
+    "cdx:crypto:tls:hybridPq",
+    "cdx:crypto:ssh:default",
+)
+
 
 def canonical_language(token: Any) -> str:
     """The one language key a project-type token or language name folds to:
@@ -489,7 +499,7 @@ def dosai_crypto_pass(
         source=relative,
         producer_version=result.version or "",
         source_root=tree,
-        scan_root=None,
+        scan_root=tree,
     )
     run_block["version"] = result.version or "unknown"
     return adapter_result, run_block, caveats
@@ -597,7 +607,7 @@ def crypto_result(
             bom_components=_bom_components(documents),
             dependencies=_dependencies(documents),
             source_root=project_root or tree,
-            scan_root=tree if project_root else None,
+            scan_root=tree,
         )
         read_engines.add(producer)
         join_reports.append((producer, report_path, report, project_root))
@@ -626,7 +636,7 @@ def crypto_result(
             bom_components=_bom_components(documents),
             dependencies=_dependencies(documents),
             source_root=tree,
-            scan_root=None,
+            scan_root=tree,
         )
         _add_engine(run, producer_records, records, tool.name, result)
         # The report this stage wrote is a report the join reads: leaving it
@@ -649,7 +659,7 @@ def crypto_result(
                 bom_components=_bom_components(documents),
                 dependencies=_dependencies(documents),
                 source_root=tree,
-                scan_root=None,
+                scan_root=tree,
             )
             statuses.append(result)
             dosai_records.extend(result.records)
@@ -848,7 +858,198 @@ def _crypto_tree(ctx) -> Tuple[Optional[str], Optional[str]]:
 # ---------------------------------------------------------------------------
 
 
-def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> Optional[dict]:
+#: The project context facts the CBOM metadata component carries, as
+#: ``depscan:crypto:*`` properties, when the project recorded them in its
+#: ``[crypto]`` table: the same pattern the VDR uses for its
+#: ``depscan:triage:*`` properties.
+CBOM_CONTEXT_PROPERTIES = (
+    ("data_lifetime_years", "depscan:crypto:dataLifetimeYears"),
+    ("impact", "depscan:crypto:impact"),
+    ("owner", "depscan:crypto:owner"),
+    ("internet_facing", "depscan:crypto:internetFacing"),
+)
+
+
+def _context_properties(project_context: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """The ``depscan:crypto:*`` properties that carry the project context
+    on the CBOM metadata."""
+    if not project_context:
+        return []
+    properties: List[Dict[str, str]] = []
+    for key, name in CBOM_CONTEXT_PROPERTIES:
+        value = project_context.get(key)
+        if value is not None:
+            properties.append(
+                {
+                    "name": name,
+                    "value": str(value).lower() if isinstance(value, bool) else str(value),
+                }
+            )
+    non_upgradable = project_context.get("non_upgradable")
+    if non_upgradable:
+        properties.append(
+            {
+                "name": "depscan:crypto:nonUpgradable",
+                "value": json.dumps(
+                    [
+                        {
+                            "kind": entry.get("kind"),
+                            "subject": entry.get("subject"),
+                            "reason": entry.get("reason"),
+                        }
+                        for entry in non_upgradable
+                        if isinstance(entry, dict)
+                    ],
+                    sort_keys=True,
+                ),
+            }
+        )
+    return properties
+
+
+def _carries_readiness(component: dict) -> bool:
+    """Whether a component states a post-quantum readiness fact (a
+    library's first post-quantum version, a TLS stack default or an SSH
+    implementation default)."""
+    for prop in component.get("properties") or []:
+        name = prop.get("name") if isinstance(prop, dict) else None
+        if isinstance(name, str) and name.startswith(_READINESS_PROPERTY_PREFIXES):
+            return True
+    return False
+
+
+def _component_asset_identity(component: dict) -> Optional[str]:
+    """The stable identity of a cryptographic-asset component, read from
+    its bom-ref or its cryptoProperties, the form a finding asset names."""
+    ref = component.get("bom-ref")
+    if isinstance(ref, str) and ref:
+        try:
+            from analysis_lib.findings.assets import asset_from_bom_ref
+
+            asset = asset_from_bom_ref(ref)
+            if asset is not None:
+                return str(asset.identity)
+        except Exception:  # noqa: BLE001 - a ref that names no asset falls through
+            pass
+    crypto = component.get("cryptoProperties")
+    if not isinstance(crypto, dict):
+        return None
+    oid = crypto.get("oid")
+    if not isinstance(oid, str) or not oid:
+        return None
+    identity = f"oid={oid}"
+    algorithm = crypto.get("algorithmProperties")
+    if isinstance(algorithm, dict) and algorithm.get("parameterSetIdentifier"):
+        identity += f";params={algorithm['parameterSetIdentifier']}"
+    return identity
+
+
+def _triage_properties_by_identity(
+    findings: Optional[List[Dict[str, Any]]],
+) -> Dict[str, List[Tuple[Optional[str], Optional[int], Dict[str, str]]]]:
+    """The ``depscan:triage:*`` properties of each crypto finding, by its
+    asset identity and the place it is located at: owner, mitigation and
+    due as the decision recorded them. A finding with no location is
+    about every use of the asset."""
+    out: Dict[str, List[Tuple[Optional[str], Optional[int], Dict[str, str]]]] = {}
+    for finding in findings or []:
+        if not isinstance(finding, dict) or finding.get("category") != "crypto":
+            continue
+        triage = finding.get("triage")
+        if not isinstance(triage, dict):
+            continue
+        properties = {
+            key: str(triage[key]) for key in ("owner", "mitigation", "due") if triage.get(key)
+        }
+        if not properties:
+            continue
+        places: List[Tuple[Optional[str], Optional[int]]] = []
+        for loc in finding.get("locations") or []:
+            if isinstance(loc, dict) and isinstance(loc.get("file"), str) and loc["file"]:
+                line = loc.get("line")
+                places.append((_slash_path(loc["file"]), line if isinstance(line, int) else None))
+        for asset in finding.get("assets") or []:
+            if not isinstance(asset, dict):
+                continue
+            identity = asset.get("identity")
+            if not isinstance(identity, str) or not identity:
+                continue
+            for file, line in places or [(None, None)]:
+                out.setdefault(identity, []).append((file, line, properties))
+    return out
+
+
+def _slash_path(path: str) -> str:
+    text = path.replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def _component_places(component: dict) -> List[Tuple[str, Optional[int]]]:
+    """The (file, line) places a CBOM component records its uses at."""
+    places: List[Tuple[str, Optional[int]]] = []
+    evidence = component.get("evidence")
+    occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
+    for occurrence in occurrences if isinstance(occurrences, list) else []:
+        if isinstance(occurrence, dict) and isinstance(occurrence.get("location"), str):
+            line = occurrence.get("line")
+            place = (_slash_path(occurrence["location"]), line if isinstance(line, int) else None)
+            if place not in places:
+                places.append(place)
+    return places
+
+
+def _triage_for_component(
+    component: dict,
+    decided: List[Tuple[Optional[str], Optional[int], Dict[str, str]]],
+) -> List[Dict[str, str]]:
+    """The properties one component takes from the decisions about its
+    asset. A decision located at some of the component's uses is written
+    as one ``depscan:triage:location:<file>[:<line>]`` property holding
+    the decision as JSON, so a decision about one use never reads as one
+    about the others; a decision about every use, or about the only one,
+    is written as plain ``depscan:triage:<key>`` properties."""
+    places = _component_places(component)
+    whole: Dict[str, str] = {}
+    covered: Dict[str, set] = {}
+    texts: Dict[str, Dict[str, str]] = {}
+    for file, line, properties in decided:
+        if file is None:
+            whole.update(properties)
+            continue
+        key = json.dumps(properties, sort_keys=True)
+        texts[key] = properties
+        for place in places:
+            if place[0] == file and (line is None or place[1] is None or place[1] == line):
+                covered.setdefault(key, set()).add(place)
+    scoped: Dict[str, Dict[str, str]] = {}
+    for key, matched in covered.items():
+        if len(matched) == len(places):
+            whole.update(texts[key])
+            continue
+        for file, line in sorted(matched, key=lambda place: (place[0], place[1] or 0)):
+            label = file + (f":{line}" if line is not None else "")
+            scoped.setdefault(label, {}).update(texts[key])
+    out = [
+        {"name": f"depscan:triage:{key}", "value": value} for key, value in sorted(whole.items())
+    ]
+    for label, properties in sorted(scoped.items()):
+        out.append(
+            {
+                "name": f"depscan:triage:location:{label}",
+                "value": json.dumps(properties, sort_keys=True),
+            }
+        )
+    return out
+
+
+def build_cbom(
+    bom_documents: List[dict],
+    source_root: Optional[str] = None,
+    project_context: Optional[Dict[str, Any]] = None,
+    findings: Optional[List[Dict[str, Any]]] = None,
+) -> Optional[dict]:
     """The scan's CBOM from its BOM documents, as CycloneDX 1.7: the
     cryptographic-asset components, the components that provide them, and
     the ``provides`` and ``dependsOn`` links that name a crypto ref, with
@@ -858,7 +1059,9 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
     ``metadata.component``, and a link to it needs no copy among the
     components. Every ref a dependency names exists in the document, and
     every copied component passes the crypto adapter's CBOM redaction, so
-    no key material and no host path is written.
+    no key material and no host path is written. The project context of
+    the ``[crypto]`` table, when the caller has it, rides on the metadata
+    component as ``depscan:crypto:*`` properties.
     """
     paths = SourcePaths([source_root] if source_root else [])
     tally = SkipTally()
@@ -883,7 +1086,7 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
             ref = component.get("bom-ref")
             if not isinstance(ref, str) or not ref:
                 continue
-            if component.get("type") == "cryptographic-asset":
+            if component.get("type") == "cryptographic-asset" or _carries_readiness(component):
                 components.setdefault(ref, _cbom_component(component, paths, source_root, tally))
     for document in bom_documents:
         if not isinstance(document, dict):
@@ -929,8 +1132,30 @@ def build_cbom(bom_documents: List[dict], source_root: Optional[str] = None) -> 
         "specVersion": CBOM_SPEC_VERSION,
         "version": 1,
     }
+    context_properties = _context_properties(project_context)
     if root is not None:
-        cbom["metadata"] = {"component": _cbom_component(root, paths, source_root, tally)}
+        metadata_component = _cbom_component(root, paths, source_root, tally)
+        if context_properties:
+            metadata_component["properties"] = (
+                list(metadata_component.get("properties") or []) + context_properties
+            )
+        cbom["metadata"] = {"component": metadata_component}
+    elif context_properties:
+        cbom["metadata"] = {"properties": context_properties}
+    triage_map = _triage_properties_by_identity(findings)
+    if triage_map:
+        for component in components.values():
+            if not isinstance(component, dict):
+                continue
+            if component.get("type") != "cryptographic-asset":
+                continue
+            identity = _component_asset_identity(component)
+            decided = triage_map.get(identity or "")
+            if not decided:
+                continue
+            added = _triage_for_component(component, decided)
+            if added:
+                component["properties"] = list(component.get("properties") or []) + added
     cbom["components"] = list(components.values())
     cbom["dependencies"] = dependencies
     return cbom
@@ -957,7 +1182,13 @@ def _provider_component(
     return None
 
 
-def write_cbom(ctx, scan, bom_files: List[str]) -> Optional[str]:
+def write_cbom(
+    ctx,
+    scan,
+    bom_files: List[str],
+    project_context: Optional[Dict[str, Any]] = None,
+    findings: Optional[List[Dict[str, Any]]] = None,
+) -> Optional[str]:
     """Write ``depscan.cbom.json`` for the scan, from the BOM documents of
     every project type this scan ran, and return its scan-relative path.
 
@@ -977,7 +1208,21 @@ def write_cbom(ctx, scan, bom_files: List[str]) -> Optional[str]:
         if isinstance(document, dict):
             documents.append(document)
     path = os.path.join(str(ctx.reports_dir), CBOM_FILE)
-    cbom = build_cbom(documents, source_root=getattr(ctx, "source_root", None))
+    if project_context is None:
+        from depscan.lib import crypto_settings
+
+        try:
+            project_context = crypto_settings.context_for(
+                getattr(ctx, "depscan_options", None) or {}
+            )
+        except crypto_settings.CryptoSettingsError:
+            project_context = None
+    cbom = build_cbom(
+        documents,
+        source_root=getattr(ctx, "source_root", None),
+        project_context=project_context,
+        findings=findings,
+    )
     if cbom is None:
         try:
             os.remove(path)

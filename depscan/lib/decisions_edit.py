@@ -327,7 +327,18 @@ def entry_document(entry: TriageEntry) -> Dict[str, Any]:
     document: Dict[str, Any] = {"index": entry.index, "handle": entry.handle}
     for key, value in entry.selector_document().items():
         document["versionRange" if key == "version_range" else key] = value
-    for key in ("state", "justification", "detail", "author", "approver", "created", "expires"):
+    for key in (
+        "state",
+        "justification",
+        "detail",
+        "author",
+        "approver",
+        "created",
+        "expires",
+        "owner",
+        "mitigation",
+        "due",
+    ):
         if getattr(entry, key):
             document[key] = str(getattr(entry, key))
     if entry.responses:

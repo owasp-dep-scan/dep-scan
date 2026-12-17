@@ -67,6 +67,19 @@
       "format": "date-time",
       "description": "When the proposal should expire, as an RFC 3339 date-time."
     },
+    "owner": {
+      "type": "string",
+      "description": "Who owns working this finding (the accountable person or team), distinct from the author who recorded the decision."
+    },
+    "mitigation": {
+      "type": "string",
+      "description": "The mitigation in place or planned while the finding stands, in plain words."
+    },
+    "due": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the work this decision accepts or schedules is due, as an RFC 3339 date-time. Unlike expires, due does not end the decision."
+    },
     "proposed_by": {
       "type": "string",
       "minLength": 1,

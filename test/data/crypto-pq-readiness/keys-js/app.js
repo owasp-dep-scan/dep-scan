@@ -1,0 +1,11 @@
+const crypto = require("crypto");
+const jwk = { kty: "oct", k: "AAECAwQFBgcICQoLDA0ODw", alg: "A128GCM" };
+const key = crypto.createSecretKey(Buffer.from(jwk.k, "base64url"));
+const iv = crypto.randomBytes(12);
+const cipher = crypto.createCipheriv("aes-128-gcm", key, iv);
+const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+const sig = crypto.sign("sha256", Buffer.from("x"), privateKey);
+console.log(cipher, sig, publicKey);
+const weak = crypto.createSecretKey(Buffer.from("01234567"));
+const des = crypto.createCipheriv("des-cbc", weak, Buffer.alloc(8));
+console.log(des);

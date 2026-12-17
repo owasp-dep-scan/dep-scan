@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-list_crypto-output:1",
+  "title": "dep-scan mcp list_crypto output",
+  "description": "The document the list_crypto tool of `depscan mcp` returns: one page of the scan's post-quantum migration view: the crypto asset uses, the dependency readiness rows, the crypto findings and the explicit not-assessed list, each paged by the same cursor so that a row appears on exactly one page, with nextCursor when more rows of any list remain. The six action summaries (id, title, count) are complete on every page and are not paged rows. A page is cut to fewer rows than the limit when that many would not fit the response budget; when even one row would not, the answer is the spill envelope with the file the page was written to and the number of rows in it. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them. The view is facts with their producers, never a score.",
+  "oneOf": [
+    {
+      "title": "one page of crypto rows",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assets",
+        "dependencies",
+        "findings",
+        "notAssessed",
+        "actions",
+        "policy",
+        "projectContext",
+        "scan",
+        "total",
+        "totalDependencies",
+        "totalFindings",
+        "totalNotAssessed",
+        "grounding",
+        "next"
+      ],
+      "properties": {
+        "assets": {
+          "type": "array",
+          "items": {"$ref": "depscan-crypto.schema.json#/$defs/asset"},
+          "description": "This page of cryptographic asset uses. Page through them with nextCursor and total."
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {"$ref": "depscan-crypto.schema.json#/$defs/dependency"},
+          "description": "This page of dependency readiness rows: components carrying a first post-quantum version, a TLS default or an SSH default fact. Paged by the same cursor as the assets; totalDependencies counts them all."
+        },
+        "findings": {
+          "type": "array",
+          "items": {"$ref": "depscan-crypto.schema.json#/$defs/finding"},
+          "description": "This page of the scan's crypto findings (misuse and migration). Paged by the same cursor; totalFindings counts them all."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {"$ref": "depscan-crypto.schema.json#/$defs/notAssessed"},
+          "description": "This page of what no producer assessed, stated explicitly. Paged by the same cursor; totalNotAssessed counts them all."
+        },
+        "actions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/actionSummary"},
+          "description": "The six migration actions with their item counts, complete on every page. The rows under an action are its assets and dependencies in the paged lists, by each row's actions."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "description": "The action the lists were filtered to; present only when the call named one."
+        },
+        "policy": {
+          "type": "string",
+          "enum": ["nist-ir-8547", "cnsa-2.0"],
+          "description": "The policy profile the view was built under."
+        },
+        "project": {
+          "type": "string",
+          "description": "The scanned project's name, from the root component of its BOM documents; empty when no document names one."
+        },
+        "projectContext": {
+          "oneOf": [
+            {"$ref": "depscan-crypto.schema.json#/$defs/projectContext"},
+            {"type": "null"}
+          ],
+          "description": "The [crypto] table the scan recorded, or null when it recorded none. Complete on every page, like the action summaries."
+        },
+        "projectContextSource": {
+          "type": "string",
+          "description": "Where the project context was read from: the table the scan recorded in its manifest."
+        },
+        "projectAgility": {
+          "type": "object",
+          "description": "The project-level agility summary cdxgen writes on the BOM metadata component, or the notAssessed reason naming cdxgen#4968. Complete on every page."
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "depscan-crypto.schema.json#/$defs/coverageLanguage"
+          },
+          "description": "Per language, whether the crypto analysis assessed it, by which producers and whether none was found. Complete on every page."
+        },
+        "emptyState": {
+          "type": "string",
+          "description": "When the scan holds no crypto assets, the statement distinguishing assessed-and-none-found from not-assessed, as the depscan-crypto document states it."
+        },
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cursor to pass as the next call's cursor argument to read the page after this one. Present only when more rows of the assets, dependencies, findings or not-assessed list remain."
+        },
+        "scan": {
+          "type": ["string", "null"],
+          "pattern": "^sc-[0-9a-f]{12,64}$",
+          "description": "The handle of the scan the answer was read from; null for a scan directory with no manifest, which has none."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many asset rows the scan holds, across every page."
+        },
+        "totalDependencies": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many dependency readiness rows the scan holds, across every page."
+        },
+        "totalFindings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many crypto findings the scan holds, across every page."
+        },
+        "totalNotAssessed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many not-assessed rows the scan holds, across every page."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    },
+    {
+      "title": "the result spilled to a file",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count", "grounding", "next"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments. The file holds the paged document for that call (the page rows and the complete action summaries and project context), while count is the number of rows the page carries."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of rows (assets, dependencies, findings and not-assessed) on the page that spilled."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What this response holds and whether it is whole: the scan, the counts, the ids and what cut the answer."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "Two or three calls that follow from this response, with their arguments filled in."
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "actionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "count"],
+      "properties": {
+        "id": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"], "description": "The action id, as cdxgen's migration view spells it."},
+        "title": {"type": "string", "description": "The action title, as cdxgen spells it."},
+        "count": {"type": "integer", "minimum": 0, "description": "The asset uses and dependency rows under this action across every page."}
+      },
+      "description": "One migration action's summary: its id, title and count. The rows themselves ride in the paged lists."
+    }
+  }
+}

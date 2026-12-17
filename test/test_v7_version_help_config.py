@@ -120,8 +120,16 @@ def test_config_show_json_prints_values_verbatim(monkeypatch, capsys, clean_opti
         == 0
     )
     document, captured = read_one_document(capsys)
-    assert set(document) == {"options", "tools", "exploitabilityRules", "focusRules"}
+    assert set(document) == {
+        "options",
+        "tools",
+        "crypto",
+        "cryptoSource",
+        "exploitabilityRules",
+        "focusRules",
+    }
     assert document["tools"] == {}
+    assert document["crypto"] == {}
     # Without an override the scan grades with the table dep-scan ships.
     assert document["exploitabilityRules"] == {
         "source": "bundled",
@@ -284,3 +292,37 @@ def test_config_init_write_failure_stays_text_without_json(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "could not be written" in captured.err
+
+
+def test_config_show_states_where_the_crypto_table_comes_from(
+    monkeypatch, capsys, tmp_path, clean_option_env
+):
+    config = tmp_path / "depscan.toml"
+    config.write_text(
+        '[crypto]\nowner = "payments"\ndata_lifetime_years = 12\ninternet_facing = true\n',
+        encoding="utf-8",
+    )
+    assert (
+        run_main(monkeypatch, ["config", "show", "--config", str(config), "--format", "json"]) == 0
+    )
+    document, _captured = read_one_document(capsys)
+    assert document["crypto"]["owner"] == "payments"
+    assert document["cryptoSource"] == {
+        "source": "depscan.toml",
+        "path": str(config).replace(os.sep, "/"),
+    }
+    validate_against_published_schema(document, "depscan-config-show-output")
+    assert run_main(monkeypatch, ["config", "show", "--config", str(config)]) == 0
+    text = capsys.readouterr().out
+    assert f"Crypto table: depscan.toml ({str(config).replace(os.sep, '/')})" in text
+
+    # A file without the table states that nothing is set, rather than staying silent.
+    bare = tmp_path / "bare.toml"
+    bare.write_text('reports_dir = "reports"\n', encoding="utf-8")
+    assert (
+        run_main(monkeypatch, ["config", "show", "--config", str(bare), "--format", "json"]) == 0
+    )
+    document, _captured = read_one_document(capsys)
+    assert document["crypto"] == {}
+    assert document["cryptoSource"] == {"source": "not set"}
+    validate_against_published_schema(document, "depscan-config-show-output")

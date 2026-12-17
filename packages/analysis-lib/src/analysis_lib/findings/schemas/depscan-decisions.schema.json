@@ -101,6 +101,19 @@
             "type": "string",
             "format": "date-time",
             "description": "When the decision expires and the finding returns to triage, as an RFC 3339 date-time. An expired decision does not suppress and the scan warns about it."
+          },
+          "owner": {
+            "type": "string",
+            "description": "Who owns working this finding (the accountable person or team), distinct from the author who recorded the decision."
+          },
+          "mitigation": {
+            "type": "string",
+            "description": "The mitigation in place or planned while the finding stands, in plain words."
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the work this decision accepts or schedules is due, as an RFC 3339 date-time. Unlike expires, due does not end the decision."
           }
         }
       },
@@ -150,6 +163,13 @@
           {"required": ["usage_data"]},
           {"required": ["audit_mode"]},
           {"required": ["crypto_kind"]},
+          {"required": ["crypto_function"]},
+          {"required": ["crypto_class"]},
+          {"required": ["cnsa_status"]},
+          {"required": ["pqc_action"]},
+          {"required": ["pq_ready_from"]},
+          {"required": ["effective_kex"]},
+          {"required": ["overdue"]},
           {"required": ["fixable"]},
           {"required": ["rule"]},
           {"required": ["purl"]},
@@ -265,6 +285,40 @@
             "type": "string",
             "enum": ["misuse", "migration"],
             "description": "Matches crypto findings by kind: misuse for a weakness exploitable today, migration for an algorithm that is correct today but must move for the post-quantum transition. Findings of other categories never match."
+          },
+          "crypto_function": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Matches crypto findings by the primitive of the algorithm in the use the finding is about, as the producer states it (key-agree, kem, signature, block-cipher, ae, hash, mac, kdf, drbg, and the rest of CycloneDX's primitive list). It never matches the name of the code function the use sits in. A finding whose producer stated no primitive matches nothing here."
+          },
+          "crypto_class": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Matches crypto findings by the NIST IR 8547 class cdxgen assigns the algorithm, for example quantum-vulnerable-key-establishment, quantum-vulnerable-signature or hash-sha1. The class is policy stated by cdxgen; a finding about an asset cdxgen did not classify matches nothing."
+          },
+          "cnsa_status": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Matches crypto findings by the CNSA status cdxgen assigns the algorithm: cnsa-2.0, cnsa-1.0 or outside-cnsa. An asset with no CNSA row matches nothing, whatever its IR 8547 class."
+          },
+          "pqc_action": {
+            "type": "string",
+            "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
+            "description": "Matches migration findings by the post-quantum migration action they sit under, the six ids of the advisory's actions in cdxgen's migration view: a TLS finding under tls, a classical CA under ca, a long-lived signing key under resign, a library below its first post-quantum version under update, and what cannot be upgraded under triage. The action is the one the asset sits under by cdxgen's placement rules, the same the crypto view shows before it adds the project's non_upgradable entries; a finding about an asset the rules place nowhere carries its rule's action. Misuse findings carry no action and never match."
+          },
+          "pq_ready_from": {
+            "type": "string",
+            "pattern": "^[0-9][0-9A-Za-z.+~_:-]*$",
+            "description": "Matches findings whose providing library first offers a post-quantum API at the named version, as cdxgen states it (for example 1.79 for Bouncy Castle, 1.24 for Go). The versions are compared with the rules of the library's ecosystem, so 1.79 matches 1.79.0. The value is a version number; anything else is refused. A finding whose scan recorded no library readiness matches nothing."
+          },
+          "effective_kex": {
+            "type": "string",
+            "enum": ["classical", "hybrid-pq", "pre-standard-hybrid"],
+            "description": "Matches findings by the class of the effective key exchange cdxgen resolved for the asset, observed over configured over default: classical, hybrid-pq or pre-standard-hybrid, for TLS and for SSH alike. A finding about an asset with no resolved key exchange matches nothing."
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Matches findings whose live triage decision carries a due date that has already passed: the decision stays in force (it does not suppress the finding) but the work it promised is late. true selects findings with an overdue decision, false the findings without one. A finding with no decision, or a decision with no due date, is never overdue."
           },
           "fixable": {
             "type": "boolean",

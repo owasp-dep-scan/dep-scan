@@ -1,0 +1,1384 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 3,
+  "metadata": {
+    "component": {
+      "name": "crypto-polyglot-js",
+      "group": "@fixture",
+      "version": "1.0.0",
+      "description": "The JavaScript sources of the crypto polyglot fixture",
+      "purl": "pkg:npm/%40fixture/crypto-polyglot-js@1.0.0",
+      "bom-ref": "pkg:npm/@fixture/crypto-polyglot-js@1.0.0",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "3"
+        },
+        {
+          "name": "cdx:crypto:agility:literalCount",
+          "value": "3"
+        },
+        {
+          "name": "cdx:crypto:agility:unassessedUses",
+          "value": "3"
+        },
+        {
+          "name": "cdx:crypto:agility:usesTotal",
+          "value": "6"
+        },
+        {
+          "name": "cdx:dosai:crypto:finding",
+          "value": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM"
+        },
+        {
+          "name": "cdx:dosai:crypto:finding",
+          "value": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED"
+        },
+        {
+          "name": "cdx:dosai:crypto:findingCwe",
+          "value": "CWE-295"
+        },
+        {
+          "name": "cdx:dosai:crypto:findingDetail",
+          "value": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM|Medium|CWE-295"
+        },
+        {
+          "name": "cdx:dosai:crypto:findingDetail",
+          "value": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED|High|CWE-295"
+        },
+        {
+          "name": "cdx:dosai:crypto:findingSeverity",
+          "value": "High"
+        },
+        {
+          "name": "cdx:dosai:crypto:findingSeverity",
+          "value": "Medium"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        }
+      ],
+      "type": "application",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "components": [
+        {
+          "group": "",
+          "name": "crypto-polyglot",
+          "version": "latest",
+          "type": "application",
+          "bom-ref": "application:crypto-polyglot:latest",
+          "properties": [
+            {
+              "name": "buildFile",
+              "value": "/private/tmp/claude-501/-Users-prabhu-work/ec4cd02e-10f8-411b-a4d1-40ff6af5049b/scratchpad/rows/poly/build.gradle.kts"
+            },
+            {
+              "name": "internal:GradleModule",
+              "value": "crypto-polyglot"
+            },
+            {
+              "name": "projectDir",
+              "value": "/private/tmp/claude-501/-Users-prabhu-work/ec4cd02e-10f8-411b-a4d1-40ff6af5049b/scratchpad/rows/poly"
+            },
+            {
+              "name": "rootDir",
+              "value": "/private/tmp/claude-501/-Users-prabhu-work/ec4cd02e-10f8-411b-a4d1-40ff6af5049b/scratchpad/rows/poly"
+            }
+          ]
+        },
+        {
+          "group": "",
+          "name": "poly",
+          "version": "latest",
+          "purl": "pkg:pypi/poly@latest",
+          "type": "application",
+          "bom-ref": "pkg:pypi/poly@latest"
+        },
+        {
+          "group": "",
+          "name": "example.com/cryptopg",
+          "scope": "required",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT",
+                "text": {
+                  "contentType": "text/plain",
+                  "content": "MIT License\n\nCopyright (c) OWASP dep-scan contributors and Team AppThreat\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+                },
+                "url": "https://opensource.org/licenses/MIT",
+                "properties": [
+                  {
+                    "name": "cdx:license:category",
+                    "value": "Permissive"
+                  },
+                  {
+                    "name": "cdx:license:foss",
+                    "value": "true"
+                  },
+                  {
+                    "name": "cdx:license:osiApproved",
+                    "value": "true"
+                  },
+                  {
+                    "name": "cdx:license:fsfLibre",
+                    "value": "true"
+                  },
+                  {
+                    "name": "cdx:license:deprecated",
+                    "value": "false"
+                  }
+                ]
+              }
+            }
+          ],
+          "purl": "pkg:golang/example.com/cryptopg",
+          "type": "application",
+          "bom-ref": "pkg:golang/example.com/cryptopg",
+          "properties": [
+            {
+              "name": "cdx:go:goDirective",
+              "value": "1.22"
+            },
+            {
+              "name": "cdx:go:indirect",
+              "value": "false"
+            },
+            {
+              "name": "cdx:go:moduleGoVersion",
+              "value": "1.22"
+            },
+            {
+              "name": "cdx:go:resolvedToolchain",
+              "value": "1.27.5"
+            },
+            {
+              "name": "cdx:go:stdlibVersionSource",
+              "value": "go-directive"
+            },
+            {
+              "name": "cdx:license:category",
+              "value": "Permissive"
+            }
+          ]
+        },
+        {
+          "group": "",
+          "name": "cryptopg",
+          "version": "1.0.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT",
+                "url": "https://opensource.org/licenses/MIT",
+                "properties": [
+                  {
+                    "name": "cdx:license:category",
+                    "value": "Permissive"
+                  },
+                  {
+                    "name": "cdx:license:foss",
+                    "value": "true"
+                  },
+                  {
+                    "name": "cdx:license:osiApproved",
+                    "value": "true"
+                  },
+                  {
+                    "name": "cdx:license:fsfLibre",
+                    "value": "true"
+                  },
+                  {
+                    "name": "cdx:license:deprecated",
+                    "value": "false"
+                  }
+                ]
+              }
+            }
+          ],
+          "purl": "pkg:cargo/cryptopg@1.0.0",
+          "type": "application",
+          "bom-ref": "pkg:cargo/cryptopg@1.0.0",
+          "properties": [
+            {
+              "name": "cdx:cargo:sourceKind",
+              "value": "local"
+            },
+            {
+              "name": "cdx:license:category",
+              "value": "Permissive"
+            }
+          ]
+        },
+        {
+          "group": "",
+          "name": "CryptoFixture",
+          "version": "1.0.0",
+          "purl": "pkg:nuget/CryptoFixture@1.0.0",
+          "type": "application",
+          "bom-ref": "pkg:nuget/CryptoFixture@1.0.0",
+          "properties": [
+            {
+              "name": "cdx:dotnet:output_type",
+              "value": "Exe"
+            },
+            {
+              "name": "cdx:dotnet:target_framework",
+              "value": "net8.0"
+            },
+            {
+              "name": "internal:Namespaces",
+              "value": "CryptoFixture"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "components": [],
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-59281",
+      "bom-ref": "CVE-2026-59281/pkg:maven/org.springframework/spring-web@6.2.18?type=jar",
+      "affects": [
+        {
+          "ref": "pkg:maven/org.springframework/spring-web@6.2.18?type=jar",
+          "versions": [
+            {
+              "range": "vers:maven/>=6.2.0|<=6.2.19",
+              "status": "affected"
+            },
+            {
+              "version": "7.0.9",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 7.0.9.",
+      "source": {
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-59281",
+        "name": "NVD"
+      },
+      "references": [
+        {
+          "id": "CVE-2026-59281",
+          "source": {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-59281",
+            "name": "NVD"
+          }
+        },
+        {
+          "id": "GHSA-549f-4rpc-3rw9",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/advisories/GHSA-549f-4rpc-3rw9"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "CVE-2026-59281",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-59281"
+        },
+        {
+          "title": "cve-2026-59281",
+          "url": "https://spring.io/security/cve-2026-59281"
+        },
+        {
+          "title": "GitHub Advisory GHSA-549f-4rpc-3rw9",
+          "url": "https://github.com/advisories/GHSA-549f-4rpc-3rw9"
+        }
+      ],
+      "cwes": [
+        79
+      ],
+      "description": "Spring Framework Cross-site Scripting via EscapedErrors",
+      "detail": "# Spring Framework Cross-site Scripting via EscapedErrors\nSpring MVC and WebFlux applications that obtain a data-binding Errors instance with HTML escaping enabled and then render field errors using the no-argument Errors.getFieldErrors() or Errors.getFieldError() accessors are vulnerable to arbitrary HTML/JavaScript code injection, potentially resulting in a reflected cross-site scripting (XSS) vulnerability.\n* Spring Framework 7.0.0 - 7.0.8\n* Spring Framework 6.2.0 - 6.2.19\n* Spring Framework 6.1.0 - 6.1.28\n* Spring Framework 6.0.0 - 6.0.30\n* Spring Framework 5.3.0 - 5.3.49\n* Spring Framework 5.2.25.RELEASE and earlier\n\n### Fixed Versions\n\nThe following versions contain fixes for CVE-2026-59281:\n\n| Spring Framework Version | Fixed Version | Availability |\n|---|---|---|\n| 7.0.0 \u2013 7.0.8 | 7.0.9 | Open Source |\n| 6.2.0 \u2013 6.2.19 | 6.2.20 | Enterprise Support Only |\n| 6.1.0 \u2013 6.1.28 | 6.1.29 | Enterprise Support Only |\n| 6.0.0 \u2013 6.0.30 | 6.0.31 | Enterprise Support Only |\n| 5.3.0 \u2013 5.3.49 | 5.3.50 | Enterprise Support Only |\n| 5.2.25.RELEASE and earlier | 5.2.26 | Enterprise Support Only",
+      "ratings": [
+        {
+          "method": "CVSSv31",
+          "severity": "medium",
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+          "score": 6.1
+        }
+      ],
+      "published": "2026-08-27T21:31:39Z",
+      "updated": "2026-12-03T21:45:04Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "CVE-2026-41854",
+      "bom-ref": "CVE-2026-41854/pkg:maven/org.springframework/spring-web@6.2.18?type=jar",
+      "affects": [
+        {
+          "ref": "pkg:maven/org.springframework/spring-web@6.2.18?type=jar",
+          "versions": [
+            {
+              "range": "vers:maven/>=6.2.0|<6.2.19|!=6.2.19",
+              "status": "affected"
+            },
+            {
+              "version": "6.2.19",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 6.2.19 to resolve CVE-2026-41854 or update to version 7.0.9 to resolve additional vulnerabilities for this package.",
+      "source": {
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41854",
+        "name": "NVD"
+      },
+      "references": [
+        {
+          "id": "CVE-2026-41854",
+          "source": {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41854",
+            "name": "NVD"
+          }
+        },
+        {
+          "id": "GHSA-7m2p-62gw-p8qq",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/advisories/GHSA-7m2p-62gw-p8qq"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "CVE-2026-41854",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41854"
+        },
+        {
+          "title": "cve-2026-41854",
+          "url": "https://spring.io/security/cve-2026-41854"
+        },
+        {
+          "title": "GitHub Advisory GHSA-7m2p-62gw-p8qq",
+          "url": "https://github.com/advisories/GHSA-7m2p-62gw-p8qq"
+        }
+      ],
+      "cwes": [
+        918
+      ],
+      "description": "Spring Framework Server-Side Request Forgery via UriComponentsBuilder",
+      "detail": "# Spring Framework Server-Side Request Forgery via UriComponentsBuilder\nDue to incorrect host parsing, applications that rely on UriComponentsBuilder to parse and validate an externally provided URL string may be exposed to a server-side request forgery (SSRF) attack.\n\nAffected versions:\nSpring Framework 7.0.0 through 7.0.7; 6.2.0 through 6.2.18.",
+      "ratings": [
+        {
+          "method": "CVSSv31",
+          "severity": "medium",
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N",
+          "score": 4.2
+        }
+      ],
+      "published": "2026-06-09T06:31:58Z",
+      "updated": "2026-08-06T19:41:01Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "CVE-2026-41848",
+      "bom-ref": "CVE-2026-41848/pkg:maven/org.springframework/spring-core@6.2.18?type=jar",
+      "affects": [
+        {
+          "ref": "pkg:maven/org.springframework/spring-core@6.2.18?type=jar",
+          "versions": [
+            {
+              "range": "vers:maven/>=6.2.0|<6.2.19|!=6.2.19",
+              "status": "affected"
+            },
+            {
+              "version": "6.2.19",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 6.2.19.",
+      "source": {
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41848",
+        "name": "NVD"
+      },
+      "references": [
+        {
+          "id": "CVE-2026-41848",
+          "source": {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41848",
+            "name": "NVD"
+          }
+        },
+        {
+          "id": "GHSA-659m-px2c-25wj",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/advisories/GHSA-659m-px2c-25wj"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "CVE-2026-41848",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41848"
+        },
+        {
+          "title": "cve-2026-41848",
+          "url": "https://spring.io/security/cve-2026-41848"
+        },
+        {
+          "title": "GitHub Advisory GHSA-659m-px2c-25wj",
+          "url": "https://github.com/advisories/GHSA-659m-px2c-25wj"
+        }
+      ],
+      "cwes": [
+        1333
+      ],
+      "description": "Spring Framework Denial of Service via AntPathMatcher",
+      "detail": "# Spring Framework Denial of Service via AntPathMatcher\nApplications may be vulnerable to a Regular Expression Denial of Service (ReDoS) attack if an attacker is able to provide a pattern which is then directly or indirectly supplied to one of the following methods in AntPathMatcher: match(String pattern, String path), matchStart(String pattern, String path), extractUriTemplateVariables(String pattern, String path).\n\nAffected versions:\nSpring Framework 7.0.0 through 7.0.7; 6.2.0 through 6.2.18; 6.1.0 through 6.1.27; 5.3.0 through 5.3.48.",
+      "ratings": [
+        {
+          "method": "CVSSv31",
+          "severity": "low",
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L",
+          "score": 3.7
+        }
+      ],
+      "published": "2026-06-09T06:31:58Z",
+      "updated": "2026-09-10T03:50:48Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "GHSA-537c-gmf6-5ccf",
+      "bom-ref": "GHSA-537c-gmf6-5ccf/pkg:pypi/cryptography@44.0.0",
+      "affects": [
+        {
+          "ref": "pkg:pypi/cryptography@44.0.0",
+          "versions": [
+            {
+              "range": "vers:pypi/>=0.5.0|<48.0.1|!=48.0.1",
+              "status": "affected"
+            },
+            {
+              "version": "48.0.1",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 48.0.1 to resolve GHSA-537c-gmf6-5ccf or update to version 50.0.0 to resolve additional vulnerabilities for this package.",
+      "source": {
+        "name": "GitHub Advisory",
+        "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-537c-gmf6-5ccf"
+      },
+      "references": [
+        {
+          "id": "GHSA-537c-gmf6-5ccf",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-537c-gmf6-5ccf"
+          }
+        },
+        {
+          "id": "20260609",
+          "source": {
+            "name": "Openssl-library Advisory",
+            "url": "https://openssl-library.org/news/secadv/20260609.txt"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "GitHub Advisory GHSA-537c-gmf6-5ccf",
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-537c-gmf6-5ccf"
+        },
+        {
+          "title": "Openssl-library Advisory 20260609",
+          "url": "https://openssl-library.org/news/secadv/20260609.txt"
+        }
+      ],
+      "cwes": [
+        125,
+        1395
+      ],
+      "description": "Vulnerable OpenSSL included in cryptography wheels",
+      "detail": "# Vulnerable OpenSSL included in cryptography wheels\npyca/cryptography's wheels include a statically linked copy of OpenSSL. The versions of OpenSSL included in wheels prior to cryptograph 48.01 are vulnerable to a security issue. More details about the vulnerability itself can be found in https://openssl-library.org/news/secadv/20260609.txt.\n\nIf you are building cryptography source (\"sdist\") then you are responsible for upgrading your copy of OpenSSL. Only users installing from wheels built by the cryptography project (i.e., those distributed on PyPI) need to update their cryptography versions.",
+      "ratings": [
+        {
+          "method": "CVSSv31",
+          "severity": "high",
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+          "score": 7.5
+        }
+      ],
+      "published": "2026-06-15T20:12:27Z",
+      "updated": "2026-09-10T03:50:48Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "CVE-2026-69249",
+      "bom-ref": "CVE-2026-69249/pkg:pypi/cryptography@44.0.0",
+      "affects": [
+        {
+          "ref": "pkg:pypi/cryptography@44.0.0",
+          "versions": [
+            {
+              "range": "vers:pypi/>=42.0.0|<49.0.0|!=49.0.0",
+              "status": "affected"
+            },
+            {
+              "version": "49.0.0",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 49.0.0 to resolve CVE-2026-69249 or update to version 50.0.0 to resolve additional vulnerabilities for this package.",
+      "source": {
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-69249",
+        "name": "NVD"
+      },
+      "references": [
+        {
+          "id": "GHSA-jwv3-5hgf-82ww",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-jwv3-5hgf-82ww"
+          }
+        },
+        {
+          "id": "CVE-2026-69249",
+          "source": {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-69249",
+            "name": "NVD"
+          }
+        },
+        {
+          "id": "PYSEC-2026-3553",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pypa/advisory-database/tree/main/vulns/cryptography/PYSEC-2026-3553.yaml"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "GitHub Advisory GHSA-jwv3-5hgf-82ww",
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-jwv3-5hgf-82ww"
+        },
+        {
+          "title": "CVE-2026-69249",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-69249"
+        },
+        {
+          "title": "GitHub Advisory PYSEC-2026-3553",
+          "url": "https://github.com/pypa/advisory-database/tree/main/vulns/cryptography/PYSEC-2026-3553.yaml"
+        },
+        {
+          "title": "GitHub Advisory GHSA-jwv3-5hgf-82ww",
+          "url": "https://github.com/advisories/GHSA-jwv3-5hgf-82ww"
+        }
+      ],
+      "cwes": [
+        400
+      ],
+      "description": "",
+      "detail": "Refer to the supporting media",
+      "ratings": [
+        {
+          "method": "CVSSv4",
+          "severity": "high",
+          "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "score": 8.7
+        }
+      ],
+      "published": "2026-08-03T21:26:50Z",
+      "updated": "2026-09-24T14:45:10Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "CVE-2026-69247",
+      "bom-ref": "CVE-2026-69247/pkg:pypi/cryptography@44.0.0",
+      "affects": [
+        {
+          "ref": "pkg:pypi/cryptography@44.0.0",
+          "versions": [
+            {
+              "range": "vers:pypi/>=44.0.0|<50.0.0|!=50.0.0",
+              "status": "affected"
+            },
+            {
+              "version": "50.0.0",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 50.0.0.",
+      "source": {
+        "name": "Mitre"
+      },
+      "references": [
+        {
+          "id": "GHSA-g6cj-pr64-35w5",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-g6cj-pr64-35w5"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "GitHub Advisory GHSA-g6cj-pr64-35w5",
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-g6cj-pr64-35w5"
+        },
+        {
+          "title": "GitHub Advisory GHSA-g6cj-pr64-35w5",
+          "url": "https://github.com/advisories/GHSA-g6cj-pr64-35w5"
+        }
+      ],
+      "cwes": [
+        208,
+        209
+      ],
+      "description": "cryptography: PKCS#7 EnvelopedData decryption exposes a Bleichenbacher oracle through distinguishable errors and timing",
+      "detail": "# cryptography: PKCS#7 EnvelopedData decryption exposes a Bleichenbacher oracle through distinguishable errors and timing\n### Summary\n\n`pkcs7_decrypt_der`, `pkcs7_decrypt_pem`, and `pkcs7_decrypt_smime` reported the\noutcome of decrypting a `RecipientInfo`'s `encryptedKey` in several\ndistinguishable ways, one of which disclosed the exact length recovered from the\nRSA operation. The same distinction was also observable by timing. An\napplication that decrypts attacker-supplied `EnvelopedData` and reflects the\noutcome gives the attacker a Bleichenbacher oracle against the\ncontent-encryption key.\n\nIntroduced in 44.0.0. Fixed in 50.0.0.\n\n### Details\n\nDecryption ran as: RSA PKCS#1 v1.5 decrypt of `encryptedKey` \u2192 build an AES\ncipher from the result \u2192 AES-CBC decrypt and PKCS#7 unpad. Each stage failed\ndifferently, with no RFC 3218 mitigation:\n\n1. invalid RSA padding \u2192 `Decryption failed`\n2. valid padding, bad key length \u2192 `Invalid key size (N) for AES.`, disclosing `N`\n3. correct length, wrong key \u2192 `Invalid padding bytes.`\n4. the real key \u2192 plaintext\n\nCase 1 is reachable only where the linked library lacks implicit rejection:\nOpenSSL 3.0 and 3.1, LibreSSL, and BoringSSL. On OpenSSL 3.2+, used in our wheels,\ninvalid padding instead returns a synthetic plaintext of\npseudorandom length, so the error channel does not distinguish conforming\nciphertexts.\n\nExploitation requires a service that auto-decrypts untrusted `EnvelopedData`\nmatching the victim certificate and answers adaptively at high volume, such as\nan S/MIME gateway or mail filter.\n\n### Fix\n\nPer RFC 3218, the content-encryption algorithm is now resolved before the\nprivate key is used, so the expected key length is known in advance. If the RSA\ndecryption fails or recovers a key of the wrong length, a random key of the\nexpected length is substituted and decryption continues down an identical path.\nAll failures now report identically and perform the same work.\n\n### Not addressed by this fix\n\n`EnvelopedData` does not authenticate its content. Tampering with\n`encryptedContent` alone yields a CBC padding oracle that recovers plaintext at\nroughly 256 queries per byte, without recovering any key, on every backend. This\nis a property of PKCS#7 rather than of this implementation, cannot be fixed in\nthe library, and is now documented.\n\n### Credit\n\nReported by @X1AOxiang.\n\n## Aliases\nCVE-2026-69247, PYSEC-2026-3552",
+      "ratings": [
+        {
+          "method": "CVSSv4",
+          "severity": "high",
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+          "score": 8.2
+        }
+      ],
+      "published": "2026-08-03T21:17:00Z",
+      "updated": "2026-09-10T03:50:53Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "CVE-2026-34073",
+      "bom-ref": "CVE-2026-34073/pkg:pypi/cryptography@44.0.0",
+      "affects": [
+        {
+          "ref": "pkg:pypi/cryptography@44.0.0",
+          "versions": [
+            {
+              "range": "vers:pypi/>=0.0.0|<46.0.6|!=46.0.6",
+              "status": "affected"
+            },
+            {
+              "version": "46.0.6",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 46.0.6 to resolve CVE-2026-34073 or update to version 50.0.0 to resolve additional vulnerabilities for this package.",
+      "source": {
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-34073",
+        "name": "NVD"
+      },
+      "references": [
+        {
+          "id": "GHSA-m959-cc7f-wv43",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-m959-cc7f-wv43"
+          }
+        },
+        {
+          "id": "CVE-2026-34073",
+          "source": {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-34073",
+            "name": "NVD"
+          }
+        },
+        {
+          "id": "PYSEC-2026-35",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pypa/advisory-database/tree/main/vulns/cryptography/PYSEC-2026-35.yaml"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "GitHub Advisory GHSA-m959-cc7f-wv43",
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-m959-cc7f-wv43"
+        },
+        {
+          "title": "CVE-2026-34073",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-34073"
+        },
+        {
+          "title": "GitHub Advisory PYSEC-2026-35",
+          "url": "https://github.com/pypa/advisory-database/tree/main/vulns/cryptography/PYSEC-2026-35.yaml"
+        },
+        {
+          "title": "GitHub Advisory GHSA-m959-cc7f-wv43",
+          "url": "https://github.com/advisories/GHSA-m959-cc7f-wv43"
+        }
+      ],
+      "cwes": [
+        295
+      ],
+      "description": "cryptography has incomplete DNS name constraint enforcement on peer names",
+      "detail": "# cryptography has incomplete DNS name constraint enforcement on peer names\n## Summary\n\nIn versions of cryptography prior to 46.0.5, DNS name constraints were only validated against SANs within child certificates, and not the \"peer name\" presented during each validation. Consequently, cryptography would allow a peer named `bar.example.com` to validate against a wildcard leaf certificate for `*.example.com`, even if the leaf's parent certificate (or upwards) contained an excluded subtree constraint for `bar.example.com`.\n\nThis behavior resulted from a gap between RFC 5280 (which defines Name Constraint semantics) and RFC 9525 (which defines service identity semantics): put together, neither states definitively whether Name Constraints should be applied to peer names. To close this gap, cryptography now conservatively rejects any validation where the peer name would be rejected by a name constraint if it were a SAN instead.\n\nIn practice, exploitation of this bypass requires an uncommon X.509 topology, one that the Web PKI avoids because it exhibits these kinds of problems. Consequently, we consider this a medium-to-low impact severity.\n\nSee CVE-2025-61727 for a similar bypass in Go's `crypto/x509`.\n\n## Remediation\n\nUsers should upgrade to 46.0.6 or newer. \n\n## Attribution\n\nReporter: @1seal\n\n## Aliases\nCVE-2026-34073, PYSEC-2026-35",
+      "ratings": [
+        {
+          "method": "CVSSv4",
+          "severity": "low",
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N/E:U",
+          "score": 1.7
+        }
+      ],
+      "published": "2026-03-27T19:56:21Z",
+      "updated": "2026-09-10T03:51:00Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "CVE-2026-26007",
+      "bom-ref": "CVE-2026-26007/pkg:pypi/cryptography@44.0.0",
+      "affects": [
+        {
+          "ref": "pkg:pypi/cryptography@44.0.0",
+          "versions": [
+            {
+              "range": "vers:pypi/>=0.0.0|<46.0.5|!=46.0.5",
+              "status": "affected"
+            },
+            {
+              "version": "46.0.5",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 46.0.5 to resolve CVE-2026-26007 or update to version 50.0.0 to resolve additional vulnerabilities for this package.",
+      "source": {
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-26007",
+        "name": "NVD"
+      },
+      "references": [
+        {
+          "id": "GHSA-r6ph-v2qm-q3c2",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-r6ph-v2qm-q3c2"
+          }
+        },
+        {
+          "id": "CVE-2026-26007",
+          "source": {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-26007",
+            "name": "NVD"
+          }
+        },
+        {
+          "id": "openwall-oss-security-msg-2026-02-10-4",
+          "source": {
+            "name": "Openwall Mailing List",
+            "url": "http://www.openwall.com/lists/oss-security/2026/02/10/4"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "GitHub Advisory GHSA-r6ph-v2qm-q3c2",
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-r6ph-v2qm-q3c2"
+        },
+        {
+          "title": "CVE-2026-26007",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-26007"
+        },
+        {
+          "title": "GitHub Advisory GHSA-r6ph-v2qm-q3c2",
+          "url": "https://github.com/advisories/GHSA-r6ph-v2qm-q3c2"
+        }
+      ],
+      "cwes": [
+        345
+      ],
+      "description": "cryptography Vulnerable to a Subgroup Attack Due to Missing Subgroup Validation for SECT Curves",
+      "detail": "# cryptography Vulnerable to a Subgroup Attack Due to Missing Subgroup Validation for SECT Curves\n## Vulnerability Summary\n\nThe `public_key_from_numbers` (or `EllipticCurvePublicNumbers.public_key()`), `EllipticCurvePublicNumbers.public_key()`, `load_der_public_key()` and `load_pem_public_key()` functions do not verify that the point belongs to the expected prime-order subgroup of the curve.\n\nThis missing validation allows an attacker to provide a public key point `P` from a small-order subgroup.\tThis can lead to security issues in various situations, such as the most commonly used signature verification (ECDSA) and shared key negotiation (ECDH). When the victim computes the shared secret as `S = [victim_private_key]P` via ECDH,\tthis leaks information about `victim_private_key mod (small_subgroup_order)`. For curves with cofactor > 1, this reveals the least significant bits of the private key.\tWhen these weak public keys are used in ECDSA , it's easy to forge signatures on the small subgroup.\n\nOnly SECT curves are impacted by this.\n\n## Credit\n\nThis vulnerability was discovered by:\n- XlabAI Team of Tencent Xuanwu Lab\n- Atuin Automated Vulnerability Discovery Engine\n\n## Aliases\nCVE-2026-26007, PYSEC-2026-2141",
+      "ratings": [
+        {
+          "method": "CVSSv4",
+          "severity": "high",
+          "vector": "CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:X/CR:X/IR:X/AR:X/MAV:X/MAC:X/MAT:X/MPR:X/MUI:X/MVC:X/MVI:X/MVA:X/MSC:X/MSI:X/MSA:X/S:X/AU:X/R:X/V:X/RE:X/U:X",
+          "score": 8.2
+        }
+      ],
+      "published": "2026-02-10T21:27:06Z",
+      "updated": "2026-09-10T03:50:59Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    },
+    {
+      "id": "CVE-2024-12797",
+      "bom-ref": "CVE-2024-12797/pkg:pypi/cryptography@44.0.0",
+      "affects": [
+        {
+          "ref": "pkg:pypi/cryptography@44.0.0",
+          "versions": [
+            {
+              "range": "vers:pypi/>=42.0.0|<44.0.1|!=44.0.1",
+              "status": "affected"
+            },
+            {
+              "version": "44.0.1",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ],
+      "recommendation": "Update to version 44.0.1 to resolve CVE-2024-12797 or update to version 50.0.0 to resolve additional vulnerabilities for this package.",
+      "source": {
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-12797",
+        "name": "NVD"
+      },
+      "references": [
+        {
+          "id": "GHSA-79v4-65xg-pq4g",
+          "source": {
+            "name": "GitHub Advisory",
+            "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-79v4-65xg-pq4g"
+          }
+        },
+        {
+          "id": "CVE-2024-12797",
+          "source": {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-12797",
+            "name": "NVD"
+          }
+        },
+        {
+          "id": "20250211",
+          "source": {
+            "name": "Openssl-library Advisory",
+            "url": "https://openssl-library.org/news/secadv/20250211.txt"
+          }
+        },
+        {
+          "id": "openwall-oss-security-msg-2025-02-11-3",
+          "source": {
+            "name": "Openwall Mailing List",
+            "url": "http://www.openwall.com/lists/oss-security/2025/02/11/3"
+          }
+        },
+        {
+          "id": "openwall-oss-security-msg-2025-02-11-4",
+          "source": {
+            "name": "Openwall Mailing List",
+            "url": "http://www.openwall.com/lists/oss-security/2025/02/11/4"
+          }
+        }
+      ],
+      "advisories": [
+        {
+          "title": "GitHub Advisory GHSA-79v4-65xg-pq4g",
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-79v4-65xg-pq4g"
+        },
+        {
+          "title": "CVE-2024-12797",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-12797"
+        },
+        {
+          "title": "Openssl-library Advisory 20250211",
+          "url": "https://openssl-library.org/news/secadv/20250211.txt"
+        },
+        {
+          "title": "GitHub Advisory GHSA-79v4-65xg-pq4g",
+          "url": "https://github.com/advisories/GHSA-79v4-65xg-pq4g"
+        }
+      ],
+      "cwes": [
+        1395,
+        392
+      ],
+      "description": "Vulnerable OpenSSL included in cryptography wheels",
+      "detail": "# Vulnerable OpenSSL included in cryptography wheels\npyca/cryptography's wheels include a statically linked copy of OpenSSL. The versions of OpenSSL included in cryptography 42.0.0-44.0.0 are vulnerable to a security issue. More details about the vulnerability itself can be found in https://openssl-library.org/news/secadv/20250211.txt.\n\nIf you are building cryptography source (\"sdist\") then you are responsible for upgrading your copy of OpenSSL. Only users installing from wheels built by the cryptography project (i.e., those distributed on PyPI) need to update their cryptography versions.\n\n## Aliases\nCVE-2024-12797, PYSEC-2026-1284",
+      "ratings": [
+        {
+          "method": "CVSSv31",
+          "severity": "low",
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N",
+          "score": 2.0
+        }
+      ],
+      "published": "2025-02-11T18:06:42Z",
+      "updated": "2026-09-10T03:50:22Z",
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:unassessed",
+          "value": "reach,exposure,barrier"
+        },
+        {
+          "name": "depscan:vex:generated",
+          "value": "true"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "detail": "graded from evidence of: vdb, cdxgen"
+      }
+    }
+  ]
+}

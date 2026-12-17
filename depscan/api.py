@@ -44,6 +44,7 @@ __all__ = [
     "ScanError",
     "ScanResult",
     "TypeScanResult",
+    "crypto",
     "diff",
     "doctor",
     "explain",
@@ -199,6 +200,9 @@ def triage_set(
     detail: Optional[str] = None,
     created: Optional[str] = None,
     expires: Optional[str] = None,
+    owner: Optional[str] = None,
+    mitigation: Optional[str] = None,
+    due: Optional[str] = None,
     create: bool = True,
 ) -> Dict[str, Any]:
     """Record one triage decision, or one proposal, in the decisions file.
@@ -256,6 +260,9 @@ def triage_set(
         "created": created
         or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "expires": expires,
+        "owner": str(owner).strip() if owner and str(owner).strip() else None,
+        "mitigation": str(mitigation).strip() if mitigation and str(mitigation).strip() else None,
+        "due": due,
     }
     loaded = _load_for_edit(file, create=create)
     try:
@@ -622,6 +629,12 @@ def _run_stages(
         tool_settings.validate(getattr(options, "tools", None))
     except tool_settings.ToolSettingsError as exc:
         raise ScanError(f"the tools configuration is unusable: {exc}") from exc
+    from depscan.lib import crypto_settings
+
+    try:
+        crypto_settings.validate(getattr(options, "crypto", None))
+    except crypto_settings.CryptoSettingsError as exc:
+        raise ScanError(f"the crypto configuration is unusable: {exc}") from exc
     ctx = pipeline.build_context(options)
     ctx.write_scan_dir = write_scan_dir
     if database_from is not None:
@@ -1548,6 +1561,25 @@ def why(
     from depscan.lib import why as why_lib
 
     return why_lib.why(result, subject, limit=limit, component=component, confine=confine)
+
+
+def crypto(
+    result: ScanResult,
+    *,
+    policy: str = "nist-ir-8547",
+    since: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Build the post-quantum migration view document for ``result``: the
+    scan's crypto asset uses and dependency readiness rows laid out under
+    the six actions, with the project context, coverage and not-assessed
+    list. The document validates against the published ``depscan-crypto``
+    schema. ``since`` names a baseline the comparison is stated against;
+    until the progress view lands the document says so instead of
+    inventing a diff."""
+    from depscan.lib import crypto_view
+
+    crypto_view.apply_current_decisions(result)
+    return crypto_view.view_for_result(result, policy=policy, since=since)
 
 
 def focus(

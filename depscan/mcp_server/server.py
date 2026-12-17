@@ -76,7 +76,9 @@ other tools need no scan_dir. Then:
   services and its AI inventory (models, datasets, MCP servers, agent
   configurations); list_memory_safety pages the memory-safety posture
   (per-component facts, per-binary coverage and hardening, and what was
-  not assessed)
+  not assessed); list_crypto pages the post-quantum migration view
+  (crypto asset uses with their classes, reach and readiness facts,
+  dependency readiness rows, crypto findings, and what was not assessed)
 - why explains one subject from the scan alone: why a finding has its
   grade, why a package is in the scan, what a file uses, what a project or
   a unit is made of

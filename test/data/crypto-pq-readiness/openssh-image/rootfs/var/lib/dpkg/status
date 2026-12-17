@@ -1,0 +1,12 @@
+Package: openssh-server
+Status: install ok installed
+Priority: optional
+Section: net
+Installed-Size: 1636
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Source: openssh
+Version: 1:8.9p1-3ubuntu0.10
+Depends: libc6 (>= 2.34)
+Description: secure shell (SSH) server, for secure access from remote machines
+

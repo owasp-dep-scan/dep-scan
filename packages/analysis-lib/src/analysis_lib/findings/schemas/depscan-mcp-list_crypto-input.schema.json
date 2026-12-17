@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-list_crypto-input:1",
+  "title": "dep-scan mcp list_crypto input",
+  "description": "The arguments the list_crypto tool of `depscan mcp` accepts: a scan directory, the page controls and the policy profile. The server validates the arguments against this schema, so an unknown argument is a tool error rather than a silently ignored one.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scan_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scan directory whose crypto migration view is listed, as an absolute path. Leave it out to read the scan use_scan chose. The tool refuses a path that does not resolve, with os.path.realpath, inside a root the server was started with."
+    },
+    "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The opaque page cursor a previous call returned as nextCursor. The cursor is the base64url encoding of the page offset; a value the server cannot decode is a tool error."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 50,
+      "description": "The maximum number of rows of each list (assets, dependencies, findings and not-assessed rows) on the page; the page holds fewer when that many would not fit the response budget. The default is 50 and the maximum 200; a larger value is a tool error."
+    },
+    "action": {
+      "type": "string",
+      "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
+      "description": "List only the assets and dependencies placed under this migration action, with the findings located at those assets. The six action summaries and the not-assessed list stay complete, and the totals count the filtered lists. Leave it out for the whole view."
+    },
+    "policy": {
+      "type": "string",
+      "enum": ["nist-ir-8547", "cnsa-2.0"],
+      "description": "The policy profile the view is built under (default nist-ir-8547): cnsa-2.0 ranks assets outside CNSA 2.0 ahead of CNSA 1.0 and CNSA 2.0 assets; nist-ir-8547 ranks by the IR 8547 deadline."
+    }
+  }
+}

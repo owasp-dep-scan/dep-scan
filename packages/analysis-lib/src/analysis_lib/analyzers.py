@@ -958,7 +958,16 @@ _CRYPTO_SPEC = AnalyzerSpec(
         "barrier": ("occurrence", "weakness", "annotation"),
     },
     axes_match="crypto",
-    selectors=("crypto_kind",),
+    selectors=(
+        "crypto_kind",
+        "crypto_function",
+        "crypto_class",
+        "cnsa_status",
+        "pqc_action",
+        "pq_ready_from",
+        "effective_kex",
+        "overdue",
+    ),
     docs=Docs(
         doctor=(
             "Cryptographic inventory and findings: cdxgen's CBOM components and the "
@@ -1419,6 +1428,100 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
             "Matches crypto findings by kind: misuse for a weakness exploitable today, "
             "migration for an algorithm that is correct today but must move for the "
             "post-quantum transition. Findings of other categories never match."
+        ),
+    ),
+    SelectorKey(
+        name="crypto_function",
+        type="string",
+        min_length=1,
+        reads="the crypto:primitive property of the finding",
+        match=SelectorMatch(kind="fact", fact="crypto_function"),
+        description=(
+            "Matches crypto findings by the primitive of the algorithm in the use the "
+            "finding is about, as the producer states it (key-agree, kem, signature, "
+            "block-cipher, ae, hash, mac, kdf, drbg, and the rest of CycloneDX's "
+            "primitive list). It never matches the name of the code function the use "
+            "sits in. A finding whose producer stated no primitive matches nothing here."
+        ),
+    ),
+    SelectorKey(
+        name="crypto_class",
+        type="string",
+        min_length=1,
+        reads="the crypto:pqc-class property of the finding",
+        match=SelectorMatch(kind="fact", fact="crypto_class"),
+        description=(
+            "Matches crypto findings by the NIST IR 8547 class cdxgen assigns the "
+            "algorithm, for example quantum-vulnerable-key-establishment, "
+            "quantum-vulnerable-signature or hash-sha1. The class is policy stated by "
+            "cdxgen; a finding about an asset cdxgen did not classify matches nothing."
+        ),
+    ),
+    SelectorKey(
+        name="cnsa_status",
+        type="string",
+        min_length=1,
+        reads="the crypto:cnsa-status property of the finding",
+        match=SelectorMatch(kind="fact", fact="cnsa_status"),
+        description=(
+            "Matches crypto findings by the CNSA status cdxgen assigns the algorithm: "
+            "cnsa-2.0, cnsa-1.0 or outside-cnsa. An asset with no CNSA row matches "
+            "nothing, whatever its IR 8547 class."
+        ),
+    ),
+    SelectorKey(
+        name="pqc_action",
+        type="string",
+        values=("inventory", "tls", "ca", "resign", "update", "triage"),
+        reads="the crypto:pqc-action property of the finding",
+        match=SelectorMatch(kind="fact", fact="pqc_action"),
+        description=(
+            "Matches migration findings by the post-quantum migration action they sit "
+            "under, the six ids of the advisory's actions in cdxgen's migration view: "
+            "a TLS finding under tls, a classical CA under ca, a long-lived signing key "
+            "under resign, a library below its first post-quantum version under update, "
+            "and what cannot be upgraded under triage. The action is the one the asset "
+            "sits under by cdxgen's placement rules, the same the crypto view shows "
+            "before it adds the project's non_upgradable entries; a finding about an "
+            "asset the rules place nowhere carries its rule's action. Misuse findings "
+            "carry no action and never match."
+        ),
+    ),
+    SelectorKey(
+        name="pq_ready_from",
+        type="string",
+        pattern=r"^[0-9][0-9A-Za-z.+~_:-]*$",
+        reads="the crypto:pq-ready-from property of the finding",
+        match=SelectorMatch(kind="fact", fact="pq_ready_from"),
+        description=(
+            "Matches findings whose providing library first offers a post-quantum API "
+            "at the named version, as cdxgen states it (for example 1.79 for Bouncy "
+            "Castle, 1.24 for Go). The versions are compared with the rules of the "
+            "library's ecosystem, so 1.79 matches 1.79.0. The value is a version "
+            "number; anything else is refused. A finding whose scan recorded no "
+            "library readiness matches nothing."
+        ),
+    ),
+    SelectorKey(
+        name="effective_kex",
+        type="string",
+        values=("classical", "hybrid-pq", "pre-standard-hybrid"),
+        reads="the crypto:effective-kex property of the finding",
+        match=SelectorMatch(kind="fact", fact="effective_kex"),
+        description=(
+            "Matches findings by the class of the effective key exchange cdxgen "
+            "resolved for the asset, observed over configured over default: classical, "
+            "hybrid-pq or pre-standard-hybrid, for TLS and for SSH alike. A finding "
+            "about an asset with no resolved key exchange matches nothing."
+        ),
+    ),
+    SelectorKey(
+        name="overdue",
+        type="boolean",
+        reads="the due date of the finding's triage decision",
+        match=SelectorMatch(kind="fact", fact="overdue"),
+        description=(
+            "Matches findings whose live triage decision carries a due date that has already passed: the decision stays in force (it does not suppress the finding) but the work it promised is late. true selects findings with an overdue decision, false the findings without one. A finding with no decision, or a decision with no due date, is never overdue."
         ),
     ),
     SelectorKey(

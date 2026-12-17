@@ -1,0 +1,459 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:ecacc31234b5c6fdbdb7d55d4f6b701683d18560a52d3036b346516d488e4ed7",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-WEAK-SHA1",
+      "title": "SHA-1 cryptographic primitive detected.",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the crypto-reach join has no item for this record's place"
+          }
+        ]
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "assets": [
+        {
+          "ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.14.3.2.26"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/gitid/gitid.go",
+          "line": 15
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-WEAK-SHA1"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Use SHA-256 or stronger unless compatibility requires SHA-1."
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "hash-sha1"
+        },
+        {
+          "name": "crypto:cnsa-status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "crypto:also-reported-by",
+          "value": "cdx-audit"
+        },
+        {
+          "name": "crypto:audit-rules",
+          "value": "CBS-001"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-security"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "Weak/Deprecated cryptographic algorithm 'SHA-1' detected in component 'SHA-1'"
+        },
+        {
+          "name": "crypto:merged-rules",
+          "value": "GOLEM-CRYPTO-WEAK-SHA1,CBS-001"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:24fd63d4549985ea287be7fb0d5dc9a7693dfd0963c96e60f0d4899b7dd33e48",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-WEAK-SHA1",
+      "title": "SHA-1 cryptographic primitive detected.",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the crypto-reach join has no item for this record's place"
+          }
+        ]
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "assets": [
+        {
+          "ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.14.3.2.26"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/legacy/legacy.go",
+          "line": 11
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-WEAK-SHA1"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Use SHA-256 or stronger unless compatibility requires SHA-1."
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "hash-sha1"
+        },
+        {
+          "name": "crypto:cnsa-status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "crypto:also-reported-by",
+          "value": "cdx-audit"
+        },
+        {
+          "name": "crypto:audit-rules",
+          "value": "CBS-001"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-security"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "Weak/Deprecated cryptographic algorithm 'SHA-1' detected in component 'SHA-1'"
+        },
+        {
+          "name": "crypto:merged-rules",
+          "value": "GOLEM-CRYPTO-WEAK-SHA1,CBS-001"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:96770760b675593a12057e3a73f4f9f9339193fe313599007e13decd18c32cd3",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-TLS-LEGACY-VERSION",
+      "title": "TLS is configured to accept a deprecated protocol version (1.0).",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the crypto-reach join has no item for this record's place"
+          }
+        ]
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "assets": [
+        {
+          "type": "crypto-asset",
+          "identity": "kind=algorithm;name=golemcryptotlslegacyversion"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/tlsconfig/server.go",
+          "line": 9
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-TLS-LEGACY-VERSION"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Set MinVersion to tls.VersionTLS12 or higher and leave MaxVersion unset or at TLS 1.2 or higher; RFC 8996 deprecates TLS 1.0 and 1.1."
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:8d20ebde1bbef9607c109b0256ffa7e3b96f17e1c93173249f33cf948e44421e",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY",
+      "title": "TLS certificate verification is disabled.",
+      "severity": "critical",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the crypto-reach join has no item for this record's place"
+          }
+        ]
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "assets": [
+        {
+          "type": "crypto-asset",
+          "identity": "kind=protocol;name=tls"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/tlsconfig/tls.go",
+          "line": 11
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Do not set InsecureSkipVerify except in tightly controlled test code."
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "TLS"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:73d24353d50ef874bb875bd2a24345412eaed2b1a089228ffb5a03d758b16a91",
+      "category": "crypto",
+      "rule": "CBS-004",
+      "title": "Outdated/Insecure Protocol Version",
+      "severity": "critical",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit was not asked for registry lookups (not-requested), so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.10.1"
+      },
+      "assets": [
+        {
+          "ref": "crypto/protocol/tls-site/go%2Finternal%2Ftlsconfig%2Fserver.go%3A9%3A10",
+          "type": "crypto-asset",
+          "identity": "kind=protocol"
+        }
+      ],
+      "evidence": [
+        "{\"protocol\": \"tls\", \"version\": \"1.0\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "CBS-004"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "TLS"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-security"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "Insecure protocol version '1.0' detected for component 'TLS'"
+        },
+        {
+          "name": "cdx-audit:bomRef",
+          "value": "crypto/protocol/tls-site/go%2Finternal%2Ftlsconfig%2Fserver.go%3A9%3A10"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    }
+  ]
+}

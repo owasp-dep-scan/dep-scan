@@ -1,0 +1,1792 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:4c6f55b4d7f018751329d41e994d4ea8b1bace99205618df61014c0eafa3d5c3",
+      "category": "vulnerability",
+      "rule": "CVE-2026-59281",
+      "title": "CVE-2026-59281 affects pkg:maven/org.springframework/spring-web@6.2.18?type=jar",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        79
+      ],
+      "components": [
+        "pkg:maven/org.springframework/spring-web@6.2.18?type=jar"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "7.0.9"
+        ],
+        "recommendation": "Upgrade maven/org.springframework/spring-web from 6.2.18 to 7.0.9 to resolve 2 findings."
+      },
+      "references": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-59281",
+          "type": "advisory"
+        },
+        {
+          "url": "https://spring.io/security/cve-2026-59281",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-549f-4rpc-3rw9",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-d381274fb00f"
+      ]
+    },
+    {
+      "id": "dsf1:66224f38bf973649eca2582c4cbf1c1dfb766dfca8f3b82818e1aca316dac491",
+      "category": "vulnerability",
+      "rule": "CVE-2026-41854",
+      "title": "CVE-2026-41854 affects pkg:maven/org.springframework/spring-web@6.2.18?type=jar",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        918
+      ],
+      "components": [
+        "pkg:maven/org.springframework/spring-web@6.2.18?type=jar"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "7.0.9",
+          "6.2.19"
+        ],
+        "recommendation": "Upgrade maven/org.springframework/spring-web from 6.2.18 to 7.0.9 to resolve 2 findings."
+      },
+      "references": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41854",
+          "type": "advisory"
+        },
+        {
+          "url": "https://spring.io/security/cve-2026-41854",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-7m2p-62gw-p8qq",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-d381274fb00f"
+      ]
+    },
+    {
+      "id": "dsf1:be4f0de40aee5124eead2d811227012ad38fea07c32bfd63993420a0c12065f6",
+      "category": "vulnerability",
+      "rule": "CVE-2026-41848",
+      "title": "CVE-2026-41848 affects pkg:maven/org.springframework/spring-core@6.2.18?type=jar",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        1333
+      ],
+      "components": [
+        "pkg:maven/org.springframework/spring-core@6.2.18?type=jar"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "6.2.19"
+        ],
+        "recommendation": "Upgrade maven/org.springframework/spring-core from 6.2.18 to 6.2.19 to resolve 1 finding."
+      },
+      "references": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41848",
+          "type": "advisory"
+        },
+        {
+          "url": "https://spring.io/security/cve-2026-41848",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-659m-px2c-25wj",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-d063f2cf9214"
+      ]
+    },
+    {
+      "id": "dsf1:4ad58bf3fe9fe0344d26618cf90a51342e4649f730ecde976cacecd9244439c8",
+      "category": "vulnerability",
+      "rule": "GHSA-537c-gmf6-5ccf",
+      "title": "GHSA-537c-gmf6-5ccf affects pkg:pypi/cryptography@44.0.0",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        125,
+        1395
+      ],
+      "components": [
+        "pkg:pypi/cryptography@44.0.0"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "50.0.0",
+          "48.0.1"
+        ],
+        "recommendation": "Upgrade pypi/cryptography from 44.0.0 to 50.0.0 to resolve 6 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-537c-gmf6-5ccf",
+          "type": "advisory"
+        },
+        {
+          "url": "https://openssl-library.org/news/secadv/20260609.txt",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-98b7cc7dc272"
+      ]
+    },
+    {
+      "id": "dsf1:1a32f3cdd317a940b16fad4144bbfb1becbc2c127971e1d7b0544709c62388a2",
+      "category": "vulnerability",
+      "rule": "CVE-2026-69249",
+      "title": "CVE-2026-69249 affects pkg:pypi/cryptography@44.0.0",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        400
+      ],
+      "components": [
+        "pkg:pypi/cryptography@44.0.0"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "50.0.0",
+          "49.0.0"
+        ],
+        "recommendation": "Upgrade pypi/cryptography from 44.0.0 to 50.0.0 to resolve 6 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-jwv3-5hgf-82ww",
+          "type": "advisory"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-69249",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/pypa/advisory-database/tree/main/vulns/cryptography/PYSEC-2026-3553.yaml",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-jwv3-5hgf-82ww",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-98b7cc7dc272"
+      ]
+    },
+    {
+      "id": "dsf1:56e37d28c101ca7c506a71a2927c7b95631565dac56d9a2fc0ad9ba800420139",
+      "category": "vulnerability",
+      "rule": "CVE-2026-69247",
+      "title": "CVE-2026-69247 affects pkg:pypi/cryptography@44.0.0",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        208,
+        209
+      ],
+      "components": [
+        "pkg:pypi/cryptography@44.0.0"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "50.0.0"
+        ],
+        "recommendation": "Upgrade pypi/cryptography from 44.0.0 to 50.0.0 to resolve 6 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-g6cj-pr64-35w5",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-g6cj-pr64-35w5",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-98b7cc7dc272"
+      ]
+    },
+    {
+      "id": "dsf1:760e564be6465c147010371c2f45951ca47160c3cdfd7bebc554ec02b2ce06c2",
+      "category": "vulnerability",
+      "rule": "CVE-2026-34073",
+      "title": "CVE-2026-34073 affects pkg:pypi/cryptography@44.0.0",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        295
+      ],
+      "components": [
+        "pkg:pypi/cryptography@44.0.0"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "50.0.0",
+          "46.0.6"
+        ],
+        "recommendation": "Upgrade pypi/cryptography from 44.0.0 to 50.0.0 to resolve 6 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-m959-cc7f-wv43",
+          "type": "advisory"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-34073",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/pypa/advisory-database/tree/main/vulns/cryptography/PYSEC-2026-35.yaml",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-m959-cc7f-wv43",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-98b7cc7dc272"
+      ]
+    },
+    {
+      "id": "dsf1:a8d9b18fad5755ab10387390c8b0ba0db9d1616eea450016e5c9bfb3e734c657",
+      "category": "vulnerability",
+      "rule": "CVE-2026-26007",
+      "title": "CVE-2026-26007 affects pkg:pypi/cryptography@44.0.0",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        345
+      ],
+      "components": [
+        "pkg:pypi/cryptography@44.0.0"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "50.0.0",
+          "46.0.5"
+        ],
+        "recommendation": "Upgrade pypi/cryptography from 44.0.0 to 50.0.0 to resolve 6 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-r6ph-v2qm-q3c2",
+          "type": "advisory"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-26007",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-r6ph-v2qm-q3c2",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-98b7cc7dc272"
+      ]
+    },
+    {
+      "id": "dsf1:4067281ba5f5454803c4a78849aaca83350ed0e409b0d5c5d80e34efad97313e",
+      "category": "vulnerability",
+      "rule": "CVE-2024-12797",
+      "title": "CVE-2024-12797 affects pkg:pypi/cryptography@44.0.0",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b3"
+      },
+      "cwes": [
+        1395,
+        392
+      ],
+      "components": [
+        "pkg:pypi/cryptography@44.0.0"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "50.0.0",
+          "44.0.1"
+        ],
+        "recommendation": "Upgrade pypi/cryptography from 44.0.0 to 50.0.0 to resolve 6 findings."
+      },
+      "references": [
+        {
+          "url": "https://github.com/pyca/cryptography/security/advisories/GHSA-79v4-65xg-pq4g",
+          "type": "advisory"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-12797",
+          "type": "advisory"
+        },
+        {
+          "url": "https://openssl-library.org/news/secadv/20250211.txt",
+          "type": "advisory"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-79v4-65xg-pq4g",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Direct dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-98b7cc7dc272"
+      ]
+    },
+    {
+      "id": "dsf1:ecacc31234b5c6fdbdb7d55d4f6b701683d18560a52d3036b346516d488e4ed7",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-WEAK-SHA1",
+      "title": "SHA-1 cryptographic primitive detected.",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "components": [
+        "pkg:npm/%40fixture/crypto-polyglot-js@1.0.0"
+      ],
+      "assets": [
+        {
+          "ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.14.3.2.26"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/gitid/gitid.go",
+          "line": 15
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-WEAK-SHA1"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Use SHA-256 or stronger unless compatibility requires SHA-1."
+        },
+        {
+          "name": "crypto:function",
+          "value": "example.com/cryptopg/internal/gitid.ObjectId"
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "hash-sha1"
+        },
+        {
+          "name": "crypto:cnsa-status",
+          "value": "outside-cnsa"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ],
+          "reach": [
+            "golem"
+          ],
+          "barrier": [
+            "golem"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-35c506cfb5ba"
+      ]
+    },
+    {
+      "id": "dsf1:24fd63d4549985ea287be7fb0d5dc9a7693dfd0963c96e60f0d4899b7dd33e48",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-WEAK-SHA1",
+      "title": "SHA-1 cryptographic primitive detected.",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "components": [
+        "pkg:npm/%40fixture/crypto-polyglot-js@1.0.0"
+      ],
+      "assets": [
+        {
+          "ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.14.3.2.26"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/legacy/legacy.go",
+          "line": 11
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-WEAK-SHA1"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Use SHA-256 or stronger unless compatibility requires SHA-1."
+        },
+        {
+          "name": "crypto:function",
+          "value": "example.com/cryptopg/internal/gitid.ObjectId"
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "hash-sha1"
+        },
+        {
+          "name": "crypto:cnsa-status",
+          "value": "outside-cnsa"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ],
+          "reach": [
+            "golem"
+          ],
+          "barrier": [
+            "golem"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-35c506cfb5ba"
+      ]
+    },
+    {
+      "id": "dsf1:8d20ebde1bbef9607c109b0256ffa7e3b96f17e1c93173249f33cf948e44421e",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY",
+      "title": "TLS certificate verification is disabled.",
+      "severity": "critical",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "assets": [
+        {
+          "type": "crypto-asset",
+          "identity": "kind=protocol;name=tls"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/tlsconfig/tls.go",
+          "line": 11
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Do not set InsecureSkipVerify except in tightly controlled test code."
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ],
+          "reach": [
+            "golem"
+          ],
+          "barrier": [
+            "golem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:96770760b675593a12057e3a73f4f9f9339193fe313599007e13decd18c32cd3",
+      "category": "crypto",
+      "rule": "GOLEM-CRYPTO-TLS-LEGACY-VERSION",
+      "title": "TLS is configured to accept a deprecated protocol version (1.0).",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "golem",
+        "version": "4.5.0"
+      },
+      "confidence": "high",
+      "assets": [
+        {
+          "type": "crypto-asset",
+          "identity": "kind=algorithm;name=golemcryptotlslegacyversion"
+        }
+      ],
+      "locations": [
+        {
+          "file": "internal/tlsconfig/server.go",
+          "line": 9
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "GOLEM-CRYPTO-TLS-LEGACY-VERSION"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Set MinVersion to tls.VersionTLS12 or higher and leave MaxVersion unset or at TLS 1.2 or higher; RFC 8996 deprecates TLS 1.0 and 1.1."
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "golem"
+          ],
+          "reach": [
+            "golem"
+          ],
+          "barrier": [
+            "golem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:72578039a93797f4e7bdf6e62eb80c6e849d343221e65fa73c3682e7e7c6ef3c",
+      "category": "crypto",
+      "rule": "DOSAI-CRYPTO-WEAK-HASH-SHA1",
+      "title": "SHA-1 hashing was detected.",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dosai",
+        "version": "5.1.0.0"
+      },
+      "confidence": "high",
+      "cwes": [
+        328
+      ],
+      "components": [
+        "pkg:npm/%40fixture/crypto-polyglot-js@1.0.0"
+      ],
+      "assets": [
+        {
+          "ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.14.3.2.26"
+        }
+      ],
+      "locations": [
+        {
+          "file": "Hashing.cs",
+          "line": 16,
+          "function": "CryptoFixture.PasswordHasher.Hash(string):string"
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "DOSAI-CRYPTO-WEAK-HASH-SHA1"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Use SHA-256 or stronger, unless required only for legacy non-security identifiers."
+        },
+        {
+          "name": "crypto:function",
+          "value": "example.com/cryptopg/internal/gitid.ObjectId"
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "hash-sha1"
+        },
+        {
+          "name": "crypto:cnsa-status",
+          "value": "outside-cnsa"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "likely",
+          "exposure": "unknown",
+          "barrier": "unknown"
+        },
+        "grade": "moderate",
+        "rule": "crypto-reached",
+        "sources": {
+          "presence": [
+            "dosai"
+          ],
+          "reach": [
+            "dosai"
+          ],
+          "exposure": [
+            "dosai"
+          ],
+          "barrier": [
+            "dosai"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-35c506cfb5ba"
+      ]
+    },
+    {
+      "id": "dsf1:80dfba03b3defeebd2ee87ebcd19098d3810b287e53a5e9457ff89e71006d5f3",
+      "category": "crypto",
+      "rule": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED",
+      "title": "TLS certificate validation callback accepts every certificate.",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dosai",
+        "version": "5.1.0.0"
+      },
+      "confidence": "high",
+      "cwes": [
+        295
+      ],
+      "assets": [
+        {
+          "type": "crypto-asset",
+          "identity": "kind=algorithm;name=dosaicryptotlscertvalidationdisabled"
+        }
+      ],
+      "locations": [
+        {
+          "file": "TlsClient.cs",
+          "line": 16,
+          "function": "CryptoFixture.TlsClient.InsecureClient():System.Net.Http.HttpClient"
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Remove the callback, or validate the chain and pin explicitly."
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "likely",
+          "exposure": "unknown",
+          "barrier": "unknown"
+        },
+        "grade": "moderate",
+        "rule": "crypto-reached",
+        "sources": {
+          "presence": [
+            "dosai"
+          ],
+          "reach": [
+            "dosai"
+          ],
+          "exposure": [
+            "dosai"
+          ],
+          "barrier": [
+            "dosai"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:82c5b01945c3c7bbd97023104aaae8ac55bbb3824c1524d9ffc320494fc64f3b",
+      "category": "crypto",
+      "rule": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM",
+      "title": "A custom TLS certificate validation callback replaces platform validation.",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dosai",
+        "version": "5.1.0.0"
+      },
+      "confidence": "high",
+      "cwes": [
+        295
+      ],
+      "assets": [
+        {
+          "type": "crypto-asset",
+          "identity": "kind=algorithm;name=dosaicryptotlscertvalidationcustom"
+        }
+      ],
+      "locations": [
+        {
+          "file": "TlsClient.cs",
+          "line": 16
+        }
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "DOSAI-CRYPTO-TLS-CERT-VALIDATION-CUSTOM"
+        },
+        {
+          "name": "crypto:recommendation",
+          "value": "Keep platform validation (check sslPolicyErrors == None) and add pinning on top of it."
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "dosai"
+          ],
+          "reach": [
+            "dosai"
+          ],
+          "barrier": [
+            "dosai"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:3d015332c5e9cf0565398a307fcb3eb3807311451462e797bf23c1122dd512b5",
+      "category": "crypto",
+      "rule": "CBS-001",
+      "title": "Weak/Deprecated Cryptographic Algorithm",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit was not asked for registry lookups (not-requested), so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess 35 npm, PyPI or Cargo component(s)"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.10.1"
+      },
+      "assets": [
+        {
+          "ref": "crypto/algorithm/MD5@1.2.840.113549.2.5",
+          "type": "crypto-asset",
+          "identity": "oid=1.2.840.113549.2.5"
+        }
+      ],
+      "locations": [
+        {
+          "file": "src/cache.js"
+        }
+      ],
+      "evidence": [
+        "{\"algorithmFamily\": \"MD5\", \"oid\": \"1.2.840.113549.2.5\", \"primitive\": \"hash\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "CBS-001"
+        },
+        {
+          "name": "crypto:function",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "MD5"
+        },
+        {
+          "name": "crypto:cnsa-status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-security"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "Weak/Deprecated cryptographic algorithm 'MD5' detected in component 'MD5'"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:24208abd57b462222c10fc55cba428d3b343314fa903e565bb68965605486e93",
+      "category": "crypto",
+      "rule": "CBS-001",
+      "title": "Weak/Deprecated Cryptographic Algorithm",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit was not asked for registry lookups (not-requested), so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess 35 npm, PyPI or Cargo component(s)"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.10.1"
+      },
+      "assets": [
+        {
+          "ref": "crypto/algorithm/SHA-1@1.3.14.3.2.26",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.14.3.2.26"
+        }
+      ],
+      "locations": [
+        {
+          "file": "ts/src/token.ts"
+        }
+      ],
+      "evidence": [
+        "{\"algorithmFamily\": \"SHA-1\", \"oid\": \"1.3.14.3.2.26\", \"primitive\": \"hash\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "misuse"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "CBS-001"
+        },
+        {
+          "name": "crypto:function",
+          "value": "example.com/cryptopg/internal/gitid.ObjectId"
+        },
+        {
+          "name": "crypto:usage-scope",
+          "value": "runtime"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "hash"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "hash-sha1"
+        },
+        {
+          "name": "crypto:cnsa-status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-security"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "Weak/Deprecated cryptographic algorithm 'SHA-1' detected in component 'SHA-1'"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:d8de98c7686d8694f7fe4f76ceb01a1fa6b8b4d7384476b0c57f9b1886fa726d",
+      "category": "crypto",
+      "rule": "PQC-006",
+      "title": "Long-lived signing authority is quantum-vulnerable and valid past 2030",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit was not asked for registry lookups (not-requested), so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess 35 npm, PyPI or Cargo component(s)"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.10.1"
+      },
+      "assets": [
+        {
+          "ref": "crypto/certificate/p32-fixture.invalid@sha256:933b6f1a496a3f1ef69f7fd4ad5b7379a1b8646af2c9d86da95d87c7de65018e",
+          "type": "crypto-asset",
+          "identity": "fingerprint=sha256:933b6f1a496a3f1ef69f7fd4ad5b7379a1b8646af2c9d86da95d87c7de65018e;kind=certificate"
+        }
+      ],
+      "locations": [
+        {
+          "file": "certs/server.crt"
+        }
+      ],
+      "evidence": [
+        "{\"certRole\": \"root\", \"keyAlgorithmOid\": \"1.2.840.113549.1.1.1\", \"notValidAfter\": \"2036-12-09T09:35:19Z\", \"signatureAlgorithmOid\": \"1.2.840.113549.1.1.11\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-006"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "p32-fixture.invalid"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "p32-fixture.invalid (root) is valid past 2030 with classical algorithms only"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "ca"
+        },
+        {
+          "name": "crypto:audit-rules",
+          "value": "CBC-005"
+        },
+        {
+          "name": "crypto:merged-rules",
+          "value": "PQC-006,CBC-005"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    }
+  ]
+}

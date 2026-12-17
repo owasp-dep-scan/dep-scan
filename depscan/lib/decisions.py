@@ -716,6 +716,9 @@ def _cyclonedx_statement(
         "detail": str(detail) if detail else None,
         "created": to_utc_timestamp(analysis.get("firstIssued")),
         "expires": to_utc_timestamp(analysis.get("expires")),
+        "owner": str(analysis["owner"]) if analysis.get("owner") else None,
+        "mitigation": str(analysis["mitigation"]) if analysis.get("mitigation") else None,
+        "due": to_utc_timestamp(analysis.get("due")),
     }
 
 
@@ -758,18 +761,32 @@ def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
             if isinstance(affect, dict) and isinstance(affect.get("ref"), str)
         ]
         expires = None
+        owner = mitigation = due = None
         for prop in vuln.get("properties") or []:
-            if (
-                isinstance(prop, dict)
-                and prop.get("name") == f"{decision_lib.TRIAGE_PROPERTY_PREFIX}expires"
-            ):
+            if not isinstance(prop, dict):
+                continue
+            prefix = f"{decision_lib.TRIAGE_PROPERTY_PREFIX}"
+            if prop.get("name") == f"{prefix}expires":
                 expires = to_utc_timestamp(prop.get("value"))
+            elif prop.get("name") == f"{prefix}owner":
+                owner = str(prop.get("value") or "") or None
+            elif prop.get("name") == f"{prefix}mitigation":
+                mitigation = str(prop.get("value") or "") or None
+            elif prop.get("name") == f"{prefix}due":
+                due = to_utc_timestamp(prop.get("value"))
         for ref in affects or [""]:
             if ref in per_component:
-                statements.append(_cyclonedx_statement(per_component[ref], advisory, ref, refs))
+                statement = _cyclonedx_statement(per_component[ref], advisory, ref, refs)
+                statement["owner"] = statement.get("owner") or owner
+                statement["mitigation"] = statement.get("mitigation") or mitigation
+                statement["due"] = statement.get("due") or due
+                statements.append(statement)
             elif analysis is not None:
                 statement = _cyclonedx_statement(analysis, advisory, ref, refs)
                 statement["expires"] = statement["expires"] or expires
+                statement["owner"] = statement.get("owner") or owner
+                statement["mitigation"] = statement.get("mitigation") or mitigation
+                statement["due"] = statement.get("due") or due
                 statements.append(statement)
     return statements, generated
 

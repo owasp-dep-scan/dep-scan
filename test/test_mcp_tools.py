@@ -53,7 +53,7 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The twenty-one tools, in registration order.
+#: The twenty-three tools, in registration order.
 TOOL_NAMES = (
     "use_scan",
     "scan_summary",
@@ -68,6 +68,7 @@ TOOL_NAMES = (
     "list_services",
     "list_ai_components",
     "list_memory_safety",
+    "list_crypto",
     "list_projects",
     "get_evidence",
     "get_slices",
@@ -375,7 +376,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_twenty_one_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_twenty_three_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
@@ -2170,6 +2171,55 @@ def _seed_memory_safety_evidence(scan_dir):
     return findings
 
 
+def _recorded_crypto_scan(tmp_path, name, crypto=None):
+    """A copy of the recorded crypto scan of the polyglot fixture, with a
+    ``[crypto]`` table in its manifest options when ``crypto`` is given."""
+    import shutil
+
+    scan_dir = tmp_path / name / "reports"
+    shutil.copytree(DATA_DIR / "crypto-rows-scan", scan_dir)
+    if crypto is not None:
+        path = scan_dir / "depscan.manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest.setdefault("options", {})["crypto"] = crypto
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+    return scan_dir
+
+
+def test_list_crypto_returns_the_view_through_the_protocol(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(tmp_path, "crypto-view", {"owner": "platform-team"})
+
+    async def scenario(session):
+        first = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200},
+            "depscan-mcp-list_crypto-output",
+        )
+        rows = list(first["assets"])
+        cursor = first.get("nextCursor")
+        while cursor:
+            page = await call_document(
+                session,
+                "list_crypto",
+                {"scan_dir": str(scan_dir), "limit": 200, "cursor": cursor},
+                "depscan-mcp-list_crypto-output",
+            )
+            rows.extend(page["assets"])
+            cursor = page.get("nextCursor")
+        return first, rows
+
+    document, rows = drive(open_session, scenario, (scan_dir.parent,))
+    assert document["total"] == len(rows) == 29
+    assert document["projectContext"] == {"owner": "platform-team"}
+    counts = {action["id"]: action["count"] for action in document["actions"]}
+    assert counts["inventory"] == 29 and counts["resign"] == 3
+    assert {"SHA-1", "AES-GCM", "tls", "RSA-2048"} <= {row["name"] for row in rows}
+    assert {row["owner"] for row in rows} == {"platform-team"}
+    assert document["grounding"]["counts"]["assets"]["total"] == 29
+    assert len(document["next"]) >= 2
+
+
 def test_list_memory_safety_returns_the_posture(open_session, make_scan_dir):
     scan_dir = make_scan_dir("plain")
     _seed_memory_safety_evidence(scan_dir)
@@ -3716,3 +3766,71 @@ def test_propose_triage_is_confined_to_the_allowed_roots(
     message = drive(open_session, scenario, (tmp_path,), allow_propose=True)
     assert "outside" in message or "roots" in message
     assert outside.read_text(encoding="utf-8") == LIVE_ENTRY
+
+
+def test_list_crypto_lists_the_rows_under_one_action(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(tmp_path, "crypto-action")
+
+    async def scenario(session):
+        whole = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200},
+            "depscan-mcp-list_crypto-output",
+        )
+        resign = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200, "action": "resign"},
+            "depscan-mcp-list_crypto-output",
+        )
+        update = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200, "action": "update"},
+            "depscan-mcp-list_crypto-output",
+        )
+        return whole, resign, update
+
+    whole, resign, update = drive(open_session, scenario, (scan_dir.parent,))
+    assert "action" not in whole
+    assert resign["action"] == "resign"
+    assert resign["total"] == 3 and len(resign["assets"]) == 3
+    assert all("resign" in row["actions"] for row in resign["assets"])
+    assert resign["actions"] == whole["actions"]
+    assert resign["totalNotAssessed"] == whole["totalNotAssessed"]
+    assert update["totalDependencies"] == 2
+    assert all("update" in row["actions"] for row in update["dependencies"])
+    shown = {found["id"] for row in resign["assets"] for found in row["findings"]}
+    assert {found["id"] for found in resign["findings"]} == shown
+
+
+def test_list_crypto_refuses_an_unknown_action(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(tmp_path, "crypto-bad-action")
+
+    async def scenario(session):
+        result = await session.call_tool(
+            "list_crypto", {"scan_dir": str(scan_dir), "action": "migrate"}
+        )
+        return result
+
+    result = drive(open_session, scenario, (scan_dir.parent,))
+    assert result.is_error
+
+
+def test_list_crypto_spills_a_large_project_context(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(
+        tmp_path, "crypto-large-context", {"owner": "a" * (TOOL_BUDGET_BYTES + 1024)}
+    )
+
+    async def scenario(session):
+        return await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir)},
+            "depscan-mcp-list_crypto-output",
+        )
+
+    document = drive(open_session, scenario, (scan_dir.parent,))
+    assert "file" in document
+    assert document["count"] >= 1

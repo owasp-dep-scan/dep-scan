@@ -57,9 +57,10 @@ whole story when the run behind it was incomplete.
 
 import json
 import re
-from typing import Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib.evidence import Evidence
+from analysis_lib.findings.crypto_actions import action_for_rule, primary_action
 from analysis_lib.findings.fingerprint import crypto_finding_fingerprint, finding_fingerprint
 from analysis_lib.findings.model import (
     Asset,
@@ -239,15 +240,110 @@ _AUDIT_PROPERTIES = (
 )
 
 
-def _properties(record: Evidence, kind: str, assets: List[Asset]) -> List[FindingProperty]:
+#: The facts that describe an asset identity itself, whichever place a
+#: producer saw it at: the name, primitive and OID, and the cdxgen
+#: ``pqc`` (IR 8547 class, replacement, library readiness) and ``cnsa``
+#: properties. Everything else a record states (the enclosing function,
+#: the usage scope, the recommendation, the reach answer, the protocol
+#: configuration) is about one use.
+_IDENTITY_KEYS = ("algorithm", "primitive", "oid")
+_IDENTITY_PREFIXES = ("cdx:crypto:pqc:", "cdx:crypto:cnsa:")
+
+
+def _is_identity_fact(key: str) -> bool:
+    return key in _IDENTITY_KEYS or key.startswith(_IDENTITY_PREFIXES)
+
+
+def _place(record: Evidence) -> Tuple[str, Optional[int]]:
+    for loc in record.locations or []:
+        if loc.file:
+            return (loc.file, loc.line)
+    return ("", None)
+
+
+def _asset_facts(
+    records: List[Evidence],
+) -> Dict[Any, Dict[str, Any]]:
+    """The facts the occurrence records state about each asset, in two
+    layers: by ``(type, identity)`` the facts that describe the identity,
+    and by ``(type, identity, file)`` and line everything the records of
+    that use state. An engine's weakness record names the algorithm but rarely
+    its IR 8547 class, CNSA status or effective key exchange, which the
+    BOM occurrence record of the same asset carries; a fact about another
+    place (the Go function of a use in another file) is never taken. The
+    cdxgen record, when the scan read one, wins per key; every other
+    producer's facts fill what it lacks."""
+    facts: Dict[Any, Dict[str, Any]] = {}
+    ordered = sorted(
+        records,
+        key=lambda record: (record.producer.name != "cdxgen", record.producer.name),
+    )
+    for record in ordered:
+        if record.kind not in ("occurrence", "presence"):
+            continue
+        attributes = record.attributes if isinstance(record.attributes, dict) else {}
+        if not attributes:
+            continue
+        file, line = _place(record)
+        for asset in record.subject.assets or []:
+            identity_facts = facts.setdefault((asset.type, asset.identity), {})
+            uses = facts.setdefault((asset.type, asset.identity, file), {})
+            use_facts = uses.setdefault(line, {})  # type: ignore[arg-type]
+            for key, value in attributes.items():
+                use_facts.setdefault(key, value)
+                if _is_identity_fact(key):
+                    identity_facts.setdefault(key, value)
+    return facts
+
+
+def _record_facts(
+    record: Evidence, facts: Dict[Any, Dict[str, Any]], assets: List[Asset]
+) -> Dict[str, Any]:
+    """The attributes a finding is built from: its own record's, over the
+    facts of the use it is about (the occurrence records of the same asset
+    at the same place) and the identity facts of the assets it names, so a
+    fact the weakness record states itself is never overwritten by the
+    inventory's."""
+    merged: Dict[str, Any] = {}
+    file, line = _place(record)
+    for asset in assets:
+        uses = facts.get((asset.type, asset.identity, file)) or {}
+        for use_line in sorted(uses, key=lambda value: (value is None, value or 0)):
+            if line is None or use_line is None or use_line == line:
+                for name, value in uses[use_line].items():
+                    merged.setdefault(name, value)
+        for name, value in (facts.get((asset.type, asset.identity)) or {}).items():
+            merged.setdefault(name, value)
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
+    merged.update({key: value for key, value in attributes.items() if value not in (None, "")})
+    return merged
+
+
+def _properties(
+    record: Evidence,
+    kind: str,
+    assets: List[Asset],
+    attributes: Optional[Dict[str, Any]] = None,
+) -> List[FindingProperty]:
+    if attributes is None:
+        attributes = record.attributes if isinstance(record.attributes, dict) else {}
     properties = [FindingProperty(name="crypto.kind", value=kind)]
     wanted = [
         ("crypto:rule-source", "ruleId" if "ruleId" in attributes else "id"),
         ("crypto:recommendation", "recommendation"),
-        ("crypto:function", "function"),
         ("crypto:non-security-use", "crypto:non-security-use"),
         ("crypto:usage-scope", "usageScope"),
+        ("crypto:primitive", "primitive"),
+        ("crypto:algorithm", "algorithm"),
+        ("crypto:pqc-class", "cdx:crypto:pqc:class"),
+        ("crypto:cnsa-status", "cdx:crypto:cnsa:status"),
+        (
+            "crypto:effective-kex",
+            "cdx:crypto:tls:effectiveKeyExchange"
+            if attributes.get("cdx:crypto:tls:effectiveKeyExchange")
+            else "cdx:crypto:ssh:effectiveKeyExchange",
+        ),
+        ("crypto:pq-ready-from", "cdx:crypto:pqc:libraryReadyFrom"),
     ]
     if record.producer.name == "cdx-audit":
         wanted.extend(_AUDIT_PROPERTIES)
@@ -261,8 +357,36 @@ def _properties(record: Evidence, kind: str, assets: List[Asset]) -> List[Findin
             # and a path digest keeps the ref, because the path in it is
             # the only place the material's location survives.
             continue
+        if isinstance(value, list):
+            value = ",".join(str(item) for item in value)
         properties.append(FindingProperty(name=name, value=str(value)))
+    if kind == "migration":
+        # The asset's own placement first, by the same rules the view
+        # applies, so a gate on the action counts what the view shows; the
+        # rule's action stands for a finding whose asset states no class.
+        action = _asset_action(attributes, assets)
+        if action is None:
+            action = action_for_rule(str(attributes.get("ruleId") or attributes.get("id") or ""))
+        if action:
+            properties.append(FindingProperty(name="crypto:pqc-action", value=action))
     return properties
+
+
+def _asset_action(attributes: Dict[str, Any], assets: List[Asset]) -> Optional[str]:
+    """The primary migration action of the first asset the finding names,
+    read from the facts the asset's records carry."""
+    for asset in assets:
+        facts = dict(attributes)
+        if attributes.get("protocolType"):
+            facts.setdefault("protocol", attributes["protocolType"])
+        identity = str(asset.identity or "")
+        for part in identity.split(";"):
+            if part.startswith("kind="):
+                facts.setdefault("kind", part[len("kind=") :])
+        action = primary_action(facts)
+        if action != "inventory":
+            return action
+    return None
 
 
 def _evidence(record: Evidence) -> Optional[List[str]]:
@@ -333,7 +457,13 @@ def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[
     locations, and a second rule of the same producer on the same use is
     listed in ``crypto:merged-rules`` beside the first.
     """
-    converted = [record for record in records or [] if _convertible(record)]
+    held = list(records or [])
+    converted = [record for record in held if _convertible(record)]
+    # The inventory records of the same assets carry the class, status and
+    # key-exchange facts a weakness record rarely repeats; a finding built
+    # from a weakness alone (the tests, a scan whose inventory read no
+    # BOM) keeps exactly the properties its own record states.
+    facts = _asset_facts(held)
     merges: Dict[str, _Merge] = {}
     order: List[str] = []
     for record in sorted(converted, key=_priority):
@@ -347,7 +477,7 @@ def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[
             for loc in record.locations or []
             if loc.file
         ]
-        properties = _properties(record, kind, assets)
+        properties = _properties(record, kind, assets, _record_facts(record, facts, assets))
         targets: List[_Merge] = []
         if assets and not file and record.producer.name == "cdx-audit":
             targets = _engine_findings(merges, assets, kind)

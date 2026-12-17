@@ -1,0 +1,45 @@
+Package: openssl
+Status: install ok installed
+Priority: optional
+Section: utils
+Installed-Size: 1024
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Version: 3.0.2-0ubuntu1.18
+Depends: libc6 (>= 2.34), libssl3 (>= 3.0.2)
+Description: openssl from the Ubuntu 22.04 archive
+
+Package: libssl3
+Status: install ok installed
+Priority: optional
+Section: libs
+Installed-Size: 1024
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Source: openssl
+Version: 3.0.2-0ubuntu1.18
+Depends: libc6 (>= 2.34)
+Description: libssl3 from the Ubuntu 22.04 archive
+
+Package: python3.10
+Status: install ok installed
+Priority: optional
+Section: python
+Installed-Size: 1024
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Version: 3.10.12-1~22.04.9
+Depends: libssl3 (>= 3.0.0), libc6 (>= 2.34)
+Description: python3.10 from the Ubuntu 22.04 archive
+
+Package: nginx
+Status: install ok installed
+Priority: optional
+Section: httpd
+Installed-Size: 1024
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Version: 1.18.0-6ubuntu14.6
+Depends: libssl3 (>= 3.0.0), libc6 (>= 2.34)
+Description: nginx from the Ubuntu 22.04 archive
+

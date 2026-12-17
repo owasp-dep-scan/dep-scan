@@ -93,6 +93,59 @@
     },
     "options": {
       "type": "object",
+      "properties": {
+        "crypto": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "data_lifetime_years": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "impact": {
+              "type": "string",
+              "enum": ["low", "moderate", "high"]
+            },
+            "owner": {
+              "type": "string"
+            },
+            "internet_facing": {
+              "type": "boolean"
+            },
+            "non_upgradable": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "purl": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "description": "The [crypto] project context table of depscan.toml, as normalized when the scan started: data lifetime, impact, owner, internet-facing override and the non-upgradable entries with their reasons."
+        }
+      },
       "additionalProperties": {
         "type": [
           "string",
@@ -693,9 +746,14 @@
           "minimum": 0,
           "description": "How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. The crypto and cdx-audit entries count the findings of the final list in `depscan.findings.json`: crypto counts the findings of the `crypto` category whichever producer made them, and cdx-audit those it produced, so an audit rule merged into a golem finding is counted once, under crypto. Absent for an analyzer with no findings converter."
         },
+        "cbom": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For the crypto analyzer, the file name of the cryptography BOM the analysis wrote into the scan directory."
+        },
         "run": {
           "$ref": "#/$defs/analyzerRun",
-          "description": "How the analyzer's runs were configured and how each ended: the atom runs, the memory-API configuration and the dependency package counts of the memory-safety analyzer, and what the saasbom and aibom analyzers read. Facts about the runs, never a limitation (the caveats state those). Absent for every other analyzer."
+          "description": "How the analyzer's runs were configured and how each ended: the atom runs, the memory-API configuration and the dependency package counts of the memory-safety analyzer, and what the saasbom and aibom analyzers read. Facts about the runs, never a limitation (the caveats state those). The crypto analyzer records each producer's run and the per-language coverage. Absent for every other analyzer."
         }
       },
       "description": "One analyzer run, accounted for: what it completed, what it could not assess, what does not apply to this target and why, what it spent and what it covered."
@@ -764,6 +822,97 @@
               "description": "Packages whose run failed or whose findings could not be read."
             }
           }
+        },
+        "producers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["completed", "not-assessed", "failed"],
+                "description": "How the producer's run ended."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why the producer assessed nothing or stopped."
+              },
+              "languages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The languages the producer's output covered."
+              },
+              "recordCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many evidence records the producer's output gave."
+              },
+              "findingCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many findings the producer's records gave."
+              },
+              "languageCounts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "The records per language."
+              }
+            },
+            "description": "One crypto producer's run."
+          },
+          "description": "For the crypto analyzer, each producer's run by producer name (cdxgen, golem, rusi, kosi, dosai, cdx-audit)."
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["languages"],
+          "properties": {
+            "languages": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": ["assessed", "not-assessed"],
+                    "description": "Whether a producer that reads the language produced crypto output for it."
+                  },
+                  "producers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The producers that assessed the language."
+                  },
+                  "noneFound": {
+                    "type": "boolean",
+                    "description": "True when the language was assessed and no producer recorded anything for it."
+                  },
+                  "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "description": "The records per producer."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why the language was not assessed."
+                  }
+                },
+                "description": "One language's crypto coverage."
+              },
+              "description": "Per language, assessed or not assessed."
+            }
+          },
+          "description": "For the crypto analyzer, whether each language was assessed, by which producers."
         },
         "markers": {
           "type": "array",
@@ -1144,9 +1293,10 @@
             "report",
             "other",
             "introspection",
-            "openapi"
+            "openapi",
+            "cbom"
           ],
-          "description": "What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to."
+          "description": "What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to; cbom is the cryptography BOM the crypto analysis wrote."
         },
         "producer": {
           "type": "string",

@@ -61,6 +61,86 @@ def test_the_cbom_keeps_the_crypto_assets_and_their_providers():
     assert all(dep["ref"] in refs for dep in cbom.get("dependencies") or [])
 
 
+def test_the_cbom_carries_the_project_context_on_its_metadata_component():
+    document = {
+        "metadata": {"component": {"type": "application", "name": "app", "bom-ref": "app"}},
+        "components": [
+            _crypto_component("crypto/algorithm/MD5@1.2.840.113549.2.5", oid="1.2.840.113549.2.5")
+        ],
+    }
+    cbom = build_cbom(
+        [document],
+        project_context={
+            "data_lifetime_years": 25,
+            "impact": "high",
+            "owner": "platform-team",
+            "internet_facing": True,
+            "non_upgradable": [
+                {
+                    "kind": "path",
+                    "path": "legacy/",
+                    "subject": "legacy/",
+                    "reason": "vendor frozen firmware",
+                }
+            ],
+        },
+    )
+    assert cbom is not None
+    properties = {
+        prop["name"]: prop["value"] for prop in cbom["metadata"]["component"]["properties"]
+    }
+    assert properties["depscan:crypto:dataLifetimeYears"] == "25"
+    assert properties["depscan:crypto:impact"] == "high"
+    assert properties["depscan:crypto:owner"] == "platform-team"
+    assert properties["depscan:crypto:internetFacing"] == "true"
+    stored = json.loads(properties["depscan:crypto:nonUpgradable"])
+    assert stored == [{"kind": "path", "reason": "vendor frozen firmware", "subject": "legacy/"}]
+
+
+def test_the_cbom_carries_the_project_context_without_a_root_component():
+    document = {
+        "components": [
+            _crypto_component("crypto/algorithm/MD5@1.2.840.113549.2.5", oid="1.2.840.113549.2.5")
+        ]
+    }
+    cbom = build_cbom(
+        [document], project_context={"owner": "platform-team", "data_lifetime_years": 25}
+    )
+    assert cbom is not None
+    props = {prop["name"]: prop["value"] for prop in cbom["metadata"]["properties"]}
+    assert props["depscan:crypto:owner"] == "platform-team"
+    assert props["depscan:crypto:dataLifetimeYears"] == "25"
+    from depscan.lib import crypto_view
+
+    # The CBOM states the context for a reader of the file; the view
+    # never takes its own context back from a document.
+    assert not hasattr(crypto_view, "context_from_documents")
+    assert crypto_view.view([], [], None, documents=[cbom])["projectContext"] is None
+
+
+def test_the_cbom_carries_a_crypto_findings_triage_decision():
+    algo = "crypto/algorithm/MD5@1.2.840.113549.2.5"
+    document = {"components": [_crypto_component(algo, oid="1.2.840.113549.2.5")]}
+    findings = [
+        {
+            "category": "crypto",
+            "assets": [{"type": "crypto-asset", "identity": "oid=1.2.840.113549.2.5"}],
+            "triage": {
+                "state": "in_triage",
+                "owner": "netops",
+                "mitigation": "isolated behind the jump host",
+                "due": "2027-01-01T00:00:00Z",
+            },
+        }
+    ]
+    cbom = build_cbom([document], findings=findings)
+    assert cbom is not None
+    props = {prop["name"]: prop["value"] for prop in cbom["components"][0]["properties"]}
+    assert props["depscan:triage:owner"] == "netops"
+    assert props["depscan:triage:mitigation"] == "isolated behind the jump host"
+    assert props["depscan:triage:due"] == "2027-01-01T00:00:00Z"
+
+
 def test_the_cbom_writes_no_key_material():
     secret = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCX8s4v"
     document = {
@@ -234,6 +314,27 @@ def test_the_cbom_carries_a_provider_component_beside_the_assets():
     assert cbom["dependencies"] == [{"ref": "pkg:maven/org.example/lib@1", "provides": [algo]}]
 
 
+def test_the_cbom_keeps_a_dependency_that_carries_a_readiness_fact():
+    algo = "crypto/algorithm/SHA-1@1.3.14.3.2.26"
+    document = {
+        "components": [
+            _crypto_component(algo, oid="1.3.14.3.2.26"),
+            _provider(
+                "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1",
+                properties=[
+                    {"name": "cdx:crypto:pqc:libraryReadyFrom", "value": "1.79"},
+                    {"name": "cdx:crypto:pqc:libraryHasPqApi", "value": "false"},
+                ],
+            ),
+        ],
+        "dependencies": [],
+    }
+    cbom = build_cbom([document])
+    assert cbom is not None
+    refs = {c["bom-ref"] for c in cbom["components"]}
+    assert "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78.1" in refs
+
+
 def test_the_cbom_redacts_secrets_and_paths_in_properties_and_evidence(tmp_path):
     tree = str(tmp_path / "tree")
     pem = (
@@ -314,3 +415,38 @@ def test_the_cbom_file_is_never_read_back_as_a_bom(tmp_path):
     (tmp_path / "depscan.cbom.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
     names = [os.path.basename(path) for path in pipeline.get_all_bom_files(str(tmp_path))]
     assert names == ["sbom-js.cdx.json"]
+
+
+def test_a_decision_about_one_use_is_written_for_that_location_only():
+    algo = "crypto/algorithm/SHA-1@1.3.14.3.2.26"
+    component = _crypto_component(algo, oid="1.3.14.3.2.26")
+    component["evidence"] = {
+        "occurrences": [
+            {"location": "svc-a/a.go", "line": 15},
+            {"location": "svc-b/b.go", "line": 9},
+        ]
+    }
+    finding = {
+        "category": "crypto",
+        "assets": [{"type": "crypto-asset", "identity": "oid=1.3.14.3.2.26"}],
+        "locations": [{"file": "svc-a/a.go", "line": 15}],
+        "triage": {"state": "in_triage", "owner": "team-a", "mitigation": "A only"},
+    }
+    cbom = build_cbom([{"components": [component]}], findings=[finding])
+    assert cbom is not None
+    props = {prop["name"]: prop["value"] for prop in cbom["components"][0]["properties"]}
+    assert "depscan:triage:owner" not in props
+    assert json.loads(props["depscan:triage:location:svc-a/a.go:15"]) == {
+        "mitigation": "A only",
+        "owner": "team-a",
+    }
+    assert not any("svc-b" in name for name in props)
+    # A decision that covers every use of the component stays a plain property.
+    finding["locations"] = [
+        {"file": "svc-a/a.go", "line": 15},
+        {"file": "svc-b/b.go", "line": 9},
+    ]
+    cbom = build_cbom([{"components": [component]}], findings=[finding])
+    assert cbom is not None
+    props = {prop["name"]: prop["value"] for prop in cbom["components"][0]["properties"]}
+    assert props["depscan:triage:owner"] == "team-a"

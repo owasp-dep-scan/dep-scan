@@ -1240,6 +1240,18 @@ def run(args: argparse.Namespace) -> int:
         else:
             print(tools_error, file=sys.stderr)
         return EXIT_USAGE
+    # The [crypto] table is checked next to [tools], so an unknown key in
+    # the project context stops the run before any target resolves.
+    try:
+        crypto_message = _crypto_error(args)
+    except Exception as exc:
+        return _unexpected_failure(json_output, exc)
+    if crypto_message is not None:
+        if json_output:
+            print_error_document(EXIT_USAGE, "scan", crypto_message, None)
+        else:
+            print(crypto_message, file=sys.stderr)
+        return EXIT_USAGE
     from xbom_lib import tool_settings
 
     for message in tool_settings.retired_env_messages():
@@ -1362,6 +1374,25 @@ def _tools_error(args) -> Optional[str]:
     """Validate the ``[tools]`` tables before scanning."""
     internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
     return tools_error(internal)
+
+
+def crypto_error(internal, verb: str = "scan") -> Optional[str]:
+    """Why the ``[crypto]`` table of ``internal`` is unusable, or None. The
+    message names the table and the key, and for an unknown key lists the
+    known ones."""
+    from depscan.lib import crypto_settings
+
+    try:
+        crypto_settings.validate(getattr(internal, "crypto", None))
+    except crypto_settings.CryptoSettingsError as exc:
+        return f"depscan {verb}: the crypto configuration in depscan.toml is unusable: {exc}"
+    return None
+
+
+def _crypto_error(args) -> Optional[str]:
+    """Validate the ``[crypto]`` table before scanning."""
+    internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
+    return crypto_error(internal)
 
 
 def _focus_rules_error(args) -> Tuple[Optional[str], Optional[str]]:

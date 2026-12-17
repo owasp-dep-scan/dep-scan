@@ -42,6 +42,7 @@ from depscan import api
 from depscan.lib import (
     binary_review,
     crypto_review,
+    crypto_view,
     decisions as decisions_lib,
     focus_render,
     memory_safety_review,
@@ -369,6 +370,21 @@ def _render_crypto(result) -> None:
         console.print(crypto_review.crypto_table(rows))
 
 
+def _crypto_posture(result) -> dict:
+    """The crypto migration view of a saved directory, from its evidence
+    store, its BOM documents, its findings and its manifest."""
+    return crypto_view.view_for_result(result)
+
+
+def _render_crypto_view(result) -> None:
+    """Print the crypto migration short form of a saved directory: the
+    same lines the scan's own ``depscan.txt`` printed, from the same
+    builder over the saved records. A directory that never ran the crypto
+    analysis prints the not-assessed short form with the reason, so the
+    text report never reads as an empty clean section."""
+    crypto_view.print_short_form(_crypto_posture(result), console)
+
+
 def _render_services_ai(result) -> None:
     """Print the services and AI inventory tables of a saved directory,
     from its evidence store and the findings its file holds."""
@@ -426,6 +442,7 @@ def _run_json_report(
         "manifest": result.manifest,
         "findings": result.findings,
         "memorySafety": _memory_safety_posture(result),
+        "crypto": _crypto_posture(result),
     }
     if expectations is not None:
         document["expectations"] = expectations
@@ -777,6 +794,7 @@ def run_report_args(args: argparse.Namespace) -> int:
                 services=services,
                 ai_inventory=ai_inventory,
                 memory_safety=_memory_safety_posture(result),
+                crypto=_crypto_posture(result),
             )
         except (OSError, TemplateError) as exc:
             print(
@@ -829,6 +847,7 @@ def run_report_args(args: argparse.Namespace) -> int:
         _render_binary_review(result)
         _render_supply_chain(result)
         _render_crypto(result)
+        _render_crypto_view(result)
         _render_services_ai(result)
         _render_memory_safety_posture(result)
     if args.explain:

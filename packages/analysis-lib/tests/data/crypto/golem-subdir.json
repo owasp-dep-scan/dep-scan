@@ -1,0 +1,954 @@
+{
+  "tool": {
+    "name": "golem",
+    "version": "4.5.0",
+    "description": "Go Library Evidence Mapper: semantic Go source evidence and call graph analyzer"
+  },
+  "runtime": {
+    "goos": "darwin",
+    "goarch": "arm64",
+    "goVersion": "go1.27.4",
+    "languageVersion": "go1.27",
+    "workingDir": "@TREE@",
+    "patterns": [
+      "./..."
+    ],
+    "tests": false,
+    "targetGoos": "darwin",
+    "targetGoarch": "arm64"
+  },
+  "options": {
+    "directory": "@TREE@",
+    "noRecurse": false,
+    "includeAllFlows": false,
+    "patterns": [
+      "./..."
+    ],
+    "tests": false,
+    "includeStdlib": false,
+    "includeLocal": true,
+    "callGraphMode": "static",
+    "dataFlowMode": "all",
+    "dataFlowCallGraphMode": "static",
+    "dataFlowPacks": [
+      "all"
+    ],
+    "dataFlowWorkers": 4,
+    "dataFlowLargeRepoFunctions": 1000,
+    "dataFlowMaxFunctionInstructions": 200,
+    "dataFlowMaxTraceNodes": 64,
+    "dataFlowMaxTraceEdges": 128,
+    "dataFlowSkipGenerated": true,
+    "dataFlowSkipTests": true,
+    "maxProcs": 4,
+    "includeSsa": false,
+    "includeSources": false
+  },
+  "modules": [
+    {
+      "path": "example.com/cryptopg",
+      "dir": "@TREE@/go",
+      "goMod": "@TREE@/go/go.mod",
+      "goVersion": "1.22",
+      "main": true,
+      "purl": "pkg:golang/example.com/cryptopg"
+    }
+  ],
+  "crypto": {
+    "libraries": [
+      {
+        "id": "example.com/cryptopg/internal/gcm|sha256:67fb9cc3cfebb3f4b820094c163d8b02745afbd2a2d31ec828d9abe7b7ad519b",
+        "path": "crypto/rand",
+        "family": "random",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 402,
+            "line": 12,
+            "column": 2
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 415,
+            "line": 12,
+            "column": 15
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/gcm|sha256:820222b4cd5776d1d0d4a034b51a35333510405dac4d6816eaa8a56b45212aaa",
+        "path": "crypto/aes",
+        "family": "symmetric",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 371,
+            "line": 10,
+            "column": 2
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 383,
+            "line": 10,
+            "column": 14
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/gcm|sha256:c7f7201fb6e41d73c5ac7c0bfdfb909867699ad54bee1258de4a97b34c53951c",
+        "path": "crypto/cipher",
+        "family": "cipher-mode",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 385,
+            "line": 11,
+            "column": 2
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 400,
+            "line": 11,
+            "column": 17
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/gitid|sha256:be7098403f6a6b331e70af1fece0da9a450dad7cc80383c54c141d64919c7fa3",
+        "path": "crypto/sha1",
+        "family": "hash-legacy",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg/internal/gitid",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 385,
+            "line": 9,
+            "column": 2
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 398,
+            "line": 9,
+            "column": 15
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/legacy|sha256:4ac804c05eb77358691e44c9737884aaf54c7501d2d748aed6ef02ac963fd152",
+        "path": "crypto/sha1",
+        "family": "hash-legacy",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg/internal/legacy",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 320,
+            "line": 8,
+            "column": 8
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 333,
+            "line": 8,
+            "column": 21
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:513dce2972e46b34de0aabf44964485945292fcd785c28f9df0831380cf31455",
+        "path": "crypto/tls",
+        "family": "protocol",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 26,
+            "line": 3,
+            "column": 8
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 38,
+            "line": 3,
+            "column": 20
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:8ec22594dc780f7e214e80c66f0d58f380bdc093d2e31f616ea71f45f755ea17",
+        "path": "crypto/tls",
+        "family": "protocol",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 266,
+            "line": 7,
+            "column": 8
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 278,
+            "line": 7,
+            "column": 20
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg|crypto-library|crypto/rand|@TREE@/go/main.go|9",
+        "path": "crypto/rand",
+        "family": "random",
+        "standard": true,
+        "usageScope": "runtime",
+        "packagePath": "example.com/cryptopg",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/main.go",
+            "offset": 352,
+            "line": 9,
+            "column": 2
+          },
+          "end": {
+            "filename": "@TREE@/go/main.go",
+            "offset": 365,
+            "line": 9,
+            "column": 15
+          }
+        }
+      }
+    ],
+    "assets": [
+      {
+        "id": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg.exportHandler",
+        "name": "CSPRNG",
+        "assetType": "algorithm",
+        "primitive": "drbg",
+        "strength": "strong",
+        "packagePath": "example.com/cryptopg",
+        "symbol": "crypto/rand.Read",
+        "function": "example.com/cryptopg.exportHandler",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/main.go",
+            "offset": 995,
+            "line": 30,
+            "column": 15
+          },
+          "end": {
+            "filename": "@TREE@/go/main.go",
+            "offset": 1004,
+            "line": 30,
+            "column": 24
+          }
+        }
+      },
+      {
+        "id": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg/internal/gcm.Seal",
+        "name": "CSPRNG",
+        "assetType": "algorithm",
+        "primitive": "drbg",
+        "strength": "strong",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "symbol": "crypto/rand.Read",
+        "function": "example.com/cryptopg/internal/gcm.Seal",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 732,
+            "line": 26,
+            "column": 15
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 741,
+            "line": 26,
+            "column": 24
+          }
+        }
+      },
+      {
+        "id": "crypto-asset|algorithm|aes|block-cipher|2.16.840.1.101.3.4.1|example.com/cryptopg/internal/gcm.Seal",
+        "name": "aes",
+        "assetType": "algorithm",
+        "primitive": "block-cipher",
+        "strength": "strong",
+        "standard": "FIPS 197",
+        "oid": "2.16.840.1.101.3.4.1",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "symbol": "crypto/aes.NewCipher",
+        "function": "example.com/cryptopg/internal/gcm.Seal",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 549,
+            "line": 17,
+            "column": 16
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 562,
+            "line": 17,
+            "column": 29
+          }
+        }
+      },
+      {
+        "id": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+        "name": "sha-1",
+        "assetType": "algorithm",
+        "primitive": "hash",
+        "strength": "weak",
+        "oid": "1.3.14.3.2.26",
+        "packagePath": "example.com/cryptopg/internal/gitid",
+        "symbol": "crypto/sha1.Sum",
+        "function": "example.com/cryptopg/internal/gitid.ObjectId",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 533,
+            "line": 15,
+            "column": 9
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 541,
+            "line": 15,
+            "column": 17
+          }
+        }
+      },
+      {
+        "id": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/legacy.legacyPasswordHash",
+        "name": "sha-1",
+        "assetType": "algorithm",
+        "primitive": "hash",
+        "strength": "weak",
+        "oid": "1.3.14.3.2.26",
+        "packagePath": "example.com/cryptopg/internal/legacy",
+        "symbol": "crypto/sha1.Sum",
+        "function": "example.com/cryptopg/internal/legacy.legacyPasswordHash",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 393,
+            "line": 11,
+            "column": 9
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 401,
+            "line": 11,
+            "column": 17
+          }
+        }
+      }
+    ],
+    "operations": [
+      {
+        "id": "example.com/cryptopg/internal/gcm|sha256:29736b233dbec9831eccb67762f8a5e811711b4e806fbac68134e3d49269d871",
+        "operationType": "random",
+        "algorithm": "CSPRNG",
+        "assetId": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg/internal/gcm.Seal",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "symbol": "crypto/rand.Read",
+        "function": "example.com/cryptopg/internal/gcm.Seal",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 732,
+            "line": 26,
+            "column": 15
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 741,
+            "line": 26,
+            "column": 24
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/gcm|sha256:70dcb95c91cdd37e5dd867e1a9b2e01522dd764fb292fb7a6153120a9aef51c7",
+        "operationType": "encrypt/decrypt",
+        "algorithm": "aes",
+        "assetId": "crypto-asset|algorithm|aes|block-cipher|2.16.840.1.101.3.4.1|example.com/cryptopg/internal/gcm.Seal",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "symbol": "crypto/aes.NewCipher",
+        "function": "example.com/cryptopg/internal/gcm.Seal",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 549,
+            "line": 17,
+            "column": 16
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gcm/seal.go",
+            "offset": 562,
+            "line": 17,
+            "column": 29
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/gitid|sha256:e080cae0384d2b0db3e4f4202d1a6d08caa5f25b1d8c82a4c794b8aa42d794e8",
+        "operationType": "hash",
+        "algorithm": "sha-1",
+        "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+        "packagePath": "example.com/cryptopg/internal/gitid",
+        "symbol": "crypto/sha1.Sum",
+        "function": "example.com/cryptopg/internal/gitid.ObjectId",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 533,
+            "line": 15,
+            "column": 9
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 541,
+            "line": 15,
+            "column": 17
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/legacy|sha256:d1febc4908b3576ab86deae66d0d5fe383deed9d1b8a44d93642b2b6f69fe75d",
+        "operationType": "hash",
+        "algorithm": "sha-1",
+        "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/legacy.legacyPasswordHash",
+        "packagePath": "example.com/cryptopg/internal/legacy",
+        "symbol": "crypto/sha1.Sum",
+        "function": "example.com/cryptopg/internal/legacy.legacyPasswordHash",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 393,
+            "line": 11,
+            "column": 9
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 401,
+            "line": 11,
+            "column": 17
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:04100878200540d41709d6ddaa9d9b7e3f31429c0878c952e051aec453b43d79",
+        "operationType": "configure",
+        "algorithm": "TLS",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 403,
+            "line": 11,
+            "column": 21
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 427,
+            "line": 11,
+            "column": 45
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:421edc842a7a5f89d228fba7880b3951afe9f6f52ab65f82d23dca6192ac9b40",
+        "operationType": "use",
+        "algorithm": "TLS",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "symbol": "crypto/tls.Config",
+        "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 392,
+            "line": 11,
+            "column": 10
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 402,
+            "line": 11,
+            "column": 20
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:72f0fd0e6f8ad151d7f50bd560981136040fe8f387362e66513646fdb9266661",
+        "operationType": "use",
+        "algorithm": "TLS",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "symbol": "crypto/tls.Config",
+        "function": "example.com/cryptopg/internal/tlsconfig.Insecure",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 370,
+            "line": 10,
+            "column": 18
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 380,
+            "line": 10,
+            "column": 28
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:bd71156f3e80143d280f8e0c93c8b515720e8c385fe859fc6ee1d7231d3c7fef",
+        "operationType": "use",
+        "algorithm": "TLS",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "symbol": "crypto/tls.VersionTLS10",
+        "function": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 322,
+            "line": 9,
+            "column": 33
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 338,
+            "line": 9,
+            "column": 49
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:c6e2438e0804e8e4df3546cbfd7f95ae89b73b3277b1b45e896dcc619447e78f",
+        "operationType": "use",
+        "algorithm": "TLS",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "symbol": "crypto/tls.Config",
+        "function": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 299,
+            "line": 9,
+            "column": 10
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 309,
+            "line": 9,
+            "column": 20
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:f68eec1d3004bb4a466b66d66a15c41c6b748329a684f9463a3bb1bad1dc0588",
+        "operationType": "use",
+        "algorithm": "TLS",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "symbol": "crypto/tls.Config",
+        "function": "example.com/cryptopg/internal/tlsconfig.LegacyServer",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 277,
+            "line": 8,
+            "column": 22
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 287,
+            "line": 8,
+            "column": 32
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg|crypto-operation|random|CSPRNG|@TREE@/go/main.go|30|15",
+        "operationType": "random",
+        "algorithm": "CSPRNG",
+        "assetId": "crypto-asset|algorithm|CSPRNG|drbg||example.com/cryptopg.exportHandler",
+        "packagePath": "example.com/cryptopg",
+        "symbol": "crypto/rand.Read",
+        "function": "example.com/cryptopg.exportHandler",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/main.go",
+            "offset": 995,
+            "line": 30,
+            "column": 15
+          },
+          "end": {
+            "filename": "@TREE@/go/main.go",
+            "offset": 1004,
+            "line": 30,
+            "column": 24
+          }
+        }
+      }
+    ],
+    "protocols": [
+      {
+        "id": "crypto-protocol|tls|",
+        "name": "TLS",
+        "type": "tls",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "symbol": "crypto/tls.Config",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 277,
+            "line": 8,
+            "column": 22
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 287,
+            "line": 8,
+            "column": 32
+          }
+        }
+      },
+      {
+        "id": "crypto-protocol|tls|config|@TREE@/go/internal/tlsconfig/server.go|9|10",
+        "name": "TLS",
+        "type": "tls",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "symbol": "crypto/tls.Config",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 299,
+            "line": 9,
+            "column": 10
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 339,
+            "line": 9,
+            "column": 50
+          }
+        },
+        "properties": {
+          "minVersion": "1.0",
+          "minVersionSource": "constant"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "id": "example.com/cryptopg/internal/gitid|sha256:780c62b74f12c09f6b16c52317470d746e98fcee6f4c2e1d3c3f0f7d0e525763",
+        "ruleId": "GOLEM-CRYPTO-WEAK-SHA1",
+        "severity": "high",
+        "confidence": "type-resolved",
+        "summary": "SHA-1 cryptographic primitive detected.",
+        "recommendation": "Use SHA-256 or stronger unless compatibility requires SHA-1.",
+        "packagePath": "example.com/cryptopg/internal/gitid",
+        "usageScope": "runtime",
+        "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/gitid.ObjectId",
+        "operationId": "example.com/cryptopg/internal/gitid|sha256:e080cae0384d2b0db3e4f4202d1a6d08caa5f25b1d8c82a4c794b8aa42d794e8",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 533,
+            "line": 15,
+            "column": 9
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/gitid/gitid.go",
+            "offset": 541,
+            "line": 15,
+            "column": 17
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/legacy|sha256:138430b45696ba13a6b2c888d69911334b8341ac086c4869befdaf63e460b3ad",
+        "ruleId": "GOLEM-CRYPTO-WEAK-SHA1",
+        "severity": "high",
+        "confidence": "type-resolved",
+        "summary": "SHA-1 cryptographic primitive detected.",
+        "recommendation": "Use SHA-256 or stronger unless compatibility requires SHA-1.",
+        "packagePath": "example.com/cryptopg/internal/legacy",
+        "usageScope": "runtime",
+        "assetId": "crypto-asset|algorithm|sha-1|hash|1.3.14.3.2.26|example.com/cryptopg/internal/legacy.legacyPasswordHash",
+        "operationId": "example.com/cryptopg/internal/legacy|sha256:d1febc4908b3576ab86deae66d0d5fe383deed9d1b8a44d93642b2b6f69fe75d",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 393,
+            "line": 11,
+            "column": 9
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/legacy/legacy.go",
+            "offset": 401,
+            "line": 11,
+            "column": 17
+          }
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:0170dabeb5c886e23b56ef0951786317a3aaf5b36b0cbddc5a70a9c521ef4500",
+        "ruleId": "GOLEM-CRYPTO-TLS-LEGACY-VERSION",
+        "severity": "high",
+        "confidence": "type-resolved",
+        "summary": "TLS is configured to accept a deprecated protocol version (1.0).",
+        "recommendation": "Set MinVersion to tls.VersionTLS12 or higher and leave MaxVersion unset or at TLS 1.2 or higher; RFC 8996 deprecates TLS 1.0 and 1.1.",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "usageScope": "runtime",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 299,
+            "line": 9,
+            "column": 10
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/server.go",
+            "offset": 339,
+            "line": 9,
+            "column": 50
+          }
+        },
+        "properties": {
+          "field": "MinVersion",
+          "type": "crypto/tls.Config",
+          "version": "1.0"
+        }
+      },
+      {
+        "id": "example.com/cryptopg/internal/tlsconfig|sha256:0629db3949fde39b41ff22bb535e30464490b8277d7d213dc95bc873ec934c71",
+        "ruleId": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY",
+        "severity": "critical",
+        "confidence": "type-resolved",
+        "summary": "TLS certificate verification is disabled.",
+        "recommendation": "Do not set InsecureSkipVerify except in tightly controlled test code.",
+        "packagePath": "example.com/cryptopg/internal/tlsconfig",
+        "usageScope": "runtime",
+        "operationId": "example.com/cryptopg/internal/tlsconfig|sha256:04100878200540d41709d6ddaa9d9b7e3f31429c0878c952e051aec453b43d79",
+        "range": {
+          "start": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 403,
+            "line": 11,
+            "column": 21
+          },
+          "end": {
+            "filename": "@TREE@/go/internal/tlsconfig/tls.go",
+            "offset": 427,
+            "line": 11,
+            "column": 45
+          }
+        }
+      }
+    ]
+  },
+  "dataFlow": {
+    "engine": "seam",
+    "mode": "all",
+    "nodes": [
+      {
+        "id": "seam-node|sha256:00e6dae15d4e7257ae62ea3f35453e9cf8c144ee576885902c04352b1ed0ee46",
+        "kind": "sink",
+        "name": "NewCipher",
+        "symbol": "crypto/aes.NewCipher",
+        "type": "crypto/cipher.Block",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "module": {
+          "path": "example.com/cryptopg",
+          "dir": "@TREE@/go",
+          "goMod": "@TREE@/go/go.mod",
+          "goVersion": "1.22",
+          "main": true,
+          "purl": "pkg:golang/example.com/cryptopg"
+        },
+        "purl": "pkg:golang/example.com/cryptopg",
+        "functionId": "example.com/cryptopg/internal/gcm.Seal",
+        "function": "example.com/cryptopg/internal/gcm.Seal",
+        "position": {
+          "filename": "@TREE@/go/internal/gcm/seal.go",
+          "offset": 562,
+          "line": 17,
+          "column": 29
+        },
+        "sink": true,
+        "category": "crypto",
+        "taintKinds": [
+          "crypto-key",
+          "secret",
+          "user-input"
+        ],
+        "confidence": "high",
+        "properties": {
+          "model": "go.crypto-aes-newcipher.sink"
+        }
+      },
+      {
+        "id": "seam-source|sha256:1b0d2a699061f91858727a702a22c0c9dd061c9e966c1fe42696f21240fbc9c1",
+        "kind": "source",
+        "name": "key",
+        "type": "[]byte",
+        "packagePath": "example.com/cryptopg/internal/gcm",
+        "module": {
+          "path": "example.com/cryptopg",
+          "dir": "@TREE@/go",
+          "goMod": "@TREE@/go/go.mod",
+          "goVersion": "1.22",
+          "main": true,
+          "purl": "pkg:golang/example.com/cryptopg"
+        },
+        "purl": "pkg:golang/example.com/cryptopg",
+        "functionId": "example.com/cryptopg/internal/gcm.Seal",
+        "function": "example.com/cryptopg/internal/gcm.Seal",
+        "position": {
+          "filename": "@TREE@/go/internal/gcm/seal.go",
+          "offset": 493,
+          "line": 16,
+          "column": 11
+        },
+        "source": true,
+        "category": "parameter",
+        "taintKinds": [
+          "user-input"
+        ],
+        "confidence": "low"
+      }
+    ],
+    "edges": [
+      {
+        "id": "seam-edge|sha256:7bde7c0574ad509e0cef511c076d99136c48b91eafbf685f0f5606194326a2b0",
+        "sourceId": "seam-source|sha256:1b0d2a699061f91858727a702a22c0c9dd061c9e966c1fe42696f21240fbc9c1",
+        "targetId": "seam-node|sha256:00e6dae15d4e7257ae62ea3f35453e9cf8c144ee576885902c04352b1ed0ee46",
+        "kind": "sink",
+        "position": {
+          "filename": "@TREE@/go/internal/gcm/seal.go",
+          "offset": 562,
+          "line": 17,
+          "column": 29
+        }
+      }
+    ],
+    "slices": [
+      {
+        "id": "seam-slice|sha256:292d69ad0f43ed9ae2b135067cd3db9a0b168a895a33b4182560caade2ba291f",
+        "sourceId": "seam-source|sha256:1b0d2a699061f91858727a702a22c0c9dd061c9e966c1fe42696f21240fbc9c1",
+        "sinkId": "seam-node|sha256:00e6dae15d4e7257ae62ea3f35453e9cf8c144ee576885902c04352b1ed0ee46",
+        "flowKey": "df-flow|parameter|crypto|example.com/cryptopg/internal/gcm.Seal|example.com/cryptopg/internal/gcm.Seal|crypto/aes.NewCipher|0|crypto-key,secret,user-input|",
+        "nodeIds": [
+          "seam-source|sha256:1b0d2a699061f91858727a702a22c0c9dd061c9e966c1fe42696f21240fbc9c1",
+          "seam-node|sha256:00e6dae15d4e7257ae62ea3f35453e9cf8c144ee576885902c04352b1ed0ee46"
+        ],
+        "edgeIds": [
+          "seam-edge|sha256:7bde7c0574ad509e0cef511c076d99136c48b91eafbf685f0f5606194326a2b0"
+        ],
+        "edgeKinds": [
+          "sink"
+        ],
+        "pathLength": 1,
+        "sourceCategory": "parameter",
+        "sinkCategory": "crypto",
+        "sourceName": "key",
+        "sourceFunction": "example.com/cryptopg/internal/gcm.Seal",
+        "sourcePackagePath": "example.com/cryptopg/internal/gcm",
+        "sourcePurl": "pkg:golang/example.com/cryptopg",
+        "sinkName": "NewCipher",
+        "sinkSymbol": "crypto/aes.NewCipher",
+        "sinkFunction": "example.com/cryptopg/internal/gcm.Seal",
+        "sinkPackagePath": "example.com/cryptopg/internal/gcm",
+        "sinkPurl": "pkg:golang/example.com/cryptopg",
+        "purls": [
+          "pkg:golang/example.com/cryptopg"
+        ],
+        "sinkArgumentIndex": 0,
+        "taintKinds": [
+          "crypto-key",
+          "secret",
+          "user-input"
+        ],
+        "reachableFromRoots": true,
+        "ruleId": "GOLEM-DATAFLOW-CRYPTO-MATERIAL",
+        "ruleName": "Sensitive material reaches cryptographic API",
+        "severity": "high",
+        "riskScore": 75,
+        "sourceScope": "runtime",
+        "sinkScope": "runtime",
+        "sourceCriticality": "low",
+        "sinkCriticality": "high",
+        "confidence": "high",
+        "description": "parameter reaches crypto/aes.NewCipher"
+      }
+    ],
+    "stats": {
+      "sourceCount": 1,
+      "sinkCount": 1,
+      "sliceCount": 1,
+      "nodeCount": 2,
+      "edgeCount": 1,
+      "summaryCount": 0,
+      "functionCount": 635,
+      "instructionCount": 0,
+      "elapsedMillis": 281,
+      "uniqueFlowCount": 1,
+      "maxPathLength": 1,
+      "averagePathLength": 1
+    },
+    "sliceReachability": {
+      "status": "computed",
+      "algorithm": "rta",
+      "rootKinds": [
+        "exported",
+        "init",
+        "main",
+        "synthetic-registration"
+      ],
+      "reachablePackages": [
+        "example.com/cryptopg",
+        "example.com/cryptopg/internal/gcm",
+        "example.com/cryptopg/internal/gitid",
+        "example.com/cryptopg/internal/tlsconfig"
+      ],
+      "rootCount": 49,
+      "rootedSliceCount": 1,
+      "unrootedSliceCount": 0
+    }
+  }
+}
