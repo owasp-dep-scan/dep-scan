@@ -1,0 +1,30 @@
+packages/analysis-lib/src/analysis_lib/findings/memsafe_join.py
+  s_7318da1b9edd46::t_2ed51f8c531327 1-513
+  s_7318da1b9edd46::t_d1844a255df07f 514-524
+packages/analysis-lib/src/analysis_lib/data/exploitability_rules.yaml
+  s_7318da1b9edd46::t_d46f1fda43637e 53-62
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_7318da1b9edd46::t_47c7786da019d8 47-52,56,582,615,619-622,974-990,1000-1014,1022,1025-1026,1028-1030,1319-1324,1351-1391,1395-1398,1402-1403,1411-1416,1426,1430-1444,1447-1449,1451-1452,1454,1459,1757-1767,1798
+test/data/memsafe-reach/src/main.c
+  s_7318da1b9edd46::t_b79864f990a46d 7-10
+test/data/memsafe-reach/usages.slices.json
+  s_7318da1b9edd46::t_c65418f084978b 1
+test/test_memory_safety_reach.py
+  s_7318da1b9edd46::t_939b8718f03676 75-82,91-92,94,96,112-113,115-118,120,122,124,127,130-132,137-140,143-157,224-229,232,236,240-250,252,259-282
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "42ecbb9b6b94ab4eb8cb9ef4c600dbafef66fa18",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

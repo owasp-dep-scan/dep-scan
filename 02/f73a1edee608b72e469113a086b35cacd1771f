@@ -1,0 +1,44 @@
+depscan/commands/crypto.py
+  h_0926447d100ad2 86-88,121-124,126-136
+depscan/lib/crypto_view.py
+  h_0926447d100ad2 201,213,231,246,260,265,278,289-291,800-802,868,1057,1078,1329-1335,1351,1407-1411,1500-1501,1513-1514,1545-1558,1610-1615,1619,1630,1638-1642,1721,1751,1777,1807-1809
+depscan/lib/pipeline.py
+  h_0926447d100ad2 8712
+documentation/docs/targets/crypto.mdx
+  h_0926447d100ad2 93
+packages/analysis-lib/src/analysis_lib/evidence/adapters/crypto.py
+  h_0926447d100ad2 91-102,1749-1758,1769
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  h_0926447d100ad2 8,13-17
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  h_0926447d100ad2 96-148
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_crypto-output.schema.json
+  h_0926447d100ad2 118
+packages/analysis-lib/tests/test_crypto_adapter.py
+  h_0926447d100ad2 88-117
+packages/analysis-lib/tests/test_crypto_convert.py
+  h_0926447d100ad2 485-539
+packages/analysis-lib/tests/test_decisions.py
+  h_0926447d100ad2 926-964
+test/test_crypto_inventory.py
+  h_0926447d100ad2 64-89
+test/test_crypto_view.py
+  h_0926447d100ad2 73-76,136-174,182-183,395,397-399,517-546,548-551,554,557-562,565,568-569,573,580,586,591-592,596,602,606,612-622,628,635,637-670,672-685,738-869
+test/test_mcp_tools.py
+  h_0926447d100ad2 2174-2207
+test/test_tomlparse.py
+  h_0926447d100ad2 98-122
+test/test_triage_verb.py
+  h_0926447d100ad2 109-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02f73a1edee608b72e469113a086b35cacd1771f",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

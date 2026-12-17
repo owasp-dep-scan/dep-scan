@@ -1,0 +1,84 @@
+README.md
+  h_0926447d100ad2 123,128,134
+depscan/api.py
+  h_0926447d100ad2 47,1566-1583
+depscan/commands/__init__.py
+  h_0926447d100ad2 31,57,78
+depscan/commands/crypto.py
+  h_0926447d100ad2 1-207
+depscan/lib/crypto_view.py
+  h_0926447d100ad2 1-1697
+depscan/lib/html_report.py
+  h_0926447d100ad2 765-775,788,861,911,930
+depscan/lib/html_report_templates/report.html.j2
+  h_0926447d100ad2 579-600
+depscan/lib/pipeline.py
+  h_0926447d100ad2 95-96,1680,1694,8670-8713
+depscan/lib/report.py
+  h_0926447d100ad2 45,373-395,453,805,858
+depscan/mcp_server/followups.py
+  h_0926447d100ad2 53-54,362-377,479,728-737,955
+depscan/mcp_server/server.py
+  h_0926447d100ad2 79-81
+depscan/mcp_server/tools.py
+  h_0926447d100ad2 1007-1066,1898-1910
+documentation/docs/integrate/agents.mdx
+  h_0926447d100ad2 22,26,40,57
+documentation/docs/reference/cli.mdx
+  h_0926447d100ad2 37,42,48
+documentation/docs/reference/schemas.mdx
+  h_0926447d100ad2 41,83-84
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  h_0926447d100ad2 83-84,132-133
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  h_0926447d100ad2 1-231
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_crypto-input.schema.json
+  h_0926447d100ad2 1-32
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_crypto-output.schema.json
+  h_0926447d100ad2 1-149
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-response.schema.json
+  h_0926447d100ad2 69
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-report-output.schema.json
+  h_0926447d100ad2 43-46
+test/data/crypto-pq-readiness/README.md
+  h_0926447d100ad2 1-23
+test/data/crypto-pq-readiness/bouncycastle/bouncycastle.cbom.json
+  h_0926447d100ad2 1-124
+test/data/crypto-pq-readiness/bouncycastle/pom.xml
+  h_0926447d100ad2 1-2
+test/data/crypto-pq-readiness/go-1.22/go-1.22.cbom.json
+  h_0926447d100ad2 1-295
+test/data/crypto-pq-readiness/go-1.22/go.mod
+  h_0926447d100ad2 1-3
+test/data/crypto-pq-readiness/go-1.22/main.go
+  h_0926447d100ad2 1-3
+test/data/crypto-pq-readiness/go-1.24/go-1.24.cbom.json
+  h_0926447d100ad2 1-287
+test/data/crypto-pq-readiness/go-1.24/go.mod
+  h_0926447d100ad2 1-3
+test/data/crypto-pq-readiness/go-1.24/main.go
+  h_0926447d100ad2 1-3
+test/data/crypto-pq-readiness/openssh/openssh.cbom.json
+  h_0926447d100ad2 1-174
+test/data/crypto-pq-readiness/openssh/sshd_config
+  h_0926447d100ad2 1-2
+test/test_crypto_view.py
+  h_0926447d100ad2 1-664
+test/test_mcp_tools.py
+  h_0926447d100ad2 56,71,379
+test/test_v7_output_contract.py
+  h_0926447d100ad2 1446-1448
+test/test_v7_verbs.py
+  h_0926447d100ad2 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "473439f01aa12ebf757f20a6084fc36667cd4dc8",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+depscan/lib/crypto_view.py
+  h_0926447d100ad2 1404-1409,1412-1413
+test/test_crypto_view.py
+  h_0926447d100ad2 235-263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af4ffdcf710a8ecba4186ec33f14c63779f9170e",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_7318da1b9edd46::t_64c2749505d88a 266,284-285,320,363-364,366,380
+packages/analysis-lib/src/analysis_lib/prioritize.py
+  s_7318da1b9edd46::t_0efd7f237b0866 17,272-274,516-531,621-623
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ed97f4cd07b6a4b795230bdd8d5b8a405b0341c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

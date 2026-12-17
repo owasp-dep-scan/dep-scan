@@ -1,0 +1,35 @@
+.gitattributes
+  s_7318da1b9edd46::t_fd449a18002b90 20
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_7318da1b9edd46::t_8551f5b87db1cb 749-753,756,826-916,1296-1297,1299
+test/data/crypto-rows-scan/README.md
+  s_7318da1b9edd46::t_cf4c9f2db20986 1-16
+test/data/crypto-rows-scan/depscan-universal.vdr.json
+  s_7318da1b9edd46::t_94d6598d18887d 1-1384
+test/data/crypto-rows-scan/depscan.cbom.json
+  s_7318da1b9edd46::t_a295cfbd7028ae 1-1001
+test/data/crypto-rows-scan/depscan.findings.json
+  s_7318da1b9edd46::t_43b0c897719b48 1-1792
+test/data/crypto-rows-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_67eec8d43ae8de 1-1024
+test/data/crypto-rows-scan/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_423d7567b21d4b 1-1068
+test/test_crypto_rows.py
+  s_7318da1b9edd46::t_8b50738ec66f34 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "62a7d0318d56dfe74ae81e58d1498b9d3d93f5eb",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

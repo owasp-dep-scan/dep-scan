@@ -1,0 +1,14 @@
+packages/analysis-lib/tests/test_mcp_schemas.py
+  h_0926447d100ad2 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15779dbe3525e569710ec3584d972c5419b97ce0",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

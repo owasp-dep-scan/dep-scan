@@ -1,0 +1,45 @@
+packages/analysis-lib/tests/data/crypto/golem-subdir.json
+  s_7318da1b9edd46::t_34347a1125961a 784-952
+  s_7318da1b9edd46::t_98185b076cf2fb 1-783,953-954
+depscan/lib/crypto_inventory.py
+  s_7318da1b9edd46::t_11b218537f5895 502,639,662
+  s_7318da1b9edd46::t_9ca762bbecb572 610
+test/data/crypto-subdir-scan/README.md
+  s_7318da1b9edd46::t_0c00e2c0639b5a 1-18
+test/data/crypto-subdir-scan/depscan-universal.vdr.json
+  s_7318da1b9edd46::t_591197fb6a3b15 1-476
+test/data/crypto-subdir-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_da1c231a680cd3 1-864
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_2dc49ce2ae654c 858-861,870
+  s_7318da1b9edd46::t_3cd1d5c63ff9b6 1283,1289-1295,1297-1298,1300-1301,1303,1364,1459,1479
+  s_7318da1b9edd46::t_e3e6db288a6fc5 1284-1288,1296,1299,1302,1304-1306,1361-1363,1370,1457-1458,1480
+test/data/crypto-subdir-scan/depscan.findings.json
+  s_7318da1b9edd46::t_da1c231a680cd3 1-459
+test/test_crypto_stage.py
+  s_7318da1b9edd46::t_683ee704bbced4 289-333
+test/data/crypto-subdir-scan/depscan.cbom.json
+  s_7318da1b9edd46::t_da1c231a680cd3 1-711
+test/test_crypto_rows.py
+  s_7318da1b9edd46::t_0c00e2c0639b5a 807-868
+test/data/crypto-subdir-scan/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_da1c231a680cd3 1-715
+documentation/docs/targets/crypto.mdx
+  s_7318da1b9edd46::t_c558db14b089e2 95-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5fbde424d74deab9a0c4e85a2cdc0a89ecf4998c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

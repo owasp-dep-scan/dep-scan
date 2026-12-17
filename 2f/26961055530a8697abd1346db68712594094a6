@@ -1,0 +1,32 @@
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  h_0926447d100ad2 961-969,1432-1510
+packages/analysis-lib/src/analysis_lib/data/focus_rules.yaml
+  h_0926447d100ad2 177-199
+packages/analysis-lib/src/analysis_lib/findings/crypto_actions.py
+  h_0926447d100ad2 1-160
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  h_0926447d100ad2 63,243-279,281-292,300-310,324-325,327-332,336-350,419-425,439
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  h_0926447d100ad2 1338-1362,1403-1408
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  h_0926447d100ad2 166-171,288-317
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus-rules.schema.json
+  h_0926447d100ad2 124-141
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  h_0926447d100ad2 129-158
+packages/analysis-lib/tests/test_decisions.py
+  h_0926447d100ad2 979-987
+packages/analysis-lib/tests/test_focus_rules.py
+  h_0926447d100ad2 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f26961055530a8697abd1346db68712594094a6",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_76621aee80b32d::t_274f193efb28b5 349-353,372-377
+test/data/memsafe-reach/blintsrc/bad.c
+  s_76621aee80b32d::t_ba8f065985145f 1-27
+test/data/memsafe-reach/blintsrc/callsites.slices.json
+  s_76621aee80b32d::t_f9811b0433d180 1
+test/data/memsafe-reach/blintsrc/main.c
+  s_76621aee80b32d::t_0b2dc29cb503c0 1-9
+test/data/memsafe-reach/blintsrc/usages.slices.json
+  s_76621aee80b32d::t_e301ca3a5eee85 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0719458562cd9b6bdca73ed6657356ba8d4941c",
+  "prompts": {},
+  "sessions": {
+    "s_76621aee80b32d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b657bad-15c2-446b-be8d-4a8d5cb15621",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_86ffab75e3f5f7 181-204,511-512,532-533,571,596,601-605,617-618,681-682,701-704,796,798,803-808,810-811,818-820,822,834-835,838-839,851-862,875,895-897,900-915,936,989-1027,1065,1117-1118,1122,1130,1632,1646,1663,2563-2564,2568,2604-2609,2620-2637,2639-2645,2649,2651,2654,2656-2658,2661-2662,2677
+test/test_crypto_rows.py
+  s_7318da1b9edd46::t_082e81bd92854f 311-483
+test/test_crypto_view.py
+  s_7318da1b9edd46::t_efe216120e7f36 107-108,163,723
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "303c04371cfb6d9f1e7ed050f9330b28320d401f",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

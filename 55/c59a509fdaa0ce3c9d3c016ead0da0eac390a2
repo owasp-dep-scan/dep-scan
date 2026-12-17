@@ -1,0 +1,18 @@
+.gitignore
+  h_0926447d100ad2 168
+test/data/memsafe-reach/c-callsites.slices.json
+  h_0926447d100ad2 1
+test/data/memsafe-reach/usages.slices.json
+  h_0926447d100ad2 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55c59a509fdaa0ce3c9d3c016ead0da0eac390a2",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

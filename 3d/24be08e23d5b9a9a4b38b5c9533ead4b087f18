@@ -1,0 +1,64 @@
+test/test_memory_safety_join_review.py
+  s_7318da1b9edd46::t_a46888e1d4385e 1-857
+  s_7318da1b9edd46::t_602875e14c5d96 858-966
+test/data/memsafe-reach/README.md
+  s_7318da1b9edd46::t_cd1f8436083ecd 17-21,29-104
+test/data/memsafe-reach/elf/libnodebug.so-memory-safety.json
+  s_7318da1b9edd46::t_3b4f8b634247c9 1-304
+test/data/memsafe-reach/elf/libzl.so-memory-safety.json
+  s_7318da1b9edd46::t_ac20ab30a58597 1-192
+test/data/memsafe-reach/elf/run.c
+  s_7318da1b9edd46::t_d5e1e14d2f40be 1-20
+test/data/memsafe-reach/elf/zl.cpp
+  s_7318da1b9edd46::t_249abd8dd0d471 1-12
+test/data/memsafe-reach/exe/app-memory-safety.json
+  s_7318da1b9edd46::t_35a09e80a6ae75 1-378
+test/data/memsafe-reach/exe/app-oot-memory-safety.json
+  s_7318da1b9edd46::t_a47c320c079c50 1-378
+test/data/memsafe-reach/exe/app.c
+  s_7318da1b9edd46::t_3343d5f30da96c 1-17
+test/data/memsafe-reach/exe/c-callsites.slices.json
+  s_7318da1b9edd46::t_4b38fe89425092 1
+test/data/memsafe-reach/exe/usages.slices.json
+  s_7318da1b9edd46::t_cc4f2744305049 1
+test/data/memsafe-reach/exe/vuln.c
+  s_7318da1b9edd46::t_d1a97b4b648943 1-19
+test/data/memsafe-reach/lib/api.c
+  s_7318da1b9edd46::t_858cff9c344b37 1-5
+test/data/memsafe-reach/lib/c-callsites.slices.json
+  s_7318da1b9edd46::t_23fdc1a56e8bdb 1
+test/data/memsafe-reach/lib/libvuln.dylib-memory-safety.json
+  s_7318da1b9edd46::t_5f6730b88dea9c 1-316
+test/data/memsafe-reach/lib/usages.slices.json
+  s_7318da1b9edd46::t_45956a698d5cac 1
+test/data/memsafe-reach/lib/vuln.c
+  s_7318da1b9edd46::t_bb9b125ceef35c 1-19
+test/data/memsafe-reach/many/app.c
+  s_7318da1b9edd46::t_548eb8cd13ec18 1-5
+test/data/memsafe-reach/many/c-callsites.slices.json
+  s_7318da1b9edd46::t_448ce290c4ebad 1
+test/data/memsafe-reach/many/consume.c
+  s_7318da1b9edd46::t_d612ea8a20abe7 1-4
+test/data/memsafe-reach/many/handler.c
+  s_7318da1b9edd46::t_5608477bf58afc 1-115
+test/data/memsafe-reach/many/usages.slices.json
+  s_7318da1b9edd46::t_ec400fb907869d 1
+test/data/memsafe-reach/many/vuln.c
+  s_7318da1b9edd46::t_8a25466a6d4471 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d24be08e23d5b9a9a4b38b5c9533ead4b087f18",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
