@@ -944,11 +944,14 @@ def _component_asset_identity(component: dict) -> Optional[str]:
     return identity
 
 
-def _triage_properties_by_identity(findings: Optional[List[Dict[str, Any]]]) -> Dict[str, dict]:
-    """The ``depscan:triage:*`` properties of each crypto finding, keyed
-    by its asset identity: owner, mitigation and due as the decision
-    recorded them."""
-    out: Dict[str, dict] = {}
+def _triage_properties_by_identity(
+    findings: Optional[List[Dict[str, Any]]],
+) -> Dict[str, List[Tuple[Optional[str], Optional[int], Dict[str, str]]]]:
+    """The ``depscan:triage:*`` properties of each crypto finding, by its
+    asset identity and the place it is located at: owner, mitigation and
+    due as the decision recorded them. A finding with no location is
+    about every use of the asset."""
+    out: Dict[str, List[Tuple[Optional[str], Optional[int], Dict[str, str]]]] = {}
     for finding in findings or []:
         if not isinstance(finding, dict) or finding.get("category") != "crypto":
             continue
@@ -960,12 +963,84 @@ def _triage_properties_by_identity(findings: Optional[List[Dict[str, Any]]]) -> 
         }
         if not properties:
             continue
+        places: List[Tuple[Optional[str], Optional[int]]] = []
+        for loc in finding.get("locations") or []:
+            if isinstance(loc, dict) and isinstance(loc.get("file"), str) and loc["file"]:
+                line = loc.get("line")
+                places.append((_slash_path(loc["file"]), line if isinstance(line, int) else None))
         for asset in finding.get("assets") or []:
             if not isinstance(asset, dict):
                 continue
             identity = asset.get("identity")
-            if isinstance(identity, str) and identity:
-                out.setdefault(identity, {}).update(properties)
+            if not isinstance(identity, str) or not identity:
+                continue
+            for file, line in places or [(None, None)]:
+                out.setdefault(identity, []).append((file, line, properties))
+    return out
+
+
+def _slash_path(path: str) -> str:
+    text = path.replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def _component_places(component: dict) -> List[Tuple[str, Optional[int]]]:
+    """The (file, line) places a CBOM component records its uses at."""
+    places: List[Tuple[str, Optional[int]]] = []
+    evidence = component.get("evidence")
+    occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
+    for occurrence in occurrences if isinstance(occurrences, list) else []:
+        if isinstance(occurrence, dict) and isinstance(occurrence.get("location"), str):
+            line = occurrence.get("line")
+            place = (_slash_path(occurrence["location"]), line if isinstance(line, int) else None)
+            if place not in places:
+                places.append(place)
+    return places
+
+
+def _triage_for_component(
+    component: dict,
+    decided: List[Tuple[Optional[str], Optional[int], Dict[str, str]]],
+) -> List[Dict[str, str]]:
+    """The properties one component takes from the decisions about its
+    asset. A decision located at some of the component's uses is written
+    as one ``depscan:triage:location:<file>[:<line>]`` property holding
+    the decision as JSON, so a decision about one use never reads as one
+    about the others; a decision about every use, or about the only one,
+    is written as plain ``depscan:triage:<key>`` properties."""
+    places = _component_places(component)
+    whole: Dict[str, str] = {}
+    covered: Dict[str, set] = {}
+    texts: Dict[str, Dict[str, str]] = {}
+    for file, line, properties in decided:
+        if file is None:
+            whole.update(properties)
+            continue
+        key = json.dumps(properties, sort_keys=True)
+        texts[key] = properties
+        for place in places:
+            if place[0] == file and (line is None or place[1] is None or place[1] == line):
+                covered.setdefault(key, set()).add(place)
+    scoped: Dict[str, Dict[str, str]] = {}
+    for key, matched in covered.items():
+        if len(matched) == len(places):
+            whole.update(texts[key])
+            continue
+        for file, line in sorted(matched, key=lambda place: (place[0], place[1] or 0)):
+            label = file + (f":{line}" if line is not None else "")
+            scoped.setdefault(label, {}).update(texts[key])
+    out = [
+        {"name": f"depscan:triage:{key}", "value": value} for key, value in sorted(whole.items())
+    ]
+    for label, properties in sorted(scoped.items()):
+        out.append(
+            {
+                "name": f"depscan:triage:location:{label}",
+                "value": json.dumps(properties, sort_keys=True),
+            }
+        )
     return out
 
 
@@ -1078,10 +1153,9 @@ def build_cbom(
             decided = triage_map.get(identity or "")
             if not decided:
                 continue
-            properties = list(component.get("properties") or [])
-            for key, value in sorted(decided.items()):
-                properties.append({"name": f"depscan:triage:{key}", "value": value})
-            component["properties"] = properties
+            added = _triage_for_component(component, decided)
+            if added:
+                component["properties"] = list(component.get("properties") or []) + added
     cbom["components"] = list(components.values())
     cbom["dependencies"] = dependencies
     return cbom

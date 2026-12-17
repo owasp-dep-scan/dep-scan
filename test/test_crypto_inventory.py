@@ -413,3 +413,37 @@ def test_the_cbom_file_is_never_read_back_as_a_bom(tmp_path):
     (tmp_path / "depscan.cbom.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
     names = [os.path.basename(path) for path in pipeline.get_all_bom_files(str(tmp_path))]
     assert names == ["sbom-js.cdx.json"]
+
+
+def test_a_decision_about_one_use_is_written_for_that_location_only():
+    algo = "crypto/algorithm/SHA-1@1.3.14.3.2.26"
+    component = _crypto_component(algo, oid="1.3.14.3.2.26")
+    component["evidence"] = {
+        "occurrences": [
+            {"location": "svc-a/a.go", "line": 15},
+            {"location": "svc-b/b.go", "line": 9},
+        ]
+    }
+    finding = {
+        "category": "crypto",
+        "assets": [{"type": "crypto-asset", "identity": "oid=1.3.14.3.2.26"}],
+        "locations": [{"file": "svc-a/a.go", "line": 15}],
+        "triage": {"state": "in_triage", "owner": "team-a", "mitigation": "A only"},
+    }
+    cbom = build_cbom([{"components": [component]}], findings=[finding])
+    assert cbom is not None
+    props = {prop["name"]: prop["value"] for prop in cbom["components"][0]["properties"]}
+    assert "depscan:triage:owner" not in props
+    assert json.loads(props["depscan:triage:location:svc-a/a.go:15"]) == {
+        "mitigation": "A only",
+        "owner": "team-a",
+    }
+    assert not any("svc-b" in name for name in props)
+    # A decision that covers every use of the component stays a plain property.
+    finding["locations"] = [
+        {"file": "svc-a/a.go", "line": 15},
+        {"file": "svc-b/b.go", "line": 9},
+    ]
+    cbom = build_cbom([{"components": [component]}], findings=[finding])
+    props = {prop["name"]: prop["value"] for prop in cbom["components"][0]["properties"]}
+    assert props["depscan:triage:owner"] == "team-a"
