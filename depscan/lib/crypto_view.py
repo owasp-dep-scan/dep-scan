@@ -511,14 +511,20 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
 
 
 def _step_for(
-    facts: Dict[str, Any], finding_props: List[Dict[str, str]], name: Optional[str] = None
+    facts: Dict[str, Any],
+    finding_props: List[Dict[str, str]],
+    name: Optional[str] = None,
+    base_image: Optional[str] = None,
 ) -> Optional[str]:
     """The next step the toolchain states for an asset, composed the way
     cdxgen's migration view composes it: the replacement algorithm, else
     the version that turns the hybrid default on, else the first
     post-quantum library version under the package's own name, else a
     rule's mitigation. ``name`` is the library the first version belongs
-    to."""
+    to. ``base_image`` is the container image the operating-system package
+    sits in: its TLS default comes from the system library, so the step is
+    to move to a base image that ships the library version, not to bump
+    the package."""
 
     def text(key: str) -> Optional[str]:
         value = facts.get(key)
@@ -548,6 +554,15 @@ def _step_for(
                 f"raise the go directive to {hybrid_from} or later "
                 f"(the resolved toolchain {toolchain} already has the hybrid default)"
             )
+        if base_image:
+            library = (text("cdx:crypto:tls:hybridPqSource") or "").partition("@")[0] or (
+                text("cdx:crypto:tls:defaultInherited") or ""
+            )
+            if library:
+                return (
+                    f"move the base image {base_image} to one that ships "
+                    f"{library} {hybrid_from} or later"
+                )
         return f"upgrade to {hybrid_from} or later"
     ready_from = text("cdx:crypto:pqc:libraryReadyFrom")
     if ready_from and text("cdx:crypto:pqc:libraryHasPqApi") == "false":
@@ -1975,7 +1990,8 @@ def _dependency_rows(
                 row["nonUpgradable"] = reason
                 actions.append("triage")
             row["actions"] = [action for action in ACTION_IDS if action in actions]
-            step = _step_for(facts, [], name=name)
+            os_package = (purl or "").lower().startswith(("pkg:deb/", "pkg:rpm/", "pkg:apk/"))
+            step = _step_for(facts, [], name=name, base_image=image if os_package else None)
             if step:
                 row["step"] = step
             _attach_context(row, held, context, purl)

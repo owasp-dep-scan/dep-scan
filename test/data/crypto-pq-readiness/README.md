@@ -32,6 +32,16 @@ removed, and every property on the kept components is verbatim.
   `defaultHybridPq` false) and the configured exchange on the protocol
   component. The image is built by the script, not pulled, so the recording
   needs no registry.
+- `openssl-image/`: an Ubuntu 22.04 layer whose dpkg database lists
+  `openssl` and `libssl3` 3.0.2-0ubuntu1.18 and two packages that link the
+  system library, `nginx` and `python3.10`. `build-image.py` packs `rootfs/`
+  into a docker-save archive, read with `cdxgen -t oci --include-crypto
+  --offline -o out.json openssl-3.0.tar` run in a directory named
+  `openssl-image`. cdxgen writes the classical default (`defaultKeyExchange`
+  classical, hybrid from 3.5.0) on the OpenSSL packages and, with
+  `defaultInherited` openssl, on the two packages that use them. The
+  `var/` directory of `rootfs/` is tracked through an exception in the
+  repository's `.gitignore`.
 - `go-ssh/`: the `go-1.22` module with an `sshd_config` beside it. cdxgen
   records the Go module's classical TLS default on the root component and
   links the module as provider of the SSH configuration and its

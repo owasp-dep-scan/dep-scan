@@ -48,6 +48,7 @@ lib64/
 parts/
 sdist/
 var/
+!test/data/crypto-pq-readiness/*/rootfs/var/
 wheels/
 pip-wheel-metadata/
 share/python-wheels/

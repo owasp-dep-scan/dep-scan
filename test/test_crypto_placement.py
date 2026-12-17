@@ -95,6 +95,7 @@ SAME_AS_CDXGEN = [
     (("go-1.24", "go-1.24.cbom.json"), PLACED),
     (("openssh", "openssh.cbom.json"), PLACED),
     (("openssh-image", "openssh-image.cbom.json"), PLACED),
+    (("openssl-image", "openssl-image.cbom.json"), PLACED),
     (("keys-files", "keys-files.cbom.json"), PLACED),
     (("keys-js", "keys-js.cbom.json"), PLACED),
     (("go-1.22", "go-1.22.cbom.json"), ("ca", "resign", "update", "triage")),
@@ -250,3 +251,56 @@ def test_the_action_a_finding_carries_is_the_action_the_view_shows(parts):
             assert (action or "inventory") == row["pqcAction"], (asset.identity, row["actions"])
             compared += 1
     assert compared >= len(records)
+
+
+# --- a container image on OpenSSL 3.0 ----------------------------------------------
+
+_IMAGE_STEP = "move the base image openssl-image to one that ships openssl 3.5.0 or later"
+
+
+def test_an_image_on_openssl_3_0_lists_its_stacks_as_classical_with_the_base_image_step():
+    view = _view("openssl-image", "openssl-image.cbom.json")
+    assert _our_items(view, "tls") == ["libssl3", "nginx", "openssl", "python3.10"]
+    tls = next(item for item in view["actions"] if item["id"] == "tls")
+    assert tls["count"] == 4
+    for row in tls["dependencies"]:
+        default = row["readiness"]["tlsDefault"]
+        assert default["value"] == "classical"
+        assert default["hybridPqFrom"] == "3.5.0"
+        assert row["step"] == _IMAGE_STEP, row["name"]
+    # nginx and Python name no TLS library of their own: they inherit the
+    # system OpenSSL's default, and the row says so.
+    inherited = {
+        row["name"]: row["readiness"]["tlsDefault"].get("inherited") for row in tls["dependencies"]
+    }
+    assert inherited["nginx"] == inherited["python3.10"] == "openssl"
+    # Nothing in the image is placed twice or under another action.
+    assert all(
+        not item["count"] for item in view["actions"] if item["id"] in ("ca", "resign", "update")
+    )
+
+
+def test_the_base_image_step_belongs_to_an_image_not_to_a_project():
+    """Negative control: the same libraries in a BOM whose root is not a
+    container get the plain upgrade step, since there is no base image to
+    move."""
+    document = _document("openssl-image", "openssl-image.cbom.json")
+    document["metadata"]["component"]["type"] = "application"
+    view = crypto_view.view([], [], None, documents=[document])
+    steps = {row["name"]: row["step"] for row in view["dependencies"]}
+    assert steps["libssl3"] == "upgrade to 3.5.0 or later"
+    assert all("base image" not in step for step in steps.values())
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "cdxgen lib/inventory/pqcView.js:65-66 composes the tls step as 'upgrade to <version> "
+        "or later' from cdx:crypto:tls:hybridPqFrom alone: it does not name the library the "
+        "version belongs to (nginx and python3.10 read 'upgrade to 3.5.0') or the base image "
+        "that has to move"
+    ),
+)
+def test_cdxgens_step_for_the_image_names_the_library_and_the_base_image():
+    groups = _cdxgen_groups("openssl-image", "openssl-image.cbom.json")
+    assert {step for _name, step in groups["tls"]} == {_IMAGE_STEP}

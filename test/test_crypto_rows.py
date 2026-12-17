@@ -379,6 +379,9 @@ _CBOMS = [
         os.path.join(READINESS, "openssh-image", "openssh-image.cbom.json"), id="openssh-8.9"
     ),
     pytest.param(
+        os.path.join(READINESS, "openssl-image", "openssl-image.cbom.json"), id="openssl-3.0"
+    ),
+    pytest.param(
         os.path.join(READINESS, "bouncycastle-jdk15on", "bouncycastle-jdk15on.cbom.json"),
         id="bc-jdk15on",
     ),
