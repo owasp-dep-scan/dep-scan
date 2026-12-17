@@ -124,9 +124,11 @@ def test_dependency_rows_carry_the_context_and_a_decision_on_their_package():
 
 
 def test_a_future_due_date_is_not_overdue():
-    assert not crypto_view._is_overdue("2999-01-01T00:00:00Z")
-    assert not crypto_view._is_overdue("not a date")
-    assert crypto_view._is_overdue("2020-01-01T00:00:00Z")
+    from analysis_lib.findings.decisions import due_has_passed
+
+    assert not due_has_passed("2999-01-01T00:00:00Z")
+    assert not due_has_passed("not a date")
+    assert due_has_passed("2020-01-01T00:00:00Z")
 
 
 def _row(**fields):

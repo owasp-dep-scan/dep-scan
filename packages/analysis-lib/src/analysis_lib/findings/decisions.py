@@ -1372,6 +1372,32 @@ def _fact_pq_ready_from(finding, key, value, context) -> bool:
 _fact_effective_kex = _fact_crypto_property("crypto:effective-kex")
 
 
+def due_has_passed(due: Any) -> bool:
+    """Whether an RFC 3339 ``due`` timestamp is already past. A missing or
+    unreadable value is not past; a timestamp without a zone is read as
+    UTC."""
+    text = str(due or "").strip()
+    if not text:
+        return False
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment < datetime.now(timezone.utc)
+
+
+def decision_is_overdue(finding: Dict[str, Any]) -> bool:
+    """Whether the finding's triage decision states a ``due`` that is past."""
+    triage = finding.get("triage")
+    return due_has_passed(triage.get("due") if isinstance(triage, dict) else None)
+
+
+def _fact_overdue(finding, key, value, context) -> bool:
+    return decision_is_overdue(finding) is bool(value)
+
+
 def _fact_fixable(finding, key, value, context) -> bool:
     return finding_is_fixable(finding) is bool(value)
 
@@ -1418,6 +1444,7 @@ _FACT_EVALUATORS = {
     "pqc_action": _fact_pqc_action,
     "pq_ready_from": _fact_pq_ready_from,
     "effective_kex": _fact_effective_kex,
+    "overdue": _fact_overdue,
     "fixable": _fact_fixable,
     "rule": _fact_rule,
     "purl": _fact_purl,

@@ -156,6 +156,10 @@
           "enum": ["classical", "hybrid-pq", "pre-standard-hybrid"],
           "description": "Matches findings by the class of the effective key exchange cdxgen resolved for the asset, observed over configured over default: classical, hybrid-pq or pre-standard-hybrid, for TLS and for SSH alike. A finding about an asset with no resolved key exchange matches nothing."
         },
+        "overdue": {
+          "type": "boolean",
+          "description": "Matches findings whose live triage decision carries a due date that has already passed: the decision stays in force (it does not suppress the finding) but the work it promised is late. true selects findings with an overdue decision, false the findings without one. A finding with no decision, or a decision with no due date, is never overdue."
+        },
         "fixable": {
           "type": "boolean",
           "description": "Matches by whether the finding records at least one fixed version."

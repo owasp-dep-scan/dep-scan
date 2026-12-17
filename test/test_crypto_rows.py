@@ -679,3 +679,67 @@ def test_every_cut_list_says_how_many_rows_it_left_out(recorded_scan):
     section = crypto_view.html_view(document)["sections"][0]
     assert section["total"] == total
     assert section["shown"] + section["truncated"] == total
+
+
+def test_a_decision_past_its_due_date_trips_the_overdue_gate_on_a_real_scan():
+    from analysis_lib.findings.decisions import (
+        apply_triage,
+        decisions_from_document,
+        evaluate_gate,
+        parse_fail_on,
+    )
+
+    with open(os.path.join(DATA, "depscan.findings.json"), encoding="utf-8") as handle:
+        findings = json.load(handle)["findings"]
+    sha1 = {
+        finding["locations"][0]["file"]: finding
+        for finding in findings
+        if finding.get("category") == "crypto" and finding["rule"] == "GOLEM-CRYPTO-WEAK-SHA1"
+    }
+    late, on_time = sha1["internal/gitid/gitid.go"], sha1["internal/legacy/legacy.go"]
+    other = next(f for f in findings if f.get("category") == "crypto" and f not in sha1.values())
+    entries = decisions_from_document(
+        {
+            "triage": [
+                {
+                    "finding": late["id"],
+                    "state": "in_triage",
+                    "author": "alice",
+                    "owner": "go-team",
+                    "due": "2020-01-01T00:00:00Z",
+                },
+                {
+                    "finding": on_time["id"],
+                    "state": "in_triage",
+                    "author": "alice",
+                    "due": "2099-01-01T00:00:00Z",
+                },
+                # A decision that suppresses the finding takes it out of the gate,
+                # whatever its due date says.
+                {
+                    "finding": other["id"],
+                    "state": "false_positive",
+                    "author": "alice",
+                    "due": "2020-01-01T00:00:00Z",
+                },
+            ]
+        }
+    ).triage
+    apply_triage(findings, entries)
+
+    def gate(expression):
+        evaluation = evaluate_gate(
+            findings,
+            [],
+            decisions_from_document({}),
+            cli_expects=[parse_fail_on(expression)],
+        )
+        return evaluation.exit_code, evaluation.results[0].findings
+
+    code, selected = gate("overdue=true,category=crypto")
+    assert selected == [late["id"]]
+    assert code != 0
+    # The same expression passes once the late decision is gone.
+    late.pop("triage")
+    code, selected = gate("overdue=true,category=crypto")
+    assert selected == [] and code == 0

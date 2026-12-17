@@ -1024,6 +1024,7 @@ FAIL_ON_SAMPLES = {
     "pqc_action": ("triage", "triage"),
     "pq_ready_from": ("1.79", "1.79"),
     "effective_kex": ("classical", "classical"),
+    "overdue": ("true", True),
     "fixable": ("true", True),
     "rule": ("CVE-2021-23337|CVE-1", ["CVE-2021-23337", "CVE-1"]),
     "purl": ("pkg:npm/lodash", "pkg:npm/lodash"),

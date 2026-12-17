@@ -139,6 +139,9 @@
             "effective_kex": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/effective_kex"
             },
+            "overdue": {
+              "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/overdue"
+            },
             "fixable": {
               "$ref": "depscan-decisions.schema.json#/properties/expect/items/properties/fixable"
             },

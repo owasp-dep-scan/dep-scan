@@ -966,6 +966,7 @@ _CRYPTO_SPEC = AnalyzerSpec(
         "pqc_action",
         "pq_ready_from",
         "effective_kex",
+        "overdue",
     ),
     docs=Docs(
         doctor=(
@@ -1512,6 +1513,15 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
             "resolved for the asset, observed over configured over default: classical, "
             "hybrid-pq or pre-standard-hybrid, for TLS and for SSH alike. A finding "
             "about an asset with no resolved key exchange matches nothing."
+        ),
+    ),
+    SelectorKey(
+        name="overdue",
+        type="boolean",
+        reads="the due date of the finding's triage decision",
+        match=SelectorMatch(kind="fact", fact="overdue"),
+        description=(
+            "Matches findings whose live triage decision carries a due date that has already passed: the decision stays in force (it does not suppress the finding) but the work it promised is late. true selects findings with an overdue decision, false the findings without one. A finding with no decision, or a decision with no due date, is never overdue."
         ),
     ),
     SelectorKey(

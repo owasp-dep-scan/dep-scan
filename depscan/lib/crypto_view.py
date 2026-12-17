@@ -37,6 +37,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib import crypto_versions
 from analysis_lib.findings.assets import asset_handle
+from analysis_lib.findings.decisions import due_has_passed
 from analysis_lib.findings.crypto_actions import (
     ACTION_IDS,
     ACTIONS,
@@ -588,20 +589,6 @@ def _today() -> datetime.date:
 def _deadline_year(row: Dict[str, Any]) -> Optional[int]:
     match = re.match(r"\s*(\d{4})", str(row.get("deadline") or ""))
     return int(match.group(1)) if match else None
-
-
-def _is_overdue(due: Any) -> bool:
-    """Whether an RFC 3339 ``due`` timestamp is already past."""
-    text = str(due or "").strip()
-    if not text:
-        return False
-    try:
-        moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=datetime.timezone.utc)
-    return moment < datetime.datetime.now(datetime.timezone.utc)
 
 
 def _rank_key(
@@ -2319,7 +2306,7 @@ def view(
     }
     crypto_findings = [_finding_summary(finding) for finding in held_findings]
     for held_row in assets + dependencies:
-        if _is_overdue(held_row.get("due")):
+        if due_has_passed(held_row.get("due")):
             held_row["overdue"] = True
     names = []
     for document in held_documents:
