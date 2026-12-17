@@ -12,7 +12,6 @@ do, because a scan of a live tree needs them.
 """
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -64,9 +63,11 @@ func main() {
 
 
 def _cdxgen_scan(tree, out_path, tree_type="universal"):
+    # The resolved path, not the bare name: on Windows cdxgen installs as
+    # a command shim the process launcher cannot find by name alone.
     completed = subprocess.run(
         [
-            "cdxgen",
+            str(shutil.which("cdxgen")),
             "-t",
             tree_type,
             "--include-crypto",
