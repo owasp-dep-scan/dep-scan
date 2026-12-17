@@ -21,11 +21,30 @@ removed, and every property on the kept components is verbatim.
   configured list and an effective classical key exchange, and the two
   algorithm components with their IR 8547 class and CNSA status.
   Recorded with `cdxgen -t universal --include-crypto`.
-- `openssh-8.9/`: a `requirements.txt` declaring `openssh-server` 8.9, the
-  component cdxgen writes the OpenSSH 8.9 implementation default on
+- `openssh-image/`: an OpenSSH 8.9 as cdxgen sees it in a container image,
+  an Ubuntu 22.04 layer with the `openssh-server` 1:8.9p1-3ubuntu0.10 dpkg
+  entry and an `sshd_config`. `rootfs/` holds the layer's files and
+  `build-image.py` packs them into a docker-save archive, which cdxgen
+  reads with `cdxgen -t oci --include-crypto --offline -o out.json
+  sshd-8.9.tar` (the OS packages come from the bundled trivy). cdxgen
+  writes the OpenSSH 8.9 implementation default on the two deb components
   (`cdx:crypto:ssh:defaultKeyExchange` curve25519-sha256@libssh.org,
-  `cdx:crypto:ssh:defaultHybridPq` false). A tree with only an
-  `sshd_config` produces the configured protocol component but no
-  implementation component, so the versioned default is read from this
-  recording. Recorded with
-  `cdxgen -t python --include-crypto --offline -o openssh-8.9.cbom.json .`.
+  `defaultHybridPq` false) and the configured exchange on the protocol
+  component. The image is built by the script, not pulled, so the recording
+  needs no registry.
+- `go-ssh/`: the `go-1.22` module with an `sshd_config` beside it. cdxgen
+  records the Go module's classical TLS default on the root component and
+  links the module as provider of the SSH configuration and its
+  algorithms. Recorded with `cdxgen -t go -t universal --include-crypto
+  --offline`.
+- `bouncycastle-jdk15on/`: the Bouncy Castle `pom.xml` on the discontinued
+  `bcprov-jdk15on` 1.70, whose move is to `bcprov-jdk18on`. Recorded with
+  `cdxgen -t java --include-crypto --offline`.
+- `keys-js/`: a JavaScript file that creates an RSA key pair, an AES secret
+  key and a DES secret key, so the CBOM holds private-key, public-key and
+  secret-key material. Recorded with `cdxgen -t js --include-crypto
+  --offline`.
+- `keys-files/`: the CBOM of a directory with an RSA private key, an EC
+  private key and an RSA public key as PEM files (`openssl genrsa`,
+  `openssl ecparam -genkey`). The key files themselves are not kept; the
+  CBOM carries no key bytes.
