@@ -308,3 +308,176 @@ def test_the_function_selector_matches_the_primitive_of_every_hash_finding(recor
     selectors = parse_fail_on("crypto_function=hash").selectors
     matched = [f for f in findings if finding_matches_selectors(f, selectors)]
     assert len(findings) == 5 and len(matched) == 5
+
+
+# --- the same CBOM through cdxgen's own migration view ------------------------------
+
+READINESS = os.path.join(os.path.dirname(__file__), "data", "crypto-pq-readiness")
+
+_CDXGEN_GROUPS_SCRIPT = """
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+const [module, cbom] = process.argv.slice(-2);
+const { pqcMigrationGroups } = await import(pathToFileURL(module).href);
+const groups = pqcMigrationGroups(JSON.parse(fs.readFileSync(cbom, "utf8")));
+console.log(JSON.stringify(groups.map((g) => ({ id: g.id, names: g.items.map((i) => i.name) }))));
+"""
+
+
+def _cdxgen_groups(cbom_path):
+    """The names under each action of the installed cdxgen's pqcMigrationGroups."""
+    import subprocess
+
+    node = shutil.which("node")
+    cdxgen = shutil.which("cdxgen")
+    if not node or not cdxgen:
+        pytest.skip("node or cdxgen is not installed; its migration view cannot be run")
+    module = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.realpath(cdxgen))),
+        "lib",
+        "inventory",
+        "pqcView.js",
+    )
+    if not os.path.isfile(module):
+        pytest.skip(f"the installed cdxgen carries no migration view at {module}")
+    done = subprocess.run(
+        [node, "--input-type=module", "-e", _CDXGEN_GROUPS_SCRIPT, module, cbom_path],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    return {group["id"]: set(group["names"]) for group in json.loads(done.stdout)}
+
+
+def _view_names(view):
+    return {
+        action["id"]: {row["name"] for row in action["items"]}
+        | {row["name"] for row in action["dependencies"]}
+        for action in view["actions"]
+    }
+
+
+_CBOMS = [
+    pytest.param(os.path.join(DATA, "depscan.cbom.json"), id="polyglot"),
+    pytest.param(os.path.join(READINESS, "bouncycastle", "bouncycastle.cbom.json"), id="bc"),
+    pytest.param(os.path.join(READINESS, "go-1.24", "go-1.24.cbom.json"), id="go-1.24"),
+    pytest.param(os.path.join(READINESS, "openssh", "openssh.cbom.json"), id="openssh"),
+    pytest.param(
+        os.path.join(READINESS, "go-1.22", "go-1.22.cbom.json"),
+        id="go-1.22",
+        marks=pytest.mark.xfail(
+            strict=True,
+            reason="the Go TLS default on the metadata component places the stack under "
+            "tls here and nowhere in cdxgen's view (action placement, not row identity)",
+        ),
+    ),
+    pytest.param(
+        os.path.join(READINESS, "openssh-8.9", "openssh-8.9.cbom.json"),
+        id="openssh-8.9",
+        marks=pytest.mark.xfail(
+            strict=True,
+            reason="the OpenSSH 8.9 dependency row sits under update here and under no "
+            "action in cdxgen's view (action placement, not row identity)",
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("cbom", _CBOMS)
+def test_the_view_places_the_same_assets_as_cdxgens_migration_view(cbom):
+    expected = _cdxgen_groups(cbom)
+    with open(cbom, encoding="utf-8") as handle:
+        document = json.load(handle)
+    got = _view_names(crypto_view.view([], [], None, documents=[document]))
+    assert {action: names for action, names in got.items()} == expected
+
+
+def test_the_full_scan_keeps_every_asset_cdxgen_places_under_each_action(recorded_scan):
+    expected = _cdxgen_groups(os.path.join(DATA, "depscan.cbom.json"))
+    _result, view = _loaded(recorded_scan)
+    got = _view_names(view)
+    for action, names in expected.items():
+        assert names <= got[action], (action, names - got[action])
+
+
+_CBOM_CSV_SCRIPT = """
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+const [module, cbom] = process.argv.slice(-2);
+const { cbomCsv } = await import(pathToFileURL(module).href);
+process.stdout.write(cbomCsv(JSON.parse(fs.readFileSync(cbom, "utf8"))));
+"""
+
+_SHARED_COLUMNS = ("component", "version", "algorithm", "oid", "function", "keySize", "exposure")
+
+
+@pytest.mark.parametrize(
+    "cbom",
+    [
+        os.path.join(DATA, "depscan.cbom.json"),
+        os.path.join(READINESS, "openssh", "openssh.cbom.json"),
+        os.path.join(READINESS, "go-1.24", "go-1.24.cbom.json"),
+    ],
+    ids=["polyglot", "openssh", "go-1.24"],
+)
+def test_the_export_columns_mean_what_cdxgens_inventory_columns_mean(cbom):
+    import csv
+    import io
+    import subprocess
+
+    node = shutil.which("node")
+    cdxgen = shutil.which("cdxgen")
+    if not node or not cdxgen:
+        pytest.skip("node or cdxgen is not installed; cbomCsv cannot be run")
+    module = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.realpath(cdxgen))),
+        "lib",
+        "inventory",
+        "pqcView.js",
+    )
+    if not os.path.isfile(module):
+        pytest.skip(f"the installed cdxgen carries no inventory export at {module}")
+    done = subprocess.run(
+        [node, "--input-type=module", "-e", _CBOM_CSV_SCRIPT, module, cbom],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    theirs = list(csv.DictReader(io.StringIO(done.stdout)))
+    with open(cbom, encoding="utf-8") as handle:
+        document = json.load(handle)
+    view = crypto_view.view([], [], None, documents=[document])
+    ours = [row for row in crypto_view.export_rows(view) if row["rowType"] == "asset"]
+    assert len(ours) == len(theirs) > 0
+
+    def shared(row):
+        return tuple(row[column] for column in _SHARED_COLUMNS)
+
+    assert sorted(shared(row) for row in ours) == sorted(shared(row) for row in theirs)
+    # dep-scan states a location where cdxgen names a component with none
+    # (sourceLocation), never a different file.
+    for row in theirs:
+        matching = [
+            ours_row["location"]
+            for ours_row in ours
+            if shared(ours_row) == shared(row) and ours_row["location"].startswith(row["location"])
+        ]
+        assert matching, row
+
+
+def test_a_dependency_export_row_keeps_one_spelling_of_not_assessed(recorded_scan):
+    _result, view = _loaded(recorded_scan)
+    rows = crypto_view.export_rows(view)
+    assert {row["reach"] for row in rows} <= {
+        "proven",
+        "likely",
+        "unknown",
+        "unlikely",
+        "refuted",
+        "not_assessed",
+    }
+    assert "exposureAxis" in crypto_view.EXPORT_COLUMNS
+    cert = [row for row in rows if row["location"] == "certs/server.crt"]
+    assert cert and all(row["exposure"] == "" for row in cert)

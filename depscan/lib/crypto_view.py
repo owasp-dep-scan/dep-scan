@@ -178,6 +178,30 @@ def _providers_by_ref(document: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return providers
 
 
+def _owners_by_ref(document: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """bom-ref to the software component that holds the asset, as cdxgen's
+    flat inventory names it: the first non-crypto component of the
+    document (the metadata component excluded) whose dependency row
+    depends on or provides the ref."""
+    owners: Dict[str, Dict[str, Any]] = {}
+    by_ref = {}
+    for component in _flatten_components({"components": _list(_dict(document).get("components"))}):
+        ref = component.get("bom-ref")
+        if isinstance(ref, str) and ref:
+            by_ref[ref] = component
+    for dep in _list(_dict(document).get("dependencies")):
+        if not isinstance(dep, dict):
+            continue
+        owner = by_ref.get(dep.get("ref")) if isinstance(dep.get("ref"), str) else None
+        if owner is None or owner.get("type") == "cryptographic-asset":
+            continue
+        for ref in _list(dep.get("dependsOn")) + _list(dep.get("provides")):
+            ref = ref.get("ref") if isinstance(ref, dict) else ref
+            if isinstance(ref, str):
+                owners.setdefault(ref, owner)
+    return owners
+
+
 def _readiness(
     facts: Dict[str, Any],
     *,
@@ -484,6 +508,8 @@ class _Sighting:
         "answer",
         "ref",
         "provider",
+        "owner",
+        "functions",
     )
 
     def __init__(self, source: int, seq: int, identity: Tuple[str, str], file: str, line: Any):
@@ -503,6 +529,8 @@ class _Sighting:
         self.answer: Optional[Dict[str, Any]] = None
         self.ref: Optional[str] = None
         self.provider: Optional[Dict[str, Any]] = None
+        self.owner: Optional[Dict[str, Any]] = None
+        self.functions: Optional[str] = None
 
     def order(self) -> Tuple[int, int, int, int]:
         return (0 if self.file else 1, 0 if self.line is not None else 1, self.source, self.seq)
@@ -540,6 +568,7 @@ class _RowIndex:
             "_reachAnswers": [],
             "_refs": [],
             "_docs": set(),
+            "_records": False,
             "_file": sighting.file,
             "_line": sighting.line,
             "findings": [],
@@ -564,13 +593,16 @@ class _RowIndex:
         pool = [
             row
             for row in self._by_file.get(sighting.file, ())
-            if self._compatible(row, sighting.project)
+            if row["_records"] and self._compatible(row, sighting.project)
         ]
         if sighting.fingerprint:
             wanted = sighting.fingerprint.lower()
-            by_fingerprint = [row for row in self.rows if wanted in row["identity"].lower()]
             by_fingerprint = [
-                row for row in by_fingerprint if self._compatible(row, sighting.project)
+                row
+                for row in self.rows
+                if row["_records"]
+                and wanted in row["identity"].lower()
+                and self._compatible(row, sighting.project)
             ]
             if len(by_fingerprint) == 1:
                 return by_fingerprint
@@ -582,7 +614,8 @@ class _RowIndex:
             same = [
                 row
                 for row in self._by_identity.get(sighting.identity[1], ())
-                if self._compatible(row, sighting.project)
+                if row["_records"]
+                and self._compatible(row, sighting.project)
                 and (_text(row["_facts"].get("algorithm")) or _identity_name(row["identity"]))
                 == sighting.name
             ]
@@ -645,6 +678,8 @@ def _add_unique(values: List[Any], value: Any) -> None:
 
 
 def _apply_sighting(row: Dict[str, Any], sighting: _Sighting) -> None:
+    if sighting.source == 0:
+        row["_records"] = True
     if sighting.project and not row["project"]:
         row["project"] = sighting.project
     if sighting.symbol:
@@ -663,6 +698,10 @@ def _apply_sighting(row: Dict[str, Any], sighting: _Sighting) -> None:
     if sighting.provider is not None:
         row["_facts"].setdefault("_provider", sighting.provider)
         _add_unique(row["purls"], _text(sighting.provider.get("purl")))
+    if sighting.owner is not None:
+        row["_facts"].setdefault("_owner", sighting.owner)
+    if sighting.functions:
+        row["_facts"].setdefault("_useFunctions", sighting.functions)
 
 
 def _record_sightings(
@@ -754,28 +793,33 @@ def _document_sightings(
                 for occ in _list(_dict(component.get("evidence")).get("occurrences"))
                 if isinstance(occ, dict)
             ]
-            spellings: List[Tuple[str, Optional[int], Optional[str]]] = []
+            spellings: List[Tuple[str, Optional[int], Optional[str], Optional[str]]] = []
             if location_text:
-                spellings.append((location_text, None, None))
+                spellings.append((location_text, None, None, None))
             for occurrence in occurrences:
                 occ_line = occurrence.get("line")
                 line = occ_line if isinstance(occ_line, int) else None
                 spellings.append(
-                    (str(occurrence.get("location") or ""), line, _text(occurrence.get("symbol")))
+                    (
+                        str(occurrence.get("location") or ""),
+                        line,
+                        _text(occurrence.get("symbol")),
+                        _occurrence_functions(occurrence),
+                    )
                 )
-            places: Dict[Tuple[str, Optional[int]], Optional[str]] = {}
-            for spelling, occ_line, symbol in spellings:
+            places: Dict[Tuple[str, Optional[int]], List[Optional[str]]] = {}
+            for spelling, occ_line, symbol, functions in spellings:
                 if not spelling and occ_line is None and not symbol:
                     continue
                 parsed_file, line = _parse_spelling(spelling) if spelling else ("", None)
                 parsed_file = clean_path(parsed_file) if parsed_file else ""
                 if occ_line is not None:
                     line = occ_line
-                key = (parsed_file, line)
-                if key not in places or (symbol and not places[key]):
-                    places[key] = symbol
+                held = places.setdefault((parsed_file, line), [None, None])
+                held[0] = held[0] or symbol
+                held[1] = held[1] or functions
             if not places:
-                places[("", None)] = None
+                places[("", None)] = [None, None]
             facts = _document_facts(component, crypto, props, by_ref)
             fingerprint = None
             for holder in (
@@ -787,9 +831,12 @@ def _document_sightings(
                     if fingerprint:
                         break
             provider = info["providers"].get(ref or "")
-            for (file, line), symbol in places.items():
+            owner = info["owners"].get(ref or "")
+            for (file, line), (symbol, functions) in places.items():
                 sighting = _Sighting(1, start + len(sightings), identity, file, line)
                 sighting.symbol = symbol
+                sighting.functions = functions
+                sighting.owner = owner
                 sighting.project = info["project"]
                 sighting.doc = info["index"]
                 sighting.name = _text(component.get("name"))
@@ -799,6 +846,18 @@ def _document_sightings(
                 sighting.provider = provider
                 sightings.append(sighting)
     return sightings
+
+
+def _occurrence_functions(occurrence: Dict[str, Any]) -> Optional[str]:
+    """The operations of one call site, from the ``cryptoFunction=`` part
+    of its additionalContext, as cdxgen's flat inventory reads them."""
+    for part in str(occurrence.get("additionalContext") or "").split(";"):
+        key, _sep, value = part.partition("=")
+        if key.strip() == "cryptoFunction" and value.strip():
+            names = [name.strip() for name in re.split(r"[,|]", value) if name.strip()]
+            if names:
+                return ";".join(names)
+    return None
 
 
 def _document_facts(
@@ -813,6 +872,7 @@ def _document_facts(
     for name, values in props.items():
         _merge_facts(facts, {name: values[0] if len(values) == 1 else values})
     protocol_props = _dict(crypto.get("protocolProperties"))
+    material_props = _dict(crypto.get("relatedCryptoMaterialProperties"))
     cert_props = _dict(crypto.get("certificateProperties"))
     algorithm_props = _dict(crypto.get("algorithmProperties"))
     validity = cert_props.get("validity")
@@ -832,8 +892,27 @@ def _document_facts(
             "assetType": _text(crypto.get("assetType")),
             "oid": _text(crypto.get("oid")),
             "parameterSetIdentifier": _text(algorithm_props.get("parameterSetIdentifier")),
+            "algorithmFamily": _text(algorithm_props.get("algorithmFamily")),
+            "protocolVersion": _text(protocol_props.get("version")),
+            "materialSize": _text(str(size)) if (size := material_props.get("size")) else None,
         },
     )
+    ref = _text(material_props.get("algorithmRef")) or _text(
+        cert_props.get("signatureAlgorithmRef")
+    )
+    if ref:
+        named = by_ref.get(ref)
+        facts.setdefault("materialAlgorithm", _text(_dict(named).get("name")) or ref)
+    version = _text(component.get("version"))
+    if version:
+        facts.setdefault("componentVersion", version)
+    functions = [
+        str(function).strip()
+        for function in _list(algorithm_props.get("cryptoFunctions"))
+        if str(function).strip()
+    ]
+    if functions:
+        facts.setdefault("cryptoFunctionList", ";".join(functions))
     # A key's class is its algorithm's: cdxgen derives it through the
     # algorithmRef when it classifies a CBOM for its own view, and the
     # key component itself carries no class property.
@@ -854,6 +933,7 @@ def _document_facts(
 #: replacement and deadline.
 _IDENTITY_FACTS = (
     "algorithm",
+    "algorithmFamily",
     "primitive",
     "oid",
     "parameterSetIdentifier",
@@ -906,8 +986,45 @@ def _share_identity_facts(rows: List[Dict[str, Any]]) -> None:
                     row["_facts"][key] = value
 
 
-def _location_key(file: Any, line: Any) -> Tuple[str, int]:
-    return (str(file or ""), line if isinstance(line, int) else 0)
+def _inventory_columns(
+    row: Dict[str, Any],
+    facts: Dict[str, Any],
+    owner: Optional[Dict[str, Any]],
+    use_functions: Optional[str],
+) -> None:
+    """The facts cdxgen's flat inventory states about a use and the
+    export repeats: the software component that holds the asset, the
+    algorithm family or protocol, the operations of the call site (else
+    of the asset) and the key size."""
+    if owner is not None:
+        held = {
+            key: value
+            for key, value in (
+                ("name", _text(owner.get("name"))),
+                ("version", _text(owner.get("version"))),
+                ("purl", _text(owner.get("purl"))),
+            )
+            if value
+        }
+        if held:
+            row["componentOwner"] = held
+    functions = use_functions or _text(facts.get("cryptoFunctionList"))
+    if functions:
+        row["cryptoFunctions"] = functions
+    for fact, key in (
+        ("algorithmFamily", "algorithmFamily"),
+        ("protocolVersion", "protocolVersion"),
+        ("componentVersion", "componentVersion"),
+    ):
+        value = _text(facts.get(fact))
+        if value:
+            row[key] = value
+    if _text(facts.get("assetType")) in ("related-crypto-material", "certificate"):
+        # cdxgen names the algorithm of a key or certificate through its
+        # algorithm reference; one that names none leaves the column empty.
+        row["algorithmColumn"] = _text(facts.get("materialAlgorithm")) or ""
+    if not row.get("keySize") and _text(facts.get("materialSize")):
+        row["keySize"] = facts["materialSize"]
 
 
 def _asset_rows(
@@ -945,6 +1062,7 @@ def _asset_rows(
                     if _text(component.get("bom-ref"))
                 },
                 "providers": _providers_by_ref(document),
+                "owners": _owners_by_ref(document),
                 "project": _document_project(document),
             }
         )
@@ -996,9 +1114,12 @@ def _asset_rows(
         facts = row.pop("_facts")
         refs = row.pop("_refs")
         provider = facts.pop("_provider", None)
+        owner = facts.pop("_owner", None)
+        use_functions = facts.pop("_useFunctions", None)
         row_documents = [documents[i] for i in sorted(row.pop("_docs"))] or documents
         row.pop("_file", None)
         row.pop("_line", None)
+        row.pop("_records", None)
         if not row["project"]:
             row["project"] = only_project
         attached = _findings_for_use(row, wanted_findings)
@@ -1006,6 +1127,7 @@ def _asset_rows(
         _finish_asset_row(
             row, facts, refs, provider, attached, anywhere, context, policy, row_documents
         )
+        _inventory_columns(row, facts, owner, use_functions)
         rows.append(row)
     rows.sort(key=lambda item: _rank_key(item, context, policy))
     return rows, anywhere
@@ -1507,6 +1629,7 @@ def _dependency_rows(
     rows: List[Dict[str, Any]] = []
     seen = set()
     for document in documents:
+        project = _document_project(document)
         for component in _flatten_components(document):
             props = _component_properties(component)
             keys = (
@@ -1520,7 +1643,7 @@ def _dependency_rows(
             purl = _text(component.get("purl"))
             name = _text(component.get("name")) or purl or "component"
             version = _text(component.get("version"))
-            key = (purl or name, version or "")
+            key = (project, purl or name, version or "")
             if key in seen:
                 continue
             seen.add(key)
@@ -1537,6 +1660,7 @@ def _dependency_rows(
                 "component": purl or name,
                 "readiness": readiness,
                 "actions": [],
+                "project": project,
             }
             if version:
                 row["version"] = version
@@ -2436,9 +2560,12 @@ EXPORT_COLUMNS = [
     "exposure",
     "rowType",
     "project",
+    "purl",
+    "primitive",
     "pqcClass",
     "cnsaStatus",
     "reach",
+    "exposureAxis",
     "grade",
     "dataLifetimeYears",
     "impact",
@@ -2474,6 +2601,12 @@ def _export_row(
     policy: str = "",
     since: str = "",
 ) -> Dict[str, Any]:
+    """One export row. The columns cdxgen's flat inventory has mean what
+    they mean there: ``component`` and ``version`` name the software
+    component that holds the asset (the asset's own name when none
+    does), ``algorithm`` the algorithm family or protocol, ``function``
+    the operations of the call site, ``exposure`` the ``exposedBy``
+    property. dep-scan's own axes come after them."""
     readiness = row.get("readiness") or {}
     locations = row.get("locations") or []
     location = ""
@@ -2484,27 +2617,49 @@ def _export_row(
             location += f":{first['line']}"
         if first.get("symbol"):
             location += f" ({first['symbol']})"
-    component = row.get("component") or (row.get("purls") or [""])[0]
-    version = row.get("version") or ""
-    if not version and row.get("purls"):
-        purl = row["purls"][0]
-        if "@" in purl:
-            version = purl.rsplit("@", 1)[-1].split("?")[0]
+    owner = row.get("componentOwner") or {}
+    purl = owner.get("purl") or ""
+    if row_type == "dependency":
+        component = str(row.get("name") or row.get("component") or "")
+        version = str(row.get("version") or "")
+        purl = str(row.get("component") or "") if "pkg:" in str(row.get("component") or "") else ""
+        algorithm = ""
+    else:
+        component = owner.get("name") or row.get("name") or ""
+        version = owner.get("version") or ("" if owner else row.get("componentVersion") or "")
+        if row.get("protocol"):
+            algorithm = " ".join(
+                part for part in (row["protocol"], row.get("protocolVersion")) if part
+            )
+        elif "algorithmColumn" in row:
+            algorithm = row["algorithmColumn"]
+        else:
+            algorithm = row.get("algorithmFamily") or row.get("algorithm") or row.get("name") or ""
     decision = row.get("decision") or {}
+    library = readiness.get("library") or {}
+    if library.get("notAssessed") or not isinstance(library.get("hasPqApi"), bool):
+        pq_api = (
+            _fact_summary(readiness, "library") if library.get("notAssessed") else "not assessed"
+        )
+    else:
+        pq_api = "true" if library["hasPqApi"] else "false"
     return {
         "component": component,
         "version": version,
-        "algorithm": row.get("algorithm") or row.get("name") or "",
+        "algorithm": algorithm,
         "oid": row.get("oid") or "",
-        "function": row.get("function") or "",
+        "function": row.get("cryptoFunctions") or "",
         "keySize": row.get("keySize") or "",
         "location": location,
-        "exposure": row.get("exposure") or "",
+        "exposure": row.get("exposedBy") or "",
         "rowType": row_type,
-        "project": project,
+        "project": row.get("project") or project,
+        "purl": purl,
+        "primitive": row.get("function") or "",
         "pqcClass": row.get("pqcClass") or "",
         "cnsaStatus": row.get("cnsaStatus") or "",
-        "reach": row.get("reach") or "not assessed",
+        "reach": row.get("reach") or "not_assessed",
+        "exposureAxis": row.get("exposure") or "",
         "grade": row.get("grade") or "",
         "dataLifetimeYears": row.get("dataLifetimeYears")
         if row.get("dataLifetimeYears") is not None
@@ -2519,7 +2674,7 @@ def _export_row(
         "agility": _fact_summary(readiness, "agility"),
         "pqReadyFrom": (readiness.get("library") or {}).get("readyFrom")
         or _fact_summary(readiness, "library"),
-        "pqApi": _fact_summary(readiness, "library"),
+        "pqApi": pq_api,
         "tlsDefault": _fact_summary(readiness, "tlsDefault"),
         "effectiveKex": _fact_summary(readiness, "effectiveKex"),
         "forwardSecrecy": _fact_summary(readiness, "forwardSecrecy"),

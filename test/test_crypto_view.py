@@ -104,7 +104,8 @@ def test_openssh_configured_classical_key_exchange_and_classes():
         assert row["deadline"] == "2035"
         assert "triage" in row["actions"]
     rows = crypto_view.export_rows(view)
-    protocol_row = next(r for r in rows if r["algorithm"] == "sshd_config")
+    protocol_row = next(r for r in rows if r["component"] == "sshd_config")
+    assert protocol_row["algorithm"].startswith("ssh")
     assert "classical" in protocol_row["effectiveKex"]
     assert "curve25519-sha256" in protocol_row["sshDefault"]
 
@@ -159,7 +160,7 @@ def test_missing_readiness_cells_state_their_reason():
     row = _asset(view, "x25519")
     assert row["readiness"]["effectiveKex"] == {"notAssessed": "not found in this scan"}
     assert row["readiness"]["agility"]["issue"] == "cdxgen#4968"
-    exported = {item["algorithm"]: item for item in crypto_view.export_rows(view)}
+    exported = {item["component"]: item for item in crypto_view.export_rows(view)}
     assert "cdxgen#4968" in exported["x25519"]["agility"]
     assert "not found in this scan" in exported["x25519"]["effectiveKex"]
     assert "not found in this scan" in exported["x25519"]["tlsDefault"]
@@ -719,7 +720,7 @@ def test_export_columns_start_with_cbom_csv_and_guard_formulas():
     evil["name"] = "=2+2"
     guarded = crypto_view._export_row(evil, "asset")
     assert crypto_view._csv_guard("=2+2") == "'=2+2"
-    assert any(row["algorithm"] == "x25519" for row in rows)
+    assert any(row["component"] == "x25519" for row in rows)
     exported = crypto_view.export_document(view)
     assert exported["columns"][0] == "component"
     assert "project" in exported["columns"]
