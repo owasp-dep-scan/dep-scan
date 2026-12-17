@@ -1034,54 +1034,37 @@ def test_mcp_list_crypto_reads_a_saved_scan_with_context(monkeypatch, saved_cryp
     assert "grounding" not in page  # attached over the protocol, not by the tool itself
 
 
-def test_mcp_crypto_pages_every_list_once(tmp_path, monkeypatch):
-    from types import SimpleNamespace
+def test_mcp_crypto_pages_every_list_once(tmp_path):
+    import shutil
+    from pathlib import Path
 
     from depscan.mcp_server import tools as mcp_tools
 
     reports = tmp_path / "reports"
-    reports.mkdir()
-    (reports / "depscan.cbom.json").write_text(
-        json.dumps(_document("openssh", "openssh.cbom.json")), encoding="utf-8"
-    )
-    manifest = _manifest_with_context()
-    manifest["files"] = [{"file": "depscan.cbom.json", "role": "cbom"}]
-
-    def fake_loaded(_scan_dir, _roots):
-        return SimpleNamespace(
-            handle="sc-0123456789ab",
-            findings=[_finding()],
-            manifest=manifest,
-            reports_dir=str(reports),
-        )
-
-    monkeypatch.setattr(mcp_tools, "_loaded_scan", fake_loaded)
+    shutil.copytree(Path(__file__).parent / "data" / "crypto-rows-scan", reports)
     seen = {"assets": [], "dependencies": [], "findings": [], "notAssessed": []}
     cursor = None
-    totals = None
-    for _ in range(10):
+    page = {}
+    for _ in range(200):
         args = {"scan_dir": str(reports), "limit": 1}
         if cursor:
             args["cursor"] = cursor
         page, _items, _dir = mcp_tools.list_crypto_tool(args, (str(tmp_path),))
-        totals = (
-            page["total"],
-            page["totalDependencies"],
-            page["totalFindings"],
-            page["totalNotAssessed"],
-        )
         for name in seen:
             seen[name].extend(page[name])
         cursor = page.get("nextCursor")
         if not cursor:
             break
-    assert totals is not None
-    total_assets, total_deps, total_findings, total_not_assessed = totals
-    assert len(seen["assets"]) == total_assets
-    assert len(seen["dependencies"]) == total_deps
-    assert len(seen["findings"]) == total_findings
-    assert len(seen["notAssessed"]) == total_not_assessed
-    assert len({row["identity"] for row in seen["assets"]}) == len(seen["assets"])
+    assert not cursor
+    assert len(seen["assets"]) == page["total"] > 1
+    assert len(seen["dependencies"]) == page["totalDependencies"]
+    assert len(seen["findings"]) == page["totalFindings"]
+    assert len(seen["notAssessed"]) == page["totalNotAssessed"]
+    uses = [
+        (row["identity"], row["project"], json.dumps(row["locations"], sort_keys=True))
+        for row in seen["assets"]
+    ]
+    assert len(set(uses)) == len(uses)
 
 
 def _crypto_cli(monkeypatch, argv):

@@ -23,6 +23,11 @@
       "default": 50,
       "description": "The maximum number of rows of each list (assets, dependencies, findings and not-assessed rows) on the page; the page holds fewer when that many would not fit the response budget. The default is 50 and the maximum 200; a larger value is a tool error."
     },
+    "action": {
+      "type": "string",
+      "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
+      "description": "List only the assets and dependencies placed under this migration action, with the findings located at those assets. The six action summaries and the not-assessed list stay complete, and the totals count the filtered lists. Leave it out for the whole view."
+    },
     "policy": {
       "type": "string",
       "enum": ["nist-ir-8547", "cnsa-2.0"],

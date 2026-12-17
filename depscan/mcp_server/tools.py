@@ -1027,12 +1027,28 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
     if policy not in crypto_view.POLICIES:
         raise ToolError(f"the policy {policy!r} is not one of {', '.join(crypto_view.POLICIES)}")
     view = crypto_view.crypto_facts(scan_dir, result.findings, result.manifest, policy=policy)
+    action = args.get("action")
+    action_ids = [str(entry["id"]) for entry in view["actions"]]
+    if action is not None and action not in action_ids:
+        raise ToolError(f"the action {action!r} is not one of {', '.join(action_ids)}")
     lists = {
         "assets": view["assets"],
         "dependencies": view["dependencies"],
         "findings": view["findings"],
         "notAssessed": view["notAssessed"],
     }
+    if action is not None:
+        lists["assets"] = [row for row in lists["assets"] if action in row.get("actions", [])]
+        lists["dependencies"] = [
+            row for row in lists["dependencies"] if action in row.get("actions", [])
+        ]
+        kept = {
+            str(found.get("id"))
+            for row in lists["assets"]
+            for found in row.get("findings", [])
+            if isinstance(found, dict)
+        }
+        lists["findings"] = [row for row in lists["findings"] if str(row.get("id")) in kept]
     offset = _page_offset(args)
     size = _page_limit(args)
     summaries = [
@@ -1047,6 +1063,8 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
         "projectAgility": view.get("projectAgility"),
         "coverage": view.get("coverage") or {},
     }
+    if action is not None:
+        complete["action"] = action
     if view.get("projectContextSource"):
         complete["projectContextSource"] = view["projectContextSource"]
     if view.get("emptyState"):
@@ -1916,8 +1934,10 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "the TLS default at the installed version, the SSH default), the "
         "crypto findings, and the explicit not-assessed list, each paged "
         "by the same cursor with its own total, under the six action "
-        "summaries. Facts only, never a score. Pass nextCursor from the "
-        "previous page to read on.",
+        "summaries. Pass action (inventory, tls, ca, resign, update or "
+        "triage) to list only the assets, dependencies and findings under "
+        "one action; the not-assessed list stays whole. Facts only, never a "
+        "score. Pass nextCursor from the previous page to read on.",
         list_crypto_tool,
     ),
     _spec(

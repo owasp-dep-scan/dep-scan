@@ -3768,6 +3768,56 @@ def test_propose_triage_is_confined_to_the_allowed_roots(
     assert outside.read_text(encoding="utf-8") == LIVE_ENTRY
 
 
+def test_list_crypto_lists_the_rows_under_one_action(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(tmp_path, "crypto-action")
+
+    async def scenario(session):
+        whole = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200},
+            "depscan-mcp-list_crypto-output",
+        )
+        resign = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200, "action": "resign"},
+            "depscan-mcp-list_crypto-output",
+        )
+        update = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200, "action": "update"},
+            "depscan-mcp-list_crypto-output",
+        )
+        return whole, resign, update
+
+    whole, resign, update = drive(open_session, scenario, (scan_dir.parent,))
+    assert "action" not in whole
+    assert resign["action"] == "resign"
+    assert resign["total"] == 3 and len(resign["assets"]) == 3
+    assert all("resign" in row["actions"] for row in resign["assets"])
+    assert resign["actions"] == whole["actions"]
+    assert resign["totalNotAssessed"] == whole["totalNotAssessed"]
+    assert update["totalDependencies"] == 2
+    assert all("update" in row["actions"] for row in update["dependencies"])
+    shown = {found["id"] for row in resign["assets"] for found in row["findings"]}
+    assert {found["id"] for found in resign["findings"]} == shown
+
+
+def test_list_crypto_refuses_an_unknown_action(open_session, tmp_path):
+    scan_dir = _recorded_crypto_scan(tmp_path, "crypto-bad-action")
+
+    async def scenario(session):
+        result = await session.call_tool(
+            "list_crypto", {"scan_dir": str(scan_dir), "action": "migrate"}
+        )
+        return result
+
+    result = drive(open_session, scenario, (scan_dir.parent,))
+    assert result.is_error
+
+
 def test_list_crypto_spills_a_large_project_context(open_session, tmp_path):
     scan_dir = _recorded_crypto_scan(
         tmp_path, "crypto-large-context", {"owner": "a" * (TOOL_BUDGET_BYTES + 1024)}

@@ -50,6 +50,11 @@
           "items": {"$ref": "#/$defs/actionSummary"},
           "description": "The six migration actions with their item counts, complete on every page. The rows under an action are its assets and dependencies in the paged lists, by each row's actions."
         },
+        "action": {
+          "type": "string",
+          "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "description": "The action the lists were filtered to; present only when the call named one."
+        },
         "policy": {
           "type": "string",
           "enum": ["nist-ir-8547", "cnsa-2.0"],
