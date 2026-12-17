@@ -194,6 +194,18 @@ def _focus_rules_origin(internal) -> dict:
     return {"source": "bundled", "path": BUNDLED_FOCUS_RULES_LOCATION}
 
 
+def _crypto_origin(internal) -> dict:
+    """Where the ``[crypto]`` table of the next scan comes from: the
+    depscan.toml file that carries it, or nowhere when no table is set."""
+    table = getattr(internal, "crypto", None) or {}
+    path = getattr(internal, "config", None)
+    if table and path and os.path.isfile(path):
+        return {"source": SOURCE_CONFIG_FILE, "path": str(path).replace(os.sep, "/")}
+    if table:
+        return {"source": SOURCE_CHECKS}
+    return {"source": "not set"}
+
+
 def _run_show(args: argparse.Namespace) -> int:
     names = checks_table.parse_checks(getattr(args, "checks", None))
     unknown = checks_table.unknown_checks(names)
@@ -227,6 +239,7 @@ def _run_show(args: argparse.Namespace) -> int:
     entries = _option_sources(args, internal, set_by)
     tools = getattr(internal, "tools", None) or {}
     crypto_table = getattr(internal, "crypto", None) or {}
+    crypto_origin = _crypto_origin(internal)
     origin = _rules_origin(internal)
     focus_origin = _focus_rules_origin(internal)
     if args.format == "json":
@@ -235,6 +248,7 @@ def _run_show(args: argparse.Namespace) -> int:
                 "options": entries,
                 "tools": tools,
                 "crypto": crypto_table,
+                "cryptoSource": crypto_origin,
                 "exploitabilityRules": origin,
                 "focusRules": focus_origin,
             }
@@ -251,6 +265,8 @@ def _run_show(args: argparse.Namespace) -> int:
         print(f"[tools.{tool}] {json.dumps(table, default=str)}")
     if crypto_table:
         print(f"[crypto] {json.dumps(crypto_table, default=str)}")
+    detail = f" ({crypto_origin['path']})" if crypto_origin.get("path") else ""
+    print(f"Crypto table: {crypto_origin['source']}{detail}")
     print(f"Exploitability rules: {origin['path']} ({origin['source']})")
     print(f"Focus rules: {focus_origin['path']} ({focus_origin['source']})")
     return 0

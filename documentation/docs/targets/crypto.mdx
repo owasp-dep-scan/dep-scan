@@ -112,6 +112,8 @@ reason = "vendor frozen firmware"
 
 `impact` is `low`, `moderate` or `high`. Each `non_upgradable` entry names exactly one subject (`purl`, `image` or `path`) and the reason it cannot be upgraded; those items sit under the `triage` action with their reason. An unknown key in the table is refused before a scan starts, naming the keys the table carries. The values reach the migration view and its ranking and the inventory export. The view reads the table only from the validated scan manifest recorded when the scan ran, and a table a BOM carries is never read as project context, so a document someone else wrote cannot change the ranking or move an item out of the triage list. A value the manifest does not hold is not assessed. The scan CBOM also carries the values as `depscan:crypto:*` properties for other tools to read; dep-scan does not read them back. A migration row ranks by the project's data lifetime against the row's deadline year, and an item whose deadline year has passed is marked overdue. An `impact` of `high` or an `internet_facing = true` puts an item at the top exposure rank, and `internet_facing = false` lowers a likely exposure. Dependency rows carry the same context, owner and decision as asset rows.
 
+`depscan config show` prints the table the next scan will read and says where it comes from: a `Crypto table: depscan.toml (<path>)` line in the text form and a `cryptoSource` object (`source`, and `path` for a file) in the JSON form, or `not set` when no table is given.
+
 A triage decision on a crypto finding can also carry who owns working it, what mitigates it while it stands, and when the work is due:
 
 ```bash

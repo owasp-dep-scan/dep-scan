@@ -34,6 +34,16 @@
         }
       }
     },
+    "cryptoSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "description": "Where the [crypto] table of the next scan comes from: the depscan.toml file that carries it (with its path), or not set when no table is given.",
+      "properties": {
+        "source": {"enum": ["depscan.toml", "checks or profile", "not set"]},
+        "path": {"type": "string", "minLength": 1}
+      }
+    },
     "crypto": {
       "type": "object",
       "additionalProperties": false,
