@@ -288,7 +288,7 @@ def _asset_facts(
         for asset in record.subject.assets or []:
             identity_facts = facts.setdefault((asset.type, asset.identity), {})
             uses = facts.setdefault((asset.type, asset.identity, file), {})
-            use_facts = uses.setdefault(line, {})
+            use_facts = uses.setdefault(line, {})  # type: ignore[arg-type]
             for key, value in attributes.items():
                 use_facts.setdefault(key, value)
                 if _is_identity_fact(key):

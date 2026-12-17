@@ -445,5 +445,6 @@ def test_a_decision_about_one_use_is_written_for_that_location_only():
         {"file": "svc-b/b.go", "line": 9},
     ]
     cbom = build_cbom([{"components": [component]}], findings=[finding])
+    assert cbom is not None
     props = {prop["name"]: prop["value"] for prop in cbom["components"][0]["properties"]}
     assert props["depscan:triage:owner"] == "team-a"

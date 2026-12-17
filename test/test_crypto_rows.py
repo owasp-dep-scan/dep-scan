@@ -523,6 +523,7 @@ def test_console_text_report_html_and_mcp_state_the_same_view(
     from rich.console import Console
 
     result = api.load_scan(str(recorded_scan))
+    manifest = result.manifest or {}
     document = crypto_view.view_for_result(result)
     sections = crypto_view.short_rows(document, cap=1000)
     lines = [line for section in sections for line in section["rows"]]
@@ -542,7 +543,7 @@ def test_console_text_report_html_and_mcp_state_the_same_view(
     records, _problem = load_records(str(recorded_scan))
     ctx = SimpleNamespace(
         args=SimpleNamespace(no_vuln_table=False),
-        scan_dir=SimpleNamespace(analyzers=result.manifest["analyzers"], stages=[]),
+        scan_dir=SimpleNamespace(analyzers=manifest["analyzers"], stages=[]),
         scans=[
             SimpleNamespace(
                 bom_files=[
@@ -553,7 +554,7 @@ def test_console_text_report_html_and_mcp_state_the_same_view(
         ],
         evidence_records=records,
         grading_rules=None,
-        depscan_options=result.manifest["options"],
+        depscan_options=manifest["options"],
     )
     monkeypatch.setitem(pipeline._FINDINGS_WHEN, "crypto", lambda _ctx: True)
     monkeypatch.setattr(pipeline, "_finding_converter_kwargs", lambda _ctx: {})
