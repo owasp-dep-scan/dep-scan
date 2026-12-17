@@ -369,6 +369,12 @@ def run(args: argparse.Namespace) -> int:
             args.format == "json",
             EXIT_USAGE,
         )
+    if getattr(args, "plan", False) and getattr(args, "action", None):
+        return _error(
+            "--action narrows the view; the plan is built from the whole scan",
+            args.format == "json",
+            EXIT_USAGE,
+        )
     if args.format == "markdown" and not getattr(args, "plan", False):
         return _error(
             "--format markdown renders the migration plan; pass --plan with it",
