@@ -1336,14 +1336,7 @@ def _fact_crypto_kind(finding, key, value, context) -> bool:
 
 
 def _fact_crypto_function(finding, key, value, context) -> bool:
-    stated = finding_properties_map(finding).get("crypto:function", "")
-    if stated:
-        return stated == str(value)
-    return any(
-        isinstance(location, dict) and location.get("function") == str(value)
-        for location in finding.get("locations") or []
-        if isinstance(location, dict)
-    )
+    return finding_properties_map(finding).get("crypto:primitive", "") == str(value)
 
 
 def _fact_crypto_property(name):

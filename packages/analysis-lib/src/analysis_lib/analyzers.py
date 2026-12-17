@@ -1433,13 +1433,14 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         name="crypto_function",
         type="string",
         min_length=1,
-        reads="the crypto:function property of the finding, else its location function",
+        reads="the crypto:primitive property of the finding",
         match=SelectorMatch(kind="fact", fact="crypto_function"),
         description=(
-            "Matches crypto findings by the function the algorithm serves in the use "
-            "the finding is about, as the producer states it (key-agree, sign, encrypt, "
-            "hash, and the rest). A finding whose producer stated no function matches "
-            "nothing here."
+            "Matches crypto findings by the primitive of the algorithm in the use the "
+            "finding is about, as the producer states it (key-agree, kem, signature, "
+            "block-cipher, ae, hash, mac, kdf, drbg, and the rest of CycloneDX's "
+            "primitive list). It never matches the name of the code function the use "
+            "sits in. A finding whose producer stated no primitive matches nothing here."
         ),
     ),
     SelectorKey(

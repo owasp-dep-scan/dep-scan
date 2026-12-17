@@ -740,7 +740,7 @@ def test_new_selectors_match_on_finding_properties():
 
     finding = _finding()
     finding["properties"] += [
-        {"name": "crypto:function", "value": "key-agree"},
+        {"name": "crypto:primitive", "value": "key-agree"},
         {"name": "crypto:pqc-class", "value": "quantum-vulnerable-key-establishment"},
         {"name": "crypto:cnsa-status", "value": "outside-cnsa"},
         {"name": "crypto:pq-ready-from", "value": "1.79"},

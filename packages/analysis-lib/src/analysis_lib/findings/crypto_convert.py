@@ -57,7 +57,7 @@ whole story when the run behind it was incomplete.
 
 import json
 import re
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib.evidence import Evidence
 from analysis_lib.findings.crypto_actions import action_for_rule, primary_action
@@ -240,13 +240,37 @@ _AUDIT_PROPERTIES = (
 )
 
 
+#: The facts that describe an asset identity itself, whichever place a
+#: producer saw it at: the name, primitive and OID, and the cdxgen
+#: ``pqc`` (IR 8547 class, replacement, library readiness) and ``cnsa``
+#: properties. Everything else a record states (the enclosing function,
+#: the usage scope, the recommendation, the reach answer, the protocol
+#: configuration) is about one use.
+_IDENTITY_KEYS = ("algorithm", "primitive", "oid")
+_IDENTITY_PREFIXES = ("cdx:crypto:pqc:", "cdx:crypto:cnsa:")
+
+
+def _is_identity_fact(key: str) -> bool:
+    return key in _IDENTITY_KEYS or key.startswith(_IDENTITY_PREFIXES)
+
+
+def _place(record: Evidence) -> Tuple[str, Optional[int]]:
+    for loc in record.locations or []:
+        if loc.file:
+            return (loc.file, loc.line)
+    return ("", None)
+
+
 def _asset_facts(
     records: List[Evidence],
 ) -> Dict[Any, Dict[str, Any]]:
-    """The facts the occurrence records state about each asset, by
-    ``(type, identity)``: an engine's weakness record names the algorithm
-    but rarely its IR 8547 class, CNSA status or effective key exchange,
-    which the BOM occurrence record of the same asset carries. The
+    """The facts the occurrence records state about each asset, in two
+    layers: by ``(type, identity)`` the facts that describe the identity,
+    and by ``(type, identity, file)`` and line everything the records of
+    that use state. An engine's weakness record names the algorithm but rarely
+    its IR 8547 class, CNSA status or effective key exchange, which the
+    BOM occurrence record of the same asset carries; a fact about another
+    place (the Go function of a use in another file) is never taken. The
     cdxgen record, when the scan read one, wins per key; every other
     producer's facts fill what it lacks."""
     facts: Dict[Any, Dict[str, Any]] = {}
@@ -260,10 +284,15 @@ def _asset_facts(
         attributes = record.attributes if isinstance(record.attributes, dict) else {}
         if not attributes:
             continue
+        file, line = _place(record)
         for asset in record.subject.assets or []:
-            known = facts.setdefault((asset.type, asset.identity), {})
+            identity_facts = facts.setdefault((asset.type, asset.identity), {})
+            uses = facts.setdefault((asset.type, asset.identity, file), {})
+            use_facts = uses.setdefault(line, {})
             for key, value in attributes.items():
-                known.setdefault(key, value)
+                use_facts.setdefault(key, value)
+                if _is_identity_fact(key):
+                    identity_facts.setdefault(key, value)
     return facts
 
 
@@ -271,12 +300,20 @@ def _record_facts(
     record: Evidence, facts: Dict[Any, Dict[str, Any]], assets: List[Asset]
 ) -> Dict[str, Any]:
     """The attributes a finding is built from: its own record's, over the
-    occurrence facts of the first asset it names, so a fact the weakness
-    record states itself is never overwritten by the inventory's."""
+    facts of the use it is about (the occurrence records of the same asset
+    at the same place) and the identity facts of the assets it names, so a
+    fact the weakness record states itself is never overwritten by the
+    inventory's."""
     merged: Dict[str, Any] = {}
+    file, line = _place(record)
     for asset in assets:
-        for key, value in (facts.get((asset.type, asset.identity)) or {}).items():
-            merged.setdefault(key, value)
+        uses = facts.get((asset.type, asset.identity, file)) or {}
+        for use_line in sorted(uses, key=lambda value: (value is None, value or 0)):
+            if line is None or use_line is None or use_line == line:
+                for name, value in uses[use_line].items():
+                    merged.setdefault(name, value)
+        for name, value in (facts.get((asset.type, asset.identity)) or {}).items():
+            merged.setdefault(name, value)
     attributes = record.attributes if isinstance(record.attributes, dict) else {}
     merged.update({key: value for key, value in attributes.items() if value not in (None, "")})
     return merged
@@ -294,7 +331,6 @@ def _properties(
     wanted = [
         ("crypto:rule-source", "ruleId" if "ruleId" in attributes else "id"),
         ("crypto:recommendation", "recommendation"),
-        ("crypto:function", "function"),
         ("crypto:non-security-use", "crypto:non-security-use"),
         ("crypto:usage-scope", "usageScope"),
         ("crypto:primitive", "primitive"),
@@ -313,8 +349,6 @@ def _properties(
         wanted.extend(_AUDIT_PROPERTIES)
     for name, key in wanted:
         value = attributes.get(key)
-        if name == "crypto:function" and value in (None, ""):
-            value = attributes.get("primitive")
         if value in (None, ""):
             continue
         if key == "bomRef" and assets and all(stable_asset_identity(a) for a in assets):

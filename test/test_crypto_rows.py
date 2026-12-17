@@ -265,3 +265,46 @@ def test_the_view_of_a_real_scan_validates_against_its_schema(recorded_scan):
     assert {row["kind"] for row in view["assets"] if row["identity"].startswith("oid=")} == {
         "algorithm"
     }
+
+
+# --- facts a finding takes ---------------------------------------------------------
+
+
+def test_a_finding_takes_facts_of_its_own_use_and_identity_only(recorded_scan):
+    from analysis_lib.findings.crypto_convert import findings_from_crypto_records
+    from depscan.lib.memory_safety_review import load_records
+
+    records, problem = load_records(str(recorded_scan))
+    assert problem is None and records
+    findings = {}
+    for finding in findings_from_crypto_records(records):
+        props = {prop.name: prop.value for prop in finding.properties or []}
+        place = finding.locations[0] if finding.locations else None
+        findings[(finding.rule, place.file if place else "")] = props
+    cs = findings[("DOSAI-CRYPTO-WEAK-HASH-SHA1", "Hashing.cs")]
+    ts = findings[("CBS-001", "ts/src/token.ts")]
+    gitid = findings[("GOLEM-CRYPTO-WEAK-SHA1", "internal/gitid/gitid.go")]
+    # The C# and TypeScript uses never carry the Go function of the golem use.
+    for props in (cs, ts):
+        assert not any("gitid" in value for value in props.values()), props
+    assert "crypto:function" not in gitid
+    # The identity facts reach every finding of the identity.
+    for props in (cs, ts, gitid):
+        assert props["crypto:primitive"] == "hash"
+        assert props["crypto:pqc-class"] == "hash-sha1"
+
+
+def test_the_function_selector_matches_the_primitive_of_every_hash_finding(recorded_scan):
+    from analysis_lib.findings.decisions import finding_matches_selectors, parse_fail_on
+    from analysis_lib.findings.crypto_convert import findings_from_crypto_records
+    from depscan.lib.memory_safety_review import load_records
+
+    records, _problem = load_records(str(recorded_scan))
+    findings = [
+        finding.to_dict()
+        for finding in findings_from_crypto_records(records)
+        if finding.rule in ("GOLEM-CRYPTO-WEAK-SHA1", "DOSAI-CRYPTO-WEAK-HASH-SHA1", "CBS-001")
+    ]
+    selectors = parse_fail_on("crypto_function=hash").selectors
+    matched = [f for f in findings if finding_matches_selectors(f, selectors)]
+    assert len(findings) == 5 and len(matched) == 5

@@ -129,7 +129,7 @@
         "crypto_function": {
           "type": "string",
           "minLength": 1,
-          "description": "Matches crypto findings by the function the algorithm serves in the use the finding is about, as the producer states it (key-agree, sign, encrypt, hash, and the rest). A finding whose producer stated no function matches nothing here."
+          "description": "Matches crypto findings by the primitive of the algorithm in the use the finding is about, as the producer states it (key-agree, kem, signature, block-cipher, ae, hash, mac, kdf, drbg, and the rest of CycloneDX's primitive list). It never matches the name of the code function the use sits in. A finding whose producer stated no primitive matches nothing here."
         },
         "crypto_class": {
           "type": "string",

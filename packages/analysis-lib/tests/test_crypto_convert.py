@@ -540,7 +540,8 @@ def test_a_providers_library_readiness_reaches_the_asset_finding():
     props = {prop.name: prop.value for prop in findings[0].properties or []}
     assert props["crypto:pq-ready-from"] == "1.79"
     assert props["crypto:pqc-class"] == "hash-sha256"
-    assert props["crypto:function"] == "hash"
+    assert props["crypto:primitive"] == "hash"
+    assert "crypto:function" not in props
 
 
 def test_a_usage_scope_reaches_the_finding():
