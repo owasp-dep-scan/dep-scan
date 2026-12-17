@@ -108,6 +108,7 @@ def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
                     "name": row.get("name"),
                     "kind": row.get("kind")
                     or ("library" if row.get("pqReadyFrom") or row.get("tlsDefault") else None),
+                    "actions": list(row.get("actions") or []),
                     "locations": [
                         {"file": loc.get("file"), "line": loc.get("line")}
                         for loc in row.get("locations") or []

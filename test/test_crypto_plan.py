@@ -11,7 +11,6 @@ hand-built document isolates the conflict case no recording carries.
 import json
 import os
 import shutil
-import subprocess
 
 import pytest
 
@@ -71,6 +70,14 @@ def test_every_migration_finding_sits_under_exactly_one_step(view_document):
         assert finding["id"] in resolved, f"{finding['rule']} is under no step"
     cert_step = next(step for step in plan["steps"] if step["resolves"] == [migration[0]["id"]])
     assert cert_step["kind"] == "re-issue"
+    # The step names the actions its assets sit under, in cdxgen's ids
+    # from crypto_actions.
+    assert "ca" in cert_step["assets"][0]["actions"]
+    assert "resign" in cert_step["assets"][0]["actions"]
+    action_ids = ("inventory", "tls", "ca", "resign", "update", "triage")
+    for step in plan["steps"]:
+        for asset in step["assets"]:
+            assert all(action in action_ids for action in asset.get("actions") or [])
 
 
 def test_every_step_names_the_cdxgen_fact_it_rests_on(view_document):

@@ -62,6 +62,7 @@
               "identity": {"type": "string", "description": "The stable asset identity, or the component for a dependency row; never a bom-ref."},
               "name": {"type": ["string", "null"], "description": "The algorithm, protocol, certificate or component name."},
               "kind": {"type": ["string", "null"], "description": "algorithm, certificate, protocol, a key material kind, or library for a dependency row."},
+              "actions": {"type": "array", "items": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"]}, "description": "The migration actions the view places this asset under, in cdxgen's ids and order."},
               "locations": {
                 "type": "array",
                 "items": {
