@@ -746,3 +746,61 @@ def test_a_decision_past_its_due_date_trips_the_overdue_gate_on_a_real_scan():
     late.pop("triage")
     code, selected = gate("overdue=true,category=crypto")
     assert selected == [] and code == 0
+
+
+def test_the_vdr_holds_no_crypto_finding_and_would_keep_a_decision_on_one():
+    import copy
+
+    from analysis_lib.findings.decisions import (
+        annotate_vdr_analysis,
+        apply_triage,
+        decisions_from_document,
+    )
+
+    with open(os.path.join(DATA, "depscan.findings.json"), encoding="utf-8") as handle:
+        findings = json.load(handle)["findings"]
+    with open(os.path.join(DATA, "depscan-universal.vdr.json"), encoding="utf-8") as handle:
+        vdr = json.load(handle)
+    crypto = [finding for finding in findings if finding.get("category") == "crypto"]
+    assert crypto
+    # A real scan: the VDR lists advisories, so no crypto finding has an entry.
+    listed = {entry["id"] for entry in vdr["vulnerabilities"]}
+    assert not listed & {finding["rule"] for finding in crypto}
+
+    # If an entry for a crypto finding ever did reach the writer, a decision on
+    # it keeps its owner, mitigation and due date as VDR properties.
+    finding = next(f for f in crypto if f["rule"] == "GOLEM-CRYPTO-WEAK-SHA1")
+    entry = copy.deepcopy(vdr["vulnerabilities"][0])
+    entry["id"] = finding["rule"]
+    entry["affects"] = [{"ref": finding["components"][0]}]
+    entries = decisions_from_document(
+        {
+            "triage": [
+                {
+                    "finding": finding["id"],
+                    "state": "in_triage",
+                    "author": "alice",
+                    "owner": "go-team",
+                    "mitigation": "isolate the legacy object id",
+                    "due": "2027-03-01T00:00:00Z",
+                }
+            ]
+        }
+    ).triage
+    application = apply_triage(findings, entries)
+    assert annotate_vdr_analysis([entry], application) == 1
+    props = {prop["name"]: prop["value"] for prop in entry["properties"]}
+    assert props["depscan:triage:owner"] == "go-team"
+    assert props["depscan:triage:mitigation"] == "isolate the legacy object id"
+    assert props["depscan:triage:due"] == "2027-03-01T00:00:00Z"
+    component = json.loads(props[f"depscan:triage:component:{finding['components'][0]}"])
+    assert component["owner"] == "go-team" and component["due"] == "2027-03-01T00:00:00Z"
+    # Where owner and due do reach for a crypto finding: the view row and the export.
+    with open(os.path.join(DATA, "depscan.cbom.json"), encoding="utf-8") as handle:
+        cbom = json.load(handle)
+    view = crypto_view.view([], findings, None, documents=[cbom])
+    owners = {row["owner"] for row in view["assets"] if row.get("owner")}
+    assert owners == {"go-team"}
+    assert {row["due"] for row in crypto_view.export_rows(view) if row["owner"]} == {
+        "2027-03-01T00:00:00Z"
+    }
