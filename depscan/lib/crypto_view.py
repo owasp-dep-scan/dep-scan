@@ -232,6 +232,39 @@ def _not_applicable(reason: str) -> Dict[str, Any]:
     return {"notApplicable": reason}
 
 
+#: How cdxgen's agility kinds (``cdx:crypto:agility:algorithmSource``, one
+#: or more joined by commas) read in plain words.
+_AGILITY_KINDS = {
+    "literal": "hard-coded (the algorithm name is a literal in the code)",
+    "constant": "hard-coded (the algorithm name is a named constant)",
+    "configuration": "configurable (the algorithm name is read from configuration)",
+    "conditional": "chosen by a condition in the code",
+    "parameter": "chosen by the caller (the algorithm name is a parameter)",
+}
+
+
+def _agility_summary(
+    kinds: List[str],
+    call_sites: Optional[str],
+    configuration_keys: Optional[str],
+    pluggable: Optional[bool],
+) -> str:
+    """One use's agility in plain words: how the algorithm is chosen, how
+    many call sites state it, and whether the runtime's provider can be
+    swapped without code changes."""
+    parts = [_AGILITY_KINDS.get(kind, kind) for kind in kinds]
+    text = " and ".join(parts) if parts else "how the algorithm is chosen is not stated"
+    if configuration_keys:
+        text += f" via {configuration_keys}"
+    if call_sites:
+        text += f"; {call_sites} call site(s)"
+    if pluggable is True:
+        text += "; the runtime's crypto provider can be replaced without code changes"
+    elif pluggable is False:
+        text += "; the runtime's crypto provider cannot be replaced without code changes"
+    return text
+
+
 def _readiness(
     facts: Dict[str, Any],
     *,
@@ -262,11 +295,21 @@ def _readiness(
     # Agility: cdxgen writes it only for occurrences with a name source.
     source = text("cdx:crypto:agility:algorithmSource")
     if source:
+        kinds = [kind.strip() for kind in source.split(",") if kind.strip()]
+        pluggable = boolean("cdx:crypto:agility:providerPluggable")
         readiness["agility"] = {
             "value": source,
+            "kinds": kinds,
+            "hardCoded": any(kind in ("literal", "constant") for kind in kinds),
             "callSites": text("cdx:crypto:agility:callSites"),
-            "providerPluggable": boolean("cdx:crypto:agility:providerPluggable"),
+            "providerPluggable": pluggable,
             "configurationKeys": text("cdx:crypto:agility:configurationKeys"),
+            "summary": _agility_summary(
+                kinds,
+                text("cdx:crypto:agility:callSites"),
+                text("cdx:crypto:agility:configurationKeys"),
+                pluggable,
+            ),
         }
     elif subject != "algorithm":
         readiness["agility"] = _not_applicable(
@@ -275,8 +318,11 @@ def _readiness(
     elif agility_anywhere:
         readiness["agility"] = {
             "notAssessed": (
-                "cdxgen wrote agility facts for other uses in this scan, not for this one"
-            )
+                "cdxgen wrote agility facts for other uses in this scan, not for this one: "
+                "it reports how the algorithm is chosen only for uses whose producer states "
+                "a name source"
+            ),
+            "issue": "cdxgen#4968",
         }
     else:
         readiness["agility"] = {
@@ -425,7 +471,7 @@ def _fact_summary(readiness: Dict[str, Any], name: str) -> Optional[str]:
             text += f"; configured: {fact['configuredKexAlgorithms']}"
         return text
     if name == "agility":
-        return str(fact.get("value") or "not assessed")
+        return str(fact.get("summary") or fact.get("value") or "not assessed")
     if name == "library":
         ready = fact.get("readyFrom") or "?"
         on_version = fact.get("onPqVersion")
@@ -2156,6 +2202,40 @@ def context_from_manifest(
     return None, None, None
 
 
+def _count(value: Any) -> int:
+    try:
+        return max(0, int(str(value)))
+    except ValueError:
+        return 0
+
+
+def _project_agility_text(summary: Dict[str, Any]) -> str:
+    """The project's agility summary in plain words: how many uses state
+    how their algorithm is chosen, split by kind, and how many do not."""
+    total = _count(summary.get("usesTotal"))
+    stated = _count(summary.get("callSites"))
+    unassessed = _count(summary.get("unassessedUses"))
+    hard_coded = _count(summary.get("literalCount")) + _count(summary.get("constantCount"))
+    configurable = _count(summary.get("configurationCount"))
+    other = _count(summary.get("conditionalCount")) + _count(summary.get("parameterCount"))
+    kinds = []
+    if hard_coded:
+        kinds.append(f"{hard_coded} hard-coded")
+    if configurable:
+        kinds.append(f"{configurable} configurable")
+    if other:
+        kinds.append(f"{other} chosen by a condition or the caller")
+    text = f"{stated} of {total} use(s) state how the algorithm is chosen"
+    if kinds:
+        text += ": " + ", ".join(kinds)
+    if unassessed:
+        text += (
+            f"; {unassessed} not assessed (cdxgen#4968: cdxgen reports a name source only "
+            "for producers that record one)"
+        )
+    return text
+
+
 def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
     """The project-level agility summary cdxgen writes on the metadata
     component, as stated, or the not-assessed reason when it wrote none.
@@ -2177,6 +2257,8 @@ def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
                 )
         if summary:
             summaries.setdefault(_text(root.get("name")) or "", summary)
+    for summary in summaries.values():
+        summary["summary"] = _project_agility_text(summary)
     if len(summaries) == 1:
         return next(iter(summaries.values()))
     if summaries:
@@ -2185,6 +2267,10 @@ def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
         "notAssessed": (
             "cdxgen wrote no project agility summary in this scan; its agility "
             "facts cover only producers that report a name source yet"
+        ),
+        "summary": (
+            "not assessed (cdxgen#4968: cdxgen wrote no project agility summary in this "
+            "scan; its agility facts cover only producers that report a name source yet)"
         ),
         "issue": "cdxgen#4968",
     }
@@ -2623,6 +2709,24 @@ def policy_line(document: Dict[str, Any]) -> Optional[str]:
     )
 
 
+def agility_line(document: Dict[str, Any]) -> Optional[str]:
+    """The project's agility in plain words, or the not-assessed statement
+    with its upstream issue, so every surface answers whether the
+    algorithms are hard-coded or configurable."""
+    agility = document.get("projectAgility")
+    if not isinstance(agility, dict):
+        return None
+    if isinstance(agility.get("byProject"), dict):
+        parts = [
+            f"{name or 'project'}: {entry.get('summary')}"
+            for name, entry in agility["byProject"].items()
+            if isinstance(entry, dict) and entry.get("summary")
+        ]
+        return "Agility: " + " | ".join(parts) if parts else None
+    summary = agility.get("summary")
+    return f"Agility: {summary}" if summary else None
+
+
 def since_line(document: Dict[str, Any]) -> Optional[str]:
     """The statement a ``--since`` request carries until the progress view
     exists."""
@@ -2689,6 +2793,9 @@ def print_short_form(document: Dict[str, Any], console: Any, cap: int = SHORT_IT
     policy = policy_line(document)
     if policy:
         console.print(escape(policy))
+    agility = agility_line(document)
+    if agility:
+        console.print(escape(agility))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -2728,6 +2835,9 @@ def print_tables(document: Dict[str, Any], console: Any, limit: Optional[int] = 
     policy = policy_line(document)
     if policy:
         console.print(escape(policy))
+    agility = agility_line(document)
+    if agility:
+        console.print(escape(agility))
     empty = _empty_line(document)
     if empty:
         console.print(escape(empty))
@@ -2851,6 +2961,7 @@ def html_view(document: Dict[str, Any]) -> Dict[str, Any]:
         "sections": sections,
         "context": context_line(document),
         "policy": policy_line(document),
+        "agility": agility_line(document),
         "since": since_line(document),
         "emptyState": _empty_line(document),
         "notAssessed": {
@@ -3059,5 +3170,6 @@ def export_document(document: Dict[str, Any]) -> Dict[str, Any]:
         "rows": export_rows(document),
         "policy": document.get("policy"),
         "projectContext": document.get("projectContext"),
+        "projectAgility": document.get("projectAgility"),
         "since": document.get("since"),
     }

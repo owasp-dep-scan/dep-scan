@@ -1717,3 +1717,64 @@ def test_a_validated_context_validates_again_unchanged():
         crypto_settings.validate(
             {"non_upgradable": [{"kind": "path", "subject": "a", "path": "b", "reason": "r"}]}
         )
+
+
+# --- hard-coded or configurable ----------------------------------------------------
+
+
+def test_agility_reads_in_plain_words_from_a_real_javascript_cbom():
+    view = _view("keys-js", "keys-js.cbom.json")
+    stated = [
+        row["readiness"]["agility"]
+        for row in view["assets"]
+        if row["readiness"]["agility"].get("value")
+    ]
+    assert stated, "the recorded keys-js CBOM carries agility facts"
+    for fact in stated:
+        assert fact["value"] == "literal" and fact["kinds"] == ["literal"]
+        assert fact["hardCoded"] is True
+        assert fact["summary"].startswith("hard-coded (the algorithm name is a literal")
+        assert "1 call site(s)" in fact["summary"]
+        assert "provider can be replaced without code changes" in fact["summary"]
+    exported = {
+        row["algorithm"]: row["agility"]
+        for row in crypto_view.export_rows(view)
+        if row["rowType"] == "asset"
+    }
+    assert any(text.startswith("hard-coded") for text in exported.values())
+    stated_row = next(row for row in view["assets"] if row["readiness"]["agility"].get("value"))
+    assert crypto_view.readiness_text(stated_row["readiness"]).startswith("agility: hard-coded")
+
+
+def test_the_project_summary_says_how_many_uses_are_hard_coded_and_how_many_are_not_assessed():
+    view = _view("keys-js", "keys-js.cbom.json")
+    agility = view["projectAgility"]
+    # cdxgen's summary on the metadata component: 5 uses, 3 with a name source.
+    assert agility["usesTotal"] == "5" and agility["literalCount"] == "3"
+    assert agility["summary"].startswith(
+        "3 of 5 use(s) state how the algorithm is chosen: 3 hard-coded"
+    )
+    assert "2 not assessed (cdxgen#4968" in agility["summary"]
+    line = crypto_view.agility_line(view)
+    assert line == f"Agility: {agility['summary']}"
+    console = Console(width=300, record=True, file=io.StringIO())
+    crypto_view.print_short_form(view, console)
+    assert line in console.export_text()
+    console = Console(width=300, record=True, file=io.StringIO())
+    crypto_view.print_tables(view, console)
+    assert line in console.export_text()
+    assert crypto_view.html_view(view)["agility"] == line
+    assert crypto_view.export_document(view)["projectAgility"]["summary"] == agility["summary"]
+
+
+def test_agility_absent_in_the_cbom_is_not_assessed_with_the_issue_on_every_surface():
+    view = _view("openssh", "openssh.cbom.json")
+    agility = view["projectAgility"]
+    assert agility["issue"] == "cdxgen#4968"
+    assert agility["summary"].startswith("not assessed (cdxgen#4968:")
+    assert crypto_view.agility_line(view) == f"Agility: {agility['summary']}"
+    row = _asset(view, "x25519")["readiness"]["agility"]
+    assert row["issue"] == "cdxgen#4968"
+    assert crypto_view._fact_summary({"agility": row}, "agility").startswith(
+        "not assessed (cdxgen#4968:"
+    )
