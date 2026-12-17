@@ -8,10 +8,15 @@ with the next step the toolchain states and the handle for
 ``depscan why``. It reads the saved scan only; it runs no producer.
 
 ``--action`` shows one action; ``--policy`` selects the profile the
-ranking and deadlines follow; ``--since`` is accepted and states that
-the comparison is not available until the progress view; ``--export``
-writes the inventory, one row per algorithm use, as CSV or JSON with
-cdxgen's ``cbomCsv`` column names first and dep-scan's after them.
+ranking and deadlines follow; ``--since`` compares against a baseline
+scan directory and shows how each action moved; ``--export`` writes the
+inventory, one row per algorithm use, as CSV or JSON with cdxgen's
+``cbomCsv`` column names first and dep-scan's after them; ``--plan``
+writes the migration plan instead of the view: ordered steps in six
+kinds, ranked as the guidance ranks them, each naming the cdxgen fact it
+rests on and the findings it closes, with the conflicts flagged.
+dep-scan never edits files; a person or an agent with consent applies
+the plan and re-scans.
 
 Exit codes: 0 the view was built (a scan with no crypto assets, or one
 whose crypto analysis did not run, still builds its view and says so in
@@ -69,10 +74,20 @@ def register(subparsers) -> None:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json"),
+        choices=("text", "json", "markdown"),
         default="text",
         help="text for people, json for scripts: the view document, which validates "
-        "against the published depscan-crypto schema (default: text)",
+        "against the published depscan-crypto schema, markdown with --plan for a "
+        "ticket (default: text)",
+    )
+    parser.add_argument(
+        "--plan",
+        action="store_true",
+        default=False,
+        help="Write the migration plan instead of the view: ordered steps in six "
+        "kinds, ranked as the guidance ranks them, each naming the cdxgen fact it "
+        "rests on and the findings it closes, with the conflicts flagged. dep-scan "
+        "never edits files; a person or an agent with consent applies the plan.",
     )
     parser.add_argument(
         "--action",
@@ -155,6 +170,55 @@ def _error(message: str, json_output: bool, code: int = EXIT_FAILURE) -> int:
     return code
 
 
+def _run_plan(document: dict, args: argparse.Namespace, json_output: bool) -> int:
+    """Build the plan once from the view document and render it the way
+    the command line asked: JSON against the published schema, Markdown
+    for a ticket, or the console tables. ``--out`` names the file any of
+    them is written to instead of stdout."""
+    from analysis_lib.findings import schemas
+
+    from depscan.lib import crypto_plan
+
+    plan = crypto_plan.build_plan(document)
+    try:
+        schemas.validate("depscan-crypto-plan", plan)
+    except ValueError as exc:
+        return _error(f"the plan this scan produced fails its own schema: {exc}", json_output)
+    try:
+        if args.format == "markdown":
+            content = crypto_plan.plan_markdown(plan)
+            if args.out:
+                _write_out(str(args.out), content)
+            else:
+                sys.stdout.write(content)
+            return EXIT_SUCCESS
+        if json_output:
+            if args.out:
+                import json
+
+                _write_out(str(args.out), json.dumps(plan, indent=2) + "\n")
+            else:
+                print_json_document(plan)
+            return EXIT_SUCCESS
+    except OSError as exc:
+        return _error(f"the output file could not be written: {exc}", json_output)
+    from depscan.lib.logger import console
+
+    if args.out:
+        import io
+
+        buffer = io.StringIO()
+        target = Console(file=buffer, width=160, color_system=None)
+        crypto_plan.print_plan(plan, target, limit=args.limit)
+        try:
+            _write_out(str(args.out), buffer.getvalue())
+        except OSError as exc:
+            return _error(f"the output file could not be written: {exc}", False)
+    else:
+        crypto_plan.print_plan(plan, console, limit=args.limit)
+    return EXIT_SUCCESS
+
+
 def run(args: argparse.Namespace) -> int:
     json_output = args.format == "json" or args.export == "json"
     if args.limit is not None and args.limit < 1:
@@ -167,6 +231,18 @@ def run(args: argparse.Namespace) -> int:
         return _error(
             "--export csv writes CSV on stdout and cannot be combined with --format json",
             True,
+            EXIT_USAGE,
+        )
+    if getattr(args, "export", None) and getattr(args, "plan", False):
+        return _error(
+            "--export writes the inventory export and cannot be combined with --plan",
+            args.format == "json",
+            EXIT_USAGE,
+        )
+    if args.format == "markdown" and not getattr(args, "plan", False):
+        return _error(
+            "--format markdown renders the migration plan; pass --plan with it",
+            False,
             EXIT_USAGE,
         )
     scan_dir = args.scan_dir or default_scan_dir()
@@ -183,6 +259,8 @@ def run(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001 - one failure becomes the verb's failure
         message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
         return _error(message, json_output)
+    if getattr(args, "plan", False):
+        return _run_plan(document, args, json_output)
     if args.action:
         document = _one_action(document, args.action)
     try:
