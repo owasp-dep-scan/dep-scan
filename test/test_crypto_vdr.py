@@ -237,3 +237,57 @@ def test_the_view_still_carries_the_crypto_findings_the_loader_skips(scan):
         "PQC-002",
         "PQC-006",
     ]
+
+
+def _other_type_vdr(tmp_path):
+    """The VDR of a second project type in one scan. Hand-built: the
+    recorded scans hold one project type, and the second file only needs a
+    root component and a package the finding does not name."""
+    path = tmp_path / "depscan-other.vdr.json"
+    path.write_text(
+        json.dumps(
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.7",
+                "metadata": {
+                    "component": {"bom-ref": "other-root", "type": "application", "name": "o"}
+                },
+                "components": [
+                    {
+                        "bom-ref": "pkg-left",
+                        "type": "library",
+                        "name": "left",
+                        "purl": "pkg:npm/left@1.0.0",
+                    }
+                ],
+                "vulnerabilities": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+def test_a_package_finding_lands_only_on_the_files_that_hold_the_package(bare_vdr, scan, tmp_path):
+    other = _other_type_vdr(tmp_path)
+    appended, left_out = sync_vdr_crypto(_findings(scan), [other, bare_vdr])
+    assert left_out == []
+    here = {entry["id"] for entry in _json(bare_vdr)["vulnerabilities"]}
+    there = [entry for entry in _json(other)["vulnerabilities"]]
+    assert "PQC-002" in here
+    # The other type's root is not about the Go package, so it carries nothing.
+    assert there == []
+    assert appended == 3
+
+
+def test_a_finding_no_file_holds_goes_to_one_root_only(bare_vdr, scan, tmp_path):
+    other = _other_type_vdr(tmp_path)
+    pqc002 = next(finding for finding in _findings(scan) if finding["rule"] == "PQC-002")
+    pqc002["components"] = ["pkg:golang/example.com/unknown"]
+    appended, left_out = sync_vdr_crypto([pqc002], [other, bare_vdr])
+    assert appended == 1 and left_out == []
+    # The first file with a root takes it; the second does not repeat it.
+    assert [entry["affects"] for entry in _json(other)["vulnerabilities"]] == [
+        [{"ref": "other-root"}]
+    ]
+    assert _json(bare_vdr)["vulnerabilities"] == []

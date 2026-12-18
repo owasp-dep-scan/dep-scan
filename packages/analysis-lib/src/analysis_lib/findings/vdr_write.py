@@ -23,7 +23,7 @@ the property carries ids only, and no pressure property is written.
 import copy
 import json
 import os
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.findings.exploitability import AXES, GRADES
 from analysis_lib.vex.status import (
@@ -531,6 +531,7 @@ def crypto_entries_and_left_out(
     component_index: List[Dict[str, Any]],
     root_ref: Optional[str] = None,
     packages: Optional[Dict[str, str]] = None,
+    root_fallback: Optional[Set[int]] = None,
 ) -> Tuple[List[Tuple[Dict[str, Any], List[int]]], List[Dict[str, Any]]]:
     """The VDR entries of the scan's crypto findings, one per rule and
     asset, with the positions in ``findings`` each entry carries, and the
@@ -544,8 +545,10 @@ def crypto_entries_and_left_out(
     a grade about one asset never lands on another. A finding that names no
     asset (a TLS-default finding is about a package) gets its own entry
     affecting the package component its purl names, else the document's
-    root component. A finding no component of the document can carry is
-    left out, so one unmatched finding never costs the scan its VDR.
+    root component (``root_fallback`` names the positions in ``findings``
+    that may take the root; None lets every finding). A finding no
+    component of the document can carry is left out, so one unmatched
+    finding never costs the scan its VDR.
 
     The entries are CycloneDX ``vulnerabilities`` items with a
     ``depscan/crypto/`` bom-ref, ``depscan:crypto:*`` properties and
@@ -584,7 +587,9 @@ def crypto_entries_and_left_out(
                 groups.setdefault(key, []).append((position, finding))
                 placed = True
         else:
-            subjects = package_subjects(finding, packages) or ([root_ref] if root_ref else [])
+            subjects = package_subjects(finding, packages)
+            if not subjects and root_ref and (root_fallback is None or position in root_fallback):
+                subjects = [root_ref]
             if subjects:
                 key = _finding_key(finding, None)
                 if key not in groups:
@@ -685,12 +690,20 @@ def left_out_text(findings: Iterable[Dict[str, Any]]) -> str:
     return "; ".join(sorted({_left_out_text(finding) for finding in findings}))
 
 
-def _package_refs(components: Iterable[Any]) -> Dict[str, str]:
+def _package_refs(components: Iterable[Any], root: Any = None) -> Dict[str, str]:
+    """The purl to bom-ref table of a document's components, and of its
+    root component when that carries a purl (a project that is itself the
+    package a finding names)."""
     refs: Dict[str, str] = {}
-    for component in components or []:
+    for component in [*(components or []), root]:
         if isinstance(component, dict) and component.get("purl") and component.get("bom-ref"):
             refs.setdefault(str(component["purl"]), str(component["bom-ref"]))
     return refs
+
+
+def _root_component(document: Dict[str, Any]) -> Any:
+    metadata = document.get("metadata")
+    return metadata.get("component") if isinstance(metadata, dict) else None
 
 
 def sync_vdr_crypto(
@@ -711,8 +724,7 @@ def sync_vdr_crypto(
     crypto_findings = [finding for finding in findings_list if finding.get("category") == "crypto"]
     if not crypto_findings:
         return 0, []
-    appended = 0
-    carried: set = set()
+    documents: List[Tuple[str, Dict[str, Any]]] = []
     for path in vdr_files:
         if not path or not os.path.isfile(path):
             continue
@@ -721,8 +733,26 @@ def sync_vdr_crypto(
                 document = json.load(handle)
         except (OSError, ValueError):
             continue
-        if not isinstance(document, dict):
-            continue
+        if isinstance(document, dict):
+            documents.append((path, document))
+    # A finding that names no asset is about a package. It lands on the
+    # files that hold the package; only when no file holds it does the root
+    # component of one file (the first) carry it, so a scan with several
+    # project types never repeats a finding on a root it has nothing to do with.
+    held_by_a_package: Set[int] = set()
+    for _path, document in documents:
+        packages = _package_refs(document.get("components") or [], _root_component(document))
+        for position, finding in enumerate(crypto_findings):
+            if package_subjects(finding, packages):
+                held_by_a_package.add(position)
+    unplaced = {
+        position
+        for position, finding in enumerate(crypto_findings)
+        if position not in held_by_a_package
+    }
+    appended = 0
+    carried: set = set()
+    for path, document in documents:
         vulnerabilities = document.get("vulnerabilities")
         if not isinstance(vulnerabilities, list):
             vulnerabilities = []
@@ -740,8 +770,12 @@ def sync_vdr_crypto(
             crypto_findings,
             component_index,
             root_ref if isinstance(root_ref, str) else None,
-            _package_refs(components),
+            _package_refs(components, root),
+            root_fallback=set(unplaced),
         )
+        if isinstance(root_ref, str) and root_ref:
+            # The first file with a root takes the findings no file's packages hold.
+            unplaced = set()
         entries = []
         for entry, positions in built:
             carried.update(positions)
