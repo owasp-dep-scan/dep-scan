@@ -1,0 +1,58 @@
+documentation/docs/guides/pq-migration.mdx
+  s_3d7d6a983c65b1::t_55a62dcb878f9d 77,80-81,169-172,206
+  s_3d7d6a983c65b1::t_a774002fc73394 93,134,139,142-145,210-214,256-257,262-265,268-271,283-286,291-292,294-296,321-322
+  s_3d7d6a983c65b1::t_3fb07dcda55b28 222
+  s_3d7d6a983c65b1::t_3a82e1584fb6f3 1-76,78-79,82-92,94-133,135-138,140-141,146-168,173-205,207-209,215-221,223-255,258-261,266-267,272-282,287-290,293,297-320,323-368
+documentation/docs/results/finding-out-why.mdx
+  s_3d7d6a983c65b1::t_da23efc7b5c5df 120-121
+documentation/docs/guides/memory-safety.mdx
+  s_3d7d6a983c65b1::t_7ca9a1f7a851f5 1-75,77-91,93-96,100-101,105-183
+  s_3d7d6a983c65b1::t_d9f24cc5a69923 76,92,97-99,102-104
+documentation/sidebars.ts
+  s_3d7d6a983c65b1::t_f872cd95c92882 112-114
+  s_3d7d6a983c65b1::t_fac0934c311b22 109-111
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_3d7d6a983c65b1::t_3ab51a7b3aab5e 199
+test/test_crypto_diff.py
+  s_3d7d6a983c65b1::t_50218eae9c4458 18
+  s_3d7d6a983c65b1::t_503211b2388244 1458-1459,1462,1479,1492-1495,1524,1529,1536
+  s_3d7d6a983c65b1::t_ea7b49156a249a 1449-1457,1460-1461,1463-1478,1480-1491,1496-1523,1525-1528,1530-1535,1537
+documentation/docs/targets/crypto.mdx
+  s_3d7d6a983c65b1::t_5ec817518655da 50-51
+"$WORK/scans/msreach"/README.md
+  s_3d7d6a983c65b1::t_f12d9662a7426a 1-24
+"$WORK/scans/msreach"/depscan.findings.json
+  s_3d7d6a983c65b1::t_67d0a654025dcc 1-201
+"$WORK/scans/msreach"/depscan.manifest.json
+  s_3d7d6a983c65b1::t_09b4744bfebb90 1-681
+"$WORK/scans/msreach"/sbom-universal.cdx.json
+  s_3d7d6a983c65b1::t_9214dfc3113f17 1
+"$WORK/scans/polyglot"/README.md
+  s_3d7d6a983c65b1::t_b29d0ee7d20ed4 1-16
+"$WORK/scans/polyglot"/depscan-universal.vdr.json
+  s_3d7d6a983c65b1::t_85562e8b1f040c 1-1384
+"$WORK/scans/polyglot"/depscan.cbom.json
+  s_3d7d6a983c65b1::t_154a75a351f71d 1-1001
+"$WORK/scans/polyglot"/depscan.findings.json
+  s_3d7d6a983c65b1::t_c5f2776f44f681 1-1792
+"$WORK/scans/polyglot"/depscan.manifest.json
+  s_3d7d6a983c65b1::t_1d72a0737dbfb4 1-1024
+"$WORK/scans/polyglot"/sbom-universal.cdx.json
+  s_3d7d6a983c65b1::t_641234929e516a 1-1068
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6f88c2e2350cf7689e1961a9be6bd7813ef18f0f",
+  "prompts": {},
+  "sessions": {
+    "s_3d7d6a983c65b1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_55524da7-87f9-47b9-8dd8-484a3146db9d",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
