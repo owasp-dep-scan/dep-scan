@@ -1,0 +1,77 @@
+test/data/crypto-pq-readiness/tls-config-image/rootfs/usr/lib/os-release
+  s_7318da1b9edd46::t_f8f277beb510cb 1-6
+test/data/crypto-pq-readiness/tls-config-image/rootfs/var/lib/dpkg/status
+  s_7318da1b9edd46::t_f8f277beb510cb 1-45
+test/data/crypto-pq-readiness/pq-certificate/pq-fixture.crt
+  s_7318da1b9edd46::t_f8f277beb510cb 1-117
+test/data/crypto-pq-readiness/tls-config-image/rootfs/etc/lsb-release
+  s_7318da1b9edd46::t_f8f277beb510cb 1-4
+test/test_crypto_step_harness.py
+  s_7318da1b9edd46::t_f8f277beb510cb 109-118,120-128,171-173,175-178,180,199-281
+test/data/crypto-pq-readiness/README.md
+  s_7318da1b9edd46::t_f8f277beb510cb 91-116
+test/data/crypto-pq-readiness/tls-config-image/rootfs/etc/ssl/openssl.cnf
+  s_7318da1b9edd46::t_f8f277beb510cb 1-7
+test/data/crypto-pq-readiness/tls-config-image/rootfs/etc/nginx/nginx.conf
+  s_7318da1b9edd46::t_f8f277beb510cb 1-8
+test/data/crypto-pq-readiness/go-work/go-work.cbom.json
+  s_7318da1b9edd46::t_f8f277beb510cb 1-200
+depscan/commands/crypto.py
+  s_7318da1b9edd46::t_ef3f0f4b49bc54 420
+  s_7318da1b9edd46::t_f8f277beb510cb 17-21,32,100-103,143-145,152-153,190-192,202-203,405-411,421-427,435,438,464
+test/data/crypto-pq-readiness/tls-config-image/tls-config-image.cbom.json
+  s_7318da1b9edd46::t_f8f277beb510cb 1-389
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto-plan.schema.json
+  s_7318da1b9edd46::t_f8f277beb510cb 5,8-17,21-24,31-71,74-77,81-84,88-91,96-99,101-109,118-128,130-153,159-162,164-196,202-204,206-214,225-227,230-258,265-269,273-285,287-290,292,297-300,302-325
+test/data/crypto-pq-readiness/tls-config-image/build-image.py
+  s_7318da1b9edd46::t_f8f277beb510cb 1-19
+depscan/lib/crypto_plan.py
+  s_7318da1b9edd46::t_f8f277beb510cb 6-20,28-29,33-34,54-55,57-135,144-149,151,155-160,162-178,180-220,226,231-242,244-247,251-256,270,273-274,285-289,292-360,362-391,393,395-419,421-422,424-428,430,432-445,447-514,516-610,616-722,724-736,738-739,741-813,815-821,823-880,882-892,894-898,900-910,912,914-918,920-927,929,931-957,960-961,963-964,966,970,972-1001,1003-1009,1011-1038,1040-1043,1045-1055,1058-1064,1067,1070-1072,1074-1161,1164-1170,1173-1180,1183-1202,1204-1224,1229-1236,1238-1243,1245-1258,1263,1266-1279,1283-1285,1288-1316,1318-1323,1326,1331-1336,1345-1368,1371-1373,1376,1380,1388-1391,1393,1395,1397-1399,1401-1416,1418-1421,1425,1429-1436,1443
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_f8f277beb510cb 382-388,425-432,1731-1734,1740-1757,2073-2078,2114-2116,2168-2169
+test/data/crypto-pq-readiness/go-work/mod/main.go
+  s_7318da1b9edd46::t_f8f277beb510cb 1-3
+depscan/api.py
+  s_7318da1b9edd46::t_f8f277beb510cb 48,1594-1614
+  s_7318da1b9edd46::t_ef40f238d129f0 1615-1616
+test/data/crypto-pq-readiness/go-work/go.work
+  s_7318da1b9edd46::t_f8f277beb510cb 1-3
+test/test_crypto_view.py
+  s_7318da1b9edd46::t_f8f277beb510cb 64-123
+test/data/crypto-pq-readiness/pq-certificate/pq-certificate.cbom.json
+  s_7318da1b9edd46::t_f8f277beb510cb 1-211
+test/data/crypto-pq-readiness/go-godebug/go-godebug.cbom.json
+  s_7318da1b9edd46::t_f8f277beb510cb 1-290
+test/test_crypto_plan.py
+  s_7318da1b9edd46::t_f8f277beb510cb 3-9,12,15,19,24-27,43,46-56,63-73,77,81-82,99-102,109-131,133-149,152-183,185-197,201-210,215-243,246-257,259,262-298,300,303-417,420-426,429-540,542-547,550-552,575,577,583-699,730,735-793,817,831-834,837,841-884
+test/data/crypto-pq-readiness/go-godebug/go.mod
+  s_7318da1b9edd46::t_f8f277beb510cb 1-5
+documentation/docs/targets/crypto.mdx
+  s_7318da1b9edd46::t_f8f277beb510cb 101,107,110,112-125
+test/data/crypto-pq-readiness/go-godebug/main.go
+  s_7318da1b9edd46::t_f8f277beb510cb 1-3
+test/data/crypto-pq-readiness/openssl-rootfs/openssl-rootfs.cbom.json
+  s_7318da1b9edd46::t_f8f277beb510cb 1-282
+test/test_crypto_context.py
+  s_7318da1b9edd46::t_f8f277beb510cb 84
+test/data/crypto-pq-readiness/go-work/mod/go.mod
+  s_7318da1b9edd46::t_f8f277beb510cb 1-3
+test/data/crypto-pq-readiness/tls-config-image/rootfs/etc/os-release
+  s_7318da1b9edd46::t_f8f277beb510cb 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "794330485a0c72d6066ad58c9663fe51d6866978",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
