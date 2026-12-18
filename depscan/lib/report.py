@@ -597,9 +597,23 @@ def _run_cbom_report(result, out: Optional[str], gate_exit_code: int) -> int:
     properties and the crypto findings as annotations. ``--out`` names
     the file it is written to; without one it prints on stdout. The gate
     result is only the exit code, as with SARIF and the HTML page. A scan
-    that holds no CBOM is an error, never an empty document.
+    that holds no CBOM is an error, never an empty document, and a path
+    that is the scan's own ``depscan.cbom.json`` is refused: the manifest's
+    digest covers that file, and the next ``depscan crypto`` reads it.
     """
     from depscan.lib import crypto_cbom
+    from depscan.lib.scan_directory import CBOM_FILE
+
+    reports_dir = getattr(result, "reports_dir", None)
+    if out and reports_dir:
+        own = os.path.realpath(os.path.join(str(reports_dir), CBOM_FILE))
+        if os.path.realpath(str(out)) == own:
+            print(
+                f"depscan report: {out} is the CBOM the scan wrote, which the scan manifest "
+                "records by digest; write to another path",
+                file=sys.stderr,
+            )
+            return EXIT_FAILURE
 
     try:
         document, warnings = crypto_cbom.report_cbom(result)
