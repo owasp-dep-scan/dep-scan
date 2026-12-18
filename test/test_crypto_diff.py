@@ -1399,8 +1399,10 @@ def test_the_since_line_does_not_count_a_changed_use_as_unchanged():
 def test_every_recorded_progress_manifest_names_the_files_as_kept():
     import hashlib
 
-    for name in _progress_scans():
-        directory = os.path.join(PROGRESS, name)
+    directories = [os.path.join(PROGRESS, name) for name in _progress_scans()]
+    directories.append(os.path.join(os.path.dirname(__file__), "data", "crypto-vdr-scan"))
+    for directory in directories:
+        name = os.path.basename(directory)
         with open(os.path.join(directory, "depscan.manifest.json"), encoding="utf-8") as handle:
             manifest = json.load(handle)
         assert manifest["files"], name

@@ -13,9 +13,11 @@ so the VDR holds the crypto entries only.
 
 Kept as written: `depscan.cbom.json`, `depscan.findings.json` and
 `evidence.db`. `depscan.manifest.json` has the recording machine's input and
-tool paths replaced by placeholders, and the digests of the two files cut
-below recomputed. `sbom-universal.cdx.json` and `depscan-universal.vdr.json`
-keep `metadata.component`, the cryptographic assets, the components carrying
-a `cdx:crypto:` property and the dependency rows between them. The manifest
-still names the raw reports, slices and HTML files the recording wrote; the
-readers do not open them.
+tool paths replaced by placeholders, and its file list, stage outputs and
+analyzer targets name only the files that are present, with the digests and
+sizes of those files recomputed; the raw reports, slices, HTML, SARIF and text
+reports the recording wrote are dropped from it. `sbom-universal.cdx.json` and `depscan-universal.vdr.json` keep
+`metadata.component`, the cryptographic assets, the components carrying a
+`cdx:crypto:` property and the dependency rows between them. The directory
+supports the readers of a saved scan; commands that re-open the dropped
+reports, such as `store rebuild`, have nothing to read.
