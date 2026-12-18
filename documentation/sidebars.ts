@@ -109,6 +109,12 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       collapsible: true,
+      label: 'Guides',
+      items: ['guides/pq-migration', 'guides/memory-safety'],
+    },
+    {
+      type: 'category',
+      collapsible: true,
       label: 'Tutorials',
       items: [
         'lessons/01-node-source-reachability',

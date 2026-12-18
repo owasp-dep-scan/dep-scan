@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1445,3 +1446,92 @@ def test_two_versions_of_one_library_in_a_project_are_two_readiness_rows():
     # And a second version appearing is an added row.
     grown = crypto_diff.compare_views(_synthetic(deps=[old["dependencies"][0]]), old)
     assert grown["added"]["count"] == 1
+
+
+# --- the guides: their commands run as written ---------------------------------------
+
+GUIDE_STANDINS = {
+    # The scan of a fixture takes every producer the check needs; the
+    # recorded scan of the same fixture is what this run reads instead, the
+    # one replacement the runner makes (the gate recipe's scan line is
+    # replaced the same way).
+    "pq-migration.mdx": os.path.join(os.path.dirname(__file__), "data", "crypto-rows-scan"),
+    "memory-safety.mdx": os.path.join(os.path.dirname(__file__), "data", "memsafe-reach-scan"),
+}
+
+GUIDES_DIR = os.path.join(os.path.dirname(__file__), "..", "documentation", "docs", "guides")
+
+
+def _guide_blocks(name):
+    """A guide page's fenced blocks, in order: each bash block paired with
+    the ```text block of sample output that follows it, when there is one."""
+    text = open(os.path.join(GUIDES_DIR, name), encoding="utf-8").read()
+    fenced = re.findall(r"```(bash|text)\n(.*?)```", text, re.S)
+    pairs = []
+    for language, body in fenced:
+        if language == "bash":
+            pairs.append([body, None])
+        elif pairs and pairs[-1][1] is None:
+            pairs[-1][1] = body
+    return pairs
+
+
+def _run_guide_block(tmp_path, block, standin):
+    """Run one block of a guide as written, with `bash -e`, from the
+    repository root: a command that fails fails the block, and the block's
+    output is what the page's quoted sample must appear in. The scan line,
+    when the block carries one, places the recorded stand-in scan where the
+    scan would write, so the reading commands after it run on real
+    producer output."""
+    lines = []
+    for line in block.splitlines():
+        if line.startswith("depscan scan "):
+            out = re.search(r"-o\s+(\S+)", line)
+            assert out, line
+            shutil.rmtree(out.group(1), ignore_errors=True)
+            shutil.copytree(standin, out.group(1))
+            lines.append(
+                f"echo 'the recorded scan of the same fixture stands in for: {line.strip()}'"
+            )
+        else:
+            lines.append(line)
+    script = "\n".join(lines) + "\n"
+    shim = tmp_path / f"bin-{abs(hash(block))}"
+    shim.mkdir(exist_ok=True)
+    for name, body in (
+        ("depscan", f'exec "{sys.executable}" -c "from depscan.cli import main; main()" "$@"'),
+        ("python3", f'exec "{sys.executable}" "$@"'),
+    ):
+        path = shim / name
+        path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+        path.chmod(0o755)
+    env = dict(
+        os.environ,
+        DEPSCAN_REPO=os.getcwd(),
+        PATH=f"{shim}{os.pathsep}{os.environ['PATH']}",
+    )
+    return subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=os.getcwd(),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+
+
+@needs_bash
+@pytest.mark.parametrize("name", sorted(GUIDE_STANDINS))
+def test_every_command_of_a_guide_runs_and_says_what_the_page_quotes(tmp_path, name):
+    pairs = _guide_blocks(name)
+    assert pairs, f"{name} carries no command"
+    for index, (block, quoted) in enumerate(pairs):
+        completed = _run_guide_block(tmp_path, block, GUIDE_STANDINS[name])
+        assert completed.returncode == 0, (
+            f"{name} block {index} failed:\n{completed.stdout[-800:]}\n{completed.stderr[-800:]}"
+        )
+        if not quoted:
+            continue
+        output = completed.stdout + completed.stderr
+        missing = [line for line in quoted.splitlines() if line.strip() and line not in output]
+        assert not missing, f"{name} block {index} does not print the quoted lines: {missing}"

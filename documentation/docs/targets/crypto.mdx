@@ -47,6 +47,8 @@ The findings of the three cdx-audit crypto packs and of the producers are always
 
 Select them in a policy with `crypto_kind`, for example `--fail-on "category=crypto,crypto_kind=misuse"`. [The finding categories page](../results/finding-categories#crypto) describes the category.
 
+`depscan why` on a crypto finding explains it from the producers' own facts, which the finding carries as properties: the rule's mitigation and the standards it cites from the audit pack (`crypto:mitigation`, `crypto:standards`), cdxgen's post-quantum facts (`crypto:pqc-class`, `crypto:pqc-replacement`, `crypto:pqc-transition` and the cited source in `crypto:pqc-source`), how the algorithm is chosen (`crypto:agility`), and the producer's recommendation where it states one (`crypto:recommendation`). A rule whose producer cites no document says so in the explanation instead of naming one; dep-scan keeps no explanation text of its own.
+
 ## Reachability and grading
 
 Every crypto finding and every inventoried use carries presence and reach answers in the evidence store, so a weak algorithm in a request handler grades above the same algorithm in a test. The answers come from the engine's own verdict first, then from joins over the engine reports, then from atom's data flows:
