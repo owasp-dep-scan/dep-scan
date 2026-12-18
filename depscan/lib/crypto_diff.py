@@ -460,12 +460,42 @@ def side_view(
     if assessed:
         return view_document, None
     statement = view_document.get("emptyState") or (
-        "its crypto analysis found no cryptographic assets the records carry"
+        "the scan's records and BOM documents hold no cryptographic assets, and no "
+        "language is recorded as assessed"
     )
     return None, {
         "side": side,
         "reason": f"the {side} scan holds no crypto inventory ({statement})",
     }
+
+
+def _has_evidence_store(view_document: Dict[str, Any]) -> bool:
+    """Whether a view was built with the scan's evidence store; the view
+    states a missing store as a not-assessed row about the crypto evidence."""
+    return not any(
+        isinstance(row, dict) and row.get("fact") == "crypto evidence"
+        for row in view_document.get("notAssessed") or []
+    )
+
+
+def _reader_gap(old_view: Dict[str, Any], new_view: Dict[str, Any]) -> Optional[str]:
+    """The statement to make when one side's inventory was read with the
+    evidence store and the other's from the BOM documents alone: the two
+    readers build different rows for the same tree, so the comparison may
+    show uses that did not move as added or removed."""
+    old_store = _has_evidence_store(old_view)
+    new_store = _has_evidence_store(new_view)
+    if old_store == new_store:
+        return None
+    if not (old_view.get("assets") and new_view.get("assets")):
+        # An inventory with no use in it has nothing the readers could read differently.
+        return None
+    holder, other = ("old", "new") if old_store else ("new", "old")
+    return (
+        f"the {holder} scan holds an evidence store and the {other} scan does not, so the "
+        "two inventories were read in different ways and uses that did not move may show "
+        "as added or removed"
+    )
 
 
 def section_for(
@@ -493,5 +523,8 @@ def section_for(
         }
     section = compare_views(old_view, new_view)
     section["assessed"] = assessed
-    section["notAssessed"] = not_assessed
+    section["notAssessed"] = list(not_assessed)
+    gap = _reader_gap(old_view, new_view)
+    if gap:
+        section["notAssessed"].append({"side": "both", "reason": gap})
     return section

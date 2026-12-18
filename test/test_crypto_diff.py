@@ -430,6 +430,46 @@ def test_the_diff_renders_the_section_in_text_and_markdown():
     assert "Crypto: reIssued" in markdown or "Crypto: re-issued" in markdown
 
 
+def test_every_movement_the_readiness_rows_state_has_a_label():
+    from depscan.lib import scan_diff_render
+    from depscan.lib.why_render import text_of
+
+    with open(os.path.join(READY, "go-1.22", "go-1.22.cbom.json"), encoding="utf-8") as handle:
+        old = crypto_view.view([], [], None, documents=[json.load(handle)])
+    with open(os.path.join(READY, "go-1.24", "go-1.24.cbom.json"), encoding="utf-8") as handle:
+        new = crypto_view.view([], [], None, documents=[json.load(handle)])
+    section = crypto_diff.section_for(old, new, [])
+    assert "library-ready" in section["movements"]
+    for name in section["movements"]:
+        assert name in scan_diff_render.MOVEMENT_LABELS, name
+    assert "library-regressed" in scan_diff_render.MOVEMENT_LABELS
+    text = text_of("crypto", scan_diff_render._crypto_sections(section))
+    assert "library reached its first post-quantum version" in text
+
+
+def test_a_removed_use_with_a_hybrid_group_prints_its_movement():
+    from depscan.lib import scan_diff_render
+
+    diff = api.diff(_progress("tls-hybrid"), _progress("tls-nocnf"))
+    text = scan_diff_render.render_text(diff.document(limit=10))
+    assert "hybrid group removed" in text
+    assert "openssl.cnf" in text
+
+
+def test_a_pair_read_with_and_without_an_evidence_store_states_the_gap(tmp_path):
+    bare = _copy(_progress("tls-hybrid"), tmp_path / "no-store")
+    os.unlink(os.path.join(str(bare), "evidence.db"))
+    # The same tree read from the BOM documents alone yields different
+    # rows, which is what the section has to say instead of comparing in silence.
+    assert len(_view(str(bare))["assets"]) != len(_view(_progress("tls-hybrid"))["assets"])
+    crypto = api.diff(_progress("tls-baseline"), str(bare)).document(limit=10)["crypto"]
+    assert crypto["assessed"] == {"old": True, "new": True}
+    assert [row["side"] for row in crypto["notAssessed"]] == ["both"]
+    assert "evidence store" in crypto["notAssessed"][0]["reason"]
+    same = api.diff(_progress("tls-baseline"), _progress("tls-hybrid")).document(limit=10)
+    assert same["crypto"]["notAssessed"] == []
+
+
 def test_a_findings_file_side_is_stated_not_clean(tmp_path):
     with open(
         os.path.join(PROGRESS, "baseline", "depscan.findings.json"), encoding="utf-8"
@@ -1011,7 +1051,8 @@ def test_the_recipe_refuses_to_pass_when_the_new_scan_has_no_crypto_inventory(tm
             os.unlink(os.path.join(str(bare), name))
     completed = _run_recipe(tmp_path, _progress("tls-hybrid"), str(bare))
     assert completed.returncode == 1, completed.stdout + completed.stderr
-    assert "the crypto inventory was not compared" in completed.stdout
+    assert "the crypto inventories could not be compared" in completed.stdout
+    assert "no language is recorded as assessed" in completed.stdout
     assert "crypto gate passed" not in completed.stdout
 
 

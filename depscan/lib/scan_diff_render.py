@@ -320,10 +320,8 @@ def _crypto_sections(crypto: Dict[str, Any]) -> List[Section]:
     of each movement, then what could not be compared."""
     out: List[Section] = []
     table = _crypto_table(crypto)
-    assessed = crypto.get("assessed") or {}
     if table is None and not crypto.get("notAssessed"):
         return out
-    header = []
     if table is not None:
         out.append(Section("Crypto inventory", [table]))
     for name in ("added", "removed", "changed", "reIssued"):

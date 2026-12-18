@@ -133,7 +133,7 @@ rm -rf "$REPORTS/baseline" && mv "$REPORTS/new" "$REPORTS/baseline"
 
 The first run has no baseline: copy its scan directory to `$REPORTS/baseline` and start the recipe from the second run. `--limit 0` lists every use, so the gate reads the whole diff, not the first 50 uses of it. The step exits 1 at the first command that fails, whether or not the runner stops on errors, and a scan directory that failed the gate never becomes the baseline.
 
-The gate script is the policy over the diff document; copy it into the repository that runs the recipe, so the policy and the recipe cannot drift. It fails on the two things above, and it also fails when it cannot judge: a diff whose crypto section is not assessed on either side (a scan whose crypto analysis did not run, or a findings file), and a list the diff cut short:
+The gate script is the policy over the diff document; copy it into the repository that runs the recipe, so the policy and the recipe cannot drift. It fails on the two things above, and it also fails when it cannot judge: a diff whose crypto section is not assessed on either side (a scan whose crypto analysis did not run, or a findings file), one that states a gap in the comparison (for example, one scan kept its evidence store and the other did not), and a list the diff cut short:
 
 ```python
 import json, sys
@@ -141,12 +141,12 @@ doc = json.load(open(sys.argv[1]))
 crypto = doc.get("crypto") or {}
 problems = []
 assessed = crypto.get("assessed") or {}
-if not (assessed.get("old") and assessed.get("new")):
+if not (assessed.get("old") and assessed.get("new")) or crypto.get("notAssessed"):
     reasons = [
         "%s: %s" % (row.get("side"), row.get("reason"))
         for row in crypto.get("notAssessed") or []
     ]
-    problems.append("the crypto inventory was not compared: " + ("; ".join(reasons) or "no reason stated"))
+    problems.append("the crypto inventories could not be compared: " + ("; ".join(reasons) or "no reason stated"))
 for name in ("added", "removed", "changed", "reIssued"):
     listing = crypto.get(name) or {}
     if listing.get("count") != listing.get("returned"):
