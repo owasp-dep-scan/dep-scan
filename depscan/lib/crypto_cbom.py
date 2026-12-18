@@ -366,7 +366,7 @@ def _add_annotations(
             continue
         properties = _props_map(finding)
         kind = properties.get("crypto.kind") or "misuse"
-        parts = [str(finding.get("rule") or ""), f"({kind})"]
+        parts = [f"{finding.get('rule') or ''} ({kind})"]
         title = str(finding.get("title") or "").strip()
         if title:
             parts.append(title)

@@ -67,7 +67,7 @@ def test_the_report_cbom_annotates_the_crypto_findings(result):
     cbom, warnings = crypto_cbom.report_cbom(result)
     annotations = cbom.get("annotations") or []
     assert annotations, "the scan's crypto findings are not in the annotations"
-    rules = [annotation["text"].split(";")[0] for annotation in annotations]
+    rules = [annotation["text"].split(" (")[0] for annotation in annotations]
     assert "GOLEM-CRYPTO-WEAK-SHA1" in rules
     assert "PQC-006" in rules
     for annotation in annotations:
@@ -91,7 +91,7 @@ def test_the_report_cbom_annotates_the_crypto_findings(result):
     assert dropped, warnings
     assert "4 crypto finding(s)" in dropped[0]
     assert "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY internal/tlsconfig/tls.go:11" in dropped[0]
-    annotated = {annotation["text"].split(";")[0] for annotation in annotations}
+    annotated = {annotation["text"].split(" (")[0] for annotation in annotations}
     assert "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY" not in annotated
 
 
@@ -309,8 +309,11 @@ def vdr_scan(tmp_path):
 def test_every_finding_of_the_recorded_scan_is_annotated_on_its_own_subject(vdr_scan):
     cbom, warnings = crypto_cbom.report_cbom(api.load_scan(str(vdr_scan)))
     assert warnings == []
-    by_rule = {a["text"].split(";")[0]: a for a in cbom["annotations"]}
+    by_rule = {a["text"].split(" (")[0]: a for a in cbom["annotations"]}
     assert sorted(by_rule) == ["PQC-001", "PQC-002", "PQC-006"]
+    # The rule and its kind open the text as one phrase, not two list items.
+    assert by_rule["PQC-001"]["text"].startswith("PQC-001 (migration); ")
+    assert "; (" not in by_rule["PQC-001"]["text"]
     components = {c["bom-ref"]: c for c in cbom["components"]}
     # PQC-002 names a package and no asset: the CBOM's root component.
     assert by_rule["PQC-002"]["subjects"] == [cbom["metadata"]["component"]["bom-ref"]]
