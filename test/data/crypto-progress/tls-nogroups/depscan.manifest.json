@@ -220,8 +220,8 @@
       "role": "bom",
       "producer": "cdxgen",
       "projectType": "universal",
-      "sha256": "5c525b4129df67d55eb7de6edee743d588d51db576d20dc26e193709b9fa057b",
-      "size": 159300
+      "sha256": "0272a02f7c784e0e6f12a7245600469dec8631ae0d8a92e6d5f509c64d38f72c",
+      "size": 159236
     }
   ],
   "database": {

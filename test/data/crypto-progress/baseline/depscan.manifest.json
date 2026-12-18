@@ -215,7 +215,7 @@
       "path": "evidence.db",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "4784230f83aae93bd670cb26fd711e6a930b0aad3c23edfa0db8c1f6d598f2e0",
+      "sha256": "42456ac205e49dc43c82013cf3a93f714b1db4119c2dd7cffbd58a1444559d78",
       "size": 151552
     },
     {
@@ -223,8 +223,8 @@
       "role": "bom",
       "producer": "cdxgen",
       "projectType": "universal",
-      "sha256": "c23a089e6546242603feae8d724a296b120816690e8a50ff9a763b6c2b3baa3a",
-      "size": 154244
+      "sha256": "1929cbf50f75db96e7c4253f7f6f4eb1b29d31f5de50dca2e7ad1ac05f4ef314",
+      "size": 154180
     }
   ],
   "database": {

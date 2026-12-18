@@ -1,0 +1,405 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "name": "openssl.cnf",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/tls-config/openssl.cnf",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.2",
+          "cipherSuites": [
+            {
+              "name": "ECDHE-RSA-AES128-GCM-SHA256",
+              "algorithms": [
+                "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6",
+                "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+                "crypto/algorithm/ECDH@1.3.132.1.12"
+              ]
+            }
+          ],
+          "relatedCryptographicAssets": [
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6"
+            },
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1"
+            },
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/ECDH@1.3.132.1.12"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:13"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredCipherSuites",
+          "value": "ECDHE-RSA-AES128-GCM-SHA256"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredGroups",
+          "value": "x25519,secp256r1"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredHybridPq",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredVersions",
+          "value": "1.2"
+        },
+        {
+          "name": "cdx:crypto:tls:effectiveKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:effectiveSource",
+          "value": "configured"
+        },
+        {
+          "name": "cdx:crypto:tls:forwardSecrecy",
+          "value": "true"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "name": "AES-128-GCM",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.1.6",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "algorithmFamily": "AES"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:10"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "name": "SHA-256",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.2.1",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "algorithmFamily": "SHA-2"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:10"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "name": "ECDH",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ECDH@1.3.132.1.12",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "1.3.132.1.12",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "algorithmFamily": "ECDH"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:10"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "bom-ref": "crypto/algorithm/ML-DSA-65@2.16.840.1.101.3.4.3.18",
+      "name": "ML-DSA-65",
+      "type": "cryptographic-asset",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.3.18",
+        "algorithmProperties": {
+          "algorithmFamily": "ML-DSA",
+          "primitive": "signature",
+          "parameterSetIdentifier": "65",
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.crt"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "bom-ref": "<redacted material>",
+      "name": "pq-fixture.invalid",
+      "type": "cryptographic-asset",
+      "version": "<redacted material>",
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "6abebd5f31e0f8dad06b8bc38047807a1772a145"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "cd3d6d338601ca83992b3388dae9d59f29a36a9e453e4a2af243de41f9ead031"
+        }
+      ],
+      "description": "CN=pq-fixture.invalid",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown"
+        },
+        "certificateProperties": {
+          "serialNumber": "<redacted material>",
+          "subjectName": "CN=pq-fixture.invalid",
+          "issuerName": "CN=pq-fixture.invalid",
+          "notValidBefore": "2026-12-18T01:33:56Z",
+          "notValidAfter": "2027-03-18T01:33:56Z",
+          "certificateFormat": "X.509",
+          "certificateFileExtension": "crt",
+          "fingerprint": {
+            "alg": "SHA-256",
+            "content": "2f3da087b1ba9bf4db63991fbc3ad99f55c19132f38e69dd77cbadcd108dc6df"
+          },
+          "relatedCryptographicAssets": [
+            {
+              "type": "publicKey",
+              "ref": "<redacted material>-2"
+            },
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/ML-DSA-65@2.16.840.1.101.3.4.3.18"
+            }
+          ],
+          "certificateExtensions": [
+            {
+              "commonExtensionName": "basicConstraints",
+              "commonExtensionValue": "CA:TRUE"
+            },
+            {
+              "commonExtensionName": "subjectKeyIdentifier",
+              "commonExtensionValue": "<redacted material>"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:algorithm",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:certRole",
+          "value": "root"
+        },
+        {
+          "name": "cdx:crypto:fingerprint",
+          "value": "2f3da087b1ba9bf4db63991fbc3ad99f55c19132f38e69dd77cbadcd108dc6df"
+        },
+        {
+          "name": "cdx:crypto:isCA",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:publicKeyAlgorithmOid",
+          "value": "2.16.840.1.101.3.4.3.18"
+        },
+        {
+          "name": "cdx:crypto:selfSigned",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:signatureAlgorithm",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:signatureAlgorithmOid",
+          "value": "2.16.840.1.101.3.4.3.18"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "generic"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256",
+          "value": "280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3"
+        },
+        {
+          "name": "cdx:crypto:subjectKeyId",
+          "value": "b2a424fba9d37484df0e4cf2ca59d59d4c949448"
+        },
+        {
+          "name": "cdx:crypto:trustDomain",
+          "value": "generic"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "certs/server.crt"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "bom-ref": "<redacted material>-2",
+      "name": "ML-DSA-65",
+      "type": "cryptographic-asset",
+      "version": "<redacted material>",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "format": "SPKI",
+          "fingerprint": {
+            "alg": "SHA-256",
+            "content": "280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3"
+          },
+          "id": "<redacted material>",
+          "algorithmRef": "crypto/algorithm/ML-DSA-65@2.16.840.1.101.3.4.3.18"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:publicKeyAlgorithmOid",
+          "value": "2.16.840.1.101.3.4.3.18"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "certificate"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256",
+          "value": "280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256Base64",
+          "value": "KA0boN5OtEJ9mwUqtMHwdFb0M1loeEOmYok98w/ZNPM="
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    }
+  ],
+  "dependencies": []
+}
