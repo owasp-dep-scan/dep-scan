@@ -379,6 +379,13 @@ def _readiness(
         }
         if _version_source(facts):
             readiness["library"]["versionSource"] = _version_source(facts)
+            # A go.work line decides before the module's own go.mod does.
+            work_fact = {
+                "go-directive": "cdx:go:workGoDirective",
+                "toolchain-directive": "cdx:go:workToolchainDirective",
+            }.get(_version_source(facts) or "")
+            if work_fact:
+                readiness["library"]["versionFile"] = "go.work" if text(work_fact) else "go.mod"
         if text("cdx:crypto:pqc:librarySuccessorPurl"):
             readiness["library"]["successor"] = text("cdx:crypto:pqc:librarySuccessorPurl")
     elif subject in ("tls", "ssh", "protocol", "certificate", "service"):
@@ -415,6 +422,14 @@ def _readiness(
         toolchain = text("cdx:go:resolvedToolchain")
         if toolchain:
             readiness["tlsDefault"]["resolvedToolchain"] = toolchain
+        override = text("cdx:crypto:tls:defaultOverride") or ""
+        if override.startswith("godebug:"):
+            # The places go.mod or go.work states the setting that holds the
+            # default back, as cdxgen records them per setting.
+            setting = override[len("godebug:") :].partition("=")[0]
+            places = text(f"cdx:go:godebug:{setting}:sources")
+            if places:
+                readiness["tlsDefault"]["overrideSources"] = places
     elif subject == "tls":
         readiness["tlsDefault"] = {
             "notAssessed": "cdxgen wrote no TLS default for this stack and version"
@@ -1713,11 +1728,33 @@ def _finish_asset_row(
         ("cdx:crypto:tls:configuredHybridPq", "configuredHybridPq"),
         ("cdx:crypto:tls:pqOutcome", "pqOutcome"),
         ("cdx:crypto:ssh:kexAlgorithms", "sshKexAlgorithms"),
+        ("cdx:crypto:ssh:kexAlgorithmsMode", "sshKexMode"),
+        ("cdx:crypto:tls:configSource", "configSource"),
+        ("cdx:crypto:tls:settingSource", "settingSource"),
+        ("cdx:crypto:keyOrigin", "keyOrigin"),
         ("cdx:crypto:exposedBy", "exposedBy"),
     ):
         value = _text(facts.get(source))
         if value:
             row[target] = value
+    if row.get("kind") == "certificate":
+        # The certificate facts a re-issue step names: what the certificate
+        # is in its chain and what signed it.
+        certificate = {
+            field: _text(facts.get(source))
+            for field, source in (
+                ("role", "cdx:crypto:certRole"),
+                ("isCA", "cdx:crypto:isCA"),
+                ("selfSigned", "cdx:crypto:selfSigned"),
+                ("signatureAlgorithm", "cdx:crypto:signatureAlgorithm"),
+                ("publicKeyAlgorithmOid", "cdx:crypto:publicKeyAlgorithmOid"),
+                ("fingerprint", "cdx:crypto:fingerprint"),
+                ("notValidAfter", "notValidAfter"),
+            )
+            if _text(facts.get(source))
+        }
+        if certificate:
+            row["certificate"] = certificate
     deadline = _deadline(facts, policy)
     if deadline:
         row["deadline"] = deadline
@@ -2033,9 +2070,12 @@ def _dependency_rows(
         if isinstance(root, dict) and str(root.get("type") or "") == "container":
             # The reference the scan recorded for the image, as cdxgen's own
             # view names it, or else the container subject's name.
-            image = _first(_component_properties(metadata), "oci:image:RepoTag") or _text(
-                root.get("name")
-            )
+            image = _first(_component_properties(metadata), "oci:image:RepoTag")
+            if (
+                not image
+                and _first(_component_properties(metadata), "oci:image:config:present") != "false"
+            ):
+                image = _text(root.get("name"))
         for component in _flatten_components(document) + _flatten_services(document):
             props = _component_properties(component)
             keys = (
@@ -2071,6 +2111,9 @@ def _dependency_rows(
                 and root_props.get(_GO_ROOT_FACT)
             ):
                 facts.setdefault(_GO_ROOT_FACT, root_props[_GO_ROOT_FACT][0])
+                for work_fact in ("cdx:go:workGoDirective", "cdx:go:workToolchainDirective"):
+                    if root_props.get(work_fact):
+                        facts.setdefault(work_fact, root_props[work_fact][0])
             readiness = _readiness(
                 facts,
                 agility_anywhere=anywhere["agility"],
@@ -2122,6 +2165,8 @@ def _dependency_rows(
             step = _step_for(facts, [], name=name, base_image=image if os_package else None)
             if step:
                 row["step"] = step
+            if os_package and image:
+                row["image"] = image
             _attach_context(row, held, context, purl)
             rows.append(row)
     rows.sort(key=lambda row: _rank_key(row, context, policy) + (str(row.get("component") or ""),))

@@ -1,25 +1,30 @@
 """Tests for the migration plan of ``depscan crypto --plan``.
 
-The plan is built from the view document over the recorded scan
-``test/data/crypto-rows-scan`` (a real ``depscan scan --profile research
---checks crypto`` of the polyglot fixture) and over the recorded cdxgen
-CBOMs under ``test/data/crypto-pq-readiness/``, so the steps are read
-from real producer output, never from hand-built rows alone. The one
-hand-built document isolates the conflict case no recording carries.
+The plan is built from the view document over the recorded scans
+``test/data/crypto-rows-scan`` and ``test/data/crypto-progress`` (real
+``depscan scan --checks crypto`` output) and over the recorded cdxgen
+CBOMs under ``test/data/crypto-pq-readiness/`` (see its README), so every
+step is read from real producer output. A few tests change one field of a
+real row (a mitigation, a reach, a second location) to isolate a rule that
+no recording exercises; each says so.
 """
 
+import copy
 import json
 import os
+import re
 import shutil
 
 import pytest
+from analysis_lib.findings import schemas
 
 from depscan import api
 from depscan.lib import crypto_plan, crypto_view
-from analysis_lib.findings import schemas
 
-DATA = os.path.join(os.path.dirname(__file__), "data", "crypto-rows-scan")
-READY = os.path.join(os.path.dirname(__file__), "data", "crypto-pq-readiness")
+HERE = os.path.dirname(__file__)
+DATA = os.path.join(HERE, "data", "crypto-rows-scan")
+READY = os.path.join(HERE, "data", "crypto-pq-readiness")
+PROGRESS = os.path.join(HERE, "data", "crypto-progress")
 
 
 @pytest.fixture
@@ -35,25 +40,46 @@ def view_document():
     return crypto_view.view_for_result(result)
 
 
-def _ready_view(name):
+def _ready_view(name, **kwargs):
     with open(os.path.join(READY, name, f"{name}.cbom.json"), encoding="utf-8") as handle:
         document = json.load(handle)
-    return crypto_view.view([], [], None, documents=[document])
+    return crypto_view.view([], [], None, documents=[document], **kwargs)
+
+
+def _progress_view(name, **kwargs):
+    return crypto_view.view_for_result(api.load_scan(os.path.join(PROGRESS, name)), **kwargs)
+
+
+def _plan(name):
+    plan = crypto_plan.build_plan(_ready_view(name))
+    schemas.validate("depscan-crypto-plan", plan)
+    return plan
 
 
 def _by_kind(plan, kind):
     return [step for step in plan["steps"] if step["kind"] == kind]
 
 
+def _names(step):
+    return {asset["name"] for asset in step["assets"]}
+
+
+def _step(plan, step_id):
+    return next(step for step in plan["steps"] if step["id"] == step_id)
+
+
+# --- the recorded scans ------------------------------------------------------------
+
+
 def test_the_plan_of_the_recorded_scan_validates_and_ranks(view_document):
     plan = crypto_plan.build_plan(view_document)
     schemas.validate("depscan-crypto-plan", plan)
+    assert plan["outcome"] == "steps"
     kinds = [step["kind"] for step in plan["steps"]]
     order = [k for k in crypto_plan.KINDS if k in kinds]
     assert list(dict.fromkeys(kinds)) == order, "the steps rank by kind in the guidance's order"
-    for kind in order:
-        closes = [step["closes"] for step in plan["steps"] if step["kind"] == kind]
-        assert closes == sorted(closes, reverse=True), kind
+    ids = [step["id"] for step in plan["steps"]]
+    assert ids == [f"step-{n:03d}" for n in range(1, len(ids) + 1)]
 
 
 def test_every_migration_finding_sits_under_exactly_one_step(view_document):
@@ -70,178 +96,460 @@ def test_every_migration_finding_sits_under_exactly_one_step(view_document):
         assert finding["id"] in resolved, f"{finding['rule']} is under no step"
     cert_step = next(step for step in plan["steps"] if step["resolves"] == [migration[0]["id"]])
     assert cert_step["kind"] == "re-issue"
-    # The step names the actions its assets sit under, in cdxgen's ids
-    # from crypto_actions.
-    assert "ca" in cert_step["assets"][0]["actions"]
-    assert "resign" in cert_step["assets"][0]["actions"]
+    assert cert_step["closes"] == 1
+    # The step names the actions its assets sit under, in cdxgen's ids.
+    certificate = next(a for a in cert_step["assets"] if a["kind"] == "certificate")
+    assert "ca" in certificate["actions"] and "resign" in certificate["actions"]
     action_ids = ("inventory", "tls", "ca", "resign", "update", "triage")
     for step in plan["steps"]:
         for asset in step["assets"]:
             assert all(action in action_ids for action in asset.get("actions") or [])
 
 
-def test_every_step_names_the_cdxgen_fact_it_rests_on(view_document):
-    plan = crypto_plan.build_plan(view_document)
-    for step in plan["steps"]:
-        if step["kind"] == "isolate":
-            assert "depscan.toml" in step["source"] or "decision" in step["source"]
+_FACT = re.compile(r"^[A-Za-z][\w.\[\]]*(:[\w.\[\]]+)*=\S")
+
+
+def test_every_step_names_the_cdxgen_property_it_rests_on():
+    names = ["go-1.22", "go-ssh", "go-work", "go-godebug", "openssh-image", "openssl-image"]
+    names += ["bouncycastle-jdk15on", "keys-files", "keys-js", "tls-config-image"]
+    plans = [_plan(name) for name in names]
+    plans.append(crypto_plan.build_plan(_progress_view("tls-baseline")))
+    plans.append(crypto_plan.build_plan(crypto_view.view_for_result(api.load_scan(DATA))))
+    seen = 0
+    for plan in plans:
+        for step in plan["steps"]:
+            seen += 1
+            assert _FACT.match(step["fact"]), (step["id"], step["fact"])
+            assert step["fact"].startswith("cdx:"), (step["id"], step["fact"])
+            assert "cdx:crypto" in step["source"], (step["id"], step["source"])
+            assert step["command"], step["id"]
+    assert seen >= 20, "the plans hold steps of every kind the facts name"
+
+
+def test_no_plan_cites_the_cdxgen_defects_that_are_fixed():
+    for name in os.listdir(READY):
+        if os.path.isfile(os.path.join(READY, name)):
             continue
-        assert step["fact"], step["id"]
-        assert "cdxgen" in step["source"], step["id"]
-        assert step["command"], step["id"]
+        plan = _plan(name)
+        assert "5083" not in json.dumps(plan), name
 
 
-def test_the_go_directive_step_carries_the_toolchain_caveat():
-    plan = crypto_plan.build_plan(_ready_view("go-1.22"))
+# --- Go -------------------------------------------------------------------------------
+
+
+def test_the_go_directive_step_is_one_step_for_one_edit():
+    plan = _plan("go-1.22")
+    assert len(plan["steps"]) == 1, "the TLS row, the module and the standard library are one edit"
+    step = plan["steps"][0]
+    assert step["kind"] == "upgrade-runtime"
+    assert step["title"] == "Raise the go directive in go.mod to 1.24.0 or later"
+    assert step["command"] == 'raise the "go" directive in go.mod to 1.24.0 or later'
+    assert step["fact"] == "cdx:crypto:tls:defaultOverride=go-directive:go1.22"
+    assert {"TLS", "example.com/x", "stdlib"} <= _names(step)
+    assert "caveat" not in step, "cdxgen derives the standard library facts from the directive"
+
+
+def test_a_go_work_line_is_raised_in_go_work_not_in_the_module():
+    plan = _plan("go-work")
+    assert len(plan["steps"]) == 1
+    step = plan["steps"][0]
+    assert step["kind"] == "upgrade-runtime"
+    assert step["command"] == 'raise the "go" directive in go.work to 1.24.0 or later'
+    assert step["fact"] == "cdx:crypto:tls:defaultOverride=go-work-directive:go1.22"
+    assert {"example.com/work", "stdlib"} <= _names(step)
+    assert "upgrade example.com" not in json.dumps(plan)
+
+
+def test_a_godebug_setting_is_removed_not_upgraded_past():
+    plan = _plan("go-godebug")
+    assert not _by_kind(plan, "upgrade-runtime"), "the module is already at 1.24"
+    assert not _by_kind(plan, "upgrade-library")
+    settings = _by_kind(plan, "change-setting")
+    assert len(settings) == 1
+    step = settings[0]
+    assert step["command"] == "remove the godebug setting tlsmlkem=0 at go.mod:5"
+    assert step["fact"] == "cdx:crypto:tls:defaultOverride=godebug:tlsmlkem=0"
+    assert {"TLS", "example.com/gd"} <= _names(step)
+
+
+def test_a_toolchain_directive_leaves_only_the_go_line_to_raise():
+    plan = _plan("go-toolchain")
+    assert len(plan["steps"]) == 1, "the standard library follows the toolchain line and is ready"
+    assert plan["steps"][0]["command"] == 'raise the "go" directive in go.mod to 1.24.0 or later'
+    assert "1.27.5" in plan["steps"][0]["detail"], "the resolved toolchain is named"
+
+
+def test_a_go_module_without_an_override_property_takes_one_step():
+    plan = _plan("go-ssh")
     runtime = _by_kind(plan, "upgrade-runtime")
-    assert len(runtime) == 1
-    step = runtime[0]
-    assert "go" in step["title"].lower() and "directive" in step["title"].lower()
-    assert "go.mod" in step["command"]
-    assert "cdxgen#5083" in step["caveat"]
-    # The library step names the standard library under its own name.
-    library = _by_kind(plan, "upgrade-library")
-    assert library and library[0]["command"] == "move to stdlib 1.24 or later"
+    assert len(runtime) == 1, "the TLS row, the module and the standard library are one step"
+    assert runtime[0]["command"] == 'raise the "go" directive in go.mod to 1.24.0 or later'
+    assert not _by_kind(plan, "upgrade-library")
+
+
+def test_a_go_module_already_hybrid_has_nothing_to_do():
+    plan = _plan("go-1.24")
+    assert plan["steps"] == []
+    assert plan["outcome"] == "nothing-to-do"
+    assert plan["inventory"]["assets"] + plan["inventory"]["dependencies"] > 0
+
+
+# --- images and hosts -----------------------------------------------------------------
 
 
 def test_an_image_on_openssl_3_0_gets_one_base_image_step():
-    plan = crypto_plan.build_plan(_ready_view("openssl-image"))
-    runtime = _by_kind(plan, "upgrade-runtime")
-    assert len(runtime) == 1, "one base image is one step"
-    step = runtime[0]
-    assert "openssl-image" in step["title"]
-    assert "3.5.0" in step["command"]
-    names = {asset["name"] for asset in step["assets"]}
-    assert {"openssl", "libssl3", "nginx", "python3.10"} <= names, (
+    plan = _plan("openssl-image")
+    assert len(plan["steps"]) == 1, "one base image is one step"
+    step = plan["steps"][0]
+    assert step["kind"] == "upgrade-runtime"
+    assert step["command"] == (
+        "move the base image openssl-fixture:3.0 to one that ships openssl 3.5.0 or later"
+    )
+    assert step["fact"] == "cdx:crypto:tls:hybridPqFrom=3.5.0"
+    assert "@>=" not in json.dumps(step["command"]), "the data-file selector is not a library name"
+    assert {"openssl", "libssl3", "nginx", "python3.10"} <= _names(step), (
         "the step covers every package that takes the system default"
     )
 
 
-def test_the_superseded_bouncycastle_artifact_is_not_assessed():
-    plan = crypto_plan.build_plan(_ready_view("bouncycastle-jdk15on"))
-    assert not _by_kind(plan, "upgrade-library"), "no step can name a followable target"
-    entry = plan["notAssessed"][0]
-    assert entry["subject"] == "bcprov-jdk15on"
-    assert "cdxgen#5083" in entry["reason"]
+def test_the_base_image_comes_from_the_image_fact_not_from_the_step_text():
+    view = _ready_view("openssl-image")
+    for row in view["dependencies"]:
+        row["step"] = "something else entirely"
+    plan = crypto_plan.build_plan(view)
+    assert [step["kind"] for step in plan["steps"]] == ["upgrade-runtime"]
+    assert "openssl-fixture:3.0" in plan["steps"][0]["command"]
 
 
-def test_the_openssh_image_states_the_missing_hybrid_version():
-    plan = crypto_plan.build_plan(_ready_view("openssh-image"))
+def test_a_directory_scan_names_the_library_to_upgrade_once():
+    plan = _plan("openssl-rootfs")
+    assert len(plan["steps"]) == 1, "four packages inherit one OpenSSL"
+    step = plan["steps"][0]
+    assert step["kind"] == "upgrade-library"
+    assert step["command"] == "upgrade openssl to 3.5.0 or later"
+    assert {"openssl", "libssl3", "nginx", "python3.10"} <= _names(step)
+    assert "rootfs" not in step["title"], "the directory name is not an image"
+
+
+def test_packages_that_inherit_the_default_never_get_their_own_upgrade():
+    # The same image with its image reference taken away (a change of
+    # one field of the real rows): the step names the supplying library,
+    # never "upgrade nginx to 3.5.0".
+    view = _ready_view("openssl-image")
+    for row in view["dependencies"]:
+        row.pop("image", None)
+        row["step"] = None
+    plan = crypto_plan.build_plan(view)
+    assert [step["command"] for step in plan["steps"]] == ["upgrade openssl to 3.5.0 or later"]
+
+
+def test_the_openssh_image_gets_the_base_image_step_cdxgen_composes():
+    plan = _plan("openssh-image")
+    runtime = _by_kind(plan, "upgrade-runtime")
+    assert len(runtime) == 1
+    step = runtime[0]
+    assert step["fact"] == "cdx:crypto:ssh:hybridPqFrom=9.0"
+    assert step["command"] == (
+        "move the base image sshd-fixture:8.9 to one that ships openssh-server 9.0 or "
+        "later (https://www.openssh.com/txt/release-9.0)"
+    )
+    assert "openssh@>=9.0,<9.9" in step["source"], "the table row cdxgen cites is named"
+    assert "openssh-server" in _names(step)
     subjects = {entry["subject"] for entry in plan["notAssessed"]}
-    assert {"openssh", "openssh-server"} <= subjects
-    for entry in plan["notAssessed"]:
-        if entry["subject"] in ("openssh", "openssh-server"):
-            assert "cdxgen#5083" in entry["reason"]
-    # The use with a replacement still takes its step.
-    assert _by_kind(plan, "change-code")
+    assert "openssh-server" not in subjects, "the version is stated now, not missing"
 
 
-def test_the_keys_fixture_steps_cover_the_uses_and_the_key():
-    plan = crypto_plan.build_plan(_ready_view("keys-js"))
-    kinds = [step["kind"] for step in plan["steps"]]
-    assert "change-code" in kinds and "re-issue" in kinds
-    code = _by_kind(plan, "change-code")
-    assert any("generateKeyPairSync" in step["command"] for step in code), (
-        "the replacement API the toolchain names rides in the command"
+def test_an_rpm_openssh_says_the_system_crypto_policy_may_override_the_default():
+    # cdxgen writes cdx:crypto:ssh:cryptoPolicyMayOverride on Red Hat family
+    # OpenSSH packages; no recording carries an RPM image, so the real
+    # row of the Ubuntu image is given the fact the view reads from it.
+    view = _ready_view("openssh-image")
+    row = next(r for r in view["dependencies"] if r["name"] == "openssh-server")
+    row["readiness"]["sshDefault"]["cryptoPolicyMayOverride"] = True
+    plan = crypto_plan.build_plan(view)
+    step = _by_kind(plan, "upgrade-runtime")[0]
+    assert "system crypto policy may replace the upstream default" in step["caveat"]
+
+
+def test_a_host_openssh_is_a_library_upgrade():
+    view = _ready_view("openssh-image")
+    for row in view["dependencies"]:
+        row.pop("image", None)
+    plan = crypto_plan.build_plan(view)
+    library = _by_kind(plan, "upgrade-library")
+    assert [step["command"] for step in library] == [
+        "move to openssh-server 9.0 or later (https://www.openssh.com/txt/release-9.0)"
+    ]
+    assert not _by_kind(plan, "upgrade-runtime")
+
+
+# --- libraries ------------------------------------------------------------------------
+
+
+def test_the_discontinued_bouncycastle_artifact_names_its_successor_purl():
+    plan = _plan("bouncycastle-jdk15on")
+    assert len(plan["steps"]) == 1
+    step = plan["steps"][0]
+    assert step["kind"] == "upgrade-library"
+    assert step["fact"] == (
+        "cdx:crypto:pqc:librarySuccessorPurl=pkg:maven/org.bouncycastle/bcprov-jdk18on@1.79?type=jar"
+    )
+    assert step["command"] == (
+        "replace bcprov-jdk15on with org.bouncycastle:bcprov-jdk18on 1.79 or later"
+    )
+    assert not [e for e in plan["notAssessed"] if e["subject"] == "bcprov-jdk15on"]
+
+
+def test_a_jdk15on_artifact_without_a_successor_fact_is_not_guessed_at():
+    # Remove the successor purl from the real row: the plan then states the
+    # plain move and does not treat the artifact name's suffix as a fact.
+    view = _ready_view("bouncycastle-jdk15on")
+    row = view["dependencies"][0]
+    del row["readiness"]["library"]["successor"]
+    plan = crypto_plan.build_plan(view)
+    assert plan["steps"][0]["command"] == "move to bcprov-jdk15on 1.79 or later"
+    assert plan["steps"][0]["fact"] == "cdx:crypto:pqc:libraryReadyFrom=1.79"
+    assert "installed 1.70" in plan["steps"][0]["detail"]
+
+
+def test_the_installed_version_is_not_part_of_the_fact():
+    plan = _plan("bouncycastle")
+    step = plan["steps"][0]
+    assert step["fact"] == "cdx:crypto:pqc:libraryReadyFrom=1.79"
+    assert "installed 1.78.1" in step["detail"]
+
+
+# --- settings -------------------------------------------------------------------------
+
+
+def test_a_tls_setting_names_the_directive_the_file_and_the_value():
+    plan = crypto_plan.build_plan(_progress_view("tls-baseline"))
+    settings = _by_kind(plan, "change-setting")
+    assert len(settings) == 1
+    step = settings[0]
+    assert step["command"].startswith(
+        "in openssl.cnf:10 set Groups so that X25519MLKEM768 is first"
+    )
+    assert step["fact"] == "cdx:crypto:tls:configuredGroups=x25519,secp256r1"
+    assert "openssl-cnf" in step["source"]
+    # The ECDH use at openssl.cnf:12 is this same line's setting, not code.
+    assert {"openssl.cnf", "ECDH"} <= _names(step)
+    assert step["closes"] == 2
+    assert not [s for s in _by_kind(plan, "change-code") if "openssl.cnf" in s["command"]]
+
+
+def test_the_cnsa_profile_changes_the_setting_the_plan_asks_for():
+    default = crypto_plan.build_plan(_progress_view("tls-baseline"))
+    cnsa = crypto_plan.build_plan(_progress_view("tls-baseline", policy="cnsa-2.0"))
+    assert cnsa["policy"] == "cnsa-2.0"
+    assert "X25519MLKEM768" in _by_kind(default, "change-setting")[0]["command"]
+    assert "MLKEM1024" in _by_kind(cnsa, "change-setting")[0]["command"]
+    assert "MLKEM1024" not in json.dumps(default)
+    assert (
+        "ML-KEM alone is suggested only under the CNSA 2.0 profile"
+        in (_by_kind(default, "change-setting")[0]["detail"])
     )
 
 
-def test_a_setting_and_a_library_upgrade_depend_on_each_other():
-    # Hand-built to isolate the conflict: no recorded fixture pairs a
-    # configured classical TLS endpoint with a providing library below its
-    # first post-quantum version. The shapes are the view's own.
-    view = {
-        "policy": "nist-ir-8547",
-        "project": "conflict-fixture",
-        "assets": [
-            {
-                "type": "crypto-asset",
-                "identity": "kind=protocol;name=tls",
-                "name": "tls.conf",
-                "kind": "protocol",
-                "protocol": "tls",
-                "actions": ["inventory", "tls"],
-                "locations": [{"file": "tls.conf", "line": 3}],
-                "configuredHybridPq": "false",
-                "configuredGroups": "x25519,secp256r1",
-                "findings": [],
-                "readiness": {
-                    "library": {
-                        "readyFrom": "1.79",
-                        "hasPqApi": False,
-                        "component": "pkg:maven/bc/bcprov@1.70",
-                    },
-                },
-            }
-        ],
-        "dependencies": [
-            {
-                "name": "bcprov",
-                "component": "pkg:maven/bc/bcprov@1.70",
-                "pqReadyFrom": "1.79",
-                "libraryHasPqApi": "false",
-                "actions": ["update"],
-                "readiness": {},
-                "findings": [],
-            }
-        ],
-        "findings": [],
-        "notAssessed": [],
-        "coverage": {},
-    }
+def test_a_hybrid_setting_with_a_classical_fallback_gets_no_code_step():
+    plan = crypto_plan.build_plan(_progress_view("tls-hybrid"))
+    assert not _by_kind(plan, "change-code")
+    assert not _by_kind(plan, "change-setting")
+    subjects = {entry["subject"]: entry["reason"] for entry in plan["notAssessed"]}
+    assert "already offers a hybrid group" in subjects["ECDH"]
+    # The finding on that use is counted, never dropped.
+    assert "1 migration finding(s)" in subjects["migration findings"]
+
+
+def test_an_ssh_setting_is_a_kex_list_edit_not_an_algorithm_replacement():
+    for name in ("openssh", "go-ssh", "openssh-image"):
+        plan = _plan(name)
+        settings = _by_kind(plan, "change-setting")
+        assert len(settings) == 1, name
+        step = settings[0]
+        assert "KexAlgorithms" in step["command"], name
+        assert "ML-KEM" not in step["command"], "sshd takes no algorithm name like ML-KEM-768"
+        assert step["fact"] == (
+            "cdx:crypto:ssh:kexAlgorithms=curve25519-sha256,diffie-hellman-group14-sha256"
+        )
+        assert {"FFDH-2048", "x25519"} <= _names(step), "both uses are covered and named"
+        assert not _by_kind(plan, "change-code"), name
+
+
+def test_an_ssh_default_cdxgen_cannot_state_is_not_assessed_with_its_reason():
+    plan = _plan("openssh-defaults")
+    entries = [entry for entry in plan["notAssessed"] if entry["subject"] == "sshd_config"]
+    assert entries and "not assessed" in entries[0]["reason"]
+    assert "KexAlgorithms" in entries[0]["reason"] or "OpenSSH" in entries[0]["reason"]
+    assert plan["steps"] == []
+
+
+# --- conflicts ------------------------------------------------------------------------
+
+
+def test_a_setting_that_needs_the_library_upgrade_is_flagged_with_the_right_steps():
+    plan = _plan("tls-config-image")
+    assert len(plan["conflicts"]) == 2
+    image = _by_kind(plan, "upgrade-runtime")
+    assert len(image) == 1
+    for conflict in plan["conflicts"]:
+        setting_id, upgrade_id = conflict["steps"]
+        setting = _step(plan, setting_id)
+        assert setting["kind"] == "change-setting"
+        assert _step(plan, upgrade_id) is image[0]
+        assert conflict["asset"] == setting["assets"][0]["name"]
+        assert conflict["peerReadyFrom"] == "3.5.0"
+        assert "depend on each other" in conflict["reason"]
+        assert setting_id in conflict["reason"] and upgrade_id in conflict["reason"]
+    assets = {conflict["asset"] for conflict in plan["conflicts"]}
+    assert assets == {"openssl.cnf", "nginx.conf"}
+    nginx = next(c for c in plan["conflicts"] if c["asset"] == "nginx.conf")
+    assert "nginx" in nginx["reason"] and "libssl3" not in nginx["reason"]
+
+
+def test_conflicts_are_computed_after_the_steps_are_numbered():
+    # Give the second setting step a finding so that the sort moves it: the
+    # ids a conflict names must be the final ones.
+    view = _ready_view("tls-config-image")
+    finding = {"id": "dsf1:probe", "rule": "CBS-007", "kind": "migration"}
+    nginx = next(r for r in view["assets"] if r["name"] == "nginx.conf")
+    nginx["findings"] = [finding]
+    view["findings"] = [finding]
     plan = crypto_plan.build_plan(view)
     schemas.validate("depscan-crypto-plan", plan)
-    assert _by_kind(plan, "change-setting") and _by_kind(plan, "upgrade-library")
-    assert len(plan["conflicts"]) == 1
-    conflict = plan["conflicts"][0]
-    assert len(conflict["steps"]) == 2
-    ids = {step["id"] for step in plan["steps"]}
-    assert set(conflict["steps"]) <= ids
-    assert conflict["peerReadyFrom"] == "1.79"
-    assert "cannot negotiate" in conflict["reason"]
+    first_setting = _by_kind(plan, "change-setting")[0]
+    assert first_setting["assets"][0]["name"] == "nginx.conf", (
+        "the step that closes one goes first"
+    )
+    for conflict in plan["conflicts"]:
+        setting = _step(plan, conflict["steps"][0])
+        assert setting["assets"][0]["name"] == conflict["asset"]
 
 
-def test_a_conflict_without_a_partner_step_is_flagged_alone():
-    view = {
-        "policy": "nist-ir-8547",
-        "project": "conflict-fixture",
-        "assets": [
-            {
-                "type": "crypto-asset",
-                "identity": "kind=protocol;name=tls",
-                "name": "tls.conf",
-                "kind": "protocol",
-                "protocol": "tls",
-                "actions": ["inventory", "tls"],
-                "locations": [{"file": "tls.conf", "line": 3}],
-                "configuredHybridPq": "false",
-                "configuredGroups": "x25519",
-                "findings": [],
-                "readiness": {
-                    "library": {
-                        "readyFrom": "3.5.0",
-                        "hasPqApi": False,
-                        "component": "pkg:generic/openssl@3.0",
-                    },
-                },
-            }
-        ],
-        "dependencies": [],
-        "findings": [],
-        "notAssessed": [],
-        "coverage": {},
-    }
+def test_a_setting_without_a_stack_default_to_wait_for_has_no_conflict():
+    assert crypto_plan.build_plan(_progress_view("tls-baseline"))["conflicts"] == []
+    assert _plan("openssl-image")["conflicts"] == []
+
+
+# --- certificates and keys ------------------------------------------------------------
+
+
+def test_a_post_quantum_certificate_takes_no_reissue_step():
+    plan = _plan("pq-certificate")
+    assert plan["steps"] == []
+    assert plan["outcome"] == "nothing-to-do"
+    assert plan["inventory"]["assets"] == 3
+
+
+def test_one_certificate_is_one_step_with_its_chain_facts():
+    plan = crypto_plan.build_plan(_progress_view("tls-baseline"))
+    reissue = _by_kind(plan, "re-issue")
+    assert len(reissue) == 1, "the certificate, its key and its algorithms are one step"
+    step = reissue[0]
+    assert step["title"] == "Re-issue the certificate progress-fixture.invalid (certs/server.crt)"
+    assert step["fact"] == "cdx:crypto:signatureAlgorithm=SHA256-RSA"
+    assert "root certificate" in step["detail"] and "a CA" in step["detail"]
+    assert "valid until 2030-03-31" in step["detail"]
+    assert step["command"].startswith("re-issue certs/server.crt")
+    assert "every certificate it signs" in step["command"]
+    assert _names(step) >= {"progress-fixture.invalid", "RSA-2048", "SHA256-RSA"}
+    for other in plan["steps"]:
+        if other is not step:
+            assert "certs/server.crt" not in json.dumps(other["assets"]), (
+                "no other step covers the same certificate file"
+            )
+
+
+def test_key_files_are_re_issued_one_step_per_file_and_never_replaced_as_code():
+    plan = _plan("keys-files")
+    assert not _by_kind(plan, "change-code")
+    files = sorted(step["title"] for step in _by_kind(plan, "re-issue"))
+    assert files == [
+        "Re-issue RSA-2048 (server.pub)",
+        "Re-issue ec.key (ec.key)",
+        "Re-issue server.key (server.key)",
+    ]
+
+
+def test_a_key_a_program_generates_follows_the_code_step_of_its_line():
+    plan = _plan("keys-js")
+    assert not _by_kind(plan, "re-issue")
+    rsa = next(s for s in _by_kind(plan, "change-code") if "RSA-2048" in s["title"])
+    assert {"private-key@app.js:6:34", "public-key@app.js:6:34"} <= _names(rsa)
+    sha = next(s for s in _by_kind(plan, "change-code") if "SHA256-RSA" in s["title"])
+    assert not any(name.startswith("private-key") for name in _names(sha))
+
+
+# --- code and grouping ----------------------------------------------------------------
+
+
+def test_the_code_step_states_the_api_runtime_and_every_place():
+    plan = _plan("keys-js")
+    sha = next(s for s in _by_kind(plan, "change-code") if "SHA256-RSA" in s["title"])
+    assert sha["command"] == (
+        "replace SHA256-RSA with ML-DSA-65 using generateKeyPairSync('ml-dsa-65') "
+        "(from node@24.6.0); uses at app.js:7"
+    )
+    # A second place of the same use (one field of a real row changed) is
+    # in the one step and in its command, not dropped.
+    view = _ready_view("keys-js")
+    row = next(r for r in view["assets"] if r["name"] == "SHA256-RSA")
+    other = copy.deepcopy(row)
+    other["locations"] = [{"file": "app.js", "line": 40}]
+    other["identity"] = row["identity"] + ";probe=1"
+    view["assets"].append(other)
     plan = crypto_plan.build_plan(view)
-    assert len(plan["conflicts"]) == 1
-    conflict = plan["conflicts"][0]
-    assert len(conflict["steps"]) == 1
-    assert "no step in this plan upgrades it" in conflict["reason"]
+    sha = next(s for s in _by_kind(plan, "change-code") if "SHA256-RSA" in s["title"])
+    assert sha["command"].endswith("uses at app.js:7, app.js:40")
+    assert len([s for s in _by_kind(plan, "change-code") if "SHA256-RSA" in s["title"]]) == 1
 
 
-def test_a_use_without_a_toolchain_fact_states_it(view_document):
-    # The recorded scan holds no row the facts cannot step for; a triage
-    # row without a replacement does, and the plan says so. Hand-built to
-    # isolate the state.
+def test_the_step_deadline_is_the_earliest_of_its_rows():
+    view = _ready_view("keys-js")
+    row = next(r for r in view["assets"] if r["name"] == "SHA256-RSA")
+    other = copy.deepcopy(row)
+    other["deadline"] = "2030"
+    other["locations"] = [{"file": "app.js", "line": 40}]
+    other["identity"] = row["identity"] + ";probe=1"
+    view["assets"].append(other)
+    plan = crypto_plan.build_plan(view)
+    sha = next(s for s in _by_kind(plan, "change-code") if "SHA256-RSA" in s["title"])
+    assert row["deadline"] == "2035" and sha["deadline"] == "2030"
+    view["assets"].reverse()
+    plan = crypto_plan.build_plan(view)
+    sha = next(s for s in _by_kind(plan, "change-code") if "SHA256-RSA" in s["title"])
+    assert sha["deadline"] == "2030", "the order of the rows does not decide the deadline"
+
+
+def test_a_mitigation_does_not_turn_the_step_into_isolate():
+    # One field of a real row changed: a decision's mitigation (hardware
+    # refresh) recorded on a use that still has a replacement.
+    view = _ready_view("keys-js")
+    row = next(r for r in view["assets"] if r["name"] == "RSA-2048" and r["kind"] == "algorithm")
+    row["mitigation"] = "hardware refresh in Q3"
+    plan = crypto_plan.build_plan(view)
+    assert not _by_kind(plan, "isolate")
+    code = next(s for s in _by_kind(plan, "change-code") if "RSA-2048" in s["title"])
+    assert "ML-KEM-768" in code["command"]
+    assert "mitigation recorded: hardware refresh in Q3" in code["detail"]
+
+
+def test_what_the_project_marks_not_upgradable_is_isolated():
+    view = _ready_view("keys-js")
+    row = next(r for r in view["assets"] if r["name"] == "RSA-2048" and r["kind"] == "algorithm")
+    row["nonUpgradable"] = "vendor firmware"
+    plan = crypto_plan.build_plan(view)
+    isolate = _by_kind(plan, "isolate")
+    assert len(isolate) == 1
+    assert "vendor firmware" in isolate[0]["command"]
+    assert "depscan.toml" in isolate[0]["source"]
+    assert isolate[0]["fact"] == "[crypto].non_upgradable=vendor firmware"
+    assert not [s for s in _by_kind(plan, "change-code") if "RSA-2048" in s["title"]]
+
+
+def test_a_use_without_a_toolchain_fact_states_it():
+    # Hand-built to isolate the state: no recording carries a triage use
+    # that cdxgen gives no replacement for.
     view = {
         "policy": "nist-ir-8547",
         "project": "triage-fixture",
@@ -264,10 +572,129 @@ def test_a_use_without_a_toolchain_fact_states_it(view_document):
         "coverage": {},
     }
     plan = crypto_plan.build_plan(view)
+    schemas.validate("depscan-crypto-plan", plan)
     assert plan["steps"] == []
+    assert plan["outcome"] == "nothing-to-do"
     assert plan["notAssessed"][0]["subject"] == "FFDH-2048"
     assert "no replacement" in plan["notAssessed"][0]["reason"]
     assert plan["notAssessed"][0]["action"] == "triage"
+
+
+# --- ranking --------------------------------------------------------------------------
+
+
+def _code_titles(plan):
+    return [step["title"].split(" with ")[0] for step in _by_kind(plan, "change-code")]
+
+
+def test_ranking_inside_a_kind_follows_function_and_not_the_alphabet():
+    # keys-js: "RSA-2048" sorts before "SHA256-RSA", but the signature use
+    # has a function and the key use has none, so it ranks first.
+    plan = _plan("keys-js")
+    assert _code_titles(plan) == ["Replace SHA256-RSA", "Replace RSA-2048"]
+    assert _code_titles(plan) != sorted(_code_titles(plan))
+
+
+def test_the_data_lifetime_moves_key_establishment_ahead_of_signatures():
+    def titles(lifetime):
+        view = _ready_view("keys-js", project_context={"data_lifetime_years": lifetime})
+        for row in view["assets"]:
+            if row["name"] == "RSA-2048":
+                row["function"] = "key-agree"
+        return _code_titles(crypto_plan.build_plan(view))
+
+    assert titles(30) == ["Replace RSA-2048", "Replace SHA256-RSA"], (
+        "long-lived data is harvested now, so key establishment goes first"
+    )
+    assert titles(1) == ["Replace SHA256-RSA", "Replace RSA-2048"], (
+        "data that need not stay secret that long lets the signatures go first"
+    )
+
+
+def test_exposure_and_reach_move_a_step_up_inside_its_kind():
+    view = _ready_view("keys-js")
+    for row in view["assets"]:
+        row["function"] = "signature"
+    sha = next(r for r in view["assets"] if r["name"] == "SHA256-RSA")
+    assert _code_titles(crypto_plan.build_plan(view))[0] == "Replace RSA-2048", "the alphabet"
+    sha["exposure"] = "proven"
+    assert _code_titles(crypto_plan.build_plan(view))[0] == "Replace SHA256-RSA", "exposure"
+    del sha["exposure"]
+    sha["reach"] = "proven"
+    assert _code_titles(crypto_plan.build_plan(view))[0] == "Replace SHA256-RSA", "reach"
+
+
+def test_a_step_that_closes_more_findings_comes_first_inside_its_kind():
+    view = _ready_view("keys-js")
+    rsa = next(r for r in view["assets"] if r["name"] == "RSA-2048" and r["kind"] == "algorithm")
+    finding = {"id": "dsf1:one", "rule": "PQC-001", "kind": "migration"}
+    rsa["findings"] = [finding]
+    view["findings"] = [finding]
+    assert _code_titles(crypto_plan.build_plan(view))[0] == "Replace RSA-2048"
+
+
+# --- empty and partial states ---------------------------------------------------------
+
+
+def test_a_plan_with_nothing_to_do_says_so_in_every_rendering():
+    from rich.console import Console
+
+    plan = _plan("go-1.24")
+    buffer = io_buffer()
+    crypto_plan.print_plan(plan, Console(file=buffer, width=120, color_system=None))
+    text = buffer.getvalue()
+    assert "no step is needed" in text
+    assert "Kind Step" not in text, "no header row of an empty table"
+    markdown = crypto_plan.plan_markdown(plan)
+    assert "no step is needed" in markdown
+    assert "No step could be composed" not in markdown
+
+
+def io_buffer():
+    import io
+
+    return io.StringIO()
+
+
+def test_the_plan_carries_the_views_not_assessed_rows(view_document):
+    plan = crypto_plan.build_plan(view_document)
+    subjects = {entry["subject"] for entry in plan["notAssessed"]}
+    assert {"java", "kotlin", "python"} <= subjects, "three languages no producer read"
+    assert all(entry["reason"] for entry in plan["notAssessed"])
+    assert plan["outcome"] == "steps"
+
+
+def test_the_plan_states_how_many_assets_the_policy_kept_in_the_inventory():
+    view = _progress_view("tls-baseline", policy="cnsa-2.0")
+    expected = view["policySelection"]["keptInInventoryOnly"]
+    plan = crypto_plan.build_plan(view)
+    assert plan["inventory"]["keptInInventoryOnly"] == expected
+    # Set aside by the policy (one field of a real view changed): the
+    # count rides on the plan and on both readable renderings.
+    view["policySelection"]["keptInInventoryOnly"] = 3
+    plan = crypto_plan.build_plan(view)
+    assert plan["inventory"]["keptInInventoryOnly"] == 3
+    assert "3 asset(s) the policy did not select" in crypto_plan.plan_markdown(plan)
+
+
+def test_the_effort_is_read_where_cdxgen_wrote_it_and_cited_where_it_did_not():
+    with_agility = _plan("keys-js")
+    assert any(step.get("effort") for step in with_agility["steps"])
+    assert not [e for e in with_agility["notAssessed"] if e["subject"] == "effort"]
+    without = crypto_plan.build_plan(_progress_view("tls-baseline"))
+    effort = [e for e in without["notAssessed"] if e["subject"] == "effort"]
+    assert effort and effort[0]["issue"] == "cdxgen#4968"
+
+
+def test_a_migration_finding_on_two_rows_is_counted_once():
+    # One finding attached to two rows (a change to the real rows): it is
+    # stepped once and the unstepped count never goes negative.
+    view = crypto_view.view_for_result(api.load_scan(DATA))
+    finding = next(f for f in view["findings"] if f["kind"] == "migration")
+    extra = next(r for r in view["assets"] if r["name"] == "SHA256-RSA")
+    extra["findings"] = [dict(finding)]
+    plan = crypto_plan.build_plan(view)
+    assert not [e for e in plan["notAssessed"] if e["subject"] == "migration findings"]
 
 
 def test_the_plan_of_a_scan_without_crypto_states_why(recorded_scan):
@@ -300,8 +727,68 @@ def test_the_plan_of_a_scan_without_crypto_states_why(recorded_scan):
     document = crypto_view.view_for_result(result)
     plan = crypto_plan.build_plan(document)
     assert plan["steps"] == []
+    assert plan["outcome"] == "not-assessed"
     assert plan["notAssessed"] and "did not run" in plan["notAssessed"][0]["reason"]
     schemas.validate("depscan-crypto-plan", plan)
+
+
+# --- Markdown -------------------------------------------------------------------------
+
+
+def test_scanned_text_cannot_open_a_heading_or_close_a_code_span_in_markdown():
+    view = _ready_view("keys-js")
+    hostile = "a`b\n## Injected heading\n[x](http://evil.invalid) <b>.js"
+    for row in view["assets"]:
+        if row["name"] == "RSA-2048" and row["kind"] == "algorithm":
+            row["locations"] = [{"file": hostile, "line": 1}]
+            row["name"] = "RSA-2048 *bold* _it_"
+    plan = crypto_plan.build_plan(view)
+    markdown = crypto_plan.plan_markdown(plan)
+    lines = markdown.splitlines()
+    assert not [line for line in lines if line.startswith("## Injected")]
+    assert [line for line in lines if line.startswith("## ")], "the kind headings stay"
+    command = next(line for line in lines if "Command:" in line and "RSA-2048" in line)
+    # The code span is fenced longer than the backtick it holds, on one line.
+    assert "``" in command and "Injected" in command
+    # Outside a code span nothing the scan supplied is live Markdown or HTML.
+    outside = "\n".join(re.sub(r"(`+).+?\1", "", line) for line in lines)
+    assert "[x](http" not in outside and "<b>" not in outside
+    assert "*bold*" not in outside and "\\*bold\\*" in outside
+
+
+def test_markdown_separates_the_kinds_with_blank_lines():
+    markdown = crypto_plan.plan_markdown(_plan("go-ssh"))
+    lines = markdown.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("## ") and index:
+            assert lines[index - 1] == "", f"no blank line before {line!r}"
+
+
+def test_markdown_names_the_steps_their_assets_and_findings():
+    markdown = crypto_plan.plan_markdown(crypto_plan.build_plan(_progress_view("tls-baseline")))
+    assert "step-001" in markdown
+    assert "Covers: openssl.cnf at openssl.cnf:10; ECDH at openssl.cnf:12" in markdown.replace(
+        "\\", ""
+    )
+    assert "Resolves: dsf1:" in markdown.replace("\\", "")
+
+
+def test_the_console_table_shows_the_fact_and_the_caveat():
+    from rich.console import Console
+
+    view = _ready_view("openssh-image")
+    row = next(r for r in view["dependencies"] if r["name"] == "openssh-server")
+    row["readiness"]["sshDefault"]["cryptoPolicyMayOverride"] = True
+    plan = crypto_plan.build_plan(view)
+    buffer = io_buffer()
+    crypto_plan.print_plan(plan, Console(file=buffer, width=200, color_system=None))
+    text = buffer.getvalue()
+    assert "cdx:crypto:ssh:hybridPqFrom=9.0" in text
+    assert "step-001" in text
+    assert "system crypto policy may replace" in text
+
+
+# --- the verb and the API -------------------------------------------------------------
 
 
 def _verb_parser():
@@ -327,6 +814,7 @@ def test_the_verb_renders_the_plan_three_ways(recorded_scan, tmp_path):
     plan = json.loads(json_out.read_text(encoding="utf-8"))
     schemas.validate("depscan-crypto-plan", plan)
     assert plan["steps"]
+    assert plan["scanDir"].endswith("/scan"), "a saved plan says which scan it describes"
     md_out = tmp_path / "plan.md"
     args = parser.parse_args(
         ["crypto", str(recorded_scan), "--plan", "--format", "markdown", "--out", str(md_out)]
@@ -340,14 +828,57 @@ def test_the_verb_renders_the_plan_three_ways(recorded_scan, tmp_path):
     args = parser.parse_args(["crypto", str(recorded_scan), "--plan", "--out", str(text_out)])
     assert crypto_verb.run(args) == 0
     text = text_out.read_text(encoding="utf-8")
-    assert "re-issue" in text
+    assert "re-issue" in text and "step-001" in text
+    # The three renderings name the same steps.
+    for step in plan["steps"]:
+        assert step["id"] in markdown.replace("\\", "") and step["id"] in text
 
 
-def test_the_verb_refuses_markdown_without_plan_and_plan_with_export(recorded_scan):
+def test_the_verb_refuses_the_flags_a_plan_cannot_honour(recorded_scan, tmp_path, capsys):
     from depscan.commands import crypto as crypto_verb
 
     parser = _verb_parser()
-    args = parser.parse_args(["crypto", str(recorded_scan), "--format", "markdown"])
-    assert crypto_verb.run(args) == 2
-    args = parser.parse_args(["crypto", str(recorded_scan), "--plan", "--export", "csv"])
-    assert crypto_verb.run(args) == 2
+    other = tmp_path / "other"
+    shutil.copytree(DATA, other)
+    refused = [
+        ["crypto", str(recorded_scan), "--format", "markdown"],
+        ["crypto", str(recorded_scan), "--plan", "--export", "csv"],
+        ["crypto", str(recorded_scan), "--plan", "--action", "tls"],
+        ["crypto", str(recorded_scan), "--plan", "--since", str(other)],
+        ["crypto", str(recorded_scan), str(other), "--plan"],
+        ["crypto", str(recorded_scan), str(other), "--plan", "--format", "json"],
+        ["crypto", str(tmp_path), "--plan"],
+    ]
+    for argv in refused:
+        capsys.readouterr()
+        assert crypto_verb.run(parser.parse_args(argv)) == 2, argv
+        output = capsys.readouterr()
+        text = output.err + output.out
+        assert "--" in text and "plan" in text, (argv, text)
+
+
+def test_the_verb_follows_the_policy_for_a_plan(tmp_path, capsys):
+    from depscan.commands import crypto as crypto_verb
+
+    parser = _verb_parser()
+    scan = os.path.join(PROGRESS, "tls-baseline")
+    outputs = {}
+    for policy in ("nist-ir-8547", "cnsa-2.0"):
+        out = tmp_path / f"{policy}.json"
+        args = parser.parse_args(
+            ["crypto", scan, "--plan", "--format", "json", "--policy", policy, "--out", str(out)]
+        )
+        assert crypto_verb.run(args) == 0
+        outputs[policy] = json.loads(out.read_text(encoding="utf-8"))
+        schemas.validate("depscan-crypto-plan", outputs[policy])
+        assert outputs[policy]["policy"] == policy
+    assert outputs["nist-ir-8547"] != outputs["cnsa-2.0"]
+
+
+def test_the_api_builds_the_plan_of_a_saved_scan():
+    result = api.load_scan(os.path.join(PROGRESS, "tls-baseline"))
+    plan = api.crypto_plan(result)
+    schemas.validate("depscan-crypto-plan", plan)
+    assert plan["scanDir"].replace("\\", "/").endswith("crypto-progress/tls-baseline")
+    assert plan["steps"] and plan["policy"] == "nist-ir-8547"
+    assert api.crypto_plan(result, policy="cnsa-2.0")["policy"] == "cnsa-2.0"

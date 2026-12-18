@@ -61,6 +61,66 @@ def test_bouncycastle_below_its_first_post_quantum_version():
     assert update["dependencies"][0]["component"] == row["component"]
 
 
+def test_an_image_scan_names_its_image_and_a_directory_scan_names_none():
+    image = _view("openssl-image", "openssl-image.cbom.json")
+    rows = [row for row in image["dependencies"] if row["name"] in ("openssl", "nginx")]
+    assert rows and all(row["image"] == "openssl-fixture:3.0" for row in rows)
+    # A rootfs directory scan records no image reference and no image
+    # configuration, so the directory name is not taken for an image.
+    rootfs = _view("openssl-rootfs", "openssl-rootfs.cbom.json")
+    assert rootfs["dependencies"]
+    assert all("image" not in row for row in rootfs["dependencies"])
+    assert all("base image" not in str(row.get("step")) for row in rootfs["dependencies"])
+
+
+def test_go_override_facts_reach_the_rows():
+    godebug = _view("go-godebug", "go-godebug.cbom.json")
+    module = _dependency(godebug, "example.com/gd")
+    default = module["readiness"]["tlsDefault"]
+    assert default["override"] == "godebug:tlsmlkem=0"
+    assert default["overrideSources"] == "go.mod:5"
+    # The go.work line decides the standard library's version before the
+    # module's own go.mod does.
+    work = _view("go-work", "go-work.cbom.json")
+    stdlib = _dependency(work, "pkg:golang/stdlib")
+    assert stdlib["readiness"]["library"]["versionSource"] == "go-directive"
+    assert stdlib["readiness"]["library"]["versionFile"] == "go.work"
+    module_work = _dependency(work, "example.com/work")
+    assert module_work["readiness"]["tlsDefault"]["override"] == "go-work-directive:go1.22"
+    plain = _view("go-1.22", "go-1.22.cbom.json")
+    assert (
+        _dependency(plain, "pkg:golang/stdlib")["readiness"]["library"]["versionFile"] == "go.mod"
+    )
+
+
+def test_configuration_certificate_and_key_facts_reach_the_asset_rows():
+    tls = _view("tls-config-image", "tls-config-image.cbom.json")
+    sources = {row["name"]: row.get("configSource") for row in tls["assets"]}
+    assert sources["openssl.cnf"] == "openssl-cnf"
+    assert sources["nginx.conf"] == "nginx"
+    keys = _view("keys-js", "keys-js.cbom.json")
+    origins = {row.get("keyOrigin") for row in keys["assets"] if row["kind"].endswith("-key")}
+    assert "generated" in origins
+    ssh = _view("openssh", "openssh.cbom.json")
+    assert next(row for row in ssh["assets"] if row.get("protocol") == "ssh")["sshKexAlgorithms"]
+
+
+def test_a_certificate_row_carries_the_facts_cdxgen_wrote_about_it():
+    from depscan import api
+
+    result = api.load_scan(
+        os.path.join(os.path.dirname(__file__), "data", "crypto-progress", "tls-baseline")
+    )
+    view = crypto_view.view_for_result(result)
+    certificate = next(row for row in view["assets"] if row["kind"] == "certificate")
+    facts = certificate["certificate"]
+    assert facts["role"] == "root"
+    assert facts["isCA"] == "true"
+    assert facts["signatureAlgorithm"] == "SHA256-RSA"
+    assert facts["notValidAfter"].startswith("2030-")
+    assert len(facts["fingerprint"]) == 64
+
+
 def test_go_122_defaults_classical_and_go_124_turns_hybrid_without_code_change():
     before = _view("go-1.22", "go-1.22.cbom.json")
     stack = _dependency(before, "example.com/x")

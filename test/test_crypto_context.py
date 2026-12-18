@@ -81,7 +81,7 @@ def test_an_image_entry_marks_the_components_of_that_image():
         None,
         documents=[_document("openssh-image", "openssh-image.cbom.json")],
         project_context={
-            "non_upgradable": [{"image": "openssh-image", "reason": "base image is frozen"}]
+            "non_upgradable": [{"image": "sshd-fixture:8.9", "reason": "base image is frozen"}]
         },
     )
     rows = [row for row in view["dependencies"] if "openssh-server" in row["component"]]

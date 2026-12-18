@@ -1,0 +1,211 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "crypto/algorithm/ML-DSA-65@2.16.840.1.101.3.4.3.18",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "algorithmFamily": "ML-DSA",
+          "nistQuantumSecurityLevel": 3,
+          "parameterSetIdentifier": "65",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.3.18"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pq-fixture.crt"
+          }
+        ]
+      },
+      "name": "ML-DSA-65",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "crypto/certificate/pq-fixture.invalid@sha256:2f3da087b1ba9bf4db63991fbc3ad99f55c19132f38e69dd77cbadcd108dc6df",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown"
+        },
+        "assetType": "certificate",
+        "certificateProperties": {
+          "certificateExtensions": [
+            {
+              "commonExtensionName": "basicConstraints",
+              "commonExtensionValue": "CA:TRUE"
+            },
+            {
+              "commonExtensionName": "subjectKeyIdentifier",
+              "commonExtensionValue": "b2a424fba9d37484df0e4cf2ca59d59d4c949448"
+            }
+          ],
+          "certificateFileExtension": "crt",
+          "certificateFormat": "X.509",
+          "fingerprint": {
+            "alg": "SHA-256",
+            "content": "2f3da087b1ba9bf4db63991fbc3ad99f55c19132f38e69dd77cbadcd108dc6df"
+          },
+          "issuerName": "CN=pq-fixture.invalid",
+          "notValidAfter": "2027-03-18T01:33:56Z",
+          "notValidBefore": "2026-12-18T01:33:56Z",
+          "relatedCryptographicAssets": [
+            {
+              "ref": "crypto/public-key/ML-DSA-65@spki-sha256:280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3",
+              "type": "publicKey"
+            },
+            {
+              "ref": "crypto/algorithm/ML-DSA-65@2.16.840.1.101.3.4.3.18",
+              "type": "algorithm"
+            }
+          ],
+          "serialNumber": "ebf3ed5decdbc93937334329aa8f936403d243a",
+          "subjectName": "CN=pq-fixture.invalid"
+        }
+      },
+      "description": "CN=pq-fixture.invalid",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pq-fixture.crt"
+          }
+        ]
+      },
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "6abebd5f31e0f8dad06b8bc38047807a1772a145"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "cd3d6d338601ca83992b3388dae9d59f29a36a9e453e4a2af243de41f9ead031"
+        }
+      ],
+      "name": "pq-fixture.invalid",
+      "properties": [
+        {
+          "name": "cdx:crypto:algorithm",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:certRole",
+          "value": "root"
+        },
+        {
+          "name": "cdx:crypto:fingerprint",
+          "value": "2f3da087b1ba9bf4db63991fbc3ad99f55c19132f38e69dd77cbadcd108dc6df"
+        },
+        {
+          "name": "cdx:crypto:isCA",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:publicKeyAlgorithmOid",
+          "value": "2.16.840.1.101.3.4.3.18"
+        },
+        {
+          "name": "cdx:crypto:selfSigned",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:signatureAlgorithm",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:signatureAlgorithmOid",
+          "value": "2.16.840.1.101.3.4.3.18"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "generic"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256",
+          "value": "280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3"
+        },
+        {
+          "name": "cdx:crypto:subjectKeyId",
+          "value": "b2a424fba9d37484df0e4cf2ca59d59d4c949448"
+        },
+        {
+          "name": "cdx:crypto:trustDomain",
+          "value": "generic"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "pq-fixture.crt"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset",
+      "version": "2f3da087b1ba9bf4db63991fbc3ad99f55c19132f38e69dd77cbadcd108dc6df"
+    },
+    {
+      "bom-ref": "crypto/public-key/ML-DSA-65@spki-sha256:280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "algorithmRef": "crypto/algorithm/ML-DSA-65@2.16.840.1.101.3.4.3.18",
+          "fingerprint": {
+            "alg": "SHA-256",
+            "content": "280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3"
+          },
+          "format": "SPKI",
+          "id": "b2a424fba9d37484df0e4cf2ca59d59d4c949448",
+          "type": "public-key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pq-fixture.crt"
+          }
+        ]
+      },
+      "name": "ML-DSA-65",
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:publicKeyAlgorithmOid",
+          "value": "2.16.840.1.101.3.4.3.18"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "certificate"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256",
+          "value": "280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256Base64",
+          "value": "KA0boN5OtEJ9mwUqtMHwdFb0M1loeEOmYok98w/ZNPM="
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset",
+      "version": "280d1ba0de4eb4427d9b052ab4c1f07456f43359687843a662893df30fd934f3"
+    }
+  ],
+  "dependencies": [],
+  "specVersion": "1.7",
+  "version": 1
+}
