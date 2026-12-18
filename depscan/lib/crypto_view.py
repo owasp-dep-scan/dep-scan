@@ -2545,7 +2545,7 @@ def view(
     project = ", ".join(names)
     from depscan.lib import compliance
 
-    benchmarks = compliance.cbom_benchmarks(bool(held_documents))
+    benchmarks = compliance.cbom_benchmarks(compliance.holds_crypto_assets(held_documents))
     actions = []
     for action_id, title, detail in ACTIONS:
         items = [row for row in assets if action_id in (row.get("actions") or [])]
