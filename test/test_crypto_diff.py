@@ -750,6 +750,146 @@ def test_the_verb_rolls_up_a_workspace_directory(tmp_path):
     assert "example.com/progress" in names
 
 
+def _crypto_args(*argv):
+    import argparse
+
+    from depscan.commands.crypto import register
+
+    parser = argparse.ArgumentParser(prog="depscan")
+    subparsers = parser.add_subparsers(dest="command")
+    register(subparsers)
+    return parser.parse_args(["crypto", *argv])
+
+
+def _crypto_output(*argv):
+    import contextlib
+    import io
+
+    from depscan.commands import crypto as crypto_verb
+
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        code = crypto_verb.run(_crypto_args(*argv))
+    return code, out.getvalue()
+
+
+def test_several_scan_directories_refuse_plan_and_action_instead_of_ignoring_them():
+    scans = [os.path.join(PROGRESS, "tls-baseline"), os.path.join(PROGRESS, "tls-hybrid")]
+    for flags in (["--plan"], ["--action", "tls"]):
+        code, out = _crypto_output(*scans, *flags, "--format", "json")
+        assert code == 2, flags
+        assert "projects" not in json.loads(out)
+    # The roll-up itself still answers when nothing narrows it.
+    code, out = _crypto_output(*scans, "--format", "json")
+    assert code == 0 and len(json.loads(out)["projects"]) == 2
+
+
+def test_a_workspace_with_one_scan_rolls_up_like_a_workspace_with_two(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    shutil.copytree(os.path.join(PROGRESS, "tls-hybrid"), workspace / "svc-a")
+    code, out = _crypto_output(str(workspace), "--format", "json")
+    assert code == 0
+    document = json.loads(out)
+    schemas.validate("depscan-crypto-rollup", document)
+    assert len(document["projects"]) == 1
+    assert document["projects"][0]["scanDir"].endswith("svc-a")
+    # A directory that is itself a scan is still the single-scan view.
+    code, out = _crypto_output(str(workspace / "svc-a"), "--format", "json")
+    assert code == 0 and "assets" in json.loads(out)
+    # And a workspace of one refuses what a roll-up refuses.
+    code, _ = _crypto_output(str(workspace), "--since", str(workspace / "svc-a"))
+    assert code == 2
+
+
+def _decided(tmp_path, scan, name, decisions):
+    """A copy of a recorded scan and a decisions file written by
+    ``depscan triage set`` for the findings the recording holds."""
+    target = _copy(scan, tmp_path / name)
+    decisions_file = tmp_path / f"{name}-decisions.toml"
+    for finding, extra in decisions:
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from depscan.cli import main; main()",
+                "triage",
+                "set",
+                finding,
+                "--state",
+                "in_triage",
+                "--author",
+                "alice",
+                "--decisions",
+                str(decisions_file),
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+    return str(target), str(decisions_file)
+
+
+_KEX_FINDING = "dsf1:5535d64550d0d2de984847016e36512bb56f71ad0e339ed1f5dc1223b79ed7f2"
+_CA_FINDING = "dsf1:3d3c1244bfffad7b5a9ceb9fec4f72e9165ecfc3a4328c8675e76a6ebe6c99f5"
+
+
+def test_the_rollup_names_the_overdue_item_and_the_owners_decisions_carry(tmp_path, monkeypatch):
+    from depscan.lib import crypto_rollup
+
+    scan, decisions = _decided(
+        tmp_path,
+        os.path.join(PROGRESS, "tls-hybrid"),
+        "decided",
+        [
+            (_KEX_FINDING, ["--owner", "netops", "--due", "2020-01-01T00:00:00Z"]),
+            (_CA_FINDING, ["--owner", "pki", "--due", "2999-01-01T00:00:00Z"]),
+        ],
+    )
+    # Without the decisions the same scan has no open item: the control
+    # that the next assertions read the decisions and nothing else.
+    undecided = crypto_rollup.rollup([{"scanDir": scan, "view": _view(scan)}])
+    assert undecided["projects"][0]["oldestOpen"] is None
+    # The recording holds both findings the decisions name; the view
+    # carries each decision's owner and due date onto the rows.
+    monkeypatch.setenv("DEPSCAN_DECISIONS", decisions)
+    code, out = _crypto_output(scan, os.path.join(PROGRESS, "ecdh-added"), "--format", "json")
+    assert code == 0
+    document = json.loads(out)
+    schemas.validate("depscan-crypto-rollup", document)
+    decided = document["projects"][0]
+    # The decision due in 2999 is open too, but the overdue one leads.
+    assert decided["oldestOpen"]["due"] == "2020-01-01T00:00:00Z"
+    assert decided["oldestOpen"]["overdue"] is True
+    assert decided["oldestOpen"]["owner"] == "netops"
+    assert decided["owners"] == {"netops": 1, "pki": 1}
+    assert document["projects"][1]["oldestOpen"] is None
+    assert {(row["owner"], row["items"]) for row in document["owners"]} == {
+        ("netops", 1),
+        ("pki", 1),
+    }
+
+
+def test_the_rollup_names_the_earliest_open_item_when_none_is_overdue(tmp_path, monkeypatch):
+    scan, decisions = _decided(
+        tmp_path,
+        os.path.join(PROGRESS, "tls-hybrid"),
+        "open",
+        [
+            (_KEX_FINDING, ["--owner", "netops", "--due", "2999-06-01T00:00:00Z"]),
+            (_CA_FINDING, ["--owner", "pki", "--due", "2998-01-01T00:00:00Z"]),
+        ],
+    )
+    monkeypatch.setenv("DEPSCAN_DECISIONS", decisions)
+    code, out = _crypto_output(scan, os.path.join(PROGRESS, "ecdh-added"), "--format", "json")
+    assert code == 0
+    oldest = json.loads(out)["projects"][0]["oldestOpen"]
+    assert oldest["due"] == "2998-01-01T00:00:00Z"
+    assert oldest["overdue"] is False
+    assert oldest["owner"] == "pki"
+
+
 # --- the CI gate recipe ---------------------------------------------------------------
 
 DOCS = os.path.join(

@@ -247,6 +247,17 @@ def _scan_dirs(args: argparse.Namespace) -> List[str]:
     return found or [base]
 
 
+def _rolls_up(args: argparse.Namespace, dirs: List[str]) -> bool:
+    """Whether the verb answers with the roll-up: several scan directories,
+    or one directory that holds scan directories instead of being one, even
+    when it holds a single scan, so the shape of the answer does not depend
+    on how many scans a workspace happens to hold."""
+    if len(dirs) > 1:
+        return True
+    named = args.scan_dir or [default_scan_dir()]
+    return len(named) == 1 and os.path.isdir(named[0]) and str(named[0]) != dirs[0]
+
+
 def _apply_since(document: dict, baseline_dir: str, args: argparse.Namespace) -> dict:
     """Fill the view document's ``since`` object with the change since a
     baseline: per action, what was added and removed, matched on the
@@ -388,14 +399,22 @@ def run(args: argparse.Namespace) -> int:
             EXIT_USAGE,
         )
     dirs = _scan_dirs(args)
-    if len(dirs) > 1 and (getattr(args, "since", None) or getattr(args, "export", None)):
+    rolls_up = _rolls_up(args, dirs)
+    if rolls_up and (getattr(args, "since", None) or getattr(args, "export", None)):
         return _error(
             "the roll-up over several scan directories states the counts per project; "
             "--since and --export read one scan directory",
             json_output,
             EXIT_USAGE,
         )
-    if len(dirs) > 1:
+    if rolls_up and (getattr(args, "plan", False) or getattr(args, "action", None)):
+        return _error(
+            "the roll-up over several scan directories lays the projects beside each other; "
+            "--plan and --action read one scan directory",
+            json_output,
+            EXIT_USAGE,
+        )
+    if rolls_up:
         return _run_rollup(dirs, args, json_output)
     scan_dir = dirs[0]
     try:
