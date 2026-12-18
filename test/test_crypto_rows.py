@@ -761,7 +761,9 @@ def test_the_vdr_holds_no_crypto_finding_and_would_keep_a_decision_on_one():
         vdr = json.load(handle)
     crypto = [finding for finding in findings if finding.get("category") == "crypto"]
     assert crypto
-    # A real scan: the VDR lists advisories, so no crypto finding has an entry.
+    # The recorded file predates the crypto entries: its writer listed
+    # advisories only, and this fixture is read as it was recorded (the
+    # sync that appends the entries is tested in test_crypto_cbom.py).
     listed = {entry["id"] for entry in vdr["vulnerabilities"]}
     assert not listed & {finding["rule"] for finding in crypto}
 

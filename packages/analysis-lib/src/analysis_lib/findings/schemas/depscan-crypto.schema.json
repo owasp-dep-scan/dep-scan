@@ -64,6 +64,11 @@
       },
       "description": "What the chosen policy selected: the migration actions list the assets the policy flags, the policy's own fact deciding (the IR 8547 class or the CNSA status)."
     },
+    "benchmarks": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/benchmark"},
+      "description": "The compliance benchmarks that run over this scan's documents, each stated as assessed or not assessed with its reason. The CBOM minimum-elements benchmark of Executive Order 14412 is listed as not assessed until CISA publishes the minimum elements and cdxgen ships the benchmark, and cdxgen's interim cbom-completeness benchmark is listed as not assessed by dep-scan with the cdx-validate command that runs it. This array is the only place the listing is printed."
+    },
     "projectContext": {
       "oneOf": [
         {"$ref": "#/$defs/projectContext"},
@@ -82,16 +87,91 @@
     "since": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["baseline", "available", "reason"],
+      "required": ["baseline", "available"],
       "properties": {
-        "baseline": {"type": "string", "description": "The baseline the caller asked to compare against."},
-        "available": {"type": "boolean", "description": "False until the progress view lands."},
-        "reason": {"type": "string", "description": "Why the comparison is not available yet."}
+        "baseline": {"type": "string", "description": "The baseline scan directory the comparison was made against."},
+        "available": {"type": "boolean", "description": "True when both the baseline and this scan hold a crypto inventory and the comparison was made; false when either side holds none (its crypto analysis did not run, or its records name assets that its BOM documents no longer hold), with the reason."},
+        "assessed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["baseline", "current"],
+          "properties": {"baseline": {"type": "boolean"}, "current": {"type": "boolean"}},
+          "description": "Whether each side holds a crypto inventory to compare. A scan that assessed a language and found no cryptographic assets holds an empty inventory and is assessed."
+        },
+        "matched": {"type": ["integer", "null"], "minimum": 0, "description": "Uses present on both sides, matched by asset identity and place; null when the comparison was not made."},
+        "reason": {"type": "string", "description": "Why the comparison is not available; present only when it is not."},
+        "baselineProject": {
+          "type": ["string", "null"],
+          "description": "The baseline's project name, when one is named."
+        },
+        "actions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "properties": {
+            "inventory": {"$ref": "#/$defs/sinceMovement"},
+            "tls": {"$ref": "#/$defs/sinceMovement"},
+            "ca": {"$ref": "#/$defs/sinceMovement"},
+            "resign": {"$ref": "#/$defs/sinceMovement"},
+            "update": {"$ref": "#/$defs/sinceMovement"},
+            "triage": {"$ref": "#/$defs/sinceMovement"}
+          },
+          "description": "Per action, how many uses were added and removed since the baseline."
+        },
+        "movements": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0},
+          "description": "The named movements and their counts (a hybrid group added or removed, a classical key exchange removed, a certificate re-issued, a quantum-vulnerable use added)."
+        },
+        "added": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "description": "The uses added since the baseline, matched on identity and place."
+        },
+        "removed": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "description": "The uses removed since the baseline."
+        },
+        "changed": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "description": "The uses whose facts moved."
+        },
+        "reIssued": {
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoReIssuedListing",
+          "description": "The keys and certificates re-issued at the places they sit."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {"type": "object", "additionalProperties": true},
+          "description": "What the comparison could not read or could not read alike, with the reason: a side with no inventory, or (side both) one scan read with its evidence store and the other without. The same rows `depscan diff` states for the pair."
+        }
       },
-      "description": "A --since comparison, accepted and stated as not available until the progress view."
+      "description": "The change since a baseline scan directory: each of the six actions with what was added and removed, matched on the asset identity and the place, never on a bom-ref."
     }
   },
   "$defs": {
+    "benchmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "document", "status", "reason"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The benchmark's identifier (cbom-minimum-elements or cbom-completeness)."
+        },
+        "title": {"type": "string", "description": "The benchmark's name as the authority spells it."},
+        "document": {"type": "string", "description": "The scan document the benchmark reads (cbom)."},
+        "status": {
+          "type": "string",
+          "enum": ["assessed", "not-assessed"],
+          "description": "assessed once the benchmark exists and ran; not assessed with the reason until then."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the benchmark is not assessed, or the result's location when it is."
+        }
+      },
+      "description": "One compliance benchmark over a scan document, stated as assessed or not assessed, never silently clean."
+    },
     "action": {
       "type": "object",
       "additionalProperties": false,
@@ -255,6 +335,16 @@
         "reason": {"type": "string", "description": "Why the fact is not assessed, as stated."}
       },
       "description": "One fact no producer assessed, stated explicitly instead of reading as clean."
+    },
+    "sinceMovement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["added", "removed"],
+      "properties": {
+        "added": {"type": "integer", "minimum": 0},
+        "removed": {"type": "integer", "minimum": 0}
+      },
+      "description": "How many uses the action gained and lost since the baseline."
     }
   }
 }

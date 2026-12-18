@@ -1,0 +1,330 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:crypto-plan:1",
+  "title": "dep-scan crypto plan",
+  "description": "The document `depscan crypto --plan` writes: the saved scan's post-quantum migration as ordered steps, six kinds ranked the way the guidance ranks them (runtime or base image first, then the library, the setting, the code, the re-issuing, and what cannot move last). Inside a kind a step that closes more findings comes first, then the step whose rows rank first by function, data lifetime, exposure, reach and deadline. Every step names the cdxgen fact and the property it rests on; where cdxgen gives no step the plan says so instead of guessing; steps that depend on each other are flagged as conflicts. dep-scan never edits files: a person or an agent with consent applies the plan and re-scans.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policy",
+    "project",
+    "outcome",
+    "inventory",
+    "steps",
+    "conflicts",
+    "notAssessed",
+    "misuseFindings"
+  ],
+  "properties": {
+    "policy": {
+      "type": "string",
+      "enum": [
+        "nist-ir-8547",
+        "cnsa-2.0"
+      ],
+      "description": "The policy profile the plan was built under, the view's."
+    },
+    "project": {
+      "type": "string",
+      "description": "The scanned project's name, as the view states it."
+    },
+    "scanDir": {
+      "type": "string",
+      "description": "The scan directory the plan was built from, when the verb read one; absent for a plan built from a document in memory."
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "steps",
+        "nothing-to-do",
+        "no-assets",
+        "not-assessed"
+      ],
+      "description": "What the plan states: steps to apply; nothing to do because the scan assessed the inventory and no use asks for a step under the policy; no assets because the crypto analysis assessed the scan and found none; or not assessed because the crypto analysis did not run or read nothing."
+    },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assets",
+        "dependencies",
+        "keptInInventoryOnly"
+      ],
+      "properties": {
+        "assets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many asset uses the view holds."
+        },
+        "dependencies": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many dependency readiness rows the view holds."
+        },
+        "keptInInventoryOnly": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many assets the policy did not select for migration; they stay in the inventory and take no step."
+        }
+      },
+      "description": "What the plan was built from, so a plan with no steps says whether the scan held nothing or held nothing to do."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "description": "The steps in rank order: kind first, then how many findings the step closes, then the view's ranking of the rows it covers."
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/conflict"
+      },
+      "description": "Steps that depend on each other, flagged rather than silently ordered."
+    },
+    "notAssessed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/notAssessed"
+      },
+      "description": "What the plan could not step for, with the reason: a use whose facts name no step, a language or analysis the scan did not assess, the effort of the steps."
+    },
+    "misuseFindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "note"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many misuse findings the scan holds."
+        },
+        "note": {
+          "type": "string",
+          "description": "Why misuse findings take no plan step."
+        }
+      },
+      "description": "The misuse findings of the scan, which are graded findings and take no migration step."
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "assets",
+        "resolves",
+        "fact",
+        "source",
+        "command",
+        "closes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The step's handle in the plan document (step-001)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "upgrade-runtime",
+            "upgrade-library",
+            "change-setting",
+            "change-code",
+            "re-issue",
+            "isolate"
+          ],
+          "description": "The kind of change the step is, in the guidance's rank order."
+        },
+        "title": {
+          "type": "string",
+          "description": "The step in one line."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Why the step stands: the facts about the asset that make it due."
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "identity",
+              "name"
+            ],
+            "properties": {
+              "identity": {
+                "type": "string",
+                "description": "The stable asset identity, or the component for a dependency row; never a bom-ref."
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The algorithm, protocol, certificate or component name."
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "algorithm, certificate, protocol, a key material kind, or library for a dependency row."
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "inventory",
+                    "tls",
+                    "ca",
+                    "resign",
+                    "update",
+                    "triage"
+                  ]
+                },
+                "description": "The migration actions the view places this asset under, in cdxgen's ids and order."
+              },
+              "locations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "file"
+                  ],
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "description": "Where the uses sit, when the producers named places."
+              }
+            }
+          },
+          "description": "The asset uses and dependency rows the step covers."
+        },
+        "resolves": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The migration finding fingerprints (dsf1 ids) the step closes."
+        },
+        "fact": {
+          "type": "string",
+          "description": "The cdxgen fact the step rests on, as property=value; a step on the user's own marking names that marking."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where the fact comes from: the cdxgen properties and the component they were read on, or the [crypto] table."
+        },
+        "command": {
+          "type": "string",
+          "description": "The edit or command to apply, as text. dep-scan never applies it."
+        },
+        "closes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many migration findings the step resolves."
+        },
+        "deadline": {
+          "type": "string",
+          "description": "The earliest policy date the covered assets' class runs out, when the view stated one."
+        },
+        "caveat": {
+          "type": "string",
+          "description": "A condition on the step's fact that the reader must not miss, such as a system crypto policy that may replace the upstream default."
+        },
+        "effort": {
+          "type": "string",
+          "description": "How the algorithm is chosen and how many call sites it has, from cdxgen's crypto-agility facts, when cdxgen wrote them for the rows the step covers."
+        }
+      },
+      "description": "One step of the migration plan."
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steps",
+        "asset",
+        "reason"
+      ],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string"
+          },
+          "description": "The ids of the steps that depend on each other, the setting first."
+        },
+        "asset": {
+          "type": "string",
+          "description": "The name of the configuration asset the setting step sits on (the identities of configuration assets can repeat, so the name is what tells them apart)."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the steps interact: what cannot hold until what else is applied."
+        },
+        "peerReadyFrom": {
+          "type": "string",
+          "description": "The peer library's first post-quantum version, when the view stated one."
+        }
+      },
+      "description": "Two steps that cannot both hold as they stand: a setting that adds a hybrid group and the upgrade of the system TLS library that negotiates it."
+    },
+    "notAssessed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "reason"
+      ],
+      "properties": {
+        "subject": {
+          "type": "string",
+          "description": "The asset, component, finding group, or scan the step is missing for."
+        },
+        "identity": {
+          "type": "string",
+          "description": "The stable asset identity, when the subject is one use or component."
+        },
+        "action": {
+          "type": "string",
+          "description": "The migration action the row sits under in the view."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why no step was composed, naming the upstream issue when the absence is one."
+        },
+        "fact": {
+          "type": "string",
+          "description": "The view's name for the fact that was not assessed (a language's crypto coverage, the crypto analysis, the project context)."
+        },
+        "issue": {
+          "type": "string",
+          "description": "The upstream issue that tracks the missing fact, when the absence is one."
+        }
+      },
+      "description": "One thing the plan states no step for, instead of guessing one."
+    }
+  }
+}

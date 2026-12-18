@@ -737,8 +737,12 @@ def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
     refs = _cyclonedx_component_purls(document)
     statements: List[Dict[str, Any]] = []
     generated = 0
+    from analysis_lib.findings.vdr_write import is_crypto_entry
+
     for vuln in document.get("vulnerabilities") or []:
-        if not isinstance(vuln, dict):
+        if not isinstance(vuln, dict) or is_crypto_entry(vuln):
+            # A crypto finding's entry names a rule, not an advisory;
+            # its decision is recorded against the finding.
             continue
         advisory = str(vuln.get("id") or "").strip() or None
         per_component = {

@@ -190,7 +190,7 @@ def redact_material(value: Any, paths: SourcePaths, tally: SkipTally, name: str 
             return text
         if _PEM_HEADER.search(text) or _BASE64_BLOB.search(text) or _HEX_BLOB.search(text):
             tally.add("attribute values that read as key material")
-            return "<redacted material>"
+            return REDACTED_MARKER
         return text
     if isinstance(value, list):
         return [redact_material(item, paths, tally, name) for item in value]
@@ -245,6 +245,12 @@ def _relative_file(
     return paths.relative(text)
 
 
+#: The marker a redacted value or bom-ref is replaced with. A bom-ref the
+#: marker replaced is made unique per component by the CBOM builder, since
+#: CycloneDX requires bom-refs to be unique within a document.
+REDACTED_MARKER = "<redacted material>"
+
+
 def redact_cbom_component(
     component: dict,
     paths: SourcePaths,
@@ -259,7 +265,10 @@ def redact_cbom_component(
     dropped, a related crypto material's ``value`` is removed, and the whole
     component passes :func:`redact_material`: key
     material and secret-named values go, digests that identify a
-    certificate or a key stay. ``tally`` counts what was dropped.
+    certificate or a key stay. ``tally`` counts what was dropped. A
+    bom-ref the redaction replaced (a certificate ref carries its
+    fingerprint) comes out as :data:`REDACTED_MARKER`; the builder that
+    collects the components gives each of them a distinct ref.
     """
     tally = tally if tally is not None else SkipTally()
     cleaned = json.loads(json.dumps(component))

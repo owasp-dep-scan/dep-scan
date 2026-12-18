@@ -45,6 +45,7 @@ __all__ = [
     "ScanResult",
     "TypeScanResult",
     "crypto",
+    "crypto_plan",
     "diff",
     "doctor",
     "explain",
@@ -1179,6 +1180,15 @@ def _result_from_context(ctx) -> ScanResult:
     )
 
 
+def _advisory_entries(entries: Any) -> List[Any]:
+    """The advisories of a VDR's ``vulnerabilities``: the entries of the
+    scan's crypto findings (a rule id is no CVE) stay in the file and the
+    findings document, and are not loaded as vulnerabilities."""
+    from analysis_lib.findings.vdr_write import advisory_entries
+
+    return advisory_entries(entries)
+
+
 def load_scan(reports_dir: str) -> ScanResult:
     """Rebuild a :class:`ScanResult` from a reports directory of a scan.
 
@@ -1299,7 +1309,7 @@ def _load_manifest_scan(reports_dir: str, manifest: Dict[str, Any]) -> ScanResul
             project_type=project_type,
             bom_file=existing.bom_file if existing else None,
             vdr_file=path,
-            vulnerabilities=list(data.get("vulnerabilities") or []),
+            vulnerabilities=_advisory_entries(data.get("vulnerabilities")),
         )
         if project_type not in order:
             order.append(project_type)
@@ -1361,7 +1371,7 @@ def _load_vdr_scan(reports_dir: str) -> ScanResult:
                 project_type=_type_from_vdr_name(entry, stem),
                 bom_file=bom_file if os.path.isfile(bom_file) else None,
                 vdr_file=path,
-                vulnerabilities=list(data.get("vulnerabilities") or []),
+                vulnerabilities=_advisory_entries(data.get("vulnerabilities")),
             )
         )
     if not types:
@@ -1567,19 +1577,41 @@ def crypto(
     result: ScanResult,
     *,
     policy: str = "nist-ir-8547",
-    since: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build the post-quantum migration view document for ``result``: the
     scan's crypto asset uses and dependency readiness rows laid out under
     the six actions, with the project context, coverage and not-assessed
     list. The document validates against the published ``depscan-crypto``
-    schema. ``since`` names a baseline the comparison is stated against;
-    until the progress view lands the document says so instead of
-    inventing a diff."""
+    schema. The comparison against a baseline lives in the
+    ``depscan crypto --since`` verb, which matches uses on the asset
+    identity and the place; this function builds one scan's document."""
     from depscan.lib import crypto_view
 
     crypto_view.apply_current_decisions(result)
-    return crypto_view.view_for_result(result, policy=policy, since=since)
+    return crypto_view.view_for_result(result, policy=policy)
+
+
+def crypto_plan(
+    result: ScanResult,
+    *,
+    policy: str = "nist-ir-8547",
+) -> Dict[str, Any]:
+    """Build the post-quantum migration plan of ``result``: ordered steps in
+    six kinds, each naming the cdxgen fact it rests on and the findings it
+    closes, with the conflicts between steps and what no step covers. The
+    plan is built from the same view :func:`crypto` returns, so the two
+    never disagree about a fact, and it validates against the published
+    ``depscan-crypto-plan`` schema. dep-scan never applies a step."""
+    from analysis_lib.findings import schemas
+
+    from depscan.lib import crypto_plan as crypto_plan_lib
+
+    plan = crypto_plan_lib.build_plan(crypto(result, policy=policy))
+    reports_dir = getattr(result, "reports_dir", None)
+    if reports_dir:
+        plan["scanDir"] = os.path.abspath(str(reports_dir)).replace(os.sep, "/")
+    schemas.validate("depscan-crypto-plan", plan)
+    return plan
 
 
 def focus(

@@ -70,6 +70,8 @@ def test_schema_names():
         "depscan-query",
         "depscan-diff",
         "depscan-crypto",
+        "depscan-crypto-plan",
+        "depscan-crypto-rollup",
         "depscan-scan-output",
         "depscan-report-output",
         "depscan-triage-output",

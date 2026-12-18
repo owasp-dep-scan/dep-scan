@@ -50,7 +50,7 @@ from rich import box
 from rich.markup import escape
 from rich.table import Table
 
-from depscan.lib import crypto_settings
+from depscan.lib import crypto_inventory, crypto_settings
 from depscan.lib.memory_safety_review import load_records
 
 POLICIES = ("nist-ir-8547", "cnsa-2.0")
@@ -379,6 +379,13 @@ def _readiness(
         }
         if _version_source(facts):
             readiness["library"]["versionSource"] = _version_source(facts)
+            # A go.work line decides before the module's own go.mod does.
+            work_fact = {
+                "go-directive": "cdx:go:workGoDirective",
+                "toolchain-directive": "cdx:go:workToolchainDirective",
+            }.get(_version_source(facts) or "")
+            if work_fact:
+                readiness["library"]["versionFile"] = "go.work" if text(work_fact) else "go.mod"
         if text("cdx:crypto:pqc:librarySuccessorPurl"):
             readiness["library"]["successor"] = text("cdx:crypto:pqc:librarySuccessorPurl")
     elif subject in ("tls", "ssh", "protocol", "certificate", "service"):
@@ -415,6 +422,14 @@ def _readiness(
         toolchain = text("cdx:go:resolvedToolchain")
         if toolchain:
             readiness["tlsDefault"]["resolvedToolchain"] = toolchain
+        override = text("cdx:crypto:tls:defaultOverride") or ""
+        if override.startswith("godebug:"):
+            # The places go.mod or go.work states the setting that holds the
+            # default back, as cdxgen records them per setting.
+            setting = override[len("godebug:") :].partition("=")[0]
+            places = text(f"cdx:go:godebug:{setting}:sources")
+            if places:
+                readiness["tlsDefault"]["overrideSources"] = places
     elif subject == "tls":
         readiness["tlsDefault"] = {
             "notAssessed": "cdxgen wrote no TLS default for this stack and version"
@@ -1713,11 +1728,33 @@ def _finish_asset_row(
         ("cdx:crypto:tls:configuredHybridPq", "configuredHybridPq"),
         ("cdx:crypto:tls:pqOutcome", "pqOutcome"),
         ("cdx:crypto:ssh:kexAlgorithms", "sshKexAlgorithms"),
+        ("cdx:crypto:ssh:kexAlgorithmsMode", "sshKexMode"),
+        ("cdx:crypto:tls:configSource", "configSource"),
+        ("cdx:crypto:tls:settingSource", "settingSource"),
+        ("cdx:crypto:keyOrigin", "keyOrigin"),
         ("cdx:crypto:exposedBy", "exposedBy"),
     ):
         value = _text(facts.get(source))
         if value:
             row[target] = value
+    if row.get("kind") == "certificate":
+        # The certificate facts a re-issue step names: what the certificate
+        # is in its chain and what signed it.
+        certificate = {
+            field: _text(facts.get(source))
+            for field, source in (
+                ("role", "cdx:crypto:certRole"),
+                ("isCA", "cdx:crypto:isCA"),
+                ("selfSigned", "cdx:crypto:selfSigned"),
+                ("signatureAlgorithm", "cdx:crypto:signatureAlgorithm"),
+                ("publicKeyAlgorithmOid", "cdx:crypto:publicKeyAlgorithmOid"),
+                ("fingerprint", "cdx:crypto:fingerprint"),
+                ("notValidAfter", "notValidAfter"),
+            )
+            if _text(facts.get(source))
+        }
+        if certificate:
+            row["certificate"] = certificate
     deadline = _deadline(facts, policy)
     if deadline:
         row["deadline"] = deadline
@@ -2037,10 +2074,13 @@ def _dependency_rows(
         image_names: Tuple[str, ...] = ()
         if isinstance(root, dict) and str(root.get("type") or "") == "container":
             # The reference the scan recorded for the image, as cdxgen's own
-            # view names it, or else the container subject's name. A
+            # view names it, or else the container subject's name when the
+            # subject is an image (a directory scan's subject is not). A
             # non_upgradable entry may name the image either way.
             repo_tag = _first(_component_properties(metadata), "oci:image:RepoTag")
-            subject_name = _text(root.get("name"))
+            subject_name = None
+            if _first(_component_properties(metadata), "oci:image:config:present") != "false":
+                subject_name = _text(root.get("name"))
             image = repo_tag or subject_name
             image_names = tuple(str(n) for n in (repo_tag, subject_name) if n)
         for component in _flatten_components(document) + _flatten_services(document):
@@ -2078,6 +2118,9 @@ def _dependency_rows(
                 and root_props.get(_GO_ROOT_FACT)
             ):
                 facts.setdefault(_GO_ROOT_FACT, root_props[_GO_ROOT_FACT][0])
+                for work_fact in ("cdx:go:workGoDirective", "cdx:go:workToolchainDirective"):
+                    if root_props.get(work_fact):
+                        facts.setdefault(work_fact, root_props[work_fact][0])
             readiness = _readiness(
                 facts,
                 agility_anywhere=anywhere["agility"],
@@ -2129,6 +2172,8 @@ def _dependency_rows(
             step = _step_for(facts, [], name=name, base_image=image if os_package else None)
             if step:
                 row["step"] = step
+            if os_package and image:
+                row["image"] = image
             _attach_context(row, held, context, purl)
             rows.append(row)
     rows.sort(key=lambda row: _rank_key(row, context, policy) + (str(row.get("component") or ""),))
@@ -2428,7 +2473,7 @@ def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 #: The IR 8547 classes that name algorithm use to migrate away from.
-_IR_8547_MIGRATION_CLASSES = (
+IR_8547_MIGRATION_CLASSES = (
     "quantum-vulnerable-public-key",
     "quantum-vulnerable-signature",
     "quantum-vulnerable-key-establishment",
@@ -2447,7 +2492,7 @@ def _policy_selects(row: Dict[str, Any], policy: str) -> bool:
     if policy == "cnsa-2.0":
         return str(row.get("cnsaStatus") or "") != "cnsa-2.0"
     klass = str(row.get("pqcClass") or "")
-    return not klass or klass in _IR_8547_MIGRATION_CLASSES
+    return not klass or klass in IR_8547_MIGRATION_CLASSES
 
 
 def _apply_policy(assets: List[Dict[str, Any]], policy: str) -> int:
@@ -2475,7 +2520,6 @@ def view(
     context_source: Optional[str] = None,
     context_problem: Optional[str] = None,
     policy: str = DEFAULT_POLICY,
-    since: Optional[str] = None,
     evidence_problem: Optional[str] = None,
     source_root: Optional[str] = None,
     decisions_problem: Optional[str] = None,
@@ -2551,6 +2595,9 @@ def view(
         if name and name not in names:
             names.append(name)
     project = ", ".join(names)
+    from depscan.lib import compliance
+
+    benchmarks = compliance.cbom_benchmarks(compliance.holds_crypto_assets(held_documents))
     actions = []
     for action_id, title, detail in ACTIONS:
         items = [row for row in assets if action_id in (row.get("actions") or [])]
@@ -2575,6 +2622,7 @@ def view(
         "coverage": coverage.get("languages") or {},
         "projectAgility": project_agility(held_documents),
         "policySelection": {"policy": policy, "keptInInventoryOnly": set_aside},
+        "benchmarks": benchmarks,
     }
     if context:
         document["projectContext"] = context
@@ -2583,7 +2631,16 @@ def view(
     else:
         document["projectContext"] = None
     if not assets and not dependencies and not held_findings:
-        if assessed_languages:
+        recorded_languages = crypto_inventory.counted_languages(coverage.get("languages") or {})
+        if recorded_languages:
+            document["emptyState"] = (
+                "The crypto records say cryptographic assets were found for "
+                + ", ".join(recorded_languages)
+                + ", but no BOM or CBOM document in this scan holds them (the documents "
+                "are missing or unreadable), so the crypto inventory is not assessed. "
+                "Scan again, or restore the scan's BOM documents."
+            )
+        elif assessed_languages:
             document["emptyState"] = (
                 "Crypto was assessed for "
                 + ", ".join(sorted(assessed_languages))
@@ -2602,29 +2659,32 @@ def view(
                 "so the crypto inventory is not assessed. See the not-assessed "
                 "rows for the reason."
             )
-    if since is not None:
-        document["since"] = {
-            "baseline": str(since),
-            "available": False,
-            "reason": "not available until the progress view",
-        }
     return document
 
 
-def documents_for_scan(scan_dir: Any, manifest: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def documents_for_scan(
+    scan_dir: Any,
+    manifest: Optional[Dict[str, Any]],
+    *,
+    roles: Tuple[str, ...] = ("bom", "cbom"),
+) -> List[Dict[str, Any]]:
     """The BOM and CBOM documents a saved scan directory holds, read from
     the files its manifest lists (the CBOM first), each refused when it
-    leads out of the scan directory. A document that cannot be read is
-    skipped; the view's caller states the gap from the records instead."""
+    leads out of the scan directory. ``roles`` narrows the file roles read:
+    a caller that rebuilds the CBOM from its inputs reads ``("bom",)`` so
+    the scan's own CBOM file, whose components already carry dep-scan's
+    stamps, is not read as an input of itself. A document that cannot be
+    read is skipped; the view's caller states the gap from the records
+    instead."""
     from depscan.lib.scan_directory import CBOM_FILE, output_path
 
     documents: List[Dict[str, Any]] = []
     seen = set()
     candidates: List[str] = []
-    if scan_dir and os.path.isfile(os.path.join(str(scan_dir), CBOM_FILE)):
+    if "cbom" in roles and scan_dir and os.path.isfile(os.path.join(str(scan_dir), CBOM_FILE)):
         candidates.append(CBOM_FILE)
     for entry in (manifest or {}).get("files") or []:
-        if not isinstance(entry, dict) or entry.get("role") not in ("bom", "cbom"):
+        if not isinstance(entry, dict) or entry.get("role") not in roles:
             continue
         relative = entry.get("path") or entry.get("file")
         if relative:
@@ -2714,7 +2774,6 @@ def crypto_facts(
     manifest: Optional[Dict[str, Any]] = None,
     *,
     policy: str = DEFAULT_POLICY,
-    since: Optional[str] = None,
     project_context: Optional[Dict[str, Any]] = None,
     context_source: Optional[str] = None,
     source_root: Optional[str] = None,
@@ -2737,7 +2796,6 @@ def crypto_facts(
         project_context=project_context,
         context_source=context_source,
         policy=policy,
-        since=since,
         evidence_problem=problem,
         source_root=source_root,
         decisions_problem=decisions_problem,
@@ -2748,7 +2806,6 @@ def view_for_result(
     result: Any,
     *,
     policy: str = DEFAULT_POLICY,
-    since: Optional[str] = None,
     project_context: Optional[Dict[str, Any]] = None,
     context_source: Optional[str] = None,
     records: Optional[List[Any]] = None,
@@ -2779,7 +2836,6 @@ def view_for_result(
         project_context=project_context,
         context_source=context_source,
         policy=policy,
-        since=since,
         evidence_problem=evidence_problem,
         source_root=source_root,
         decisions_problem=getattr(result, "decisions_problem", None),
@@ -2879,12 +2935,59 @@ def agility_line(document: Dict[str, Any]) -> Optional[str]:
 
 
 def since_line(document: Dict[str, Any]) -> Optional[str]:
-    """The statement a ``--since`` request carries until the progress view
-    exists."""
+    """The statement a ``--since`` request carries on every surface: the
+    baseline, what the comparison found (uses added, removed, changed and
+    re-issued, matched against the baseline, per action and by movement),
+    or why it could not be made."""
     since = document.get("since")
     if not isinstance(since, dict):
         return None
-    return f"Since {since.get('baseline')}: {since.get('reason') or 'not available'}"
+    head = f"Since {since.get('baseline')}:"
+    if not since.get("available"):
+        reason = since.get("reason") or "the baseline or this scan holds no crypto inventory"
+        return f"{head} not assessed ({reason})"
+
+    def count(name: str) -> int:
+        listing = since.get(name)
+        return int(listing.get("count") or 0) if isinstance(listing, dict) else 0
+
+    changed_uses = [
+        use
+        for use in (since.get("changed") or {}).get("uses") or []
+        if isinstance(use, dict) and not use.get("dependency")
+    ]
+    parts = [
+        f"{count('added')} added",
+        f"{count('removed')} removed",
+        f"{count('changed')} changed",
+        f"{count('reIssued')} re-issued",
+        f"{max((since.get('matched') or 0) - len(changed_uses), 0)} unchanged or moved",
+    ]
+    line = f"{head} {', '.join(parts)}"
+    per_action = [
+        f"{action_id} +{block.get('added') or 0} -{block.get('removed') or 0}"
+        for action_id, block in (since.get("actions") or {}).items()
+        if isinstance(block, dict) and (block.get("added") or block.get("removed"))
+    ]
+    if per_action:
+        line += "; per action: " + ", ".join(per_action)
+    from depscan.lib import scan_diff_render
+
+    movements = [
+        f"{scan_diff_render.MOVEMENT_LABELS.get(name, name)} {number}"
+        for name, number in sorted((since.get("movements") or {}).items())
+        if number
+    ]
+    if movements:
+        line += "; movements: " + ", ".join(movements)
+    caveats = [
+        str(row.get("reason"))
+        for row in since.get("notAssessed") or []
+        if isinstance(row, dict) and row.get("reason")
+    ]
+    if caveats:
+        line += "; not fully assessed: " + "; ".join(caveats)
+    return line
 
 
 def short_rows(document: Dict[str, Any], cap: int = SHORT_ITEMS_CAP) -> List[Dict[str, Any]]:

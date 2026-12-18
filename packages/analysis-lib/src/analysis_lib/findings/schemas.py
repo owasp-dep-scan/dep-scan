@@ -82,6 +82,12 @@ _SCHEMA_FILES = (
     "depscan-diff.schema.json",
     # The document `depscan crypto` writes: the migration view of a scan.
     "depscan-crypto.schema.json",
+    # The document `depscan crypto --plan` writes: the migration plan of a
+    # scan, six step kinds ranked the way the guidance ranks them.
+    "depscan-crypto-plan.schema.json",
+    # The document `depscan crypto` writes for several scan directories:
+    # the roll-up, counts per project and never summed across them.
+    "depscan-crypto-rollup.schema.json",
     # The output schemas, verb by verb in the verb registry's order, each
     # verb's subcommands in the order the verb registers them.
     "depscan-scan-output.schema.json",

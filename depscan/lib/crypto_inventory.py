@@ -918,7 +918,7 @@ def _carries_readiness(component: dict) -> bool:
     return False
 
 
-def _component_asset_identity(component: dict) -> Optional[str]:
+def component_asset_identity(component: dict) -> Optional[str]:
     """The stable identity of a cryptographic-asset component, read from
     its bom-ref or its cryptoProperties, the form a finding asset names."""
     ref = component.get("bom-ref")
@@ -986,7 +986,7 @@ def _slash_path(path: str) -> str:
     return text
 
 
-def _component_places(component: dict) -> List[Tuple[str, Optional[int]]]:
+def component_places(component: dict) -> List[Tuple[str, Optional[int]]]:
     """The (file, line) places a CBOM component records its uses at."""
     places: List[Tuple[str, Optional[int]]] = []
     evidence = component.get("evidence")
@@ -1010,7 +1010,7 @@ def _triage_for_component(
     the decision as JSON, so a decision about one use never reads as one
     about the others; a decision about every use, or about the only one,
     is written as plain ``depscan:triage:<key>`` properties."""
-    places = _component_places(component)
+    places = component_places(component)
     whole: Dict[str, str] = {}
     covered: Dict[str, set] = {}
     texts: Dict[str, Dict[str, str]] = {}
@@ -1049,6 +1049,7 @@ def build_cbom(
     source_root: Optional[str] = None,
     project_context: Optional[Dict[str, Any]] = None,
     findings: Optional[List[Dict[str, Any]]] = None,
+    identities: Optional[Dict[str, str]] = None,
 ) -> Optional[dict]:
     """The scan's CBOM from its BOM documents, as CycloneDX 1.7: the
     cryptographic-asset components, the components that provide them, and
@@ -1062,6 +1063,13 @@ def build_cbom(
     no key material and no host path is written. The project context of
     the ``[crypto]`` table, when the caller has it, rides on the metadata
     component as ``depscan:crypto:*`` properties.
+
+    ``identities``, when the caller passes a dict, is filled with the asset
+    identity of every cryptographic-asset component by the bom-ref the
+    CBOM writes for it. The redaction replaces a certificate's or key's
+    ref (it carries a digest), so the written ref names no asset; the
+    identity read from the raw ref is what lets a caller match a finding
+    or a use row to the component afterwards.
     """
     paths = SourcePaths([source_root] if source_root else [])
     tally = SkipTally()
@@ -1074,6 +1082,7 @@ def build_cbom(
             break
     root_ref = root.get("bom-ref") if root else None
     components: Dict[str, dict] = {}
+    raw_components: Dict[str, dict] = {}
     entries: List[Tuple[str, List[str], List[str]]] = []
     seen_deps = set()
     provider_wanted: List[Tuple[dict, str]] = []
@@ -1087,7 +1096,9 @@ def build_cbom(
             if not isinstance(ref, str) or not ref:
                 continue
             if component.get("type") == "cryptographic-asset" or _carries_readiness(component):
-                components.setdefault(ref, _cbom_component(component, paths, source_root, tally))
+                if ref not in components:
+                    components[ref] = _cbom_component(component, paths, source_root, tally)
+                    raw_components[ref] = component
     for document in bom_documents:
         if not isinstance(document, dict):
             continue
@@ -1110,17 +1121,42 @@ def build_cbom(
         provider = _provider_component(document, dep_ref, paths, source_root, tally)
         if provider is not None:
             components.setdefault(dep_ref, provider)
+    # A bom-ref the redaction replaced (a certificate ref carries its
+    # fingerprint) comes out as the marker; CycloneDX requires bom-refs to
+    # be unique within a document, so each redacted component is given the
+    # marker with a number after the first, and every reference that named
+    # the raw ref (dependency links and related cryptographic assets) is
+    # written with the new one. The numbers follow the raw refs in sorted
+    # order, so one input numbers the same way whatever order the BOM
+    # documents list their components in.
+    renamed: Dict[str, str] = {}
+    redacted_count = 0
+    for raw_ref in sorted(components):
+        component = components[raw_ref]
+        shown = component.get("bom-ref")
+        if isinstance(shown, str) and shown == raw_ref:
+            continue
+        if shown != crypto_adapter.REDACTED_MARKER:
+            continue
+        redacted_count += 1
+        new_ref = crypto_adapter.REDACTED_MARKER + (
+            f"-{redacted_count}" if redacted_count > 1 else ""
+        )
+        component["bom-ref"] = new_ref
+        renamed[raw_ref] = new_ref
+    for raw_ref, component in components.items():
+        _remap_related_assets(raw_components.get(raw_ref), component, renamed)
     dependencies: List[Dict[str, Any]] = []
     for dep_ref, provides, depends_on in entries:
         if dep_ref != root_ref and dep_ref not in components:
             # The provider names no component the BOM carries: the link
             # would dangle, so it is not written.
             continue
-        entry: Dict[str, Any] = {"ref": dep_ref}
+        entry: Dict[str, Any] = {"ref": renamed.get(dep_ref, dep_ref)}
         if depends_on:
-            entry["dependsOn"] = depends_on
+            entry["dependsOn"] = [renamed.get(ref, ref) for ref in depends_on]
         if provides:
-            entry["provides"] = provides
+            entry["provides"] = [renamed.get(ref, ref) for ref in provides]
         dependencies.append(entry)
     if not any(
         isinstance(component, dict) and component.get("type") == "cryptographic-asset"
@@ -1142,6 +1178,15 @@ def build_cbom(
         cbom["metadata"] = {"component": metadata_component}
     elif context_properties:
         cbom["metadata"] = {"properties": context_properties}
+    component_identities: Dict[str, str] = {}
+    for raw_ref, component in components.items():
+        if not isinstance(component, dict) or component.get("type") != "cryptographic-asset":
+            continue
+        identity = component_asset_identity(raw_components.get(raw_ref) or component)
+        if identity and isinstance(component.get("bom-ref"), str):
+            component_identities[component["bom-ref"]] = identity
+    if identities is not None:
+        identities.update(component_identities)
     triage_map = _triage_properties_by_identity(findings)
     if triage_map:
         for component in components.values():
@@ -1149,7 +1194,7 @@ def build_cbom(
                 continue
             if component.get("type") != "cryptographic-asset":
                 continue
-            identity = _component_asset_identity(component)
+            identity = component_identities.get(component.get("bom-ref") or "")
             decided = triage_map.get(identity or "")
             if not decided:
                 continue
@@ -1159,6 +1204,36 @@ def build_cbom(
     cbom["components"] = list(components.values())
     cbom["dependencies"] = dependencies
     return cbom
+
+
+def _remap_related_assets(raw: Optional[Any], cleaned: Any, renamed: Dict[str, str]) -> None:
+    """Write the new bom-ref into every ``relatedCryptographicAssets``
+    entry of a redacted component. The redaction turned the raw ref in
+    the entry into the marker, which would read as the component's own
+    ref; the raw component, which has the same shape, says which
+    component the entry named. An entry whose target is not in the CBOM
+    loses its ref rather than naming the marker."""
+    if isinstance(raw, dict) and isinstance(cleaned, dict):
+        for key, cleaned_value in cleaned.items():
+            raw_value = raw.get(key)
+            if key == "relatedCryptographicAssets" and isinstance(cleaned_value, list):
+                for raw_item, item in zip(
+                    raw_value if isinstance(raw_value, list) else [], cleaned_value
+                ):
+                    if not (isinstance(raw_item, dict) and isinstance(item, dict)):
+                        continue
+                    target = raw_item.get("ref")
+                    if not isinstance(target, str) or "ref" not in item:
+                        continue
+                    if target in renamed:
+                        item["ref"] = renamed[target]
+                    elif item["ref"] == crypto_adapter.REDACTED_MARKER:
+                        item.pop("ref")
+            else:
+                _remap_related_assets(raw_value, cleaned_value, renamed)
+    elif isinstance(raw, list) and isinstance(cleaned, list):
+        for raw_item, item in zip(raw, cleaned):
+            _remap_related_assets(raw_item, item, renamed)
 
 
 def _cbom_component(
@@ -1240,6 +1315,22 @@ def write_cbom(
 # ---------------------------------------------------------------------------
 # The coverage block
 # ---------------------------------------------------------------------------
+
+
+def counted_languages(languages: Dict[str, Any]) -> List[str]:
+    """The assessed languages whose coverage says producers recorded crypto
+    assets for them: a ``noneFound`` of false, or a count above zero. When
+    a scan's BOM documents hold none of those assets, the records and the
+    documents disagree, and the inventory is missing rather than empty."""
+    found: List[str] = []
+    for language, block in (languages or {}).items():
+        if not isinstance(block, dict) or block.get("status") != "assessed":
+            continue
+        counts = block.get("counts") if isinstance(block.get("counts"), dict) else {}
+        recorded = any(isinstance(count, (int, float)) and count > 0 for count in counts.values())
+        if recorded or block.get("noneFound") is False:
+            found.append(str(language))
+    return sorted(found)
 
 
 def coverage_block(

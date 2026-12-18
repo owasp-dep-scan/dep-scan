@@ -61,6 +61,66 @@ def test_bouncycastle_below_its_first_post_quantum_version():
     assert update["dependencies"][0]["component"] == row["component"]
 
 
+def test_an_image_scan_names_its_image_and_a_directory_scan_names_none():
+    image = _view("openssl-image", "openssl-image.cbom.json")
+    rows = [row for row in image["dependencies"] if row["name"] in ("openssl", "nginx")]
+    assert rows and all(row["image"] == "openssl-fixture:3.0" for row in rows)
+    # A rootfs directory scan records no image reference and no image
+    # configuration, so the directory name is not taken for an image.
+    rootfs = _view("openssl-rootfs", "openssl-rootfs.cbom.json")
+    assert rootfs["dependencies"]
+    assert all("image" not in row for row in rootfs["dependencies"])
+    assert all("base image" not in str(row.get("step")) for row in rootfs["dependencies"])
+
+
+def test_go_override_facts_reach_the_rows():
+    godebug = _view("go-godebug", "go-godebug.cbom.json")
+    module = _dependency(godebug, "example.com/gd")
+    default = module["readiness"]["tlsDefault"]
+    assert default["override"] == "godebug:tlsmlkem=0"
+    assert default["overrideSources"] == "go.mod:5"
+    # The go.work line decides the standard library's version before the
+    # module's own go.mod does.
+    work = _view("go-work", "go-work.cbom.json")
+    stdlib = _dependency(work, "pkg:golang/stdlib")
+    assert stdlib["readiness"]["library"]["versionSource"] == "go-directive"
+    assert stdlib["readiness"]["library"]["versionFile"] == "go.work"
+    module_work = _dependency(work, "example.com/work")
+    assert module_work["readiness"]["tlsDefault"]["override"] == "go-work-directive:go1.22"
+    plain = _view("go-1.22", "go-1.22.cbom.json")
+    assert (
+        _dependency(plain, "pkg:golang/stdlib")["readiness"]["library"]["versionFile"] == "go.mod"
+    )
+
+
+def test_configuration_certificate_and_key_facts_reach_the_asset_rows():
+    tls = _view("tls-config-image", "tls-config-image.cbom.json")
+    sources = {row["name"]: row.get("configSource") for row in tls["assets"]}
+    assert sources["openssl.cnf"] == "openssl-cnf"
+    assert sources["nginx.conf"] == "nginx"
+    keys = _view("keys-js", "keys-js.cbom.json")
+    origins = {row.get("keyOrigin") for row in keys["assets"] if row["kind"].endswith("-key")}
+    assert "generated" in origins
+    ssh = _view("openssh", "openssh.cbom.json")
+    assert next(row for row in ssh["assets"] if row.get("protocol") == "ssh")["sshKexAlgorithms"]
+
+
+def test_a_certificate_row_carries_the_facts_cdxgen_wrote_about_it():
+    from depscan import api
+
+    result = api.load_scan(
+        os.path.join(os.path.dirname(__file__), "data", "crypto-progress", "tls-baseline")
+    )
+    view = crypto_view.view_for_result(result)
+    certificate = next(row for row in view["assets"] if row["kind"] == "certificate")
+    facts = certificate["certificate"]
+    assert facts["role"] == "root"
+    assert facts["isCA"] == "true"
+    assert facts["signatureAlgorithm"] == "SHA256-RSA"
+    assert facts["notValidAfter"].startswith("2030-")
+    assert len(facts["fingerprint"]) == 64
+
+
 def test_go_122_defaults_classical_and_go_124_turns_hybrid_without_code_change():
     before = _view("go-1.22", "go-1.22.cbom.json")
     stack = _dependency(before, "example.com/x")
@@ -753,12 +813,6 @@ def test_ranking_changes_when_the_data_lifetime_changes():
     assert [row["name"] for row in short_view["assets"]] == ["rsa2048", "x25519"]
 
 
-def test_since_is_accepted_and_stated_unavailable():
-    view = crypto_view.view([], [], None, since="baseline-scan")
-    assert view["since"]["available"] is False
-    assert "progress view" in view["since"]["reason"]
-
-
 # --- export ------------------------------------------------------------------------
 
 
@@ -1220,6 +1274,7 @@ def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, s
     assert exported["columns"][0] == "component"
     assert exported["rows"]
 
+    baseline = os.path.join(os.path.dirname(__file__), "data", "crypto-progress", "baseline")
     code = _crypto_cli(
         monkeypatch,
         [
@@ -1228,7 +1283,7 @@ def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, s
             "--policy",
             "cnsa-2.0",
             "--since",
-            "baseline-scan",
+            baseline,
             "--format",
             "json",
         ],
@@ -1237,8 +1292,19 @@ def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, s
     document = json.loads(capfd.readouterr().out)
     validate("depscan-crypto", document)
     assert document["policy"] == "cnsa-2.0"
-    assert document["since"]["available"] is False
-    assert "progress view" in document["since"]["reason"]
+    assert document["since"]["available"] is True
+    # The saved OpenSSH scan against the Go baseline shares no use with it.
+    assert document["since"]["matched"] == 0
+    assert document["since"]["actions"]["inventory"] == {"added": 3, "removed": 1}
+    # A baseline that cannot be read is an error, never a clean no-change.
+    code = _crypto_cli(
+        monkeypatch,
+        ["crypto", str(saved_crypto_scan), "--since", "baseline-scan", "--format", "json"],
+    )
+    assert code == 1
+    error = json.loads(capfd.readouterr().out)
+    assert error["error"]["exitCode"] == 1
+    assert "baseline cannot be read" in error["error"]["message"]
 
     code = _crypto_cli(
         monkeypatch,
@@ -1364,19 +1430,19 @@ def test_crypto_verb_text_out_limit_and_since_are_honoured(
         monkeypatch,
         ["crypto", str(saved_crypto_scan), "--since", "base-scan"],
     )
-    assert code == 0
-    plain = capfd.readouterr().out
-    assert "base-scan" in plain
-    assert "not available until the progress view" in plain
+    assert code == 1
+    captured = capfd.readouterr()
+    assert "baseline cannot be read" in captured.err
 
+    baseline = os.path.join(os.path.dirname(__file__), "data", "crypto-progress", "baseline")
     code = _crypto_cli(
         monkeypatch,
-        ["crypto", str(saved_crypto_scan), "--since", "base-scan", "--export", "json"],
+        ["crypto", str(saved_crypto_scan), "--since", baseline, "--export", "json"],
     )
     assert code == 0
     exported = json.loads(capfd.readouterr().out)
-    assert exported["since"]["available"] is False
-    assert "progress view" in exported["since"]["reason"]
+    assert exported["since"]["available"] is True
+    assert exported["since"]["actions"]["triage"] == {"added": 2, "removed": 0}
 
     code = _crypto_cli(
         monkeypatch,

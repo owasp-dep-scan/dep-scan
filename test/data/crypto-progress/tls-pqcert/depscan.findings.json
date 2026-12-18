@@ -1,0 +1,188 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:1235860a4d98d1623dac33e8227b9259f7b1388633edace06792dd5f6fd00ca7",
+      "category": "crypto",
+      "rule": "CBS-007",
+      "title": "TLS group configuration leaves out post-quantum key exchange",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.11.0"
+      },
+      "assets": [
+        {
+          "ref": "crypto/protocol/tls-config/openssl.cnf",
+          "type": "crypto-asset",
+          "identity": "kind=protocol"
+        }
+      ],
+      "evidence": [
+        "{\"configSource\": \"openssl-cnf\", \"configuredGroups\": \"x25519,secp256r1\", \"sourceLocation\": \"openssl.cnf:13\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "CBS-007"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "openssl.cnf"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-security"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "TLS group configuration at 'openssl.cnf:13' (openssl-cnf) offers only 'x25519,secp256r1', which leaves out post-quantum key exchange"
+        },
+        {
+          "name": "cdx-audit:bomRef",
+          "value": "crypto/protocol/tls-config/openssl.cnf"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "tls"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:5535d64550d0d2de984847016e36512bb56f71ad0e339ed1f5dc1223b79ed7f2",
+      "category": "crypto",
+      "rule": "PQC-001",
+      "title": "Quantum-vulnerable key establishment beside a TLS endpoint or listener",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.11.0"
+      },
+      "assets": [
+        {
+          "ref": "crypto/algorithm/ECDH@1.3.132.1.12",
+          "type": "crypto-asset",
+          "identity": "oid=1.3.132.1.12"
+        }
+      ],
+      "evidence": [
+        "{\"class\": \"quantum-vulnerable-key-establishment\", \"replacement\": \"ML-KEM-768\", \"replacementApi\": null, \"replacementMinRuntime\": null}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-001"
+        },
+        {
+          "name": "crypto:primitive",
+          "value": "key-agree"
+        },
+        {
+          "name": "crypto:algorithm",
+          "value": "ECDH"
+        },
+        {
+          "name": "crypto:pqc-class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "ECDH establishes keys with a quantum-vulnerable algorithm in a project that uses TLS"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "tls"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      }
+    }
+  ]
+}

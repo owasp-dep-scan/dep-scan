@@ -1670,6 +1670,322 @@
     "next": {
       "$ref": "depscan-mcp-response.schema.json#/$defs/next",
       "description": "Added by the MCP server's diff_scans tool; the command line does not write it."
+    },
+    "crypto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assessed",
+        "notAssessed",
+        "matched",
+        "added",
+        "removed",
+        "changed",
+        "reIssued",
+        "movements",
+        "byFunction"
+      ],
+      "properties": {
+        "assessed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "old",
+            "new"
+          ],
+          "properties": {
+            "old": {
+              "type": "boolean"
+            },
+            "new": {
+              "type": "boolean"
+            }
+          },
+          "description": "Whether each side carried a crypto inventory to compare."
+        },
+        "notAssessed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "side",
+              "reason"
+            ],
+            "properties": {
+              "side": {
+                "type": "string",
+                "description": "old, new, or both."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why that side's crypto inventory could not be compared: a findings file, a crypto analysis that did not run, an unreadable view; or, for the side `both`, a gap in the comparison such as one scan holding an evidence store and the other not."
+              }
+            }
+          },
+          "description": "A side with no crypto inventory is stated here, never read as an empty inventory."
+        },
+        "matched": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Uses present on both sides, matched by asset identity, project, file and the symbol the use calls (never the line, so a use whose line moved is the same use); null when either side had no inventory."
+        },
+        "added": {
+          "$ref": "#/$defs/cryptoListing"
+        },
+        "removed": {
+          "$ref": "#/$defs/cryptoListing"
+        },
+        "changed": {
+          "$ref": "#/$defs/cryptoListing"
+        },
+        "reIssued": {
+          "$ref": "#/$defs/cryptoReIssuedListing"
+        },
+        "movements": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "The named movements and their counts: a hybrid group added or removed, a classical key exchange removed or added, an IR 8547 class changed, a key or certificate re-issued, a quantum-vulnerable use added or removed, a post-quantum key or certificate replaced by a quantum-vulnerable one."
+        },
+        "byFunction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "added",
+            "removed"
+          ],
+          "properties": {
+            "added": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "Added uses counted by cryptographic function."
+            },
+            "removed": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "Removed uses counted by cryptographic function."
+            }
+          },
+          "description": "The added and removed uses by function, the shape the advisory's inventory asks for."
+        }
+      },
+      "description": "The crypto inventory's movement between the two scans, matched on asset identity, project, file and symbol, never on a bom-ref or a line. A side whose crypto analysis did not run is stated, never read as clean; a side that assessed its languages and found no assets is an empty inventory, so what the other side held shows as added or removed."
+    }
+  },
+  "$defs": {
+    "cryptoListing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "returned",
+        "uses"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cryptoUse"
+          }
+        }
+      },
+      "description": "A list of uses, capped; the count beside it is always the full one."
+    },
+    "cryptoUse": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "identity"
+      ],
+      "properties": {
+        "identity": {
+          "type": "string",
+          "description": "The stable asset identity (OID and parameter set, a certificate's fingerprint, a protocol's kind), never a bom-ref."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The CBOM asset kind: algorithm, certificate, protocol or a key material kind."
+        },
+        "function": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The cryptographic function the use serves."
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pqcClass": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The NIST IR 8547 class."
+        },
+        "cnsaStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deadline": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string",
+          "description": "The project the use belongs to."
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "fact",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "fact": {
+                "type": "string"
+              },
+              "before": {},
+              "after": {}
+            }
+          },
+          "description": "On a changed use, each fact that moved with its value before and after."
+        },
+        "movements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The named movements the use carries."
+        },
+        "dependency": {
+          "type": "boolean",
+          "description": "True on a readiness row for a library or runtime rather than a use at a place."
+        }
+      },
+      "description": "One crypto use in a diff list, with the place it sits at. An added or removed use may carry the movements it names; a changed use carries the facts that moved and the movements."
+    },
+    "cryptoReIssuedListing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "returned",
+        "uses"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cryptoReIssue"
+          }
+        }
+      },
+      "description": "A list of re-issued keys and certificates, capped; the count beside it is always the full one."
+    },
+    "cryptoReIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "line",
+        "project",
+        "before",
+        "after",
+        "movement"
+      ],
+      "properties": {
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file both keys or certificates sit in."
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The line the new one sits at."
+        },
+        "project": {
+          "type": "string"
+        },
+        "before": {
+          "$ref": "#/$defs/cryptoUse",
+          "description": "The key or certificate the baseline held."
+        },
+        "after": {
+          "$ref": "#/$defs/cryptoUse",
+          "description": "The key or certificate that took its place."
+        },
+        "movement": {
+          "type": "string",
+          "description": "Always re-issued."
+        }
+      },
+      "description": "A key or certificate replaced in the same project, file and kind: the pair, not a single use, so it has no identity of its own."
     }
   }
 }
