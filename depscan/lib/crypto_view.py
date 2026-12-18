@@ -2874,12 +2874,47 @@ def agility_line(document: Dict[str, Any]) -> Optional[str]:
 
 
 def since_line(document: Dict[str, Any]) -> Optional[str]:
-    """The statement a ``--since`` request carries until the progress view
-    exists."""
+    """The statement a ``--since`` request carries on every surface: the
+    baseline, what the comparison found (uses added, removed, changed and
+    re-issued, matched against the baseline, per action and by movement),
+    or why it could not be made."""
     since = document.get("since")
     if not isinstance(since, dict):
         return None
-    return f"Since {since.get('baseline')}: {since.get('reason') or 'not available'}"
+    head = f"Since {since.get('baseline')}:"
+    if not since.get("available"):
+        reason = since.get("reason") or "the baseline or this scan holds no crypto inventory"
+        return f"{head} not assessed ({reason})"
+
+    def count(name: str) -> int:
+        listing = since.get(name)
+        return int(listing.get("count") or 0) if isinstance(listing, dict) else 0
+
+    parts = [
+        f"{count('added')} added",
+        f"{count('removed')} removed",
+        f"{count('changed')} changed",
+        f"{count('reIssued')} re-issued",
+        f"{since.get('matched') or 0} unchanged or moved",
+    ]
+    line = f"{head} {', '.join(parts)}"
+    per_action = [
+        f"{action_id} +{block.get('added') or 0} -{block.get('removed') or 0}"
+        for action_id, block in (since.get("actions") or {}).items()
+        if isinstance(block, dict) and (block.get("added") or block.get("removed"))
+    ]
+    if per_action:
+        line += "; per action: " + ", ".join(per_action)
+    from depscan.lib import scan_diff_render
+
+    movements = [
+        f"{scan_diff_render.MOVEMENT_LABELS.get(name, name)} {number}"
+        for name, number in sorted((since.get("movements") or {}).items())
+        if number
+    ]
+    if movements:
+        line += "; movements: " + ", ".join(movements)
+    return line
 
 
 def short_rows(document: Dict[str, Any], cap: int = SHORT_ITEMS_CAP) -> List[Dict[str, Any]]:

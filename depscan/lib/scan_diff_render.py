@@ -284,7 +284,7 @@ def _counts_line(summary: Dict[str, int]) -> str:
     return line
 
 
-_MOVEMENT_LABELS = {
+MOVEMENT_LABELS = {
     "hybrid-group-added": "hybrid group added",
     "hybrid-group-removed": "hybrid group removed",
     "classical-kex-removed": "classical key exchange removed",
@@ -293,6 +293,8 @@ _MOVEMENT_LABELS = {
     "quantum-vulnerable-added": "new quantum-vulnerable use",
     "quantum-vulnerable-removed": "quantum-vulnerable use removed",
     "re-issued": "key or certificate re-issued",
+    "library-ready": "library reached its first post-quantum version",
+    "library-regressed": "library back below its first post-quantum version",
 }
 
 
@@ -304,7 +306,7 @@ def _crypto_table(crypto: Dict[str, Any]) -> Optional[Table]:
     for name, count in sorted(movements.items()):
         if not count:
             continue
-        rows.append([_MOVEMENT_LABELS.get(name, name), str(count)])
+        rows.append([MOVEMENT_LABELS.get(name, name), str(count)])
     for name, counts in sorted((crypto.get("byFunction") or {}).items()):
         for function, count in sorted(counts.items()):
             rows.append([f"use {name} ({function})", str(count)])
@@ -318,10 +320,8 @@ def _crypto_sections(crypto: Dict[str, Any]) -> List[Section]:
     of each movement, then what could not be compared."""
     out: List[Section] = []
     table = _crypto_table(crypto)
-    assessed = crypto.get("assessed") or {}
     if table is None and not crypto.get("notAssessed"):
         return out
-    header = []
     if table is not None:
         out.append(Section("Crypto inventory", [table]))
     for name in ("added", "removed", "changed", "reIssued"):
@@ -339,7 +339,7 @@ def _crypto_sections(crypto: Dict[str, Any]) -> List[Section]:
                 line += f" ({klass})"
             movements = use.get("movements") or []
             if movements:
-                line += " [" + ", ".join(_MOVEMENT_LABELS.get(m, m) for m in movements) + "]"
+                line += " [" + ", ".join(MOVEMENT_LABELS.get(m, m) for m in movements) + "]"
             for change in use.get("changes") or []:
                 line += f"; {change['fact']}: {change.get('before')!r} -> {change.get('after')!r}"
             if use.get("movement") == "re-issued":

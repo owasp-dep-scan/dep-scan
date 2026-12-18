@@ -1,6 +1,6 @@
 # Progress fixtures: real scans a diff and a `--since` compare
 
-Four scan directories `depscan scan <tree> --profile research --checks
+Eight scan directories `depscan scan <tree> --profile research --checks
 crypto --offline --no-banner -o <dir>` wrote, with cdxgen, golem and
 cdx-audit from their main branches and dep-scan from this branch. The
 trees are tiny and carry no build:
@@ -18,13 +18,35 @@ trees are tiny and carry no build:
   re-issued certificate (a new key, 1500 days). The diff of the two
   carries a hybrid group added, a classical key exchange removed, and a
   certificate re-issued.
+- `tls-nogroups/`: the `tls-hybrid` tree with the `Groups` line deleted.
+- `tls-nocnf/`: the `tls-hybrid` tree with `openssl.cnf` deleted, so only
+  the certificate is left.
+- `tls-moved/`: the `tls-baseline` tree with four comment lines added on
+  top of `openssl.cnf`, so every recorded line moved and nothing else did.
+- `tls-hybrid-moved/`: the same four comment lines on top of the
+  `tls-hybrid` configuration.
 
 Kept as written: `depscan.manifest.json`, `depscan.findings.json`,
-`depscan.cbom.json`, `depscan-universal.vdr.json`,
-`sbom-universal.cdx.json` and `evidence.db` (vacuumed). Cut to what the
-readers use; the manifest still names the analysis reports, SARIF and
-HTML files the recording wrote and the readers do not open them. The
-recording machine's absolute paths (the scanned tree under
-`/tmp/p37-progress`, the venv binaries, the JDK toolchain) are replaced
-with relative or placeholder spellings, since the readers compare
-parsed values and never those strings.
+`depscan.cbom.json`, `sbom-universal.cdx.json` and `evidence.db`
+(vacuumed). Cut to what the readers use: the other files of the scan
+directory (the analysis reports, the VDR, SARIF, HTML and text reports)
+are not kept, and the manifest's file list, stage outputs and analyzer
+targets name only files that are present. The directories therefore
+support the readers of the saved scan (`depscan diff`, `depscan crypto`,
+`api.load_scan`) and `depscan validate` over the CBOM; they do not
+support commands that re-open the dropped reports, such as `store
+rebuild`. The recording machine's absolute paths (the scanned tree, the
+venv binaries, the JDK toolchain) are replaced with relative or
+placeholder spellings, since the readers compare parsed values and never
+those strings.
+
+Recording: `depscan scan <tree> --profile research --checks crypto
+--offline --no-banner -o <dir>` from the repository root, with cdxgen
+from its master branch on `PATH`, golem and cdx-audit from the plugin
+checkout that the harness keeps (`source
+~/.local/share/depscan-tools/plugins-env.sh`) and dep-scan from this
+branch. The first four directories were recorded on 17 December 2026
+with cdxgen 13.10.x and `tls-nogroups`, `tls-nocnf`, `tls-moved` and
+`tls-hybrid-moved` on 18 December 2026 with cdxgen 13.11.0, from the
+`openssl.cnf` and `certs/server.crt` of the first four trees with the
+edits named above.

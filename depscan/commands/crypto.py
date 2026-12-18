@@ -247,9 +247,18 @@ def _scan_dirs(args: argparse.Namespace) -> List[str]:
     return found or [base]
 
 
-def _apply_since(
-    document: dict, baseline_dir: str, args: argparse.Namespace, json_output: bool
-) -> dict:
+def _rolls_up(args: argparse.Namespace, dirs: List[str]) -> bool:
+    """Whether the verb answers with the roll-up: several scan directories,
+    or one directory that holds scan directories instead of being one, even
+    when it holds a single scan, so the shape of the answer does not depend
+    on how many scans a workspace happens to hold."""
+    if len(dirs) > 1:
+        return True
+    named = args.scan_dir or [default_scan_dir()]
+    return len(named) == 1 and os.path.isdir(named[0]) and str(named[0]) != dirs[0]
+
+
+def _apply_since(document: dict, baseline_dir: str, args: argparse.Namespace) -> dict:
     """Fill the view document's ``since`` object with the change since a
     baseline: per action, what was added and removed, matched on the
     asset identity and the place. The baseline's decisions apply first,
@@ -265,7 +274,10 @@ def _apply_since(
     for warning in crypto_view.apply_current_decisions(baseline):
         LOG.warning("depscan crypto: %s", warning)
     baseline_view = crypto_view.view_for_result(baseline, policy=args.policy)
-    section = crypto_diff.section_for(baseline_view, document, [])
+    old_side, old_reason = crypto_diff.side_view(baseline_view, "baseline")
+    new_side, new_reason = crypto_diff.side_view(document, "current")
+    reasons = [row for row in (old_reason, new_reason) if row]
+    section = crypto_diff.section_for(old_side, new_side, reasons)
     actions = {action_id: {"added": 0, "removed": 0} for action_id in ACTION_IDS}
     for use in section["added"]["uses"]:
         for action in use.get("actions") or ["inventory"]:
@@ -275,18 +287,23 @@ def _apply_since(
         for action in use.get("actions") or ["inventory"]:
             if action in actions:
                 actions[action]["removed"] += 1
-    return {
+    since = {
         "baseline": str(baseline_dir),
-        "available": True,
+        "available": not reasons,
+        "assessed": {"baseline": old_side is not None, "current": new_side is not None},
+        "matched": section["matched"],
         "actions": actions,
         "movements": section["movements"],
         "added": section["added"],
         "removed": section["removed"],
         "changed": section["changed"],
         "reIssued": section["reIssued"],
-        "notAssessed": section["notAssessed"],
+        "notAssessed": reasons,
         "baselineProject": baseline_view.get("project"),
     }
+    if reasons:
+        since["reason"] = "; ".join(row["reason"] for row in reasons)
+    return since
 
 
 def _run_rollup(dirs: List[str], args: argparse.Namespace, json_output: bool) -> int:
@@ -382,14 +399,22 @@ def run(args: argparse.Namespace) -> int:
             EXIT_USAGE,
         )
     dirs = _scan_dirs(args)
-    if len(dirs) > 1 and (getattr(args, "since", None) or getattr(args, "export", None)):
+    rolls_up = _rolls_up(args, dirs)
+    if rolls_up and (getattr(args, "since", None) or getattr(args, "export", None)):
         return _error(
             "the roll-up over several scan directories states the counts per project; "
             "--since and --export read one scan directory",
             json_output,
             EXIT_USAGE,
         )
-    if len(dirs) > 1:
+    if rolls_up and (getattr(args, "plan", False) or getattr(args, "action", None)):
+        return _error(
+            "the roll-up over several scan directories lays the projects beside each other; "
+            "--plan and --action read one scan directory",
+            json_output,
+            EXIT_USAGE,
+        )
+    if rolls_up:
         return _run_rollup(dirs, args, json_output)
     scan_dir = dirs[0]
     try:
@@ -404,7 +429,7 @@ def run(args: argparse.Namespace) -> int:
         document = crypto_view.view_for_result(result, policy=args.policy)
         if args.since:
             try:
-                document["since"] = _apply_since(document, str(args.since), args, json_output)
+                document["since"] = _apply_since(document, str(args.since), args)
             except SinceError as exc:
                 return _error(str(exc), json_output)
     except Exception as exc:  # noqa: BLE001 - one failure becomes the verb's failure

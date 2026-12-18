@@ -90,7 +90,15 @@
       "required": ["baseline", "available"],
       "properties": {
         "baseline": {"type": "string", "description": "The baseline scan directory the comparison was made against."},
-        "available": {"type": "boolean", "description": "True when the baseline was read and the comparison made; false only while the progress view did not exist."},
+        "available": {"type": "boolean", "description": "True when both the baseline and this scan hold a crypto inventory and the comparison was made; false when either side's crypto analysis did not run, with the reason."},
+        "assessed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["baseline", "current"],
+          "properties": {"baseline": {"type": "boolean"}, "current": {"type": "boolean"}},
+          "description": "Whether each side holds a crypto inventory to compare. A scan that assessed a language and found no cryptographic assets holds an empty inventory and is assessed."
+        },
+        "matched": {"type": ["integer", "null"], "minimum": 0, "description": "Uses present on both sides, matched by asset identity and place; null when the comparison was not made."},
         "reason": {"type": "string", "description": "Why the comparison is not available, when it is not."},
         "baselineProject": {
           "type": ["string", "null"],

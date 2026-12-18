@@ -148,8 +148,8 @@ def test_the_setting_step_moves_the_stack_out_of_the_tls_action(tmp_path):
 
 
 @pytest.mark.skipif(
-    shutil.which("cdxgen") is None or shutil.which("node") is None,
-    reason="cdxgen and node are needed to scan the copy and rescan it",
+    shutil.which("cdxgen") is None or shutil.which("node") is None or shutil.which("go") is None,
+    reason="cdxgen, node and go are needed to scan the module and rescan it",
 )
 def test_the_version_step_turns_the_go_default_hybrid(tmp_path):
     tree = tmp_path / "go-tree"

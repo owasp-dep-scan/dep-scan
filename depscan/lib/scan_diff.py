@@ -428,15 +428,9 @@ def _crypto_side_view(side: Side) -> Tuple[Optional[Dict[str, Any]], Optional[Di
                 f"{type(exc).__name__}: {exc}"
             ),
         }
-    if not document.get("assets") and not document.get("dependencies"):
-        statement = document.get("emptyState") or (
-            "its crypto analysis found no cryptographic assets the records carry"
-        )
-        return None, {
-            "side": side.label,
-            "reason": f"the {side.label} scan holds no crypto inventory ({statement})",
-        }
-    return document, None
+    from depscan.lib import crypto_diff
+
+    return crypto_diff.side_view(document, side.label)
 
 
 def _crypto_section(old: Side, new: Side) -> Dict[str, Any]:

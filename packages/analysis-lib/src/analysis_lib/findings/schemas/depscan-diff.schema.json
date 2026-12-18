@@ -1719,7 +1719,7 @@
               },
               "reason": {
                 "type": "string",
-                "description": "Why that side's crypto inventory could not be compared: a findings file, a crypto analysis that did not run, an unreadable view."
+                "description": "Why that side's crypto inventory could not be compared: a findings file, a crypto analysis that did not run, an unreadable view; or, for the side `both`, a gap in the comparison such as one scan holding an evidence store and the other not."
               }
             }
           },
@@ -1731,7 +1731,7 @@
             "null"
           ],
           "minimum": 0,
-          "description": "Uses present on both sides, matched by asset identity and place; null when either side had no inventory."
+          "description": "Uses present on both sides, matched by asset identity, project, file and the symbol the use calls (never the line, so a use whose line moved is the same use); null when either side had no inventory."
         },
         "added": {
           "$ref": "#/$defs/cryptoListing"
@@ -1781,7 +1781,7 @@
           "description": "The added and removed uses by function, the shape the advisory's inventory asks for."
         }
       },
-      "description": "The crypto inventory's movement between the two scans, matched on asset identity and place, never on a bom-ref. A side with no inventory is stated, never read as clean."
+      "description": "The crypto inventory's movement between the two scans, matched on asset identity, project, file and symbol, never on a bom-ref or a line. A side whose crypto analysis did not run is stated, never read as clean; a side that assessed its languages and found no assets is an empty inventory, so what the other side held shows as added or removed."
     }
   },
   "$defs": {

@@ -57,12 +57,7 @@
       ],
       "projectType": "universal",
       "analyzer": "cdx-audit",
-      "outputs": [
-        {
-          "file": "analysis/cdx-audit/universal/root/cdx-audit-universal.json",
-          "status": "completed"
-        }
-      ]
+      "outputs": []
     },
     {
       "name": "enrichment",
@@ -116,12 +111,7 @@
       "status": "completed",
       "capabilities": [],
       "projectType": "universal",
-      "outputs": [
-        {
-          "file": "depscan-universal.vdr.json",
-          "status": "completed"
-        }
-      ]
+      "outputs": []
     },
     {
       "name": "explain",
@@ -139,12 +129,7 @@
       "name": "sarif",
       "status": "completed",
       "capabilities": [],
-      "outputs": [
-        {
-          "file": "depscan.sarif",
-          "status": "completed"
-        }
-      ]
+      "outputs": []
     }
   ],
   "options": {
@@ -213,22 +198,6 @@
   },
   "files": [
     {
-      "path": "analysis/cdx-audit/universal/root/cdx-audit-universal.json",
-      "role": "raw-report",
-      "producer": "cdx-audit",
-      "projectType": "universal",
-      "projectToken": "root",
-      "sha256": "815f32bbefb8bd736c9fae39d52996e2b862f96b22a1b15457c683f7485c7627",
-      "size": 1622
-    },
-    {
-      "path": "depscan-universal.vdr.json",
-      "role": "vdr",
-      "producer": "dep-scan",
-      "sha256": "ee6d908329f2a791f9feb385f055c20983e966efd9e7b82b1e51438dcd89d00f",
-      "size": 153449
-    },
-    {
       "path": "depscan.cbom.json",
       "role": "cbom",
       "producer": "dep-scan",
@@ -241,41 +210,6 @@
       "producer": "dep-scan",
       "sha256": "8aa973100a15bf817985395637131e838cf84e427be4792583def923f020f5fa",
       "size": 21
-    },
-    {
-      "path": "depscan.focus.json",
-      "role": "focus",
-      "producer": "dep-scan",
-      "sha256": "2ec0aeb9e7355b86f921436a66599155d4e6091cee4c8901da9af10821cf1575",
-      "size": 1463
-    },
-    {
-      "path": "depscan.html",
-      "role": "report",
-      "producer": "dep-scan",
-      "sha256": "724d964026ff4ddfc69a34e3a7c77392d0b4e3b4d7a2bfa589225d9c4297c9be",
-      "size": 19398
-    },
-    {
-      "path": "depscan.sarif",
-      "role": "report",
-      "producer": "dep-scan",
-      "sha256": "c7730ea38c0de0d09c202561312d87d174590484a15d375702af775b6287617a",
-      "size": 562
-    },
-    {
-      "path": "depscan.toml.sample",
-      "role": "report",
-      "producer": "dep-scan",
-      "sha256": "ad9e68950de0b6b4009b5a439dead0e2867ae0a970ba88ff5998c281a71dd2aa",
-      "size": 1309
-    },
-    {
-      "path": "depscan.txt",
-      "role": "report",
-      "producer": "dep-scan",
-      "sha256": "9912ad24f4edeed6dc14bf4f33c05a64b1d33afab26d45422d8374f0c652dd2a",
-      "size": 1389
     },
     {
       "path": "evidence.db",
@@ -291,30 +225,6 @@
       "projectType": "universal",
       "sha256": "79d707c7aa272c1eb0918e77a5b5a7e47d56d7a0e4acfb2af5c8b6842d944808",
       "size": 156792
-    },
-    {
-      "path": "sbom-universal.cdx.json.introspection.json",
-      "role": "other",
-      "producer": "unknown",
-      "sha256": "07e7a88d21b69d25124834ba74627fe0421d71cfd7ce96dde12ae24bac0f5043",
-      "size": 1688
-    },
-    {
-      "path": "sbom-universal.cdx.json.introspection.md",
-      "role": "other",
-      "producer": "unknown",
-      "sha256": "99a5ed766352722844c720df0528be339d7505d0b01acd22454a5e1b4ceb08fb",
-      "size": 446
-    },
-    {
-      "path": "slices/universal/root/semantics.slices.json",
-      "role": "slices",
-      "producer": "cdxgen",
-      "projectType": "universal",
-      "projectToken": "root",
-      "sliceKind": "semantics",
-      "sha256": "027d81e10b8383e3480fb5ff033889f5c53e9fc0579a29f8acf7ce01f8d6df0e",
-      "size": 27576
     }
   ],
   "database": {
@@ -354,9 +264,7 @@
       "capability": "crypto",
       "projectType": "universal",
       "findingCount": 0,
-      "targets": [
-        "analysis/cdx-audit/universal/root/cdx-audit-universal.json"
-      ]
+      "targets": []
     },
     {
       "name": "cdxgen",
@@ -364,8 +272,7 @@
       "projectType": "universal",
       "recordCount": 5,
       "targets": [
-        "sbom-universal.cdx.json",
-        "sbom-universal.cdx.json.introspection.json"
+        "sbom-universal.cdx.json"
       ]
     },
     {
